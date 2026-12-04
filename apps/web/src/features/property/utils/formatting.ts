@@ -130,7 +130,6 @@ export const formatPropertyValue = (
       if (!metadata && !builtinStatusCategory(optionId))
         return 'Unavailable status';
       const label = formatOptionValueById(optionId, property.options);
-      if (metadata?.lifecycle === 'retired') return `${label} (Retired)`;
       return label;
     }
     return formatOptionValueById(optionId, property.options);

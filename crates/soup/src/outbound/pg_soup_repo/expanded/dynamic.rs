@@ -1368,8 +1368,8 @@ fn build_task_include_cbm_atm_nc_clause(closed_statuses: &str) -> String {
 
 /// A/B has one small system catalog. C must scope this snapshot before custom writes.
 /// Reject an oversized catalog rather than silently dropping category memberships.
-#[tracing::instrument(err, skip_all, fields(option_count = tracing::field::Empty))]
-async fn load_closed_task_status_ids(
+#[tracing::instrument(name = "task_status.closed_snapshot.load", err, skip_all, fields(option_count = tracing::field::Empty))]
+pub(in crate::outbound::pg_soup_repo) async fn load_closed_task_status_ids(
     connection: &mut PgConnection,
     filter: &EntityFilterAst,
 ) -> Result<Vec<String>, sqlx::Error> {
@@ -1400,7 +1400,9 @@ async fn load_closed_task_status_ids(
         .collect())
 }
 
-fn needs_closed_task_status_ids(filter: &EntityFilterAst) -> bool {
+pub(in crate::outbound::pg_soup_repo) fn needs_closed_task_status_ids(
+    filter: &EntityFilterAst,
+) -> bool {
     DynamicArms::new(filter).documents
         && document_filter_needs_category_map(filter.document_filter.as_deref())
 }
@@ -1693,7 +1695,7 @@ pub(in crate::outbound::pg_soup_repo) fn build_document_filter(
     build_document_filter_with_closed_ids(ast, id_arrays, closed_ids_parameter, share_source_slots)
 }
 
-fn build_document_filter_with_closed_ids(
+pub(in crate::outbound::pg_soup_repo) fn build_document_filter_with_closed_ids(
     ast: Option<&Expr<DocumentLiteral>>,
     id_arrays: Option<&mut DocumentIdArrays>,
     closed_ids_parameter: Option<usize>,

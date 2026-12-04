@@ -17,7 +17,7 @@ fn backlog_is_an_unfinished_builtin_without_changing_existing_aliases() {
 }
 
 #[test]
-fn duplicate_is_canceled_and_uses_the_shared_status_rollout() {
+fn duplicate_is_canceled_and_uses_the_stable_id() {
     let duplicate = StatusOption::try_from("duplicate").unwrap();
     assert_eq!(StatusOption::try_from("Duplicate").unwrap(), duplicate);
     assert_eq!(
@@ -27,26 +27,13 @@ fn duplicate_is_canceled_and_uses_the_shared_status_rollout() {
     assert!(duplicate.category().is_closed());
     assert!(!duplicate.category().is_completed());
     assert!(!duplicate.category().is_unresolved());
-    assert!(
-        TaskStatusWritePermit::default()
-            .validate_status(duplicate)
-            .is_err()
-    );
-    assert!(
-        TaskStatusWritePermit::new(true)
-            .validate_status(duplicate)
-            .is_ok()
-    );
     let value = serde_json::json!({"type": "SelectOption", "value": [duplicate.uuid()]});
     assert!(
-        TaskStatusWritePermit::default()
-            .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
-            .is_err()
-    );
-    assert!(
-        TaskStatusWritePermit::new(true)
-            .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
-            .is_ok()
+        crate::domain::model::validate_task_status_copy_value(
+            SystemPropertyKey::STATUS_UUID,
+            &value
+        )
+        .is_ok()
     );
 }
 
@@ -145,67 +132,23 @@ fn crm_record_rows_skip_empty_lists() {
     );
 }
 
-#[tokio::test]
-async fn global_backlog_rollout_honors_remote_values_and_development_defaults() {
-    use crate::outbound::rollout::{
-        BACKLOG_FLAG_KEY, FeatureFlagTaskStatusRollout, TASK_STATUS_ROLLOUT_CONTEXT,
-    };
-    use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
-    use macro_env::Environment;
-    for (environment, configured, expected) in [
-        (Environment::Production, Some(true), true),
-        (Environment::Production, Some(false), false),
-        (Environment::Production, None, false),
-        (Environment::Local, None, true),
-        (Environment::Develop, None, true),
-        (Environment::Local, Some(false), false),
-    ] {
-        let mut flags = FakeFeatureFlags::default();
-        let values = configured
-            .into_iter()
-            .map(|value| (BACKLOG_FLAG_KEY.into(), FlagValue::Boolean(value)));
-        flags.set_service(TASK_STATUS_ROLLOUT_CONTEXT, Ok(FlagSnapshot::new(values)));
-        let rollout = FeatureFlagTaskStatusRollout::new(Some(Arc::new(flags)), environment);
-        assert_eq!(rollout.backlog_enabled().await, expected);
-    }
-}
-
-#[tokio::test]
-async fn global_backlog_rollout_failure_is_not_a_development_override() {
-    use crate::outbound::rollout::FeatureFlagTaskStatusRollout;
-    use feature_flags::outbound::fake::FakeFeatureFlags;
-    use macro_env::Environment;
-    let failed = FeatureFlagTaskStatusRollout::new(
-        Some(Arc::new(FakeFeatureFlags::default())),
-        Environment::Local,
-    );
-    assert!(!failed.backlog_enabled().await);
-    let local = FeatureFlagTaskStatusRollout::<FakeFeatureFlags>::new(None, Environment::Local);
-    assert!(local.backlog_enabled().await);
-    let production =
-        FeatureFlagTaskStatusRollout::<FakeFeatureFlags>::new(None, Environment::Production);
-    assert!(!production.backlog_enabled().await);
-}
-
 #[test]
-fn copy_permit_rejects_malformed_status_regardless_of_backlog_rollout() {
+fn copy_rejects_malformed_status() {
     let value = serde_json::json!({"type": "SelectOption", "value": [
         StatusOption::NOT_STARTED_UUID, StatusOption::BACKLOG_UUID,
     ]});
-    let disabled = TaskStatusWritePermit::default();
     assert!(
-        disabled
-            .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
-            .is_err()
+        crate::domain::model::validate_task_status_copy_value(
+            SystemPropertyKey::STATUS_UUID,
+            &value
+        )
+        .is_err()
     );
     assert!(
-        disabled
-            .validate_copy_value(SystemPropertyKey::PRIORITY_UUID, &value)
-            .is_ok()
-    );
-    assert!(
-        TaskStatusWritePermit::new(true)
-            .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
-            .is_err()
+        crate::domain::model::validate_task_status_copy_value(
+            SystemPropertyKey::PRIORITY_UUID,
+            &value
+        )
+        .is_ok()
     );
 }

@@ -8898,6 +8898,10 @@ type GraphqlPropertyOption {
 	"""
 	value: GraphqlPropertyOptionValue!
 	"""
+	Optional category metadata for a status-type option.
+	"""
+	status: GraphqlStatusMetadata
+	"""
 	Optional display color.
 	"""
 	color: String
@@ -8928,7 +8932,7 @@ input GraphqlPropertyOptionSeedInput {
 """
 Exactly one of the supported option value types.
 """
-union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue | GraphqlStatusPropertyOptionValue
+union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue
 
 """
 A selectable option's value: text for string selects and tags, a number for
@@ -9260,6 +9264,11 @@ type GraphqlRunningTimer {
 	When it started, RFC 3339, by the server's clock.
 	"""
 	startedAt: String!
+	"""
+	The viewer's planned session it was started from, while that session
+	exists; stopping the timer replaces it with the entry.
+	"""
+	plannedSessionId: ID
 	"""
 	The task being timed; null when the viewer can no longer see it.
 	"""
@@ -12871,24 +12880,6 @@ enum GraphqlStatusCategory {
 }
 
 """
-Lifecycle of a status.
-"""
-enum GraphqlStatusLifecycle {
-	"""
-	Available for new selections when visible.
-	"""
-	ACTIVE
-	"""
-	Unavailable for new selections while replacement progresses.
-	"""
-	RETIRING
-	"""
-	Retained only for existing selections.
-	"""
-	RETIRED
-}
-
-"""
 Effective status metadata for a known option.
 """
 type GraphqlStatusMetadata {
@@ -12896,24 +12887,6 @@ type GraphqlStatusMetadata {
 	Semantic category, not derived from the label.
 	"""
 	category: GraphqlStatusCategory!
-	"""
-	Active or retired lifecycle.
-	"""
-	lifecycle: GraphqlStatusLifecycle!
-}
-
-"""
-Text and generic semantics stored by a status option.
-"""
-type GraphqlStatusPropertyOptionValue {
-	"""
-	Stored display label.
-	"""
-	value: String!
-	"""
-	Category and lifecycle, independent of catalog presentation.
-	"""
-	status: GraphqlStatusMetadata!
 }
 
 """
@@ -15552,6 +15525,11 @@ input StartTimerInput {
 	An earlier start, RFC 3339, within the last 24 hours; only Undo on a switch sends it.
 	"""
 	startedAt: String
+	"""
+	The viewer's planned session on the task to work from; the entry the
+	timer saves replaces it.
+	"""
+	plannedSessionId: ID
 }
 
 """
@@ -15567,6 +15545,11 @@ type StartTimerPayload {
 	it ran under half a minute, or the start was a replay.
 	"""
 	stoppedEntry: GraphqlTimeEntry
+	"""
+	The planned session the stopped timer's entry replaced, which no longer
+	exists; null when that timer was not started from one.
+	"""
+	stoppedReplacedSessionId: ID
 	"""
 	The stopped timer's task with its new Time logged.
 	"""
@@ -15608,6 +15591,12 @@ type StopTimerPayload {
 	and a discarded one or one that ran under half a minute returns null.
 	"""
 	entry: GraphqlTimeEntry
+	"""
+	The planned session the entry replaced, which no longer exists; null
+	when the timer was not started from one, nothing was saved, or the
+	stop was a replay.
+	"""
+	replacedSessionId: ID
 	"""
 	The entry's task with its new Time logged; null without an entry or
 	when the viewer can no longer see it.

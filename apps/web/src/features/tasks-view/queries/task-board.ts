@@ -11,10 +11,7 @@ import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
 } from '@entity/utils/task-properties';
-import {
-  PROPERTY_OPTION_IDS,
-  SYSTEM_PROPERTY_IDS,
-} from '@property/identifiers';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyApiValues } from '@property/types';
 import type { DateField } from '@property/utils/start-due';
 import type { TaskStatusCategories } from '@property/utils/task-status';
@@ -133,8 +130,7 @@ export function taskBoardColumns(
   grouping: TaskBoardGrouping,
   searching: boolean,
   calendar?: DateBucketBoundaries,
-  categories?: TaskStatusCategories,
-  backlogEnabled = false
+  categories?: TaskStatusCategories
 ): TaskBoardColumn[] {
   const columns = new Map<
     string,
@@ -240,23 +236,13 @@ export function taskBoardColumns(
     }
   }
 
-  return [...columns.values()]
-    .filter(
-      (column) =>
-        grouping !== 'status' ||
-        (column.id !== PROPERTY_OPTION_IDS.STATUS.BACKLOG &&
-          column.id !== PROPERTY_OPTION_IDS.STATUS.DUPLICATE) ||
-        backlogEnabled ||
-        column.tasks.length > 0 ||
-        (column.count ?? 0) > 0
-    )
-    .map((column) => ({
-      ...column,
-      count:
-        column.count === undefined
-          ? undefined
-          : Math.max(column.count, column.tasks.length),
-    }));
+  return [...columns.values()].map((column) => ({
+    ...column,
+    count:
+      column.count === undefined
+        ? undefined
+        : Math.max(column.count, column.tasks.length),
+  }));
 }
 
 /** One property a drop on a due date column saves. */

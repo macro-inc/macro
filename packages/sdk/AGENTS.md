@@ -117,6 +117,12 @@ enforced by the ordinary backend APIs.
   no access request lets someone change another person's entry; a 409
   `timer_over_limit` is `TimerOverLimitError` carrying the timer to resolve
   when the refusal names one; check `timer` before using it.
+  `PlannedSession` (`entities/time/planned-session.ts`: `task.planTime`,
+  `task.plannedSessions`, `macro.time.plannedSessions` over a span) is the
+  caller's own block of time on a task, over DSS `/time/planned`: `move`,
+  `remove`, `log` (the entry keeps the session's id) and `startTimer`, which
+  sends `plannedSessionId` so the timer's entry replaces the session
+  (`Timer.plannedSession`). Unlike an entry, a session has a single read.
   Reports are `macro.time.summary` / `exportCsv` (`scope: 'mine' | 'team'`)
   and `initiative.timeSummary` / `exportTimeCsv` for a project, over DSS
   `/time/summary` and `/time/export` (`entities/time/report.ts`); totals come
@@ -380,7 +386,7 @@ the existing gateway prefixes.
   with `system_properties`' `StatusOption` and `PriorityOption`. Task creation
   keeps explicit values; the backend supplies Not Started when Status is omitted,
   even alongside other properties. `Task.create` still sends its explicit defaults.
-- Support `Task.setStatus('backlog')` and `Task.setStatus('duplicate')` through the existing property writer; let the server enforce rollout availability.
+- Support `Task.setStatus('backlog')` and `Task.setStatus('duplicate')` through the existing property writer; the server validates supported builtin status IDs.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,

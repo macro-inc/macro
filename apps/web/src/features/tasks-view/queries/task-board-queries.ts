@@ -1,10 +1,6 @@
 import { createProjectIdentityQuery } from '@app/features/projects/queries/project-identity';
 import type { FacetSelection, SortSelection } from '@app/features/soup';
 import {
-  enableTaskBacklog,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
-import {
   buildStartDateDefaultProperty,
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
@@ -122,8 +118,7 @@ export function createTaskBoardQueries(options: {
       options.grouping(),
       options.searching(),
       options.calendar?.(),
-      categories(),
-      isFeatureEnabled(enableTaskBacklog)
+      categories()
     )
   );
   const rawColumns = createMemo(() =>

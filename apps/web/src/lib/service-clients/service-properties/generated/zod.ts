@@ -246,11 +246,6 @@ export const listPropertiesResponseItem = zod
                         .describe(
                           'The stable semantic group of a status, independent of its label or option ID.'
                         ),
-                      lifecycle: zod
-                        .enum(['active', 'retiring', 'retired'])
-                        .describe(
-                          'Whether a status remains available for new selections.'
-                        ),
                     })
                     .describe(
                       'Client-facing metadata for a status option, independent of its option identity.'
@@ -538,11 +533,6 @@ export const getPropertyOptionsResponseItem = zod
               .describe(
                 'The stable semantic group of a status, independent of its label or option ID.'
               ),
-            lifecycle: zod
-              .enum(['active', 'retiring', 'retired'])
-              .describe(
-                'Whether a status remains available for new selections.'
-              ),
           })
           .describe(
             'Client-facing metadata for a status option, independent of its option identity.'
@@ -677,11 +667,6 @@ export const updatePropertyOptionResponse = zod
               ])
               .describe(
                 'The stable semantic group of a status, independent of its label or option ID.'
-              ),
-            lifecycle: zod
-              .enum(['active', 'retiring', 'retired'])
-              .describe(
-                'Whether a status remains available for new selections.'
               ),
           })
           .describe(
@@ -882,11 +867,6 @@ export const getBulkEntityPropertiesResponse = zod.record(
                               ])
                               .describe(
                                 'The stable semantic group of a status, independent of its label or option ID.'
-                              ),
-                            lifecycle: zod
-                              .enum(['active', 'retiring', 'retired'])
-                              .describe(
-                                'Whether a status remains available for new selections.'
                               ),
                           })
                           .describe(
@@ -1265,11 +1245,6 @@ export const getEntityPropertiesResponse = zod
                             ])
                             .describe(
                               'The stable semantic group of a status, independent of its label or option ID.'
-                            ),
-                          lifecycle: zod
-                            .enum(['active', 'retiring', 'retired'])
-                            .describe(
-                              'Whether a status remains available for new selections.'
                             ),
                         })
                         .describe(
@@ -2066,11 +2041,6 @@ export const listTagsResponseItem = zod
                     .describe(
                       'The stable semantic group of a status, independent of its label or option ID.'
                     ),
-                  lifecycle: zod
-                    .enum(['active', 'retiring', 'retired'])
-                    .describe(
-                      'Whether a status remains available for new selections.'
-                    ),
                 })
                 .describe(
                   'Client-facing metadata for a status option, independent of its option identity.'
@@ -2249,11 +2219,6 @@ export const ensureTagSetResponse = zod
                     .describe(
                       'The stable semantic group of a status, independent of its label or option ID.'
                     ),
-                  lifecycle: zod
-                    .enum(['active', 'retiring', 'retired'])
-                    .describe(
-                      'Whether a status remains available for new selections.'
-                    ),
                 })
                 .describe(
                   'Client-facing metadata for a status option, independent of its option identity.'
@@ -2334,11 +2299,6 @@ export const mergeTagResponse = zod
               .describe(
                 'The stable semantic group of a status, independent of its label or option ID.'
               ),
-            lifecycle: zod
-              .enum(['active', 'retiring', 'retired'])
-              .describe(
-                'Whether a status remains available for new selections.'
-              ),
           })
           .describe(
             'Client-facing metadata for a status option, independent of its option identity.'
@@ -2410,11 +2370,6 @@ export const promoteTagResponse = zod
               ])
               .describe(
                 'The stable semantic group of a status, independent of its label or option ID.'
-              ),
-            lifecycle: zod
-              .enum(['active', 'retiring', 'retired'])
-              .describe(
-                'Whether a status remains available for new selections.'
               ),
           })
           .describe(

@@ -22,6 +22,11 @@ for the web app through `crates/graphql_time_tracking`.
   `src/outbound/pg_time_repo/planned.rs`, and
   `src/inbound/axum_router/planned.rs` (`/time/planned`,
   `/time/tasks/{task_id}/planned`, `/time/planned/{session_id}` and its `/log`).
+  The SDK's `PlannedSession` (`task.planTime`, `task.plannedSessions`,
+  `macro.time.plannedSessions`) is how agents reach them; no chat tool does.
+- `src/inbound/task_close_consumer.rs` (feature `consumer`, hosted by
+  `document_storage_service`): releases a task's planned sessions when its
+  Status becomes Completed or Canceled.
 - `src/domain/report.rs` + `report_service.rs`: reports over a period (a
   project's tasks, the caller's time, the caller's team), their caps
   (`MAX_PERIOD_DAYS`, `MAX_SCOPE_TASKS`, `MAX_EXPORT_ROWS`,
@@ -46,9 +51,11 @@ for the web app through `crates/graphql_time_tracking`.
 - Depends on: `entity_access` (receipts), `activity` (models only),
   `system_properties` (the total, and a project's tasks for reports),
   `feature_flags` and `connection_gateway_client` (feature `outbound`),
-  `ai_toolset` (feature `toolset`), `macro_event_broker`, `macro_event_topics`.
-- Used by: `services/document_storage_service` (the router, and the activity
-  consumer's `TimeEntryMacroEvent` arm), `crates/soup_realtime` (the events,
+  `ai_toolset` (feature `toolset`), `macro_event_broker`, `macro_event_topics`,
+  `properties` (its events only), `models_properties` and `kafka_util`
+  (feature `consumer`).
+- Used by: `services/document_storage_service` (the router, the task close
+  consumer, and the activity consumer's `TimeEntryMacroEvent` arm), `crates/soup_realtime` (the events,
   mapped to a patch on the task), `crates/graphql_time_tracking`, `ai_tools`
   (the tools).
 
@@ -87,7 +94,8 @@ for the web app through `crates/graphql_time_tracking`.
   (`{ timer, taskId, plannedSessions }`) to all of the person's open sessions
   through the gateway: `timer` when their timer started, stopped or was
   discarded, `taskId` for the task whose entries or sessions changed, and
-  `plannedSessions` when their sessions did. It is a hint to read again,
+  `plannedSessions` when their sessions did (a stop that replaced the
+  timer's session, and a closed task's release, which tells each planner). It is a hint to read again,
   spawned on the event broker's shutdown tracker so the response never waits,
   and sent with the person in the request body (a failed request's error
   names its URL). Replayed logs, starts and stops and refused writes send
@@ -125,6 +133,33 @@ for the web app through `crates/graphql_time_tracking`.
   `time_planned_session_user_start` to find a task's (100,000 rows for an
   empty page on a seed), where the generic plan reads three pages through
   the task's index.
+- A timer started from a planned session (`plannedSessionId`, the person's
+  own, on the same task) stores the link in `time_timer.planned_session_id`.
+  A stop that saves an entry deletes the session in the entry's transaction,
+  so the entry takes its place; a stop under half a minute and a discard
+  leave the session. The start checks the session `FOR SHARE` after a
+  stopped previous timer replaced its own, so restarting from the session
+  that stop just replaced is refused as not found and changes nothing.
+  Removing the session while the timer runs unlinks it (`ON DELETE SET
+  NULL`); the stop then replaces nothing.
+- A task closes when an `EntityPropertyUpdated` sets its Status to Completed
+  or Canceled (a value saved again unchanged closes nothing). The consumer
+  (group `time-tracking-planned-sessions`, `InitialOffset::Latest`, so tasks
+  closed before it existed keep their sessions) deletes the task's sessions
+  that start after the change, everyone's, under the five-second statement
+  timeout, and hints each planner. It locks the task's timers first: a stop
+  locks its timer, then deletes its session, while the delete locks sessions,
+  then clears their timers' links, so without that lock the two deadlock
+  (`a_release_waits_for_a_stop_replacing_one_of_its_sessions`). Then it
+  reads the task's Status row `FOR SHARE` and releases nothing unless that
+  row is still Completed or Canceled, counting from the later of the event's
+  time and the row's `updated_at`: a close read late (the consumer behind, or
+  restarted from an older commit) can't take sessions planned after a reopen,
+  nor ones under way when the task closed again
+  (`an_old_close_spares_sessions_planned_after_the_task_reopened`). Started
+  sessions and logged time stay;
+  reopening the task restores nothing. A release that keeps failing stops
+  the consumer, which DSS restarts from the last commit.
 
 ## Related
 

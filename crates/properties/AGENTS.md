@@ -38,12 +38,11 @@ events to the `macro.properties` Kafka topic.
   `services/document_storage_service`, `services/agent_trigger_service`,
   `services/search_processing_service`.
 - Keep Soup sort/group SQL in Soup; property-definition authorization must be designed consistently across filters, grouping, and sorting, not added to one path.
-- Resolve generic option `status` metadata from stored category/lifecycle through `property_option_queries::attach_status_metadata` in primary-key batches of 100; preserve unresolved IDs and never infer category from a label or builtin identity.
-- Preserve raw task Status selections in single/bulk reads; never remove unknown IDs or duplicates before category validation.
-- Reject unsupported task Status IDs before persistence; inject the shared rollout and reject disabled Backlog, including same-category transition no-ops, while keeping stored selections readable.
-- Box status-enrichment futures at repository call boundaries so nested consumers stay below Rust's future-layout recursion limit.
-- `transition_task_status` resolves semantic automation intents in the domain: preserve same-category selections, fall back from hidden review to started, and reject unavailable actions; exact-ID writes remain separate.
-- Attach indexed task categories only to valid single Status selections on TASK entities; keep unknown, malformed, and non-task categories absent in single and batch index reads.
+- Select generic option `status_category` in the existing option read and convert it through the database model; never add per-option or enrichment round trips.
+- Preserve raw selections for every `is_status` definition in single/bulk reads; never remove unknown IDs or duplicates before category validation.
+- Reject new task Status assignments outside this build's supported builtin IDs before option validation or persistence; keep unknown stored selections readable.
+- `transition_task_status` preserves same-category selections and selects a supported default for the requested category; catalog visibility and retirement policy belong to custom-status support.
+- Index categories for valid single selected status options on any entity type and definition; malformed selections and foreign-definition IDs stay unresolved.
 
 ## Recipes
 
@@ -65,10 +64,6 @@ events to the `macro.properties` Kafka topic.
 - `ExternalChat` currently has no property-storage mapping.
 
 ## Gotchas
-
-- Deploy option-value conflict recognition for both the SHA256 and replacement
-  string index names before replacing the unique string index; retain both
-  names during rollout so duplicate-option writes return typed conflicts.
 
 - `outbound/record_merge` moves a merged CRM record's values and the
   references to it inside the merging domain's transaction, taking each

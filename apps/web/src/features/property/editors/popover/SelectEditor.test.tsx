@@ -167,11 +167,13 @@ it('keeps all task statuses available', () => {
   expect(
     screen.getAllByRole('listitem').map((item) => item.textContent)
   ).toEqual([
+    'BACKLOG',
     'NOT_STARTED',
     'IN_PROGRESS',
     'IN_REVIEW',
     'COMPLETED',
     'CANCELED',
+    'DUPLICATE',
   ]);
 });
 

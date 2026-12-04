@@ -17,11 +17,12 @@ use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::outbound::pg_soup_repo::expanded::dynamic::{
-    NotificationPredicate, access_semi_join, build_chat_filter, build_document_filter,
-    build_notification_exists_clause, build_notification_state_clause, build_project_filter,
-    build_properties_filter, chat_filter_is_impossible, document_filter_is_impossible,
-    document_filter_needs_task_property_joins, project_filter_is_impossible,
-    properties_filter_can_apply_to,
+    NotificationPredicate, access_semi_join, build_chat_filter,
+    build_document_filter_with_closed_ids, build_notification_exists_clause,
+    build_notification_state_clause, build_project_filter, build_properties_filter,
+    chat_filter_is_impossible, document_filter_is_impossible,
+    document_filter_needs_task_property_joins, load_closed_task_status_ids,
+    needs_closed_task_status_ids, project_filter_is_impossible, properties_filter_can_apply_to,
 };
 
 // OR/NOT can be pushed down only when every literal in their subtree is
@@ -73,9 +74,37 @@ pub(super) fn implied_conjuncts_sql<T>(
     implied(tree, &fold)
 }
 
+/// Load the bounded category snapshot only when a candidate filter uses it.
+pub(super) async fn begin_closed_status_snapshot(
+    pool: &sqlx::PgPool,
+    filter: Option<&EntityFilterAst>,
+) -> Result<
+    (
+        Option<sqlx::Transaction<'static, sqlx::Postgres>>,
+        Vec<String>,
+    ),
+    sqlx::Error,
+> {
+    let Some(filter) = filter.filter(|filter| needs_closed_task_status_ids(filter)) else {
+        return Ok((None, Vec::new()));
+    };
+    let mut transaction = pool.begin().await?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *transaction)
+        .await?;
+    // Keep the caller's timeout: a catalog snapshot must not shorten the
+    // existing whole-feed scan budget. Known-ID callers retain their 5s cap.
+    let ids = load_closed_task_status_ids(&mut transaction, filter).await?;
+    Ok((Some(transaction), ids))
+}
+
 /// The per-type `EXISTS` gate for documents: exists, not deleted, accessible,
 /// and matching the request's document + properties filters.
-pub(super) fn document_gate(id_sql: &str, filter: Option<&EntityFilterAst>) -> String {
+pub(super) fn document_gate(
+    id_sql: &str,
+    filter: Option<&EntityFilterAst>,
+    closed_status_ids_parameter: Option<usize>,
+) -> String {
     let doc_filter = filter.and_then(|f| f.document_filter.as_deref());
     let props_filter = filter.and_then(|f| f.properties_filter.as_deref());
     // Importance / IncludeCbmAtmNc literals predicate on the dt/ep_assignees/
@@ -113,7 +142,12 @@ pub(super) fn document_gate(id_sql: &str, filter: Option<&EntityFilterAst>) -> S
                 {PER_CANDIDATE}
             )"#,
         access = access_semi_join("d.id", "document"),
-        doc_fold = build_document_filter(doc_filter, None, None),
+        doc_fold = build_document_filter_with_closed_ids(
+            doc_filter,
+            None,
+            closed_status_ids_parameter,
+            None
+        ),
         props_fold = build_properties_filter(props_filter, "d.id"),
     )
 }

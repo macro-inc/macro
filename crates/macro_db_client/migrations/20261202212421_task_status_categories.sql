@@ -11,14 +11,9 @@ ALTER TABLE property_definitions
 
 ALTER TABLE property_options
     ADD COLUMN status_category TEXT,
-    ADD COLUMN status_lifecycle TEXT,
     ADD CONSTRAINT property_options_status_category_check CHECK (
-        (status_category IS NULL AND status_lifecycle IS NULL) OR (
-            status_category IN (
-                'backlog', 'unstarted', 'started', 'in_review', 'completed', 'canceled'
-            ) AND status_category IS NOT NULL
-            AND status_lifecycle IN ('active', 'retiring', 'retired')
-            AND status_lifecycle IS NOT NULL
+        status_category IS NULL OR status_category IN (
+            'backlog', 'unstarted', 'started', 'in_review', 'completed', 'canceled'
         )
     ) NOT VALID;
 
@@ -28,20 +23,19 @@ RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
     status_definition BOOLEAN;
 BEGIN
-    SELECT is_status INTO status_definition FROM property_definitions
-    WHERE id = NEW.property_definition_id FOR KEY SHARE;
-    IF NEW.status_category IS NOT NULL AND NOT COALESCE(status_definition, false) THEN
-        RAISE EXCEPTION 'status metadata requires a status definition' USING ERRCODE = '23514';
-    END IF;
-    IF NEW.status_category IS NOT NULL AND NEW.status_lifecycle IS NULL THEN
-        NEW.status_lifecycle := 'active';
+    IF NEW.status_category IS NOT NULL THEN
+        SELECT is_status INTO status_definition FROM property_definitions
+        WHERE id = NEW.property_definition_id FOR KEY SHARE;
+        IF NOT COALESCE(status_definition, false) THEN
+            RAISE EXCEPTION 'status metadata requires a status definition' USING ERRCODE = '23514';
+        END IF;
     END IF;
     RETURN NEW;
 END;
 $$;
 
 CREATE TRIGGER validate_status_option_metadata
-BEFORE INSERT OR UPDATE OF property_definition_id, status_category, status_lifecycle
+BEFORE INSERT OR UPDATE OF property_definition_id, status_category
 ON property_options FOR EACH ROW EXECUTE FUNCTION validate_status_option_metadata();
 
 CREATE FUNCTION preserve_status_definition_role()
@@ -67,18 +61,26 @@ AS $$
       AND options.property_definition_id = expected_definition_id
 $$;
 
--- Decode old payloads without allowing malformed or multi-select data to look done.
-CREATE FUNCTION status_category_from_value(property_value JSONB, expected_definition_id UUID)
-RETURNS TEXT
-LANGUAGE SQL STABLE STRICT PARALLEL SAFE
+-- Decode once, independently of option metadata, so callers can deduplicate IDs.
+CREATE FUNCTION status_option_id(property_value JSONB)
+RETURNS UUID
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
 AS $$
     SELECT CASE
         WHEN property_value->>'type' = 'SelectOption'
             AND jsonb_typeof(property_value->'value') = 'array'
         THEN CASE
             WHEN jsonb_array_length(property_value->'value') = 1
+                AND jsonb_typeof(property_value->'value'->0) = 'string'
                 AND (property_value->'value'->>0) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-            THEN status_category((property_value->'value'->>0)::uuid, expected_definition_id)
+            THEN (property_value->'value'->>0)::uuid
         END
     END
+$$;
+
+CREATE FUNCTION status_category_from_value(property_value JSONB, expected_definition_id UUID)
+RETURNS TEXT
+LANGUAGE SQL STABLE STRICT PARALLEL SAFE
+AS $$
+    SELECT status_category(status_option_id(property_value), expected_definition_id)
 $$;

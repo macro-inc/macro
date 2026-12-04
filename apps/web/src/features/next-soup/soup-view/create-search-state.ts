@@ -14,7 +14,7 @@ import { useUserId } from '@core/context/user';
 import type { TaskStatusCategories } from '@property/utils/task-status';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { Accessor, Setter } from 'solid-js';
-import { leavesOutName } from '../core/search-operators';
+import { leavesOutRow } from '../core/search-operators';
 import { buildSoupSearchRequest } from '../queries/search-request';
 
 interface CreateSearchStateArgs {
@@ -109,9 +109,10 @@ export const createSearchState = ({
         ? [...entityPool(), ...searchContext.routinePool()]
         : entityPool();
     const leftOut = leftOutWords?.() ?? [];
+    const viewerId = userId();
     const pool =
       leftOut.length > 0
-        ? searched.filter((item) => !leavesOutName(item.data.name, leftOut))
+        ? searched.filter(({ data }) => !leavesOutRow(data, leftOut, viewerId))
         : searched;
     const activeIds = soup.predicates
       .activeIds()
@@ -149,6 +150,7 @@ export const createSearchState = ({
     // The Search view shows its last results, under a loading row, until the
     // next search's arrive.
     keepRowsWhileSearching: () => surface() === 'search',
+    viewerId: userId,
   });
 
   return {

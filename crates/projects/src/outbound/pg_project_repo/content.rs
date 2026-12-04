@@ -5,7 +5,7 @@ use model::item::Item;
 use model::project::Project;
 use model_owner::Owner;
 use sqlx::PgPool;
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 
 pub(super) async fn get_project_children(
     pool: &PgPool,
@@ -58,7 +58,6 @@ async fn get_sub_documents(
     pool: &PgPool,
     project_id: &str,
 ) -> Result<Vec<BasicDocument>, sqlx::Error> {
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
     let status_property_id = SystemPropertyKey::STATUS_UUID;
 
     sqlx::query!(
@@ -73,11 +72,8 @@ async fn get_sub_documents(
             d."updatedAt"::timestamptz AS "updated_at",
             d."projectId" AS "project_id?",
             subtype.sub_type AS "sub_type?: DocumentSubType",
-            CASE
-                WHEN subtype.sub_type = 'task'
-                    AND status.values->'value' ? $2
-                THEN true
-                WHEN subtype.sub_type = 'task' THEN false
+            CASE WHEN subtype.sub_type = 'task'
+                THEN COALESCE(status_category_from_value(status.values, $2) = 'completed', false)
                 ELSE NULL
             END AS "is_completed"
         FROM "Document" d
@@ -86,7 +82,7 @@ async fn get_sub_documents(
             ON subtype.sub_type = 'task'
             AND status.entity_id = d.id
             AND status.entity_type = 'TASK'
-            AND status.property_definition_id = $3
+            AND status.property_definition_id = $2
         LEFT JOIN LATERAL (
             SELECT b.id
             FROM "DocumentBom" b
@@ -105,7 +101,6 @@ async fn get_sub_documents(
         ORDER BY d."createdAt" ASC, d.id ASC
         "#,
         project_id,
-        completed_option_id,
         status_property_id,
     )
     .try_map(|row| {

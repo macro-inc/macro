@@ -144,7 +144,6 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         &self,
         from_task_id: &str,
         to_task_id: &str,
-        permit: crate::TaskStatusWritePermit,
     ) -> Result<(), SystemPropertyError> {
         let system_task_property_ids: Vec<Uuid> = vec![
             SystemPropertyKey::Assignees.uuid(),
@@ -179,7 +178,10 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
 
         for property in &source_properties {
             if let Some(value) = &property.values {
-                permit.validate_copy_value(property.property_definition_id, value)?;
+                crate::domain::model::validate_task_status_copy_value(
+                    property.property_definition_id,
+                    value,
+                )?;
             }
         }
 

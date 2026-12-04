@@ -9,6 +9,13 @@ import { PropertyDefinition } from '../properties/property-definition';
 import { entitySearch } from '../search/options';
 import { Team } from '../teams/team';
 import {
+  type PlannedSession,
+  type PlannedSessionsOptions,
+  type PlanTimeOptions,
+  plannedSessions,
+  planTime,
+} from '../time/planned-session';
+import {
   type LogTimeOptions,
   logTime,
   type StartTimerOptions,
@@ -382,12 +389,45 @@ export class Task extends Document {
    * have running, on this task too (`stopped`); check `macro.time.timer()`
    * first. One that ran under half a minute is dropped without an entry.
    * Needs edit access. A running timer past 8 hours throws
-   * `TimerOverLimitError` instead, naming that timer to resolve first.
+   * `TimerOverLimitError` instead, naming that timer to resolve first. To
+   * work from one of your planned sessions, start it from the session
+   * (`plannedSession.startTimer()`), so the entry replaces it.
    *
    * @write
    */
   startTimer(opts?: StartTimerOptions): Promise<TimerStart> {
     return startTimer(this.client, this, opts);
+  }
+
+  /**
+   * Set aside time to work on this task later, as yourself: a planned session
+   * from `start` to `end` (1 minute to 24 hours), private to you. It is not
+   * logged time and never changes the task's Start or Due date. Needs edit
+   * access.
+   *
+   * @example
+   * // 2-4 pm on December 4 for a user in New York (UTC-5 that day).
+   * await task.planTime({
+   *   start: new Date('2026-12-04T14:00:00-05:00'),
+   *   end: new Date('2026-12-04T16:00:00-05:00'),
+   * });
+   *
+   * @write
+   */
+  planTime(opts: PlanTimeOptions): Promise<PlannedSession> {
+    return planTime(this.client, this, opts);
+  }
+
+  /**
+   * Your planned sessions on this task, earliest start first, auto-paginated;
+   * `maxItems` caps the total. Nobody else's are visible.
+   *
+   * @readonly
+   */
+  plannedSessions(
+    opts?: PlannedSessionsOptions,
+  ): AsyncGenerator<PlannedSession> {
+    return plannedSessions(this.client, this, opts);
   }
 
   /**

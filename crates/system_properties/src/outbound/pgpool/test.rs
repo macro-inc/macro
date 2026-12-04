@@ -34,87 +34,10 @@ async fn builtin_status_seeds_preserve_existing_ids_and_order(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn direct_status_writes_reject_backlog_when_rollout_is_disabled(
+async fn backlog_writes_and_copies_preserve_the_stable_id(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     use crate::{SystemPropertiesService, SystemPropertiesServiceImpl};
-    let repo = PgSystemPropertiesRepository::new(pool.clone());
-    repo.bulk_upsert_properties(vec![PropertyRow::null_value(
-        "backlog-write",
-        EntityType::Task,
-        SystemPropertyKey::STATUS_UUID,
-    )])
-    .await?;
-    repo.update_task_status("backlog-write", StatusOption::NotStarted)
-        .await?;
-    let service = SystemPropertiesServiceImpl::new(repo);
-    for status in [StatusOption::Backlog, StatusOption::Duplicate] {
-        assert!(
-            service
-                .update_task_status("backlog-write", status)
-                .await
-                .is_err()
-        );
-    }
-    let values = get_task_property_values(&pool, "backlog-write").await;
-    assert_eq!(
-        values[0].1.as_ref().unwrap()["value"][0],
-        StatusOption::NOT_STARTED_UUID.to_string()
-    );
-    service
-        .update_task_status("backlog-write", StatusOption::InProgress)
-        .await?;
-    Ok(())
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn copying_backlog_rejects_before_creating_destination_properties(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    use crate::{SystemPropertiesService, SystemPropertiesServiceImpl};
-    let repo = PgSystemPropertiesRepository::new(pool.clone());
-    repo.bulk_upsert_properties(vec![PropertyRow::null_value(
-        "backlog-source",
-        EntityType::Task,
-        SystemPropertyKey::STATUS_UUID,
-    )])
-    .await?;
-    for status in [StatusOption::Backlog, StatusOption::Duplicate] {
-        repo.update_task_status("backlog-source", status).await?;
-        let service = SystemPropertiesServiceImpl::new(repo.clone());
-        assert!(
-            service
-                .copy_task_properties("backlog-source", "backlog-copy")
-                .await
-                .is_err()
-        );
-        assert_eq!(count_task_properties(&pool, "backlog-copy").await, 0);
-    }
-    Ok(())
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn enabled_backlog_writes_and_copies_preserve_the_stable_id(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    use crate::outbound::rollout::{
-        BACKLOG_FLAG_KEY, FeatureFlagTaskStatusRollout, TASK_STATUS_ROLLOUT_CONTEXT,
-    };
-    use crate::{SystemPropertiesService, SystemPropertiesServiceImpl};
-    use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
-    use std::sync::Arc;
-    let mut flags = FakeFeatureFlags::default();
-    flags.set_service(
-        TASK_STATUS_ROLLOUT_CONTEXT,
-        Ok(FlagSnapshot::new([(
-            BACKLOG_FLAG_KEY.into(),
-            FlagValue::Boolean(true),
-        )])),
-    );
-    let rollout = FeatureFlagTaskStatusRollout::new(
-        Some(Arc::new(flags)),
-        macro_env::Environment::Production,
-    );
     let repo = PgSystemPropertiesRepository::new(pool.clone());
     repo.bulk_upsert_properties(vec![PropertyRow::null_value(
         "enabled-source",
@@ -122,8 +45,7 @@ async fn enabled_backlog_writes_and_copies_preserve_the_stable_id(
         SystemPropertyKey::STATUS_UUID,
     )])
     .await?;
-    let service =
-        SystemPropertiesServiceImpl::new(repo).with_task_status_rollout(Arc::new(rollout));
+    let service = SystemPropertiesServiceImpl::new(repo);
     for (status, destination) in [
         (StatusOption::Backlog, "enabled-backlog-copy"),
         (StatusOption::Duplicate, "enabled-duplicate-copy"),
@@ -392,12 +314,7 @@ async fn test_copy_task_properties_empty_source(pool: Pool<Postgres>) -> anyhow:
     let to_task_id = "dest-task-456";
 
     // Copy from empty source - should still create system properties with null values
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     // Should have 10 system properties with null values
     let count = count_task_properties(&pool, to_task_id).await;
@@ -425,12 +342,7 @@ async fn test_copy_task_properties_with_existing_properties(
     let to_task_id = "dest-task-new";
 
     // Copy properties (source has 2 system + 2 custom properties from fixture)
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     // Destination should have 12 properties:
     // - 4 copied (Status, Priority, Custom Notes, Custom Tags)
@@ -483,12 +395,7 @@ async fn test_copy_task_properties_copies_custom_properties(
     let custom_notes_id: Uuid = "cccccccc-cccc-cccc-cccc-cccccccccc01".parse().unwrap();
     let custom_tags_id: Uuid = "cccccccc-cccc-cccc-cccc-cccccccccc02".parse().unwrap();
 
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     let properties = get_task_property_values(&pool, to_task_id).await;
 
@@ -541,12 +448,7 @@ async fn test_copy_task_properties_does_not_join_the_project(
     .execute(&pool)
     .await?;
 
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     let properties = get_task_property_values(&pool, to_task_id).await;
     assert!(!properties.is_empty(), "other properties are copied");
@@ -573,12 +475,7 @@ async fn test_copy_task_properties_starts_the_copy_with_no_time_logged(
     crate::time_logged::write_task_time_logged(&mut tx, from_task_id, 95).await?;
     tx.commit().await?;
 
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     let properties = get_task_property_values(&pool, to_task_id).await;
     assert!(!properties.is_empty(), "other properties are copied");
@@ -606,12 +503,7 @@ async fn test_copy_task_properties_overwrites_existing(pool: Pool<Postgres>) -> 
     let to_task_id = "dest-task-existing"; // Status = Not Started
 
     // Copy should overwrite destination value
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     let properties = get_task_property_values(&pool, to_task_id).await;
     let status_prop = properties
@@ -635,18 +527,8 @@ async fn test_copy_task_properties_idempotent(pool: Pool<Postgres>) -> anyhow::R
     let to_task_id = "dest-task-idempotent";
 
     // Copy twice
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
-    repo.copy_task_properties(
-        from_task_id,
-        to_task_id,
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
 
     // Should still have exactly 10 properties
     let count = count_task_properties(&pool, to_task_id).await;
@@ -839,12 +721,8 @@ async fn copy_keeps_start_and_due_dates_and_their_times(
     .execute(&pool)
     .await?;
 
-    repo.copy_task_properties(
-        "timed-source",
-        "timed-copy",
-        crate::TaskStatusWritePermit::default(),
-    )
-    .await?;
+    repo.copy_task_properties("timed-source", "timed-copy")
+        .await?;
 
     let properties = get_task_property_values(&pool, "timed-copy").await;
     let value_of = |definition: Uuid| {
@@ -903,7 +781,7 @@ async fn copy_refuses_unsupported_status_without_changing_either_task(
 ) -> anyhow::Result<()> {
     let repo = PgSystemPropertiesRepository::new(pool.clone());
     for option_id in [
-        Uuid::from_u128(0x00000001_0000_0000_0002_000000000006),
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000008),
         Uuid::from_u128(99),
     ] {
         let value = serde_json::json!({"type": "SelectOption", "value": [option_id]});
@@ -919,12 +797,8 @@ async fn copy_refuses_unsupported_status_without_changing_either_task(
         let destination = get_task_property_values(&pool, "dest-task-new").await;
 
         assert!(matches!(
-            repo.copy_task_properties(
-                "source-task-with-props",
-                "dest-task-new",
-                Default::default()
-            )
-            .await,
+            repo.copy_task_properties("source-task-with-props", "dest-task-new")
+                .await,
             Err(SystemPropertyError::Validation(_))
         ));
         assert_eq!(

@@ -85,6 +85,7 @@ function option(
       stringValue: value,
     },
     color: null,
+    status: null,
     createdAt: EPOCH,
     updatedAt: EPOCH,
   };
@@ -116,19 +117,13 @@ describe('catalog records as REST shapes', () => {
     ).toEqual(['a', 'b', 'c']);
   });
 
-  it('retains only category and lifecycle for non-builtin status IDs', () => {
+  it('retains category metadata without changing a status option string value', () => {
     const mapped = toPropertyOption({
       ...option('custom-status', 2, 'Resolved'),
-      value: {
-        __typename: 'GraphqlStatusPropertyOptionValue',
-        stringValue: 'Resolved',
-        status: { category: 'COMPLETED', lifecycle: 'ACTIVE' },
-      },
+      status: { category: 'COMPLETED' },
     });
-    expect(mapped?.status).toEqual({
-      category: 'completed',
-      lifecycle: 'active',
-    });
+    expect(mapped?.status).toEqual({ category: 'completed' });
+    expect(mapped?.value).toEqual({ type: 'string', value: 'Resolved' });
   });
 
   it('lists an unprovisioned tag set without a definition and drops an unnamed owner', () => {

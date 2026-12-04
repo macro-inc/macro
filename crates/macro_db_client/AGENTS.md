@@ -23,7 +23,7 @@ queries used across Rust services.
 
 `activity_events.agent_verb` is nullable so older writers and historical rows remain valid during a rolling deploy.
 
-`property_definitions.is_status` marks immutable single-select string status definitions without adding an incompatible wire data type. `property_options.status_category` and `status_lifecycle` hold generic option semantics; a trigger rejects metadata on ordinary definitions. Task builtins seed one definition's options only. `status_option_id`, `status_category`, and `status_category_from_value` use bounded primary-key lookup and preserve unknown/null selections. Pass the expected definition to category lookups; a foreign option never supplies another property's completion state. Validate constraints separately from column addition.
+`property_definitions.is_status` marks immutable single-select string status definitions without changing the wire data type. `property_options.status_category` holds generic semantics; the metadata trigger looks up the definition only when a category is supplied. `status_option_id` decodes valid single selections once, and `status_category`/`status_category_from_value` enforce expected-definition ownership. Preserve unknown and malformed values as unresolved.
 
 Read history/pin task facts once in their membership CTE; keep subtype/property lookups behind lateral `OFFSET 0` fences and resolve categories only for distinct status values and IDs.
 
@@ -87,6 +87,12 @@ a channel returns its computers to the default channel.
 repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
 migrations), rewritten from the repo after every push. No row means not
 answered. Rows cascade with their `agent_repos` row; nothing else writes them.
+
+`call_record_sessions` (owned by `crates/call`) holds the second and later RTC
+sessions of a resumed scheduled meeting, keyed by room name; the record's own
+columns stay the first session's, so a record that was never resumed has no
+rows and needed no backfill. Rows cascade with their `call_records` row. A
+later session's recording is a `call_recording_parts` row of the call.
 
 ## Boundaries
 

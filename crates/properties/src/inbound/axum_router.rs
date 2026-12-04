@@ -100,7 +100,9 @@ pub type PropertyTeamExtractor<A, Auth> = OptionalMacroUserTeamExtractorV2<Membe
 /// Map a domain [`PropertiesErr`] to the HTTP status code it represents.
 pub fn properties_err_status(e: &PropertiesErr) -> StatusCode {
     match e {
-        PropertiesErr::Validation(_) => StatusCode::BAD_REQUEST,
+        PropertiesErr::Validation(_) | PropertiesErr::StatusActionUnavailable => {
+            StatusCode::BAD_REQUEST
+        }
         PropertiesErr::NotFound
         | PropertiesErr::OptionNotFound
         | PropertiesErr::OptionInAnotherDefinition
@@ -108,7 +110,6 @@ pub fn properties_err_status(e: &PropertiesErr) -> StatusCode {
         PropertiesErr::DuplicateOptionValue
         | PropertiesErr::DuplicateDefinitionName
         | PropertiesErr::ConflictingTeamLabel(_)
-        | PropertiesErr::StatusActionUnavailable
         | PropertiesErr::ReservedName(_) => StatusCode::CONFLICT,
         PropertiesErr::PermissionDenied
         | PropertiesErr::SystemPropertyNotModifiable

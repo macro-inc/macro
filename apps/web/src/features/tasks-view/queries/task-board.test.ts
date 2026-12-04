@@ -32,15 +32,10 @@ describe('board query projection', () => {
     [PROPERTY_OPTION_IDS.STATUS.BACKLOG, 'Backlog'],
     [PROPERTY_OPTION_IDS.STATUS.DUPLICATE, 'Duplicate'],
   ])(
-    'hides an empty disabled %s lane but retains assigned tasks',
+    'shows %s as an empty lane and retains assigned tasks',
     (statusId, label) => {
       expect(
-        taskBoardColumns([], 'status', true).some(({ id }) => id === statusId)
-      ).toBe(false);
-      expect(
-        taskBoardColumns([], 'status', true, undefined, undefined, true).find(
-          ({ id }) => id === statusId
-        )
+        taskBoardColumns([], 'status', true).find(({ id }) => id === statusId)
       ).toMatchObject({ label, tasks: [] });
       const rows = [
         createSoupEntityRow(
@@ -114,12 +109,10 @@ describe('board query projection', () => {
 
     expect(columns.find((column) => column.id === unknownStatus)).toMatchObject(
       {
-        label: 'Unavailable status',
         tasks: [{ id: 'unresolved', statusId: unknownStatus }],
       }
     );
     expect(columns.find((column) => column.id === '')).toMatchObject({
-      label: 'No status',
       tasks: [{ id: 'unset' }],
     });
   });

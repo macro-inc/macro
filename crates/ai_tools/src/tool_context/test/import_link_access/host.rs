@@ -14,13 +14,6 @@ pub(super) struct Host {
 }
 
 pub(super) async fn host(pool: &PgPool) -> Host {
-    host_with_status_rollout(pool, Arc::new(system_properties::DisabledTaskStatusRollout)).await
-}
-
-pub(super) async fn host_with_status_rollout(
-    pool: &PgPool,
-    rollout: Arc<dyn system_properties::TaskStatusRollout>,
-) -> Host {
     let http = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/snapshot/notion"))
@@ -55,12 +48,8 @@ pub(super) async fn host_with_status_rollout(
         macro_event_broker::KafkaEventPublisher::new("127.0.0.1:1").unwrap(),
         tokio_util::task::TaskTracker::new(),
     );
-    let properties = build_properties_service_with_broker(
-        pool.clone(),
-        access.clone(),
-        broker.clone(),
-        rollout.clone(),
-    );
+    let properties =
+        build_properties_service_with_broker(pool.clone(), access.clone(), broker.clone());
     let s3_config = aws_sdk_s3::Config::builder()
         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
         .region(aws_sdk_s3::config::Region::new("us-east-1"))
@@ -83,12 +72,7 @@ pub(super) async fn host_with_status_rollout(
             "test",
             "test",
         ),
-        build_task_properties_adapter(
-            pool.clone(),
-            properties.clone(),
-            access.clone(),
-            rollout.clone(),
-        ),
+        build_task_properties_adapter(pool.clone(), properties.clone(), access.clone()),
         NoOpConnectionService,
         ToolEntityAccessManagementService::new(
             entity_access_management::outbound::PgRepository::new(pool.clone()),

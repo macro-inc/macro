@@ -1,6 +1,5 @@
 //! Property option query helpers.
 
-use futures::FutureExt;
 use std::collections::HashMap;
 
 use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
@@ -17,67 +16,6 @@ use crate::domain::model::{
     GetOrCreatePropertyOptionResult, PropertyOptionReplaceOutcome, PropertyOptionReplacePlan,
     UpdatePropertyOptionOutcome,
 };
-
-/// Attach generic status metadata through primary-key batches, never through a definition scan.
-#[tracing::instrument(name = "status.metadata.read", skip_all, err)]
-pub(super) async fn attach_status_metadata(
-    pool: &Pool<Postgres>,
-    options: Vec<&mut PropertyOption>,
-) -> anyhow::Result<()> {
-    use models_properties::shared::status::{StatusLifecycle, StatusOptionMetadata};
-    let definition_ids: Vec<_> = options
-        .iter()
-        .map(|option| option.property_definition_id)
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let mut status_definitions = std::collections::HashSet::new();
-    for batch in definition_ids.chunks(100) {
-        status_definitions.extend(
-            sqlx::query_scalar!(
-                "SELECT id FROM property_definitions WHERE id = ANY($1) AND is_status",
-                batch,
-            )
-            .fetch_all(pool)
-            .await?,
-        );
-    }
-
-    let ids: Vec<_> = options
-        .iter()
-        .filter(|option| status_definitions.contains(&option.property_definition_id))
-        .map(|option| option.id)
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let mut metadata = HashMap::new();
-    for batch in ids.chunks(100) {
-        let rows = sqlx::query!(
-            "SELECT id, status_category, status_lifecycle FROM property_options WHERE id = ANY($1)",
-            batch,
-        )
-        .fetch_all(pool)
-        .await?;
-        for row in rows {
-            let Some(mut status) =
-                StatusOptionMetadata::from_stored_category(row.status_category.as_deref())
-            else {
-                continue;
-            };
-            status.lifecycle = match row.status_lifecycle.as_deref() {
-                Some("active") => StatusLifecycle::Active,
-                Some("retiring") => StatusLifecycle::Retiring,
-                Some("retired") => StatusLifecycle::Retired,
-                _ => continue,
-            };
-            metadata.insert(row.id, status);
-        }
-    }
-    for option in options {
-        option.status_metadata = metadata.get(&option.id).copied();
-    }
-    Ok(())
-}
 
 /// Keep selected options alive until their assignment commits. Validation
 /// happens after waiting for removals, so a stale writer cannot resurrect a
@@ -126,6 +64,7 @@ pub async fn get_property_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -137,11 +76,7 @@ pub async fn get_property_option(
     .fetch_optional(pool)
     .await?;
 
-    let mut option: Option<PropertyOption> = row.map(TryInto::try_into).transpose()?;
-    if let Some(option) = option.as_mut() {
-        attach_status_metadata(pool, vec![option]).boxed().await?;
-    }
-    Ok(option)
+    row.map(TryInto::try_into).transpose().map_err(Into::into)
 }
 
 /// Gets all property options for a property definition, ordered for display.
@@ -159,6 +94,7 @@ pub async fn get_property_options(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -196,6 +132,7 @@ pub async fn get_property_options_batch(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -218,10 +155,6 @@ pub async fn get_property_options_batch(
             .push(option);
     }
 
-    // Erase the enrichment future so deep consumers do not inherit its layout.
-    attach_status_metadata(pool, result.values_mut().flatten().collect())
-        .boxed()
-        .await?;
     Ok(result)
 }
 
@@ -451,6 +384,7 @@ pub async fn update_property_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -507,6 +441,7 @@ pub async fn patch_property_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -774,6 +709,7 @@ pub async fn replace_property_options(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at

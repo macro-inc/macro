@@ -1,16 +1,8 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
-import type { TaskStatusCategories } from '@property/utils/task-status';
-import { agentSessionPullRequestKeys } from '@queries/agent-session/keys';
 import { buildGraphqlEntitiesSoupInput } from '@queries/soup/graphql/entity-input';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
-import { createComponent, createRoot, createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
-import {
-  fetchPrLinks,
-  projectPrLinksPage,
-  usePrLinksQuery,
-} from './pr-links-query';
+import { fetchPrLinks, projectPrLinksPage } from './pr-links-query';
 
 const soup = vi.hoisted(() => ({
   requests: [] as { variables: { input: unknown }; options: unknown }[],
@@ -18,12 +10,6 @@ const soup = vi.hoisted(() => ({
   taskIds: [] as string[][],
 }));
 
-const catalog = vi.hoisted(() => ({
-  read: undefined as (() => TaskStatusCategories) | undefined,
-}));
-vi.mock('@property/hooks/useSystemTaskStatusCategories', () => ({
-  useSystemTaskStatusCategories: () => () => catalog.read?.() ?? new Map(),
-}));
 // Whether the harness opens an agent session for each pull request.
 const harness = vi.hoisted(() => ({ opensSessions: true }));
 
@@ -222,7 +208,6 @@ beforeEach(() => {
   soup.requests.length = 0;
   soup.rows = [];
   soup.taskIds = [];
-  catalog.read = undefined;
   harness.opensSessions = true;
 });
 
@@ -353,42 +338,6 @@ it('reprojects retained task statuses without refetching links or exposing hidde
       ?.tasks.every((task) => !task.closed)
   ).toBe(true);
   expect(soup.requests).toHaveLength(reads);
-
-  createRoot((dispose) => {
-    const client = new QueryClient();
-    const targets = [pullRequest(0), pullRequest(1)];
-    client.setQueryData(
-      agentSessionPullRequestKeys.linksForPullRequests(
-        targets.map((target) => target.url)
-      ).queryKey,
-      snapshot
-    );
-    const [categories, setCategories] = createSignal<TaskStatusCategories>(
-      new Map()
-    );
-    catalog.read = categories;
-    let query: ReturnType<typeof usePrLinksQuery> | undefined;
-    createComponent(QueryClientProvider, {
-      client,
-      get children() {
-        query = usePrLinksQuery(() => targets);
-        return null;
-      },
-    });
-    expect(query?.linksFor(targets[0].url)?.priority.id).toBe('high');
-    setCategories(
-      new Map([
-        ['custom-finished', 'completed'],
-        ['custom-active', 'started'],
-      ])
-    );
-    expect(query?.linksFor(targets[0].url)?.priority.id).toBe('low');
-    setCategories(new Map());
-    expect(query?.linksFor(targets[0].url)?.priority.id).toBe('high');
-    expect(soup.requests).toHaveLength(reads);
-    dispose();
-    client.clear();
-  });
 });
 it('sends no Soup request for a kind with no ids', async () => {
   harness.opensSessions = false;

@@ -98,7 +98,8 @@ threads, pins, recents, notifications, folders, activity.
   authenticated thread owner. The read checks current membership in each
   returned channel and sends the channel metadata needed by the roster.
 - `src/outbound/docx_export.rs`: primary-database parts and immutable DOCX export
-  objects keyed by part paths/hashes. The export route maps the documents domain's
+  objects keyed by part paths/hashes, and the signed URL of the kept
+  `original.docx` of an upload without parts. The export route maps the documents domain's
   pending result to 409 with `Retry-After`; never reuse document-id-only archives.
   Location and export URLs share signing helpers in `src/service/cloudfront.rs`.
 - The `refresh_calendar` nudge for a new request to join a calendar event,
@@ -119,7 +120,8 @@ threads, pins, recents, notifications, folders, activity.
   `connection_gateway` (feature-gated: `connection_gateway`).
 - `src/server.rs` also runs `bots::inbound::profile_consumer`, which pushes a
   changed bot's current profile to the people who see it (see
-  `crates/bots/README.md`).
+  `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
+  which releases the planned sessions of a task set to Completed or Canceled.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope
@@ -164,7 +166,6 @@ threads, pins, recents, notifications, folders, activity.
 - The REST `/items` routes and `/search` hide Macro's own sign-in emails from a program (`hide_sign_in_emails_from_programs` in `src/api.rs`), so a code-mode run cannot read a sign-in code from workspace previews or search hits. GraphQL (`/items/soup/graphql` and its websocket) refuses programs outright: a query picks its own fields, so no rewrite can find the email. Nothing program-side calls it.
 - Inject the shared PostHog client into CRM's thread-exclusion gate; missing or
   failed `enable-crm-thread-exclusions` evaluation must refuse API writes.
-- Inject one global task-status rollout into generic and system property services so Backlog checks match across API writes and copies.
 - Inject the same client into CRM's selective contribution gate. The owner-only
   policy API stays default-off for grants; GET never initializes identity,
   including when the flag is on. Keep its OpenAPI contract and generated storage

@@ -1,6 +1,6 @@
 //! Service layer for system properties.
 
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 use models_properties::EntityType;
 use uuid::Uuid;
@@ -13,9 +13,9 @@ use crate::{
     domain::{
         model::{
             CrmRecordLink, EmailAttachmentInput, EmailAttachmentProperty, PropertyRow,
-            SystemPropertyError, SystemPropertyKey, TaskStatusWritePermit,
+            SystemPropertyError, SystemPropertyKey,
         },
-        port::{DisabledTaskStatusRollout, SystemPropertiesRepository, TaskStatusRollout},
+        port::SystemPropertiesRepository,
     },
 };
 
@@ -101,7 +101,6 @@ where
     R: SystemPropertiesRepository,
 {
     repository: R,
-    task_status_rollout: Arc<dyn TaskStatusRollout>,
 }
 
 impl<R> SystemPropertiesServiceImpl<R>
@@ -110,16 +109,7 @@ where
 {
     /// Create a new SystemPropertiesService.
     pub fn new(repository: R) -> Self {
-        Self {
-            repository,
-            task_status_rollout: Arc::new(DisabledTaskStatusRollout),
-        }
-    }
-
-    /// Supply the shared availability decision for rollout-gated task assignments.
-    pub fn with_task_status_rollout(mut self, rollout: Arc<dyn TaskStatusRollout>) -> Self {
-        self.task_status_rollout = rollout;
-        self
+        Self { repository }
     }
 }
 
@@ -179,9 +169,8 @@ where
         from_task_id: &str,
         to_task_id: &str,
     ) -> Result<(), SystemPropertyError> {
-        let permit = TaskStatusWritePermit::new(self.task_status_rollout.backlog_enabled().await);
         self.repository
-            .copy_task_properties(from_task_id, to_task_id, permit)
+            .copy_task_properties(from_task_id, to_task_id)
             .await
     }
 
@@ -191,10 +180,6 @@ where
         task_id: &str,
         status: StatusOption,
     ) -> Result<(), SystemPropertyError> {
-        if status.requires_rollout() {
-            TaskStatusWritePermit::new(self.task_status_rollout.backlog_enabled().await)
-                .validate_status(status)?;
-        }
         self.repository.update_task_status(task_id, status).await
     }
 

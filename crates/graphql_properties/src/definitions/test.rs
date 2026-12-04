@@ -34,12 +34,9 @@ fn in_progress(property_definition_id: Uuid) -> PropertyOption {
 fn completed(property_definition_id: Uuid) -> PropertyOption {
     let now = chrono::Utc::now();
     PropertyOption {
-        status_metadata: (property_definition_id
-            == models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
-            .then_some(models_properties::shared::status::StatusOptionMetadata {
-                category: models_properties::shared::status::StatusCategory::Completed,
-                lifecycle: models_properties::shared::status::StatusLifecycle::Active,
-            }),
+        status_metadata: Some(models_properties::shared::status::StatusOptionMetadata {
+            category: models_properties::shared::status::StatusCategory::Completed,
+        }),
         id: models_properties::shared::task_status::BuiltinTaskStatus::Completed.uuid(),
         property_definition_id,
         display_order: 4,
@@ -209,20 +206,33 @@ async fn selected_options_have_distinct_global_identity_and_typed_values() {
 }
 
 #[tokio::test]
-async fn status_metadata_is_confined_to_the_status_option_value() {
-    let response = schema(Arc::default())
-        .execute("{ options(definitionId: \"00000001-0000-0000-0000-000000000002\") { id value { __typename ... on GraphqlStatusPropertyOptionValue { status { category lifecycle } } } } }")
+async fn status_metadata_keeps_legacy_string_fragments_compatible() {
+    let graph = schema(Arc::default());
+    let response = graph
+        .execute("{ options(definitionId: \"00000001-0000-0000-0000-000000000002\") { id value { __typename ... on GraphqlStringPropertyOptionValue { value } } } }")
         .await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().expect("JSON result");
-    let ordinary = &data["options"][0]["value"];
-    assert_eq!(ordinary["__typename"], "GraphqlStringPropertyOptionValue");
-    assert!(ordinary.get("status").is_none());
-    let status = &data["options"][1]["value"];
-    assert_eq!(status["__typename"], "GraphqlStatusPropertyOptionValue");
-    assert_eq!(status["status"]["category"], "COMPLETED");
-    assert_eq!(status["status"]["lifecycle"], "ACTIVE");
-    assert_eq!(status["status"].as_object().unwrap().len(), 2);
+    assert_eq!(
+        data["options"][1]["value"]["__typename"],
+        "GraphqlStringPropertyOptionValue"
+    );
+    assert_eq!(data["options"][1]["value"]["value"], "Completed");
+
+    let response = graph
+        .execute("{ options(definitionId: \"00000000-0000-0000-0000-000000000001\") { id status { category } value { __typename ... on GraphqlStringPropertyOptionValue { value } } } }")
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().expect("JSON result");
+    assert!(data["options"][0]["status"].is_null());
+    assert_eq!(
+        data["options"][1]["value"]["__typename"],
+        "GraphqlStringPropertyOptionValue"
+    );
+    assert_eq!(
+        data["options"][1]["status"],
+        serde_json::json!({"category": "COMPLETED"})
+    );
 }
 
 #[tokio::test]

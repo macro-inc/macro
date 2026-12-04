@@ -59,22 +59,7 @@ export function optionRecord(
 ): PropertyCatalogOptionFieldsFragment {
   const rest = 'property_definition_id' in option;
   const status = option.status;
-  const value: PropertyCatalogOptionFieldsFragment['value'] =
-    status && option.value.type === 'string'
-      ? {
-          __typename: 'GraphqlStatusPropertyOptionValue',
-          stringValue: option.value.value,
-          status: {
-            category: STATUS_CATEGORIES[status.category],
-            lifecycle:
-              status.lifecycle === 'active'
-                ? 'ACTIVE'
-                : status.lifecycle === 'retiring'
-                  ? 'RETIRING'
-                  : 'RETIRED',
-          },
-        }
-      : valueRecord(option.value);
+  const value = valueRecord(option.value);
   return {
     __typename: 'GraphqlPropertyOption',
     id: option.id,
@@ -83,6 +68,7 @@ export function optionRecord(
       : option.propertyDefinitionId,
     displayOrder: rest ? option.display_order : option.displayOrder,
     value,
+    status: status ? { category: STATUS_CATEGORIES[status.category] } : null,
     color: option.color ?? null,
     createdAt: (rest && option.created_at) || new Date(0).toISOString(),
     updatedAt: (rest && option.updated_at) || new Date(0).toISOString(),

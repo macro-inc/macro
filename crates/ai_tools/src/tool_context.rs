@@ -1391,7 +1391,6 @@ pub fn build_properties_service(
         pool,
         entity_access_service,
         MaybeToolEventBroker::NoOp(Default::default()),
-        Arc::new(system_properties::DisabledTaskStatusRollout),
     )
 }
 
@@ -1400,13 +1399,11 @@ pub fn build_properties_service_with_broker(
     pool: sqlx::PgPool,
     entity_access_service: Arc<ToolEntityAccessService>,
     broker: ToolEventBroker,
-    task_status_rollout: Arc<dyn system_properties::TaskStatusRollout>,
 ) -> Arc<ToolPropertiesService> {
     properties_service_with_events(
         pool,
         entity_access_service,
         MaybeToolEventBroker::Real(broker),
-        task_status_rollout,
     )
 }
 
@@ -1414,7 +1411,6 @@ fn properties_service_with_events(
     pool: sqlx::PgPool,
     entity_access_service: Arc<ToolEntityAccessService>,
     broker: MaybeToolEventBroker,
-    task_status_rollout: Arc<dyn system_properties::TaskStatusRollout>,
 ) -> Arc<ToolPropertiesService> {
     Arc::new(
         properties::PropertiesServiceImpl::new(
@@ -1430,8 +1426,7 @@ fn properties_service_with_events(
                 initiative::outbound::PgInitiativeRepo::new(pool),
             ),
         ))
-        .with_event_broker(broker)
-        .with_task_status_rollout(task_status_rollout),
+        .with_event_broker(broker),
     )
 }
 
@@ -1440,13 +1435,11 @@ pub fn build_task_properties_adapter(
     pool: sqlx::PgPool,
     properties: Arc<ToolPropertiesService>,
     entity_access_service: Arc<ToolEntityAccessService>,
-    task_status_rollout: Arc<dyn system_properties::TaskStatusRollout>,
 ) -> TaskPropertiesAdapter {
     TaskPropertiesAdapter {
-        system_properties: Arc::new(
-            SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool))
-                .with_task_status_rollout(task_status_rollout),
-        ),
+        system_properties: Arc::new(SystemPropertiesServiceImpl::new(
+            PgSystemPropertiesRepository::new(pool),
+        )),
         properties,
         entity_access_service,
     }

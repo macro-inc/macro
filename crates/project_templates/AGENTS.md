@@ -22,6 +22,7 @@ PostgreSQL persistence. Projects are initiatives, not Drive folders.
 - Admit an immutable application snapshot before entity creation and reuse its IDs on every retry.
 - Cap starters at 100, page template lists by creation order in batches of 100, and retain inline fields when a task-template reference becomes unavailable.
 - Use owning-service ports for initiative, document, property, and team data; never query their tables here.
+- Capture selected status categories through the existing property snapshot; exclude completed-category starter tasks without checking a fixed option UUID.
 
 ## Checks
 

@@ -4914,11 +4914,11 @@ export const getCallRecordResponse = zod
               ),
           })
           .describe(
-            "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file."
+            "One recorded stretch of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting rejoined before its end: from the\ncall's start, a resume or a later session's start, until a stop or the\nsession's end. Each part has its own file."
           )
       )
       .describe(
-        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting that emptied and was rejoined\nbefore its end (one or more per session), in order, each with its own\nfile; what was said between them was not recorded. Empty for a call\nnever stopped or resumed: its one recording is `recording_url`, which\nis also part 0's file."
       ),
     recordingPreviewUrl: zod
       .string()
@@ -5349,7 +5349,7 @@ export const getCallRecordingQueryParams = zod.object({
     .number()
     .optional()
     .describe(
-      "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped."
+      "The part of a recording its owner stopped and resumed, or of a\nscheduled meeting rejoined before its end (`recordingParts[].index`);\nthe first part when left out, which is a call's only recording when\nit was never stopped or resumed."
     ),
 });
 
@@ -12281,6 +12281,12 @@ export const previewCrmMergeResponse = zod
                                 zod
                                   .object({
                                     id: zod.uuid().describe('Record id.'),
+                                    label: zod
+                                      .string()
+                                      .nullish()
+                                      .describe(
+                                        'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                      ),
                                     name: zod
                                       .string()
                                       .describe(
@@ -12293,6 +12299,12 @@ export const previewCrmMergeResponse = zod
                             survivor: zod
                               .object({
                                 id: zod.uuid().describe('Record id.'),
+                                label: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                  ),
                                 name: zod
                                   .string()
                                   .describe(
@@ -12384,6 +12396,12 @@ export const previewCrmMergeResponse = zod
         zod
           .object({
             id: zod.uuid().describe('Record id.'),
+            label: zod
+              .string()
+              .nullish()
+              .describe(
+                'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+              ),
             name: zod.string().describe('Display name, as listings show it.'),
           })
           .describe('A record as the review names it.')
@@ -12392,6 +12410,12 @@ export const previewCrmMergeResponse = zod
     survivor: zod
       .object({
         id: zod.uuid().describe('Record id.'),
+        label: zod
+          .string()
+          .nullish()
+          .describe(
+            'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+          ),
         name: zod.string().describe('Display name, as listings show it.'),
       })
       .describe('A record as the review names it.'),
@@ -19476,11 +19500,6 @@ export const getCrmPipelineTableResponse = zod
                                 .describe(
                                   'The stable semantic group of a status, independent of its label or option ID.'
                                 ),
-                              lifecycle: zod
-                                .enum(['active', 'retiring', 'retired'])
-                                .describe(
-                                  'Whether a status remains available for new selections.'
-                                ),
                             })
                             .describe(
                               'Client-facing metadata for a status option, independent of its option identity.'
@@ -21511,11 +21530,6 @@ export const getDatabaseResponse = zod
                                         ])
                                         .describe(
                                           'The stable semantic group of a status, independent of its label or option ID.'
-                                        ),
-                                      lifecycle: zod
-                                        .enum(['active', 'retiring', 'retired'])
-                                        .describe(
-                                          'Whether a status remains available for new selections.'
                                         ),
                                     })
                                     .describe(
@@ -26719,11 +26733,6 @@ export const inferDatabaseColumnTypeResponse = zod
                             ])
                             .describe(
                               'The stable semantic group of a status, independent of its label or option ID.'
-                            ),
-                          lifecycle: zod
-                            .enum(['active', 'retiring', 'retired'])
-                            .describe(
-                              'Whether a status remains available for new selections.'
                             ),
                         })
                         .describe(
@@ -102600,6 +102609,12 @@ export const getTimerResponse = zod
             id: zod
               .uuid()
               .describe("The timer's id, kept by the entry it becomes."),
+            plannedSessionId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+              ),
             startedAt: zod.iso
               .datetime({})
               .describe("When it started, by the server's clock."),
@@ -102634,6 +102649,12 @@ export const startTimerBody = zod
       .nullish()
       .describe(
         'A UUIDv7 chosen by the client, so a retry starts once; generated when omitted.'
+      ),
+    plannedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
       ),
     startedAt: zod.iso
       .datetime({})
@@ -102715,11 +102736,23 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
+    stoppedReplacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session that saved entry replaced, when the previous timer\nwas started from one.'
+      ),
     timer: zod
       .object({
         id: zod
           .uuid()
           .describe("The timer's id, kept by the entry it becomes."),
+        plannedSessionId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          ),
         startedAt: zod.iso
           .datetime({})
           .describe("When it started, by the server's clock."),
@@ -102819,6 +102852,12 @@ export const stopTimerResponse = zod
           ),
       ])
       .optional(),
+    replacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout.'
+      ),
   })
   .describe(
     'The entry a stop saved; none when the timer was discarded or ran under half a minute.'

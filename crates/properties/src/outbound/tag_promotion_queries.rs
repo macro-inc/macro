@@ -82,6 +82,7 @@ pub async fn promote_tag_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -197,6 +198,7 @@ async fn load_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -228,6 +230,7 @@ async fn find_option_by_name(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at

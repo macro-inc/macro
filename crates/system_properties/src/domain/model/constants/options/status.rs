@@ -54,11 +54,6 @@ impl StatusOption {
     pub const CANCELED_UUID: Uuid = BuiltinTaskStatus::CANCELED_UUID;
     pub const DUPLICATE_UUID: Uuid = BuiltinTaskStatus::DUPLICATE_UUID;
 
-    /// Whether new assignments require the shared Backlog and Duplicate rollout.
-    pub const fn requires_rollout(self) -> bool {
-        matches!(self, Self::Backlog | Self::Duplicate)
-    }
-
     /// Get the UUID for this option.
     pub const fn uuid(&self) -> Uuid {
         self.builtin().uuid()

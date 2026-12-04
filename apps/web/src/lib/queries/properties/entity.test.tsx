@@ -867,7 +867,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
                 display_order: 0,
                 status: {
                   category: 'completed',
-                  lifecycle: 'active',
                 },
               },
             ],

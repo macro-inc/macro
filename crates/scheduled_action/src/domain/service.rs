@@ -33,6 +33,7 @@ use super::models::{
     MAX_DESCRIPTION_CHARS, OwnerNotUserError, Requester, RoutineCheck, RunCaller, RunningRun,
     ScheduledAction, SubRoutine, SubRoutineKey,
 };
+use super::nul_characters::refuse_nul;
 use super::ports::{
     CodeUpgrades, DraftHandBacks, NoRoutineCode, OwnerInboxes, RequestSessions, RoutineCode,
     RoutinePlans, SavedAction, ScheduledActionExecutor, ScheduledActionRepo,
@@ -487,6 +488,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         if requester == Requester::Program && writes_as_owner(&input.task) {
             return Err(ActionPolicyError::OwnerIdentityNeedsPerson.into());
         }
+        refuse_nul(&input)?;
         let owner = principal.owner();
         let owner_user = owner.as_user().ok_or(OwnerNotUserError {
             owner_type: owner.owner_type(),
@@ -567,6 +569,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let mut problems = Vec::new();
         let mut steps = Vec::new();
         let found = [
+            refuse_nul(&input).map_err(anyhow::Error::from),
             description(&input.description).map(|_| ()),
             input
                 .appearance
@@ -861,6 +864,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Plans: RoutinePlans,
     {
         require_explicit_selection(&action.task, &input.task)?;
+        refuse_nul(&input)?;
         let was_active = action.is_active();
         input.task = named_steps(&input.task);
         // Clients don't echo the SDK the stored code was checked against.
@@ -1054,6 +1058,7 @@ fn check_problem(error: anyhow::Error) -> Result<String> {
     use agent_session::domain::routines::RoutineSessionError;
     let theirs = match error.downcast_ref::<ActionPolicyError>() {
         Some(ActionPolicyError::NotFound | ActionPolicyError::UpdateConflict) => false,
+        Some(policy @ ActionPolicyError::NulCharacter(_)) => return Ok(policy.for_caller()),
         Some(_) => true,
         None => {
             error.downcast_ref::<TargetValidationError>().is_some()
@@ -1297,6 +1302,7 @@ where
             Err(error) => match error.downcast_ref::<ActionPolicyError>() {
                 Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
                 Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
+                Some(ActionPolicyError::NulCharacter(_)) => "refused_nul",
                 _ => "failed",
             },
         };

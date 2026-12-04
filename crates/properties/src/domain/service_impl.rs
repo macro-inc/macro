@@ -33,9 +33,7 @@ use models_properties::service::property_definition_with_options::PropertyDefini
 use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
 use models_properties::service::property_value::PropertyValue;
 use models_properties::{EntityReference, EntityType};
-use system_properties::{
-    DisabledTaskStatusRollout, StatusOption, SystemPropertyKey, TaskStatusRollout,
-};
+use system_properties::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::error::{InvalidStoredPropertyValue, PropertiesErr};
@@ -135,7 +133,6 @@ where
     notification_service: Option<N>,
     event_broker: B,
     initiative_assignees: Option<Arc<dyn InitiativeAssigneeService>>,
-    task_status_rollout: Arc<dyn TaskStatusRollout>,
 }
 
 impl<R, P, N> PropertiesServiceImpl<R, P, N>
@@ -156,7 +153,6 @@ where
             notification_service,
             event_broker: NoopMacroEventBroker,
             initiative_assignees: None,
-            task_status_rollout: Arc::new(DisabledTaskStatusRollout),
         }
     }
 }
@@ -179,7 +175,6 @@ where
             notification_service: self.notification_service,
             event_broker,
             initiative_assignees: self.initiative_assignees,
-            task_status_rollout: self.task_status_rollout,
         }
     }
 
@@ -190,19 +185,6 @@ where
     ) -> Self {
         self.initiative_assignees = Some(initiative_assignees);
         self
-    }
-
-    /// Supply the shared availability decision for rollout-gated task assignments.
-    pub fn with_task_status_rollout(mut self, rollout: Arc<dyn TaskStatusRollout>) -> Self {
-        self.task_status_rollout = rollout;
-        self
-    }
-
-    async fn require_backlog_enabled(&self) -> Result<(), PropertiesErr> {
-        if !self.task_status_rollout.backlog_enabled().await {
-            return Err(PropertiesErr::StatusActionUnavailable);
-        }
-        Ok(())
     }
 
     /// Publish a property lifecycle event without coupling broker availability
@@ -844,19 +826,11 @@ where
         }
         if entity_type == EntityType::Task
             && property_definition_id == SystemPropertyKey::STATUS_UUID
-        {
-            if option_ids
+            && option_ids
                 .iter()
                 .any(|option_id| StatusOption::from_uuid(*option_id).is_none())
-            {
-                return Err(PropertiesErr::StatusActionUnavailable);
-            }
-            if option_ids
-                .iter()
-                .any(|id| StatusOption::from_uuid(*id).is_some_and(StatusOption::requires_rollout))
-            {
-                self.require_backlog_enabled().await?;
-            }
+        {
+            return Err(PropertiesErr::StatusActionUnavailable);
         }
         if !option_ids.is_empty() {
             self.validate_property_options(property_definition_id, &option_ids)

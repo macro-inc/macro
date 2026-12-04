@@ -118,87 +118,68 @@ async fn imported_access(
 }
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
-async fn backlog_import_respects_rollout_and_cleans_up_failed_creations(
-    pool: PgPool,
-) -> anyhow::Result<()> {
+async fn backlog_import_saves_status_and_assignee(pool: PgPool) -> anyhow::Result<()> {
     let users = users(&pool).await?;
+    let host = host::host(&pool).await;
     let properties = import::domain::ports::ImportedTaskProperties {
         status: Some("Backlog".into()),
         ..Default::default()
     };
-    for environment in [
-        macro_env::Environment::Production,
-        macro_env::Environment::Local,
-    ] {
-        let enabled = matches!(environment, macro_env::Environment::Local);
-        let rollout = Arc::new(
-            system_properties::outbound::rollout::FeatureFlagTaskStatusRollout::<
-                feature_flags::outbound::fake::FakeFeatureFlags,
-            >::new(None, environment),
-        );
-        let host = host::host_with_status_rollout(&pool, rollout).await;
-        for tracker in [false, true] {
-            let id = Uuid::now_v7();
-            let result = if tracker {
-                host.creator
-                    .create_tracker_task(
-                        &users.owner,
-                        id,
-                        "Imported task",
-                        "Body",
-                        &properties,
-                        None,
-                        ImportVisibility::Personal,
-                    )
-                    .await
-            } else {
-                host.creator
-                    .create_task(
-                        &users.owner,
-                        id,
-                        "Imported task",
-                        "Body",
-                        &Default::default(),
-                        &properties,
-                        None,
-                        None,
-                        ImportVisibility::Personal,
-                    )
-                    .await
-            };
-            assert_eq!(result.is_ok(), enabled);
-            let stored = sqlx::query!(
-                r#"SELECT ep.values AS "status_value?", assignees.values AS "assignees_value?"
-                   FROM "Document" d
-                   LEFT JOIN entity_properties ep ON ep.entity_id = d.id
-                       AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
-                   LEFT JOIN entity_properties assignees ON assignees.entity_id = d.id
-                       AND assignees.entity_type = 'TASK' AND assignees.property_definition_id = $3
-                   WHERE d.id = $1 AND d."deletedAt" IS NULL"#,
-                id.to_string(),
-                system_properties::SystemPropertyKey::STATUS_UUID,
-                system_properties::SystemPropertyKey::ASSIGNEES_UUID,
-            )
-            .fetch_optional(&pool)
-            .await?;
-            let expected = enabled.then(|| {
-                Some(serde_json::json!({
-                    "type": "SelectOption",
-                    "value": [system_properties::StatusOption::BACKLOG_UUID],
-                }))
-            });
-            assert_eq!(
-                stored.as_ref().map(|row| row.status_value.clone()),
-                expected
-            );
-            if enabled {
-                let assigned = stored
-                    .and_then(|row| row.assignees_value)
-                    .expect("creator assignment on imported task");
-                assert_eq!(assigned["type"], "EntityReference");
-                assert_eq!(assigned["value"][0]["entity_id"], users.owner.as_ref());
-            }
+    for tracker in [false, true] {
+        let id = Uuid::now_v7();
+        if tracker {
+            host.creator
+                .create_tracker_task(
+                    &users.owner,
+                    id,
+                    "Imported task",
+                    "Body",
+                    &properties,
+                    None,
+                    ImportVisibility::Personal,
+                )
+                .await?;
+        } else {
+            host.creator
+                .create_task(
+                    &users.owner,
+                    id,
+                    "Imported task",
+                    "Body",
+                    &Default::default(),
+                    &properties,
+                    None,
+                    None,
+                    ImportVisibility::Personal,
+                )
+                .await?;
         }
+        let stored = sqlx::query!(
+            r#"SELECT ep.values AS "status_value?", assignees.values AS "assignees_value?"
+               FROM "Document" d
+               LEFT JOIN entity_properties ep ON ep.entity_id = d.id
+                   AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
+               LEFT JOIN entity_properties assignees ON assignees.entity_id = d.id
+                   AND assignees.entity_type = 'TASK' AND assignees.property_definition_id = $3
+               WHERE d.id = $1 AND d."deletedAt" IS NULL"#,
+            id.to_string(),
+            system_properties::SystemPropertyKey::STATUS_UUID,
+            system_properties::SystemPropertyKey::ASSIGNEES_UUID,
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(
+            stored.status_value,
+            Some(serde_json::json!({
+                "type": "SelectOption",
+                "value": [system_properties::StatusOption::BACKLOG_UUID],
+            }))
+        );
+        let assigned = stored
+            .assignees_value
+            .expect("creator assignment on imported task");
+        assert_eq!(assigned["type"], "EntityReference");
+        assert_eq!(assigned["value"][0]["entity_id"], users.owner.as_ref());
     }
     Ok(())
 }

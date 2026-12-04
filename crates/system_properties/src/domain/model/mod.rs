@@ -10,4 +10,4 @@ pub use constants::{EffortOption, PriorityOption, StageOption, StatusOption, Sys
 pub use error::SystemPropertyError;
 pub use inbound::{CrmRecordLink, EmailAttachmentInput, EmailAttachmentProperty, SourceEntity};
 pub use repository::PropertyRow;
-pub use task_status_write::TaskStatusWritePermit;
+pub(crate) use task_status_write::validate_task_status_copy_value;

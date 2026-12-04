@@ -7,6 +7,8 @@ import {
   namesMailView,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
+import { leavesOutMemberAddress } from '@core/util/member-address-match';
+import type { EntityData } from '@entity';
 import { match } from 'ts-pattern';
 import type { SearchIndexId } from './search-filters';
 import {
@@ -1209,6 +1211,23 @@ function readQuery(
  */
 const leavesOut = (term: string) =>
   term.startsWith('-') && !term.startsWith('--') && hasWord(term.slice(1));
+
+/**
+ * Whether a local row is left out by `leftOutWords`: its name holds one, or,
+ * for a channel, one holding `@` is in another member's address, as the
+ * service leaves them out.
+ */
+export function leavesOutRow(
+  entity: EntityData,
+  leftOutWords: readonly string[],
+  viewerId: string | undefined
+): boolean {
+  if (leavesOutName(entity.name, leftOutWords)) return true;
+  return (
+    entity.type === 'channel' &&
+    leavesOutMemberAddress(entity.participantIds, viewerId, leftOutWords)
+  );
+}
 
 /**
  * Whether `name` holds one of `leftOutWords`, ignoring case, as the

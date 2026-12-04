@@ -1,7 +1,3 @@
-import {
-  enableTaskBacklog,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property, PropertyOption } from '../types';
 import { builtinStatusCategory } from './task-status';
@@ -50,28 +46,12 @@ export function withDefinitionOptions(
   return changed ? resolved : properties;
 }
 
-export function isTaskStatusSelectable(
-  id: string,
-  metadata: PropertyOption['status'],
-  backlogEnabled = isFeatureEnabled(enableTaskBacklog)
-): boolean {
-  if (builtinStatusCategory(id) === undefined) return false;
-  if (
-    (id === PROPERTY_OPTION_IDS.STATUS.BACKLOG ||
-      id === PROPERTY_OPTION_IDS.STATUS.DUPLICATE) &&
-    !backlogEnabled
-  )
-    return false;
-  return !metadata || metadata.lifecycle === 'active';
-}
-
 export function selectablePropertyOptions(
   property: Pick<
     Property,
     'propertyDefinitionId' | 'allowedOptionIds' | 'options'
   >,
-  options: PropertyOption[] = property.options ?? [],
-  backlogEnabled = isFeatureEnabled(enableTaskBacklog)
+  options: PropertyOption[] = property.options ?? []
 ): PropertyOption[] {
   const allowed = property.allowedOptionIds;
   if (!allowed && property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
@@ -80,6 +60,7 @@ export function selectablePropertyOptions(
     if (allowed && !allowed.includes(option.id)) return false;
     if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
       return true;
-    return isTaskStatusSelectable(option.id, option.status, backlogEnabled);
+    // A newer server can seed options before this client supports assigning them.
+    return builtinStatusCategory(option.id) !== undefined;
   });
 }

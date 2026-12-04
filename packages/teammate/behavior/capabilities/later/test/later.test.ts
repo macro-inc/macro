@@ -4,6 +4,7 @@ import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import type { TaskPriority } from '@macro-inc/sdk';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
+import { cancelledError, wakeStops } from '../../../agent/wake.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   changesSince,
@@ -19,15 +20,28 @@ import {
 } from '../../../events/handlers/later.ts';
 import { receipts } from '../../chat/receipts.ts';
 import type { Change } from '../../heartbeat/committer.ts';
-import { claim, type Digest, maxAttempts } from '../../jobs/digest.ts';
+import {
+  cancelAsked,
+  claim,
+  type Digest,
+  maxAttempts,
+} from '../../jobs/digest.ts';
 import { quietPrefix } from '../../jobs/names.ts';
 import { jobStore } from '../../jobs/store.ts';
 import type { JobTasks, Synced } from '../../jobs/tasks.ts';
 import { requestKey } from '../../steer/context.ts';
 import { notes } from '../../steer/notes.ts';
-import { runningWakes } from '../../steer/running.ts';
+import { type Job, runningWakes } from '../../steer/running.ts';
+import {
+  type CancelPorts,
+  cancelHandler,
+  cancelHere,
+  cancelledLine,
+  relayedCancel,
+} from '../cancel.ts';
 import { laterContext } from '../context.ts';
 import {
+  cancelJob,
   finishTask,
   later,
   laterModule,
@@ -175,6 +189,7 @@ const area = (
   const asked: Change[] = [];
   const logged: object[] = [];
   const woken: string[] = [];
+  const cancelLines: string[] = [];
   return {
     clock,
     schedules,
@@ -192,6 +207,12 @@ const area = (
     holds: async () => options.held,
     seen: new Map<string, string>(),
     status: { signal: () => undefined, jobEnded: () => undefined },
+    /** The work log's cancel lines, as the runner wrote them. */
+    cancelLines,
+    logCancelled: async (job: Digest) => {
+      if (job.cancel !== undefined)
+        cancelLines.push(cancelledLine(job.label, job.cancel));
+    },
     tasks,
     taskCalls,
     taskPriorities,
@@ -213,6 +234,8 @@ const area = (
         ? { kind: 'done', reply: 'ok' }
         : options.wake(text);
     },
+    /** The stops its wakes register, as the Pi brain's do. */
+    stops: wakeStops(),
     trace: traced.trace,
     steer: {
       running: runningWakes({
@@ -830,6 +853,11 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       macro: async () => {
         throw new Error('no Macro in this test');
       },
+      relay: async () => {
+        throw new Error('no relay in this test');
+      },
+      log: { event: async () => undefined, file: (stream) => stream },
+      side: { kind: 'script' },
     },
     {
       send: async (channelId) => ({ channelId, messageId: 'ack1' }),
@@ -837,7 +865,17 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
     },
     wakeReceipts,
     freeLock,
-    'run/boot/record.json'
+    'run/boot/record.json',
+    {
+      running: runningWakes({
+        disk,
+        join,
+        directory: 'run/steer/running',
+        requestKey,
+      }),
+      wakeId: () => undefined,
+      stops: wakeStops(),
+    }
   ).decorations;
   await work.start({ task: 'x', label: 'y', channelId: 'dm1', ack: 'On it.' });
   expect(await wakeReceipts.of('w1')).toEqual([
@@ -1419,4 +1457,353 @@ test('a timer a cut-off run left running is stopped when the agent boots', async
   await startUp(booting);
   expect(context.timerCalls).toEqual(['start t9', 'stop t9']);
   expect(context.logged).toContainEqual({ timer_dangling: 'stopped' });
+});
+
+/** The cancel's ports over the area: its runner's pool, and a wait for the run's end that `sleep` bounds. */
+const cancelPorts = (
+  context: ReturnType<typeof area>,
+  sleep: (milliseconds: number) => Promise<void>
+): CancelPorts => ({
+  jobs: context.jobs,
+  running: context.pool.running,
+  clock: { now: context.clock.now, sleep },
+  trace: context.trace,
+  wakes: context.steer.running,
+  stops: context.stops,
+  logCancelled: context.logCancelled,
+});
+
+/**
+ * What a job's wake does as the Pi brain runs it: it is on record as the
+ * job's, registers its stop, says it is running, and goes on until stopped.
+ */
+const runUntilStopped = async (
+  context: ReturnType<typeof area>,
+  wakeId: string,
+  job: Job,
+  running: () => void
+): Promise<void> => {
+  await context.steer.running.started({
+    wakeId,
+    event: 'digests',
+    startedAt: start,
+    job,
+  });
+  const stopped = Promise.withResolvers<void>();
+  const unregister = context.stops.register(wakeId, stopped.resolve);
+  running();
+  await stopped.promise;
+  unregister();
+};
+
+/** A wait that never ends: the run's end always comes first. */
+const forever = (): Promise<void> => new Promise(() => {});
+
+test('a running job called off stops its wake, ends cancelled with who stopped it, frees the computer, and says nothing', async () => {
+  const started = Promise.withResolvers<void>();
+  const context = area({
+    wake: async (text) => {
+      if (!text.includes('Book the flight.'))
+        return { kind: 'done', reply: 'ok' };
+      await runUntilStopped(
+        context,
+        'w1',
+        { taskId: 'j1', label: 'book the flight' },
+        started.resolve
+      );
+      return { kind: 'failed', error: cancelledError };
+    },
+    pool: 2,
+  });
+  await context.work.start({
+    task: 'Book the flight.',
+    label: 'book the flight',
+    channelId: 'dm1',
+    ack: 'On it.',
+    computer: true,
+  });
+  await context.work.start({
+    task: 'Fill the form.',
+    label: 'fill the form',
+    computer: true,
+  });
+  await runNext(context);
+  await started.promise;
+  expect((await digestOf(context, 'j2')).waiting).toBe('computer_busy');
+
+  const answer = await cancelHere(cancelPorts(context, forever), {
+    taskId: 'j1',
+    reason: { by: 'call', note: 'Bo' },
+  });
+  await runAll(context);
+
+  expect(answer).toEqual({ status: 'cancelled' });
+  const job = await digestOf(context, 'j1');
+  expect(job.status).toBe('cancelled');
+  expect(job.cancel).toEqual({ by: 'call', note: 'Bo', at: start });
+  expect(job.run?.outcome).toBe('cancelled');
+  // Only the acknowledgement: no fallback line, no run for its leftovers.
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+  expect(context.cancelLines).toEqual([
+    'Stopped "book the flight" before it finished, at Bo\'s request, on a call.',
+  ]);
+  expect(context.timerCalls).toEqual(['start t1', 'stop t1']);
+  expect(
+    await context.steer.running.expected(context.woken[0] ?? '')
+  ).toBeUndefined();
+  // The computer is free: the job behind it ran.
+  expect(context.woken).toHaveLength(2);
+  expect((await digestOf(context, 'j2')).attempts).toBe(1);
+  await syncTasks(context, (await context.jobs.list()).digests);
+  expect(context.taskCalls).toContain('t1 canceled');
+  const cancelSpan = context.spans.recorded.find(
+    ({ name }) => name === 'agent.job.cancel'
+  );
+  expect(cancelSpan?.attributes).toEqual({
+    'agent.task_id': 'j1',
+    'agent.job.cancel_by': 'call',
+    'agent.job.cancel_self': false,
+    'agent.job.cancel_reached': true,
+    'agent.job.cancel_outcome': 'cancelled',
+    'agent.job.cancel_wait_ms': 0,
+  });
+  const runSpan = context.spans.recorded.find(
+    ({ name, attributes }) =>
+      name === 'agent.task' && attributes['agent.task_id'] === 'j1'
+  );
+  expect(runSpan?.attributes['agent.job.status']).toBe('cancelled');
+});
+
+test("a wake that doesn't stop within the wait is answered stopping, and still ends the job cancelled", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const context = area({
+    wake: async () => {
+      started.resolve();
+      await release.promise;
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'Sort mail.',
+    label: 'sort mail',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runNext(context);
+  await started.promise;
+  const waited: number[] = [];
+
+  const answer = await cancelHere(
+    cancelPorts(context, async (milliseconds) => {
+      waited.push(milliseconds);
+    }),
+    { taskId: 'j1', reason: { by: 'owner', note: 'not needed' } }
+  );
+
+  expect(answer).toEqual({ status: 'stopping' });
+  expect(waited).toEqual([10_000]);
+  expect((await digestOf(context, 'j1')).status).toBe('running');
+  release.resolve();
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).status).toBe('cancelled');
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+  expect(context.cancelLines).toEqual([
+    'Stopped "sort mail" before it finished, at my owner\'s request. Why: not needed',
+  ]);
+});
+
+test('a run that gives its final word while the cancel is on its way keeps it', async () => {
+  const started = Promise.withResolvers<void>();
+  const context = area({
+    wake: async () => {
+      await finishTask(context, {
+        taskId: 'j1',
+        outcome: 'done',
+        text: 'Booked.',
+      });
+      await runUntilStopped(
+        context,
+        'w1',
+        { taskId: 'j1', label: 'book' },
+        started.resolve
+      );
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'Book.',
+    label: 'book',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runNext(context);
+  await started.promise;
+
+  const answer = await cancelHere(cancelPorts(context, forever), {
+    taskId: 'j1',
+    reason: { by: 'agent' },
+  });
+  await runAll(context);
+
+  expect(answer).toEqual({ status: 'alreadyFinished' });
+  const job = await digestOf(context, 'j1');
+  expect(job.status).toBe('done');
+  expect(job.cancel).toBeUndefined();
+  expect(context.cancelLines).toEqual([]);
+});
+
+test('a job that has ended is left as it is', async () => {
+  const context = area();
+  await context.work.start({ task: 'Tidy.', label: 'tidy' });
+  await runAll(context);
+  const before = await digestOf(context, 'j1');
+
+  const answer = await cancelHere(cancelPorts(context, forever), {
+    taskId: 'j1',
+    reason: { by: 'owner' },
+  });
+
+  expect(answer).toEqual({ status: 'alreadyFinished' });
+  expect(await digestOf(context, 'j1')).toEqual(before);
+  expect(context.cancelLines).toEqual([]);
+});
+
+test('a job waiting its turn is cancelled at once and never runs', async () => {
+  const context = area({ held: 'the daily cap' });
+  await context.work.start({
+    task: 'Tidy.',
+    label: 'tidy',
+    channelId: 'dm1',
+    ack: 'Next.',
+  });
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).waiting).toBe('held');
+
+  const answer = await cancelHere(cancelPorts(context, forever), {
+    taskId: 'j1',
+    reason: { by: 'agent', note: 'done by hand' },
+  });
+  await runAll(context);
+
+  expect(answer).toEqual({ status: 'notRunning' });
+  const job = await digestOf(context, 'j1');
+  expect(job.status).toBe('cancelled');
+  expect(job.waiting).toBeUndefined();
+  expect(context.woken).toEqual([]);
+  expect(context.cancelLines).toEqual([
+    'Stopped "tidy" before it finished, on my own. Why: done by hand',
+  ]);
+  await expect(
+    cancelHere(cancelPorts(context, forever), {
+      taskId: 'j9',
+      reason: { by: 'owner' },
+    })
+  ).rejects.toThrow('no task j9');
+});
+
+test("a job's own wake calling it off is answered stopping at once, never waiting on itself", async () => {
+  const started = Promise.withResolvers<void>();
+  const context = area({
+    wake: async () => {
+      await runUntilStopped(
+        context,
+        'w1',
+        { taskId: 'j1', label: 'tidy' },
+        started.resolve
+      );
+      return { kind: 'failed', error: cancelledError };
+    },
+  });
+  await context.work.start({ task: 'Tidy.', label: 'tidy' });
+  await runNext(context);
+  await started.promise;
+
+  const answer = await cancelHere(cancelPorts(context, forever), {
+    taskId: 'j1',
+    reason: { by: 'owner' },
+    wakeId: 'w1',
+  });
+  await runAll(context);
+
+  expect(answer).toEqual({ status: 'stopping' });
+  expect((await digestOf(context, 'j1')).status).toBe('cancelled');
+});
+
+test("a script's cancel reaches the agent's process over the relay, with its wake and its trace", async () => {
+  const context = area({ held: 'the daily cap' });
+  await context.work.start({ task: 'Tidy.', label: 'tidy' });
+  const parents: (string | undefined)[] = [];
+  const asks: object[] = [];
+  const handler = cancelHandler((ask, parent) => {
+    asks.push(ask);
+    parents.push(parent);
+    return cancelHere(cancelPorts(context, forever), ask, parent);
+  });
+  const sent: string[] = [];
+  const cancels = relayedCancel({
+    relay: async () => ({ url: 'http://relay', token: 'capability' }),
+    keyHeader: 'x-key',
+    send: (request) => {
+      sent.push(`${request.url} ${request.headers.get('x-key')}`);
+      return handler(request);
+    },
+    trace: context.trace,
+    wakeId: () => 'w7',
+  });
+
+  expect(
+    await cancelJob(
+      { cancels },
+      { taskId: 'j1', reason: { by: 'call', note: ' Bo ' } }
+    )
+  ).toEqual({ status: 'notRunning' });
+  expect(sent).toEqual(['http://relay/local/jobs/cancel capability']);
+  expect(asks).toEqual([
+    { taskId: 'j1', reason: { by: 'call', note: 'Bo' }, wakeId: 'w7' },
+  ]);
+  expect(parents).toEqual([context.spans.traceparent]);
+  expect((await digestOf(context, 'j1')).cancel?.note).toBe('Bo');
+  // What the agent's process refuses comes back as the error it is.
+  await expect(
+    cancels({ taskId: 'j9', reason: { by: 'owner' } })
+  ).rejects.toThrow('no task j9');
+  // A call's cancel names who asked; nothing is sent without it.
+  await expect(
+    cancelJob({ cancels }, { taskId: 'j1', reason: { by: 'call' } })
+  ).rejects.toThrow('who on the call asked');
+  await expect(
+    cancelJob(
+      { cancels },
+      { taskId: 'j1', reason: { by: 'owner', note: 'x'.repeat(201) } }
+    )
+  ).rejects.toThrow('at most 200 characters');
+  expect(sent).toHaveLength(2);
+});
+
+test('after a restart, a run called off before it is cancelled, never run again, and says nothing', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : cancelAsked(
+          claim(digest, 'boot-1', context.clock.now()),
+          { by: 'owner' },
+          context.clock.now()
+        )
+  );
+  await recover(context, { bootId: 'boot-2' });
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).status).toBe('cancelled');
+  expect(context.woken).toEqual([]);
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+  expect(context.cancelLines).toEqual([
+    'Stopped "a" before it finished, at my owner\'s request.',
+  ]);
 });

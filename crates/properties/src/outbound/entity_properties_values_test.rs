@@ -23,6 +23,20 @@ async fn task_status_reads_preserve_unresolved_and_ambiguous_selections(
     let unknown = Uuid::from_u128(0x12345678_0000_0000_0000_000000000099);
     let priority = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
     let low = Uuid::parse_str("10111111-1111-1111-1111-111111111111")?;
+    let workflow = Uuid::parse_str("dddddddd-dddd-dddd-dddd-dddddddddddd")?;
+    let workflow_option = Uuid::parse_str("10dddddd-dddd-dddd-dddd-dddddddddddd")?;
+    sqlx::query!(
+        "UPDATE property_definitions SET is_status = true WHERE id = $1",
+        workflow
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE property_options SET status_category = 'completed' WHERE id = $1",
+        workflow_option
+    )
+    .execute(&pool)
+    .await?;
     let cases = [
         (EntityType::Task, status, vec![completed], vec![completed]),
         (EntityType::Task, status, vec![unknown], vec![unknown]),
@@ -55,7 +69,7 @@ async fn task_status_reads_preserve_unresolved_and_ambiguous_selections(
             EntityType::Initiative,
             status,
             vec![completed, unknown],
-            vec![completed],
+            vec![completed, unknown],
         ),
         (
             EntityType::Task,
@@ -63,9 +77,29 @@ async fn task_status_reads_preserve_unresolved_and_ambiguous_selections(
             vec![low, unknown, low],
             vec![low],
         ),
+        (
+            EntityType::Document,
+            workflow,
+            vec![workflow_option],
+            vec![workflow_option],
+        ),
+        (EntityType::Document, workflow, vec![unknown], vec![unknown]),
+        (
+            EntityType::Document,
+            workflow,
+            vec![workflow_option, unknown, workflow_option],
+            vec![workflow_option, unknown, workflow_option],
+        ),
     ];
     for (entity_type, definition, selected, expected) in cases {
         let entity_id = Uuid::now_v7().to_string();
+        let category = if selected.len() == 1
+            && (selected[0] == completed || selected[0] == workflow_option)
+        {
+            Some("completed")
+        } else {
+            None
+        };
         sqlx::query!(
             "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, $3, $4, $5)",
             Uuid::now_v7(),
@@ -96,6 +130,22 @@ async fn task_status_reads_preserve_unresolved_and_ambiguous_selections(
         )
         .await?;
         assert_eq!(filtered[&entity_id][0].value, expected);
+        if !selected.is_empty() {
+            let indexed = entity_properties_get_query::get_entity_properties_for_index(
+                &pool,
+                &entity_id,
+                entity_type,
+            )
+            .await?;
+            assert_eq!(indexed[0].status_category.as_deref(), category);
+            let batch = entity_properties_get_query::get_entity_properties_for_index_batch(
+                &pool,
+                &[entity_id.clone()],
+                entity_type,
+            )
+            .await?;
+            assert_eq!(batch[&entity_id][0].status_category.as_deref(), category);
+        }
     }
     Ok(())
 }

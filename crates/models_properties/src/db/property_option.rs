@@ -18,6 +18,8 @@ pub struct PropertyOption {
     pub number_value: Option<f64>,
     pub string_value: Option<String>,
     pub color: Option<String>,
+    /// Authoritative semantic category, present only on status-type options.
+    pub status_category: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -47,7 +49,9 @@ impl std::convert::TryFrom<PropertyOption> for crate::service::property_option::
             display_order: db.display_order,
             value,
             color: db.color,
-            status_metadata: None,
+            status_metadata: crate::shared::status::StatusOptionMetadata::from_stored_category(
+                db.status_category.as_deref(),
+            ),
             created_at: db.created_at,
             updated_at: db.updated_at,
         })
