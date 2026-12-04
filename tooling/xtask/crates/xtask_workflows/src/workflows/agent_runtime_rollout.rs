@@ -1,11 +1,14 @@
-//! Build an immutable runtime from main and request activation on one dev
-//! teammate with `teammates_admin runtime update`, through agent_harness_service's
-//! internal routes with dev's internal API key: no database access.
+//! Build an immutable runtime from main and request activation on one
+//! teammate of an environment with `teammates_admin runtime update`, through
+//! the environment's teammates control plane (`POST /internal/admin`). The
+//! roll-out job runs in the `teammates-<env>` GitHub environment, whose
+//! `TEAMMATES_OPERATOR_KEY` secret is its only credential there: no database
+//! access, no Doppler token. Its protection rules gate prod.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
-    Concurrency, Env, Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowDispatch,
-    WorkflowInput,
+    Concurrency, Env, Environment, Event, Job, Level, Permissions, Run, Step, Workflow,
+    WorkflowDispatch, WorkflowInput,
 };
 
 use crate::workflows::actions::{ActionsCheckout, ActionsDownloadArtifact};
@@ -50,8 +53,8 @@ pub fn agent_runtime_rollout() -> Workflow {
             WorkflowDispatch::default()
                 .add_input(
                     "environment",
-                    WorkflowInput::choice(["dev"])
-                        .description("Development only")
+                    WorkflowInput::choice(["dev", "prod"])
+                        .description("Where the teammate runs")
                         .required(true),
                 )
                 .add_input(
@@ -69,7 +72,8 @@ pub fn agent_runtime_rollout() -> Workflow {
         ))
         .concurrency(
             Concurrency::new(format!(
-                "agent-runtime-rollout-{}",
+                "agent-runtime-rollout-{}-{}",
+                input::<Str>("environment"),
                 input::<Str>("computer")
             ))
             .cancel_in_progress(false),
@@ -101,7 +105,7 @@ fn validate() -> Job {
         .timeout_minutes(10u32)
         .add_step(steps::checkout(true, false))
         .add_step(inputs(
-            Step::new("Validate dev, main and one computer id")
+            Step::new("Validate the environment, main and one computer id")
                 .run(include_str!("scripts/agent_runtime_rollout_validate.sh"))
                 .shell("bash"),
         ))
@@ -161,8 +165,13 @@ fn build() -> Job {
 
 fn roll_out() -> Job {
     Job::default()
-        .name("Activate on the selected dev teammate")
+        .name("Activate on the selected teammate")
         .needs(vec![BUILD.to_string()])
+        // The environment holds the operator key, and its rules gate prod.
+        .environment(Environment {
+            name: format!("teammates-{}", input::<Str>("environment")),
+            url: None,
+        })
         .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(120u32)
         .add_env(("ARTIFACT_DIR", ARTIFACT_DIR.as_str()))
@@ -179,6 +188,9 @@ fn roll_out() -> Job {
                 .run(include_str!("scripts/agent_runtime_rollout_run.sh"))
                 .shell("bash")
                 .add_env(("CLI_SHA256", BUILD.outputs.cli_sha256.read()))
-                .add_env(Env::new("DOPPLER_TOKEN", vars::DOPPLER_TOKEN)),
+                .add_env(Env::new(
+                    "TEAMMATES_OPERATOR_KEY",
+                    vars::TEAMMATES_OPERATOR_KEY,
+                )),
         )))
 }

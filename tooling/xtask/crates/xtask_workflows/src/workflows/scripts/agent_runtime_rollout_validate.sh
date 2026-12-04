@@ -1,6 +1,6 @@
 set -euo pipefail
-[[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]] || {
-  echo 'Runtime rollout only accepts a dispatch from main to dev' >&2
+[[ $ENVIRONMENT =~ ^(dev|prod)$ && $GITHUB_REF == refs/heads/main ]] || {
+  echo 'Runtime rollout only accepts a dispatch from main to dev or prod' >&2
   exit 1
 }
 [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]] || {

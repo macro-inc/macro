@@ -1,5 +1,5 @@
 set -euo pipefail
-[[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]]
+[[ $ENVIRONMENT =~ ^(dev|prod)$ && $GITHUB_REF == refs/heads/main ]]
 
 fail() {
   echo "::error::$1"
@@ -29,16 +29,12 @@ echo "::add-mask::$url"
 jq -n --arg version "$SOURCE_SHA" --arg digest "$digest" --arg url "$url" \
   '{version:$version,digest:$digest,url:$url}' >"$secrets/request.json"
 
-# The harness records the request and runs it; the CLI holds only dev's
-# teammates operator key, never database or AWS access.
-curl --fail --silent --show-error --retry 3 \
-  --header "Authorization: Bearer $DOPPLER_TOKEN" \
-  'https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=dev&format=json&secrets=TEAMMATES_OPERATOR_KEY' \
-  >"$secrets/harness.json"
-operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json")
-echo "::add-mask::$operator_key"
+# The harness records the request and runs it; the CLI holds only the
+# environment's teammates operator key (its GitHub environment's secret),
+# never database or AWS access.
+[[ -n ${TEAMMATES_OPERATOR_KEY:-} ]] \
+  || fail "the teammates-$ENVIRONMENT GitHub environment has no TEAMMATES_OPERATOR_KEY secret"
 
-env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
-  ENVIRONMENT=dev TEAMMATES_OPERATOR_KEY="$operator_key" \
+env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
   "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
   | tee -a "$GITHUB_STEP_SUMMARY"

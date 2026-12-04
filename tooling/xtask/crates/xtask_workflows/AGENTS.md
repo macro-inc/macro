@@ -29,9 +29,11 @@ to YAML, plus the files derived from them (`checks.lock`,
   workflow commit and publishes an immutable bundle from the selected `main`
   commit on Namespace. The roll-out job verifies the CLI's SHA-256, presigns
   the bundle with the image rollout's bucket credentials, and runs
-  `teammates_admin runtime update --wait` against dev's agent_harness_service
-  with its `INTERNAL_API_KEY` (from Doppler via `DOPPLER_TOKEN`); it has no
-  database access. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of
+  `teammates_admin runtime update --wait` against the chosen environment's
+  control plane (`dev` or `prod`), in the `teammates-<env>` GitHub
+  environment, whose `TEAMMATES_OPERATOR_KEY` secret is its only credential
+  there (no Doppler token, no database access); that environment's
+  protection rules gate prod. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of
   `CLI_PACKAGE` (with `CLI_FEATURE` when set, and without default features
   when `CLI_DEFAULT_FEATURES=false`), as the image rollout does for
   `image-upgrade`.
