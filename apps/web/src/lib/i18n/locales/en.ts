@@ -29,6 +29,7 @@ import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import drive from './en/drive';
+import emailAccounts from './en/email-accounts';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
@@ -109,6 +110,7 @@ export default {
   databaseAnswers,
   dictation,
   drive,
+  emailAccounts,
   emailThread,
   emailViews,
   entityActions,
