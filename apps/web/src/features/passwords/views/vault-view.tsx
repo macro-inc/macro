@@ -147,6 +147,7 @@ function ItemPane(props: {
           name={props.item.name}
           kind={props.item.kind}
           url={props.item.url}
+          cardBrand={props.item.cardBrand}
           loadLogo={loadLogo(source)}
         />
         <div class="flex min-w-0 flex-1 flex-col">

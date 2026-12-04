@@ -16,6 +16,7 @@ function item(id: string, name: string, url: string): PasswordItem {
     version: 1,
     hasTotp: false,
     credentialUse: null,
+    cardBrand: null,
     shared: true,
     shareCount: 1,
     sharedWithTeam: true,

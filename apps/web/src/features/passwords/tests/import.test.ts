@@ -76,6 +76,7 @@ function vaultItem(overrides: Partial<PasswordItem>): PasswordItem {
     canManage: true,
     canEdit: true,
     credentialUse: null,
+    cardBrand: null,
     createdAt: '2026-11-01T00:00:00Z',
     updatedAt: '2026-11-01T00:00:00Z',
     lastUsedAt: null,

@@ -47,6 +47,7 @@ function metadata(item: PasswordItemMetadata): PasswordItem {
     folderId: item.folderId ?? null,
     lastUsedAt: item.lastUsedAt ?? null,
     credentialUse: item.credentialUse ?? null,
+    cardBrand: item.cardBrand ?? null,
   };
 }
 

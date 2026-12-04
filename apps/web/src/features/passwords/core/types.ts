@@ -31,10 +31,27 @@ export type PasswordItem = {
   canEdit: boolean;
   /** Where agents may send the value, pinned by an agent; null until pinned. */
   credentialUse: PasswordCredentialUse | null;
+  /** A card's network, read by the server from its current number; null otherwise. */
+  cardBrand: PasswordCardBrand | null;
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string | null;
 };
+/**
+ * A card's network. Mapped from the vault's `PasswordCardBrand` in the source,
+ * which fails to compile if the server names one this list lacks.
+ */
+export type PasswordCardBrand =
+  | 'visa'
+  | 'mastercard'
+  | 'american_express'
+  | 'discover'
+  | 'diners_club'
+  | 'jcb'
+  | 'union_pay'
+  | 'maestro'
+  | 'mir'
+  | 'other';
 /**
  * Hosts an agent may send the item's value to, and how it is sent. Mapped from
  * the vault's `PasswordCredentialUse` in the source, which fails to compile if

@@ -103,6 +103,7 @@ export function ItemList(props: {
         name={item.name}
         kind={item.kind}
         url={item.url}
+        cardBrand={item.cardBrand}
         loadLogo={props.loadLogo}
       />
     ));
@@ -116,6 +117,7 @@ export function ItemList(props: {
             name={item.name}
             kind={item.kind}
             url={item.url}
+            cardBrand={item.cardBrand}
             loadLogo={props.loadLogo}
           />
         }
