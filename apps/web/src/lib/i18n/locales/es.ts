@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Enfocar panel izquierdo',
   },
   common: {
+    showLess: 'Mostrar menos',
     cancel: 'Cancelar',
     close: 'Cerrar',
     loading: 'Cargando…',
@@ -1088,5 +1089,6 @@ export default {
       many: 'Mostrar {{count}} eventos más',
       other: 'Mostrar {{count}} eventos más',
     },
+    newEvent: 'Nuevo evento',
   },
 } satisfies PartialDictionary;

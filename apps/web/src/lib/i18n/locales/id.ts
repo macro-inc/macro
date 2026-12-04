@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Fokus ke panel kiri',
   },
   common: {
+    showLess: 'Tampilkan lebih sedikit',
     cancel: 'Batal',
     close: 'Tutup',
     loading: 'Memuat…',
@@ -1025,5 +1026,6 @@ export default {
     showMoreEvents: {
       other: 'Tampilkan {{count}} acara lainnya',
     },
+    newEvent: 'Acara baru',
   },
 } satisfies PartialDictionary;

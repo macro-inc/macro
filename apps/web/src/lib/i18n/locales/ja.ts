@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '左の分割画面にフォーカス',
   },
   common: {
+    showLess: '表示を減らす',
     cancel: 'キャンセル',
     close: '閉じる',
     loading: '読み込み中…',
@@ -1018,5 +1019,6 @@ export default {
     showMoreEvents: {
       other: 'さらに{{count}}件の予定を表示',
     },
+    newEvent: '新しい予定',
   },
 } satisfies PartialDictionary;

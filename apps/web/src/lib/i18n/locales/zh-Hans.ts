@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '聚焦左侧分屏',
   },
   common: {
+    showLess: '收起',
     cancel: '取消',
     close: '关闭',
     loading: '正在加载…',
@@ -983,5 +984,6 @@ export default {
     showMoreEvents: {
       other: '显示其余 {{count}} 个日程',
     },
+    newEvent: '新日程',
   },
 } satisfies PartialDictionary;

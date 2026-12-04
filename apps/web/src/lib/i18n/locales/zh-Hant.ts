@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '聚焦左側分割畫面',
   },
   common: {
+    showLess: '收合',
     cancel: '取消',
     close: '關閉',
     loading: '載入中…',
@@ -991,5 +992,6 @@ export default {
     showMoreEvents: {
       other: '顯示其餘 {{count}} 個活動',
     },
+    newEvent: '新活動',
   },
 } satisfies PartialDictionary;

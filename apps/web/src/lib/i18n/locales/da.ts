@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Fokuser på panelet til venstre',
   },
   common: {
+    showLess: 'Vis mindre',
     cancel: 'Annuller',
     close: 'Luk',
     loading: 'Indlæser…',
@@ -1049,5 +1050,6 @@ export default {
       one: 'Vis {{count}} begivenhed mere',
       other: 'Vis {{count}} flere begivenheder',
     },
+    newEvent: 'Ny begivenhed',
   },
 } satisfies PartialDictionary;

@@ -363,7 +363,9 @@ export function TeamOooUpcomingList(
               aria-expanded={expanded()}
               onClick={(event) => toggleExpanded(event.currentTarget)}
             >
-              {expanded() ? 'Show less' : `+${hiddenCount()} more`}
+              {expanded()
+                ? t('common.showLess')
+                : t('calendar.moreEvents', { count: hiddenCount() })}
             </Button>
           </Show>
         </Match>

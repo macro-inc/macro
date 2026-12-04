@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Fokuser ruten til venstre',
   },
   common: {
+    showLess: 'Vis mindre',
     cancel: 'Avbryt',
     close: 'Lukk',
     loading: 'Laster inn…',
@@ -1049,5 +1050,6 @@ export default {
       one: 'Vis {{count}} hendelse til',
       other: 'Vis {{count}} hendelser til',
     },
+    newEvent: 'Ny hendelse',
   },
 } satisfies PartialDictionary;

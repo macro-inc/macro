@@ -146,3 +146,57 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(page.getByText(/No shared time off/)).toBeHidden();
   });
 });
+
+// Twelve trips, two more than the list shows before it is opened.
+const TRIPS: Absence[] = Array.from({ length: 12 }, (_, index) => ({
+  eventId: `event-trip-${index}`,
+  ownerId: SHARES_DETAILS,
+  title: `Trip ${index + 1}`,
+  inDays: 2 + index * 3,
+}));
+
+const TOGGLE_WORDINGS = [
+  { locale: 'en-US', more: '+2 more', less: 'Show less' },
+  { locale: 'de-DE', more: '+2 weitere', less: 'Weniger anzeigen' },
+  { locale: 'ja-JP', more: '他2件', less: '表示を減らす' },
+];
+
+for (const wording of TOGGLE_WORDINGS) {
+  test.describe(`a long list of time off in ${wording.locale}`, () => {
+    test.use({ locale: wording.locale });
+
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(NOW);
+    });
+
+    // Class web-cal-interface-language: when this fails, the control that
+    // shows the rest of a long time-off list, and the one that hides it
+    // again, read in English whatever the interface language.
+    test('shows the rest, and less again, in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) => route.fulfill(absences(TRIPS)));
+      await openFixture(page, '/team-ooo.html');
+      const trips = page.getByRole('button', { name: /Trip \d+/ });
+      const more = page.getByRole('button', {
+        name: wording.more,
+        exact: true,
+      });
+      const less = page.getByRole('button', {
+        name: wording.less,
+        exact: true,
+      });
+
+      await expect(trips).toHaveCount(10);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await more.click();
+      await expect(trips).toHaveCount(12);
+      await expect(less).toHaveAttribute('aria-expanded', 'true');
+
+      await page.keyboard.press('Enter');
+      await expect(trips).toHaveCount(10);
+      await expect(more).toBeFocused();
+    });
+  });
+}

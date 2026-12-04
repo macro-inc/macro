@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Chuyển đến khung bên trái',
   },
   common: {
+    showLess: 'Thu gọn',
     cancel: 'Hủy',
     close: 'Đóng',
     loading: 'Đang tải…',
@@ -1019,5 +1020,6 @@ export default {
     showMoreEvents: {
       other: 'Hiển thị thêm {{count}} sự kiện',
     },
+    newEvent: 'Sự kiện mới',
   },
 } satisfies PartialDictionary;

@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Kohdista vasempaan ruutuun',
   },
   common: {
+    showLess: 'Näytä vähemmän',
     cancel: 'Peruuta',
     close: 'Sulje',
     loading: 'Ladataan…',
@@ -1052,5 +1053,6 @@ export default {
       one: 'Näytä {{count}} tapahtuma lisää',
       other: 'Näytä {{count}} tapahtumaa lisää',
     },
+    newEvent: 'Uusi tapahtuma',
   },
 } satisfies PartialDictionary;

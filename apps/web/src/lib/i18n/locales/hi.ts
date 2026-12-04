@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'बाएं स्प्लिट पर फ़ोकस करें',
   },
   common: {
+    showLess: 'कम दिखाएं',
     cancel: 'रद्द करें',
     close: 'बंद करें',
     loading: 'लोड हो रहा है…',
@@ -1038,5 +1039,6 @@ export default {
       one: '{{count}} और इवेंट दिखाएं',
       other: '{{count}} और इवेंट दिखाएं',
     },
+    newEvent: 'नया इवेंट',
   },
 } satisfies PartialDictionary;

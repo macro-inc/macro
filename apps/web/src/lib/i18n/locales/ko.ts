@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '왼쪽 분할 화면으로 포커스 이동',
   },
   common: {
+    showLess: '간략히 보기',
     cancel: '취소',
     close: '닫기',
     loading: '로드 중…',
@@ -1014,5 +1015,6 @@ export default {
     showMoreEvents: {
       other: '일정 {{count}}개 더보기',
     },
+    newEvent: '새 일정',
   },
 } satisfies PartialDictionary;

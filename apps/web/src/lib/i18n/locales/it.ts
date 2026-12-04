@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Attiva riquadro a sinistra',
   },
   common: {
+    showLess: 'Mostra meno',
     cancel: 'Annulla',
     close: 'Chiudi',
     loading: 'Caricamento…',
@@ -1088,5 +1089,6 @@ export default {
       many: 'Mostra altri {{count}} eventi',
       other: 'Mostra altri {{count}} eventi',
     },
+    newEvent: 'Nuovo evento',
   },
 } satisfies PartialDictionary;

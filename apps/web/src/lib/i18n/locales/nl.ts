@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Focus op linkerpaneel',
   },
   common: {
+    showLess: 'Minder tonen',
     cancel: 'Annuleren',
     close: 'Sluiten',
     loading: 'Laden…',
@@ -1052,5 +1053,6 @@ export default {
       one: 'Nog {{count}} afspraak tonen',
       other: 'Nog {{count}} afspraken tonen',
     },
+    newEvent: 'Nieuwe afspraak',
   },
 } satisfies PartialDictionary;

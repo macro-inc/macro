@@ -101,6 +101,7 @@ export default {
     focusSplitLeft: 'Linken Bereich fokussieren',
   },
   common: {
+    showLess: 'Weniger anzeigen',
     cancel: 'Abbrechen',
     close: 'Schließen',
     loading: 'Wird geladen…',
@@ -1061,5 +1062,6 @@ export default {
       one: '{{count}} weiteren Termin anzeigen',
       other: '{{count}} weitere Termine anzeigen',
     },
+    newEvent: 'Neuer Termin',
   },
 } satisfies PartialDictionary;

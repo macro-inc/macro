@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Activer le volet de gauche',
   },
   common: {
+    showLess: 'Afficher moins',
     cancel: 'Annuler',
     close: 'Fermer',
     loading: 'Chargement…',
@@ -1093,5 +1094,6 @@ export default {
       many: 'Afficher {{count}} autres événements',
       other: 'Afficher {{count}} autres événements',
     },
+    newEvent: 'Nouvel événement',
   },
 } satisfies PartialDictionary;

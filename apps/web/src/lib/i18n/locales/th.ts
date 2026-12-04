@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'โฟกัสแผงด้านซ้าย',
   },
   common: {
+    showLess: 'แสดงน้อยลง',
     cancel: 'ยกเลิก',
     close: 'ปิด',
     loading: 'กำลังโหลด…',
@@ -997,5 +998,6 @@ export default {
     showMoreEvents: {
       other: 'แสดงกิจกรรมอีก {{count}} รายการ',
     },
+    newEvent: 'กิจกรรมใหม่',
   },
 } satisfies PartialDictionary;

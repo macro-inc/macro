@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Перейти в панель слева',
   },
   common: {
+    showLess: 'Свернуть',
     cancel: 'Отмена',
     close: 'Закрыть',
     loading: 'Загрузка…',
@@ -1119,5 +1120,6 @@ export default {
       many: 'Показать ещё {{count}} событий',
       other: 'Показать ещё {{count}} события',
     },
+    newEvent: 'Новое событие',
   },
 } satisfies PartialDictionary;

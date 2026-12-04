@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Fokusera panelen till vänster',
   },
   common: {
+    showLess: 'Visa mindre',
     cancel: 'Avbryt',
     close: 'Stäng',
     loading: 'Läser in…',
@@ -1050,5 +1051,6 @@ export default {
       one: 'Visa {{count}} händelse till',
       other: 'Visa {{count}} händelser till',
     },
+    newEvent: 'Ny händelse',
   },
 } satisfies PartialDictionary;
