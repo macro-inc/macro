@@ -31,6 +31,7 @@ const STUBS: Record<string, string> = {
   'lib/queries/soup/search.ts': 'soup-search.ts',
   'lib/queries/calendar/mention-preview.ts': 'calendar-mention-preview.ts',
   'lib/core/context/user.ts': 'user-context.ts',
+  'lib/analytics/posthog.tsx': 'posthog.tsx',
 };
 const stubFor = new Map(
   Object.entries(STUBS).map(([real, stub]) => [
