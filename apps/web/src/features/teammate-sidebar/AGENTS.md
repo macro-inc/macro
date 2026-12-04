@@ -92,8 +92,12 @@ People, Access). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   reads GraphQL through the normalized cache (`lib/queries/team-agents/mail.ts`:
   `teamAgentMailbox(agentId)` with a page of rows, no bodies, and
   `teamAgentMailMessage(id)` with the bodies, opened by the row's GraphQL
-  `id`, not the provider's). The server answers `null` to anyone but the
-  team's owner and admins, which the pane shows as admins only. Agents still
+  `id`, not the provider's). Both, and the Computer pane's network row, are
+  for the agent's team owners and admins only: the body wraps Mail and Costs
+  in `AdminsOnly` (`views/panes/pane-states.tsx`), so a member's reads never
+  start, and gate the network read on `useIsTeamAdmin(teamId)`. The server
+  still answers `null` (mail) or `FORBIDDEN` (costs) to anyone else, which
+  the panes show as admins only for a role that changes while open. Agents still
   only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
 - Mail has no poll. Only a mailbox without an address is read again (every
   5 s while it is being set up, 30 s after a failed attempt). Changes arrive
