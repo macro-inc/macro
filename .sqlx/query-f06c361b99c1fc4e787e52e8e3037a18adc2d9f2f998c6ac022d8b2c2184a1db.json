@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT edit_stages_role AS \"edit_stages_role: CrmPermissionRole\",\n                   move_closed_deals_role AS \"move_closed_deals_role: CrmPermissionRole\",\n                   delete_records_role AS \"delete_records_role: CrmPermissionRole\",\n                   closed_stage_ids,\n                   legacy_stage_ids AS \"legacy_stage_ids: sqlx::types::Json<BTreeMap<Uuid, Uuid>>\",\n                   team_views,\n                   default_team_view_id,\n                   exclude_personal_emails\n            FROM team_crm_settings\n            WHERE team_id = $1\n            ",
+  "query": "\n            SELECT edit_stages_role AS \"edit_stages_role: CrmPermissionRole\",\n                   move_closed_deals_role AS \"move_closed_deals_role: CrmPermissionRole\",\n                   delete_records_role AS \"delete_records_role: CrmPermissionRole\",\n                   closed_stage_ids,\n                   legacy_stage_ids AS \"legacy_stage_ids: sqlx::types::Json<BTreeMap<Uuid, Uuid>>\",\n                   default_stages AS \"default_stages: sqlx::types::Json<Vec<TeamStage>>\",\n                   team_views,\n                   default_team_view_id,\n                   exclude_personal_emails\n            FROM team_crm_settings\n            WHERE team_id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -63,16 +63,21 @@
       },
       {
         "ordinal": 5,
-        "name": "team_views",
+        "name": "default_stages: sqlx::types::Json<Vec<TeamStage>>",
         "type_info": "Jsonb"
       },
       {
         "ordinal": 6,
+        "name": "team_views",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
         "name": "default_team_view_id",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "exclude_personal_emails",
         "type_info": "Bool"
       }
@@ -88,10 +93,11 @@
       false,
       true,
       false,
+      true,
       false,
       true,
       false
     ]
   },
-  "hash": "ef67d4b5ec42803bf2c18b7ac656263e578154dc3a661ce7ebdbaf1b1547dbb9"
+  "hash": "f06c361b99c1fc4e787e52e8e3037a18adc2d9f2f998c6ac022d8b2c2184a1db"
 }

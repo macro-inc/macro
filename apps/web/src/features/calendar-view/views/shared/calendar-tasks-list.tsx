@@ -6,8 +6,12 @@ import { useCalendarOpenTasks } from '@app/features/calendar/hooks/use-calendar-
 import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { calendarTaskUrgency } from '@app/features/calendar/utils/calendar-task-entity';
 import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
+import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
 import { formatLocale, t } from '@app/lib/i18n';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { registerHotkey } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Key } from '@solid-primitives/keyed';
@@ -59,6 +63,29 @@ export function CalendarTasksList(props: { dragToPlan?: boolean }) {
     setExpanded((value) => !value);
     button.scrollIntoView({ block: 'nearest' });
   };
+  const focusedTask = () => {
+    const row = document.activeElement?.closest<HTMLElement>(
+      '[data-calendar-task]'
+    );
+    if (!row || !root()?.contains(row)) return undefined;
+    return source.tasks().find((task) => task.id === row.dataset.calendarTask);
+  };
+  const panel = useSplitPanel();
+  if (panel)
+    registerHotkey({
+      hotkey: ['b'],
+      hotkeyToken: TOKENS.entity.action.planTime,
+      scopeId: panel.splitHotkeyScope,
+      description: () => t('timeTracking.planTitle'),
+      keyDownHandler: () => {
+        const task = sessionsEnabled() ? focusedTask() : undefined;
+        if (!task) return false;
+        openPlanTime({ id: task.id, name: task.title });
+        return true;
+      },
+      condition: () => sessionsEnabled() && focusedTask() !== undefined,
+      registrationType: 'add',
+    });
 
   return (
     <div ref={setRoot} class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">

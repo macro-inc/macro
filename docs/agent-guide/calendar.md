@@ -638,6 +638,24 @@ windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
 shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
+With `enable-time-tracking` too (`useCalendarSessionsFlag`, which also gates B on a
+Tasks row and the planned-time blocks below), the desktop slot popover for a new timed event offers a
+**Task** choice beside Event and Out of office (`ComposerKind`, through
+`ComposerTaskTabContext` from `CalendarDesktopPlacement`; phone and agent
+composers have none, and an all-day draft or an edit hides it). It keeps the
+popover and its size: the title becomes a task search (the typed title seeds
+it and comes back from it, and stays in the draft meanwhile, so closing asks
+before discarding it), my open tasks list first, soonest due, then the other open
+tasks the app's task search finds (`useComposerTaskSearch`; a read that fails
+with nothing listed offers the sidebar's retry), above the slot's time and
+Cancel / **Plan**. Arrow keys move through the tasks from the search,
+Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
+and closes the popover, Escape closes it as before, a slot that can't be planned
+(ended, over 24 hours, more than a year ahead) says why with Plan off, and a
+refused plan shows its reason in the popover. Focus moves to the search when
+the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
+task (see Planned time in the tasks walkthrough).
+
 With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
 (not phone Month) and Agenda window mounts `CalendarSessions`
 (`calendar-view/views/calendar-sessions.tsx`) inside a `TimeTrackingProvider`. It

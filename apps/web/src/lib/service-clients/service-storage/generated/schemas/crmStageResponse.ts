@@ -6,10 +6,10 @@
  */
 
 /**
- * One stage of the team's custom pipeline.
+ * One of the team's default stages.
  */
 export interface CrmStageResponse {
-  /** Property option id companies carry as their stage value. */
+  /** Stable id, kept through renames and moves. */
   id: string;
   /** Label. */
   label: string;
