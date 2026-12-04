@@ -223,6 +223,68 @@ test.describe('planned and logged time on the calendar grid', () => {
     expect(await placement()).toEqual(before);
   });
 
+  // Class web-cal-session-resize: when this fails, dragging a planned
+  // block's edge moves the block or does nothing instead of changing its
+  // length, there or right after the block moved.
+  test('a block resizes by its edges, also right after it moved', async ({
+    page,
+  }) => {
+    await openSessions(page);
+    const proposal = block(page, 'task-session:s-proposal');
+    const halfHour = async () => {
+      const top = await slot(page, '2030-01-02', '14:00:00');
+      const next = await slot(page, '2030-01-02', '14:30:00');
+      return next.y - top.y;
+    };
+    /** Drag an edge of the block by `slots` half hours, down when positive. */
+    const pull = async (end: 'start' | 'end', slots: number) => {
+      await proposal.scrollIntoViewIfNeeded();
+      await proposal.hover();
+      const box = await proposal
+        .locator(`.fc-event-resizer-${end}`)
+        .boundingBox();
+      if (!box) throw new Error(`no ${end} edge`);
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const dy = slots * (await halfHour());
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + dy / 2, { steps: 4 });
+      await page.mouse.move(x, y + dy, { steps: 8 });
+      await page.mouse.up();
+    };
+    const lastMove = async () => (await recorded(page, 'moved')).at(-1);
+
+    await pull('end', 1);
+    await expect.poll(lastMove).toEqual({
+      id: 's-proposal',
+      start: '2030-01-02T19:00:00.000Z',
+      end: '2030-01-02T20:30:00.000Z',
+    });
+    await pull('start', -1);
+    await expect.poll(lastMove).toEqual({
+      id: 's-proposal',
+      start: '2030-01-02T18:30:00.000Z',
+      end: '2030-01-02T20:30:00.000Z',
+    });
+
+    await dragTo(page, proposal, await slot(page, '2030-01-04', '09:00:00'), {
+      grabTop: true,
+    });
+    await expect.poll(lastMove).toEqual({
+      id: 's-proposal',
+      start: '2030-01-04T14:00:00.000Z',
+      end: '2030-01-04T16:00:00.000Z',
+    });
+    await pull('end', 1);
+    await expect.poll(lastMove).toEqual({
+      id: 's-proposal',
+      start: '2030-01-04T14:00:00.000Z',
+      end: '2030-01-04T16:30:00.000Z',
+    });
+    expect(await recorded(page, 'moved')).toHaveLength(4);
+  });
+
   // Class web-cal-session-complete: when this fails, ticking a block's
   // circle does not complete its task, or a completed task keeps its future
   // planned time on the calendar, or loses time already started or logged.
