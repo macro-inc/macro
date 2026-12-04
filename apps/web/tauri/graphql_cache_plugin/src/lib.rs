@@ -104,12 +104,33 @@ struct MutationSettledEvent {
 #[cfg(test)]
 mod test;
 
+/// Bound on remembered torn-down client ids in `InitializedCache` so a timed-out
+/// `graphql_cache_init_with_schema` that finishes after `graphql_cache_teardown_client`
+/// never inserts a disposed client into `webview_clients`.
+const MAX_RETIRED_WEBVIEW_CLIENTS: usize = 64;
+
 struct InitializedCache {
     scope: String,
     handle: EngineHandle,
     webview_clients: HashMap<String, HashSet<String>>,
+    retired_clients: std::collections::VecDeque<String>,
     /// Set when an older OTA bundle calls `graphql_cache_init` without a `client_id`.
     any_untracked_client: bool,
+}
+
+impl InitializedCache {
+    fn mark_client_retired(&mut self, client_id: &str) {
+        if !self.retired_clients.iter().any(|id| id == client_id) {
+            if self.retired_clients.len() >= MAX_RETIRED_WEBVIEW_CLIENTS {
+                self.retired_clients.pop_front();
+            }
+            self.retired_clients.push_back(client_id.to_owned());
+        }
+    }
+
+    fn is_client_retired(&self, client_id: &str) -> bool {
+        self.retired_clients.iter().any(|id| id == client_id)
+    }
 }
 
 /// Managed state holding the lazily-initialized engine handle and the
@@ -160,7 +181,7 @@ impl CacheState {
     /// (for OS memory-warning handlers). Call from a background task rather
     /// than the UI thread so waiting on `self.cache` during initial cache open
     /// never blocks UI callbacks.
-    pub fn shrink_memory(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
+    pub fn shrink_memory(&self) -> impl std::future::Future<Output = ()> + Send + 'static + use<> {
         let handle = self
             .cache
             .lock()
@@ -188,13 +209,16 @@ impl CacheState {
         &self,
         webview_label: &str,
         single_webview_fallback: bool,
-    ) -> impl std::future::Future<Output = usize> + Send + 'static {
+    ) -> impl std::future::Future<Output = usize> + Send + 'static + use<> {
         let taken = self.cache.lock().ok().and_then(|mut guard| {
             let cache = guard.as_mut()?;
             let clients = cache
                 .webview_clients
                 .remove(webview_label)
                 .unwrap_or_default();
+            for client_id in &clients {
+                cache.mark_client_retired(client_id);
+            }
             let fallback_all =
                 clients.is_empty() && single_webview_fallback && cache.any_untracked_client;
             let fallback_watermark = fallback_all.then(|| {

@@ -432,6 +432,7 @@ fn cache_shutdown_stops_the_run_and_still_closes_storage() {
             scope: "scope-1".to_owned(),
             handle,
             webview_clients: Default::default(),
+            retired_clients: Default::default(),
             any_untracked_client: false,
         })),
         sync: runs_with(&opener),

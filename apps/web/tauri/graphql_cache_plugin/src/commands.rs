@@ -191,14 +191,16 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
                 scope,
                 handle: handle.clone(),
                 webview_clients: std::collections::HashMap::new(),
+                retired_clients: std::collections::VecDeque::new(),
                 any_untracked_client: false,
             });
             (handle, Some(report))
         }
     };
     handle.install_schema(&incoming).await?;
-    // Register the webview's client only after schema installation succeeds so
-    // a rejected schema never leaves an orphaned entry in `webview_clients`.
+    // Register the webview's client only after schema installation succeeds,
+    // and skip if `graphql_cache_teardown_client` already retired this client
+    // after a frontend init timeout.
     {
         let mut guard = state
             .cache
@@ -206,11 +208,13 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
             .map_err(|_| "graphql cache state poisoned".to_string())?;
         if let Some(cache) = guard.as_mut() {
             if let Some(client_id) = client_id {
-                cache
-                    .webview_clients
-                    .entry(webview_label)
-                    .or_default()
-                    .insert(client_id);
+                if !cache.is_client_retired(&client_id) {
+                    cache
+                        .webview_clients
+                        .entry(webview_label)
+                        .or_default()
+                        .insert(client_id);
+                }
             } else {
                 cache.any_untracked_client = true;
             }
@@ -1445,6 +1449,7 @@ pub async fn graphql_cache_teardown_client(
         let Some(cache) = guard.as_mut() else {
             return Ok(0);
         };
+        cache.mark_client_retired(&client_id);
         for clients in cache.webview_clients.values_mut() {
             clients.remove(&client_id);
         }

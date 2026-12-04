@@ -26,11 +26,8 @@ pub fn observe_memory_warnings<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
         // the host process.
         let app_for_cache = app.clone();
         tauri::async_runtime::spawn(async move {
-            let shrink = app_for_cache
-                .try_state::<graphql_cache_plugin::CacheState>()
-                .map(|cache| cache.shrink_memory());
-            if let Some(shrink) = shrink {
-                shrink.await;
+            if let Some(cache) = app_for_cache.try_state::<graphql_cache_plugin::CacheState>() {
+                cache.shrink_memory().await;
             }
         });
     });

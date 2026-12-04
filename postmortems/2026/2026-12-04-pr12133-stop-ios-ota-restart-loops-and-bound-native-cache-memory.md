@@ -61,7 +61,7 @@ Three native issues compounded on iOS:
 ## Fix
 
 1. Persist OTA bundle markers relative to `bundle-updates` (rejecting `..` traversal), automatically relocate legacy absolute paths across container moves across startup, pending-download reuse, and unoffered-pending cleanup, and log instead of failing on iOS `exclude_from_backup` errors.
-2. Add `WebContentRecovery` to defer mobile `on_web_content_process_terminate` reloads while suspended until `WindowEvent::Resumed` (skipping the racing `run_event_resumed` OTA reload on that same resume).
+2. Add `WebContentRecovery` to defer mobile `on_web_content_process_terminate` reloads while suspended until `WindowEvent::Resumed` (skipping the racing `run_event_resumed` OTA reload on that same resume) or `WindowEvent::Focused(true)` (recovering cleanly after temporary iOS interruptions that return via `sceneDidBecomeActive:` without `Resumed`).
 3. Cap mobile native defaults to `2,500` hot records and `2,000` Turso pages, add `Engine::shrink_memory` and `TursoStorage::shrink_memory` invoked off the UI thread on iOS memory warnings, add `graphql_cache_teardown_client` for `pagehide`/`dispose`, synchronously snapshot and drop terminated webviews' ops before reloading, and ignore late registrations from retired client IDs.
 
 ## How it was found
