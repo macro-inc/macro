@@ -290,7 +290,7 @@ export class MeNamespace {
    */
   async ownerTimeZone(): Promise<AgentOwnerTimeZone | undefined> {
     const { timeZone } = unwrap(
-      await this.client.auth.getTeamAgentOwnerTimeZone()
+      await this.client.auth.getTeamAgentOwnerTimeZone(),
     );
     if (timeZone === undefined || timeZone === null) return undefined;
     return { timeZone: timeZone.timeZone, source: timeZone.source };
