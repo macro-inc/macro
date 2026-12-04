@@ -189,7 +189,7 @@ where
             .acquire(link_id, operation)
             .await
             .map_err(EmailApiError::from)
-            .inspect_err(|error| log_refusal(link_id, error))?;
+            .inspect_err(log_operation_error)?;
         if let Some(load) = permit.load() {
             tracing::Span::current()
                 .record("gate_in_flight", load.in_flight)
@@ -215,24 +215,6 @@ fn log_operation_error(error: &EmailApiError) {
             tracing::error!(error = %error, origin = ?origin)
         }
         _ => tracing::error!(error = %error),
-    }
-}
-
-/// Logs a request the gate refused before any provider call, at INFO with
-/// the mailbox and the origin (the gate's limit) only: a mailbox whose own
-/// changes reach the provider late shows which of its limits held them back.
-fn log_refusal(link_id: Uuid, error: &EmailApiError) {
-    match error {
-        EmailApiError::RateLimited {
-            retry_after,
-            origin,
-        } => tracing::info!(
-            %link_id,
-            origin = ?origin,
-            retry_after_ms = retry_after.map(|delay| u64::try_from(delay.as_millis()).unwrap_or(u64::MAX)),
-            "request gate refused a provider request"
-        ),
-        _ => log_operation_error(error),
     }
 }
 

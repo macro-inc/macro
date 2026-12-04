@@ -253,7 +253,10 @@ the gateway `/email` prefix.
   refused. One still refused answers 429 with `Retry-After`. Inbox sync and
   the link manager's maintenance lane use `RateBudget::Sync`: the live
   window, refused at once, and one slot fewer than live, so the owner's own
-  writes (gmail_ops label writes, settings, sends) find a slot. Like
+  writes (gmail_ops label writes, settings, sends) find a slot. The gate
+  logs a refused `Live` or `Sync` request at INFO with `link_id`, `origin`
+  (`Gate(Window | Concurrency | Cooldown)`) and `retry_after_ms` only;
+  backfill and `LiveQueued` refusals stay at DEBUG. Like
   `LiveQueued`, it may take the last slot once Gmail's learned cap is down
   to one.
   The Outlook projection releases the upload claims of the attachments a

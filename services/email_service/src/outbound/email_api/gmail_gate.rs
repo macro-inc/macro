@@ -226,6 +226,13 @@ impl RateBudget {
         }
     }
 
+    /// Whether a refusal is logged at INFO: refused live and sync work is
+    /// what delays a mailbox's own changes. Backfill and queued attachment
+    /// reads are refused as routine pacing, so theirs stay at DEBUG.
+    fn reports_refusals(self) -> bool {
+        matches!(self, Self::Live | Self::Sync)
+    }
+
     /// How many refused requests may wait for room at once, per mailbox.
     fn waiters(self) -> u32 {
         match self {
@@ -337,6 +344,13 @@ impl ProviderRequestGate for RedisGmailRequestGate {
                 .with_load(load))
             }
             Ok(Admission::Wait(delay, limit) | Admission::Refused(delay, limit)) => {
+                let origin = RateLimitOrigin::Gate(limit);
+                let retry_after_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+                if self.budget.reports_refusals() {
+                    tracing::info!(%link_id, origin = ?origin, retry_after_ms, "Gmail request gate refused a request");
+                } else {
+                    tracing::debug!(%link_id, origin = ?origin, retry_after_ms, "Gmail request gate refused a request");
+                }
                 Err(RateLimitRefusal::by(limit, Some(delay)))
             }
             Err(error) => {
