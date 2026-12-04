@@ -5,11 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Development only
+        description: Where the teammate runs
         required: true
         type: choice
         options:
           - dev
+          - prod
       source_sha:
         description: Full commit SHA on main
         required: true
@@ -35,11 +36,11 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Validate dev, main and one computer id
+      - name: Validate the environment, main and one computer id
         run: |
           set -euo pipefail
-          [[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]] || {
-            echo 'Runtime rollout only accepts a dispatch from main to dev' >&2
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ && $GITHUB_REF == refs/heads/main ]] || {
+            echo 'Runtime rollout only accepts a dispatch from main to dev or prod' >&2
             exit 1
           }
           [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]] || {
@@ -320,8 +321,10 @@ jobs:
   roll-out:
     needs:
       - build
-    name: Activate on the selected dev teammate
+    name: Activate on the selected teammate
     runs-on: namespace-profile-linux-small
+    environment:
+      name: teammates-${{ inputs.environment }}
     env:
       ARTIFACT_DIR: target/agent-runtime
       CLI_DIR: target/agent-runtime-cli
@@ -341,7 +344,7 @@ jobs:
       - name: Request the runtime update and wait for verification
         run: |
           set -euo pipefail
-          [[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]]
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ && $GITHUB_REF == refs/heads/main ]]
 
           fail() {
             echo "::error::$1"
@@ -371,23 +374,19 @@ jobs:
           jq -n --arg version "$SOURCE_SHA" --arg digest "$digest" --arg url "$url" \
             '{version:$version,digest:$digest,url:$url}' >"$secrets/request.json"
 
-          # The harness records the request and runs it; the CLI holds only dev's
-          # teammates operator key, never database or AWS access.
-          curl --fail --silent --show-error --retry 3 \
-            --header "Authorization: Bearer $DOPPLER_TOKEN" \
-            'https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=dev&format=json&secrets=TEAMMATES_OPERATOR_KEY' \
-            >"$secrets/harness.json"
-          operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json")
-          echo "::add-mask::$operator_key"
+          # The harness records the request and runs it; the CLI holds only the
+          # environment's teammates operator key (its GitHub environment's secret),
+          # never database or AWS access.
+          [[ -n ${TEAMMATES_OPERATOR_KEY:-} ]] \
+            || fail "the teammates-$ENVIRONMENT GitHub environment has no TEAMMATES_OPERATOR_KEY secret"
 
-          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
-            ENVIRONMENT=dev TEAMMATES_OPERATOR_KEY="$operator_key" \
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
             "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
             | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          TEAMMATES_OPERATOR_KEY: ${{ secrets.TEAMMATES_OPERATOR_KEY }}
           ENVIRONMENT: ${{ inputs.environment }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           COMPUTER: ${{ inputs.computer }}
@@ -395,5 +394,5 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 concurrency:
-  group: agent-runtime-rollout-${{ inputs.computer }}
+  group: agent-runtime-rollout-${{ inputs.environment }}-${{ inputs.computer }}
   cancel-in-progress: false
