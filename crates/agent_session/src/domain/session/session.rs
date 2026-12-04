@@ -74,9 +74,13 @@ pub struct SessionMachine<Token> {
     /// `mcp_servers`, so the session opened without them; see
     /// [`Self::reopen_without_mcp_servers`]. Cleared by the next opening.
     mcp_servers_refused: bool,
-    /// The request opening this session carried MCP servers. Kept apart from
-    /// `mcp_servers`, which can be replaced while that request is out.
-    opening_carries_mcp_servers: bool,
+    /// The MCP servers the session request out carries (an opening or a
+    /// refresh). Kept apart from `mcp_servers`, which can be replaced while it
+    /// is out.
+    requested_mcp_servers: Vec<McpServer>,
+    /// The MCP servers the agent took with the last session request it
+    /// accepted: the ones the session has, whatever `mcp_servers` has become.
+    served_mcp_servers: Vec<McpServer>,
     /// What the connection's `initialize` said about restoring sessions;
     /// `None` until this machine opens. A refresh needs `session/resume`.
     restore: Option<SessionRestoreSupport>,
@@ -111,7 +115,8 @@ impl<Token> SessionMachine<Token> {
             mcp_servers,
             mcp_refresh_required: false,
             mcp_servers_refused: false,
-            opening_carries_mcp_servers: false,
+            requested_mcp_servers: Vec::new(),
+            served_mcp_servers: Vec::new(),
             restore: None,
             permission_policy,
             initial_model: None,
@@ -141,7 +146,8 @@ impl<Token> SessionMachine<Token> {
             mcp_servers,
             mcp_refresh_required: false,
             mcp_servers_refused: false,
-            opening_carries_mcp_servers: false,
+            requested_mcp_servers: Vec::new(),
+            served_mcp_servers: Vec::new(),
             restore: None,
             permission_policy,
             initial_model: None,
@@ -216,10 +222,11 @@ impl<Token> SessionMachine<Token> {
         &self.mcp_servers
     }
 
-    /// Whether the session opened without its MCP servers because the agent
-    /// refused them.
-    pub(crate) fn mcp_servers_refused(&self) -> bool {
-        self.mcp_servers_refused
+    /// The MCP servers the session has: the ones the agent took with the last
+    /// session request it accepted. None once it refused them and opened
+    /// without.
+    pub(crate) fn served_mcp_servers(&self) -> &[McpServer] {
+        &self.served_mcp_servers
     }
 
     /// The id of the elicitation this connection is holding for the user, if
@@ -327,10 +334,8 @@ impl<Token> SessionMachine<Token> {
             );
             return false;
         }
-        match self.build_session_request(
-            self.resume_request(session_id.clone()),
-            SessionOpening::Refresh(session_id),
-        ) {
+        let resume = self.resume_request(session_id.clone());
+        match self.build_session_request(resume, SessionOpening::Refresh(session_id)) {
             Ok((resume, request_id, kind)) => {
                 effects.push(Effect::Send {
                     from: None,
@@ -619,7 +624,6 @@ impl<Token> SessionMachine<Token> {
         // Every opening asks again whether the agent takes the servers: a
         // runtime that restarted may.
         self.mcp_servers_refused = false;
-        self.opening_carries_mcp_servers = !self.mcp_servers.is_empty();
         let opening = match self.resume_session_id.clone() {
             Some(session_id) if restore.resume && !self.reload_required => {
                 self.build_resume_session_request(session_id)
@@ -658,7 +662,9 @@ impl<Token> SessionMachine<Token> {
             // The session was live before this resume and the agent still
             // holds it either way; a refusal only means the old servers stay.
             let session_id = session_id.clone();
-            if !matches!(frame, RawJsonRpcMessage::Response(Response::Result { .. })) {
+            if matches!(frame, RawJsonRpcMessage::Response(Response::Result { .. })) {
+                self.served_mcp_servers = self.requested_mcp_servers.clone();
+            } else {
                 tracing::warn!(
                     id = %self.id,
                     "the agent refused new MCP servers; the session keeps the ones it had"
@@ -722,6 +728,7 @@ impl<Token> SessionMachine<Token> {
                 (session_id, false)
             }
         };
+        self.served_mcp_servers = self.requested_mcp_servers.clone();
 
         if persist {
             if let Some(model) = self.initial_model.take() {
@@ -776,7 +783,7 @@ impl<Token> SessionMachine<Token> {
         effects: &mut Vec<Effect<Token>>,
     ) -> bool {
         let offered_http_mcp = self.restore.is_none_or(|restore| restore.http_mcp);
-        if offered_http_mcp || self.mcp_servers_refused || !self.opening_carries_mcp_servers {
+        if offered_http_mcp || self.mcp_servers_refused || self.requested_mcp_servers.is_empty() {
             return false;
         }
         let RawJsonRpcMessage::Response(Response::Error { error, .. }) = frame else {
@@ -798,7 +805,6 @@ impl<Token> SessionMachine<Token> {
         };
         // Set first: the builders read it to leave the servers out.
         self.mcp_servers_refused = true;
-        self.opening_carries_mcp_servers = false;
         let reopening = match kind {
             SessionOpening::New => self.build_new_session_request(),
             SessionOpening::Resume(session_id) => self.build_resume_session_request(session_id),
@@ -829,14 +835,15 @@ impl<Token> SessionMachine<Token> {
         true
     }
 
-    /// The MCP servers a request opening this session carries: none once the
-    /// agent has refused them.
-    fn opening_mcp_servers(&self) -> Vec<McpServer> {
-        if self.mcp_servers_refused {
+    /// The MCP servers the next session request carries, recorded as the ones
+    /// out: none once the agent has refused them.
+    fn request_mcp_servers(&mut self) -> Vec<McpServer> {
+        self.requested_mcp_servers = if self.mcp_servers_refused {
             Vec::new()
         } else {
             self.mcp_servers.clone()
-        }
+        };
+        self.requested_mcp_servers.clone()
     }
 
     fn on_model_selected(&mut self, frame: &RawJsonRpcMessage, effects: &mut Vec<Effect<Token>>) {
@@ -907,15 +914,13 @@ impl<Token> SessionMachine<Token> {
         (RawJsonRpcMessage, RequestId, SessionOpening),
         agent_client_protocol::Error,
     > {
-        self.build_session_request(
-            self.resume_request(session_id.clone()),
-            SessionOpening::Resume(session_id),
-        )
+        let request = self.resume_request(session_id.clone());
+        self.build_session_request(request, SessionOpening::Resume(session_id))
     }
 
-    fn resume_request(&self, session_id: SessionId) -> ResumeSessionRequest {
+    fn resume_request(&mut self, session_id: SessionId) -> ResumeSessionRequest {
         ResumeSessionRequest::new(session_id, self.workspace.clone())
-            .mcp_servers(self.opening_mcp_servers())
+            .mcp_servers(self.request_mcp_servers())
             .meta(self.session_meta())
     }
 
@@ -926,12 +931,10 @@ impl<Token> SessionMachine<Token> {
         (RawJsonRpcMessage, RequestId, SessionOpening),
         agent_client_protocol::Error,
     > {
-        self.build_session_request(
-            LoadSessionRequest::new(session_id.clone(), self.workspace.clone())
-                .mcp_servers(self.opening_mcp_servers())
-                .meta(self.session_meta()),
-            SessionOpening::Load(session_id),
-        )
+        let request = LoadSessionRequest::new(session_id.clone(), self.workspace.clone())
+            .mcp_servers(self.request_mcp_servers())
+            .meta(self.session_meta());
+        self.build_session_request(request, SessionOpening::Load(session_id))
     }
 
     /// Names the Macro session an ACP session belongs to, so a runtime that
@@ -963,12 +966,10 @@ impl<Token> SessionMachine<Token> {
         (RawJsonRpcMessage, RequestId, SessionOpening),
         agent_client_protocol::Error,
     > {
-        self.build_session_request(
-            NewSessionRequest::new(self.workspace.clone())
-                .mcp_servers(self.opening_mcp_servers())
-                .meta(self.session_meta()),
-            SessionOpening::New,
-        )
+        let request = NewSessionRequest::new(self.workspace.clone())
+            .mcp_servers(self.request_mcp_servers())
+            .meta(self.session_meta());
+        self.build_session_request(request, SessionOpening::New)
     }
 
     /// Whether `frame` is the runtime's `_session/closed` for the live ACP

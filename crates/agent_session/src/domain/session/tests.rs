@@ -2206,6 +2206,7 @@ fn new_mcp_servers_resume_a_live_session_before_its_next_prompt() {
     );
     assert_eq!(machine.status(), RuntimeStatus::Handshaking);
 
+    assert!(machine.served_mcp_servers().is_empty(), "not taken yet");
     let queued = machine.handle(command("use linear", 1));
     assert!(queued.is_empty(), "the prompt waits for the resume");
 
@@ -2213,6 +2214,7 @@ fn new_mcp_servers_resume_a_live_session_before_its_next_prompt() {
         request_id(2),
         Ok(serde_json::to_value(ResumeSessionResponse::new()).unwrap()),
     )));
+    assert_eq!(machine.served_mcp_servers(), [connected_app("linear")]);
     assert_eq!(sent_methods(&resumed), ["session/prompt"]);
     assert!(matches!(
         resumed[..],
@@ -2266,6 +2268,10 @@ fn a_refused_mcp_refresh_keeps_the_session_live_and_sends_what_waited() {
 
     assert_eq!(sent_methods(&refused), ["session/prompt"]);
     assert!(
+        machine.served_mcp_servers().is_empty(),
+        "the session keeps the servers it had"
+    );
+    assert!(
         !refused
             .iter()
             .any(|effect| matches!(effect, Effect::Stop { .. }))
@@ -2283,6 +2289,23 @@ fn an_agent_that_cannot_resume_keeps_its_mcp_servers_until_the_next_attach() {
 
     assert!(replaced.is_empty());
     assert!(matches!(machine.status(), RuntimeStatus::Live { .. }));
+}
+
+#[test]
+fn a_session_serves_the_mcp_servers_of_the_request_the_agent_took() {
+    let mut machine = machine_with_a_server();
+    begin_opening(&mut machine);
+
+    // Replaced while the session/new carrying "macro" is out, for an agent
+    // that cannot resume to take the new ones.
+    let replaced = machine.handle(Input::ReplaceMcpServers(vec![connected_app("macro-b")]));
+    assert!(replaced.is_empty());
+    assert!(machine.served_mcp_servers().is_empty(), "not taken yet");
+    let opened = machine.handle(session_opened("acp-42"));
+
+    assert!(sent_methods(&opened).is_empty());
+    assert_eq!(machine.served_mcp_servers(), [connected_app("macro")]);
+    assert_eq!(machine.mcp_servers(), [connected_app("macro-b")]);
 }
 
 #[test]
@@ -2622,7 +2645,7 @@ fn a_reload_offers_the_refused_mcp_servers_again() {
         Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
     )));
     machine.initialization_persisted(macro_uuid::generate_uuid_v7());
-    assert!(machine.mcp_servers_refused());
+    assert!(machine.served_mcp_servers().is_empty());
 
     let reloading = machine.handle(Input::Inbound(ToServerMessage::Event {
         event: SystemEvent::ReloadRequired,
@@ -2642,7 +2665,6 @@ fn a_reload_offers_the_refused_mcp_servers_again() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].0, "session/load");
     assert_eq!(sent[0].1[0]["name"], "macro");
-    assert!(!machine.mcp_servers_refused());
 
     // Refused again, the load is asked once more without them.
     let load = sent_request_ids(&opening)[0].clone();
@@ -2658,7 +2680,6 @@ fn a_reload_offers_the_refused_mcp_servers_again() {
         sent_mcp_servers(&reloading),
         [("session/load".to_owned(), serde_json::json!([]))]
     );
-    assert!(machine.mcp_servers_refused());
 }
 
 #[test]

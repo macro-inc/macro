@@ -844,20 +844,20 @@ where
     /// List the session's MCP tools for its telemetry, once, off this actor's
     /// path: the listing dials the same servers the agent was just handed and
     /// must never hold up a prompt. Whatever it finds is published for the
-    /// projector to pick up on the next turn it records. An agent that
-    /// refused the servers was handed none, so nothing is listed for it yet:
-    /// a later opening that hands them over lists them then. It lists the
-    /// machine's current servers, which the user may have changed since the
-    /// session started.
+    /// projector to pick up on the next turn it records. It lists the servers
+    /// the agent took, not the configured ones, which can change while a
+    /// request is out. A session without servers (none configured, or
+    /// refused and opened without) lists nothing yet: a later opening that
+    /// hands some over lists them then.
     fn list_tools_once(&mut self) {
-        if self.tools_listed || self.machine.mcp_servers_refused() {
+        if self.tools_listed {
             return;
         }
-        self.tools_listed = true;
-        let servers = self.machine.mcp_servers().to_vec();
+        let servers = self.machine.served_mcp_servers().to_vec();
         if servers.is_empty() {
             return;
         }
+        self.tools_listed = true;
         let catalog = Arc::clone(&self.tool_catalog);
         let definitions = self.telemetry.tool_definitions();
         let id = self.machine.id();

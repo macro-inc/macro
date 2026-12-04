@@ -209,8 +209,10 @@ skips the turn before any model call; unset or unreadable, summaries run.
   `session/new`, `resume` or `load` that carries them with an error saying it
   does not support them. The session machine asks once more without them and
   runs the session without Macro's tools until its next opening, which offers
-  them again. Any other refusal (one that only mentions MCP included), or a
-  second one, still stops the session.
+  them again. Only an error saying MCP servers are not supported counts: any
+  other refusal (one that mentions MCP servers or something unsupported
+  included), or a second one, still stops the session. The tool catalog lists
+  the servers the agent took, not the configured ones.
 - MCP credentials never enter the log. `Message`'s serialization applies
   `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
   go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older

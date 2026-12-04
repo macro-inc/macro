@@ -230,6 +230,13 @@ async fn tools_are_listed_once_a_later_opening_hands_over_servers_an_agent_refus
         serde_json::to_value(&load.params).unwrap()["mcpServers"][0]["name"],
         "macro-b"
     );
+    // Changed again while the load is out: an agent that cannot resume keeps
+    // the ones it loaded with.
+    actor
+        .dispatch(Input::ReplaceMcpServers(vec![McpServer::Http(
+            McpServerHttp::new("macro-c", "https://egress.example.test/mcp-macro-c"),
+        )]))
+        .await;
     actor
         .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
             RawJsonRpcMessage::response(
