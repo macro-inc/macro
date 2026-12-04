@@ -16,6 +16,7 @@ import {
   type CalendarChangesPage,
   CalendarSyncController,
   DELTA_RETRY_BASE_MS,
+  FALLBACK_DELTA_MS,
   MAX_DELTA_RETRIES,
   refetchCalendarList,
 } from '../sync-controller';
@@ -469,6 +470,82 @@ describe('CalendarSyncController', () => {
     await vi.runAllTimersAsync();
     await controller.runDelta();
     expect(fetchChanges).not.toHaveBeenCalled();
+  });
+});
+
+describe('CalendarSyncController fallback pass', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const triggers = (spans: ReturnType<typeof recordSpans>) =>
+    spans.map((span) => span.attributes['calendar.delta.trigger']);
+
+  it('runs a pass once the last one is a fallback interval old, while due', async () => {
+    const spans = recordSpans();
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
+    expect(fetchChanges).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    expect(triggers(spans)).toEqual(['fallback', 'fallback']);
+    controller.dispose();
+  });
+
+  it('puts the fallback off after a notice runs a pass', async () => {
+    const spans = recordSpans();
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await controller.runDelta();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    expect(triggers(spans)).toEqual(['notice', 'fallback']);
+    controller.dispose();
+  });
+
+  it('runs no pass while not due, and one a fallback interval after it is', async () => {
+    let due = false;
+    const { fetchChanges, controller } = setup([changes()]);
+    controller.pollWhile(() => due);
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 3);
+    expect(fetchChanges).not.toHaveBeenCalled();
+    due = true;
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS + 50);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    controller.dispose();
+  });
+
+  it('runs no fallback pass after disposal', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    controller.pollWhile(() => true);
+    controller.dispose();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 2);
+    expect(fetchChanges).not.toHaveBeenCalled();
+  });
+
+  it('records what started each pass, including one run again for a request', async () => {
+    const spans = recordSpans();
+    const gate = Promise.withResolvers<void>();
+    const { fetchChanges, controller } = setup([changes()]);
+    fetchChanges.mockImplementationOnce(async () => {
+      await gate.promise;
+      return changes();
+    });
+    controller.markStale('reconnect');
+    await vi.advanceTimersByTimeAsync(50);
+    const joined = controller.runDelta();
+    gate.resolve();
+    await joined;
+    expect(triggers(spans)).toEqual(['reconnect', 'notice']);
+    controller.dispose();
   });
 });
 

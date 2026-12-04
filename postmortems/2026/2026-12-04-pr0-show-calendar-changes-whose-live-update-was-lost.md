@@ -1,0 +1,49 @@
+---
+pr: 0
+title: "fix(calendar): show changes made elsewhere when their live update is lost"
+date: 2026-12-04
+area: "calendar"
+crates:
+  - "web"
+paths:
+  - "apps/docs/product/calendar.mdx"
+  - "apps/web/src/lib/queries/calendar/graphql/sync-controller.ts"
+  - "apps/web/src/lib/queries/calendar/graphql/tests/sync-controller.test.ts"
+  - "apps/web/src/lib/queries/calendar/graphql/tests/use-calendar-cache.test.ts"
+  - "apps/web/src/lib/queries/calendar/graphql/use-calendar-cache.ts"
+  - "apps/web/src/lib/queries/calendar/occurrences.ts"
+  - "docs/agent-guide/calendar.md"
+severity: user-facing
+source: written
+---
+
+# fix(calendar): show changes made elsewhere when their live update is lost
+
+[#0](https://github.com/macro-inc/macro/pull/0).
+
+## Symptom
+
+An open calendar showed an event created, edited, moved or deleted in Google Calendar, Outlook or on another device only when the live `refresh_calendar` notice for it arrived. When that notice was lost, the week stayed out of date until a reload, a reconnect, the browser coming online, or the tab being hidden for five minutes. On dev, where notices were not arriving, such changes reached the server's change log within about half a minute and never reached the open week.
+
+## Root cause
+
+With calendar reads on the local cache, the only path from a change on the server to an open week is a `CalendarChanges` delta, and every delta trigger is an event: a notice, a reconnect, coming online, a long hidden spell, a cache generation change, a read that must catch up. The REST calendar refetched on a timer (Outlook every 30 s); the cache path had nothing on a timer, so one lost notice had no later trigger to make up for it.
+
+## Fix
+
+`CalendarSyncController.pollWhile` runs a delta 30 s after the last pass started, whatever started it, while its condition holds; `useCalendarCache` passes "the tab is visible and a view observes an occurrence query". Any pass (a notice's, a read's, a reconnect's) puts the next fallback off, so a tab whose notices arrive adds no requests while changes keep coming, and a hidden tab or one with no calendar on screen sends none. It is one timer per cache, and it goes through the same delta, watermark, reset and caught-up rules as every other pass. Each `calendar.delta_sync` span now records `calendar.delta.trigger`.
+
+## How it was found
+
+Reported on dev after the cache rollout: an Outlook attendee copy changed by a Google organizer reached Macro's change log within 16 to 33 s, but the open week never updated until a reload; forcing a delta showed each change in 2 to 7 s.
+
+## Prevention
+
+`sync-controller.test.ts` runs the fallback 30 s after the last pass while due, puts it off after a notice's pass, runs none while not due or after disposal, and records each pass's trigger, including a pass run again for a request made during it. `use-calendar-cache.test.ts` checks the condition follows tab visibility and whether a view observes occurrences.
+
+## Prior art
+
+- [#11958](https://github.com/macro-inc/macro/pull/11958): a poke reaches the screen only through its delta; a notice counts as not caught up until a delta reads the server after it. The fallback runs that same delta.
+- [#13041](https://github.com/macro-inc/macro/pull/13041) removed idle-tab polls and focus refetches; the fallback runs only in a visible tab with a calendar view on screen.
+- [#8696](https://github.com/macro-inc/macro/pull/8696) replaced per-observer 30 s polls with one interval per family; the fallback is one timer per cache.
+- [#9267](https://github.com/macro-inc/macro/pull/9267): a server write that sent no poke left lists stale. The fallback also covers a notice that was never sent.

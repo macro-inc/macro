@@ -30,7 +30,19 @@ export type CalendarStaleReason =
   | 'visible'
   | 'generation'
   | 'syncing'
-  | 'continue';
+  | 'continue'
+  | 'fallback';
+
+/**
+ * What started a delta pass, recorded on its span: a scheduled reason, a
+ * change notice (a `refresh_calendar` poke or a write settling), a read
+ * catching up, or a failed pass's retry.
+ */
+export type CalendarDeltaTrigger =
+  | CalendarStaleReason
+  | 'notice'
+  | 'read'
+  | 'retry';
 
 export interface CalendarSyncControllerOptions {
   fetchChanges?: FetchCalendarChanges;
@@ -48,8 +60,14 @@ const DEFAULT_DEBOUNCE_MS = 250;
 const MAX_DELTA_PAGES = 50;
 /** First wait before a failed run is retried; each further retry doubles it. */
 export const DELTA_RETRY_BASE_MS = 2_000;
-/** Retries after a failed run; later failures wait for the next poke. */
+/** Retries after a failed run; later failures wait for the next pass. */
 export const MAX_DELTA_RETRIES = 3;
+/**
+ * How long after the last pass a calendar on screen runs another, so a change
+ * whose notice never arrived shows within it, as the REST calendar's Outlook
+ * poll did.
+ */
+export const FALLBACK_DELTA_MS = 30_000;
 
 /**
  * What a read about to answer from the cache did first. `current`: the cache
@@ -102,10 +120,14 @@ export const refetchCalendarList = () =>
  * therefore ask `catchUp` before answering from the cache: after a direct
  * answer or a notice, a run that read the server after it has to finish
  * first. A failed run is retried on its own a few times with backoff.
+ *
+ * A notice can be lost, so while `pollWhile`'s condition holds a pass also
+ * runs `FALLBACK_DELTA_MS` after the last one started, whatever started it.
  */
 export class CalendarSyncController {
   private running: Promise<void> | undefined;
   private rerun = false;
+  private rerunTrigger: CalendarDeltaTrigger | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
   // Change notices this tab received; with the page's direct answers, the
@@ -119,6 +141,8 @@ export class CalendarSyncController {
   private retryAt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retrying = false;
+  private fallbackDue: (() => boolean) | undefined;
+  private fallbackTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly fetchChanges: FetchCalendarChanges;
   private readonly refetchCalendars: () => Promise<unknown>;
   private readonly onReset: () => void;
@@ -144,16 +168,25 @@ export class CalendarSyncController {
     return calendarCacheAnswered(this.host);
   }
 
-  /** Schedules one debounced delta run. */
-  markStale(_reason: CalendarStaleReason): void {
+  /** Schedules one debounced delta run, recorded as started by the last reason. */
+  markStale(reason: CalendarStaleReason): void {
     if (this.disposed) return;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      this.runDelta().catch((error) => {
+      this.run(reason).catch((error) => {
         console.warn('Calendar delta sync failed', error);
       });
     }, this.debounceMs);
+  }
+
+  /**
+   * Runs a pass `FALLBACK_DELTA_MS` after the last one started whenever `due`
+   * holds then, and checks again that much later when it does not.
+   */
+  pollWhile(due: () => boolean): void {
+    this.fallbackDue = due;
+    this.armFallback();
   }
 
   /**
@@ -202,14 +235,15 @@ export class CalendarSyncController {
     let run: Promise<void>;
     if (this.running) {
       const pass = this.passNotices;
-      if (pass !== undefined && pass < this.notices()) this.rerun = true;
+      if (pass !== undefined && pass < this.notices())
+        this.requestRerun('read');
       run = this.running;
     } else {
       if (this.failures > 0) {
         if (!this.retryDue()) return 'behind';
         this.retrying = true;
       }
-      run = this.runDelta();
+      run = this.run('read');
     }
     const outcome = this.retrying ? 'retried' : 'held';
     const ran = await ResultAsync.fromPromise(run, (error) => error);
@@ -218,13 +252,27 @@ export class CalendarSyncController {
   }
 
   /**
-   * Applies every change after the stored watermark. A call during a run
-   * joins it and makes it run once more, so the caller sees its change.
+   * Applies every change after the stored watermark, for a change notice. A
+   * call during a run joins it and makes it run once more, so the caller sees
+   * its change.
    */
   runDelta(): Promise<void> {
+    return this.run('notice');
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.clearRetry();
+    if (this.fallbackTimer !== undefined) clearTimeout(this.fallbackTimer);
+    this.fallbackTimer = undefined;
+  }
+
+  private run(trigger: CalendarDeltaTrigger): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.running) {
-      this.rerun = true;
+      this.requestRerun(trigger);
       return this.running;
     }
     this.clearRetry();
@@ -232,12 +280,15 @@ export class CalendarSyncController {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
     const run = (async () => {
+      let passTrigger = trigger;
       try {
         do {
+          if (this.rerun) passTrigger = this.rerunTrigger ?? passTrigger;
           this.rerun = false;
+          this.rerunTrigger = undefined;
           this.passNotices = undefined;
           try {
-            const vouched = await this.applyChanges();
+            const vouched = await this.applyChanges(passTrigger);
             this.failures = 0;
             if (vouched !== undefined) {
               this.appliedNotices = Math.max(this.appliedNotices, vouched);
@@ -262,11 +313,19 @@ export class CalendarSyncController {
     return run;
   }
 
-  dispose(): void {
-    this.disposed = true;
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    this.timer = undefined;
-    this.clearRetry();
+  private requestRerun(trigger: CalendarDeltaTrigger): void {
+    this.rerun = true;
+    this.rerunTrigger = trigger;
+  }
+
+  private armFallback(): void {
+    if (this.disposed || !this.fallbackDue) return;
+    if (this.fallbackTimer !== undefined) clearTimeout(this.fallbackTimer);
+    this.fallbackTimer = setTimeout(() => {
+      this.fallbackTimer = undefined;
+      if (this.fallbackDue?.()) this.markStale('fallback');
+      else this.armFallback();
+    }, FALLBACK_DELTA_MS);
   }
 
   private notices(): number {
@@ -298,7 +357,7 @@ export class CalendarSyncController {
 
   private async retry(): Promise<void> {
     if (!this.running) this.retrying = true;
-    const run = await ResultAsync.fromPromise(this.runDelta(), (e) => e);
+    const run = await ResultAsync.fromPromise(this.run('retry'), (e) => e);
     if (run.isErr())
       console.warn('Calendar delta sync retry failed', run.error);
   }
@@ -307,8 +366,12 @@ export class CalendarSyncController {
    * Returns the direct answers and notices counted before this pass read the
    * server, or `undefined` when it stopped before the end of the change log.
    */
-  private applyChanges(): Promise<number | undefined> {
+  private applyChanges(
+    trigger: CalendarDeltaTrigger
+  ): Promise<number | undefined> {
+    this.armFallback();
     return Telemetry.span('calendar.delta_sync', async (span) => {
+      span.setAttr('calendar.delta.trigger', trigger);
       const pass = await ResultAsync.fromPromise(
         this.applyChangesIn(span),
         (error) => error

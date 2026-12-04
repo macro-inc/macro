@@ -1,5 +1,7 @@
 import type { CacheHost } from '@graphql-cache/index';
+import { queryClient } from '@queries/client';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import { QueryObserver } from '@tanstack/solid-query';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calendarKeys } from '../../keys';
@@ -15,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   fetchPage: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
   markStale: vi.fn(),
+  pollWhile: vi.fn(),
   trackCreates: vi.fn(),
   untrackCreates: vi.fn(),
   activeController: undefined as unknown,
@@ -25,13 +28,17 @@ vi.mock('../range', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../range')>()),
   fetchCalendarOccurrencePage: mocks.fetchPage,
 }));
-vi.mock('@queries/client', () => ({
-  queryClient: { invalidateQueries: mocks.invalidateQueries },
-}));
+vi.mock('@queries/client', async () => {
+  const { QueryClient } = await import('@tanstack/solid-query');
+  const client = new QueryClient();
+  client.invalidateQueries = mocks.invalidateQueries;
+  return { queryClient: client };
+});
 vi.mock('../flag', () => ({ useGraphqlCalendarHost: () => host }));
 vi.mock('../sync-controller', () => ({
   CalendarSyncController: class {
     markStale = mocks.markStale;
+    pollWhile = mocks.pollWhile;
     dispose() {}
   },
   activeCalendarSyncController: () => mocks.activeController,
@@ -241,6 +248,41 @@ describe('useCalendarCache on becoming visible', () => {
     mocks.markStale.mockClear();
     await show('visible');
     expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+  });
+});
+
+describe('useCalendarCache fallback pass', () => {
+  let visibility: DocumentVisibilityState = 'visible';
+  beforeEach(() => {
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    queryClient.clear();
+  });
+
+  it('asks for one only while the tab is visible and a view reads occurrences', () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    const due = mocks.pollWhile.mock.lastCall?.[0] as () => boolean;
+    expect(due()).toBe(false);
+
+    const viewport = new QueryObserver(queryClient, {
+      queryKey: calendarKeys.occurrences('viewer', undefined).queryKey,
+      queryFn: async () => null,
+    });
+    const unobserve = viewport.subscribe(() => {});
+    expect(due()).toBe(true);
+
+    visibility = 'hidden';
+    expect(due()).toBe(false);
+    visibility = 'visible';
+    unobserve();
+    expect(due()).toBe(false);
   });
 });
 

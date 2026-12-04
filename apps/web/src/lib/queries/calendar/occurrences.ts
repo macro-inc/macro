@@ -767,3 +767,13 @@ export async function syncCalendarOccurrences() {
     );
   });
 }
+
+/** Whether a mounted view reads occurrences, so calendar events are on screen. */
+export function calendarOccurrencesObserved(): boolean {
+  return (
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: calendarKeys.occurrences._def, type: 'active' })
+      .length > 0
+  );
+}

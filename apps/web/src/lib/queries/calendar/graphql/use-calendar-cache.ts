@@ -13,7 +13,10 @@ import {
   onCleanup,
 } from 'solid-js';
 import { calendarKeys } from '../keys';
-import { createCalendarOccurrenceQueryRange } from '../occurrences';
+import {
+  calendarOccurrencesObserved,
+  createCalendarOccurrenceQueryRange,
+} from '../occurrences';
 import { runCalendarBackfill } from './backfill';
 import { useGraphqlCalendarHost } from './flag';
 import { mapCalendarSyncStatus } from './map';
@@ -74,8 +77,10 @@ function startSyncStatusRefresh(owner: CalendarSyncController): void {
  * after a long hidden spell, and cache generation changes run a delta, with a slow poll while the
  * server is still syncing. Starting, and each of those except pokes, also
  * reads the server's sync status, so a reload whose viewports are all cached
- * still learns that a first import is running. The cross-tab leader also
- * widens coverage in the background.
+ * still learns that a first import is running. While calendar events are on
+ * screen, a delta also runs 30 s after the last one, so a change whose poke
+ * was lost shows within that. The cross-tab leader also widens coverage in
+ * the background.
  */
 /** Keeps the calendar cache in sync while `active`, i.e. once a user is signed in. */
 export function useCalendarCache(active: Accessor<boolean>): void {
@@ -96,6 +101,10 @@ export function useCalendarCache(active: Accessor<boolean>): void {
       startSyncStatusRefresh(controller);
     };
     resync('start');
+    controller.pollWhile(
+      () =>
+        document.visibilityState === 'visible' && calendarOccurrencesObserved()
+    );
     const unsubscribeReconnect = subscribeGraphqlSoupReconnected(() =>
       resync('reconnect')
     );
