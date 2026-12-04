@@ -21,12 +21,11 @@ import { useTimeTracking } from '../context/time-tracking-context';
 import { localDay } from '../core/entry-days';
 import type { TimeEntryValues } from '../core/entry-values';
 import type { PlanOption } from '../core/plan-phrase';
-import { hasStarted } from '../core/planned-days';
 import { planChoicesFor } from '../primitives/create-plan-options';
 import { createTaskPlanning } from '../primitives/create-task-planning';
 import { createTaskTime } from '../primitives/create-task-time';
-import type { PlannedSession } from '../queries/planned-sessions';
 import { EntriesSection } from './shared/entries-section';
+import { PlannedActions } from './shared/planned-actions';
 import { reportWrite } from './shared/report-write';
 import type { TaskTimeViewProps } from './shared/task-time-props';
 import { createTimerActions } from './shared/timer-actions';
@@ -114,43 +113,6 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
         </Dropdown.Content>
       </Dropdown>
     </Show>
-  );
-
-  const plannedActions = (session: PlannedSession) => (
-    <Dropdown placement="bottom-end">
-      <Dropdown.Trigger
-        variant="ghost"
-        size="icon-sm"
-        class="shrink-0"
-        aria-label={t('timeTracking.plannedActions')}
-      >
-        <DotsThreeIcon class="size-4" />
-      </Dropdown.Trigger>
-      <Dropdown.Content class="min-w-40">
-        <Show when={hasStarted(session, new Date())}>
-          <Dropdown.Item
-            onSelect={() =>
-              reportWrite(
-                planning.log(session),
-                t('timeTracking.logPlannedFailed')
-              )
-            }
-          >
-            {t('timeTracking.logPlanned')}
-          </Dropdown.Item>
-        </Show>
-        <Dropdown.Item
-          onSelect={() =>
-            reportWrite(
-              planning.remove(session),
-              t('timeTracking.removePlannedFailed')
-            )
-          }
-        >
-          {t('timeTracking.removePlanned')}
-        </Dropdown.Item>
-      </Dropdown.Content>
-    </Dropdown>
   );
 
   return (
@@ -277,7 +239,13 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
                     today={today()}
                     viewerId={capabilities.viewerId() ?? ''}
                     person={props.person}
-                    actions={plannedActions}
+                    actions={(session) => (
+                      <PlannedActions
+                        session={session}
+                        planning={planning}
+                        canEdit={props.canEdit}
+                      />
+                    )}
                   />
                   <div class="my-1 border-t border-edge-divider" />
                 </Show>

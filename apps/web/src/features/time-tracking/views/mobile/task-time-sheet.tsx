@@ -20,6 +20,7 @@ import { hasStarted } from '../../core/planned-days';
 import { createTaskPlanning } from '../../primitives/create-task-planning';
 import { createTaskTime } from '../../primitives/create-task-time';
 import { EntriesSection } from '../shared/entries-section';
+import { PlannedActions } from '../shared/planned-actions';
 import { reportWrite } from '../shared/report-write';
 import type { TaskTimeViewProps } from '../shared/task-time-props';
 import { createTimerActions } from '../shared/timer-actions';
@@ -233,7 +234,11 @@ export function TaskTimeSheet(
                       canSwipeLeft={(id) => plannedSession(id) !== undefined}
                       canSwipeRight={(id) => {
                         const session = plannedSession(id);
-                        return !!session && hasStarted(session, new Date());
+                        return (
+                          !!session &&
+                          props.canEdit &&
+                          hasStarted(session, new Date())
+                        );
                       }}
                       onSwipeLeft={(id) => {
                         const session = plannedSession(id);
@@ -260,6 +265,13 @@ export function TaskTimeSheet(
                           today={today()}
                           viewerId={capabilities.viewerId() ?? ''}
                           person={props.person}
+                          actions={(session) => (
+                            <PlannedActions
+                              session={session}
+                              planning={planning}
+                              canEdit={props.canEdit}
+                            />
+                          )}
                           row={(session, content) => (
                             <SwipableRow
                               id={session.id}

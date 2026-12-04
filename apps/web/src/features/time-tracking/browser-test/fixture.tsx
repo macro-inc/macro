@@ -25,6 +25,8 @@ const planning = params.get('planning') === '1';
 const minutes = Number(params.get('minutes') ?? 70);
 // `?refuse` answers every plan from B's line with a refusal, after a moment.
 const refuse = params.has('refuse');
+// `?viewer` shows the task to someone who can't edit it.
+const canEdit = !params.has('viewer');
 const theme = light ? macroLightTheme : macroDarkTheme;
 for (const [token, value] of Object.entries(theme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -81,7 +83,7 @@ function Surface(): JSX.Element {
         <TaskTimeSheet
           taskId="task-1"
           minutes={minutes}
-          canEdit
+          canEdit={canEdit}
           person={PERSON}
           planning={planning}
           open
@@ -94,7 +96,7 @@ function Surface(): JSX.Element {
           <TaskTimeDesktop
             taskId="task-1"
             minutes={minutes}
-            canEdit
+            canEdit={canEdit}
             person={PERSON}
             planning={planning}
           />
