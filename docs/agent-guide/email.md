@@ -873,6 +873,10 @@ continuation pages. Once replay commits (even after a reload), only those querie
 refresh from the server; they should not refetch over the optimistic state merely
 because a write was queued. Trash
 and its Undo refresh mounted GraphQL lists after the server operation finishes.
+On touch devices a thread open as its own item (`/app/email/<id>`) leaves
+every pane's history when it is trashed from a list, and on the web the
+browser's Back and Forward pass over it too; once Undo restores it, the
+browser's reach it again, while the app's own Back still doesn't.
 Press # right after opening a thread, while its mark read is still on its way:
 the row must leave the list and stay out once the mark read lands.
 Archive-based
