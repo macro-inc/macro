@@ -1,8 +1,7 @@
 import '@app/index.css';
-import { isMobileWidth } from '@core/mobile/mobileWidth';
 import type { PropertyDefinitionDomain } from '@property/types';
 import type { Client } from '@urql/core';
-import { For } from 'solid-js';
+import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   type ActivityContext,
@@ -10,6 +9,7 @@ import {
 } from '../../activity/context/activity-context';
 import { collapseRuns } from '../../activity/core/collapse-runs';
 import type { ActivityEvent } from '../../activity/core/event';
+import { createOptionsBelow } from '../../activity/primitives/options-below';
 import { ActivityTimelineRow } from '../../activity/views/activity-timeline-row';
 import { ReadyActivityList } from '../../activity/views/entity-activity-section';
 import { applyTheme } from '../../theme/utils/themeUtils';
@@ -19,7 +19,8 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 // tells them apart, two changes to a property with a long name, four picks
 // that leave a multi-select with four long options, and one option added to
 // another. Below it, the property changes as the full Activity screen lists
-// them, on a wider line that names the person.
+// them, on a wider line that names the person, then the same screen in a
+// narrow split, then as an AI tool card lists them, without the actor.
 applyTheme('Macro Light');
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
@@ -151,6 +152,37 @@ const multiSelectChanges = [
   regionsPick(1),
 ];
 
+const screenEntries = () =>
+  collapseRuns([
+    ...multiSelectChanges,
+    pointsChange('event-points-2', 3, 120_000),
+    pointsChange('event-points-1', 2, 180_000),
+  ]);
+
+function ScreenFeed(props: { label: string; class: string }) {
+  const [feed, setFeed] = createSignal<HTMLElement>();
+  const optionsBelow = createOptionsBelow(feed);
+  return (
+    <section
+      ref={setFeed}
+      aria-label={props.label}
+      class={`border-edge-muted border-y py-2 ${props.class}`}
+    >
+      <ActivityContextProvider value={context}>
+        <For each={screenEntries()}>
+          {(entry) => (
+            <ActivityTimelineRow
+              entry={entry}
+              actorName="You"
+              severalOptionsBelow={optionsBelow()}
+            />
+          )}
+        </For>
+      </ActivityContextProvider>
+    </section>
+  );
+}
+
 render(
   () => (
     <main class="flex min-h-dvh flex-col gap-4 bg-panel py-4 text-ink">
@@ -169,25 +201,18 @@ render(
           />
         </ActivityContextProvider>
       </section>
+      <ScreenFeed label="Activity screen" class="w-full max-w-3xl" />
+      <ScreenFeed
+        label="Activity screen in a narrow split"
+        class="w-full max-w-[400px]"
+      />
       <section
-        aria-label="Activity screen"
-        class="w-full max-w-3xl border-edge-muted border-y py-2"
+        aria-label="Activity card"
+        class="mx-4 max-w-[340px] rounded-lg border border-edge-muted py-2"
       >
         <ActivityContextProvider value={context}>
-          <For
-            each={collapseRuns([
-              ...multiSelectChanges,
-              pointsChange('event-points-2', 3, 120_000),
-              pointsChange('event-points-1', 2, 180_000),
-            ])}
-          >
-            {(entry) => (
-              <ActivityTimelineRow
-                entry={entry}
-                actorName="You"
-                severalOptionsBelow={isMobileWidth()}
-              />
-            )}
+          <For each={collapseRuns(multiSelectChanges)}>
+            {(entry) => <ActivityTimelineRow entry={entry} showActor={false} />}
           </For>
         </ActivityContextProvider>
       </section>

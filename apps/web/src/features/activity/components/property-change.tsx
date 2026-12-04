@@ -15,20 +15,22 @@ export type PropertyChangedAction = Extract<
   { kind: 'property-changed' }
 >;
 
-/** Whether either side of a change holds more than one option. */
-export function hasSeveralOptions(
-  action: PropertyChangedAction,
+/** The action when it is a property change with more than one option on either side. */
+export function severalOptionsChange(
+  action: ActivityAction,
   definition: PropertyDefinitionDomain | undefined
-): boolean {
-  return [action.from, action.to].some(
+): PropertyChangedAction | undefined {
+  if (action.kind !== 'property-changed') return undefined;
+  const several = [action.from, action.to].some(
     (raw) => (selectOptionEntries(raw, definition)?.length ?? 0) > 1
   );
+  return several ? action : undefined;
 }
 
 function changeSides(
   action: PropertyChangedAction,
   definition: PropertyDefinitionDomain | undefined,
-  valueLabel: ((raw: unknown) => string | undefined) | undefined
+  valueLabel?: (raw: unknown) => string | undefined
 ) {
   const label = (raw: unknown) =>
     valueLabel?.(raw) ?? propertyValueLabel(raw, definition);
@@ -112,41 +114,59 @@ export function PropertyChangeText(props: {
 
 /**
  * A change's values in full, a line per side ("from …", "to …"), each
- * option a pill and the pills wrapping, for under a line too narrow to
- * hold them.
+ * option a pill and the pills wrapping after the word, for under a line too
+ * narrow to hold them.
  */
 export function PropertyChangeValues(props: {
   action: PropertyChangedAction;
   definition: PropertyDefinitionDomain | undefined;
-  valueLabel?: (raw: unknown) => string | undefined;
 }) {
-  const sides = () =>
-    changeSides(props.action, props.definition, props.valueLabel);
+  const sides = () => changeSides(props.action, props.definition);
   return (
-    <>
+    <div
+      class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-1"
+      data-activity-property-values
+    >
       <Show when={sides().from}>
-        <span class="flex min-w-0 flex-wrap items-center gap-1">
-          <span class="shrink-0">from</span>
-          <PropertyValueDisplay
-            raw={props.action.from}
-            all
-            definition={props.definition}
-            valueLabel={props.valueLabel}
-          />
-        </span>
+        <span>from</span>
+        <PropertyValueList
+          raw={props.action.from}
+          definition={props.definition}
+        />
       </Show>
       <Show when={sides().to}>
-        <span class="flex min-w-0 flex-wrap items-center gap-1">
-          <span class="shrink-0">to</span>
-          <PropertyValueDisplay
-            raw={props.action.to}
-            all
-            definition={props.definition}
-            valueLabel={props.valueLabel}
-          />
-        </span>
+        <span>to</span>
+        <PropertyValueList
+          raw={props.action.to}
+          definition={props.definition}
+        />
       </Show>
-    </>
+    </div>
+  );
+}
+
+/** Every option of a stored value as a pill, wrapping; else its text. */
+function PropertyValueList(props: {
+  raw: unknown;
+  definition: PropertyDefinitionDomain | undefined;
+}) {
+  return (
+    <Show
+      when={selectOptionEntries(props.raw, props.definition)}
+      fallback={
+        <span class="min-w-0 wrap-anywhere font-medium text-ink">
+          {propertyValueLabel(props.raw, props.definition)}
+        </span>
+      }
+    >
+      {(entries) => (
+        <span class="flex min-w-0 flex-wrap items-center gap-1">
+          <For each={entries()}>
+            {(entry) => <OptionPill entry={entry} class="max-w-full" />}
+          </For>
+        </span>
+      )}
+    </Show>
   );
 }
 
@@ -154,13 +174,13 @@ export function PropertyChangeValues(props: {
  * One stored property value: select options as the house option pills
  * (system option icon or tag color dot + label), everything else as text.
  * Several options show the `lead` option (else the first) as a pill and a
- * "+N" for the rest, named in its tooltip and for screen readers, so a long
- * multi-select still reads on one line; with `all`, every option shows.
+ * "+N" for the rest, so a long multi-select still reads on one line; a
+ * tooltip on both names every option, and screen readers hear the rest.
+ * A long first option keeps a few letters however short the line runs.
  */
 function PropertyValueDisplay(props: {
   raw: unknown;
   lead?: string;
-  all?: boolean;
   definition: PropertyDefinitionDomain | undefined;
   valueLabel?: (raw: unknown) => string | undefined;
 }) {
@@ -171,6 +191,8 @@ function PropertyValueDisplay(props: {
       ? [lead, ...entries.filter((entry) => entry !== lead)]
       : entries;
   };
+  const labels = (entries: SelectOptionEntry[]) =>
+    entries.map((entry) => entry.label).join(', ');
 
   return (
     <Show
@@ -184,47 +206,40 @@ function PropertyValueDisplay(props: {
     >
       {(entries) => (
         <Show
-          when={!props.all}
-          fallback={
-            <For each={entries()}>
-              {(entry) => <OptionPill entry={entry} class="max-w-full" />}
-            </For>
-          }
+          when={entries().length > 1}
+          fallback={<FirstOptionPill entry={entries()[0]} />}
         >
-          <span class="inline-flex min-w-0 items-center gap-1">
-            <Show when={entries()[0]} keyed>
-              {(first) => <OptionPill entry={first} class="max-w-[20ch]" />}
-            </Show>
-            <Show when={entries().length > 1}>
-              <Tooltip
-                as="span"
-                class="shrink-0"
-                label={entries()
-                  .slice(1)
-                  .map((entry) => entry.label)
-                  .join(', ')}
-              >
-                <span
-                  aria-hidden
-                  class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-active px-1 text-xxs"
-                >
-                  +{entries().length - 1}
-                </span>
-              </Tooltip>
-              <span class="sr-only">
-                {`, ${entries()
-                  .slice(1)
-                  .map((entry) => entry.label)
-                  .join(', ')}`}
-              </span>
-            </Show>
-          </span>
+          <Tooltip as="span" class="min-w-0 gap-1" label={labels(entries())}>
+            <FirstOptionPill entry={entries()[0]} />
+            <span
+              aria-hidden
+              class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-active px-1 text-xxs"
+            >
+              +{entries().length - 1}
+            </span>
+          </Tooltip>
+          <span class="sr-only">{`, ${labels(entries().slice(1))}`}</span>
         </Show>
       )}
     </Show>
   );
 }
 
+function FirstOptionPill(props: { entry: SelectOptionEntry }) {
+  return (
+    <Show when={props.entry} keyed>
+      {(entry) => (
+        <OptionPill
+          entry={entry}
+          class={cn(
+            'max-w-[20ch]',
+            entry.label.length > 4 ? 'min-w-[6ch]' : 'shrink-0'
+          )}
+        />
+      )}
+    </Show>
+  );
+}
 function OptionPill(props: { entry: SelectOptionEntry; class: string }) {
   return (
     <span

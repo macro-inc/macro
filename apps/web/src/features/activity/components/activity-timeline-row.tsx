@@ -13,11 +13,7 @@ import { ActionGlyph } from './action-glyph';
 import { ActionPhrase } from './action-phrase';
 import { ActorName } from './actor-name';
 import { EntityMention } from './entity-mention';
-import {
-  type PropertyChangedAction,
-  PropertyChangeText,
-  PropertyChangeValues,
-} from './property-change';
+import { PropertyChangeText } from './property-change';
 
 const NO_RAIL: RailEnds = { above: false, below: false };
 
@@ -230,15 +226,15 @@ export function ActivityTimelineRow(props: {
 }
 
 /**
- * A property change's values on lines under its row, for a row too narrow to
- * hold several options: indented to the row's text, the rail running past
- * to the next row.
+ * Lines under an activity row (a change's options, a merge's dropped
+ * values), indented to the row's text, with the rail running past to the
+ * next row. `contentProps` makes them open what the row opens.
  */
-export function ActivityRowValues(props: {
-  action: PropertyChangedAction;
-  definition: PropertyDefinitionDomain | undefined;
+export function ActivityRowDetail(props: {
   compact?: boolean;
   railBelow: boolean;
+  contentProps?: JSX.HTMLAttributes<HTMLDivElement>;
+  children: JSX.Element;
 }) {
   return (
     <div
@@ -248,7 +244,6 @@ export function ActivityRowValues(props: {
           ? 'gap-1.5 text-xs'
           : 'mx-1 w-[calc(100%-0.5rem)] gap-2 px-2 text-sm'
       )}
-      data-activity-property-values
     >
       <span
         class={cn(
@@ -262,15 +257,13 @@ export function ActivityRowValues(props: {
         />
       </span>
       <div
+        {...props.contentProps}
         class={cn(
-          'flex min-w-0 flex-1 flex-col gap-1 pb-1.5 text-ink-muted',
+          'min-w-0 flex-1 pb-1.5 text-ink-muted',
           props.compact ? 'px-1' : 'px-2'
         )}
       >
-        <PropertyChangeValues
-          action={props.action}
-          definition={props.definition}
-        />
+        {props.children}
       </div>
     </div>
   );

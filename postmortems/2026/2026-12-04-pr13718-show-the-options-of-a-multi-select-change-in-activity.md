@@ -10,6 +10,7 @@ paths:
   - "apps/web/src/features/activity/components/action-phrase.tsx"
   - "apps/web/src/features/activity/components/activity-timeline-row.tsx"
   - "apps/web/src/features/activity/components/property-change.tsx"
+  - "apps/web/src/features/activity/primitives/options-below.ts"
   - "apps/web/src/features/activity/views/activity-timeline-row.tsx"
   - "apps/web/src/features/activity/views/entity-activity-section.tsx"
   - "apps/web/src/features/activity/views/my-activity-view.tsx"
@@ -44,14 +45,16 @@ right edge instead.
 
 ## Fix
 
-Where the line is narrow (the side panel, and the Activity screen at phone
-width), a change to several options ends its line at the property name and
-lists the values under it, a line each for from and to, as a merge lists its
-dropped values. On a desktop Activity screen it shows one option's pill and a
-"+N" count, styled like the filter chips' overflow count; the count's shared
-tooltip and screen-reader text name the rest. Each side leads with an option
-the other side lacks, so adding one option names it rather than the oldest
-pick. The screen's property name now gives way first, as the panel's does.
+Where the line is narrow (the side panel, and an Activity screen narrower
+than 640px or on touch), a change to several options ends its line at the
+property name and lists the values under it, a line each for from and to, as
+a merge lists its dropped values. A wide Activity screen and the AI tool cards
+show one option's pill and a "+N" count, styled like the filter chips'
+overflow count, with a shared tooltip naming every option and screen-reader
+text naming the rest; a long first option keeps a few letters however short
+the line. Each side leads with an option the other side lacks, so adding one
+option names it rather than the oldest pick. The screen's property name now
+gives way first, as the panel's does.
 
 ## How it was found
 
@@ -60,12 +63,13 @@ a person.
 
 ## Prevention
 
-Browser tests at desktop and phone width, all failing on main: the side panel
-lists four long options whole under the line and both sides of an added
-option; the desktop Activity screen shows the first option's letters, a whole
-"+3" with the rest in its tooltip, and names an added option; the phone
-Activity screen lists the options under the line and keeps a single value
-beside a long property name.
+Browser tests at desktop and phone width: the side panel lists four long
+options whole under the line and both sides of an added option; a wide
+Activity screen shows the first option's letters and a whole "+3" whose
+tooltip names every option, and names an added option; a narrow screen (a
+phone, a 400px split) lists the options under the line and keeps a single
+value whole while a long property name gives way; a narrow AI tool card keeps
+the first option's letters. Each fails on main.
 
 ## Prior art
 

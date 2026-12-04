@@ -1,9 +1,12 @@
 import { Show } from 'solid-js';
 import {
-  ActivityRowValues,
+  ActivityRowDetail,
   ActivityTimelineRow as ActivityTimelineRowView,
 } from '../components/activity-timeline-row';
-import { hasSeveralOptions } from '../components/property-change';
+import {
+  PropertyChangeValues,
+  severalOptionsChange,
+} from '../components/property-change';
 import {
   type OpenEntityTarget,
   useActivityContext,
@@ -39,14 +42,10 @@ export function ActivityTimelineRow(props: {
     return action.kind === 'property-changed' ? action.property : undefined;
   });
 
-  const severalOptions = () => {
-    const action = entryAction(props.entry);
-    return props.severalOptionsBelow &&
-      action.kind === 'property-changed' &&
-      hasSeveralOptions(action, definition())
-      ? action
+  const severalOptions = () =>
+    props.severalOptionsBelow
+      ? severalOptionsChange(entryAction(props.entry), definition())
       : undefined;
-  };
 
   return (
     <>
@@ -62,11 +61,12 @@ export function ActivityTimelineRow(props: {
       />
       <Show when={severalOptions()}>
         {(change) => (
-          <ActivityRowValues
-            action={change()}
-            definition={definition()}
+          <ActivityRowDetail
             railBelow={props.rail?.below ?? false}
-          />
+            contentProps={opener()?.handlers}
+          >
+            <PropertyChangeValues action={change()} definition={definition()} />
+          </ActivityRowDetail>
         )}
       </Show>
     </>

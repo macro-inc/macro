@@ -39,6 +39,10 @@ const DEVICES = [
 
 for (const device of DEVICES) {
   test.describe(device.name, () => {
+    // A phone's screen is narrow already; a desktop's is narrow in a split.
+    const narrowScreen = device.hasTouch
+      ? 'Activity screen'
+      : 'Activity screen in a narrow split';
     test.use({
       viewport: { width: device.width, height: device.height },
       hasTouch: device.hasTouch,
@@ -179,7 +183,10 @@ for (const device of DEVICES) {
       await page.route('https://**', (route) => route.abort());
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
-      const screen = page.getByRole('region', { name: 'Activity screen' });
+      const screen = page.getByRole('region', {
+        name: 'Activity screen',
+        exact: true,
+      });
       const row = screen
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Regions covered' });
@@ -196,28 +203,31 @@ for (const device of DEVICES) {
       const moreShown = await more.evaluate(shownOf);
       expect(moreShown.clipped, 'the count is not cut').toBe(false);
       expect(moreShown.inside, 'the count is inside the row').toBe(true);
-      const rest = REGIONS.slice(1).join(', ');
-      const named = await row.getByText(rest).boundingBox();
+      const named = await row
+        .getByText(REGIONS.slice(1).join(', '))
+        .boundingBox();
       expect(
         named!.width,
         'the other options are named for screen readers'
       ).toBeLessThanOrEqual(1);
       await more.hover();
-      await expect(page.getByRole('tooltip')).toHaveText(rest);
+      await expect(page.getByRole('tooltip')).toHaveText(REGIONS.join(', '));
       await page.screenshot({
         path: test.info().outputPath('several-options-screen.png'),
       });
     });
 
-    test('on a phone the Activity screen lists several long options under the line', async ({
+    test('a narrow Activity screen lists several long options under the line', async ({
       page,
     }) => {
-      test.skip(!device.hasTouch, 'a desktop line holds the first and +N');
       await page.routeWebSocket('**', (socket) => socket.close());
       await page.route('https://**', (route) => route.abort());
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
-      const screen = page.getByRole('region', { name: 'Activity screen' });
+      const screen = page.getByRole('region', {
+        name: narrowScreen,
+        exact: true,
+      });
       const row = screen
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Regions covered' });
@@ -241,11 +251,11 @@ for (const device of DEVICES) {
         expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width);
       }
       await page.screenshot({
-        path: test.info().outputPath('several-options-screen-phone.png'),
+        path: test.info().outputPath('several-options-narrow-screen.png'),
       });
     });
 
-    test('a property change on the Activity screen shows its value, its name giving way first', async ({
+    test('a property change on a narrow Activity screen shows its value, its name giving way first', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -253,7 +263,7 @@ for (const device of DEVICES) {
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
       const row = page
-        .getByRole('region', { name: 'Activity screen' })
+        .getByRole('region', { name: narrowScreen, exact: true })
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Expected Story Points' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
@@ -262,6 +272,13 @@ for (const device of DEVICES) {
       expect(shown.width, 'the new value keeps its width').toBeGreaterThan(0);
       expect(shown.clipped, 'the new value is not cut').toBe(false);
       expect(shown.inside, 'the new value is inside the row').toBe(true);
+      const name = row.getByText('Expected Story Points', { exact: true });
+      expect(
+        await name.evaluate(
+          (element) => element.scrollWidth > element.clientWidth
+        ),
+        'the property name gives way'
+      ).toBe(true);
       const person = await row.getByText('Sam Rivera').evaluate(shownOf);
       expect(
         person.visible,
@@ -281,7 +298,7 @@ for (const device of DEVICES) {
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
       const row = page
-        .getByRole('region', { name: 'Activity screen' })
+        .getByRole('region', { name: 'Activity screen', exact: true })
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Tags' });
       const added = row.getByText('Urgent', { exact: true });
@@ -296,6 +313,29 @@ for (const device of DEVICES) {
         before,
         'the option already there shows once, before'
       ).toHaveLength(1);
+    });
+
+    test("an Activity card too narrow for several options keeps the first one's letters", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const row = page
+        .getByRole('region', { name: 'Activity card' })
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Regions covered' });
+      const first = row.getByText(REGIONS[0], { exact: true });
+      await expect(first).toBeVisible({ timeout: 30_000 });
+      const shown = await first.evaluate(shownOf);
+      expect(
+        shown.visible,
+        'the first option keeps its first letters'
+      ).toBeGreaterThanOrEqual(20);
+      await page.screenshot({
+        path: test.info().outputPath('several-options-card.png'),
+      });
     });
   });
 }
