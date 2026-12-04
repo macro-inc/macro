@@ -483,6 +483,16 @@ function CalendarSearchControl(props: {
   );
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
+    // Escape from inside the results leaves the field focused with them
+    // closed: keys must not act on results no one can see, and an arrow opens
+    // them again.
+    if (!props.page && !open()) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       moveActive(1);

@@ -412,8 +412,8 @@ test('Escape from inside the results gives the keyboard back to Search', async (
     await (collapsed ? icon : field).click();
     await page.keyboard.type('lunch');
     // A press on the results' empty space focuses them, as the preview of an
-    // event outside the calendar's range does when it opens.
-    await results.click();
+    // event outside the calendar's range takes focus when it opens.
+    await results.click({ position: { x: 4, y: 4 } });
     await expect(results, label).toBeFocused();
 
     await page.keyboard.press('Escape');
@@ -421,6 +421,14 @@ test('Escape from inside the results gives the keyboard back to Search', async (
     await expect(collapsed ? icon : field, label).toBeFocused();
     if (!collapsed) {
       await expect(field, label).toHaveValue('lunch');
+      // Enter has no result to open while they're closed; an arrow opens them.
+      await page.keyboard.press('Enter');
+      await expect(results, label).toBeHidden();
+      await expect(field, label).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(results, label).toBeVisible();
+      await expect(field, label).toBeFocused();
+      await page.keyboard.press('Escape');
       await expect(results, label).toBeHidden();
       await page.keyboard.press('Tab');
       await expect(
