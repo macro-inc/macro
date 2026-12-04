@@ -221,7 +221,7 @@ export function DriveRedesignSidebarContent(props: {
   const commitSidebarCreate = async (parentId: string | null, name: string) => {
     await inlineEdit.runCommit(async () => {
       if (parentId) expandFolder(parentId);
-      await host.createFolderInline(name, parentId);
+      return (await host.createFolderInline(name, parentId)) !== undefined;
     });
   };
 

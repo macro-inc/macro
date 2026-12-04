@@ -94,6 +94,8 @@ let
     last_good=${lastGood}
     failures=${failures}
     boot_head=${bootHead}
+    patches_boot=${state}/patches-boot
+    patches_failed=${state}/patches-failed
     max_failed_boots=3
     runtime=${cfg.runtime}
     runtime_bundles=${runtimeBundles}
