@@ -18,6 +18,9 @@ export type UsageContext = {
   refresh: () => void;
   /** What a billing period's usage went to, by category. */
   breakdown: {
+    /** False while a developer preview shows a made-up position, which real
+     * categories would not add up to. */
+    shown: Accessor<boolean>;
     period: Accessor<UsageBreakdownPeriod>;
     setPeriod: (period: UsageBreakdownPeriod) => void;
     data: Accessor<UsageBreakdown | undefined>;

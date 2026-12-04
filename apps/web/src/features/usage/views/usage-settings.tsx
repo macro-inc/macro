@@ -125,7 +125,9 @@ export function UsageSettingsView(props: { context: UsageContext }) {
                   </Show>
                 </div>
               </SettingsCard>
-              <UsageByCategory context={props.context} />
+              <Show when={props.context.breakdown.shown()}>
+                <UsageByCategory context={props.context} />
+              </Show>
               <Show
                 when={
                   summary().billingAccess === 'free' &&

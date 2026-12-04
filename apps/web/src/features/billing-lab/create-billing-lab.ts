@@ -245,6 +245,7 @@ export function createBillingLab(initial: ScenarioId) {
         'Usage summary loaded'
       ),
     breakdown: {
+      shown: () => true,
       period: breakdownPeriod,
       setPeriod: setBreakdownPeriod,
       data: () =>

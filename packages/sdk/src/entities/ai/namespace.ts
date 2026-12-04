@@ -31,7 +31,9 @@ export type AiUsageShare = {
 export type AiUsageSource =
   | { kind: 'routine'; routine: Routine }
   | { kind: 'agentTeammate'; agent: User }
-  | { kind: 'agentSession'; session: AgentSession };
+  | { kind: 'agentSession'; session: AgentSession }
+  /** A kind of source this SDK version doesn't know yet. */
+  | { kind: 'unknown' };
 
 /** What a billing period's counted AI usage went to. */
 export type AiUsageBreakdown = {
@@ -135,7 +137,7 @@ export class AiNamespace {
         kind: 'agentSession' as const,
         session: AgentSession.byId(this.client, id),
       }))
-      .exhaustive();
+      .exhaustive((): AiUsageSource => ({ kind: 'unknown' }));
   }
 
   constructor(private readonly client: MacroClient) {}

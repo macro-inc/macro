@@ -95,6 +95,13 @@ export function fixtureUsageBreakdown(
     percentOfLimit:
       limitUsed === null ? null : (percentOfUsage * limitUsed) / 100,
   });
+  if (snapshot.used_cents <= 0) {
+    return {
+      periodStart: snapshot.period_start,
+      periodEnd: snapshot.period_end,
+      categories: [],
+    };
+  }
   return {
     periodStart: snapshot.period_start,
     periodEnd: snapshot.period_end,

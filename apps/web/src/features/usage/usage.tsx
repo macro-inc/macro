@@ -13,6 +13,7 @@ import {
   useUpdateAiAutoReloadMutation,
   useUpdateAiOverageMutation,
 } from '@queries/auth';
+import { queryReadyGate } from '@queries/gate';
 import { createSignal, Suspense } from 'solid-js';
 import { useAiUsagePreview } from '../paywall/ai-usage-preview';
 import type { UsageContext } from './context/usage-context';
@@ -82,11 +83,12 @@ export function Usage() {
     breakdown: {
       period: breakdownPeriod,
       setPeriod: setBreakdownPeriod,
+      shown: () => available() && !usagePreview.active(),
       data: () =>
-        breakdown.isPending || !breakdown.data
-          ? undefined
-          : toUsageBreakdown(breakdown.data),
-      failed: () => breakdown.isError && !breakdown.data,
+        queryReadyGate(breakdown)
+          ? toUsageBreakdown(breakdown.data)
+          : undefined,
+      failed: () => breakdown.isError && !queryReadyGate(breakdown),
       refresh: () => {
         fireAndForget(breakdown.refetch(), 'usage');
       },

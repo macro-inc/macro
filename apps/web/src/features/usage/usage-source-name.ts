@@ -1,4 +1,5 @@
 import { getDisplayName, tryMacroId } from '@core/user';
+import { thrownResultErrorHasCode } from '@core/util/result';
 import { useAgentSessionMentionPreview } from '@queries/agent-session/mentions';
 import { queryReadyGate } from '@queries/gate';
 import type { Accessor } from 'solid-js';
@@ -25,9 +26,14 @@ export function useUsageSourceName(source: UsageSource): Accessor<string> {
 function useRoutineName(id: string): Accessor<string> {
   const routine = useRoutineQuery(() => id);
   return () => {
+    if (queryReadyGate(routine)) return routine.data.name;
     // Only the owner can read a routine, so a refusal means it was deleted.
-    if (routine.isError) return 'Deleted routine';
-    return queryReadyGate(routine) ? routine.data.name : 'Routine';
+    const refused =
+      routine.isError &&
+      ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].some((code) =>
+        thrownResultErrorHasCode(routine.error, code)
+      );
+    return refused ? 'Deleted routine' : 'Routine';
   };
 }
 
