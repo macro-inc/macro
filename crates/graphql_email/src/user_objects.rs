@@ -119,6 +119,9 @@ pub enum GraphqlEmailSyncStatus {
     MailboxUnavailable,
     /// Synchronization is disabled.
     Inactive,
+    /// The inbox was disconnected and its data is being deleted in the
+    /// background; it leaves the list once that finishes.
+    Removing,
 }
 
 impl From<EmailSyncStatus> for GraphqlEmailSyncStatus {
@@ -130,6 +133,7 @@ impl From<EmailSyncStatus> for GraphqlEmailSyncStatus {
             EmailSyncStatus::NeedsReauth => Self::NeedsReauth,
             EmailSyncStatus::MailboxUnavailable => Self::MailboxUnavailable,
             EmailSyncStatus::Inactive => Self::Inactive,
+            EmailSyncStatus::Removing => Self::Removing,
         }
     }
 }

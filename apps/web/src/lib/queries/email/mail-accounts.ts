@@ -49,7 +49,9 @@ export function refreshMailAccounts(parentSpan?: Span): Promise<void> {
 }
 
 /** One identity-scoped GraphQL catalog for inboxes and their verified senders.
- * Alias failures are per inbox; a partial response still exposes healthy accounts. */
+ * Alias failures are per inbox; a partial response still exposes healthy accounts.
+ * An inbox being removed is not in `links`, so nothing sends from or picks it;
+ * `removing` lists it for account lists that show its removal. */
 export function useMailAccountsQuery(enabled: Accessor<boolean> = () => true) {
   const query = createLiveQuery(
     MailAccountsDocument,
@@ -59,26 +61,35 @@ export function useMailAccountsQuery(enabled: Accessor<boolean> = () => true) {
       client: getGraphqlSoupClient(),
       requestPolicy: 'cache-and-network' as const,
       select: (data) => ({
-        links: data.user.emailLinks.map((link) => ({
-          id: link.id,
-          email_address: link.emailAddress,
-          provider: link.provider,
-          photo_url: link.photoUrl,
-          macro_id: link.macroId,
-          is_primary: link.isPrimary,
-          needs_reauth: link.needsReauth,
-          draft_is_signal: link.draftIsSignal,
-          sendAs:
-            link.sendAs?.map((sender) => ({
-              email_address: sender.emailAddress,
-              displayName: sender.displayName ?? undefined,
-            })) ?? null,
-          settings: {
-            signature: link.settings.signature,
-            signature_on_replies_forwards:
-              link.settings.signatureOnRepliesForwards,
-          },
-        })),
+        removing: data.user.emailLinks
+          .filter((link) => link.syncStatus === 'REMOVING')
+          .map((link) => ({
+            id: link.id,
+            email_address: link.emailAddress,
+            photo_url: link.photoUrl,
+          })),
+        links: data.user.emailLinks
+          .filter((link) => link.syncStatus !== 'REMOVING')
+          .map((link) => ({
+            id: link.id,
+            email_address: link.emailAddress,
+            provider: link.provider,
+            photo_url: link.photoUrl,
+            macro_id: link.macroId,
+            is_primary: link.isPrimary,
+            needs_reauth: link.needsReauth,
+            draft_is_signal: link.draftIsSignal,
+            sendAs:
+              link.sendAs?.map((sender) => ({
+                email_address: sender.emailAddress,
+                displayName: sender.displayName ?? undefined,
+              })) ?? null,
+            settings: {
+              signature: link.settings.signature,
+              signature_on_replies_forwards:
+                link.settings.signatureOnRepliesForwards,
+            },
+          })),
       }),
     })
   );

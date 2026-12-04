@@ -1028,6 +1028,11 @@ tools — hexagonal, heavily feature-gated.
   the same work and discovery due itself; keep the two wakes alike. Any
   other discovery failure, a 5xx included, stays a provider error. The
   inbox's sync status reads `MailboxUnavailable`.
+- An inbox whose disconnect or deletion has started (`disconnect_requested_at`
+  or `deleting_at`) reads `Removing` ahead of every other sync status until
+  teardown deletes the link. REST `/email/links` keeps `sync_status: INACTIVE`
+  for it, which shipped clients know, and reports `removing: true`; GraphQL
+  `syncStatus` reads `REMOVING`.
 - Process deleted-user bindings in the domain by link id, custodian before
   owner, then actor id, retaining one binding per link and actor; the repository
   returns each binding's kind so custody cleanup runs before an owner disconnect

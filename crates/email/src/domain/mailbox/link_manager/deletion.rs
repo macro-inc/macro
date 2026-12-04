@@ -57,7 +57,11 @@ where
     B: MacroEventBroker,
 {
     /// notifies downstream dependencies of link deletion, and deletes link (and all data) from database
-    #[tracing::instrument(skip(self), fields(link = ?link), err)]
+    #[tracing::instrument(
+        skip(self, link),
+        fields(link_id = %link.id, provider = link.provider.as_str()),
+        err
+    )]
     async fn handle_delete(
         &self,
         link: &Link,

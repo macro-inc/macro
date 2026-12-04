@@ -1595,7 +1595,16 @@ export type Link = {
      */
     photo_url?: string | null;
     provider: UserProvider;
+    /**
+     * Whether the inbox was disconnected and its data is still being deleted
+     * in the background. It leaves the list once that finishes.
+     */
+    removing: boolean;
     settings: Settings;
+    /**
+     * Reports `INACTIVE` while the inbox is being removed: clients released
+     * before `removing` existed only know these values.
+     */
     sync_status: SyncStatus;
     updated_at: string;
 };

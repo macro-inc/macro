@@ -70,8 +70,12 @@ pub async fn list_links_handler(
                 email::domain::models::EmailSyncStatus::MailboxUnavailable => {
                     api::link::SyncStatus::MailboxUnavailable
                 }
-                email::domain::models::EmailSyncStatus::Inactive => api::link::SyncStatus::Inactive,
+                email::domain::models::EmailSyncStatus::Inactive
+                | email::domain::models::EmailSyncStatus::Removing => {
+                    api::link::SyncStatus::Inactive
+                }
             };
+            let removing = entry.sync_status == email::domain::models::EmailSyncStatus::Removing;
             let inbox = entry.facts;
             let link = inbox.link;
             api::link::Link {
@@ -83,6 +87,7 @@ pub async fn list_links_handler(
                 provider: api::link::UserProvider::from(link.provider),
                 is_sync_active: link.is_sync_active,
                 sync_status,
+                removing,
                 needs_reauth: link.needs_reauth,
                 needs_calendar_permission: entry.needs_calendar_permission,
                 calendar_disabled: inbox.calendar_disabled,
