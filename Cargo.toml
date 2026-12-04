@@ -201,6 +201,7 @@ members = [
   "crates/unfurl",
   "crates/single_flight",
   "crates/upstream_error",
+  "crates/secret_masking",
   "crates/account_manager",
   "crates/user_api_key",
   "crates/user_events",

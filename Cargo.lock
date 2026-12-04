@@ -19332,6 +19332,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "secret_masking"
+version = "0.1.0"
+dependencies = [
+ "lazy-regex",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "workspace-hack",
+]
+
+[[package]]
 name = "secretsmanager_client"
 version = "0.1.0"
 dependencies = [
@@ -25027,6 +25041,7 @@ dependencies = [
  "phf_shared 0.10.0",
  "phf_shared 0.11.3",
  "phf_shared 0.13.1",
+ "ppv-lite86",
  "prettyplease",
  "proc-macro2",
  "prost 0.12.6",

@@ -15925,6 +15925,10 @@
       "crates/workspace-hack",
       "services/search_upload_service"
     ],
+    "secret_masking": [
+      "crates/secret_masking",
+      "crates/workspace-hack"
+    ],
     "secretsmanager_client": [
       "crates/macro_env",
       "crates/macro_env_var",
