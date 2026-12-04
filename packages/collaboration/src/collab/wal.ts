@@ -241,6 +241,17 @@ export class InMemoryWALStore<T> implements WALStore<T> {
  * replay after a reload or crash, not a step on the way to the network, and
  * an update whose write fails is still sent.
  */
+/** A store write's id, or `undefined` when it failed. */
+async function idOrNothing(
+  written: Promise<number>
+): Promise<number | undefined> {
+  try {
+    return await written;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface WALSyncerOptions {
   /** Send each update without waiting for its store write (see the class). */
   sendBeforeStored?: boolean;
@@ -334,20 +345,14 @@ export class WALSyncer<T> {
    */
   public async append(item: T): Promise<void> {
     const written = this.storeEntry(item);
-    const settled = written.then(
-      () => undefined,
-      () => undefined
-    );
+    const stored = idOrNothing(written);
+    const settled = (async () => {
+      await stored;
+    })();
     this.writes.add(settled);
     try {
       if (this.options.sendBeforeStored) {
-        this.enqueue(
-          item,
-          written.then(
-            (id) => id,
-            () => undefined
-          )
-        );
+        this.enqueue(item, stored);
         await written;
       } else {
         this.enqueue(item, Promise.resolve(await written));
@@ -526,7 +531,9 @@ export class WALSyncer<T> {
     backlog: WALEntry<T>[],
     outbox: Array<{ stored: Promise<number | undefined> }>
   ): void {
-    this.marking = this.marking.then(async () => {
+    const previous = this.marking;
+    this.marking = (async () => {
+      await previous;
       const ids = await Promise.all(outbox.map((e) => e.stored));
       try {
         await this.store.markDelivered([
@@ -536,7 +543,7 @@ export class WALSyncer<T> {
       } catch (error) {
         this.reportFailure('flush', error);
       }
-    });
+    })();
   }
 
   private recordDeliveryFailure(
