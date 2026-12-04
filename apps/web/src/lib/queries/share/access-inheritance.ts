@@ -32,6 +32,28 @@ export function shareItemTypeToAccessInheritanceRef(
   return { type, id };
 }
 
+export function accessInheritanceQueryKey(entity: EntityRefInput | undefined) {
+  return ['access-inheritance', entity?.type ?? '', entity?.id ?? ''] as const;
+}
+
+/** Module-scope Solid Query options factory (FE-69: avoids closing over component scope). */
+export function accessInheritanceQueryOptions(
+  entity: EntityRefInput | undefined,
+  enabled: boolean
+) {
+  return {
+    queryKey: accessInheritanceQueryKey(entity),
+    queryFn: () => {
+      if (!entity) {
+        throw new Error('Access inheritance query called without an entity');
+      }
+      return fetchAccessInheritance(entity);
+    },
+    enabled: enabled && Boolean(entity),
+    staleTime: 0,
+  };
+}
+
 export async function fetchAccessInheritance(
   entity: EntityRefInput
 ): Promise<AccessInheritanceState> {
