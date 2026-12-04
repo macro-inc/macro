@@ -87,6 +87,8 @@ pub struct Presentation {
     pub(crate) dirty_rels: BTreeSet<String>,
     /// The shared maps of a collaborative presentation.
     pub(crate) collab: Option<Arc<crate::collab::Mirror>>,
+    /// The embedded fonts and the font database built with them.
+    pub(crate) document_fonts: super::embedded_fonts::DocumentFonts,
 }
 
 /// Default slide size (16:9, 13.333 × 7.5 in).
@@ -115,6 +117,7 @@ impl Presentation {
             dirty_xml: BTreeSet::new(),
             dirty_rels: BTreeSet::new(),
             collab: None,
+            document_fonts: Default::default(),
         };
         p.reload_structure()?;
         Ok(p)
@@ -122,6 +125,8 @@ impl Presentation {
 
     /// Re-reads the slide list and slide size from the presentation part.
     pub(crate) fn reload_structure(&mut self) -> Result<()> {
+        // The embedded font list lives in the presentation part too.
+        self.forget_document_fonts();
         let main = self.part(&self.main_part.clone())?;
         let doc = &main.doc;
         let root = doc.root();

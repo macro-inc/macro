@@ -1,0 +1,233 @@
+//! Fonts embedded in the presentation (`p:embeddedFontLst`), and the font
+//! database each document renders with: the host's fonts plus its own.
+//!
+//! Embedded fonts belong to their document. They are never registered with
+//! the host's shared database, so one deck's embedded "Foo" never changes
+//! another deck, and a font licensed only for this document stays in it.
+
+use super::presentation::Presentation;
+use crate::font::embedding::{self, Embedding, UnwrapError};
+use crate::font::{DocumentFace, FontDb};
+use crate::xml::Ns;
+use serde::Serialize;
+use std::sync::Arc;
+
+/// The style slot an embedded font fills.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FontSlot {
+    /// `p:regular`.
+    Regular,
+    /// `p:bold`.
+    Bold,
+    /// `p:italic`.
+    Italic,
+    /// `p:boldItalic`.
+    BoldItalic,
+}
+
+const SLOTS: [(&str, FontSlot); 4] = [
+    ("regular", FontSlot::Regular),
+    ("bold", FontSlot::Bold),
+    ("italic", FontSlot::Italic),
+    ("boldItalic", FontSlot::BoldItalic),
+];
+
+impl FontSlot {
+    fn bold(self) -> bool {
+        matches!(self, FontSlot::Bold | FontSlot::BoldItalic)
+    }
+
+    fn italic(self) -> bool {
+        matches!(self, FontSlot::Italic | FontSlot::BoldItalic)
+    }
+}
+
+/// Whether an embedded font is drawn, and if not, why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EmbeddedFontStatus {
+    /// Drawn; its license allows any use.
+    Installable,
+    /// Drawn; its license allows viewing and editing this document.
+    Editable,
+    /// Drawn; its license allows viewing and printing this document only.
+    PreviewPrint,
+    /// Not drawn: its license forbids embedding.
+    Restricted,
+    /// Not drawn: compressed in a form the engine does not decode.
+    Compressed,
+    /// Not drawn: the part is missing or is not a font.
+    Unreadable,
+}
+
+impl EmbeddedFontStatus {
+    /// Whether the font is drawn.
+    pub fn is_used(self) -> bool {
+        matches!(
+            self,
+            Self::Installable | Self::Editable | Self::PreviewPrint
+        )
+    }
+}
+
+/// One font file the presentation embeds.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbeddedFont {
+    /// The family the presentation names it by (`p:font@typeface`).
+    pub typeface: String,
+    /// Its style slot.
+    pub slot: FontSlot,
+    /// Its part name.
+    pub part: String,
+    /// Whether it is drawn.
+    pub status: EmbeddedFontStatus,
+    /// The OpenType bytes, when it is drawn.
+    #[serde(skip)]
+    pub(crate) data: Option<Arc<Vec<u8>>>,
+}
+
+/// The document's embedded fonts and the database built with them.
+#[derive(Clone, Default)]
+pub(crate) struct DocumentFonts {
+    /// The embedded fonts, read on first use.
+    embedded: Option<Arc<Vec<EmbeddedFont>>>,
+    /// The overlay database, and the host database revision it was built on.
+    overlay: Option<((u64, usize), Arc<FontDb>)>,
+}
+
+impl Presentation {
+    /// The fonts the presentation embeds, in list order.
+    pub fn embedded_fonts(&mut self) -> Result<Arc<Vec<EmbeddedFont>>, crate::Error> {
+        if let Some(list) = &self.document_fonts.embedded {
+            return Ok(Arc::clone(list));
+        }
+        let list = Arc::new(self.read_embedded_fonts()?);
+        self.document_fonts.embedded = Some(Arc::clone(&list));
+        Ok(list)
+    }
+
+    fn read_embedded_fonts(&mut self) -> Result<Vec<EmbeddedFont>, crate::Error> {
+        let main = self.part(&self.main_part.clone())?;
+        let doc = &main.doc;
+        let Some(list) = doc.child(doc.root(), Ns::P, "embeddedFontLst") else {
+            return Ok(Vec::new());
+        };
+        let mut fonts = Vec::new();
+        for entry in doc.children_named(list, Ns::P, "embeddedFont") {
+            let Some(typeface) = doc
+                .child(entry, Ns::P, "font")
+                .and_then(|f| doc.attr(f, "typeface"))
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+            else {
+                continue;
+            };
+            for (local, slot) in SLOTS {
+                let Some(rid) = doc
+                    .child(entry, Ns::P, local)
+                    .and_then(|s| doc.attr_ns(s, Ns::R, "id"))
+                else {
+                    continue;
+                };
+                let Some(part) = main.target(rid) else {
+                    continue;
+                };
+                let (status, data) = match self.pkg.read(&part) {
+                    Ok(bytes) => decode(&bytes, &part),
+                    Err(_) => (EmbeddedFontStatus::Unreadable, None),
+                };
+                fonts.push(EmbeddedFont {
+                    typeface: typeface.to_owned(),
+                    slot,
+                    part,
+                    status,
+                    data,
+                });
+            }
+        }
+        Ok(fonts)
+    }
+
+    /// The database to lay out and draw this presentation with: `base` when
+    /// it embeds no usable fonts, else `base` plus its embedded faces (built
+    /// once per revision of `base`). `None` means use `base` as it is.
+    pub(crate) fn document_font_db(&mut self, base: &FontDb) -> Option<Arc<FontDb>> {
+        // Already this document's database (an entry point calling another).
+        if base.is_document_layer() {
+            return None;
+        }
+        let revision = base.revision();
+        if let Some((built_on, db)) = &self.document_fonts.overlay
+            && *built_on == revision
+        {
+            return Some(Arc::clone(db));
+        }
+        let faces: Vec<DocumentFace> = self
+            .embedded_fonts()
+            .ok()?
+            .iter()
+            .filter_map(|f| {
+                Some(DocumentFace {
+                    family: f.typeface.clone(),
+                    bold: f.slot.bold(),
+                    italic: f.slot.italic(),
+                    data: Arc::clone(f.data.as_ref()?),
+                })
+            })
+            .collect();
+        if faces.is_empty() {
+            return None;
+        }
+        let db = Arc::new(base.with_document_faces(&faces));
+        self.document_fonts.overlay = Some((revision, Arc::clone(&db)));
+        Some(db)
+    }
+
+    /// Families this presentation asked for that resolved to a substitute or
+    /// fallback, when drawn with `base` (its embedded families excluded).
+    pub fn missing_fonts(&self, base: &FontDb) -> Vec<String> {
+        let mut missing = base.missing_families();
+        if let Some((_, overlay)) = &self.document_fonts.overlay {
+            for family in overlay.missing_families() {
+                if !missing.iter().any(|m| m.eq_ignore_ascii_case(&family)) {
+                    missing.push(family);
+                }
+            }
+        }
+        if let Some(embedded) = &self.document_fonts.embedded {
+            missing.retain(|m| {
+                !embedded
+                    .iter()
+                    .any(|f| f.status.is_used() && f.typeface.eq_ignore_ascii_case(m))
+            });
+        }
+        missing
+    }
+
+    /// Forgets the embedded fonts, after an edit that may have changed them.
+    pub(crate) fn forget_document_fonts(&mut self) {
+        self.document_fonts = DocumentFonts::default();
+    }
+}
+
+/// The status and OpenType bytes of an embedded font part.
+fn decode(bytes: &[u8], part: &str) -> (EmbeddedFontStatus, Option<Arc<Vec<u8>>>) {
+    match embedding::unwrap(bytes, Some(embedding::part_name_key(part))) {
+        Ok(sfnt) => {
+            let status = match embedding::embedding(&sfnt) {
+                Embedding::Installable => EmbeddedFontStatus::Installable,
+                Embedding::Editable => EmbeddedFontStatus::Editable,
+                Embedding::PreviewPrint => EmbeddedFontStatus::PreviewPrint,
+                Embedding::Restricted => return (EmbeddedFontStatus::Restricted, None),
+            };
+            (status, Some(Arc::new(sfnt)))
+        }
+        Err(UnwrapError::Compressed) => (EmbeddedFontStatus::Compressed, None),
+        Err(UnwrapError::Unrecognized) => (EmbeddedFontStatus::Unreadable, None),
+    }
+}
+
+#[cfg(test)]
+mod test;
