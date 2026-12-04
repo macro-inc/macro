@@ -4,6 +4,8 @@
 //! - `frame.<content host>/<document id>`: Macro's frame document.
 //! - `frame.<content host>/__macro/frame/1.js`: its script.
 //! - `<document id>.<content host>/__macro/runtime/<n>.js`: the runtime stub.
+//! - `<document id>.<content host>/__macro/styles/<n>.css` and
+//!   `/__macro/fonts/<name>`: the stylesheet a page may link, and its fonts.
 //! - `<document id>.<content host>/t/<token>/<path>`: a version's files.
 //!
 //! The token is never recorded: spans carry the document, version, file path
@@ -24,7 +26,9 @@ use crate::domain::api::ArtifactsApi;
 use crate::domain::assets;
 use crate::domain::error::ArtifactError;
 use crate::domain::models::RuntimeVersion;
-use crate::domain::origins::{ContentHost, RUNTIME_PATH_PREFIX};
+use crate::domain::origins::{
+    ContentHost, FONTS_PATH_PREFIX, RUNTIME_PATH_PREFIX, STYLES_PATH_PREFIX,
+};
 use crate::domain::policy::{self, Header};
 
 /// The request's host, from the URI authority or the `Host` header.
@@ -74,18 +78,24 @@ fn is_top_level(headers: &HeaderMap) -> bool {
         .is_some_and(|dest| dest.as_bytes() == b"document")
 }
 
-fn script(body: &'static str) -> Response {
+/// Macro's own file on the content domain. They change with a deploy, under
+/// the same name, so caches keep them only briefly.
+fn asset(content_type: &str, body: impl Into<Body>) -> Response {
     let mut response = response(
         StatusCode::OK,
         policy::asset_headers(),
-        "text/javascript; charset=utf-8",
-        Body::from(body),
+        content_type,
+        body.into(),
     );
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("public, max-age=300"),
     );
     response
+}
+
+fn script(body: &'static str) -> Response {
+    asset("text/javascript; charset=utf-8", body)
 }
 
 fn serve_frame<T: ArtifactsApi>(service: &T, path: &str, headers: &HeaderMap) -> Response {
@@ -124,6 +134,18 @@ async fn serve_artifact<T: ArtifactsApi>(
     if let Some(name) = path.strip_prefix(RUNTIME_PATH_PREFIX) {
         return match name.strip_suffix(".js").and_then(RuntimeVersion::parse) {
             Some(runtime) => script(assets::runtime_script(runtime)),
+            None => refused(StatusCode::NOT_FOUND),
+        };
+    }
+    if let Some(name) = path.strip_prefix(STYLES_PATH_PREFIX) {
+        return match assets::stylesheet(name) {
+            Some(sheet) => asset("text/css; charset=utf-8", sheet),
+            None => refused(StatusCode::NOT_FOUND),
+        };
+    }
+    if let Some(name) = path.strip_prefix(FONTS_PATH_PREFIX) {
+        return match assets::font(name) {
+            Some(font) => asset("font/woff2", font),
             None => refused(StatusCode::NOT_FOUND),
         };
     }

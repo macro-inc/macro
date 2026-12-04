@@ -23,6 +23,13 @@ pub const FRAME_LABEL: &str = "frame";
 /// token.
 pub const RUNTIME_PATH_PREFIX: &str = "/__macro/runtime/";
 
+/// Paths on an artifact's origin that serve Macro's stylesheet for pages,
+/// outside any token. A page links `/__macro/styles/1.css` to opt in.
+pub const STYLES_PATH_PREFIX: &str = "/__macro/styles/";
+
+/// Paths on an artifact's origin that serve the stylesheet's fonts.
+pub const FONTS_PATH_PREFIX: &str = "/__macro/fonts/";
+
 /// What a request's host names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContentHost {

@@ -300,6 +300,34 @@ async fn the_runtime_stub_is_served_on_every_artifact_origin() {
 }
 
 #[tokio::test]
+async fn the_stylesheet_and_its_font_are_served_on_every_artifact_origin() {
+    let response = get(&artifact_host(), "/__macro/styles/1.css", &[]).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/css; charset=utf-8"
+    );
+    let body = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    let sheet = String::from_utf8(body.to_vec()).unwrap();
+    // The font it names resolves against the sheet's own path.
+    assert!(sheet.contains("url(../fonts/inter-latin-1.woff2)"));
+
+    let font = get(&artifact_host(), "/__macro/fonts/inter-latin-1.woff2", &[]).await;
+    assert_eq!(font.status(), StatusCode::OK);
+    assert_eq!(font.headers()[header::CONTENT_TYPE], "font/woff2");
+    let body = to_bytes(font.into_body(), 256 * 1024).await.unwrap();
+    assert!(body.starts_with(b"wOF2"));
+
+    for path in ["/__macro/styles/2.css", "/__macro/fonts/other.woff2"] {
+        assert_eq!(
+            get(&artifact_host(), path, &[]).await.status(),
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_frame_document_holds_only_its_artifact() {
     let response = get(
         "frame.artifacts.example.com",

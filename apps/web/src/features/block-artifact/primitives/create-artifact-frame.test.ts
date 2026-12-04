@@ -47,7 +47,9 @@ describe('createArtifactFrame', () => {
       expect(new URL(src ?? '').searchParams.get('theme')).toBe('dark');
 
       frame.attach(frameWindow);
-      expect(posted).toEqual([{ type: 'macro:frame:theme', theme: 'dark' }]);
+      expect(posted).toEqual([
+        { type: 'macro:frame:theme', theme: 'dark', tokens: {} },
+      ]);
 
       await vi.advanceTimersByTimeAsync(180_000);
       expect(fetchView).toHaveBeenLastCalledWith(DOCUMENT, 3, undefined);
@@ -99,6 +101,63 @@ describe('createArtifactFrame', () => {
       expect(posted).toEqual([]);
       expect(frame.version()).toBe(4);
       expect(new URL(frame.src() ?? '').searchParams.get('v')).toBe('4');
+      dispose();
+    });
+  });
+
+  it('sends the theme tokens when they change and when the page is ready', async () => {
+    const fetchView = vi
+      .fn()
+      .mockResolvedValueOnce(view('first', '2026-11-30T12:05:00Z'));
+    const posted: unknown[] = [];
+    const frameWindow = {
+      postMessage: (message: unknown) => posted.push(message),
+    } as unknown as Window;
+
+    await createRoot(async (dispose) => {
+      const [tokens, setTokens] = createSignal<Record<string, string>>({
+        '--color-ink': '#111',
+      });
+      const frame = createArtifactFrame({
+        documentId: () => DOCUMENT,
+        version: () => undefined,
+        scene: () => undefined,
+        theme: () => 'light',
+        themeTokens: tokens,
+        fetchView,
+      });
+      await vi.waitFor(() => expect(frame.src()).toBeDefined());
+      frame.attach(frameWindow);
+
+      setTokens({ '--color-ink': '#222' });
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: frameWindow as unknown as MessageEventSource,
+          origin: 'https://frame.artifacts.example.com',
+          data: {
+            type: 'macro:frame:page',
+            message: { type: 'macro:ready', runtime: '2' },
+          },
+        })
+      );
+      expect(frame.ready()).toBe(true);
+      expect(posted).toEqual([
+        {
+          type: 'macro:frame:theme',
+          theme: 'light',
+          tokens: { '--color-ink': '#111' },
+        },
+        {
+          type: 'macro:frame:theme',
+          theme: 'light',
+          tokens: { '--color-ink': '#222' },
+        },
+        {
+          type: 'macro:frame:theme',
+          theme: 'light',
+          tokens: { '--color-ink': '#222' },
+        },
+      ]);
       dispose();
     });
   });

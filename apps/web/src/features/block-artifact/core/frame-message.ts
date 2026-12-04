@@ -9,6 +9,13 @@
 export type FrameTheme = 'light' | 'dark';
 
 /**
+ * The viewer's resolved theme tokens (`--color-*`, `--font-*`; see
+ * `FRAME_THEME_TOKENS`), which the runtime sets on the page for Macro's
+ * stylesheet and the page's own styles.
+ */
+export type FrameThemeTokens = Readonly<Record<string, string>>;
+
+/**
  * The frame document's sandbox: scripts on its own origin, and nothing else.
  * No popups, forms, modals, downloads or navigation of the app.
  */
@@ -50,9 +57,9 @@ export function tokenMessage(token: string) {
   return { type: 'macro:frame:token', token } as const;
 }
 
-/** The app's theme, for the frame to pass to the page. */
-export function themeMessage(theme: FrameTheme) {
-  return { type: 'macro:frame:theme', theme } as const;
+/** The app's theme and its tokens, for the frame to pass to the page. */
+export function themeMessage(theme: FrameTheme, tokens: FrameThemeTokens) {
+  return { type: 'macro:frame:theme', theme, tokens } as const;
 }
 
 /**
