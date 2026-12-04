@@ -32,7 +32,6 @@ import {
   type Owner,
 } from 'solid-js';
 import type { PrForeignEntityData } from '../data/queries';
-import { prDisplayName } from '../util/prKey';
 import {
   createMergePullRequestAction,
   type MergePullRequestTarget,
@@ -219,7 +218,7 @@ export function createPrActions(
   const change = async (
     foreignEntityId: string,
     request: () => Promise<unknown>,
-    copy: { done: string; failed: string }
+    failed: string
   ) => {
     const account = currentQueryAccount();
     if (!account) return;
@@ -228,18 +227,18 @@ export function createPrActions(
       await request();
     } catch (error) {
       if (!isCurrentQueryAccount(account)) return;
-      toast.failure(pullRequestFailureMessage(error, copy.failed));
+      toast.failure(pullRequestFailureMessage(error, failed));
       return;
     }
+    // The pull request's status shows the change.
     if (!isCurrentQueryAccount(account)) return;
-    toast.success(copy.done);
     refresh(foreignEntityId);
   };
   const runChange = (
     foreignEntityId: string,
     request: () => Promise<unknown>,
-    copy: { done: string; failed: string }
-  ) => fireAndForget(change(foreignEntityId, request, copy), 'pr-actions');
+    failed: string
+  ) => fireAndForget(change(foreignEntityId, request, failed), 'pr-actions');
 
   const all = (): PrAction[] => {
     const data = detail();
@@ -263,7 +262,6 @@ export function createPrActions(
       repo: prRef.repo,
       number: prRef.number,
     };
-    const name = prDisplayName(prRef);
     const actions: PrAction[] = [];
 
     if (pullRequest.status === 'closed') {
@@ -275,10 +273,7 @@ export function createPrActions(
           runChange(
             data.id,
             () => setState.mutateAsync({ ...target, state: 'open' }),
-            {
-              done: t('entityActions.toastPrReopened', { name }),
-              failed: t('entityActions.toastPrReopenFailed'),
-            }
+            t('entityActions.toastPrReopenFailed')
           ),
       });
     }
@@ -293,10 +288,7 @@ export function createPrActions(
           runChange(
             data.id,
             () => setDraft.mutateAsync({ ...target, draft: false }),
-            {
-              done: t('entityActions.toastPrReadyForReview', { name }),
-              failed: t('entityActions.toastPrReadyForReviewFailed'),
-            }
+            t('entityActions.toastPrReadyForReviewFailed')
           ),
       });
     } else {
@@ -330,10 +322,7 @@ export function createPrActions(
           runChange(
             data.id,
             () => setDraft.mutateAsync({ ...target, draft: true }),
-            {
-              done: t('entityActions.toastPrConvertedToDraft', { name }),
-              failed: t('entityActions.toastPrConvertToDraftFailed'),
-            }
+            t('entityActions.toastPrConvertToDraftFailed')
           ),
       });
     }
@@ -345,10 +334,7 @@ export function createPrActions(
         runChange(
           data.id,
           () => setState.mutateAsync({ ...target, state: 'closed' }),
-          {
-            done: t('entityActions.toastPrClosed', { name }),
-            failed: t('entityActions.toastPrCloseFailed'),
-          }
+          t('entityActions.toastPrCloseFailed')
         ),
     });
     return actions;

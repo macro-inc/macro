@@ -21,7 +21,7 @@ document.documentElement.dataset.themeLight = 'true';
 // `?prompt=time-zone` asks to switch to the device's zone; `?prompt=notifications`
 // asks to turn on notifications, which the browser then refuses;
 // `?prompt=turn-off` confirms turning a calendar off, in English with
-// `&english` as Settings shows it. No one is signed in, so turning it off fails.
+// `&english` as Settings → Email shows it. No one is signed in, so turning it off fails.
 // `?prompt=calendar&viewer` asks the signed-in viewer to enable calendar for
 // their inbox.
 // `&late` opens a prompt before the interface language's messages arrive.
