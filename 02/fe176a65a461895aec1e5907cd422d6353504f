@@ -1,0 +1,39 @@
+crates/agent_language/harness/cases/grammar.jsonl
+  s_b8056f265a3576::t_12f4203255d4dc 165-167,169,174-181
+  s_b8056f265a3576::t_11409bd6dec08f 168,170-173
+  s_b8056f265a3576::t_32f44534e38b90 160-161,182-183
+crates/agent_language/harness/explain-tree-smoke.ts
+  s_b8056f265a3576::t_0623416611ab9f 11-34
+crates/agent_language/harness/differential.ts
+  s_b8056f265a3576::t_274b0d5487e044 64-69
+  s_b8056f265a3576::t_1a1ae03529ec83 1
+crates/agent_language/harness/deno-tree.ts
+  s_b8056f265a3576::t_1a1ae03529ec83 1,32
+crates/agent_language/harness/tree.ts
+  s_b8056f265a3576::t_1a1ae03529ec83 6,8,10,14,18,23-24,29,32,37-41,44,47
+  s_b8056f265a3576::t_0623416611ab9f 77-80,84-113,115-131
+crates/agent_language/harness/harness_test.ts
+  s_b8056f265a3576::t_0623416611ab9f 142
+crates/agent_language/harness/explain-tree.ts
+  s_b8056f265a3576::t_1a1ae03529ec83 9-10,12,16,33,86-87
+  s_b8056f265a3576::t_0623416611ab9f 93-94,100-101,103-106,125-139
+crates/agent_language/harness/reference.ts
+  s_b8056f265a3576::t_0a7b3738416402 682-691,774-778,792-795,803-817,822-825,832-835,844
+  s_b8056f265a3576::t_32f44534e38b90 354,595
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "02fe176a65a461895aec1e5907cd422d6353504f",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
