@@ -109,8 +109,8 @@ fn an_assignment_or_own_agent_mention_session_follows_its_owner_from_creation() 
         );
     }
 
-    // A mention follows only when the agent is the owner's own: a shared or
-    // system agent's mention sessions would flood everyone's lists.
+    // A mention follows only when the agent is the owner's own: every @Macro
+    // or team-agent mention would otherwise fill its owner's Agents list.
     assert!(
         SessionPurpose::Standalone.owner_follows(&mentioned, SessionBotOwnership::SessionOwner)
     );

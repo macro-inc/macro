@@ -179,10 +179,11 @@ them back. The DM remains in Channels/DMs; authorized direct session links and
 explicitly saved favorites still open their context. Verify this alongside an
 ordinary standalone session, which remains listed.
 
-A session started by a mention in a channel, document or call thread of a
-shared agent (Macro, a team agent) or of someone else's agent stays out of
-Home, Recent and the Agents sidebar for everyone, owner included; the thread is
-where it is reached. Follow-up mentions
+A session started by a mention in a channel, document or call thread lists
+for its owner from the start when the agent is the owner's own (a bots row
+naming them). Any other mention session (Macro, a team agent, or an agent the
+session owner doesn't own) stays out of Home, Recent and the Agents sidebar
+for everyone, its owner included; the thread is where it is reached. Follow-up mentions
 in that thread list it for nobody either. A person who prompts the session
 from the session view itself (after **Open session**) follows it: from then on
 it lists for them in Home, Recent and Agents while they can still open it, and
