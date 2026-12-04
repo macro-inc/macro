@@ -6,6 +6,7 @@ area: "calendar"
 crates:
   - "web"
 paths:
+  - ".agents/rules/web/solid.md"
   - "apps/web/src/features/calendar-view/views/mobile/calendar-sidebar.tsx"
   - "apps/web/src/features/calendar-view/views/shared/calendar-tasks-list.tsx"
   - "apps/web/src/features/calendar-view/views/tasks-section.tsx"
