@@ -539,20 +539,7 @@ export default {
     toastRestoredFromTrash: 'Восстановлено из корзины',
     toastRestoreFromTrashFailed: 'Не удалось восстановить из корзины',
     toastMoveToTrashFailed: 'Не удалось переместить в корзину',
-    toastDeleted: 'Удалено',
-    toastDeletedCount: {
-      one: 'Удалён {{count}} элемент',
-      few: 'Удалено {{count}} элемента',
-      many: 'Удалено {{count}} элементов',
-      other: 'Удалено {{count}} элемента',
-    },
     toastDeleteFailed: 'Не удалось удалить',
-    toastPropertySet: {
-      one: '{{property}}: задано для {{count}} элемента',
-      few: '{{property}}: задано для {{count}} элементов',
-      many: '{{property}}: задано для {{count}} элементов',
-      other: '{{property}}: задано для {{count}} элемента',
-    },
     toastAddedToFavorites: 'Добавлено в избранное',
     toastAddedCountToFavorites: {
       one: 'Добавлен в избранное {{count}} элемент',
@@ -582,13 +569,6 @@ export default {
         'Удалено из избранного {{succeeded}} из {{count}} элемента; не удалось: {{failed}}',
     },
     toastFavoritesUpdateFailed: 'Не удалось обновить избранное',
-    toastMuted: 'Уведомления отключены',
-    toastMutedCount: {
-      one: 'Уведомления отключены для {{count}} элемента',
-      few: 'Уведомления отключены для {{count}} элементов',
-      many: 'Уведомления отключены для {{count}} элементов',
-      other: 'Уведомления отключены для {{count}} элемента',
-    },
     toastMutedSome: {
       one: 'Уведомления отключены для {{succeeded}} из {{count}} элемента; не удалось: {{failed}}',
       few: 'Уведомления отключены для {{succeeded}} из {{count}} элементов; не удалось: {{failed}}',
@@ -597,13 +577,6 @@ export default {
         'Уведомления отключены для {{succeeded}} из {{count}} элемента; не удалось: {{failed}}',
     },
     toastMuteFailed: 'Не удалось отключить уведомления',
-    toastUnmuted: 'Уведомления включены',
-    toastUnmutedCount: {
-      one: 'Уведомления включены для {{count}} элемента',
-      few: 'Уведомления включены для {{count}} элементов',
-      many: 'Уведомления включены для {{count}} элементов',
-      other: 'Уведомления включены для {{count}} элемента',
-    },
     toastUnmutedSome: {
       one: 'Уведомления включены для {{succeeded}} из {{count}} элемента; не удалось: {{failed}}',
       few: 'Уведомления включены для {{succeeded}} из {{count}} элементов; не удалось: {{failed}}',
@@ -659,21 +632,7 @@ export default {
     toastNotificationsNotRestored:
       'Некоторые уведомления не удалось восстановить.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Отмечено как прочитанное',
-    toastMarkedReadCount: {
-      one: 'Отмечен как прочитанный {{count}} элемент',
-      few: 'Отмечено как прочитанные {{count}} элемента',
-      many: 'Отмечено как прочитанные {{count}} элементов',
-      other: 'Отмечено как прочитанные {{count}} элемента',
-    },
     toastMarkReadFailed: 'Не удалось отметить как прочитанное',
-    toastMarkedUnread: 'Отмечено как непрочитанное',
-    toastMarkedUnreadCount: {
-      one: 'Отмечен как непрочитанный {{count}} элемент',
-      few: 'Отмечено как непрочитанные {{count}} элемента',
-      many: 'Отмечено как непрочитанные {{count}} элементов',
-      other: 'Отмечено как непрочитанные {{count}} элемента',
-    },
     toastMarkUnreadFailed: 'Не удалось отметить как непрочитанное',
     toastMovedToFolder: 'Перемещено в папку',
     toastMovedCount: {
@@ -683,20 +642,7 @@ export default {
       other: 'Перемещено {{count}} элемента',
     },
     toastMoveToFolderFailed: 'Не удалось переместить в папку',
-    toastRemovedFromFolder: 'Убрано из папки',
-    toastRemovedCountFromFolder: {
-      one: 'Убран из папки {{count}} элемент',
-      few: 'Убрано из папки {{count}} элемента',
-      many: 'Убрано из папки {{count}} элементов',
-      other: 'Убрано из папки {{count}} элемента',
-    },
     toastRenamed: 'Переименовано',
-    toastRenamedCount: {
-      one: 'Переименован {{count}} элемент',
-      few: 'Переименовано {{count}} элемента',
-      many: 'Переименовано {{count}} элементов',
-      other: 'Переименовано {{count}} элемента',
-    },
     toastRenameFailed: 'Не удалось переименовать',
     toastFolderUpdateFailed: 'Не удалось обновить папку',
   },
@@ -1227,7 +1173,6 @@ export default {
     turnOffPending: 'Выключаем календарь и удаляем синхронизированные события…',
     turnOffConfirm: 'Выключить',
     turnOffConfirming: 'Выключение…',
-    turnOffDone: 'Календарь выключен',
     turnOffFailed: 'Не удалось выключить календарь. Повторите попытку.',
     promotionHeadline: 'Подключите другие календари',
     promotionPitch:
