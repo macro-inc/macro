@@ -7,7 +7,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use team_agents::domain::activity::{Activity, DmPush};
+use team_agents::domain::activity::{Activity, DirectMessageViewers, DmPush};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -71,16 +71,8 @@ impl ActivityStore for RecordingStore {
 /// Nobody on the screen; Ada has her direct message with the agent open.
 struct AdaViewsTheDm;
 
-impl ActivityAudience for AdaViewsTheDm {
+impl DirectMessageViewers for AdaViewsTheDm {
     type Err = FakeError;
-
-    async fn screen_watched(
-        &self,
-        _team_id: Uuid,
-        _agent: &MacroUserIdStr<'_>,
-    ) -> Result<bool, FakeError> {
-        Ok(false)
-    }
 
     async fn direct_messages(&self, _agent: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, FakeError> {
         Ok(vec![WITH_ADA])
@@ -92,6 +84,16 @@ impl ActivityAudience for AdaViewsTheDm {
                 .unwrap()
                 .into_owned(),
         ])
+    }
+}
+
+impl ActivityAudience for AdaViewsTheDm {
+    async fn screen_watched(
+        &self,
+        _team_id: Uuid,
+        _agent: &MacroUserIdStr<'_>,
+    ) -> Result<bool, FakeError> {
+        Ok(false)
     }
 
     async fn push(&self, _pushes: Vec<DmPush>) -> Result<(), FakeError> {

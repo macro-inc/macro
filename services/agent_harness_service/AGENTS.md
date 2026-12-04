@@ -293,6 +293,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   at most 64, the agent left out), and pushes a changed line to all of them
   in one `batch_send_unique` as `team_agent_activity`. Span
   `brain_status.report`: ids, counts and outcomes, never the line.
+- `src/teammate_tasks.rs` + `src/teammate_tasks/`: keeps agent teammates'
+  Tasks panes live. A Kafka consumer (group `agent-teammate-tasks`, from the
+  latest offset) of `macro.properties` (a task's property set, changed or
+  removed; creating a task sets its Assignees and Status, so creation counts)
+  and `macro.documents` (any rename, a task's soft delete) turns each into a
+  `team_agents` `TaskChange`; `pg.rs` reads the task's Assignees row and
+  the change's named users against `team_agents` in one query, and
+  `TasksChangedPushes` sends `team_agent_tasks_changed` to the agent's DM
+  viewers through the same `HarnessActivityAudience` as the status line,
+  coalesced per agent to one push a second. A failed lookup or push is
+  logged and the offset committed. Spans `team_agent.tasks_changed` (counts)
+  and `team_agent.tasks_changed.push`.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on

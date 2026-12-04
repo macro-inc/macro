@@ -6,6 +6,7 @@ import {
   isCompletedCategory,
   type TaskStatusCategories,
 } from '@property/utils/task-status';
+import { storedDateInstant } from '@property/utils/whole-day';
 import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import type { TaskEntityWithProperties } from '../types/entity';
 
@@ -17,7 +18,7 @@ function getTaskDate(
     (property) => property.definition.id === definitionId
   )?.value;
   return value?.type === 'Date' && typeof value.value === 'string'
-    ? value.value
+    ? storedDateInstant(value.value, value.has_time)
     : undefined;
 }
 
