@@ -48,6 +48,7 @@ import type {
   ErrorResponse,
   GenerateEmailLinkRequest,
   GenericSuccessResponse,
+  GetAiUsageBreakdownParams,
   GetLegacyUserPermissionsResponse,
   GetNamesWithEmailRequestBody,
   GetProfilePicturesRequestBody,
@@ -148,6 +149,7 @@ import type {
   UpdateOverageRequest,
   UpdateTeamAgent,
   UpstreamErrorResponse,
+  UsageBreakdown,
   UsageSnapshot,
   UserLanguage,
   UserLinkResponse,
@@ -758,6 +760,80 @@ export const getAiBillingSummary = async (
     status: res.status,
     headers: res.headers,
   } as getAiBillingSummaryResponse;
+};
+
+/**
+ * @summary What the caller's counted AI usage in the current or previous billing
+period went to, by category with each category's largest routines, agent
+teammates or agent sessions, as shares of the usage and of the limit.
+ */
+export type getAiUsageBreakdownResponse200 = {
+  data: UsageBreakdown;
+  status: 200;
+};
+
+export type getAiUsageBreakdownResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type getAiUsageBreakdownResponse500 = {
+  data: AiBillingErrorBody;
+  status: 500;
+};
+
+export type getAiUsageBreakdownResponseSuccess =
+  getAiUsageBreakdownResponse200 & {
+    headers: Headers;
+  };
+export type getAiUsageBreakdownResponseError = (
+  | getAiUsageBreakdownResponse401
+  | getAiUsageBreakdownResponse500
+) & {
+  headers: Headers;
+};
+
+export type getAiUsageBreakdownResponse =
+  | getAiUsageBreakdownResponseSuccess
+  | getAiUsageBreakdownResponseError;
+
+export const getGetAiUsageBreakdownUrl = (
+  params?: GetAiUsageBreakdownParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/ai-billing/usage-breakdown?${stringifiedParams}`
+    : `/ai-billing/usage-breakdown`;
+};
+
+export const getAiUsageBreakdown = async (
+  params?: GetAiUsageBreakdownParams,
+  options?: RequestInit
+): Promise<getAiUsageBreakdownResponse> => {
+  const res = await fetch(getGetAiUsageBreakdownUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAiUsageBreakdownResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAiUsageBreakdownResponse;
 };
 
 export type getCodexConnectionResponse200 = {

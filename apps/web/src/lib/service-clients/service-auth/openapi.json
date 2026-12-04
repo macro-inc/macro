@@ -543,6 +543,49 @@
         }
       }
     },
+    "/ai-billing/usage-breakdown": {
+      "get": {
+        "tags": ["ai_billing"],
+        "summary": "What the caller's counted AI usage in the current or previous billing\nperiod went to, by category with each category's largest routines, agent\nteammates or agent sessions, as shares of the usage and of the limit.",
+        "operationId": "get_ai_usage_breakdown",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "description": "`current` (the default) or `previous`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BreakdownPeriod"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usage by category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageBreakdown"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBillingErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/codex": {
       "get": {
         "tags": ["crate::api::codex"],
@@ -8778,6 +8821,11 @@
         "description": "How often a subscription bills.",
         "enum": ["month", "year"]
       },
+      "BreakdownPeriod": {
+        "type": "string",
+        "description": "The billing period a breakdown covers.",
+        "enum": ["current", "previous"]
+      },
       "BrowserCountry": {
         "type": "object",
         "description": "The country an agent's browser should exit in, as a team admin sets it:\na preference the pool meets when it has a free proxy there.",
@@ -8786,6 +8834,34 @@
           "country": {
             "$ref": "#/components/schemas/ProxyCountry",
             "description": "Where the exit IP should be."
+          }
+        }
+      },
+      "CategoryShare": {
+        "type": "object",
+        "description": "One category's part of a period's usage.",
+        "required": ["category", "percentOfUsage", "top"],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/UsageCategory",
+            "description": "The category."
+          },
+          "percentOfLimit": {
+            "type": ["number", "null"],
+            "format": "double",
+            "description": "Percent of the period's limit. `null` when the plan has no limit."
+          },
+          "percentOfUsage": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent of the period's usage, 0 to 100."
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceShare"
+            },
+            "description": "Its largest sources, largest first."
           }
         }
       },
@@ -11772,6 +11848,27 @@
         "description": "Steps a new computer goes through, in order.",
         "enum": ["creating", "booting", "connecting", "ready"]
       },
+      "SourceShare": {
+        "type": "object",
+        "description": "One source's part of a period's usage.",
+        "required": ["source", "percentOfUsage"],
+        "properties": {
+          "percentOfLimit": {
+            "type": ["number", "null"],
+            "format": "double",
+            "description": "Percent of the period's limit. `null` when the plan has no limit."
+          },
+          "percentOfUsage": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent of the period's usage, 0 to 100."
+          },
+          "source": {
+            "$ref": "#/components/schemas/UsageSource",
+            "description": "The routine, agent teammate or agent session."
+          }
+        }
+      },
       "SsoRequiredResponse": {
         "type": "object",
         "required": ["idp_id"],
@@ -12983,6 +13080,51 @@
           }
         }
       },
+      "UsageBreakdown": {
+        "type": "object",
+        "description": "A user's counted AI usage in one billing period, by category.",
+        "required": ["period", "periodStart", "periodEnd", "categories"],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryShare"
+            },
+            "description": "Categories with usage, largest first."
+          },
+          "percentOfLimitUsed": {
+            "type": ["number", "null"],
+            "format": "double",
+            "description": "Percent of the period's limit used, as the usage bar computes it,\nbefore capping at 100. `null` when the plan has no limit."
+          },
+          "period": {
+            "$ref": "#/components/schemas/BreakdownPeriod",
+            "description": "The period asked for."
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Period end (exclusive)."
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Period start."
+          }
+        }
+      },
+      "UsageCategory": {
+        "type": "string",
+        "description": "What AI usage went to. A call belongs to the first that applies, in this\norder.",
+        "enum": [
+          "agent_teammates",
+          "routines",
+          "chats_and_agents",
+          "documents",
+          "sdk_and_api",
+          "other"
+        ]
+      },
       "UsagePoint": {
         "type": "object",
         "description": "A computer's use at one point of the graph.",
@@ -13137,6 +13279,58 @@
             "description": "AI used by this user this period, in cents at provider cost."
           }
         }
+      },
+      "UsageSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A routine.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The routine."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["routine"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An agent teammate.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The agent teammate's user."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["agent_teammate"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An agent session.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The session."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["agent_session"]
+              }
+            }
+          }
+        ],
+        "description": "What within a category used AI."
       },
       "UserLanguage": {
         "type": "object",

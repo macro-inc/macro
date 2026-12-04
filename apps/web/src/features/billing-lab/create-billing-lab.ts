@@ -10,7 +10,10 @@ import { describeSeatPlans } from '../settings/core/billing-state';
 import { sortTeamMembers } from '../settings/primitives/team-roster';
 import type { TeamRosterSeats } from '../settings/TeamMembers';
 import type { UsageContext } from '../usage/context/usage-context';
-import { formatCreditBalance } from '../usage/core/usage';
+import {
+  formatCreditBalance,
+  type UsageBreakdownPeriod,
+} from '../usage/core/usage';
 import { toUsageSummary } from '../usage/queries/usage-summary';
 import {
   advanceDays,
@@ -28,12 +31,22 @@ import {
   type ScenarioId,
   setUsage,
 } from './core/billing-simulation';
-import { fixtureSnapshot } from './queries/fixture-snapshot';
+import {
+  fixtureSnapshot,
+  fixtureUsageBreakdown,
+} from './queries/fixture-snapshot';
 import {
   fixtureScheduledSeatPlans,
   fixtureTeamMembers,
   labTeamRole,
 } from './queries/fixture-team';
+
+/** Names for the sources `fixtureUsageBreakdown` lists. */
+const LAB_SOURCE_NAMES: Record<string, string> = {
+  'lab-routine-1': 'Morning inbox digest',
+  'lab-routine-2': 'Weekly project report',
+  'lab-session-1': 'Quarterly planning chat',
+};
 
 export type LabSurface = 'billing' | 'usage' | 'team' | 'invite';
 export type LabPayment =
@@ -216,6 +229,8 @@ export function createBillingLab(initial: ScenarioId) {
   };
   const manageable = () =>
     state().role !== 'member' && state().tier !== 'free' && !state().unlimited;
+  const [breakdownPeriod, setBreakdownPeriod] =
+    createSignal<UsageBreakdownPeriod>('current');
   const usage: UsageContext = {
     available: () => state().status !== 'before-launch',
     summary: () =>
@@ -229,6 +244,22 @@ export function createBillingLab(initial: ScenarioId) {
         (value) => ({ ...value, status: 'ready' }),
         'Usage summary loaded'
       ),
+    breakdown: {
+      period: breakdownPeriod,
+      setPeriod: setBreakdownPeriod,
+      data: () =>
+        state().status === 'loading' || state().status === 'error'
+          ? undefined
+          : fixtureUsageBreakdown(state()),
+      failed: () => state().status === 'error',
+      refresh: () =>
+        update(
+          (value) => ({ ...value, status: 'ready' }),
+          'Usage breakdown loaded'
+        ),
+      sourceName: (source) => () =>
+        LAB_SOURCE_NAMES[source.id] ?? 'Unnamed source',
+    },
     creditPurchase: {
       pending,
       supportedAmounts: () => [2_500, 5_000, 10_000],

@@ -1,6 +1,6 @@
 import type { AiUsageSnapshot } from '@service-auth/ai-billing-types';
 import type { PlanTier } from '../../paywall/plans';
-import { MIN_RELOAD_CENTS } from '../../usage/core/usage';
+import { MIN_RELOAD_CENTS, type UsageBreakdown } from '../../usage/core/usage';
 import {
   type BillingSimulation,
   includedCents,
@@ -75,5 +75,50 @@ export function fixtureSnapshot(state: BillingSimulation): AiUsageSnapshot {
               Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
             ).toISOString(),
           },
+  };
+}
+
+/**
+ * A made-up split of the simulated usage: routines, chats and documents, with
+ * a few named sources, so the Usage page's breakdown can be previewed.
+ */
+export function fixtureUsageBreakdown(
+  state: BillingSimulation
+): UsageBreakdown {
+  const snapshot = fixtureSnapshot(state);
+  const limitUsed =
+    snapshot.unlimited || snapshot.included_cents <= 0
+      ? null
+      : (snapshot.used_cents / snapshot.included_cents) * 100;
+  const share = (percentOfUsage: number) => ({
+    percentOfUsage,
+    percentOfLimit:
+      limitUsed === null ? null : (percentOfUsage * limitUsed) / 100,
+  });
+  return {
+    periodStart: snapshot.period_start,
+    periodEnd: snapshot.period_end,
+    categories: [
+      {
+        category: 'routines',
+        ...share(45),
+        top: [
+          { source: { kind: 'routine', id: 'lab-routine-1' }, ...share(30) },
+          { source: { kind: 'routine', id: 'lab-routine-2' }, ...share(15) },
+        ],
+      },
+      {
+        category: 'chats_and_agents',
+        ...share(35),
+        top: [
+          {
+            source: { kind: 'agent_session', id: 'lab-session-1' },
+            ...share(20),
+          },
+        ],
+      },
+      { category: 'documents', ...share(15), top: [] },
+      { category: 'sdk_and_api', ...share(5), top: [] },
+    ],
   };
 }

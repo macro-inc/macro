@@ -370,3 +370,20 @@ it('reports the amount actually charged, not the pack that was picked', async ()
     expect(toastMocks.success).toHaveBeenCalledWith('Added $100 in credits.')
   );
 });
+
+it('opens a category to its largest sources and switches the period', () => {
+  const lab = createBillingLab('pro');
+  render(() => <UsageSettingsView context={lab.usage} />);
+  const routines = screen.getByRole('button', {
+    name: /^Routines: 45% of usage/,
+  });
+  expect(routines.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Morning inbox digest')).toBeNull();
+  fireEvent.click(routines);
+  expect(routines.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('Morning inbox digest')).toBeTruthy();
+  // Documents names no sources, so it doesn't open.
+  expect(screen.queryByRole('button', { name: /^Documents/ })).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: 'Last period' }));
+  expect(lab.usage.breakdown.period()).toBe('previous');
+});

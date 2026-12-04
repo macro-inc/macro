@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AUTO_RELOAD,
+  describeShare,
   monthlyUsagePercent,
   parseDollarInput,
   validateAutoReload,
@@ -88,5 +89,19 @@ describe('Auto-Reload validation', () => {
         monthlySpendLimitCents: null,
       })
     ).toBeUndefined();
+  });
+});
+
+describe('usage shares', () => {
+  it('rounds to whole percents without hiding small shares', () => {
+    expect(describeShare({ percentOfUsage: 30.4, percentOfLimit: 12.6 })).toBe(
+      '30% of usage · 13% of limit'
+    );
+    expect(describeShare({ percentOfUsage: 0.2, percentOfLimit: 0 })).toBe(
+      '<1% of usage · 0% of limit'
+    );
+    expect(describeShare({ percentOfUsage: 100, percentOfLimit: null })).toBe(
+      '100% of usage'
+    );
   });
 });

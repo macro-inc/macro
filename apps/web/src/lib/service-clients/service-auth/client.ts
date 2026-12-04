@@ -57,6 +57,7 @@ import type { AgentSetupParams } from './generated/schemas/agentSetupParams';
 import type { AgentSetupResponse } from './generated/schemas/agentSetupResponse';
 import type { AppleLoginRequest } from './generated/schemas/appleLoginRequest';
 import type { BillingInterval } from './generated/schemas/billingInterval';
+import type { BreakdownPeriod } from './generated/schemas/breakdownPeriod';
 import type { CreatedTeamInviteLinkResponse } from './generated/schemas/createdTeamInviteLinkResponse';
 import type { CreateGtmInviteLinkRequest } from './generated/schemas/createGtmInviteLinkRequest';
 import type { CreateTeamRequest } from './generated/schemas/createTeamRequest';
@@ -93,6 +94,7 @@ import type { TeamInvitesResponse } from './generated/schemas/teamInvitesRespons
 import type { TeamWithMembers } from './generated/schemas/teamWithMembers';
 import type { ToggleAutoJoinDomainResponse } from './generated/schemas/toggleAutoJoinDomainResponse';
 import type { ToggleNonAdminInvitesResponse } from './generated/schemas/toggleNonAdminInvitesResponse';
+import type { UsageBreakdown } from './generated/schemas/usageBreakdown';
 import type { UserLanguage } from './generated/schemas/userLanguage';
 import type { UserLinkResponse } from './generated/schemas/userLinkResponse';
 import type { UserName } from './generated/schemas/userName';
@@ -959,6 +961,13 @@ export const authServiceClient = {
   async getAiBillingSummary() {
     return await fetchWithAuth<AiUsageSnapshot>(
       `${authHost}/ai-billing/summary`,
+      { method: 'GET' }
+    );
+  },
+
+  async getAiUsageBreakdown(period: BreakdownPeriod) {
+    return await fetchWithAuth<UsageBreakdown>(
+      `${authHost}/ai-billing/usage-breakdown?period=${period}`,
       { method: 'GET' }
     );
   },

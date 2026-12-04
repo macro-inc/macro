@@ -96,3 +96,63 @@ export type AutoReloadBudget = {
   limitCents: number;
   resetsAt: string;
 };
+
+/** The billing period a usage breakdown covers. */
+export type UsageBreakdownPeriod = 'current' | 'previous';
+
+/** What AI usage went to; a call belongs to the first that applies. */
+export type UsageCategory =
+  | 'agent_teammates'
+  | 'routines'
+  | 'chats_and_agents'
+  | 'documents'
+  | 'sdk_and_api'
+  | 'other';
+
+export const USAGE_CATEGORY_LABELS: Record<UsageCategory, string> = {
+  agent_teammates: 'Agent teammates',
+  routines: 'Routines',
+  chats_and_agents: 'Chats & agents',
+  documents: 'Documents',
+  sdk_and_api: 'SDK & API',
+  other: 'Other',
+};
+
+/** The routine, agent teammate or agent session behind part of a category. */
+export type UsageSource = {
+  kind: 'routine' | 'agent_teammate' | 'agent_session';
+  id: string;
+};
+
+/** A part of a period's usage. `percentOfLimit` is `null` without a limit. */
+export type UsageShare = {
+  percentOfUsage: number;
+  percentOfLimit: number | null;
+};
+
+export type UsageCategoryShare = UsageShare & {
+  category: UsageCategory;
+  /** Its largest sources, largest first. */
+  top: Array<UsageShare & { source: UsageSource }>;
+};
+
+export type UsageBreakdown = {
+  periodStart: string;
+  periodEnd: string;
+  /** Categories with usage, largest first. */
+  categories: UsageCategoryShare[];
+};
+
+/** A whole percent, or "<1%" for a share that would round down to nothing. */
+export function formatShare(percent: number): string {
+  if (percent > 0 && percent < 0.5) return '<1%';
+  return `${Math.round(percent)}%`;
+}
+
+/** "30% of usage · 12% of limit", or only the usage share without a limit. */
+export function describeShare(share: UsageShare): string {
+  const usage = `${formatShare(share.percentOfUsage)} of usage`;
+  return share.percentOfLimit === null
+    ? usage
+    : `${usage} · ${formatShare(share.percentOfLimit)} of limit`;
+}

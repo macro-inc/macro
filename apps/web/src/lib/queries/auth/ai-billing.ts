@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import type { AiPlanTier, PaidPlan } from '@service-auth/ai-billing-types';
 import { authServiceClient } from '@service-auth/client';
+import type { BreakdownPeriod as AiUsageBreakdownPeriod } from '@service-auth/generated/schemas/breakdownPeriod';
 import { useMutation, useQuery } from '@tanstack/solid-query';
 import { queryClient } from '../client';
 import { queryReadyGate } from '../gate';
@@ -76,6 +77,27 @@ export function useIncludedAiCentsByTier(): () => Partial<
         plan.included_ai_cents_per_seat,
       ])
     );
+}
+
+/**
+ * What the signed-in user's counted AI usage in the current or previous
+ * billing period went to, by category, as shares of the usage and the limit.
+ */
+export function useAiUsageBreakdownQuery(
+  period: () => AiUsageBreakdownPeriod,
+  enabled: () => boolean
+) {
+  return useQuery(() => ({
+    queryKey: authKeys.aiUsageBreakdown(period()).queryKey,
+    queryFn: async () =>
+      await throwOnErr(
+        async () => await authServiceClient.getAiUsageBreakdown(period())
+      ),
+    staleTime: AI_BILLING_SUMMARY_STALE_TIME,
+    throwOnError: false,
+    retry: 1,
+    enabled: enabled(),
+  }));
 }
 
 /** The signed-in user's billing summary, from the cache when fresh. Rejects
