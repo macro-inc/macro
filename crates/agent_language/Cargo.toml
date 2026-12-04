@@ -5,7 +5,12 @@ edition = "2024"
 publish = false
 description = "Parser and permission analyzer for the SDK program language (GRAMMAR.md)."
 
+[features]
+# The program generator and mutator for property tests and fuzzing (src/generate).
+generate = ["dep:arbitrary"]
+
 [dependencies]
+arbitrary = { workspace = true, optional = true }
 nom = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -14,5 +19,9 @@ thiserror = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+# Turns on `generate` for the crate's own tests and examples.
+agent_language = { path = ".", features = ["generate"] }
+arbitrary = { workspace = true }
+clap = { workspace = true }
 insta = { workspace = true }
 proptest = { workspace = true }

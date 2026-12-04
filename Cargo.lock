@@ -941,6 +941,9 @@ dependencies = [
 name = "agent_language"
 version = "0.1.0"
 dependencies = [
+ "agent_language",
+ "arbitrary",
+ "clap",
  "insta",
  "nom 8.0.0",
  "proptest",

@@ -21,6 +21,8 @@
 
 pub mod ast;
 pub mod diagnostic;
+#[cfg(feature = "generate")]
+pub mod generate;
 pub mod kinds;
 pub mod table;
 
