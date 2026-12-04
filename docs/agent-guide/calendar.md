@@ -652,9 +652,11 @@ started are hidden. Clicking
 a block opens a popover (a sheet on a phone): the task title, which opens it as a
 due flag's does, its time, Start timer (or the running count with Stop), `Log
 <length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
-while one of its sessions in the next 28 days has not ended. Start timer starts
-the task's timer without linking the session until the API takes a planned
-session id, so a stopped timer leaves the planned block beside the logged one.
+while one of its sessions in the next 28 days has not ended. Start timer on a
+planned or missed block starts the task's timer from that session
+(`plannedSessionId`): the entry Stop saves replaces it, and the server's
+`plannedSessions` push redraws the block as logged. A server older than that
+field refuses it, and the start goes again without it (`running-timer.ts`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 

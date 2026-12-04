@@ -48,8 +48,23 @@ const BUSY = {
 } as const;
 
 /** `id` names the timer before the reply does, for a caller that must know it. */
-type StartArgs = { id?: string; taskId: string; startedAt?: string };
+type StartArgs = {
+  id?: string;
+  taskId: string;
+  startedAt?: string;
+  plannedSessionId?: string;
+};
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
+
+/** A server that predates `plannedSessionId` on a start refuses the field. */
+function refusesSessionField(result: TimeWriteResult<unknown>): boolean {
+  return (
+    result.isErr() &&
+    result.error.kind === 'refused' &&
+    result.error.code === undefined &&
+    result.error.message.includes('"plannedSessionId"')
+  );
+}
 
 /** The timer writes, for use inside one exclusive change. */
 export type TimerOps = {
@@ -140,10 +155,18 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
   const ops: TimerOps = {
     start: async (args) => {
       const id = args.id ?? uuidv7();
-      return settle(
-        await startTimer({ ...args, id }, { client: dependencies.client() }),
-        (timer) => timer?.id === id
-      );
+      const client = { client: dependencies.client() };
+      const started = await startTimer({ ...args, id }, client);
+      // A server older than timers started from sessions refuses the field
+      // before it runs anything: start the task's timer as before.
+      const result =
+        args.plannedSessionId && refusesSessionField(started)
+          ? await startTimer(
+              { ...args, id, plannedSessionId: undefined },
+              client
+            )
+          : started;
+      return settle(result, (timer) => timer?.id === id);
     },
     stop: async (args) =>
       settle(

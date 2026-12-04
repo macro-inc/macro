@@ -241,7 +241,10 @@ export function CalendarSessions(props: {
   onCleanup(() => props.onHandle(undefined));
 
   const startTimer = (block: TaskBlock) =>
-    fireAndForget(timerActions.start(block.taskId), 'calendar.sessions.timer');
+    fireAndForget(
+      timerActions.start(block.taskId, sessionOf(block.blockId)?.id),
+      'calendar.sessions.timer'
+    );
   const stopTimer = () =>
     fireAndForget(timerActions.stop(), 'calendar.sessions.timer');
   const remove = (block: TaskBlock) => {
