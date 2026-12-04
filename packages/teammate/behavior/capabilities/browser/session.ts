@@ -13,6 +13,7 @@ import {
   type Browser,
   type BrowserContext,
   type Dialog,
+  type ElementHandle,
   errors,
   type Locator,
   type Page,
@@ -796,10 +797,54 @@ export const browserSession = ({
   };
 
   /**
-   * A PNG of what a screenshot step asks for, with every secret field on the
-   * current tab blacked out (`shot.ts`), and how many there were. The screen
-   * is read from the display, so for it the page itself is masked by a style
-   * while the frame is taken, then the style is taken away.
+   * Puts the mask style on every frame of every open tab, since the display
+   * may show any of them, not only the current one: returns how many secret
+   * fields they hold and how to take the styles off. A frame that can't be
+   * masked refuses the capture, so nothing is taken unmasked.
+   */
+  const maskEveryTab = async (
+    live: Live
+  ): Promise<{
+    readonly masked: number;
+    readonly unmask: () => Promise<void>;
+  }> => {
+    const frames = live.browser
+      .contexts()
+      .flatMap((context) => context.pages())
+      .flatMap((page) => page.frames());
+    const styles: ElementHandle[] = [];
+    const unmask = async (): Promise<void> => {
+      await Promise.all(
+        styles.map((style) =>
+          style
+            .evaluate((element: { readonly remove: () => void }) =>
+              element.remove()
+            )
+            .catch(() => undefined)
+        )
+      );
+    };
+    let masked = 0;
+    try {
+      for (const frame of frames) {
+        styles.push(await frame.addStyleTag({ content: maskStyle }));
+        masked += await frame.locator(secretSelector).count();
+      }
+    } catch (error) {
+      await unmask();
+      throw new Error(
+        `screen: a tab that may be on the screen could not be masked, so nothing was captured (${error instanceof Error ? error.message : String(error)}); take a screenshot of the page instead`
+      );
+    }
+    return { masked, unmask };
+  };
+
+  /**
+   * A PNG of what a screenshot step asks for, with every secret field
+   * blacked out (`shot.ts`), and how many there were: on the current tab,
+   * or for the screen, on every open tab. The screen is read from the
+   * display, so for it the pages themselves are masked by a style while the
+   * frame is taken, then the style is taken away.
    */
   const shoot = async (
     live: Live,
@@ -837,15 +882,11 @@ export const browserSession = ({
         masked,
       };
     }
-    const style = await page.addStyleTag({ content: maskStyle });
+    const everyTab = await maskEveryTab(live);
     try {
-      return { bytes: await captureScreen(), masked };
+      return { bytes: await captureScreen(), masked: everyTab.masked };
     } finally {
-      await style
-        .evaluate((element: { readonly remove: () => void }) =>
-          element.remove()
-        )
-        .catch(() => undefined);
+      await everyTab.unmask();
     }
   };
 

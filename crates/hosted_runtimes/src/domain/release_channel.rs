@@ -277,8 +277,8 @@ impl FromStr for PauseReason {
 /// How the operator rolls a channel's target out; an operator edits these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelSettings {
-    /// Stored for following the newest release of the channel's major;
-    /// nothing acts on it yet.
+    /// Follow the newest release of the channel's major: the rollout pass
+    /// makes it the candidate once it is newer than what the channel rolls.
     pub follow_newest: bool,
     /// How the channel's computers are split into batches.
     pub batches: BatchPlan,

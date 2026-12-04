@@ -8,16 +8,14 @@ import {
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
 import { useViewTabHotkeys, ViewShell } from '@app/components/view-shell';
 import { AccountManagerRequestButton } from '@app/features/account-manager/account-manager-request-button';
-import {
-  DmScreenButton,
-  useDmScreenHarnessId,
-} from '@app/features/agent-screen/dm-screen-button';
+import { DmScreenButton } from '@app/features/agent-screen/dm-screen-button';
 import {
   TeamAgentDmActivityLine,
   TeamAgentDmStatusChip,
 } from '@app/features/settings/views/team-agent-dm-status';
 import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
 import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
+import { useHeaderScreenHarnessId } from '@app/features/teammate-sidebar/primitives/header-screen';
 import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
 import {
   TeammateSidebarFrame,
@@ -239,11 +237,8 @@ export function ChannelDetailActions(
   const channel = useChannel(props.channelId);
   const channelName = useConversationName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
-  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
+  const screenHarnessId = useHeaderScreenHarnessId(props.channelId);
   const teammateSidebar = useTeammateSidebar();
-  // An agent teammate's computer is its sidebar's Computer pane instead.
-  const screenHarnessId = () =>
-    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
   const call = useCall(() => props.channelId);
   const { activeTab } = useChannelTab();
   // After the tabs and the agent's chip, the actions give up their labels,
@@ -407,10 +402,7 @@ function DesktopChannelDetailTopBar(
 function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
   const teammateSidebar = useTeammateSidebar();
   const channel = useChannel(props.channelId);
-  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
-  // An agent teammate's computer is its sidebar's Computer pane instead.
-  const screenHarnessId = () =>
-    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
+  const screenHarnessId = useHeaderScreenHarnessId(props.channelId);
   const channelName = useConversationName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
   const call = useCall(() => props.channelId);
