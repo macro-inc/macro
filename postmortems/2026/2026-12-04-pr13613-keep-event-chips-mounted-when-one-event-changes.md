@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13613
 title: "fix(calendar): keep event chips mounted when one event in the week changes"
 date: 2026-12-04
 area: "calendar"
@@ -21,7 +21,7 @@ source: written
 
 # fix(calendar): keep event chips mounted when one event in the week changes
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13613](https://github.com/macro-inc/macro/pull/13613), merged 2026-12-04.
 
 ## Symptom
 
