@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13775
 title: "fix(projects): keep a project's page in place while its delete is out"
 date: 2026-12-04
 area: "projects"
@@ -12,14 +12,14 @@ paths:
   - "apps/web/src/features/projects/primitives/delete-shown-project.ts"
   - "apps/web/src/features/projects/project-detail.tsx"
   - "docs/agent-guide/tasks.md"
-  - "postmortems/2026/2026-12-04-pr0-keep-a-project-s-page-in-place-while-its-delete-is-out.md"
+  - "postmortems/2026/2026-12-04-pr13775-keep-a-project-s-page-in-place-while-its-delete-is-out.md"
 severity: user-facing
 source: written
 ---
 
 # fix(projects): keep a project's page in place while its delete is out
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13775](https://github.com/macro-inc/macro/pull/13775), merged YYYY-MM-DD.
 
 ## Symptom
 
