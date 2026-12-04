@@ -50,6 +50,7 @@ const shown = async (about: AboutPorts): Promise<string> => {
             greetOnJoin: true,
             showTyping: false,
             reportUnansweredMail: true,
+            typingKeyDelayMs: 30,
           },
         }),
       },
@@ -68,7 +69,7 @@ test('each wake says what the agent is; a name that answered is kept, one that f
   expect(first).toContain('ada@mail.example');
   expect(first).toContain('your own computer');
   expect(first).toContain(
-    'with `setMySetting` (`mySettings` says what each does). Now: greetOnJoin true, showTyping false, reportUnansweredMail true.'
+    'with `setMySetting` (`mySettings` says what each does). Now: greetOnJoin true, showTyping false, reportUnansweredMail true, typingKeyDelayMs 30.'
   );
   const second = await shown(about);
   expect(second).toContain('working for Olive in the Launch team');

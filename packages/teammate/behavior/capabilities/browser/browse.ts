@@ -196,10 +196,15 @@ export type Seen = {
   readonly observed?: Observed;
   /** Which tab the step ended on, and how many were open: for its span, never returned. */
   readonly tab?: { readonly index: number; readonly count: number };
+  /** The milliseconds between keys, when the step typed key by key: for its span, never returned. */
+  readonly keyDelayMs?: number;
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
-export type Stepped = Omit<Seen, 'events' | 'snapshotMasked' | 'tab'> & {
+export type Stepped = Omit<
+  Seen,
+  'events' | 'snapshotMasked' | 'tab' | 'keyDelayMs'
+> & {
   /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
   readonly events?: string;
 };
@@ -416,6 +421,7 @@ export const wrapped = ({
   events,
   snapshotMasked: _counted,
   tab: _onTheSpan,
+  keyDelayMs: _onItsSpan,
   ...seen
 }: Seen): Stepped => ({
   ...seen,
@@ -534,6 +540,9 @@ export const step = async (
         if (seen.tab !== undefined) {
           span.set('browser.tab_index', seen.tab.index);
           span.set('browser.tab_count', seen.tab.count);
+        }
+        if (seen.keyDelayMs !== undefined) {
+          span.set('browser.key_delay_ms', seen.keyDelayMs);
         }
         if (seen.attach !== undefined)
           span.set('browser.target_id', seen.attach.targetId);

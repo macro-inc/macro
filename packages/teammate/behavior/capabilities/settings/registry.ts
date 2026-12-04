@@ -13,10 +13,20 @@ export const behaviorFile = 'config/behavior.json';
 /** Where `greetOnJoin` was kept before this registry (the `callPreferences` capability): read only when `behavior.json` doesn't set it. */
 export const legacyCallsFile = 'config/calls.json';
 
+/** The bounds of `typingKeyDelayMs`: from as fast as the page takes keys to a slow, visible typist. */
+export const minKeyDelayMs = 0;
+export const maxKeyDelayMs = 200;
+
 export const BehaviorSettings = z.object({
   greetOnJoin: z.boolean().default(true),
   showTyping: z.boolean().default(true),
   reportUnansweredMail: z.boolean().default(true),
+  typingKeyDelayMs: z
+    .number()
+    .int()
+    .min(minKeyDelayMs)
+    .max(maxKeyDelayMs)
+    .default(30),
 });
 export type BehaviorSettings = z.infer<typeof BehaviorSettings>;
 
@@ -44,7 +54,15 @@ export const settingDocs: Readonly<
       'DM your owner what you made of an email you neither answered nor told them about; off, such mail ends quietly (screened-out mail is always told).',
     readBy: 'mailbox: the end of a mail turn',
   },
+  typingKeyDelayMs: {
+    description: `Milliseconds between keys when you type into a field key by key in the browser, ${minKeyDelayMs} to ${maxKeyDelayMs}: lower types faster ("type faster"), higher slower. A code split over one box per character never goes under 40.`,
+    readBy:
+      'browser: typing key by key (the type step, and the fast loop on a split code)',
+  },
 };
+
+/** A setting's value: on or off, or a number in its bounds. */
+export type SettingValue = BehaviorSettings[SettingKey];
 
 /** The settings in force, and why the file wasn't wholly used when it wasn't. */
 export type BehaviorRead = {

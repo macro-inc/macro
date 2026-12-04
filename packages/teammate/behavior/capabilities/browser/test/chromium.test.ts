@@ -10,6 +10,7 @@ import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { type Dialog, chromium as playwright } from 'playwright-core';
 import { passthrough } from '../../../agent/trace.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
+import { defaultSettings } from '../../settings/registry.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
 import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
@@ -78,6 +79,7 @@ beforeAll(async () => {
     snapshots: join(profile, 'snapshots'),
     join,
     captureScreen: () => Promise.reject(new Error('no screen in this test')),
+    keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
   });
 });
 
@@ -318,6 +320,7 @@ test.skipIf(!available)(
       snapshots: join(profile, 'snapshots'),
       join,
       captureScreen: () => tab.screenshot({ clip: box }),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
     });
     const path = join(profile, 'screen.png');
     const stepped = await step(
@@ -437,6 +440,42 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  'typing reads the key delay at each type step, so a changed setting holds from the next field on',
+  async () => {
+    let delay = 0;
+    const typist = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(delay),
+    });
+    try {
+      await typist.step({ kind: 'open', url: at('/form') });
+      const fast = await typist.step({
+        kind: 'type',
+        target: { label: 'User' },
+        text: 'ada',
+      });
+      expect(fast.keyDelayMs).toBe(0);
+      delay = 120;
+      const started = Date.now();
+      const slow = await typist.step({
+        kind: 'type',
+        target: { label: 'User' },
+        text: 'ada',
+      });
+      expect(slow.keyDelayMs).toBe(120);
+      // Three keys, two gaps or more between them.
+      expect(Date.now() - started).toBeGreaterThanOrEqual(240);
+    } finally {
+      await typist.close();
+    }
+  }
+);
+
+test.skipIf(!available)(
   'a read that fails shows the page as it is now, like a failed action',
   async () => {
     await run({ kind: 'open', url: at('/form') });
@@ -498,6 +537,7 @@ test.skipIf(!available)(
       join,
       places: { writes: [mine], reads: [mine] },
       captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
     });
     const go = (action: Step) =>
       step(

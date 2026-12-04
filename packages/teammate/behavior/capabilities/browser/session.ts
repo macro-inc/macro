@@ -88,7 +88,12 @@ export type SessionPorts = {
   readonly places?: Places;
   /** A PNG of the whole screen, as the display shows it now. */
   readonly captureScreen: () => Promise<Uint8Array>;
+  /** The milliseconds between keys when typing key by key: the agent's `typingKeyDelayMs` setting, read at each typing. */
+  readonly keyDelayMs: () => Promise<number>;
 };
+
+/** A code split over one box per character moves focus on each key: never type it faster than this. */
+const splitCodeKeyDelayMs = 40;
 
 /** An error for a browser that never answered: the step didn't reach it. */
 const unreachable = (error: unknown): Error =>
@@ -197,6 +202,7 @@ export const browserSession = ({
   join,
   places,
   captureScreen,
+  keyDelayMs,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
 
@@ -702,6 +708,7 @@ export const browserSession = ({
    * covered one. Then the next observation.
    */
   const fastAct = async (live: Live, act: FastAct): Promise<Seen> => {
+    let typed: number | undefined;
     await refuseWhileDialog(live);
     const page = live.page;
     if (act.expect !== undefined && page.url() !== act.expect.url)
@@ -740,8 +747,9 @@ export const browserSession = ({
           // A code split over one box per character moves focus on each key.
           if (act.keys === true) {
             await target().click({ timeout: fastActionMs });
+            typed = Math.max(await keyDelayMs(), splitCodeKeyDelayMs);
             return target().pressSequentially(given(act.text, 'text'), {
-              delay: 40,
+              delay: typed,
               timeout: fastActionMs * 4,
             });
           }
@@ -774,12 +782,17 @@ export const browserSession = ({
       throw await failed(live, error);
     }
     opens.done();
-    if (live.dialog !== undefined) return seen(live, {}, { snapshot: false });
+    const keys = typed === undefined ? {} : { keyDelayMs: typed };
+    if (live.dialog !== undefined) return seen(live, keys, { snapshot: false });
     await settleQuickly(
       live.page,
       act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
     );
-    return seen(live, { observed: await observed(live) }, { snapshot: false });
+    return seen(
+      live,
+      { ...keys, observed: await observed(live) },
+      { snapshot: false }
+    );
   };
 
   /**
@@ -856,18 +869,21 @@ export const browserSession = ({
             timeout: actionTimeoutMs,
           })
         );
-      case 'type':
+      case 'type': {
+        const delay = await keyDelayMs();
         // Like fill, it replaces what the field held.
-        return act(live, async (page) => {
+        const typed = await act(live, async (page) => {
           const field = locate(page, action.target);
           // Select what it holds and delete it: unlike fill, this works on any focusable widget.
           await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
           await field.press('Delete', { timeout: actionTimeoutMs });
           await field.pressSequentially(action.text, {
-            delay: 30,
+            delay,
             timeout: actionTimeoutMs,
           });
         });
+        return { ...typed, keyDelayMs: delay };
+      }
       case 'paste':
         return act(live, (page) => paste(page, locate(page, action.target)));
       case 'select':

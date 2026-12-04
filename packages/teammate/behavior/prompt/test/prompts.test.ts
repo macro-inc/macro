@@ -125,6 +125,7 @@ test('what you are', () => {
         greetOnJoin: false,
         showTyping: true,
         reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
       },
     })
   ).toMatchSnapshot('everything known');
@@ -139,6 +140,7 @@ test('what you are', () => {
         greetOnJoin: true,
         showTyping: true,
         reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
       },
     })
   ).toMatchSnapshot('nothing known');
