@@ -425,7 +425,7 @@ export function ItemDetailBody(props: {
           </>
         )}
       </For>
-      <Show when={props.state.values?.cardExpiry}>
+      <Show when={props.item.kind === 'card' && props.state.values?.cardExpiry}>
         {(expiry) => (
           <FieldRow label={t('passwords.field_expires')}>
             {formatCardExpiry(expiry())}

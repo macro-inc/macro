@@ -1,8 +1,4 @@
-import type {
-  PasswordCardExpiry,
-  PasswordKind,
-  PasswordValues,
-} from './types';
+import type { PasswordCardExpiry, PasswordKind, PasswordValues } from './types';
 
 /**
  * Where a kind's field lives in the stored values. Until typed item secrets

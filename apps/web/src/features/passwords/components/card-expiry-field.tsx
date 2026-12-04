@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { Select } from '@ui';
-import { createMemo, createSignal } from 'solid-js';
+import { createMemo } from 'solid-js';
 import { cardExpiryYears } from '../core/kinds';
 import type { PasswordCardExpiry } from '../core/types';
 
@@ -16,6 +16,7 @@ const MONTH_OPTIONS: ExpiryOption[] = [
 ];
 
 function ExpirySelect(props: {
+  id?: string;
   label: string;
   options: ExpiryOption[];
   value: number | null;
@@ -33,7 +34,7 @@ function ExpirySelect(props: {
       onChange={(option) => option && props.onChange(option.value)}
       disallowEmptySelection
     >
-      <Select.Trigger aria-label={props.label}>
+      <Select.Trigger id={props.id} aria-label={props.label}>
         <Select.Value<ExpiryOption>>
           {(state) => state.selectedOption().label}
         </Select.Value>
@@ -47,31 +48,34 @@ function ExpirySelect(props: {
 }
 
 /**
- * A card's expiry as a month and a year. A half-picked expiry stays here
- * until both are chosen; `—` in either clears it.
+ * A card's expiry as a month and a year. The first pick fills the other half
+ * with this month or year, so what shows is always what saves; `—` in either
+ * clears both.
  */
 export function CardExpiryField(props: {
+  id: string;
   value: PasswordCardExpiry | null;
   onChange: (value: PasswordCardExpiry | null) => void;
 }) {
-  const [month, setMonth] = createSignal(props.value?.month ?? null);
-  const [year, setYear] = createSignal(props.value?.year ?? null);
   // Kobalte re-asserts its selection with onChange; an unchanged pick
   // writes nothing, or the answer would edit the draft that produced it.
-  const pick = (picked: { month: number | null; year: number | null }) => {
-    if (picked.month === month() && picked.year === year()) return;
-    setMonth(picked.month);
-    setYear(picked.year);
-    if (picked.month === null || picked.year === null) {
+  const pick = (month: number | null, year: number | null) => {
+    if (
+      month === (props.value?.month ?? null) &&
+      year === (props.value?.year ?? null)
+    )
+      return;
+    if (month === null || year === null) {
       if (props.value) props.onChange(null);
       return;
     }
-    props.onChange({ year: picked.year, month: picked.month });
+    props.onChange({ year, month });
   };
+  const today = () => new Date();
   const storedYear = createMemo(() => props.value?.year);
   const yearOptions = createMemo(() => [
     NONE,
-    ...cardExpiryYears(new Date().getFullYear(), storedYear()).map((value) => ({
+    ...cardExpiryYears(today().getFullYear(), storedYear()).map((value) => ({
       value,
       label: String(value),
     })),
@@ -79,16 +83,29 @@ export function CardExpiryField(props: {
   return (
     <div class="flex items-center gap-2">
       <ExpirySelect
+        id={props.id}
         label={t('passwords.cardExpiryMonth')}
         options={MONTH_OPTIONS}
-        value={month()}
-        onChange={(value) => pick({ month: value, year: year() })}
+        value={props.value?.month ?? null}
+        onChange={(month) =>
+          pick(
+            month,
+            month === null ? null : (props.value?.year ?? today().getFullYear())
+          )
+        }
       />
       <ExpirySelect
         label={t('passwords.cardExpiryYear')}
         options={yearOptions()}
-        value={year()}
-        onChange={(value) => pick({ month: month(), year: value })}
+        value={props.value?.year ?? null}
+        onChange={(year) =>
+          pick(
+            year === null
+              ? null
+              : (props.value?.month ?? today().getMonth() + 1),
+            year
+          )
+        }
       />
     </div>
   );

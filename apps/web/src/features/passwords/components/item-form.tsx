@@ -165,15 +165,9 @@ export function ItemForm(props: {
             <Show
               when={props.draft.kind === 'card' && entry.slot === 'password'}
             >
-              <div
-                role="group"
-                aria-labelledby={id('expires')}
-                class="flex flex-col gap-1.5"
-              >
-                <span id={id('expires')} class="text-xs text-ink-muted">
-                  {t('passwords.field_expires')}
-                </span>
+              <Field label={t('passwords.field_expires')} for={id('expires')}>
                 <CardExpiryField
+                  id={id('expires')}
                   value={props.draft.values.cardExpiry ?? null}
                   onChange={(cardExpiry) =>
                     props.onChange({
@@ -182,7 +176,7 @@ export function ItemForm(props: {
                     })
                   }
                 />
-              </div>
+              </Field>
             </Show>
           </>
         )}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cardExpiryYears, formatCardExpiry } from '../core/kinds';
 import {
   filterItems,
   groupByKind,
@@ -140,4 +141,17 @@ it('blocks blank names and dangerous URL schemes before saving', () => {
   expect(
     validateDraft({ ...draft, url: 'https://example.com' })
   ).toBeUndefined();
+});
+
+it('writes a card expiry as cards print it', () => {
+  expect(formatCardExpiry({ year: 2030, month: 12 })).toBe('12/30');
+  expect(formatCardExpiry({ year: 2005, month: 3 })).toBe('03/05');
+});
+
+it('offers expiry years around now and keeps a stored year outside them', () => {
+  const years = cardExpiryYears(2026);
+  expect([years[0], years.at(-1)]).toEqual([2016, 2046]);
+  expect(cardExpiryYears(2026, 2030)).toEqual(years);
+  const withOld = cardExpiryYears(2026, 2001);
+  expect([withOld[0], withOld[1], withOld.length]).toEqual([2001, 2016, 32]);
 });
