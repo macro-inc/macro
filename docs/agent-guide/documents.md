@@ -2726,7 +2726,11 @@ project's icon and current name, like a channel mention. Clicking it or
 pressing Enter on it opens the project the way a task mention opens a task:
 in Tasks, under **Projects** › the project (on touch devices, as the project
 view on its own). A project you cannot read shows **No Access**. Pasting
-`/app/initiative/<id>` or a Tasks project link inserts the same mention.
+`/app/initiative/<id>` or a Tasks project link inserts the same mention. A
+link to a comment in the project's discussion keeps it as `comment_id`: the
+mention reads **Comment** and opens the project's Overview at that comment, as
+a notification does. Shift-click opens it in a new split, and a project already
+open in a split moves to the comment there.
 
 The mention is stored as
 `<m-document-mention>{"documentId":"<initiative id>","blockName":"initiative",…}</m-document-mention>`

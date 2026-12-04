@@ -40,6 +40,7 @@ import {
   itemToBlockName,
   resolveBlockAlias,
 } from '@core/constant/allBlocks';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -203,6 +204,10 @@ export const mentionsAccessories = (
 
     const comment = params[URL_PARAMS_MD.commentId];
     if (comment?.trim()) {
+      return { icon: 'message', note: 'Comment' };
+    }
+  } else if (blockName === 'initiative') {
+    if (params[COMMENT_LINK_PARAM]?.trim()) {
       return { icon: 'message', note: 'Comment' };
     }
   }

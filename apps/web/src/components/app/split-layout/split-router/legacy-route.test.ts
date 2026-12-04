@@ -27,6 +27,8 @@ import {
   legacyContentRoute,
   notFoundRoute,
   notificationsRoute,
+  projectDetailRoute,
+  tasksSplitRoute,
 } from '@app/routes/routes';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -71,6 +73,7 @@ const definitions = {
             { ...driveTabRoute, children: [driveTabDocumentRoute] },
           ],
         },
+        { ...tasksSplitRoute, children: [projectDetailRoute] },
         legacyContentRoute,
         notificationsRoute,
         notFoundRoute,
@@ -133,6 +136,7 @@ describe('upgradeLegacyPath', () => {
 describe('legacy link mentions', () => {
   const resolveMention = createMacroMentionLinkResolver(routes);
   const projectId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a776';
+  const commentId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a778';
   const appUrl = (path: string) => `${window.location.origin}/app${path}`;
 
   it.each([
@@ -145,6 +149,40 @@ describe('legacy link mentions', () => {
       block: 'initiative',
       params: {},
     });
+  });
+
+  it.each([
+    `/tasks/projects/${projectId}/overview?s0.tasks.tab=projects`,
+    `/tasks/projects/${projectId}/tasks`,
+  ])('pastes a project link %s as a project mention', (path) => {
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: {},
+    });
+  });
+
+  it.each([
+    `/component/initiative-view~${projectId}~overview~${commentId}`,
+    `/tasks/projects/${projectId}/overview?s0.project.discussionId=${commentId}&s0.tasks.tab=projects`,
+    `/home/~/tasks/projects/${projectId}/overview?s1.project.discussionId=${commentId}`,
+  ])('keeps the comment a project comment link %s names', (path) => {
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: { comment_id: commentId },
+    });
+  });
+
+  it('keeps only the comment of the pane a link pastes', () => {
+    const otherComment = '01a15f1b-5b91-7aa3-885d-7d31fcc5a779';
+    expect(
+      resolveMention(
+        appUrl(
+          `/tasks/projects/${otherComment}/overview/~/tasks/projects/${projectId}/overview?s0.project.discussionId=${otherComment}`
+        )
+      )
+    ).toEqual({ id: projectId, block: 'initiative', params: {} });
   });
 
   it.each(['task', 'md'])(
@@ -225,7 +263,6 @@ describe('legacy link mentions', () => {
 
   it.each([
     '/component/initiative-view~not-a-uuid~overview',
-    `/component/initiative-view~${projectId}~overview~${projectId}`,
     '/component/settings',
     '/md/not-a-uuid',
   ])('leaves %s as a link', (path) => {
