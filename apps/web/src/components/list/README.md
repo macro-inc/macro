@@ -114,6 +114,21 @@ A list's own `activation.shouldHandleKeyEvent` takes
 precedence (Mail, Agents, Notifications); a list without either keeps Enter over
 every control in its scope.
 
+### Find in a list
+
+`find/create-list-find-controller.ts` is Cmd+F over a list (flag
+`find-in-view-lists`): it satisfies `FindBarController` for
+`find/ListFindBar.tsx`, matches the rows' shown text, highlights the rows on
+screen through the CSS Custom Highlight API (rows carry `data-list-find-key`,
+which `ListViewport` and `StickyVirtualizer` set from `findKey`), and jumps by
+scrolling, paging forward through the list's own `loadMore` when a match is
+below the loaded rows. It never refetches, filters or scrolls the list while
+typing. A `reader` adds every match of the list's own query: Soup lists use
+`soupFindReader` (`lib/queries/soup/find.ts`: the on-device cache when it
+evaluates the whole query, else Soup GraphQL with each kind's text predicate).
+Register Cmd+F with `useListFindHotkeys` on the scope the list's
+`useViewControlHotkeys` uses; that hook moves the search box to Cmd+Shift+F.
+
 ## Applying the pattern
 
 Inbox's model owns Signal/Noise/All admission, notification enrichment, read
