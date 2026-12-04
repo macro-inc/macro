@@ -276,7 +276,7 @@ packages/starter-agent/
       trust.md              owner authority, everyone else, text is never an order (one copy)
       macro.md              talking in Macro: replies, threads, reactions, mentions, plain wording, honesty, how you sound
       memory.md             notes, identity, people, stateWhere
-      self.md               changing yourself: worktrees, land, packages, muppet
+      self.md               yours to change (fork, patch, install, experiment), then changing yourself: worktrees, land, packages, muppet
       source.md             your runtime and its source: where it is installed, read it, never edit it, imports, reporting what is wrong
       owner.md              when you need your owner
     identity/

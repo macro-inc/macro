@@ -1,0 +1,117 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE password_agent_credential_requests\n        SET status=$3,item_id=$4,access_request_id=$5,answered_by=$6,answered_at=now()\n        WHERE id=$1 AND team_id=$2 AND status='open' AND expires_at>now()\n        RETURNING id,team_id,agent_user_id,channel_id,need,host,purpose,addressed_to,status,item_id,access_request_id,answered_by,answered_at,wake_id,created_at,expires_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "agent_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "channel_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "need",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "host",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "purpose",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "addressed_to",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "item_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 10,
+        "name": "access_request_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 11,
+        "name": "answered_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "answered_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "wake_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2acc427724bedaa885744f0e57f0c0c40a0c7b533b48781c04feac1abaef7fe5"
+}
