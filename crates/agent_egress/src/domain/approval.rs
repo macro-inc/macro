@@ -25,6 +25,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
 use bytes::Bytes;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -282,6 +283,24 @@ where
                 timing,
             }),
         }
+    }
+
+    /// Whether `turn` of `session` has a call held for the owner's answer,
+    /// whichever path held it: the turn waits on a person then, not on a
+    /// hung call. Only the turn's own holds count, so a row a crashed
+    /// process left pending never keeps a later turn alive.
+    pub async fn awaits_owner(
+        &self,
+        session: AgentSessionId,
+        turn: AgentActionId,
+    ) -> Result<bool, EgressError> {
+        for id in self.inner.store.pending_for_session(session).await? {
+            let held = self.inner.store.get(id).await?;
+            if held.is_some_and(|held| held.status.is_pending() && held.turn_action_id == turn) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 

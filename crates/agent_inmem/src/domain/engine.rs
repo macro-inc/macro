@@ -166,4 +166,16 @@ pub trait TurnEngine: Send + Sync + 'static {
     /// Start the turn. Parts arrive on the returned receiver; the stream
     /// ending is the turn ending, and an `Err` item is a turn-fatal failure.
     fn run_turn(&self, request: TurnRequest) -> mpsc::Receiver<Result<StreamPart, AgentError>>;
+
+    /// Whether a call of `session`'s turn is held for the owner's answer
+    /// outside the turn's own tools, which count their waits in
+    /// [`TurnRequest::awaiting`] themselves. Asked only once the turn has
+    /// been silent for its idle timeout. An engine that wraps another
+    /// forwards it.
+    fn awaits_owner(
+        &self,
+        _session: agent_session::domain::model::AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        Box::pin(async { false })
+    }
 }

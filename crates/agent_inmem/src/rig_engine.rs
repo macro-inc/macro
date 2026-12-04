@@ -429,6 +429,13 @@ impl TurnEngine for RigTurnEngine {
         &self.supported_models
     }
 
+    fn awaits_owner(
+        &self,
+        session: agent_session::domain::model::AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        self.gate.awaits_owner(session)
+    }
+
     fn run_turn(&self, request: TurnRequest) -> mpsc::Receiver<Result<StreamPart, AgentError>> {
         let (parts, receiver) = mpsc::channel(PART_BUFFER);
         let memory = Arc::clone(&self.memory);

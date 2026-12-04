@@ -44,6 +44,18 @@ pub trait NativeToolGate: Send + Sync + 'static {
         session: AgentSessionId,
         tool: &'a str,
     ) -> Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>>;
+
+    /// Whether a call `session` made is held for its owner's answer right
+    /// now, wherever it was held: an `ExecuteCode` run asking to act as the
+    /// owner, or a connected app's call, waits in the harness, where the
+    /// turn can't count it as waiting on a person. A gate that wraps another
+    /// forwards it.
+    fn awaits_owner(
+        &self,
+        _session: AgentSessionId,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        Box::pin(async { false })
+    }
 }
 
 /// Lets every call through: tests, and tooling with no owner to ask.

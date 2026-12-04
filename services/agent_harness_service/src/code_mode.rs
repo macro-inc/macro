@@ -217,6 +217,13 @@ impl NativeToolGate for ScopedToolGate {
             }
         })
     }
+
+    fn awaits_owner(
+        &self,
+        session: agent_session::domain::model::AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        self.inner.awaits_owner(session)
+    }
 }
 
 /// What the model hears when a session's scope can't be read.

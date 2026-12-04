@@ -453,6 +453,44 @@ async fn an_in_process_call_waits_for_the_owner_and_says_how_it_ended() {
 }
 
 #[tokio::test]
+async fn a_turn_awaits_its_owner_only_while_one_of_its_calls_is_held() {
+    let (service, store, announcer) = service();
+    let session = AgentSessionId::new();
+    let call = in_process(session);
+    let turn = call.prompter.action_id;
+    assert!(!service.awaits_owner(session, turn).await.unwrap());
+    let waiting = tokio::spawn({
+        let service = service.clone();
+        async move { service.hold_in_process(call).await }
+    });
+    announcer.requested.notified().await;
+    assert!(service.awaits_owner(session, turn).await.unwrap());
+    // A call held in another turn, such as one a stopped process left
+    // pending, keeps no later turn waiting.
+    assert!(
+        !service
+            .awaits_owner(session, AgentActionId::mint())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !service
+            .awaits_owner(AgentSessionId::new(), turn)
+            .await
+            .unwrap()
+    );
+    service
+        .answer(session, store.only().id, ApprovalAnswer::Approve, &owner())
+        .await
+        .unwrap();
+    assert_eq!(
+        waiting.await.unwrap().unwrap(),
+        ToolApprovalStatus::Approved
+    );
+    assert!(!service.awaits_owner(session, turn).await.unwrap());
+}
+
+#[tokio::test]
 async fn abandoning_an_in_process_call_cancels_it() {
     let (service, store, _announcer) = service();
     let session = AgentSessionId::new();
