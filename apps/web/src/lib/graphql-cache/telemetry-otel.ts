@@ -177,6 +177,15 @@ export function createOtelCacheTelemetrySink(): CacheTelemetrySink {
         if (event.proofFailed === true) {
           span.setAttr('cache.proof_failed', true);
         }
+        for (const [attribute, value] of [
+          ['cache.write.prepare_ms', event.prepareMs],
+          ['cache.write.slices', event.slices],
+          ['cache.write.longest_slice_ms', event.longestSliceMs],
+          ['cache.write.commit_ms', event.writeCommitMs],
+          ['cache.write.reads_between_ms', event.readsBetweenMs],
+        ] as const) {
+          if (value !== undefined) span.setAttr(attribute, value);
+        }
         try {
           if (event.name === 'graphql_cache.slow_query') {
             const attributes = {

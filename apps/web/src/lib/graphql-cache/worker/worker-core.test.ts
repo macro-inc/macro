@@ -1422,6 +1422,256 @@ describe('CacheWorkerCore', () => {
     ]);
   });
 
+  it('runs a typed search past a permission transition that repeats the settled policy, and behind one that changes it', async () => {
+    const searchAround = async (policy: string) => {
+      const order: string[] = [];
+      const blocker = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue({
+          readQuery: async (opId: string) => {
+            order.push(`read:${opId}`);
+            started.resolve();
+            await blocker.promise;
+            return { kind: 'miss' };
+          },
+          writeQuery: async () => {
+            order.push('write');
+            return {
+              revision: INITIAL_CACHE_REVISION,
+              changed: [],
+              affectedOps: [],
+              reset: false,
+            };
+          },
+          transitionAuthority: async (identity: string) => {
+            order.push('transition');
+            return {
+              authority: testAuthority(identity),
+              revision: INITIAL_CACHE_REVISION,
+              changed: false,
+              affectedOps: [],
+            };
+          },
+          search: async (request: { query: string }) => {
+            order.push(`search:${request.query}`);
+            return { documents: [], nextCursor: null };
+          },
+        }),
+      });
+      const port = { postMessage: vi.fn() };
+      const core = new CacheWorkerCore();
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      const running = core.handleRequest(port, {
+        id: 2,
+        kind: 'read',
+        opId: 'blocker',
+        query: 'query Blocker { blocker }',
+      });
+      await started.promise;
+      const queued = [
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id: 3,
+          kind: 'write',
+          query: 'query List { list }',
+          data: { list: true },
+        }),
+        core.handleRequest(port, {
+          id: 4,
+          kind: 'transition-authority',
+          identity: 'scope-1',
+          expected: TEST_AUTHORITY_GENERATION,
+          policy,
+        }),
+        core.handleRequest(port, {
+          id: 5,
+          kind: 'search',
+          request: {
+            profile: 'quick-access-v1',
+            buckets: ['document'],
+            query: 'todo',
+            limit: 20,
+            nowMs: 1,
+          },
+        }),
+      ];
+      blocker.resolve();
+      await Promise.all([running, ...queued]);
+      return order;
+    };
+
+    // `testAuthority` settles the policy `none`.
+    expect(await searchAround('none')).toEqual([
+      'read:blocker',
+      'search:todo',
+      'write',
+      'transition',
+    ]);
+    expect(await searchAround('team:denied')).toEqual([
+      'read:blocker',
+      'write',
+      'transition',
+      'search:todo',
+    ]);
+  });
+
+  it('keeps a typed search behind a repeated permission transition once a transition failed', async () => {
+    const order: string[] = [];
+    const blocker = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        readQuery: async (opId: string) => {
+          order.push(`read:${opId}`);
+          started.resolve();
+          await blocker.promise;
+          return { kind: 'miss' };
+        },
+        // A failed retirement may leave its closed marker, which the next
+        // request's authority read resumes.
+        transitionAuthority: async (
+          identity: string,
+          _expected: string,
+          policy: string
+        ) => {
+          order.push(`transition:${policy}`);
+          if (policy !== 'none') throw new Error('retirement interrupted');
+          return {
+            authority: testAuthority(identity),
+            revision: INITIAL_CACHE_REVISION,
+            changed: false,
+            affectedOps: [],
+          };
+        },
+        search: async (request: { query: string }) => {
+          order.push(`search:${request.query}`);
+          return { documents: [], nextCursor: null };
+        },
+      }),
+    });
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore();
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    const running = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'blocker',
+      query: 'query Blocker { blocker }',
+    });
+    await started.promise;
+    const transition = (id: number, policy: string) =>
+      core.handleRequest(port, {
+        id,
+        kind: 'transition-authority',
+        identity: 'scope-1',
+        expected: TEST_AUTHORITY_GENERATION,
+        policy,
+      });
+    const queued = [
+      transition(3, 'team:denied'),
+      transition(4, 'none'),
+      core.handleRequest(port, {
+        id: 5,
+        kind: 'search',
+        request: {
+          profile: 'quick-access-v1',
+          buckets: ['document'],
+          query: 'todo',
+          limit: 20,
+          nowMs: 1,
+        },
+      }),
+    ];
+    blocker.resolve();
+    await Promise.all([running, ...queued]);
+
+    expect(order).toEqual([
+      'read:blocker',
+      'transition:team:denied',
+      'transition:none',
+      'search:todo',
+    ]);
+  });
+
+  it('runs a typed search past a fence, but not past a local change queued ahead of it', async () => {
+    const order: string[] = [];
+    const blocker = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        readQuery: async (opId: string) => {
+          order.push(`read:${opId}`);
+          if (opId === 'blocker') {
+            started.resolve();
+            await blocker.promise;
+          }
+          return { kind: 'miss' };
+        },
+        currentStorageGeneration: async () => {
+          order.push('generation');
+          return '00000000-0000-4000-8000-000000000001';
+        },
+        commitOptimisticWrite: async () => {
+          order.push('commit-optimistic');
+          return {
+            revision: INITIAL_CACHE_REVISION,
+            changed: [],
+            affectedOps: [],
+            reset: false,
+            kind: 'committed',
+          };
+        },
+        search: async (request: { query: string }) => {
+          order.push(`search:${request.query}`);
+          return { documents: [], nextCursor: null };
+        },
+      }),
+    });
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore();
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    const running = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'blocker',
+      query: 'query Blocker { blocker }',
+    });
+    await started.promise;
+    const queued = [
+      core.handleRequest(port, { id: 3, kind: 'current-storage-generation' }),
+      core.handleRequest(port, {
+        generation: TEST_AUTHORITY_GENERATION,
+        id: 4,
+        kind: 'commit-optimistic-write',
+        transactionId: '1',
+        leaseOwner: 'runner',
+        leaseGeneration: '1',
+        query: 'mutation Update { update }',
+        data: { update: true },
+      }),
+      core.handleRequest(port, {
+        id: 5,
+        kind: 'search',
+        request: {
+          profile: 'quick-access-v1',
+          buckets: ['document'],
+          query: 'todo',
+          limit: 20,
+          nowMs: 1,
+        },
+      }),
+    ];
+    blocker.resolve();
+    await Promise.all([running, ...queued]);
+    expect(order).toEqual([
+      'read:blocker',
+      'generation',
+      'commit-optimistic',
+      'search:todo',
+    ]);
+  });
+
   it('runs the rows of a typed search ahead of queued reads and their fences, past network results, but not past a local change', async () => {
     const order: string[] = [];
     const blocker = Promise.withResolvers<void>();
@@ -1538,11 +1788,11 @@ describe('CacheWorkerCore', () => {
       'rows:GraphqlSoupDocument:typed-after-network-write',
       'read:visible',
       'generation',
-      // An operation's teardown orders only requests about that operation.
-      'write',
+      // A local change runs ahead of reads, and a network result after them.
       'local-change',
       'rows:GraphqlSoupDocument:plain',
       'teardown',
+      'write',
       'generation',
       'read:later',
       'rows:GraphqlSoupDocument:typed-after-local-change',
@@ -1749,19 +1999,20 @@ describe('CacheWorkerCore', () => {
       await run(['teardown', 'write', 'write', 'write', 'generation', 'search'])
     ).toEqual([
       'rows:GraphqlSoupDocument:typed',
-      'write',
-      'write',
-      'write',
+      // Network writes run after the teardown, which ranks as a read.
       'teardown',
+      'write',
+      'write',
+      'write',
       'generation',
     ]);
     // Already first among the requests ahead of the teardown.
     expect(await run(['search', 'teardown', 'write'])).toEqual([
       'rows:GraphqlSoupDocument:typed',
-      'write',
       'teardown',
+      'write',
     ]);
-    // The write lends the teardown its priority, which the search still beats.
+    // The write waits for the teardown, which the search still beats.
     expect(await run(['teardown', 'registering write', 'search'])).toEqual([
       'rows:GraphqlSoupDocument:typed',
       'teardown',
@@ -4209,7 +4460,7 @@ describe('CacheWorkerCore', () => {
     now = 2_100;
     await Promise.all([requests.write(), requests.read('next')]);
     await settle();
-    expect(order).toEqual(['write', 'write', 'flush', 'write', 'read:next']);
+    expect(order).toEqual(['write', 'write', 'flush', 'read:next', 'write']);
     expect(flushWal).toHaveBeenCalledOnce();
 
     // The cap counts from the first write after the flush.
@@ -5658,7 +5909,7 @@ describe('CacheWorkerCore', () => {
       ]);
     });
 
-    it('runs a typed search sent during a hydrate ahead of an invalidation queued past a teardown', async () => {
+    it('runs a typed search sent during a hydrate past a teardown, but behind an invalidation queued before it', async () => {
       const order: string[] = [];
       const { engine, prepareStarted, release } = splitEngine(order);
       const { core, port } = await start(engine);
@@ -5690,9 +5941,9 @@ describe('CacheWorkerCore', () => {
       await Promise.all(sent);
       expect(order).toEqual([
         'prepare:first',
-        'rows:GraphqlSoupDocument:typed',
         'commit',
         'invalidate',
+        'rows:GraphqlSoupDocument:typed',
         'teardown',
       ]);
     });
@@ -5888,8 +6139,8 @@ describe('CacheWorkerCore', () => {
         ['prepare:first', 'stage', 'read:client:visible', 'commit', 'write'],
       ],
       // A failed stage may have marked storage for reset: it fails the
-      // hydrate before any read runs, and the rest keep their order.
-      [false, ['prepare:first', 'stage', 'write', 'read:client:visible']],
+      // hydrate before any read runs between its slices.
+      [false, ['prepare:first', 'stage', 'read:client:visible', 'write']],
     ])(
       'runs the reads sent while a hydrate stages its write before the write (staged: %s)',
       async (stagedOk, expected) => {
@@ -5899,7 +6150,7 @@ describe('CacheWorkerCore', () => {
         const releaseStage = Promise.withResolvers<void>();
         const staged = {
           ...engine,
-          stageHydrate: vi.fn(async () => {
+          stageWrite: vi.fn(async () => {
             order.push('stage');
             stageStarted.resolve();
             await releaseStage.promise;
@@ -5945,7 +6196,7 @@ describe('CacheWorkerCore', () => {
       let pass = 0;
       const stepped = {
         ...engine,
-        stepHydrate: vi.fn(async () => {
+        stepWrite: vi.fn(async () => {
           const current = pass;
           pass += 1;
           if (current >= passes.length) {
@@ -5957,7 +6208,7 @@ describe('CacheWorkerCore', () => {
           await passes[current]?.promise;
           return true;
         }),
-        stageHydrate: vi.fn(async () => {
+        stageWrite: vi.fn(async () => {
           order.push('stage');
         }),
       };
@@ -5997,6 +6248,549 @@ describe('CacheWorkerCore', () => {
       await core.handleRequest(port, hydrate(2, 'first'));
       expect(order).toEqual(['hydrateQuery']);
       expect(messages.at(-1)).toMatchObject({ id: 2, ok: true });
+    });
+  });
+
+  describe('a network write in slices', () => {
+    const written = {
+      revision: INITIAL_CACHE_REVISION,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    };
+
+    /**
+     * An engine that writes in slices, recording each; the first prepare
+     * waits until `release` is called, and `stage` may fail.
+     */
+    function slicedEngine(order: string[], stageFails = false) {
+      const prepareStarted = Promise.withResolvers<void>();
+      const releasePrepare = Promise.withResolvers<void>();
+      let prepares = 0;
+      let steps = 0;
+      const engine = {
+        prepareWrite: vi.fn(async (_context: unknown, query: string) => {
+          prepares += 1;
+          steps = 0;
+          order.push(`prepare:${query}`);
+          if (prepares === 1) {
+            prepareStarted.resolve();
+            await releasePrepare.promise;
+          }
+        }),
+        stepWrite: vi.fn(async () => {
+          if (steps === 2) return false;
+          steps += 1;
+          order.push(`step:${steps}`);
+          return true;
+        }),
+        stageWrite: vi.fn(async () => {
+          order.push('stage');
+          if (stageFails) throw new Error('stage failed');
+        }),
+        commitWrite: vi.fn(async () => {
+          order.push('commit');
+          return written;
+        }),
+        writeQuery: vi.fn(async () => {
+          order.push('writeQuery');
+          return written;
+        }),
+        readQuery: vi.fn(async (opId: string | undefined) => {
+          order.push(`read:${opId}`);
+          return { kind: 'miss' as const };
+        }),
+        readRecordsByKeys: vi.fn(
+          async (_document: string, _fragment: string, keys: string[]) => {
+            order.push(`rows:${keys[0]}`);
+            return { revision: INITIAL_CACHE_REVISION, records: [] };
+          }
+        ),
+        enqueueOptimisticMutation: vi.fn(async () => {
+          order.push('local-change');
+          return {
+            ...written,
+            revalidations: [],
+            transactionId: '1',
+            upsertKind: { kind: 'inserted' },
+            initialClaim: { kind: 'not-runnable' },
+          };
+        }),
+        commitOptimisticWrite: vi.fn(async () => {
+          order.push('commit-optimistic');
+          return { ...written, kind: 'committed' };
+        }),
+        deferOptimisticWrite: vi.fn(async () => {
+          order.push('defer');
+          return { kind: 'deferred' };
+        }),
+      };
+      return {
+        engine,
+        prepareStarted: prepareStarted.promise,
+        release: () => releasePrepare.resolve(),
+      };
+    }
+
+    async function start(engine: object) {
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const messages: { id: number; ok: boolean }[] = [];
+      const port = {
+        postMessage: (message: { id: number; ok: boolean }) =>
+          messages.push(message),
+      };
+      const core = new CacheWorkerCore();
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      return { core, port, messages };
+    }
+
+    const write = (
+      id: number,
+      query: string,
+      opId?: string
+    ): Extract<CacheRequest, { kind: 'write' }> => ({
+      generation: TEST_AUTHORITY_GENERATION,
+      id,
+      kind: 'write',
+      query,
+      data: { current: true },
+      ...(opId === undefined
+        ? {}
+        : { originOpId: opId, registration: { opId } }),
+    });
+    const read = (id: number, opId: string, visible = false): CacheRequest => ({
+      id,
+      kind: 'read',
+      opId,
+      query: `query Q${id} { q }`,
+      ...(visible ? { priority: 'user-visible' as const } : {}),
+    });
+    const typedRows = (id: number, key: string): CacheRequest => ({
+      id,
+      kind: 'read-records-by-keys',
+      document: 'fragment Item on GraphqlSoupDocument { id }',
+      fragmentName: 'Item',
+      keys: [`GraphqlSoupDocument:${key}`],
+      priority: 'typed-search',
+    });
+    const optimisticCommit = (id: number): CacheRequest => ({
+      generation: TEST_AUTHORITY_GENERATION,
+      id,
+      kind: 'commit-optimistic-write',
+      transactionId: '1',
+      leaseOwner: 'runner',
+      leaseGeneration: '1',
+      query: 'mutation Update { update }',
+      data: { update: true },
+    });
+    const localChange = (id: number): CacheRequest => enqueueFor(id);
+    const enqueueFor = (
+      id: number
+    ): Extract<CacheRequest, { kind: 'enqueue-optimistic-mutation' }> => ({
+      generation: TEST_AUTHORITY_GENERATION,
+      id,
+      kind: 'enqueue-optimistic-mutation',
+      uuid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+      query: 'mutation M { m }',
+      data: { m: true },
+      createdAtMs: id,
+      owner: 'runner',
+      nowMs: id,
+      leaseExpiresAtMs: id + 1_000,
+    });
+
+    it("answers reads between its slices, but not its own operation's, which wait for the commit and lend it their priority", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port, messages } = await start(engine);
+
+      const sent = [core.handleRequest(port, write(2, 'first', 'client:own'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, read(3, 'client:own', true)),
+        core.handleRequest(port, read(4, 'client:other')),
+        core.handleRequest(port, typedRows(5, 'typed')),
+        core.handleRequest(port, write(6, 'second'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'rows:GraphqlSoupDocument:typed',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        // The read of the write's own operation sees its answer, and lends
+        // the write its priority over the plain read, as it would have were
+        // the write still queued; the next write keeps its place behind.
+        'read:client:own',
+        'read:client:other',
+        'prepare:second',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+      ]);
+      expect(engine.writeQuery).not.toHaveBeenCalled();
+      expect(messages.filter((message) => !message.ok)).toEqual([]);
+    });
+
+    it('runs typed searches and reads ahead of queued network writes, and a local change ahead of them all', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start(engine);
+
+      // The first write holds the engine while the rest queue.
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, write(3, 'queued')),
+        core.handleRequest(port, read(4, 'client:plain')),
+        core.handleRequest(port, read(5, 'client:visible', true)),
+        core.handleRequest(port, typedRows(6, 'typed')),
+        core.handleRequest(port, localChange(7)),
+        core.handleRequest(port, typedRows(8, 'after-local-change'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        // A local change ranks above every read, and the reads wait for it:
+        // none runs between the slices.
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'local-change',
+        'rows:GraphqlSoupDocument:typed',
+        'read:client:visible',
+        'read:client:plain',
+        // A typed search's rows queued behind a local change rank as a read.
+        'rows:GraphqlSoupDocument:after-local-change',
+        'prepare:queued',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+      ]);
+    });
+
+    it('pulls a network write ahead of reads for the local change queued behind it', async () => {
+      const order: string[] = [];
+      const { engine } = slicedEngine(order);
+      const blocker = Promise.withResolvers<void>();
+      const blockerStarted = Promise.withResolvers<void>();
+      const { prepareWrite: _p, commitWrite: _c, ...whole } = engine;
+      const { core, port } = await start({
+        ...whole,
+        readQuery: async (opId: string | undefined) => {
+          if (opId === 'client:blocker') {
+            blockerStarted.resolve();
+            await blocker.promise;
+          }
+          return await engine.readQuery(opId);
+        },
+      });
+
+      const sent = [core.handleRequest(port, read(2, 'client:blocker'))];
+      await blockerStarted.promise;
+      sent.push(
+        core.handleRequest(port, write(3, 'queued')),
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id: 4,
+          kind: 'commit-optimistic-write',
+          transactionId: '1',
+          leaseOwner: 'runner',
+          leaseGeneration: '1',
+          query: 'mutation Update { update }',
+          data: { update: true },
+        }),
+        core.handleRequest(port, read(5, 'client:visible', true))
+      );
+      blocker.resolve();
+      await Promise.all(sent);
+
+      // The commit keeps its place behind the network write, and lends it
+      // its priority over the read.
+      expect(order).toEqual([
+        'read:client:blocker',
+        'writeQuery',
+        'commit-optimistic',
+        'read:client:visible',
+      ]);
+    });
+
+    it('answers no read between its slices ahead of a local change queued meanwhile', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, optimisticCommit(3)),
+        core.handleRequest(port, read(4, 'client:visible', true)),
+        core.handleRequest(port, typedRows(5, 'typed'))
+      );
+      release();
+      await Promise.all(sent);
+
+      // The commit can't run before the write's, and every read waits for it.
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'commit-optimistic',
+        'read:client:visible',
+        // A typed search's rows queued behind a local change rank as a read.
+        'rows:GraphqlSoupDocument:typed',
+      ]);
+    });
+
+    it('runs a local change queued past a teardown ahead of a typed search sent after it', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start({
+        ...engine,
+        teardownOperation: async () => {
+          order.push('teardown');
+        },
+      });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, { id: 3, kind: 'teardown', opId: 'client:y' }),
+        core.handleRequest(port, optimisticCommit(4)),
+        core.handleRequest(port, typedRows(5, 'typed'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'commit-optimistic',
+        // Rows asked for behind a local change rank as a read.
+        'teardown',
+        'rows:GraphqlSoupDocument:typed',
+      ]);
+    });
+
+    it("holds reads between its slices behind a local change waiting for another operation's teardown", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start({
+        ...engine,
+        teardownOperation: async () => {
+          order.push('teardown');
+        },
+      });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, { id: 3, kind: 'teardown', opId: 'client:y' }),
+        core.handleRequest(port, { ...enqueueFor(4), originOpId: 'client:y' }),
+        core.handleRequest(port, read(5, 'client:z', true))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'teardown',
+        'local-change',
+        'read:client:z',
+      ]);
+    });
+
+    it('answers a read between its slices only when the queue ranks it ahead of every request that writes', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start(engine);
+      const defer = (id: number): CacheRequest => ({
+        generation: TEST_AUTHORITY_GENERATION,
+        id,
+        kind: 'defer-optimistic-write',
+        transactionId: '1',
+        leaseOwner: 'runner',
+        leaseGeneration: '1',
+        nextAttemptAtMs: 100,
+        error: 'failed',
+      });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      // Of equal priority, the earlier runs first: the read ahead of the
+      // deferral, but not the one behind it.
+      sent.push(
+        core.handleRequest(port, read(3, 'client:ahead')),
+        core.handleRequest(port, defer(4)),
+        core.handleRequest(port, read(5, 'client:behind'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:ahead',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'defer',
+        'read:client:behind',
+      ]);
+    });
+
+    it('takes its next slice once the reads between two ran for 50 ms', async () => {
+      let monotonicNow = 0;
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const reads = engine.readQuery.getMockImplementation();
+      engine.readQuery.mockImplementation(async (opId: string | undefined) => {
+        monotonicNow += 30;
+        return await reads!(opId);
+      });
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const core = new CacheWorkerCore({ monotonicNow: () => monotonicNow });
+      const port = { postMessage: vi.fn() };
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, read(3, 'client:a')),
+        core.handleRequest(port, read(4, 'client:b')),
+        core.handleRequest(port, read(5, 'client:c'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:a',
+        'read:client:b',
+        'step:1',
+        'read:client:c',
+        'step:2',
+        'stage',
+        'commit',
+      ]);
+    });
+
+    it('fails the write on a failed slice before any read runs, and writes nothing', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order, true);
+      const { core, port, messages } = await start(engine);
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      release();
+      await vi.waitFor(() => expect(order).toContain('step:2'));
+      sent.push(core.handleRequest(port, read(3, 'client:visible', true)));
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'read:client:visible',
+      ]);
+      expect(engine.commitWrite).not.toHaveBeenCalled();
+      expect(
+        messages.filter((message) => !message.ok).map((message) => message.id)
+      ).toEqual([2]);
+    });
+
+    it('writes with writeQuery when the engine cannot split a write', async () => {
+      const order: string[] = [];
+      const { engine } = slicedEngine(order);
+      const { prepareWrite: _p, commitWrite: _c, ...whole } = engine;
+      const { core, port } = await start(whole);
+      await core.handleRequest(port, write(2, 'first', 'client:own'));
+      expect(order).toEqual(['writeQuery']);
+      expect(engine.writeQuery).toHaveBeenCalledWith(
+        { originOpId: 'client:own', registration: { opId: 'client:own' } },
+        'first',
+        undefined,
+        undefined,
+        { current: true },
+        undefined
+      );
+    });
+
+    it('reports where a slow sliced write spent its time', async () => {
+      let monotonicNow = 0;
+      const order: string[] = [];
+      const { engine } = slicedEngine(order);
+      const steps = engine.stepWrite.getMockImplementation();
+      engine.prepareWrite.mockImplementation(async () => {
+        monotonicNow += 100;
+      });
+      engine.stepWrite.mockImplementation(async () => {
+        const ran = await steps?.();
+        if (ran) monotonicNow += order.length === 1 ? 300 : 200;
+        return ran ?? false;
+      });
+      engine.stageWrite.mockImplementation(async () => {
+        order.push('stage');
+        monotonicNow += 250;
+      });
+      engine.commitWrite.mockImplementation(async () => {
+        monotonicNow += 400;
+        return written;
+      });
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const observations: Array<Record<string, unknown>> = [];
+      const core = new CacheWorkerCore({
+        monotonicNow: () => monotonicNow,
+        telemetry: {
+          record: (observation) => observations.push(observation),
+          flush: vi.fn(),
+        },
+      });
+      const port = { postMessage: vi.fn() };
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      // The core sends the engine a copy of a request with variables.
+      await core.handleRequest(port, { ...write(2, 'first'), variables: {} });
+
+      expect(
+        observations.filter(
+          (observation) => observation.name === 'graphql_cache.slow_request'
+        )
+      ).toEqual([
+        expect.objectContaining({
+          requestKind: 'write',
+          durationMs: 1_250,
+          prepareMs: 100,
+          slices: 3,
+          longestSliceMs: 300,
+          writeCommitMs: 400,
+          readsBetweenMs: 0,
+        }),
+      ]);
     });
   });
 

@@ -109,6 +109,12 @@ struct Args {
     /// `commitHydrate` (a side built with STAGED_HYDRATE=1).
     #[arg(long)]
     stage_hydrates: bool,
+    /// Stage each query write before the op ahead of it and commit it at its
+    /// own turn, as the browser host stages one between `prepareWrite` and
+    /// `commitWrite` (a side built with STAGED_HYDRATE=1 whose cache core
+    /// has `Engine::stage_write`).
+    #[arg(long)]
+    stage_writes: bool,
     /// The share of hydrates (0 to 1) run with reads issued from other
     /// threads while they run. A read issued before the hydrate returned must
     /// answer as the state before it or after it, and one issued after it
@@ -268,6 +274,7 @@ fn run(
     exec.idle_hook = !args.no_idle_hook;
     exec.attachment_batches_per_op = args.attachment_batches_per_op;
     exec.stage_hydrates = args.stage_hydrates;
+    exec.stage_writes = args.stage_writes;
     exec.concurrent_reads = args.concurrent_reads;
     exec.abandon_reads = args.abandon_reads;
     exec.fail_writes = args.fail_writes;
