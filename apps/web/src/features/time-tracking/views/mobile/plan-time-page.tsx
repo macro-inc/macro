@@ -22,6 +22,14 @@ import { createPlanOptions } from '../../primitives/create-plan-options';
 const DAY = 'yyyy-MM-dd';
 const CLOCK = 'HH:mm';
 
+type PlanFields = { day: string; start: string; length: string };
+
+const fieldsOf = (start: Date, minutes: number): PlanFields => ({
+  day: format(start, DAY),
+  start: format(start, CLOCK),
+  length: formatLength(minutes),
+});
+
 /**
  * The phone's Plan time page, in place in the Time sheet: a typed line with
  * what it reads as, and the day, start and length it fills in, to pick from
@@ -31,21 +39,34 @@ export function PlanTimePage(props: {
   onBack: () => void;
   onPlan: (span: { start: Date; end: Date }) => void;
 }): JSX.Element {
-  const nextHour = addHours(startOfHour(new Date()), 1);
   const [query, setQuery] = createSignal('');
-  const [day, setDay] = createSignal(format(nextHour, DAY));
-  const [start, setStart] = createSignal(format(nextHour, CLOCK));
-  const [length, setLength] = createSignal(formatLength(DEFAULT_PLAN_MINUTES));
+  // The fields as last set: by hand, or by what earlier text read as.
+  const [held, setHeld] = createSignal(
+    fieldsOf(addHours(startOfHour(new Date()), 1), DEFAULT_PLAN_MINUTES)
+  );
+  const [followsText, setFollowsText] = createSignal(false);
   const choices = createPlanOptions(query, createNaturalTime());
 
-  // A typed time fills the fields in, so they show what Plan will plan.
-  const type = (value: string) => {
-    setQuery(value);
+  // The fields show what the typed time reads as, so they show what Plan
+  // will plan, even when the reader loads after the time was typed; a field
+  // changed by hand stops that until the next keystroke in the line.
+  const fields = (): PlanFields => {
     const [first] = choices().options;
-    if (!first) return;
-    setDay(format(first.start, DAY));
-    setStart(format(first.start, CLOCK));
-    setLength(formatLength(first.minutes));
+    return followsText() && first
+      ? fieldsOf(first.start, first.minutes)
+      : held();
+  };
+  const day = () => fields().day;
+  const start = () => fields().start;
+  const length = () => fields().length;
+  const type = (value: string) => {
+    setHeld(fields());
+    setFollowsText(true);
+    setQuery(value);
+  };
+  const edit = (change: Partial<PlanFields>) => {
+    setHeld({ ...fields(), ...change });
+    setFollowsText(false);
   };
   const picked = () => {
     const parsed = parseLength(length());
@@ -89,7 +110,7 @@ export function PlanTimePage(props: {
           value={query()}
           onInput={(event) => type(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
+            if (event.key !== 'Enter' || event.isComposing) return;
             const [first] = choices().options;
             if (!first) return;
             event.preventDefault();
@@ -132,7 +153,7 @@ export function PlanTimePage(props: {
           <Input
             type="date"
             value={day()}
-            onInput={(event) => setDay(event.currentTarget.value)}
+            onInput={(event) => edit({ day: event.currentTarget.value })}
             size="sm"
           />
         </label>
@@ -142,7 +163,7 @@ export function PlanTimePage(props: {
             <Input
               type="time"
               value={start()}
-              onInput={(event) => setStart(event.currentTarget.value)}
+              onInput={(event) => edit({ start: event.currentTarget.value })}
               size="sm"
             />
           </label>
@@ -150,7 +171,7 @@ export function PlanTimePage(props: {
             {t('timeTracking.length')}
             <Input
               value={length()}
-              onInput={(event) => setLength(event.currentTarget.value)}
+              onInput={(event) => edit({ length: event.currentTarget.value })}
               placeholder="1h 30m"
               size="sm"
             />
