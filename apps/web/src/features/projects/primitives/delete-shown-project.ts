@@ -10,7 +10,7 @@ type ShownProjectDeleteOptions = {
 
 /**
  * Deletes the project a page shows. The refresh that follows a delete drops
- * the project, which disposes the page's header (and this owner) before
+ * the project, which can dispose the page's header (and this owner) before
  * `remove` resolves, so nothing reads the project once the delete is sent.
  */
 export function createShownProjectDelete(options: ShownProjectDeleteOptions) {
@@ -60,7 +60,7 @@ type HeldProject = {
  * drops the project, which would otherwise empty the page to its skeleton or
  * "Project unavailable" before the delete returns and the page leaves. A
  * refused delete lets the project go back to what the source reads; a finished
- * one holds it while the page leaves.
+ * one holds it until the page releases it after leaving.
  */
 export function createShownProjectDeleteHold(options: ShownProjectHoldOptions) {
   const [held, setHeld] = createSignal<HeldProject>();
@@ -80,6 +80,10 @@ export function createShownProjectDeleteHold(options: ShownProjectHoldOptions) {
     error: () => (holding() ? undefined : options.source.error()),
     refresh: () => options.source.refresh(),
   };
+  const release = (projectId: string) =>
+    setHeld((current) =>
+      current?.project.id === projectId ? undefined : current
+    );
   const remove = async (projectId: string) => {
     const project = options.source.project();
     const kept =
@@ -94,5 +98,5 @@ export function createShownProjectDeleteHold(options: ShownProjectHoldOptions) {
       throw failure;
     }
   };
-  return { source, remove };
+  return { source, remove, release };
 }

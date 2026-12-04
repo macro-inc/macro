@@ -44,10 +44,12 @@ leaves in one step.
 
 The page wraps its project source and its delete command in
 `createShownProjectDeleteHold`. When the page's own delete starts, it keeps the
-project and properties it shows, and reports no error or loading, until the
-delete returns; after a finished delete it keeps holding while the page leaves,
-and a refused delete lets go so the dialog shows its error over what the
-source reads. The hold applies only while the page still shows that project.
+project and properties it shows, and reports no loading or error, so the header
+and the dialog's pending Delete stay in place. After a finished delete it keeps
+holding until `leaveDeletedProject` settles, then lets go, so a page that is
+reused for that project later (a preview) reads it as gone; a refused delete
+lets go at once, so the dialog shows its error over what the source reads. The
+hold applies only while the page still shows that project.
 
 ## How it was found
 
@@ -57,9 +59,12 @@ skeleton every time.
 
 ## Prevention
 
-`delete-shown-project.test.ts` drops the project from the page's source while
-the delete is out and checks the page still reads it, with no error, and that a
-refused delete or another project in the page holds nothing.
+`delete-shown-project.test.ts` puts the page's source through a delete's
+pending re-read and not-found answer and checks the hold still reads the
+project, with no loading or error, and that a refused delete, another project,
+or a deleted project the page has left holds nothing; it fails without the
+hold. The page's wiring of the hold (`project-detail.tsx`) has no unit test,
+since that needs the whole project view; it was checked on the PR preview.
 
 ## Prior art
 

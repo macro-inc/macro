@@ -178,6 +178,16 @@ function ProjectDetailHost(props: ProjectDetailProps) {
       { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },
       { replace: true }
     );
+  const leaveDeleted = async (
+    projectId: string,
+    page: Parameters<typeof leaveDeletedProject>[2]
+  ) => {
+    try {
+      await leaveDeletedProject(router, projectId, page);
+    } finally {
+      deletion.release(projectId);
+    }
+  };
   const canCreateTask = () => {
     const project = source.project();
     return project !== undefined && canEditProject(project);
@@ -201,7 +211,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
         shown && !closePreview
           ? { pane: paneOf(panel.handle.id), openProjects }
           : undefined;
-      fireAndForget(leaveDeletedProject(router, projectId, page), 'projects');
+      fireAndForget(leaveDeleted(projectId, page), 'projects');
     },
     hotkeyScope: panel.splitHotkeyScope,
   };

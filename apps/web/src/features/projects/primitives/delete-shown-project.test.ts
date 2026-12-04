@@ -139,6 +139,24 @@ it('holds nothing once the page shows another project', async () => {
   expect(hold.source.project()).toBeUndefined();
 });
 
+it('shows a deleted project as gone once the page has left it', async () => {
+  const page = pageSource();
+  const [id, setId] = createSignal('launch');
+  const hold = createShownProjectDeleteHold({
+    id,
+    source: page.source,
+    remove: async () => page.drop(),
+  });
+
+  await hold.remove('launch');
+  setId('roadmap');
+  hold.release('launch');
+  setId('launch');
+
+  expect(hold.source.project()).toBeUndefined();
+  expect(hold.source.error()?.message).toBe('initiative not found');
+});
+
 it('keeps a refused delete on the dialog with its reason', async () => {
   const page = showProject(async () => {
     throw new Error('offline');
