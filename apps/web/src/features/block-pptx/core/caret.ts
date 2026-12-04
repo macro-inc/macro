@@ -99,16 +99,38 @@ export function selectionQuads(
     if (from === to && !breakSelected) return;
     const x0 = stopX(line, from);
     const x1 = stopX(line, to) + (breakSelected ? 4 : 0);
+    const [top, bottom] = textBand(layout, i);
     quads.push(
       [
-        { x: x0, y: line.textTop },
-        { x: x1, y: line.textTop },
-        { x: x1, y: line.textBottom },
-        { x: x0, y: line.textBottom },
+        { x: x0, y: top },
+        { x: x1, y: top },
+        { x: x1, y: bottom },
+        { x: x0, y: bottom },
       ].map((p) => applyAffine(layout.transform, p))
     );
   });
   return quads;
+}
+
+/** Whether line `b` follows line `a` directly below it. */
+const stacked = (a: LineBox, b: LineBox) => Math.abs(a.bottom - b.top) < 0.5;
+
+/**
+ * The text extent of line `i`, where a highlight covers it. A font's descent
+ * can reach past single-spaced lines into the next one; neighbours split the
+ * overlap so a highlight over both lines is not drawn twice there.
+ */
+function textBand(layout: TextLayoutInfo, i: number): [number, number] {
+  const line = layout.lines[i];
+  const prev = layout.lines[i - 1];
+  const next = layout.lines[i + 1];
+  let top = line.textTop;
+  let bottom = line.textBottom;
+  if (prev && stacked(prev, line) && prev.textBottom > top)
+    top = (prev.textBottom + top) / 2;
+  if (next && stacked(line, next) && next.textTop < bottom)
+    bottom = (bottom + next.textTop) / 2;
+  return [top, bottom];
 }
 
 /** The text position nearest to a slide-space point. */

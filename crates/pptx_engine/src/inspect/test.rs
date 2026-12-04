@@ -130,7 +130,7 @@ fn text_layout_reports_the_text_extent_apart_from_line_spacing() {
     let spaced = line(r#"<a:lnSpc><a:spcPct val="150000"/></a:lnSpc>"#);
     for l in [&single, &spaced] {
         assert!(l.text_top < l.baseline && l.baseline < l.text_bottom, "{l:?}");
-        assert!(l.top <= l.text_top && l.text_bottom <= l.bottom + 0.01, "{l:?}");
+        assert!(l.top <= l.text_top, "{l:?}");
     }
     let height = |l: &LineBox| l.text_bottom - l.text_top;
     assert!((height(&single) - height(&spaced)).abs() < 0.01);

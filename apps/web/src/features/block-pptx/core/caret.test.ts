@@ -238,3 +238,27 @@ describe('the text a line holds', () => {
     expect(quad.map((p) => p.y)).toEqual([202, 202, 215, 215]);
   });
 });
+
+describe('highlights over lines whose text overlaps', () => {
+  it('split the overlap between neighbouring lines', () => {
+    const tall: TextLayoutInfo = {
+      ...layout,
+      lines: layout.lines.map((line) => ({
+        ...line,
+        textTop: line.top + 1,
+        textBottom: line.bottom + 3,
+      })),
+    };
+    const quads = selectionQuads(
+      tall,
+      { paragraph: 0, offset: 0 },
+      { paragraph: 0, offset: 11 }
+    );
+    // Line 1's text reaches 18 and line 2's starts at 16: they meet at 17.
+    // Line 2's reaches 33 and the next line's starts at 31: it stops at 32.
+    expect(quads.map((q) => [q[0].y, q[2].y])).toEqual([
+      [201, 217],
+      [217, 232],
+    ]);
+  });
+});
