@@ -933,7 +933,17 @@ forwarded invitations, not translated yet, say how a series repeats in
 English (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
 real components), while the composer, not translated yet, keeps its All day toggle
-in English beside its other labels (`composer.browser.e2e.ts`).
+in English beside its other labels (`composer.browser.e2e.ts`). The phone
+calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
+`MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
+availability): its title, views, section headings and controls, a calendar's
+options page and color picker, and the Configure sheet's buttons and empty
+search. The Tasks list's rows and its empty and failed states are checked in
+`tasks-list.browser.e2e.ts`. Where the menu shares a message with a surface not
+translated yet (the header's view names, the desktop Booking links, the
+composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
+the color picker in English (`CalendarColorPicker`'s `english`), which
+`colors.browser.e2e.ts` checks in German.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
