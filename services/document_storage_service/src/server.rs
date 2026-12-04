@@ -2516,6 +2516,39 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Every process hears every vault hint published after it starts and
+    // fans it out to that vault's GraphQL subscribers here.
+    let password_vault_realtime = Arc::new(password_realtime::domain::PasswordVaultRealtime::new(
+        password_realtime::outbound::VaultTopicConsumer::from_env(config.kafka_brokers.as_ref())
+            .map_err(|error| {
+                anyhow::anyhow!("failed to create password vault hint consumer: {error:?}")
+            })?,
+    ));
+    consumer_tracker.spawn({
+        let service = Arc::clone(&password_vault_realtime);
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            loop {
+                let result = tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    result = service.run() => result,
+                };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                let _ = result.inspect_err(|error| {
+                    tracing::error!(error = ?error, "password vault hint consumer stopped");
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                }
+            }
+        }
+    });
+
     // Reads the harness' agent session log stream through a consumer group of
     // this process' own, and fans each run out to GraphQL log subscribers.
     let agent_session_log_realtime = Arc::new(AgentSessionLogConsumerService::new(
@@ -3053,6 +3086,9 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
         ),
         // The vault's metadata reads the primary through its own services.
+        graphql_password_vault_hints: graphql_passwords::PasswordVaultHints(
+            password_vault_realtime,
+        ),
         graphql_passwords_context: graphql_passwords::PasswordsGraphqlContext {
             vault: passwords_state.service.clone(),
             agents: passwords_agent_state.service.clone(),
