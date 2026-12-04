@@ -2,50 +2,51 @@
 
 ## What it is
 
-Part of the Email feature. Wire models for email and Gmail sync:
-thread/message API types, DB row types, and Gmail API response shapes.
+Part of the Email feature: wire models for email and Gmail sync (thread and
+message API types, DB row types, Gmail API response shapes), shared across the
+email services.
 
 ## Start here
 
-- `src/email/mod.rs` → `api`, `db`, `service`: the three-layer email model
-  split (API-facing, DB row, service-layer), mirroring `models_properties`.
-- `src/gmail.rs` + `src/gmail/`: Gmail API response types — `contacts.rs`,
-  `filters.rs`, `history.rs`, `inbox_sync.rs`, `labels.rs`, `gmail_ops.rs`,
-  `operations.rs`.
+- `src/email/mod.rs` → `api`, `db`, `service`: the three-layer split
+  (API-facing, DB row, service layer), mirroring `models_properties`.
+- `src/gmail.rs` + `src/gmail/`: Gmail API response types (contacts, filters,
+  history, inbox sync, labels, operations).
+- `src/sign_in_email.rs`: recognizes Macro's own sign-in emails by sender.
 
 ## Scope
 
-- Owns: email/Gmail wire and DB-row models shared across email services.
-- Not here: calendar sync (moved out, see `#6826`) → `calendar_events`;
-  actual IMAP/SMTP or Gmail API calls → `email_service`, `gmail_client`.
+- Owns: email and Gmail wire and DB-row models.
+- Not here: calendar sync → `crates/calendar_events`; provider calls and email
+  behavior → `crates/email`, `crates/gmail_client`, `services/email_service`.
 
 ## Boundaries
 
 - Depends on: `email_utils`, `macro_user_id`, `models_pagination`.
-- Used by: `ai_tools`, `calendar_service`, `email_api_client`, `email_db_client`,
-  `email_refresh_handler`, `email_scheduled_handler`, `email_service(_client)`,
-  `gmail_client`, `search_processing_service`, `search_service`, `sqs_client`,
-  `teams`.
+- Used by: `crates/email`, the email services and clients, `search_service`,
+  `search_processing_service`, `calendar_service`, `teams` and `sqs_client`.
 
 ## Checks
 
 - `cargo test -p models_email` (`SQLX_OFFLINE` unset).
 
-Parsed message responses expose the draft generation captured in the same SQL snapshot as their content.
+## Gotchas
 
-Preview wire names include `spam` and `trash`; provider folder semantics belong to
-the email domain and use normalized mailbox facts, not Gmail-only label names.
-
-Historical CRM messages use `PopulateCrmPolicy` with mandatory team, mailbox,
-work ID, consent incarnation and policy version. Missing `live_mail` on a
-`PopulateCrmContact` payload means legacy history; new per-message hints set it
-true and reconcile current stored eligibility. Preserve this distinction during
-rolling upgrades; decoding old payloads must never attach a current generation.
+- Parsed message responses carry the draft generation captured in the same SQL
+  snapshot as their content.
+- Preview wire names include `spam` and `trash`; folder semantics belong to the
+  email domain's normalized mailbox facts, not Gmail-only label names.
+- Historical CRM messages use `PopulateCrmPolicy` (team, mailbox, work ID,
+  consent incarnation, policy version). A `PopulateCrmContact` payload missing
+  `live_mail` is legacy history; new hints set it true. Keep that distinction
+  through rolling upgrades: old payloads never attach a current generation.
+- Scheduled-message models keep optional agent correlation; older rows decode
+  without attribution.
+- `SIGN_IN_SENDERS` must match the senders FusionAuth and the auth service use;
+  `src/sign_in_email/test.rs` reads the FusionAuth stack config and the local
+  kickstart, so a changed sender fails it.
 
 ## Related
 
-- Rules: `.agents/rules/rust/architecture.md`
-
-- Scheduled-message models retain optional agent correlation for delayed delivery; older rows decode without attribution.
-
-- `sign_in_email` recognises Macro's own sign-in emails by sender: the addresses FusionAuth and the auth service send sign-in mail from, which send nothing else. Its tests read the FusionAuth stack's per-environment config and the local kickstart, so a changed sender fails them; update `SIGN_IN_SENDERS` with it.
+- [crates/email/AGENTS.md](../email/AGENTS.md) ·
+  Rules: `.agents/rules/rust/architecture.md`

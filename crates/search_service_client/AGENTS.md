@@ -2,33 +2,35 @@
 
 ## What it is
 
-Part of the Search feature. HTTP client for `search_service`,
-authenticating with the internal API key header instead of a user JWT.
+Part of the Search feature: an HTTP client for the internal search API
+(`crates/search_service`'s router, mounted by `document_storage_service` under
+`/internal/search`), authenticated with the internal API key header instead of a
+user JWT.
 
 ## Start here
 
-- `src/lib.rs`: `SearchServiceClient::new` — sets `INTERNAL_API_KEY_HEADER` on
-  every request via `reqwest::Client::builder().default_headers(...)`;
-  `with_trace_headers` adds the current trace context, so the search joins
-  the caller's trace.
-- `src/search_unified.rs` / `src/search_channel_name.rs`: one file per endpoint.
+- `src/lib.rs`: `SearchServiceClient::new` sets `INTERNAL_API_KEY_HEADER` on
+  every request; `with_trace_headers` adds the current trace context so the
+  search joins the caller's trace.
+- `src/search_unified.rs`, `src/search_channel_name.rs`: one file per endpoint.
+- `src/constants.rs`: header names, including the acting user header.
 
 ## Scope
 
-- Owns: typed calls into `search_service`'s HTTP API.
-- Not here: the search implementation or its OpenSearch index → `search_service`.
+- Owns: typed calls into the internal search API.
+- Not here: the search implementation and its index → `crates/search_service`.
 
 ## Boundaries
 
-- Depends on: `models_search` (request/response types), `macro_tower_layers`
-  (trace propagation).
-- Used by: `ai_tools`, `memory`, `skills`, `document_cognition_service`,
-  `mcp_service`, `agent_harness_service` (routine drafts' name lookup).
+- Depends on: `models_search` (request and response types),
+  `macro_tower_layers` (trace propagation).
+- Used by: `ai_tools`, `skills`, `agent_harness_service`.
 
 ## Recipes
 
-- Add an endpoint: define the route + types in `search_service` (`src/api.rs`,
-  `src/openapi.rs`) → new `src/<endpoint>.rs` here using `SearchServiceClient`.
+- Add an endpoint: route and types in `crates/search_service/src/api.rs` and
+  `crates/search_service/src/openapi.rs` → a new `src/<endpoint>.rs` here on
+  `SearchServiceClient`, sending through `with_trace_headers`.
 
 ## Checks
 
@@ -36,4 +38,5 @@ authenticating with the internal API key header instead of a user JWT.
 
 ## Related
 
-- Rules: `.agents/rules/config-and-service-urls.md` · Skill: `add-sdk-endpoint`
+- [crates/search_service/AGENTS.md](../search_service/AGENTS.md) ·
+  Rules: `.agents/rules/config-and-service-urls.md`
