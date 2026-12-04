@@ -1024,7 +1024,7 @@ impl<
         })
     }
 
-    #[tracing::instrument(skip_all, fields(document_id = %document_id), err)]
+    #[tracing::instrument(skip_all, fields(document_id = %document_id, status_defaulted), err)]
     async fn apply_task_properties(
         &self,
         principal: &CreationPrincipal,
@@ -1032,11 +1032,9 @@ impl<
         request: &CreateTaskRequest,
         strict: bool,
     ) -> Result<(), DocumentError> {
-        // Use provided properties or assign default ones for task
-        let properties = if let Some(properties) = request.property_values.as_ref() {
-            properties
-        } else {
-            &principal
+        let status_id = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).map_err(anyhow::Error::from)?;
+        let mut properties = request.property_values.clone().unwrap_or_else(|| {
+            principal
                 .user()
                 .map(|user| PropertyInput {
                     property_id: ASSIGNEES_PROPERTY_ID.to_string(),
@@ -1049,15 +1047,33 @@ impl<
                     },
                 })
                 .into_iter()
-                .chain([PropertyInput {
-                    property_id: STATUS_PROPERTY_ID.to_string(),
-                    value: SetPropertyValue::SelectOption {
-                        option_id: NOT_STARTED_STATUS_OPTION_ID,
-                    },
-                }])
-                .collect::<Vec<_>>()
+                .collect()
+        });
+        let status_positions: Vec<_> = properties
+            .iter()
+            .enumerate()
+            .filter_map(|(index, input)| {
+                (uuid::Uuid::parse_str(&input.property_id).ok() == Some(status_id)).then_some(index)
+            })
+            .collect();
+        if status_positions.len() > 1 {
+            return Err(DocumentError::BadRequest(
+                "Task Status must be supplied at most once".into(),
+            ));
+        }
+        tracing::Span::current().record("status_defaulted", status_positions.is_empty());
+        let status = if let Some(index) = status_positions.first() {
+            properties.remove(*index)
+        } else {
+            PropertyInput {
+                property_id: STATUS_PROPERTY_ID.to_string(),
+                value: SetPropertyValue::SelectOption {
+                    option_id: NOT_STARTED_STATUS_OPTION_ID,
+                },
+            }
         };
-
+        // Validate and persist Status before assignments can publish work-starting events.
+        properties.insert(0, status);
         let mut assigned = std::collections::HashSet::new();
         for property_input in properties {
             let property_uuid = match uuid::Uuid::parse_str(&property_input.property_id) {
@@ -1079,7 +1095,12 @@ impl<
                     Some(property_input.value.clone()),
                 )
                 .await;
-            if strict {
+            if property_uuid == status_id {
+                result.map_err(|error| match error.downcast::<DocumentError>() {
+                    Ok(error) => error,
+                    Err(error) => DocumentError::Internal(error),
+                })?;
+            } else if strict {
                 result.map_err(DocumentError::Internal)?;
             } else if let Err(error) = result {
                 tracing::warn!(?error, ?property_uuid, "unable to set entity property");
@@ -1253,6 +1274,13 @@ impl<
 
     #[tracing::instrument(skip(self))]
     async fn cleanup_created_document(&self, document_id: &str) {
+        if let Err(error) = self.sync_service_client.delete_document(document_id).await {
+            tracing::error!(
+                ?error,
+                document_id,
+                "failed to clean up created document content"
+            );
+        }
         self.cleanup_document(document_id).await;
     }
 

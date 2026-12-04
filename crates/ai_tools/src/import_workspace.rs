@@ -497,7 +497,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
                 let (_, roster) = self.team_roster(user).await;
                 let notice = self
                     .apply_task_properties(user, &task, properties, &roster, visibility)
-                    .await;
+                    .await?;
                 Ok(import::domain::ports::CreatedImportTask { id: task, notice })
             }
         }

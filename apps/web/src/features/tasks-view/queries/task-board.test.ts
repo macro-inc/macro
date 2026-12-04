@@ -28,6 +28,31 @@ import {
 } from './task-board';
 
 describe('board query projection', () => {
+  it.each([
+    [PROPERTY_OPTION_IDS.STATUS.BACKLOG, 'Backlog'],
+    [PROPERTY_OPTION_IDS.STATUS.DUPLICATE, 'Duplicate'],
+  ])(
+    'shows %s as an empty lane and retains assigned tasks',
+    (statusId, label) => {
+      expect(
+        taskBoardColumns([], 'status', true).find(({ id }) => id === statusId)
+      ).toMatchObject({ label, tasks: [] });
+      const rows = [
+        createSoupEntityRow(
+          boardEntity('retained', [
+            boardProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+              type: 'SelectOption',
+              value: [statusId],
+            }),
+          ])
+        ),
+      ];
+      expect(
+        taskBoardColumns(rows, 'status', true).find(({ id }) => id === statusId)
+      ).toMatchObject({ label, tasks: [{ id: 'retained' }] });
+    }
+  );
+
   it('restricts server groups and pagination to selected statuses', () => {
     const allowed = PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS;
     const excluded = PROPERTY_OPTION_IDS.STATUS.COMPLETED;

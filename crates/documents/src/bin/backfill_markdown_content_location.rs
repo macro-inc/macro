@@ -245,6 +245,7 @@ impl MarkdownInitializationPort for OptionalMarkdownInitializer {
         &self,
         _document_id: &str,
         _notion: &documents::domain::notion_markdown::NotionMarkdown,
+        _options: documents::domain::ports::markdown::MarkdownInitializationOptions,
     ) -> Result<documents::domain::ports::markdown::MarkdownSnapshot, DocumentError> {
         unimplemented!("the markdown backfill never imports Notion pages")
     }

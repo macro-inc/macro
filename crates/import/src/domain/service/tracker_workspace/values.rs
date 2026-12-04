@@ -11,7 +11,8 @@ pub(in crate::domain::service) fn target_id(ledger: Uuid) -> Uuid {
 
 pub(in crate::domain::service) fn properties(issue: &Issue) -> ImportedTaskProperties {
     let status = match issue.status_category.to_ascii_lowercase().as_str() {
-        "backlog" | "unstarted" | "new" | "indeterminate_new" => Some("Not Started"),
+        "backlog" => Some("Backlog"),
+        "unstarted" | "new" | "indeterminate_new" => Some("Not Started"),
         "started" | "indeterminate" => Some("In Progress"),
         "completed" | "done" => Some("Completed"),
         "canceled" | "cancelled" => Some("Canceled"),

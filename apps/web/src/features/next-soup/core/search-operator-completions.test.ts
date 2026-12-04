@@ -321,11 +321,13 @@ describe('searchOperatorCompletions', () => {
 
   it('offers the statuses and priorities of the kinds type: narrows to', () => {
     expect(inserts('type:task status:')).toEqual([
+      'status:backlog',
       'status:not_started',
       'status:in_progress',
       'status:in_review',
       'status:completed',
       'status:canceled',
+      'status:duplicate',
     ]);
     expect(inserts('budget type:call status:')).toEqual([
       'status:missed',
@@ -339,6 +341,7 @@ describe('searchOperatorCompletions', () => {
       'tasks or calls, so the statuses of both'
     ).toHaveLength(8);
     expect(inserts('status:').length).toBe(8);
+    expect(inserts('status:')).toContain('status:backlog');
   });
 
   it('offers nothing once the operator is whole, whatever its case', () => {

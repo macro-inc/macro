@@ -174,6 +174,9 @@ impl DocumentCreationService for FakeCreationService {
     ) -> Result<(), DocumentError> {
         self.task_principals.lock().unwrap().push(principal.clone());
         self.lifecycle.lock().unwrap().push("properties");
+        if self.fail_task_properties.load(Ordering::SeqCst) {
+            return Err(DocumentError::BadRequest("task status unavailable".into()));
+        }
         Ok(())
     }
 
@@ -229,6 +232,7 @@ impl MarkdownInitializationPort for FakeMarkdownInitializer {
         &self,
         _document_id: &str,
         notion: &NotionMarkdown,
+        _options: MarkdownInitializationOptions,
     ) -> Result<MarkdownSnapshot, DocumentError> {
         Ok(MarkdownSnapshot {
             snapshot: vec![4, 5, 6],
@@ -250,7 +254,14 @@ impl MarkdownInitializationPort for RecordingMarkdownInitializer {
         _markdown: &str,
         options: MarkdownInitializationOptions,
     ) -> Result<Vec<u8>, DocumentError> {
-        self.lifecycle.lock().unwrap().push("initialize");
+        self.lifecycle
+            .lock()
+            .unwrap()
+            .push(if options.await_persistence {
+                "initialize_awaited"
+            } else {
+                "initialize"
+            });
         self.received_pins
             .lock()
             .unwrap()
@@ -267,6 +278,7 @@ impl MarkdownInitializationPort for RecordingMarkdownInitializer {
         &self,
         _document_id: &str,
         _notion: &NotionMarkdown,
+        _options: MarkdownInitializationOptions,
     ) -> Result<MarkdownSnapshot, DocumentError> {
         panic!("unexpected initialize_existing_notion call")
     }
@@ -362,7 +374,12 @@ async fn task_assignments_are_applied_only_after_content_is_readable() {
 
     assert_eq!(
         *lifecycle.lock().unwrap(),
-        ["create", "initialize", "content_ready", "properties"]
+        [
+            "create",
+            "initialize_awaited",
+            "content_ready",
+            "properties"
+        ]
     );
 }
 
@@ -437,6 +454,34 @@ async fn failed_task_content_never_applies_assignments() {
         assert_eq!(lifecycle.last(), Some(&"cleanup"));
         assert!(tracker.calls().is_empty());
     }
+}
+
+#[tokio::test]
+async fn rejected_task_status_cleans_up_the_new_document() {
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            fail_task_properties: Arc::new(AtomicBool::new(true)),
+            ..Default::default()
+        },
+        FakeMarkdownInitializer,
+        FakeBytesUploader,
+        &tracker,
+    );
+    let result = creator
+        .create_markdown_text(
+            &CreationPrincipal::User(owner()),
+            task_document("A rejected task"),
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+    assert_eq!(
+        *lifecycle.lock().unwrap(),
+        vec!["create", "content_ready", "properties", "cleanup"]
+    );
+    assert!(tracker.calls().is_empty());
 }
 
 fn creator(
@@ -847,7 +892,12 @@ async fn replay_safe_task_creates_once_and_keeps_acknowledged_edits() {
     assert_eq!(replay.initial_snapshot(), None);
     assert_eq!(
         *lifecycle.lock().unwrap(),
-        ["create", "initialize", "strict_properties", "content_ready"]
+        [
+            "create",
+            "initialize_awaited",
+            "strict_properties",
+            "content_ready"
+        ]
     );
     assert_eq!(creator.document_service.calls.lock().unwrap().len(), 1);
     assert_eq!(tracker.calls().len(), 1);
@@ -924,7 +974,7 @@ async fn replay_safe_task_resumes_after_interrupted_initialization() {
         *lifecycle.lock().unwrap(),
         [
             "create",
-            "initialize",
+            "initialize_awaited",
             "strict_properties",
             "content_ready",
             "strict_properties",

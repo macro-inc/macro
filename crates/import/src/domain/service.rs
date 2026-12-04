@@ -2004,13 +2004,15 @@ fn transform_outside_fenced_code(input: &str, mut transform: impl FnMut(&str) ->
 /// the task body's footer instead).
 pub fn map_linear_status(status: &str) -> Option<&'static str> {
     match status.trim().to_ascii_lowercase().as_str() {
-        "backlog" | "todo" | "to do" | "triage" | "unstarted" | "not started" | "planned" => {
+        "backlog" => Some("Backlog"),
+        "todo" | "to do" | "triage" | "unstarted" | "not started" | "planned" => {
             Some("Not Started")
         }
         "in progress" | "started" | "doing" => Some("In Progress"),
         "in review" | "review" | "code review" => Some("In Review"),
         "done" | "completed" | "closed" | "merged" => Some("Completed"),
-        "canceled" | "cancelled" | "duplicate" | "won't do" | "wont do" => Some("Canceled"),
+        "duplicate" => Some("Duplicate"),
+        "canceled" | "cancelled" | "won't do" | "wont do" => Some("Canceled"),
         _ => None,
     }
 }

@@ -908,7 +908,7 @@ where
         // their existing implicit editor defaults.
         let options = MarkdownInitializationOptions {
             initial_pins: task.as_ref().and_then(|(_, pins, _, _)| pins.clone()),
-            ..Default::default()
+            await_persistence: task.is_some(),
         };
         let finalize_result = async {
             let initialized = match &content {
@@ -921,7 +921,7 @@ where
                 },
                 MarkdownContent::Notion(notion) => {
                     self.markdown_initializer
-                        .initialize_existing_notion(&document_id, notion)
+                        .initialize_existing_notion(&document_id, notion, options)
                         .await?
                 }
             };

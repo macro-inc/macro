@@ -180,7 +180,7 @@ describe('status selection metadata', () => {
     const property = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS };
     const options = [
       PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
-      '00000000-0000-0000-0000-000000000098',
+      '00000001-0000-0000-0002-000000000008',
       '00000000-0000-0000-0000-000000000099',
     ].map((id) => ({
       id,
@@ -198,5 +198,22 @@ describe('status selection metadata', () => {
       selectablePropertyOptions(property, options).map(({ id }) => id)
     ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
     expect(options).toHaveLength(3);
+  });
+
+  it('keeps independent status definitions unchanged by task builtin status selection', () => {
+    const property = { propertyDefinitionId: 'independent-status-definition' };
+    const options = [
+      {
+        id: 'independent-backlog',
+        property_definition_id: property.propertyDefinitionId,
+        display_order: 0,
+        color: null,
+        created_at: EPOCH_ZERO,
+        updated_at: EPOCH_ZERO,
+        value: { type: 'string' as const, value: 'Later' },
+        status: { category: 'backlog' as const, lifecycle: 'active' as const },
+      },
+    ];
+    expect(selectablePropertyOptions(property, options)).toEqual(options);
   });
 });

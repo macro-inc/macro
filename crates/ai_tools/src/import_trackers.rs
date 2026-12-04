@@ -84,15 +84,18 @@ impl ToolEntityCreator {
                 visibility,
             )
             .await;
-        let initial_notice = created.as_ref().ok().and_then(|created| created.notice);
-        let task = crate::import_workspace::already_created(created.map(|created| created.id), id)?;
-        // A replay may have returned a document created just before a crash.
-        // Apply enrichment again and keep the explicit team grant off until
-        // the import domain has linked relationships successfully.
-        let (_, roster) = self.team_roster(user).await;
-        let notice = self
-            .apply_task_properties(user, &task, properties, &roster, visibility)
-            .await;
+        let (task, notice) = match created {
+            Ok(created) => (created.id, created.notice),
+            Err(error) => {
+                let task = crate::import_workspace::already_created(Err(error), id)?;
+                // A replay resumes the existing task, but Status failures remain fatal.
+                let (_, roster) = self.team_roster(user).await;
+                let notice = self
+                    .apply_task_properties(user, &task, properties, &roster, visibility)
+                    .await?;
+                (task, notice)
+            }
+        };
         let receipt = self
             .entity_access_service
             .generate_entity_access_receipt::<EditAccessLevel>(
@@ -104,10 +107,7 @@ impl ToolEntityCreator {
             .await
             .map_err(|error| anyhow::anyhow!("no edit access to imported task: {error:?}"))?;
         self.document_service.set_team_share(receipt, false).await?;
-        Ok(import::domain::ports::CreatedImportTask {
-            id: task,
-            notice: notice.or(initial_notice),
-        })
+        Ok(import::domain::ports::CreatedImportTask { id: task, notice })
     }
 
     #[tracing::instrument(skip_all, fields(task_id = %id), err)]

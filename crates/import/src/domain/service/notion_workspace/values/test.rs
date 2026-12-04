@@ -137,3 +137,9 @@ fn a_task_list_row_maps_its_named_columns_onto_task_fields_and_keeps_the_rest_in
         "Pair with Bo on the parser.\n\n---\n\n- **Sprint:** Sprint 12"
     );
 }
+
+#[test]
+fn backlog_is_distinct_from_unstarted_statuses() {
+    assert_eq!(map_task_status("Backlog"), Some("Backlog"));
+    assert_eq!(map_task_status("To do"), Some("Not Started"));
+}

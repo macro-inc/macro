@@ -1,10 +1,12 @@
 import StatusCanceled from '@icon/system/fill/task-canceled-fill.svg';
 import StatusDone from '@icon/system/fill/task-completed-fill.svg';
+import StatusDuplicate from '@icon/system/fill/task-duplicate-fill.svg';
 import StatusBacklog from '@icon/system/regular/circle-dashed.svg';
 import StatusUnknown from '@icon/system/regular/question.svg';
 import StatusCreated from '@icon/system/regular/task-created.svg';
 import StatusInProgress from '@icon/system/regular/task-in-progress.svg';
 import StatusInReview from '@icon/system/regular/task-in-review.svg';
+import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { builtinStatusCategory } from '@property/utils/task-status';
 import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import { cn } from '@ui/utils/classname';
@@ -53,6 +55,21 @@ const STATUS_ICONS: Record<
   },
 };
 
+// Identity changes presentation only; Duplicate retains its canceled semantics.
+const STATUS_PRESENTATION_OVERRIDES = new Map<
+  string,
+  (typeof STATUS_ICONS)[StatusCategory]
+>([
+  [
+    PROPERTY_OPTION_IDS.STATUS.DUPLICATE,
+    {
+      icon: StatusDuplicate,
+      label: 'Duplicate',
+      color: 'text-task-status-duplicate',
+    },
+  ],
+]);
+
 const UNAVAILABLE_STATUS = {
   icon: StatusUnknown,
   label: 'Unavailable status',
@@ -73,6 +90,9 @@ export function TaskStatusIcon(
   }
 ) {
   const status = () => {
+    const override =
+      props.statusId && STATUS_PRESENTATION_OVERRIDES.get(props.statusId);
+    if (override) return override;
     const category = props.category ?? builtinStatusCategory(props.statusId);
     if (category) return STATUS_ICONS[category];
     if (props.statusId) return UNAVAILABLE_STATUS;

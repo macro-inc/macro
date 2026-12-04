@@ -216,6 +216,7 @@ body.tauri-ios {
   --color-task-status-in-review: color-mix(in oklch, var(--invert-task-status-in-review) 20%, var(--invert-palette-target));
   --color-task-status-completed: color-mix(in oklch, var(--invert-task-status-completed) 20%, var(--invert-palette-target));
   --color-task-status-canceled: color-mix(in oklch, var(--invert-task-status-canceled) 20%, var(--invert-palette-target));
+  --color-task-status-duplicate: var(--color-task-status-canceled);
   --color-accent-contrast: var(--invert-surface);
   --color-accent-contrast-muted: oklch(from var(--color-accent-contrast) l c h / 0.7);
   --theme-surface: initial;
@@ -461,6 +462,7 @@ body.tauri-ios {
   --color-task-status-in-review: var(--color-violet);
   --color-task-status-completed: var(--color-accent);
   --color-task-status-canceled: var(--color-content-1);
+  --color-task-status-duplicate: var(--color-task-status-canceled);
   --color-chrome: color-mix(in oklch, var(--color-surface-3) 98%, var(--color-content-0));
 
   /* Generated compatibility tokens. */
@@ -706,6 +708,7 @@ body.tauri-ios {
   --color-task-status-in-review: var(--color-violet);
   --color-task-status-completed: var(--color-accent);
   --color-task-status-canceled: var(--color-content-1);
+  --color-task-status-duplicate: var(--color-task-status-canceled);
   /* Neutral borders. Focus, status, and glass edges stay independent. */
   --border-primary: oklch(1 0 0 / 16%);
   --border-secondary: oklch(1 0 0 / 12%);

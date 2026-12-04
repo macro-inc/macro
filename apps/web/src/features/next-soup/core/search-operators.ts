@@ -130,11 +130,13 @@ const SUB_TYPED_FILE_TYPES: readonly SearchOperatorFileType[] = [
 
 /** A task's statuses as `status:` names them. */
 export const SEARCH_OPERATOR_TASK_STATUSES = [
+  'backlog',
   'not_started',
   'in_progress',
   'in_review',
   'completed',
   'canceled',
+  'duplicate',
 ] as const;
 
 /** A call's statuses as `status:` names them. */

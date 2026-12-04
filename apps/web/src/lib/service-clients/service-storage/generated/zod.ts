@@ -28440,7 +28440,9 @@ export const createTaskHandlerBody = zod
           .describe('Property input for setting a property value on a task.')
       )
       .nullish()
-      .describe('Optional property values to set on the task.'),
+      .describe(
+        'Optional property values. Omitted Status defaults to Not Started even when other values are supplied.'
+      ),
     shareWithTeam: zod
       .boolean()
       .optional()

@@ -100,6 +100,7 @@ const tokenSections = [
       'task-status-in-review',
       'task-status-completed',
       'task-status-canceled',
+      'task-status-duplicate',
     ] as const,
   },
 ] as const;

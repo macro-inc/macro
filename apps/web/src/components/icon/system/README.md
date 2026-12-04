@@ -78,9 +78,10 @@ Task status rings use a 2.25-unit stroke: `task-created` is a plain hollow ring,
 `task-in-progress` adds a counterclockwise half pie from 12 o'clock, and
 `task-in-review` adds a counterclockwise three-quarter pie. Both pies use a 6-unit
 radius with a 1.875-unit gap to the ring's inner edge. Not started keeps its
-neutral color, with no shadow or highlight. Completed and Canceled use the
-status-specific `task-completed-fill` and `task-canceled-fill` discs with transparent
-check and cross cutouts; keep generic check-circle and x-circle icons separate.
+neutral color, with no shadow or highlight. Completed, Canceled, and Duplicate use
+status-specific filled discs with transparent check, cross, and equals cutouts;
+keep generic check-circle and x-circle icons separate. Duplicate keeps canceled
+semantics but uses `task-duplicate-fill` through the shared status presentation map.
 Empty priority uses `../wide-priority-none.svg`: the same 18×12 ascending bars,
 color, and display box as Low/Medium/High, with all three bars at 30% opacity in
 the SVG and no additional empty-icon dimming. Empty assignees use
@@ -94,9 +95,10 @@ Empty Due date values use `calendar-slash` in list cells, title pills, side-pane
 values, board cards, and no-due-date group headers; populated dates keep their
 existing calendar icon. Keep both icons at their surface's existing size.
 Task statuses use independent `task-status-not-started`, `task-status-in-progress`,
-`task-status-in-review`, `task-status-completed`, and `task-status-canceled` theme
-tokens for icons and group-header tints. Their defaults are muted gray, blended
-amber, violet, accent, and muted gray respectively. In Progress mixes amber with
+`task-status-in-review`, `task-status-completed`, `task-status-canceled`, and
+`task-status-duplicate` theme tokens for icons and group-header tints. Duplicate
+aliases the Canceled token in light, dark, and inverted themes. The other defaults
+are muted gray, blended amber, violet, accent, and muted gray respectively. In Progress mixes amber with
 `content-0` in sRGB: 80% amber in dark mode and 85% in light mode, improving contrast
 without rotating amber toward a tinted foreground's hue. Authored overrides stay
 unchanged.

@@ -12,9 +12,9 @@ for their fixed property catalogs.
 
 - `src/domain/service.rs`: `SystemPropertiesServiceImpl`, the entry point for
   setting/reading system property values.
-- `src/domain/port.rs`: the repository port.
+- `src/domain/port.rs`: repository port.
 - `src/domain/model/constants/options/status.rs`: public `StatusOption` enum
-  backed by the five builtin IDs and categories in
+  backed by the seven builtin IDs and categories in
   `models_properties::shared::task_status`.
 - `src/outbound/pgpool.rs`: the Postgres adapter.
 
@@ -44,6 +44,8 @@ for their fixed property catalogs.
 - Regenerate web builtin IDs and categories with `cargo run -q -p system_properties --example task_status_typescript > apps/web/src/features/property/task-statuses.generated.ts`, then format the generated file with the web formatter.
 
 ## Gotchas
+
+- Backlog and Duplicate are supported builtin statuses; keep stored reads tolerant of unknown IDs.
 
 - Validate the exact source Status snapshot against supported builtin IDs before copying any properties; preserve the source and destination when validation fails.
 - Time logged (`0x16`) is derived: the sum of a task's `time_entry` rows,

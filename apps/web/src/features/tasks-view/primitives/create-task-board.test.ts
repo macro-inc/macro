@@ -71,6 +71,7 @@ afterEach(() => {
 it.each([
   [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED, false, false],
   [PROPERTY_OPTION_IDS.STATUS.CANCELED, true, false],
+  [PROPERTY_OPTION_IDS.STATUS.DUPLICATE, true, false],
   [PROPERTY_OPTION_IDS.STATUS.COMPLETED, true, true],
 ])(
   'projects category semantics when moving to %s',

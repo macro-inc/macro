@@ -390,6 +390,17 @@ pub async fn build_tool_service_context_from_env(
             .context("failed to create kafka event publisher")?,
         event_task_tracker,
     );
+    let feature_flags = service_feature_flags(
+        maybe_env
+            .posthog_api_key
+            .as_ref()
+            .and_then(|key| key.value()),
+        maybe_env
+            .posthog_host
+            .as_ref()
+            .and_then(|host| host.value()),
+        environment,
+    )?;
     let properties_service = crate::tool_context::build_properties_service_with_broker(
         pool.clone(),
         entity_access_service.clone(),
@@ -413,17 +424,7 @@ pub async fn build_tool_service_context_from_env(
         sqs: aws_sqs_client,
         macro_event_broker: macro_event_broker.clone(),
         environment,
-        feature_flags: service_feature_flags(
-            maybe_env
-                .posthog_api_key
-                .as_ref()
-                .and_then(|key| key.value()),
-            maybe_env
-                .posthog_host
-                .as_ref()
-                .and_then(|host| host.value()),
-            environment,
-        )?,
+        feature_flags,
         static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
             env.internal_api_key.to_string(),
             macro_service_urls::StaticFileServiceUrl::new()?.to_string(),

@@ -42,11 +42,13 @@ const START_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000015';
 const NOT_STARTED_STATUS_OPTION_ID = '00000001-0000-0000-0002-000000000001';
 const COMPLETED_STATUS_OPTION_ID = '00000001-0000-0000-0002-000000000004';
 const STATUS_OPTION_IDS = {
+  backlog: '00000001-0000-0000-0002-000000000006',
   not_started: NOT_STARTED_STATUS_OPTION_ID,
   in_progress: '00000001-0000-0000-0002-000000000002',
   in_review: '00000001-0000-0000-0002-000000000003',
   completed: COMPLETED_STATUS_OPTION_ID,
   canceled: '00000001-0000-0000-0002-000000000005',
+  duplicate: '00000001-0000-0000-0002-000000000007',
 } as const;
 
 const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
@@ -285,8 +287,9 @@ export class Task extends Document {
   }
 
   /**
-   * Sets the task's Status: `not_started`, `in_progress`, `in_review`,
-   * `completed` or `canceled`.
+   * Sets the task's Status: `backlog`, `not_started`, `in_progress`, `in_review`,
+   * `completed`, `canceled` or `duplicate`. The server validates supported
+   * builtin status IDs.
    *
    * @write
    * @idempotent

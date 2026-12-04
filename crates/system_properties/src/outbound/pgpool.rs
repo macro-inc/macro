@@ -177,30 +177,11 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         .await?;
 
         for property in &source_properties {
-            if property.property_definition_id != SystemPropertyKey::STATUS_UUID {
-                continue;
-            }
-            let Some(value) = property.values.as_ref().filter(|value| !value.is_null()) else {
-                continue;
-            };
-            let supported = value.get("type").and_then(serde_json::Value::as_str)
-                == Some("SelectOption")
-                && value
-                    .get("value")
-                    .and_then(serde_json::Value::as_array)
-                    .is_some_and(|ids| {
-                        ids.len() <= 1
-                            && ids.iter().all(|id| {
-                                id.as_str()
-                                    .and_then(|id| Uuid::parse_str(id).ok())
-                                    .and_then(StatusOption::from_uuid)
-                                    .is_some()
-                            })
-                    });
-            if !supported {
-                return Err(SystemPropertyError::Validation(
-                    "Task status is unavailable in this build".into(),
-                ));
+            if let Some(value) = &property.values {
+                crate::domain::model::validate_task_status_copy_value(
+                    property.property_definition_id,
+                    value,
+                )?;
             }
         }
 

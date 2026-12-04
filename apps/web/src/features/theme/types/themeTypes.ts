@@ -74,6 +74,7 @@ export const semanticTokens = [
   'task-status-in-review',
   'task-status-completed',
   'task-status-canceled',
+  'task-status-duplicate',
   'chrome',
 ] as const;
 export type SemanticToken = (typeof semanticTokens)[number];

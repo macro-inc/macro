@@ -10,6 +10,64 @@ use sqlx::{Pool, Postgres};
 mod start_date_migration;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn builtin_status_seeds_preserve_existing_ids_and_order(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let rows = sqlx::query!(
+        "SELECT id, string_value, status_category, display_order FROM property_options WHERE property_definition_id = $1 ORDER BY display_order",
+        SystemPropertyKey::STATUS_UUID,
+    ).fetch_all(&pool).await?;
+    assert_eq!(rows.len(), 7);
+    for (row, status) in rows.iter().zip(StatusOption::ALL) {
+        assert_eq!(row.id, status.uuid());
+        assert_eq!(row.string_value.as_deref(), Some(status.display_value()));
+        assert_eq!(
+            row.status_category.as_deref(),
+            Some(status.category().as_ref())
+        );
+    }
+    assert_eq!(
+        rows.iter().map(|row| row.display_order).collect::<Vec<_>>(),
+        [-1, 0, 1, 2, 3, 4, 5],
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn backlog_writes_and_copies_preserve_the_stable_id(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::{SystemPropertiesService, SystemPropertiesServiceImpl};
+    let repo = PgSystemPropertiesRepository::new(pool.clone());
+    repo.bulk_upsert_properties(vec![PropertyRow::null_value(
+        "enabled-source",
+        EntityType::Task,
+        SystemPropertyKey::STATUS_UUID,
+    )])
+    .await?;
+    let service = SystemPropertiesServiceImpl::new(repo);
+    for (status, destination) in [
+        (StatusOption::Backlog, "enabled-backlog-copy"),
+        (StatusOption::Duplicate, "enabled-duplicate-copy"),
+    ] {
+        service.update_task_status("enabled-source", status).await?;
+        service
+            .copy_task_properties("enabled-source", destination)
+            .await?;
+        let rows = get_task_property_values(&pool, destination).await;
+        let selected = rows
+            .iter()
+            .find(|(id, _)| *id == SystemPropertyKey::STATUS_UUID)
+            .unwrap();
+        assert_eq!(
+            selected.1.as_ref().unwrap()["value"][0],
+            status.uuid().to_string()
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn initiative_initialization_preserves_values_and_folder_namespace(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -723,7 +781,7 @@ async fn copy_refuses_unsupported_status_without_changing_either_task(
 ) -> anyhow::Result<()> {
     let repo = PgSystemPropertiesRepository::new(pool.clone());
     for option_id in [
-        Uuid::from_u128(0x00000001_0000_0000_0002_000000000006),
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000008),
         Uuid::from_u128(99),
     ] {
         let value = serde_json::json!({"type": "SelectOption", "value": [option_id]});

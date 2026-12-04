@@ -20,7 +20,7 @@ export interface CreateTaskRequest {
   pinnedPropertyDefinitionIds?: CreateTaskRequestPinnedPropertyDefinitionIds;
   /** Optional project ID to associate the task with. */
   projectId?: CreateTaskRequestProjectId;
-  /** Optional property values to set on the task. */
+  /** Optional property values. Omitted Status defaults to Not Started even when other values are supplied. */
   propertyValues?: CreateTaskRequestPropertyValues;
   /** Whether to share the task with your team or not
 Defaults to true */

@@ -16,7 +16,7 @@ threads, pins, recents, notifications, folders, activity.
 - `src/api.rs`: route module list — `documents`, `items`, `entity`,
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.
-- `src/api/context.rs` delegates automated task-status intents to `PropertiesService::transition_task_status`, sharing category defaults and hidden-category rules with agent tools.
+- `src/api/context.rs` delegates automated task-status intents to `PropertiesService::transition_task_status`, sharing category defaults and hidden-category rules with agent tools; creation preserves Status validation failures as bad requests so the creator can compensate instead of reporting partial success.
 - `/databases/query` mounts the `databases_sql` HTTP adapter, sharing the database/access services and the primary Soup reader; SQL authorization stays in its domain service. Browser people SQL executes separately in local Turso; there is no dedicated `/databases/read` endpoint or deployment prerequisite for browser execution.
 - `src/service/task_templates.rs`: composes task templates with shared `entity_templates` policy and primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
 - `POST /project_templates/apply` uses the project-template application ledger, the shared initiative service, and replay-safe task creation; template access and task-reference fallback stay in the domain services. Preserve untagged starter date defaults as their exact instants and original time precision.

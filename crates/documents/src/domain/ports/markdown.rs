@@ -20,7 +20,7 @@ pub struct MarkdownSnapshot {
 pub struct MarkdownInitializationOptions {
     /// Property definition IDs pinned on creation, if explicitly provided.
     pub initial_pins: Option<Vec<String>>,
-    /// Wait for durable content before acknowledging replay-safe creation.
+    /// Wait for durable content before task property writes and possible cleanup.
     pub await_persistence: bool,
 }
 
@@ -40,6 +40,7 @@ pub trait MarkdownInitializationPort: Send + Sync {
         &self,
         document_id: &str,
         notion: &NotionMarkdown,
+        options: MarkdownInitializationOptions,
     ) -> impl Future<Output = Result<MarkdownSnapshot, DocumentError>> + Send;
 }
 

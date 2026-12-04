@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { resolveThemeColors } from '../resolvedThemeColors';
+import { getDefaultSemanticColorTokens } from '../themeColorTokens';
 
 describe('resolved theme colors', () => {
   it('resolves first-paint semantic colors including theme overrides', () => {
@@ -29,6 +30,22 @@ describe('resolved theme colors', () => {
       const colors = resolveThemeColors({}, mode);
       expect(colors.panel.l).toBeCloseTo(mode === 'dark' ? 0.1822037 : 0.991);
       expect(colors.input).toEqual(colors['surface-2']);
+    }
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'keeps Duplicate linked to the authored Canceled color in %s mode',
+    (mode) => {
+      const changed = resolveThemeColors(
+        {
+          ...getDefaultSemanticColorTokens(mode),
+          ink: 'var(--color-task-status-duplicate)',
+          'task-status-canceled': 'oklch(0.65 0 0)',
+        },
+        mode
+      );
+      expect(changed.ink.l).toBeCloseTo(0.65);
+      expect(changed.ink.c).toBe(0);
     }
   );
 

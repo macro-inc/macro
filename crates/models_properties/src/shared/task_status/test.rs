@@ -82,13 +82,15 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
 }
 
 #[test]
-fn builtin_ids_and_categories_are_stable_without_a_backlog_option() {
+fn builtin_ids_and_categories_remain_stable_with_backlog() {
     let expected = [
+        (BuiltinTaskStatus::Backlog, 6, StatusCategory::Backlog),
         (BuiltinTaskStatus::NotStarted, 1, StatusCategory::Unstarted),
         (BuiltinTaskStatus::InProgress, 2, StatusCategory::Started),
         (BuiltinTaskStatus::InReview, 3, StatusCategory::InReview),
         (BuiltinTaskStatus::Completed, 4, StatusCategory::Completed),
         (BuiltinTaskStatus::Canceled, 5, StatusCategory::Canceled),
+        (BuiltinTaskStatus::Duplicate, 7, StatusCategory::Canceled),
     ];
     for (builtin, suffix, category) in expected {
         assert_eq!(

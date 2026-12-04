@@ -411,7 +411,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
             }
           >
             <div class="p-1.5">
-              <div class="max-h-50 overflow-y-auto overflow-x-hidden scrollbar-hidden">
+              <div class="max-h-72 overflow-y-auto overflow-x-hidden">
                 <Show
                   when={selectableItems().length > 0}
                   fallback={

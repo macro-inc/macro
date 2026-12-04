@@ -126,6 +126,40 @@ async fn an_add_under_a_new_id_with_a_taken_value_is_a_conflict(pool: Pool<Postg
     );
 }
 
+/// The replacement string index preserves typed conflicts for seeded and added options.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn duplicate_options_with_replacement_string_index_are_conflicts(pool: Pool<Postgres>) {
+    sqlx::query!(
+        "ALTER INDEX unique_property_options_string_value_sha256 RENAME TO unique_property_options_string_value"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let service = service(pool);
+    let err = service
+        .create_property_definition(&user_1(), None, &select("Phase", &["Lead", "Lead"]))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, PropertiesErr::DuplicateOptionValue),
+        "{err:?}"
+    );
+
+    let definition: Uuid = PERSONAL_PRIORITY.parse().unwrap();
+    let err = service
+        .add_property_option_with_id(&user_1(), None, definition, Uuid::now_v7(), &add("Low"))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, PropertiesErr::DuplicateOptionValue),
+        "{err:?}"
+    );
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties"))
@@ -166,9 +200,10 @@ async fn a_replayed_add_answers_with_its_option_after_a_rename(pool: Pool<Postgr
     );
 }
 
-/// The conflict arms match taken names and values by index name, so a renamed
-/// or added unique index would turn a taken name into an internal failure. The
-/// primary keys are left out: their ids are minted by the server.
+/// The conflict arms match taken names and values by index name, so an
+/// unrecognized unique index would turn a taken name into an internal failure.
+/// Historical names need not exist in the current schema. Primary keys are
+/// left out: their ids are minted by the server.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_conflict_arms_name_every_unique_index_but_the_keys(pool: Pool<Postgres>) {
     let indexes: Vec<(String, String)> = sqlx::query!(
@@ -198,7 +233,12 @@ async fn the_conflict_arms_name_every_unique_index_but_the_keys(pool: Pool<Postg
         )
         .map(|(table, index)| (table.to_string(), (*index).to_string()))
         .collect();
-    assert_eq!(indexes, named);
+    for index in indexes {
+        assert!(
+            named.contains(&index),
+            "unrecognized unique index: {index:?}"
+        );
+    }
 }
 
 /// A promoted tag keeps its option id under another definition, so a delete

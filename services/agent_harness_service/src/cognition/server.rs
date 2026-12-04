@@ -326,6 +326,11 @@ pub async fn build(
             .context("failed to create kafka event publisher")?,
         event_broker_tracker.clone(),
     );
+    let feature_flags = ai_tools::service_feature_flags(
+        config.posthog_api_key.value(),
+        config.posthog_host.value(),
+        config.environment,
+    )?;
     let properties_service = ai_tools::build_properties_service_with_broker(
         db.clone(),
         entity_access_service.clone(),
@@ -372,11 +377,7 @@ pub async fn build(
         sqs: aws_sdk_sqs::Client::new(&aws_config),
         macro_event_broker: macro_event_broker.clone(),
         environment: config.environment,
-        feature_flags: ai_tools::service_feature_flags(
-            config.posthog_api_key.value(),
-            config.posthog_host.value(),
-            config.environment,
-        )?,
+        feature_flags,
         static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
             internal_api_key.clone(),
             macro_service_urls::StaticFileServiceUrl::new()?.to_string(),

@@ -11,6 +11,7 @@
   {"typed": "type:", "operators": 0},
   {"typed": "-type:task", "operators": 0},
   {"typed": "status:in_progress", "operators": 1},
+  {"typed": "status:backlog", "operators": 1},
   {"typed": "status:not_started", "operators": 1},
   {"typed": "status:in_review", "operators": 1},
   {"typed": "status:completed", "operators": 1},

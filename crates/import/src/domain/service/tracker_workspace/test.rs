@@ -156,6 +156,18 @@ fn an_asana_task_status_comes_from_completed_then_its_section() {
     );
 }
 
+#[test]
+fn tracker_backlog_is_distinct_from_unstarted_statuses() {
+    let mut task = issue("1301", None, None);
+    task.status_category = "backlog".into();
+    assert_eq!(values::properties(&task).status.as_deref(), Some("Backlog"));
+    task.status_category = "unstarted".into();
+    assert_eq!(
+        values::properties(&task).status.as_deref(),
+        Some("Not Started")
+    );
+}
+
 /// A tracker's refusal reads by its status alone: lost access, a refused
 /// part of the workspace (premium-only or legally restricted objects too),
 /// something missing, or a rate limit.

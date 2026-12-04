@@ -18,7 +18,13 @@ import {
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
 import { $collectChecklistMeta } from './collect';
-import { effectiveItem, normalizeSettings, planChecklist } from './model';
+import {
+  effectiveItem,
+  normalizeSettings,
+  planChecklist,
+  STATUS_OPTION_ID,
+  STATUS_ORDER,
+} from './model';
 
 function makeEditor() {
   return createEditor({
@@ -226,6 +232,43 @@ describe('task-list controls', () => {
       canceled: 1,
       denominator: 2,
     });
+  });
+
+  it('can isolate a linked Backlog task through the offered status choices', () => {
+    const base = {
+      leadingKeys: [],
+      attachedKeys: [],
+      checked: false,
+      text: 'Task',
+      mentionAssignees: [],
+      mentionDue: null,
+      markerPriority: null,
+      taskId: 'task-id',
+    };
+    const task = { priorityOptionId: null, assigneeIds: [], due: null };
+    const items = [
+      effectiveItem(
+        { ...base, key: 'backlog' },
+        { ...task, statusOptionId: PROPERTY_OPTION_IDS.STATUS.BACKLOG },
+        (id) => id
+      ),
+      effectiveItem(
+        { ...base, key: 'unstarted' },
+        { ...task, statusOptionId: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED },
+        (id) => id
+      ),
+    ];
+    const selected = STATUS_ORDER.find(
+      (status) =>
+        STATUS_OPTION_ID[status] === PROPERTY_OPTION_IDS.STATUS.BACKLOG
+    );
+    const settings = normalizeSettings({
+      filters: { status: selected ? [selected] : [] },
+    });
+    expect(planChecklist(items, settings, new Date()).rows).toEqual([
+      { key: 'backlog', dimmed: false },
+      { key: 'unstarted', dimmed: true },
+    ]);
   });
 
   it('dims filtered items even when an older saved setting requests hiding them', () => {

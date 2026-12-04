@@ -8,6 +8,7 @@ import type { TaskEntityWithProperties } from '@entity/types/entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
+import { selectablePropertyOptions } from '@property/utils/select-options';
 import {
   builtinStatusCategory,
   taskStatusCategories,
@@ -196,7 +197,13 @@ export function createTaskBoardQueries(options: {
       }
 
       if (grouping === 'status') {
-        return !!id && !!property.options?.some((option) => option.id === id);
+        return (
+          !!id &&
+          selectablePropertyOptions({
+            propertyDefinitionId: property.id,
+            options: property.options,
+          }).some((option) => option.id === id)
+        );
       }
 
       if (grouping === 'priority') {

@@ -1,5 +1,7 @@
 import { macroDarkTheme } from '@app/features/theme/themes/macro-dark';
 import { macroLightTheme } from '@app/features/theme/themes/macro-light';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { Button, Input, Tabs } from '@ui';
 import {
   type Component,
@@ -157,6 +159,16 @@ function InterfaceSpecimen(props: {
               >
                 <Glyph name={item.name} size={16} />
               </Button>
+            )}
+          </For>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-3 border-t border-edge-muted px-5 py-3">
+        <span class="text-xs text-ink-muted">Task statuses · 16 px</span>
+        <div class="flex items-center gap-3">
+          <For each={Object.values(PROPERTY_OPTION_IDS.STATUS)}>
+            {(statusId) => (
+              <TaskStatusIcon statusId={statusId} class="size-4" />
             )}
           </For>
         </div>

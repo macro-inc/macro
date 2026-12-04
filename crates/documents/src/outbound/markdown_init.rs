@@ -206,14 +206,21 @@ where
         &self,
         document_id: &str,
         notion: &NotionMarkdown,
+        options: MarkdownInitializationOptions,
     ) -> Result<MarkdownSnapshot, DocumentError> {
         let converted = self
             .lexical_client
             .notion_to_loro_snapshot(notion)
             .await
             .map_err(DocumentError::Internal)?;
-        self.initialize_sync(document_id, &converted.snapshot)
-            .await?;
+        if options.await_persistence {
+            initialize_with_retry(&*self.sync_service_client, document_id, &converted.snapshot)
+                .await
+                .map_err(DocumentError::Internal)?;
+        } else {
+            self.initialize_sync(document_id, &converted.snapshot)
+                .await?;
+        }
         Ok(converted)
     }
 }
@@ -413,6 +420,48 @@ mod tests {
             !task.is_finished(),
             "creation acknowledged before snapshot persistence"
         );
+        finish.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn notion_task_initialization_waits_even_with_a_detached_default() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        let (started, observed) = tokio::sync::oneshot::channel();
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        lexical.expect_notion_to_loro_snapshot().returning(|_| {
+            Box::pin(async {
+                Ok(MarkdownSnapshot {
+                    snapshot: vec![1],
+                    markdown: "Body".into(),
+                })
+            })
+        });
+        sync.expect_initialize_from_snapshot()
+            .times(1)
+            .return_once(|_, _| {
+                Box::pin(async move {
+                    started.send(()).unwrap();
+                    finished.await.unwrap();
+                    Ok(())
+                })
+            });
+        let initializer = LexicalSyncMarkdownInitializer::detached(lexical, sync);
+        let task = tokio::spawn(async move {
+            initializer
+                .initialize_existing_notion(
+                    "task",
+                    &NotionMarkdown::default(),
+                    MarkdownInitializationOptions {
+                        await_persistence: true,
+                        ..Default::default()
+                    },
+                )
+                .await
+        });
+        observed.await.unwrap();
+        assert!(!task.is_finished());
         finish.send(()).unwrap();
         task.await.unwrap().unwrap();
     }

@@ -335,7 +335,14 @@ export function TaskBoardView(props: {
                   grouping={grouping()}
                   createAssigneeName={props.data.createAssigneeName}
                 />
-                <Show when={props.onCreate}>
+                <Show
+                  when={
+                    props.onCreate &&
+                    (grouping() !== 'status' ||
+                      !column().id ||
+                      props.data.actions.canMoveTo('status', column().id))
+                  }
+                >
                   <div class="ml-auto flex shrink-0">
                     <Button
                       aria-label={`Add task to ${column().label}`}

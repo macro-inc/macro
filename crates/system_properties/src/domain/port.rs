@@ -3,6 +3,7 @@
 //! These traits define the interfaces that the domain layer uses.
 //! Implementations live in the outbound module.
 
+use std::future::Future;
 use uuid::Uuid;
 
 use crate::{StatusOption, domain::model::SystemPropertyError};

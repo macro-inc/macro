@@ -200,6 +200,8 @@ async fn set_task_status(pool: &PgPool, document_id: &str, status: StatusOption)
             $3,
             jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($4::text))
         )
+        ON CONFLICT (entity_id, entity_type, property_definition_id)
+        DO UPDATE SET values = EXCLUDED.values
         "#,
         Uuid::new_v4(),
         document_id,
@@ -464,14 +466,12 @@ async fn closed_duplicate_tasks_are_hidden(pool: PgPool) {
     insert_match(&pool, TASK_ONE, TASK_TWO).await;
     insert_match(&pool, TASK_ONE, TASK_THREE).await;
     set_task_status(&pool, TASK_TWO, StatusOption::Completed).await;
-    set_task_status(&pool, TASK_THREE, StatusOption::Canceled).await;
-
     let service = service(pool.clone());
-    let duplicates = service.active_duplicates(TASK_ONE).await.unwrap();
-    assert!(
-        duplicates.is_empty(),
-        "completed/canceled tasks should not be listed as duplicates"
-    );
+    for status in [StatusOption::Canceled, StatusOption::Duplicate] {
+        set_task_status(&pool, TASK_THREE, status).await;
+        let duplicates = service.active_duplicates(TASK_ONE).await.unwrap();
+        assert!(duplicates.is_empty());
+    }
 }
 
 #[sqlx::test(
@@ -504,28 +504,31 @@ async fn similarity_search_excludes_closed_tasks(pool: PgPool) {
     // Both tasks carry the identical searched-for text; only status differs.
     insert_task_embedding(&pool, TASK_ONE, DETECTION_TITLE, DETECTION_BODY).await;
     insert_task_embedding(&pool, TASK_TWO, DETECTION_TITLE, DETECTION_BODY).await;
-    set_task_status(&pool, TASK_ONE, StatusOption::Completed).await;
     set_task_status(&pool, TASK_TWO, StatusOption::InProgress).await;
-
     let service = service(pool.clone());
-    let results = service
-        .similarity_search(
-            OWNER,
-            Some(TEAM_ID),
-            DETECTION_TITLE,
-            &EmbeddingMarkdown::from_client_trusted(DETECTION_BODY.to_string()),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        results
-            .iter()
-            .map(|r| r.task_id.as_str())
-            .collect::<Vec<_>>(),
-        vec![TASK_TWO],
-        "the completed task should be excluded from similarity candidates"
-    );
+    for status in [
+        StatusOption::Completed,
+        StatusOption::Canceled,
+        StatusOption::Duplicate,
+    ] {
+        set_task_status(&pool, TASK_ONE, status).await;
+        let results = service
+            .similarity_search(
+                OWNER,
+                Some(TEAM_ID),
+                DETECTION_TITLE,
+                &EmbeddingMarkdown::from_client_trusted(DETECTION_BODY.to_string()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            results
+                .iter()
+                .map(|r| r.task_id.as_str())
+                .collect::<Vec<_>>(),
+            vec![TASK_TWO]
+        );
+    }
 }
 
 #[sqlx::test(

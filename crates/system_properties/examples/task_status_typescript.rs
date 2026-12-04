@@ -6,11 +6,13 @@ use serde_json::{Map, Value, json};
 
 fn main() -> Result<(), serde_json::Error> {
     let statuses = [
+        ("BACKLOG", BuiltinTaskStatus::Backlog),
         ("NOT_STARTED", BuiltinTaskStatus::NotStarted),
         ("IN_PROGRESS", BuiltinTaskStatus::InProgress),
         ("IN_REVIEW", BuiltinTaskStatus::InReview),
         ("COMPLETED", BuiltinTaskStatus::Completed),
         ("CANCELED", BuiltinTaskStatus::Canceled),
+        ("DUPLICATE", BuiltinTaskStatus::Duplicate),
     ];
     let ids: Map<String, Value> = statuses
         .iter()

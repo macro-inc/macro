@@ -139,6 +139,8 @@ word docs, Illustrator/Photoshop files).
   outbound capability.
 - Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
 - Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
+- Resolve omitted task Status to Not Started before other creation properties; propagate Status failures into creation cleanup instead of acknowledging a task with missing or different required state, but keep unrelated optional property writes best-effort.
+- Await task snapshot persistence before publishing assignment events or allowing failed-creation cleanup; otherwise a detached write can finish after cleanup and recreate orphan sync content.
 - Replay-safe task creation uses `DocumentCreator::create_task_replay_safe` with a caller-supplied ID and serialized attempts. It validates existing task ownership and subtype, awaits durable snapshot persistence even with a detached initializer, strictly applies values and blank pins, then marks content ready; ready retries never rewrite task edits.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
   (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
