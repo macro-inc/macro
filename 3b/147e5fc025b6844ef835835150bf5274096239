@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13967-stop-safari-looping-the-join-chime-as-a-beep.md
+  s_96756c75b44eac::t_8fafb8d7bdb9bb 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3b147e5fc025b6844ef835835150bf5274096239",
+  "prompts": {},
+  "sessions": {
+    "s_96756c75b44eac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6933d79-f47c-4c3e-be91-fdc60019cc7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
