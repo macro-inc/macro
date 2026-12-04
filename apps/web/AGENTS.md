@@ -294,6 +294,12 @@ open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
 
+A file that can't be shown keeps its file menu (the real Drive and Home
+breadcrumbs, the touch header beside a list, and the load gate's failed panel,
+with every request failing): Rename, Move to folder and Delete for a PDF and
+an image, and Share on touch. It is in the same Drive suite:
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts unavailable-file-menu`.
+
 The keyboard around a tutorial entry (the real row, sidebar items and video
 dialog, with the support link stubbed out) has a backend-free regression:
 closing the video by Escape or its X returns the keyboard to the tutorial that
