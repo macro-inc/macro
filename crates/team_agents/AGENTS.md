@@ -10,19 +10,18 @@ pool routes run in agent_harness_service. Computer lifecycle is
 
 ## Gotchas
 
-- Invite creates the account and row in one transaction, adds the seat,
-  creates the repo and buys the computer; a failure before the purchase undoes
-  steps newest first. Invites are idempotent on `(team_id, purchase_key)`; a
-  repeat before the purchase is a 409, and only the creating request may undo.
+- Invite creates account+row in one tx, adds seat, creates repo and buys the
+  computer; pre-purchase failures undo newest first, stopping to keep the
+  account if keys/repo can't release (account deletion cascades those rows).
+  Idempotent on `(team_id, purchase_key)` (409 before purchase).
 - `POST /team_agents` refuses an agent's program (`is_program_run`, 403): it
   adds a member, mints a key and buys a computer.
 - The flag is a rollout gate, never authorization. Enrollment checks the
   agent's creator (`agent_credentials::agent_teammates_enabled`), because
   PostHog targeting never matches an agent's own account.
-- Credentials never ride in the computer's enrollment: `issue_enrollment`
-  mints them when macrod connects. Each enrollment rotates the API key and repo
-  token; operator redelivery mints beside the current key and retires it when
-  the agent reports online with the new one.
+- Credentials never ride in enrollment: `issue_enrollment` mints them on connect
+  and refuses a released computer (revoking its key and deleting its repo). Each
+  enrollment rotates key+repo token; redelivery retires old on online report.
 - Never log or trace the agent's user id (it carries an email); use
   `agent_credentials::telemetry_id`. Proxy spans record ids and generations,
   never hosts or sign-ins.

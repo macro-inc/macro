@@ -25,7 +25,9 @@ lives in each mounted crate; DSS only composes. Document content lives in
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
   values stay in OpenBao, and account or membership deletion never erases
   items. A vault actor is injected only for human sessions
-  (`CredentialOrigin::Session`).
+  (`CredentialOrigin::Session`). Agent credential requests check channel access
+  via `src/outbound/passwords_channels.rs`; `deliver_credential_requests`
+  publishes their outbox to `macro.passwords` every 2 s.
 - The `x-macro-crm-access` header is a cache hint; it never authorizes.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than
   boxing futures for stack room.
