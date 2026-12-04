@@ -89,7 +89,10 @@ for (const { locale, messages } of LANGUAGES) {
         page.getByRole('button', { name: zone.notNow, exact: true })
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: en.calendarPrompt.notNow, exact: true })
+        page.getByRole('button', {
+          name: en.calendarPrompt.notNow,
+          exact: true,
+        })
       ).toHaveCount(0);
     });
 
@@ -124,7 +127,9 @@ for (const { locale, messages } of LANGUAGES) {
       await page
         .getByRole('button', { name: inbox.promptAction, exact: true })
         .click();
-      await expect(page.getByText(inbox.blocked, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(inbox.blocked, { exact: true })
+      ).toBeVisible();
       await expect(
         page.getByText(en.notificationsInbox.blocked, { exact: true })
       ).toHaveCount(0);

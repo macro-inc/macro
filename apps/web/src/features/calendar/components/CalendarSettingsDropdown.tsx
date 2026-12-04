@@ -277,7 +277,9 @@ function DesktopCalendarSettings(props: {
                 >
                   {match(account.action)
                     .with('enable', () => t('calendar.settingsMenuEnable'))
-                    .with('reconnect', () => t('calendar.settingsMenuReconnect'))
+                    .with('reconnect', () =>
+                      t('calendar.settingsMenuReconnect')
+                    )
                     .with('turnOff', () => t('calendar.settingsMenuTurnOff'))
                     .exhaustive()}
                 </span>

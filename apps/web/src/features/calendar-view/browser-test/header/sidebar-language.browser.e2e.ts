@@ -46,7 +46,8 @@ const SIDEBAR_LABELS = [
   ...SETTINGS_MENU,
 ] as const satisfies Label[];
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 for (const { locale, messages } of LANGUAGES) {
   const words = { ...en.calendar, ...messages.calendar };
@@ -144,7 +145,7 @@ for (const { locale, messages } of LANGUAGES) {
         .replace('{{day}}', words.tomorrow)
         .split('{{time}}');
       expect(rows.tomorrow).toMatch(
-        new RegExp(`^${escape(before)}.+${escape(after)}$`)
+        new RegExp(`^${escapeRegExp(before)}.+${escapeRegExp(after)}$`)
       );
       expect(rows.allDay).toBe(
         words.upcomingAllDay.replace('{{day}}', rows.allDayDate)

@@ -83,7 +83,10 @@ const PERIOD_STEP_LABELS = {
     previous: 'calendar.previousMonth',
     next: 'calendar.nextMonth',
   },
-  timeGridWeek: { previous: 'calendar.previousWeek', next: 'calendar.nextWeek' },
+  timeGridWeek: {
+    previous: 'calendar.previousWeek',
+    next: 'calendar.nextWeek',
+  },
   timeGridDay: { previous: 'calendar.previousDay', next: 'calendar.nextDay' },
   timeGridThreeDay: {
     previous: 'calendar.previousThreeDays',

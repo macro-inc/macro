@@ -58,7 +58,9 @@ for (const { locale, messages } of LANGUAGES) {
       const english = (key: Label) => ({ name: en.calendar[key], exact: true });
 
       await expect(pane.getByRole('button', name('goToToday'))).toBeVisible();
-      await expect(pane.getByRole('button', name('searchEvents'))).toBeVisible();
+      await expect(
+        pane.getByRole('button', name('searchEvents'))
+      ).toBeVisible();
       const month = pane.getByRole('button', name('chooseMonth'));
       await expect(month).toBeVisible();
       for (const key of ['goToToday', 'searchEvents', 'chooseMonth'] as const)

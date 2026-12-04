@@ -164,9 +164,9 @@ test.describe('the phone calendar menu speaks the interface language', () => {
         const configure = button(team, words.configureTeam);
         await expect(configure).toContainText(words.configure);
         // Configure never reads like the menu's own Settings.
-        await expect(menu.getByText(words.settings, { exact: true })).toHaveCount(
-          1
-        );
+        await expect(
+          menu.getByText(words.settings, { exact: true })
+        ).toHaveCount(1);
 
         const bookingLinks = menu.getByRole('region', {
           name: words.bookingLinks,

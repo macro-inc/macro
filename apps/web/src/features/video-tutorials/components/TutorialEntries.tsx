@@ -178,10 +178,7 @@ export function TutorialSidebarItemView(
         </span>
       </ViewSidebar.Item>
       <div class="absolute top-1/2 right-0 -translate-y-1/2">
-        <DismissButton
-          onDismiss={props.onDismiss}
-          label={props.dismissLabel}
-        />
+        <DismissButton onDismiss={props.onDismiss} label={props.dismissLabel} />
       </div>
     </div>
   );

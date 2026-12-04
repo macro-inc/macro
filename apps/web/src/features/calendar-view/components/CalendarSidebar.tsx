@@ -164,9 +164,7 @@ function UpcomingEventsSection() {
     >
       <CollapsibleSection.Header ref={tourTarget(CALENDAR_TOUR.upcoming)}>
         <CollapsibleSection.Trigger class="min-w-0 flex-1">
-          <span class="min-w-0 truncate">
-            {t('calendar.upcomingEvents')}
-          </span>
+          <span class="min-w-0 truncate">{t('calendar.upcomingEvents')}</span>
           <CollapsibleSection.Indicator />
         </CollapsibleSection.Trigger>
         <CopyAvailabilityButton class="size-(--sidebar-control-size) rounded-lg" />
