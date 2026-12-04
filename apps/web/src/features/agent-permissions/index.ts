@@ -5,7 +5,6 @@ export {
   declineReasonName,
   methodsTitle,
 } from './components/wording';
-export { MACRO_IDS } from './core/macro-ids';
 export type {
   ChangePermissionsResult,
   ExecutionPermission,
@@ -43,6 +42,7 @@ export {
   useBackToConversation,
 } from './views/agent-permissions-link';
 export { AgentPermissionsPanel } from './views/agent-permissions-panel';
+export { MACRO_IDS } from './views/macro-ids';
 export {
   defaultNewAgentPermissions,
   NewAgentPermissionsSection,

@@ -7,7 +7,6 @@ import {
 } from '../components/permission-source';
 import { PermissionTable } from '../components/permission-table';
 import { PermissionTableSkeleton } from '../components/permission-table-skeleton';
-import { MACRO_IDS } from '../core/macro-ids';
 import {
   type NewAgentPermissions,
   policyAgentId,
@@ -25,6 +24,7 @@ import {
   useAgentPolicyQuery,
   usePermissionCatalogQuery,
 } from '../queries/policy';
+import { MACRO_IDS } from './macro-ids';
 
 /** The form's starting choice: follow Macro. */
 export function defaultNewAgentPermissions(): NewAgentPermissions {

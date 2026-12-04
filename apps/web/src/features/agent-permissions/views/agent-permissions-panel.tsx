@@ -18,7 +18,6 @@ import {
 import { PermissionTable } from '../components/permission-table';
 import { PermissionTableSkeleton } from '../components/permission-table-skeleton';
 import { saveErrorMessage } from '../components/settings-wording';
-import { MACRO_IDS } from '../core/macro-ids';
 import type {
   PermissionKind,
   PermissionState,
@@ -38,6 +37,7 @@ import {
   useEditPolicyEntriesMutation,
   usePermissionCatalogQuery,
 } from '../queries/policy';
+import { MACRO_IDS } from './macro-ids';
 
 /**
  * One agent's permissions, expanded inline under its row in Settings →
