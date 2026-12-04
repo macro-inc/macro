@@ -22,6 +22,7 @@ test('a tall image fills the space between a floating header and bottom bar', as
     .toBe(Math.round(bar.y - top));
   const fitted = await image.boundingBox();
   if (!fitted) throw new Error('The image is not rendered');
-  expect(fitted.y).toBeCloseTo(top, 0);
-  expect(fitted.y + fitted.height).toBeCloseTo(bar.y, 0);
+  // The zoom layer keeps a sub-pixel translate after fitting.
+  expect(Math.abs(fitted.y - top)).toBeLessThanOrEqual(1);
+  expect(Math.abs(fitted.y + fitted.height - bar.y)).toBeLessThanOrEqual(1);
 });

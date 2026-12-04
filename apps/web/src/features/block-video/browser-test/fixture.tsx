@@ -5,7 +5,8 @@
  * starts with a few comments from someone else, and `?width=` sets the
  * width of the pane. The bar above the review stands in for the app's
  * header, where the review puts its Comments toggle; `?pane` floats it and a
- * bottom bar over the review, reserving their heights as a touch pane does.
+ * bottom bar over the review, with their heights reserved as the app does on
+ * touch.
  */
 
 import '@app/index.css';

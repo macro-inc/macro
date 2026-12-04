@@ -21,7 +21,7 @@ const TALL = new Blob(
 
 /**
  * `?pane`: a touch pane whose header and bottom bar float over its content,
- * reserving their heights as the app's split panes do.
+ * with their heights reserved as the app reserves them.
  */
 function TouchPane() {
   return (

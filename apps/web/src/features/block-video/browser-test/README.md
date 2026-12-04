@@ -25,8 +25,8 @@ Open `http://127.0.0.1:3147/`. Query parameters:
 - `?readonly`: a viewer who may not comment;
 - `?unsupported`: a format with nothing to play;
 - `?width=600px`: the width of the pane the review sits in;
-- `?pane`: the header bar and a bottom bar float over the review and reserve
-  their heights, as a touch pane's do;
+- `?pane`: the header bar and a bottom bar float over the review, with their
+  heights reserved as the app does on touch;
 - `?theme=light`: the light theme.
 
 Test-only `window.videoFixture`: `threads()`, `arrive(text, anchor)` (someone
