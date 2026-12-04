@@ -193,8 +193,58 @@ new aws.route53.Record(`${name}-ssh-${stack}`, {
     { name: sshNlb.dnsName, zoneId: sshNlb.zoneId, evaluateTargetHealth: true },
   ],
 });
+// Artifact content (`crates/artifacts`): each artifact's page at
+// `<document id>.artifacts.<domain>` and Macro's frame document at
+// `frame.artifacts.<domain>`. The pages run agent-written code too, so they
+// share this zone outside macro.com; the document storage service serves them
+// through the shared gateway ALB, which attaches this certificate.
+const artifactContentDomain = `artifacts.${domain}`;
+const artifactCertificate = new aws.acm.Certificate(
+  `${name}-artifacts-${stack}`,
+  {
+    domainName: `*.${artifactContentDomain}`,
+    validationMethod: 'DNS',
+    tags,
+  }
+);
+const artifactValidation = artifactCertificate.domainValidationOptions.apply(
+  (options) =>
+    options.map(
+      (option, i) =>
+        new aws.route53.Record(`${name}-artifacts-validation-${i}-${stack}`, {
+          zoneId,
+          name: option.resourceRecordName,
+          type: option.resourceRecordType,
+          records: [option.resourceRecordValue],
+          ttl: 60,
+        })
+    )
+);
+const artifactValidated = new aws.acm.CertificateValidation(
+  `${name}-artifacts-${stack}`,
+  {
+    certificateArn: artifactCertificate.arn,
+    validationRecordFqdns: artifactValidation.apply((records) =>
+      records.map((record) => record.fqdn)
+    ),
+  }
+);
+new aws.route53.Record(`${name}-artifacts-wildcard-${stack}`, {
+  zoneId,
+  name: `*.${artifactContentDomain}`,
+  type: 'A',
+  aliases: [
+    {
+      name: gateway.albDnsName,
+      zoneId: gateway.albZoneId,
+      evaluateTargetHealth: true,
+    },
+  ],
+});
 // The agent harness is the sole compute host; this stack owns networking only.
 export const previewDomain = domain;
+export const artifactContentHost = artifactContentDomain;
+export const artifactContentCertificateArn = artifactValidated.certificateArn;
 export const previewSshHost = sshHost;
 export const previewTaskSecurityGroupId = taskSg.id;
 export const previewControlTargetGroupArn = control.target_group.arn;

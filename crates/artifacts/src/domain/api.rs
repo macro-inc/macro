@@ -1,0 +1,96 @@
+//! The artifact use cases inbound adapters call.
+
+use std::future::Future;
+
+use chrono::{DateTime, Utc};
+use entity_access::domain::models::EntityAccessReceipt;
+use model_owner::CreationPrincipal;
+use models_permissions::share_permission::access_level::{EditAccessLevel, ViewAccessLevel};
+
+use crate::domain::error::ArtifactError;
+use crate::domain::models::{
+    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, FileContent, PageInput, ServedFile,
+    VersionNumber, VersionSummary,
+};
+use crate::domain::origins::ContentOrigins;
+
+/// Create, save, restore, read back, show and serve artifacts.
+pub trait ArtifactsApi: Send + Sync + 'static {
+    /// The content domain this service serves.
+    fn origins(&self) -> &ContentOrigins;
+
+    /// Create an artifact document for `principal`, link sharing off, with
+    /// `request.page` as version 1.
+    fn create(
+        &self,
+        principal: &CreationPrincipal,
+        request: CreateArtifact,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Artifact, ArtifactError>> + Send;
+
+    /// Save `page` as the version after `base_version`, which must be the
+    /// current one.
+    fn publish(
+        &self,
+        receipt: &EntityAccessReceipt<EditAccessLevel>,
+        base_version: VersionNumber,
+        page: PageInput,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<ArtifactVersion, ArtifactError>> + Send;
+
+    /// Save version `number` again as the version after `base_version`.
+    fn restore(
+        &self,
+        receipt: &EntityAccessReceipt<EditAccessLevel>,
+        number: VersionNumber,
+        base_version: VersionNumber,
+        message: Option<String>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<ArtifactVersion, ArtifactError>> + Send;
+
+    /// The artifact and the version it serves.
+    fn artifact(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Artifact, ArtifactError>> + Send;
+
+    /// The artifact's versions, newest first.
+    fn versions(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Vec<VersionSummary>, ArtifactError>> + Send;
+
+    /// One version.
+    fn version(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        number: VersionNumber,
+    ) -> impl Future<Output = Result<ArtifactVersion, ArtifactError>> + Send;
+
+    /// Every file of version `number` with its bytes.
+    fn files(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        number: VersionNumber,
+    ) -> impl Future<Output = Result<Vec<FileContent>, ArtifactError>> + Send;
+
+    /// What the frame needs to show version `number` (the current one when
+    /// `None`) at `scene` to the receipt's viewer.
+    fn view(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        number: Option<VersionNumber>,
+        scene: Option<String>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<ArtifactView, ArtifactError>> + Send;
+
+    /// The file at `path` of the version `token` opens on `document_id`'s
+    /// origin.
+    fn content(
+        &self,
+        document_id: &str,
+        token: &str,
+        path: &str,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<ServedFile, ArtifactError>> + Send;
+}

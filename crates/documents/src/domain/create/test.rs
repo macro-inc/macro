@@ -110,7 +110,8 @@ impl DocumentCreationService for FakeCreationService {
     }
 
     async fn mark_document_uploaded(&self, _document_id: &str) -> Result<(), DocumentError> {
-        panic!("unexpected mark_document_uploaded call")
+        self.lifecycle.lock().unwrap().push("uploaded");
+        Ok(())
     }
 
     async fn ready_imported_document(
@@ -739,5 +740,34 @@ async fn failed_native_canvas_creation_removes_its_metadata() {
     assert_eq!(
         *lifecycle.lock().unwrap(),
         vec!["create", "canvas_ready", "cleanup"]
+    );
+}
+
+#[tokio::test]
+async fn an_artifact_starts_with_link_sharing_off_whatever_was_asked() {
+    let tracker = RecordingMentionTracker::default();
+    let creator = creator(&tracker);
+    let metadata = NewDocumentMetadata::builder("Pipeline")
+        .initial_link_share(models_permissions::share_permission::LinkShareState::On {
+            scope: models_permissions::share_permission::LinkShare::Public,
+            level: models_permissions::share_permission::access_level::AccessLevel::Edit,
+        })
+        .build();
+    let created = creator
+        .create_artifact(&CreationPrincipal::User(owner()), metadata)
+        .await
+        .unwrap();
+
+    assert!(created.response().document_response.presigned_url.is_none());
+    let calls = creator.document_service.calls.lock().unwrap();
+    let (_, document) = &calls[0];
+    assert_eq!(document.file_type, Some(FileType::Artifact));
+    assert_eq!(
+        document.initial_link_share,
+        InitialLinkShare::Exact(models_permissions::share_permission::LinkShareState::Off)
+    );
+    assert_eq!(
+        *creator.document_service.lifecycle.lock().unwrap(),
+        vec!["create", "uploaded"]
     );
 }

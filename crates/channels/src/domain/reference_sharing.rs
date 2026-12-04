@@ -16,6 +16,13 @@ use model_file_type::FileType;
 /// A PDF grants comment access so channel members can annotate it, capped at
 /// the sharer's own access. `file_type` is the referenced document's file type.
 ///
+/// An artifact grants the poster's own level up to Comment, which an artifact
+/// shows as "Can use": someone who can only view passes on view, and nobody
+/// passes on Edit (changing its code) by posting. An artifact that shares data
+/// through a live shared read will be passed on only by its owner's post; that
+/// rule needs the shared-read grants and belongs beside this arm when they
+/// exist.
+///
 /// Posting a form lets the channel respond to it: anyone who can see the form
 /// grants View, whatever their own level. Edit is never granted by posting.
 ///
@@ -46,7 +53,9 @@ pub(crate) fn grant_level(
             _,
         )
         | (_, None) => None,
-        (ReferencedShareItemType::Document, Some(level)) if file_type == Some(FileType::Pdf) => {
+        (ReferencedShareItemType::Document, Some(level))
+            if matches!(file_type, Some(FileType::Pdf | FileType::Artifact)) =>
+        {
             Some(level.min(AccessLevel::Comment))
         }
         (_, Some(_)) => Some(AccessLevel::View),

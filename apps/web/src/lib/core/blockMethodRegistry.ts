@@ -33,6 +33,7 @@ export interface BlockMethodRegistry {
   pptx: EmptySpec;
   psd: EmptySpec;
   fig: EmptySpec;
+  artifact: EmptySpec;
   ai: EmptySpec;
   project: EmptySpec;
   start: EmptySpec;

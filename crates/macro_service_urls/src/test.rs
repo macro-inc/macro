@@ -31,6 +31,11 @@ fn auth_service_url_parses() {
 }
 
 #[test]
+fn artifact_content_url_parses() {
+    assert_parses_for_all_environments(ArtifactContentUrl::default_for_environment);
+}
+
+#[test]
 fn document_storage_service_url_parses() {
     assert_parses_for_all_environments(DocumentStorageServiceUrl::default_for_environment);
 }

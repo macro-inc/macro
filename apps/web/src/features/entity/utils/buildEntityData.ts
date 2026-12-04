@@ -114,6 +114,7 @@ export function buildEntityData(
         'pptx',
         'psd',
         'fig',
+        'artifact',
         'ai',
         'video',
         'unknown',
