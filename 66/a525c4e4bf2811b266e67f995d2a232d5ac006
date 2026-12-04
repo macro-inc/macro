@@ -1,0 +1,19 @@
+docs/design/agent-language.md
+  s_ed6f990f9fb697::t_6f561473c2ef55 72-75,121-131,931-932,1237-1238,1290-1293,1540-1543,1653,1960,2328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "66a525c4e4bf2811b266e67f995d2a232d5ac006",
+  "prompts": {},
+  "sessions": {
+    "s_ed6f990f9fb697": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fdb9b98-b988-4901-9fa1-2713d9972986",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
