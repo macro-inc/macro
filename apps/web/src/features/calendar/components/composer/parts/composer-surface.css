@@ -17,7 +17,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-calendar-composer-positioner] {
+  [data-calendar-composer-positioner][data-composer-motion='true'] {
     transition: none;
   }
 }
