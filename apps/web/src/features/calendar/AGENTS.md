@@ -40,7 +40,10 @@ owns the legacy host.
   through FullCalendar's date environment). No FullCalendar locale is registered,
   so pass its UI strings via `t` options (changing function identity when
   messages load). Reuse each slot's FullCalendar within a view type and
-  remeasure when host resizes without a window event.
+  remeasure when host resizes without a window event. Read chip render props
+  inside JSX/components, never in `EventContent`'s body (otherwise every chip
+  rebuilds on any event change), and preserve unchanged objects via
+  `keepUnchangedEvents`.
 - **Outside clicks & popovers:** Pass `onPointerDownOutside={closeMenuWithoutCreatingEvent}`
   (`utils/open-event-outside-press.ts`) on every header/sidebar/search/nested
   popover so dismissing a menu does not create an event on the grid. Keep event

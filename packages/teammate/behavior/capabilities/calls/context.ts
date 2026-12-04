@@ -23,7 +23,6 @@ import { type VoiceNeeds, voicePorts } from './context/voice.ts';
 import { idList, ledger } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
-import { preferencesFile } from './preferences.ts';
 import { CallNote, noteLine, notesFor } from './record.ts';
 import { liveJoins, pollMs, pulse, type Watcher, watchState } from './watch.ts';
 
@@ -61,12 +60,6 @@ export const callsContext = (
     dm: chat.dm,
     side,
   });
-  const preferencesPath = join(config.root, preferencesFile);
-  /** The agent's call preferences file, in its repository. */
-  const preferences = {
-    read: () => disk.read(preferencesPath),
-    write: (text: string) => disk.write(preferencesPath, text),
-  };
   /** Every finished call's summary, for the next reply in its conversation. */
   const notes = ledger<
     CallNote,
@@ -148,7 +141,7 @@ export const callsContext = (
     hungUp: ledgers.hungUp,
     place: ledgers.place,
     makeShare: share.make,
-    preferences: preferences.read,
+    behavior: { read: disk.read, root: config.root },
     work,
     jobs,
     people,
@@ -160,7 +153,6 @@ export const callsContext = (
       paths,
       watcher,
       allowed,
-      preferences,
       notes,
       workNote,
       side,

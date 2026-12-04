@@ -1,0 +1,166 @@
+import { expect, test } from 'bun:test';
+import { passthrough } from '../../../agent/trace.ts';
+import { join, memoryDisk } from '../../../context/test/fakes.ts';
+import { behaviorSettingsPorts } from '../context.ts';
+import { mySettings, setMySetting } from '../index.ts';
+import { readBehavior } from '../registry.ts';
+
+test('with no file every setting is its default; a set one is written, read back and confirmed', async () => {
+  const disk = memoryDisk();
+  const context = {
+    behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
+    trace: passthrough,
+  };
+
+  expect(await mySettings(context)).toEqual({
+    settings: [
+      {
+        key: 'greetOnJoin',
+        value: true,
+        default: true,
+        description:
+          'Say "Hi, it\'s <name>." when you join a call you didn\'t place; off, you join and listen.',
+      },
+      {
+        key: 'showTyping',
+        value: true,
+        default: true,
+        description:
+          'Show the typing indicator while you compose a chat reply; off, a reply arrives with no indicator first.',
+      },
+      {
+        key: 'reportUnansweredMail',
+        value: true,
+        default: true,
+        description:
+          'DM your owner what you made of an email you neither answered nor told them about; off, such mail ends quietly (screened-out mail is always told).',
+      },
+    ],
+  });
+
+  expect(
+    await setMySetting(context, { key: 'showTyping', value: false })
+  ).toEqual({ key: 'showTyping', value: false, previous: true });
+  expect(disk.files.get('/agent/config/behavior.json')).toBe(
+    '{\n  "greetOnJoin": true,\n  "showTyping": false,\n  "reportUnansweredMail": true\n}\n'
+  );
+  expect(
+    (await mySettings(context)).settings.find(({ key }) => key === 'showTyping')
+      ?.value
+  ).toBe(false);
+});
+
+test('an unknown key or a value a setting cannot take is refused, and the file is left alone', async () => {
+  const disk = memoryDisk({
+    '/agent/config/behavior.json': '{ "showTyping": false }\n',
+  });
+  const context = {
+    behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
+    trace: passthrough,
+  };
+
+  // A script or the shell can pass anything, whatever the types say.
+  const unknown = JSON.parse('{ "key": "greetLoudly", "value": false }');
+  await expect(setMySetting(context, unknown)).rejects.toThrow(
+    'no setting "greetLoudly": the settings are greetOnJoin, showTyping, reportUnansweredMail'
+  );
+  const notBoolean = JSON.parse('{ "key": "greetOnJoin", "value": "no" }');
+  await expect(setMySetting(context, notBoolean)).rejects.toThrow(
+    'greetOnJoin takes boolean, not "no"'
+  );
+  const noValue = JSON.parse('{ "key": "greetOnJoin" }');
+  await expect(setMySetting(context, noValue)).rejects.toThrow(
+    'greetOnJoin takes boolean, not undefined'
+  );
+  expect(disk.files.get('/agent/config/behavior.json')).toBe(
+    '{ "showTyping": false }\n'
+  );
+});
+
+test('a change that does not read back is not confirmed', async () => {
+  const disk = memoryDisk();
+  const context = {
+    behaviorSettings: {
+      ...behaviorSettingsPorts({ disk, root: '/agent', join }),
+      // A write that never lands.
+      write: async () => undefined,
+    },
+    trace: passthrough,
+  };
+  await expect(
+    setMySetting(context, { key: 'greetOnJoin', value: false })
+  ).rejects.toThrow('greetOnJoin still reads true');
+});
+
+test('a file that is not valid reads as defaults, keeping the values that are, and says why', async () => {
+  const read = (files: Readonly<Record<string, string>>) =>
+    readBehavior({ read: async (path) => files[path], root: '/agent' });
+
+  expect(
+    await read({ '/agent/config/behavior.json': '{ "showTyping": false }' })
+  ).toEqual({
+    settings: {
+      greetOnJoin: true,
+      showTyping: false,
+      reportUnansweredMail: true,
+    },
+  });
+  expect(
+    await read({
+      '/agent/config/behavior.json':
+        '{ "showTyping": false, "greetOnJoin": "no" }',
+    })
+  ).toEqual({
+    settings: {
+      greetOnJoin: true,
+      showTyping: false,
+      reportUnansweredMail: true,
+    },
+    problem: 'config/behavior.json: greetOnJoin not valid, used the default',
+  });
+  const garbled = await read({ '/agent/config/behavior.json': 'not json' });
+  expect(garbled.settings).toEqual({
+    greetOnJoin: true,
+    showTyping: true,
+    reportUnansweredMail: true,
+  });
+  expect(garbled.problem).toStartWith('config/behavior.json: SyntaxError');
+  expect((await read({ '/agent/config/behavior.json': '[]' })).problem).toBe(
+    'config/behavior.json: it is not a JSON object'
+  );
+
+  const unreadable = await readBehavior({
+    read: async () => {
+      throw new Error('EACCES');
+    },
+    root: '/agent',
+  });
+  expect(unreadable).toEqual({
+    settings: {
+      greetOnJoin: true,
+      showTyping: true,
+      reportUnansweredMail: true,
+    },
+    problem: 'config/behavior.json: Error: EACCES',
+  });
+});
+
+test('greetOnJoin set with the old callPreferences is kept until behavior.json sets it, and the first change moves it there', async () => {
+  const disk = memoryDisk({
+    '/agent/config/calls.json': '{\n  "greetOnJoin": false\n}\n',
+  });
+  const ports = behaviorSettingsPorts({ disk, root: '/agent', join });
+  expect((await ports.read()).settings.greetOnJoin).toBe(false);
+
+  await setMySetting(
+    { behaviorSettings: ports, trace: passthrough },
+    { key: 'reportUnansweredMail', value: false }
+  );
+  expect(disk.files.get('/agent/config/behavior.json')).toBe(
+    '{\n  "greetOnJoin": false,\n  "showTyping": true,\n  "reportUnansweredMail": false\n}\n'
+  );
+
+  // behavior.json wins once it says.
+  disk.files.set('/agent/config/behavior.json', '{ "greetOnJoin": true }\n');
+  expect((await ports.read()).settings.greetOnJoin).toBe(true);
+});
