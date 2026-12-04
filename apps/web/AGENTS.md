@@ -334,7 +334,8 @@ typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
 them, a short Command K keeping each highlighted **Search for** suggestion
-in view, and Cmd+K listing the search service's names while the cache doesn't
+in view (a very short one too, where three rows fit the list but not the
+card), and Cmd+K listing the search service's names while the cache doesn't
 answer, with the fixture's `stalled-cache`; `GLOBAL_SEARCH_SCREENSHOT_DIR`
 saves those cases' screenshots) has a
 backend-free regression:
@@ -891,7 +892,13 @@ the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone. It also draws a new event in German and
 Japanese: the grid's block names it in the interface language, while the
-composer, not translated yet, names it in English like its fields.
+composer, not translated yet, names it in English like its fields. It walks
+the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
+description editor for the fields beside it (an Escape the mention search
+takes stays), a folded summary opened by Enter or a click focuses the first
+field it reveals, and `?popover` opens a new event in the real popover split,
+with the composer's chunk held until the test calls `loadComposer`, which must
+start on the title.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
@@ -918,8 +925,12 @@ language's messages arrive switches once they load:
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
-states, and the controls that show the rest of a long list and hide it again,
-by mouse and keyboard, in the same suite. Agenda's rows, the phone Month
+states, the controls that show the rest of a long list and hide it again,
+by mouse and keyboard, and how a series repeats, worded on the reader's
+days (a Tokyo Thursday morning repeats on Wednesdays in New York; a rule no
+wording says there names Tokyo's zone), in the same suite. Event details and
+forwarded invitations, not translated yet, say how a series repeats in
+English (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
 real components), while the composer, not translated yet, keeps its All day toggle
 in English beside its other labels (`composer.browser.e2e.ts`).
@@ -957,8 +968,8 @@ its last day, a time zone already in tomorrow moves the Tab stop to its today,
 and the keyboard follows a chosen time to the details heading and back.
 In a touch phone context (`hasTouch`, `isMobile`; the fixture sets
 `data-touch-device` as the app's boot does, so `touch:` styles apply) the
-times, fields and buttons are at least 44 px tall, and on desktop they stay
-compact.
+times, fields and buttons are at least 44 px tall and, on a 360 px phone, the
+days 44 px square; on desktop the times, fields and buttons stay compact.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
@@ -983,18 +994,22 @@ and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e
 In the same file, Escape on the duration slider (focused by Next over an
 invalid duration) or a Booking rules slider hides the slider's value first,
 then asks to discard or closes the editor.
+In the same file, the arrow, Page and Home/End keys step the whole duration from
+either box (minutes carry into hours, from 5 minutes to 8 hours), and Enter in
+them keeps the editor on Details.
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
 A form's Preview has a backend-free browser regression
 (`/src/features/block-form/browser-test/index.html`: the real respond view over
-the mock form context; `?form=plain` has no booking step; `?form=live` is a
+the mock form context, framed with no padding of its own as the app frames it;
+`?form=plain` has no booking step; `?form=live` is a
 respondent's form whose host refuses every booking): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
-page. On a touch phone the booking step's times, fields and buttons are at
-least 44 px tall. A refused booking on a live form's booking step returns the
+page. On a touch phone the booking step's times, fields and buttons, and both
+Start overs, are at least 44 px tall and, at 360 px, its days 44 px square. A refused booking on a live form's booking step returns the
 keyboard to the details; on `?form=taken`, whose first time sent is taken
 first, the booking step goes back to its times, keeping the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
@@ -1710,6 +1725,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Run desktop/phone controls with `bunx playwright test --config src/features/crm/browser-test/archive/playwright.config.ts`;
   `browser-test/people` and `browser-test/team` additionally cover synthetic query adapters;
   `browser-test/team` also scrolls a 120-person company through three Team pages.
+  Service-storage clients import the GraphQL Soup client as `./graphql-soup`, which no
+  stub catches, so these harnesses stub each `@service-storage` CRM client their fixture
+  reaches by name. One that slips through bundles every block, and the build fails, first
+  with "Not a directory": a bare string alias also matches subpaths, so
+  `@app/lib/analytics/posthog` resolved into the stub file. Anchor aliases (`^name$`).
 - Main Tasks mounts reusable GraphQL saved views; keep embedded Project/CRM task lists unchanged. Read `src/features/tasks-view/AGENTS.md` for filter, draft, navigation, and browser checks.
 - Email mounts the same saved views (`kind: "email"`); read `src/features/email-view/AGENTS.md` before changing its definition, sidebar section, or mobile picker.
 - Enable persisted email/calendar review controls only for the review’s saved acting account; historical reviews fall back to the session owner. Require session edit access on desktop and mobile.

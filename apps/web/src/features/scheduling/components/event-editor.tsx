@@ -29,12 +29,13 @@ import {
   type EventDetail,
   type EventEditorStep,
 } from '../core/event-editor';
-import type {
-  AvailabilitySchedule,
-  BookingQuestion,
-  EventType,
-  EventValidationIssue,
-  SchedulingMember,
+import {
+  type AvailabilitySchedule,
+  type BookingQuestion,
+  EVENT_DURATION_MINUTES,
+  type EventType,
+  type EventValidationIssue,
+  type SchedulingMember,
 } from '../core/types';
 import { BookingAccountField } from './booking-account-field';
 import { BookingDurationInput } from './booking-duration-input';
@@ -411,8 +412,8 @@ export function EventEditor(props: EventEditorProps) {
               <BookingValueSlider
                 label="Duration"
                 value={props.draft.durationMinutes}
-                min={5}
-                max={480}
+                min={EVENT_DURATION_MINUTES.min}
+                max={EVENT_DURATION_MINUTES.max}
                 unit="min"
                 units={MINUTE_UNITS}
                 sliderStep={15}

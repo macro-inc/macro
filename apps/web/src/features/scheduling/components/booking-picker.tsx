@@ -229,7 +229,7 @@ export function BookingPicker(props: {
   return (
     <section class="@container overflow-hidden rounded-2xl border border-edge-muted bg-surface-1 text-ink">
       <div class="grid @3xl:grid-cols-[260px_minmax(0,1fr)]">
-        <aside class="border-b border-edge-muted bg-surface-0 p-5 @md:p-7 @3xl:border-r @3xl:border-b-0">
+        <aside class="border-b border-edge-muted bg-surface-0 p-5 touch:@max-md:px-3 @md:p-7 @3xl:border-r @3xl:border-b-0">
           <Show when={props.profile.name}>
             <p class="mb-2 text-sm text-ink-muted">{props.profile.name}</p>
           </Show>
@@ -277,7 +277,7 @@ export function BookingPicker(props: {
         <div class="min-w-0">
           <ol
             aria-label={t('bookingPage.progress')}
-            class="flex items-center gap-5 border-b border-edge-muted px-5 py-4 text-xs @md:px-7"
+            class="flex items-center gap-5 border-b border-edge-muted px-5 py-4 text-xs touch:@max-md:px-3 @md:px-7"
           >
             <li
               aria-current={!flow.selected() ? 'step' : undefined}
@@ -302,7 +302,7 @@ export function BookingPicker(props: {
               {t('bookingPage.yourDetails')}
             </li>
           </ol>
-          <div class="@container/booking-content p-5 @md:p-7">
+          <div class="@container/booking-content p-5 touch:@max-md:px-3 @md:p-7">
             <Show when={flow.error()}>
               {(error) => (
                 <p
@@ -477,7 +477,7 @@ export function BookingPicker(props: {
                           </CorvuCalendar.Nav>
                         </div>
                       </div>
-                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse">
+                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse touch:@max-md:-mx-1 touch:@max-md:w-[calc(100%+0.5rem)]">
                         <thead>
                           <tr>
                             <Index each={guestWeekdays()}>
@@ -498,7 +498,7 @@ export function BookingPicker(props: {
                               <tr>
                                 <Index each={week()}>
                                   {(day) => (
-                                    <CorvuCalendar.Cell class="p-0.5">
+                                    <CorvuCalendar.Cell class="p-0.5 touch:@max-md:p-0">
                                       <Show
                                         when={
                                           day().getMonth() ===

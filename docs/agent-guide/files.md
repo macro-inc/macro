@@ -26,6 +26,15 @@ Folder paths, list filters, and other open splits are not included.
 PDF location links retain the selected page or annotation without unrelated
 query parameters from the surrounding view.
 
+`Cmd+F` (`Ctrl+F` off a Mac) in an open PDF opens its find bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to what the person clicked while it was open before
+coming back to its field. A page takes it back without the PDF moving from
+where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
+that element is gone, the viewer takes it. This is the channel find
+bar's rule (`createFindBarFocus`), checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
+
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
 mutations. Verify moving into a folder and back to root, opening the returned
@@ -572,7 +581,12 @@ existing workspace intact when the flag is off.
   chips. Right-clicking a List row or a Grid card opens the item's actions
   menu (the same Soup entity menu in both layouts); right-clicking the empty
   space around them, outside Trash and Starred, opens the **New** menu's
-  choices, creating in the open folder.
+  choices, creating in the open folder. A desktop pane too narrow for the
+  header's actions hides **List**, **Grid** and **Sort**, then the **Browse** /
+  **All files** tabs, before **New** or **Search Drive** would leave the pane;
+  each comes back once there is room. The sidebar's **My folders** search icon
+  is **Search folders**: it filters the folder tree, while **Search Drive** is
+  the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then **Filter files** (the app's shared filter menu, with **Tags**

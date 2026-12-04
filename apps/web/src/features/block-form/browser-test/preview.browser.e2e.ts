@@ -81,7 +81,8 @@ test.describe('on a phone', () => {
   test("a booking step's times, fields and buttons fit a finger", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 1600 });
+    // The narrowest common phone: the days have the least room there.
+    await page.setViewportSize({ width: 360, height: 1600 });
     await page.goto(fixture);
     await answerName(page);
     await page.getByRole('button', { name: 'Continue to booking' }).click();
@@ -103,6 +104,15 @@ test.describe('on a phone', () => {
           `${control}`
         ).toBeGreaterThanOrEqual(44);
     }
+    const days = page.locator(
+      '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+    );
+    await expect(days.first()).toBeVisible();
+    for (const day of await days.all()) {
+      const box = await day.boundingBox();
+      expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+      expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+    }
     await capture(page, 'booking-step-times-phone');
 
     await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
@@ -110,6 +120,7 @@ test.describe('on a phone', () => {
       page.getByRole('button', { name: /Choose another time/ }),
       page.getByLabel('Email address'),
       page.getByRole('button', { name: 'Booking is off in preview' }),
+      page.getByRole('button', { name: 'Start over' }),
     ]) {
       await expect(control).toBeVisible();
       expect(
@@ -118,6 +129,16 @@ test.describe('on a phone', () => {
       ).toBeGreaterThanOrEqual(44);
     }
     await capture(page, 'booking-step-details-phone');
+  });
+
+  test("Preview complete's Start over fits a finger", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.goto(`${fixture}?form=plain`);
+    await answerName(page);
+    await page.getByRole('button', { name: 'Submit' }).click();
+    const startOver = page.getByRole('button', { name: 'Start over' });
+    await expect(startOver).toBeVisible();
+    expect((await startOver.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   });
 });
 
