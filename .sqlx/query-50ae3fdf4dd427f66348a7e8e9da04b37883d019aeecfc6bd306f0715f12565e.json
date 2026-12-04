@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\",\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\"\n            FROM agent_runtime_update attempt\n            WHERE attempt.computer_id = $3\n              AND attempt.channel = $1 AND attempt.release_version = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "computer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "batch!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "outcome",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "fenced_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "back_online_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "deferred!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "superseded!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "50ae3fdf4dd427f66348a7e8e9da04b37883d019aeecfc6bd306f0715f12565e"
+}

@@ -34,7 +34,7 @@ threads, pins, recents, notifications, folders, activity.
   The websocket upgrade's `graphql.websocket.upgrade` span records the
   socket's opaque `viewer.id` (never the email-bearing Macro user id); the web
   checks each socket's account with `query SocketViewer { user { id } }`.
-- PR detail stack reads use the neutral provider port with the repository-scoped GitHub App adapter; related Macro record IDs remain source-authorized and optional.
+- PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL, resolving optional Macro record IDs within the source; never call GitHub to populate a stack during a read.
 - `src/api/graphql_soup/stream.rs`: `POST /soup/graphql/stream` (streamed
   cache sync): plans a pass's lanes from the client's saved lane state, runs
   their paged Soup and calendar queries with the `/soup/graphql` request

@@ -1,24 +1,31 @@
 //! [`ReleaseChannels`] in memory, with the Postgres adapter's rules.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use semver::Version;
 
 use super::FakeError;
-use crate::domain::ids::ComputerId;
+use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
     ReleaseChannelError, check_release_version,
 };
+use crate::domain::release_rollout::ChannelComputer;
 
 /// A computer's channel and last applied runtime release.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ComputerRuntime {
     pub channel: Option<ChannelName>,
     pub version: Option<Version>,
+    /// Running and awake.
+    pub ready: bool,
+    /// Its host, when not one every pass drives.
+    pub host: Option<HostId>,
+    /// Since when it is held for operator recovery.
+    pub held_since: Option<DateTime<Utc>>,
 }
 
 /// Channels by name, and the computers that exist.
@@ -26,6 +33,8 @@ pub struct ComputerRuntime {
 pub struct FakeReleaseChannels {
     pub channels: Mutex<BTreeMap<ChannelName, ReleaseChannel>>,
     pub computers: Mutex<HashMap<ComputerId, ComputerRuntime>>,
+    /// The channels whose rollout lock is held.
+    pub rollout_locks: Arc<Mutex<HashSet<ChannelName>>>,
 }
 
 type FakeResult<T> = ChannelResult<T, FakeError>;
@@ -51,18 +60,27 @@ impl FakeReleaseChannels {
             .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
         Ok(change(channel))
     }
+}
 
-    fn other_default(&self, name: &ChannelName) -> bool {
-        self.channels
-            .lock()
-            .unwrap()
-            .values()
-            .any(|channel| channel.settings.is_default && channel.name != *name)
-    }
+/// Whether a channel other than `name` in `channels` is the default.
+fn other_default(channels: &BTreeMap<ChannelName, ReleaseChannel>, name: &ChannelName) -> bool {
+    channels
+        .values()
+        .any(|channel| channel.settings.is_default && channel.name != *name)
+}
+
+/// Whether `channel` is unpaused and still as a pass `read` it: storage's
+/// fence on a rollout pass's writes.
+fn unchanged(channel: &ReleaseChannel, read: &ReleaseChannel) -> bool {
+    channel.pause.is_none()
+        && channel.updated_at == read.updated_at
+        && channel.target == read.target
+        && channel.candidate == read.candidate
 }
 
 impl ReleaseChannels for FakeReleaseChannels {
     type Err = FakeError;
+    type RolloutLock = FakeRolloutLock;
 
     async fn list(&self) -> FakeResult<Vec<ReleaseChannel>> {
         Ok(self.channels.lock().unwrap().values().cloned().collect())
@@ -87,10 +105,13 @@ impl ReleaseChannels for FakeReleaseChannels {
         channel: NewReleaseChannel,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
-        if self.channels.lock().unwrap().contains_key(&channel.name) {
+        // One guard over the check and the insert, as the table's primary
+        // key and unique default index hold them in one statement.
+        let mut channels = self.channels.lock().unwrap();
+        if channels.contains_key(&channel.name) {
             return Err(ReleaseChannelError::Exists(channel.name));
         }
-        if channel.settings.is_default && self.other_default(&channel.name) {
+        if channel.settings.is_default && other_default(&channels, &channel.name) {
             return Err(ReleaseChannelError::DefaultTaken);
         }
         let created = ReleaseChannel {
@@ -100,34 +121,35 @@ impl ReleaseChannels for FakeReleaseChannels {
             candidate: None,
             settings: channel.settings,
             pause: None,
+            resumed_at: None,
             set_at: now,
             updated_at: now,
         };
-        self.channels
-            .lock()
-            .unwrap()
-            .insert(channel.name, created.clone());
+        channels.insert(channel.name, created.clone());
         Ok(created)
     }
 
     async fn update_settings(
         &self,
         name: &ChannelName,
+        read: &ChannelSettings,
         settings: &ChannelSettings,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
-        if !self.channels.lock().unwrap().contains_key(name) {
-            return Err(ReleaseChannelError::NotFound(name.clone()));
+        let mut channels = self.channels.lock().unwrap();
+        let taken = settings.is_default && other_default(&channels, name);
+        let channel = channels
+            .get_mut(name)
+            .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        if channel.settings != *read {
+            return Err(ReleaseChannelError::Changed(name.clone()));
         }
-        if settings.is_default && self.other_default(name) {
+        if taken {
             return Err(ReleaseChannelError::DefaultTaken);
         }
-        self.change(name, |channel| {
-            channel.settings = settings.clone();
-            channel.updated_at = now;
-            true
-        })?;
-        Ok(self.channels.lock().unwrap()[name].clone())
+        channel.settings = settings.clone();
+        channel.updated_at = now;
+        Ok(channel.clone())
     }
 
     async fn set_candidate(
@@ -153,19 +175,64 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(channel.clone())
     }
 
-    async fn promote_candidate(
+    async fn set_target(
         &self,
         name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<ReleaseChannel> {
+        check_release_version(version)?;
+        let mut channels = self.channels.lock().unwrap();
+        let channel = channels
+            .get_mut(name)
+            .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        if !channel.major.includes(version) {
+            return Err(ReleaseChannelError::WrongMajor {
+                channel: channel.name.clone(),
+                major: channel.major,
+                version: version.clone(),
+            });
+        }
+        channel.target = Some(version.clone());
+        channel.candidate = None;
+        channel.set_at = now;
+        channel.updated_at = now;
+        Ok(channel.clone())
+    }
+
+    async fn promote_candidate(
+        &self,
+        read: &ReleaseChannel,
         candidate: &Version,
         now: DateTime<Utc>,
     ) -> FakeResult<bool> {
         check_release_version(candidate)?;
-        self.change(name, |channel| {
-            if channel.candidate.as_ref() != Some(candidate) {
+        self.change(&read.name, |channel| {
+            if !unchanged(channel, read) || channel.candidate.as_ref() != Some(candidate) {
                 return false;
             }
             channel.target = channel.candidate.take();
             channel.set_at = now;
+            channel.updated_at = now;
+            true
+        })
+    }
+
+    async fn halt(
+        &self,
+        read: &ReleaseChannel,
+        reason: &PauseReason,
+        now: DateTime<Utc>,
+    ) -> FakeResult<bool> {
+        self.change(&read.name, |channel| {
+            if !unchanged(channel, read) {
+                return false;
+            }
+            channel.pause = Some(ChannelPause {
+                at: now,
+                reason: reason.clone(),
+                notified_at: None,
+            });
             channel.updated_at = now;
             true
         })
@@ -215,6 +282,7 @@ impl ReleaseChannels for FakeReleaseChannels {
             if channel.pause.take().is_none() {
                 return false;
             }
+            channel.resumed_at = Some(now);
             channel.updated_at = now;
             true
         })
@@ -237,17 +305,68 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(std::mem::replace(&mut runtime.channel, channel.cloned()))
     }
 
-    async fn record_runtime_version(
+    /// Every computer here is an agent computer; one with no `host` is on
+    /// a driven host.
+    async fn channel_computers(
         &self,
-        computer: ComputerId,
-        version: &Version,
-    ) -> FakeResult<()> {
-        check_release_version(version)?;
-        let mut computers = self.computers.lock().unwrap();
-        let runtime = computers
-            .get_mut(&computer)
-            .ok_or(ReleaseChannelError::UnknownComputer(computer))?;
-        runtime.version = Some(version.clone());
-        Ok(())
+        name: &ChannelName,
+        is_default: bool,
+        hosts: &[HostId],
+    ) -> FakeResult<Vec<ChannelComputer>> {
+        let mut computers: Vec<ChannelComputer> = self
+            .computers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, runtime)| match &runtime.channel {
+                Some(channel) => channel == name,
+                None => is_default,
+            })
+            .map(|(id, runtime)| ChannelComputer {
+                id: *id,
+                runtime_version: runtime.version.clone(),
+                ready: runtime.ready,
+                driven: runtime.host.is_none_or(|host| hosts.contains(&host)),
+                held_since: runtime.held_since,
+            })
+            .collect();
+        computers.sort_by_key(|computer| computer.id.as_uuid());
+        Ok(computers)
+    }
+
+    /// Always: the fake does not know the rollout's updates, so every pass
+    /// reads the channel.
+    async fn rollout_pending(
+        &self,
+        _name: &ChannelName,
+        _is_default: bool,
+        _version: &Version,
+        _resumed_at: Option<DateTime<Utc>>,
+        _hosts: &[HostId],
+    ) -> FakeResult<bool> {
+        Ok(true)
+    }
+
+    async fn lock_rollout(&self, name: &ChannelName) -> FakeResult<Option<FakeRolloutLock>> {
+        let mut held = self.rollout_locks.lock().unwrap();
+        if !held.insert(name.clone()) {
+            return Ok(None);
+        }
+        Ok(Some(FakeRolloutLock {
+            held: Arc::clone(&self.rollout_locks),
+            name: name.clone(),
+        }))
+    }
+}
+
+/// A held [`FakeReleaseChannels`] rollout lock: released on drop.
+pub struct FakeRolloutLock {
+    held: Arc<Mutex<HashSet<ChannelName>>>,
+    name: ChannelName,
+}
+
+impl Drop for FakeRolloutLock {
+    fn drop(&mut self) {
+        self.held.lock().unwrap().remove(&self.name);
     }
 }

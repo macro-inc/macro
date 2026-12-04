@@ -423,6 +423,27 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
   Firecracker image rollout workflow records with the `image-upgrade` binary.
+- The runtime update pass (every 10 s) and the release rollout pass (every
+  30 s, `computers::release_rollout`) run in every environment; release
+  channel rows decide what rolls, and with none nothing does. The rollout
+  pass reads release records from, and presigns bundle downloads in, the
+  required `TEAMMATE_RUNTIME_BUCKET` in the process's AWS region. The
+  agent-harness-service Pulumi stack owns the value (`macro-nix-cache`) and
+  writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand; the task role may list that bucket and read
+  only `agent-runtime-bundles/*` in it. Its origin is
+  `TeammateRuntimeBucketUrl`, which enrollments carry to computers and the
+  update pass checks bundles against: keep the two naming one bucket. The
+  rollout pass runs on the hosts the operator drives (`driven_hosts`).
+  See hosted_runtimes' `domain::release_rollout`.
+- `src/runtime_operations.rs`: the operator's teammate runtime routes,
+  internal key only (`hosted_runtimes::inbound::operator_router`):
+  `/internal/release-channels*` (list, create, settings, candidate,
+  target, promote, pause, resume, pin; `ChannelAdmin` over MacroDB and the
+  release catalog in `TEAMMATE_RUNTIME_BUCKET`) and, where a fleet is
+  attached, `/internal/runtime-updates*` (request one computer's update,
+  read its outcome). `teammates_admin channels` and `runtime` call them,
+  as does the Agent runtime rollout workflow; answers carry ids, versions,
+  settings and counts, never the bundle's presigned URL.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
   `/internal/team_agent_enrollment` route, so an agent computer never enrolls
@@ -884,8 +905,10 @@ must use distinct identities; replicas of one control plane share an identity.
 An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
-The dev computer operator leases service-only runtime update requests and
-runs the fixed guest helper through the existing Firecracker mTLS identity.
+The computer operator leases service-only runtime update requests (an
+operator's, through `/internal/runtime-updates`, and release rollouts') and runs the fixed guest helper as root: through
+the existing Firecracker mTLS identity, or `docker exec -u 0` on a local
+Docker computer.
 See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 Firecracker additionally requires `COMPUTERS_FIRECRACKER_CLIENT_CERT` and

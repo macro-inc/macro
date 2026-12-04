@@ -65,22 +65,28 @@ foreign key: the contacts worker removes them on account deletion.
 `task_dependency_edges` is the indexed Blocked by / Blocking graph owned by `properties`. Assignment foreign keys cascade on cleanup. The standalone backfill CALL commits at most 50 source assignments or 250 references per ordinary batch, admits dense historical rows losslessly, retries contended batches, and projects inverse pages of 50 targets. It canonicalizes source JSON from edges. The tolerant JSON bridge cleans invalid references but preserves valid historical oversized lists until legacy writers drain. `task_completion_guard` applies the owning team's opt-in policy to every Status writer; Completed and Canceled prerequisites resolve blockers.
 - Guard only transitions into Completed; lock conflicting Status assignments before bypassing UPSERT insertion admission and let the actual UPDATE evaluate OLD and NEW.
 
-`agent_runtime_update` stores leased dev operator requests for one
-Firecracker teammate. Unfinished rows hold the computer and keep the
-presigned download URL, which is cleared when an outcome is written.
-`from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
-long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
+`agent_runtime_update` stores leased operator requests for one
+teammate computer on a host a control plane drives, from the dev CLI or a
+release rollout (`channel`,
+`release_version` and `batch` set together). Unfinished rows hold the
+computer and keep the presigned download URL, which is cleared when an
+outcome (and `finished_at`) is written. Rows that settled before migration
+`20261203194405` have an outcome with `finished_at` NULL. `from_version`, `fenced_at`,
+`restarted_at` and `back_online_at` time how long an update keeps the
+teammate unavailable (`crates/hosted_runtimes`).
 
 `github_pull_request` stores nullable `github_created_at` and `default_branch`,
 plus `requested_reviewers` JSONB defaulting to an empty array. These additive
 columns fill on sync, without a backfill; indexed reviewer ids remain separate.
 The partial `idx_foreign_entity_github_source_key_record` uses one source/key array expression, so stale statistics cannot select a source-only index for stack-member ID lookups. It is built concurrently and leaves older readers and writers unchanged.
+`github_pull_request.code_review_stack` stores nullable canonical stack snapshots during sync; older rows and writers remain valid, and readers resolve source-authorized Macro IDs separately.
+Stack refresh publication uses the concurrent partial `idx_foreign_entity_github_lower_key` index to find all source copies across repository casing; source-specific stack authorization retains the separate source/key index.
 
 `release_channel` (one row per teammate runtime release channel) and
 `hosted_runtime.runtime_channel` / `runtime_version` belong to
 `hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
-written by its `release-channel` CLI; migrations never seed them. Deleting
-a channel returns its computers to the default channel.
+written through its operator routes (`teammates_admin channels`); migrations never seed them. Deleting
+a channel returns its computers to the default channel. `release_channel.resumed_at` is the last unpause.
 
 `teammate_repo_migration` belongs to `agent_git`: an index of each agent
 repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain

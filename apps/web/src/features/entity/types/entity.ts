@@ -2,6 +2,7 @@ import type { DateValue } from '@core/util/date';
 import type { ArchiveCause } from '@service-agent-harness/generated/schemas';
 import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
+  CodeReviewStack,
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
   GithubPullRequestReview,
@@ -101,6 +102,8 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     requestedReviewers?: GithubPullRequestUser[];
     requestedReviewerGithubUserIds?: string[];
     reviews?: GithubPullRequestReview[];
+    /** Sync-owned native stack; absent until a complete provider read succeeds. */
+    stack?: CodeReviewStack | null;
     reviewDecision?: GithubPullRequestReviewDecision | null;
     hasConflicts?: boolean;
     mergedBy?: GithubPullRequestUser | null;

@@ -24,7 +24,6 @@ import {
   CalendarEventIdentityFragmentDoc,
   type CalendarMutationPayloadFieldsFragment,
   type CalendarOccurrenceItemFieldsFragment,
-  CalendarsDocument,
   CreateCalendarEventDocument,
   type CreateCalendarEventMutation,
   DeleteCalendarEventDocument,
@@ -1085,7 +1084,13 @@ interface TargetCalendar {
   guestPolicy: boolean;
 }
 
-/** The calendar `calendarId` names, when the caller already holds it. */
+/**
+ * The calendar `calendarId` names, when the caller already holds it. Without
+ * it a new event's local copy carries only the calendar id it was given: the
+ * page colours it once the calendar list names that calendar, and the
+ * server's copy fills in the rest. Reading the list first would hold the
+ * create behind every cache read queued before it, which can take seconds.
+ */
 function knownTargetCalendar({
   calendarId,
   calendar,
@@ -1099,37 +1104,6 @@ function knownTargetCalendar({
     emailAddress: calendar.emailAddress,
     guestPolicy: calendar.capabilities.guestPolicy,
   };
-}
-
-/**
- * The calendar a new event lands on, as the server picks it. A calendar the
- * caller already holds needs no read: the cache answers the list only after
- * every read queued before it, which can take seconds.
- */
-async function targetCalendar(
-  client: Client,
-  target: Pick<CreateCalendarEventArgs, 'calendarId' | 'calendar'>
-): Promise<TargetCalendar | undefined> {
-  const known = knownTargetCalendar(target);
-  if (known) return known;
-  const { calendarId } = target;
-  const result = await client
-    .query(CalendarsDocument, {}, { requestPolicy: 'cache-only' })
-    .toPromise();
-  const calendars = result.data?.user.calendars ?? [];
-  const listed = calendarId
-    ? calendars.find((candidate) => candidate.id === calendarId)
-    : calendars.find(
-        (candidate) => candidate.isPrimary && candidate.isWritable
-      );
-  return (
-    listed && {
-      id: listed.id,
-      linkId: listed.linkId,
-      emailAddress: listed.emailAddress,
-      guestPolicy: listed.capabilities.guestPolicy,
-    }
-  );
 }
 
 /**
@@ -1251,16 +1225,13 @@ function localCreateRecords(
  * Starts a create sent over REST, which has no local id of its own: the
  * event and its first occurrence under a local id, built as a queued
  * create's are, which counts as still being created until `land` gives it
- * the provider's id or `fail` forgets it. Undefined when the caller holds no
- * calendar to build them from, since reading the calendar list would wait on
- * the cache this path goes around.
+ * the provider's id or `fail` forgets it.
  */
 export function startRestCreate(args: CreateCalendarEventArgs) {
   const calendar = knownTargetCalendar({
     calendarId: args.calendarId ?? undefined,
     calendar: args.calendar,
   });
-  if (!calendar) return undefined;
   const localId = uuidv4();
   const { event, occurrence } = localCreateRecords(args, localId, calendar);
   pendingCreates.add(localId);
@@ -1311,7 +1282,7 @@ async function createThroughQueue(
   host: CalendarCreateHost | undefined
 ): Promise<CalendarCreateResult> {
   const clientId = args.idempotencyKey ?? uuidv4();
-  const calendar = await targetCalendar(client, {
+  const calendar = knownTargetCalendar({
     calendarId: args.calendarId ?? undefined,
     calendar: knownCalendar,
   });

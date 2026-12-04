@@ -725,6 +725,7 @@ function foreignEntity(
         | 'requestedReviewerGithubUserIds'
         | 'reviews'
         | 'reviewDecision'
+        | 'stack'
       >
     > & { labels?: GithubPullRequestLabel[] | null };
   const status: GithubPullRequestEntity['metadata']['status'] = match(
@@ -772,6 +773,7 @@ function foreignEntity(
         metadata.requestedReviewerGithubUserIds ?? undefined,
       reviews: metadata.reviews ?? undefined,
       reviewDecision: metadata.reviewDecision ?? undefined,
+      stack: metadata.stack,
       mergedBy: metadata.mergedBy ?? undefined,
       closedBy: metadata.closedBy ?? undefined,
       mergedAt: metadata.mergedAt ?? undefined,

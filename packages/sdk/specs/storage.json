@@ -73145,7 +73145,7 @@
               },
               {
                 "$ref": "#/components/schemas/CodeReviewStack",
-                "description": "Complete provider-authorized stack; absent when standalone or unavailable."
+                "description": "Stored canonical stack with source-authorized Macro IDs; absent when standalone or unknown."
               }
             ]
           },

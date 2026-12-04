@@ -1099,7 +1099,9 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                 }
               >
                 {props.tour}
-                <ViewShell.Content>
+                {/* A flex column, so each view's `flex-1` scroller fills the
+                    pane and scrolls instead of growing to its content. */}
+                <ViewShell.Content class="flex flex-col">
                   <Suspense fallback={<MobileLoading />}>
                     <Switch>
                       <Match when={isTrash()}>

@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   type CreateCalendarEventFormControllerOptions,
   createCalendarEventFormController,
@@ -47,7 +47,11 @@ function controllerFor(
   options?: Partial<
     Pick<
       CreateCalendarEventFormControllerOptions,
-      'isEdit' | 'calendarOptions' | 'defaultCalendarId'
+      | 'isEdit'
+      | 'calendarOptions'
+      | 'defaultCalendarId'
+      | 'recurrenceTimeZone'
+      | 'clockInRecurrenceTimeZone'
     >
   >
 ) {
@@ -177,6 +181,30 @@ describe('recurrence submission', () => {
     ]);
     controller.changeRecurrenceChoice('weekdays');
     expect(controller.submitValues()?.recurrenceLines).toEqual([originalRule]);
+  });
+
+  // An agent's Tokyo series, shown on Tokyo's clock on a Los Angeles device.
+  it('keeps an edited rule’s end date in its zone when the clock is already there', () => {
+    const device = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    onTestFinished(() => {
+      if (device === undefined) delete process.env.TZ;
+      else process.env.TZ = device;
+    });
+    const controller = controllerFor(
+      {
+        title: 'Standup',
+        start: '2030-03-04T10:00',
+        end: '2030-03-04T10:30',
+        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20300310T145959Z'],
+      },
+      { recurrenceTimeZone: 'Asia/Tokyo', clockInRecurrenceTimeZone: true }
+    );
+    expect(controller.recurrenceChoice()).toBe('custom');
+    controller.setCustomConfig((config) => ({ ...config, interval: 2 }));
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;UNTIL=20300310T145959Z',
+    ]);
   });
 
   it('still submits recurrence removal', () => {

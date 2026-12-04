@@ -1,9 +1,54 @@
 import { expect, test } from 'bun:test';
+import type { MemoryDisk } from '../../../../testing/disk.ts';
 import { passthrough } from '../../../agent/trace.ts';
 import { join, memoryDisk } from '../../../context/test/fakes.ts';
-import { behaviorSettingsPorts } from '../context.ts';
+import type { OwnProfileChange } from '../../profile/context.ts';
+import { behaviorSettingsPorts, voiceSettingPorts } from '../context.ts';
 import { changeSetting, mySettings } from '../index.ts';
 import { readBehavior } from '../registry.ts';
+
+const voiceDescription =
+  'The voice you speak with on calls: a `model` from `listVoices` (let someone hear a few first with `sendVoiceSamples`). Kept in config/voice.json, which Macro commits for you; your next call speaks with it.';
+
+/** Macro's side of a voice change: the voices it lists, and an update that commits `config/voice.json` to the checkout's disk. */
+const macroProfile = (disk: MemoryDisk) => {
+  const changes: OwnProfileChange[] = [];
+  return {
+    changes,
+    profile: {
+      voices: async () => [
+        {
+          model: 'aura-2-thalia-en',
+          name: 'Thalia',
+          description: 'American, feminine',
+        },
+        {
+          model: 'aura-2-orion-en',
+          name: 'Orion',
+          description: 'American, masculine',
+        },
+      ],
+      update: async (change: OwnProfileChange) => {
+        changes.push(change);
+        if (change.voice !== undefined)
+          disk.files.set(
+            '/agent/config/voice.json',
+            `${JSON.stringify({ model: change.voice })}\n`
+          );
+        return { name: 'Ada', role: '' };
+      },
+    },
+  };
+};
+
+/** Every port a settings change reads and writes, on one disk. */
+const settingsOn = (disk: MemoryDisk) => ({
+  behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
+  voiceSetting: voiceSettingPorts({ disk, root: '/agent', join }),
+  profile: macroProfile(disk).profile,
+  trace: passthrough,
+  commit,
+});
 
 /** The commits a change asked for, by subject: git's own commit is tested with git. */
 const subjects: string[] = [];
@@ -23,11 +68,7 @@ const committed = {
 
 test('with no file every setting is its default; a set one is written, read back and confirmed', async () => {
   const disk = memoryDisk();
-  const context = {
-    behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
-    trace: passthrough,
-    commit,
-  };
+  const context = settingsOn(disk);
 
   expect(await mySettings(context)).toEqual({
     settings: [
@@ -59,6 +100,12 @@ test('with no file every setting is its default; a set one is written, read back
         description:
           'Milliseconds between keys when you type into a field key by key in the browser, 0 to 200: lower types faster ("type faster"), higher slower. A code split over one box per character never goes under 40.',
       },
+      {
+        key: 'voice',
+        value: 'aura-2-thalia-en',
+        default: 'aura-2-thalia-en',
+        description: voiceDescription,
+      },
     ],
   });
 
@@ -84,16 +131,12 @@ test('an unknown key or a value a setting cannot take is refused, and the file i
   const disk = memoryDisk({
     '/agent/config/behavior.json': '{ "showTyping": false }\n',
   });
-  const context = {
-    behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
-    trace: passthrough,
-    commit,
-  };
+  const context = settingsOn(disk);
 
   // A script or the shell can pass anything, whatever the types say.
   const unknown = JSON.parse('{ "key": "greetLoudly", "value": false }');
   await expect(changeSetting(context, unknown)).rejects.toThrow(
-    'no setting "greetLoudly": the settings are greetOnJoin, showTyping, reportUnansweredMail, typingKeyDelayMs'
+    'no setting "greetLoudly": the settings are greetOnJoin, showTyping, reportUnansweredMail, typingKeyDelayMs, voice'
   );
   const notBoolean = JSON.parse('{ "key": "greetOnJoin", "value": "no" }');
   await expect(changeSetting(context, notBoolean)).rejects.toThrow(
@@ -110,11 +153,7 @@ test('an unknown key or a value a setting cannot take is refused, and the file i
 
 test('"type faster": the key delay takes a whole number in its bounds, and nothing else', async () => {
   const disk = memoryDisk();
-  const context = {
-    behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
-    trace: passthrough,
-    commit,
-  };
+  const context = settingsOn(disk);
 
   expect(
     await changeSetting(context, { key: 'typingKeyDelayMs', value: 10 })
@@ -157,13 +196,12 @@ test('a key delay out of bounds in the file is its default, and says so', async 
 test('a change that does not read back is not confirmed', async () => {
   const disk = memoryDisk();
   const context = {
+    ...settingsOn(disk),
     behaviorSettings: {
       ...behaviorSettingsPorts({ disk, root: '/agent', join }),
       // A write that never lands.
       write: async () => undefined,
     },
-    trace: passthrough,
-    commit,
   };
   await expect(
     changeSetting(context, { key: 'greetOnJoin', value: false })
@@ -235,7 +273,7 @@ test('greetOnJoin set with the old callPreferences is kept until behavior.json s
   expect((await ports.read()).settings.greetOnJoin).toBe(false);
 
   await changeSetting(
-    { behaviorSettings: ports, trace: passthrough, commit },
+    { ...settingsOn(disk), behaviorSettings: ports },
     { key: 'reportUnansweredMail', value: false }
   );
   expect(disk.files.get('/agent/config/behavior.json')).toBe(
@@ -251,8 +289,7 @@ test('a change is committed on its own; a refused one commits nothing', async ()
   const disk = memoryDisk();
   const asked: string[] = [];
   const context = {
-    behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
-    trace: passthrough,
+    ...settingsOn(disk),
     commit: async (subject: string) => {
       asked.push(subject);
       return { result: 'locked' } as const;
@@ -266,4 +303,73 @@ test('a change is committed on its own; a refused one commits nothing', async ()
     changeSetting(context, { key: 'greetOnJoin', value: 'no' as never })
   ).rejects.toThrow('greetOnJoin takes boolean');
   expect(asked).toEqual(['set greetOnJoin to false']);
+});
+
+test('voice is a setting: set through Macro as setVoice sets it, confirmed, and never written to behavior.json', async () => {
+  const disk = memoryDisk({
+    '/agent/config/voice.json': '{ "model": "aura-2-thalia-en" }\n',
+  });
+  const macro = macroProfile(disk);
+  const asked: string[] = [];
+  const context = {
+    ...settingsOn(disk),
+    profile: macro.profile,
+    commit: async (subject: string) => {
+      asked.push(subject);
+      return committed;
+    },
+  };
+
+  expect(
+    await changeSetting(context, { key: 'voice', value: ' aura-2-orion-en ' })
+  ).toEqual({
+    key: 'voice',
+    value: 'aura-2-orion-en',
+    previous: 'aura-2-thalia-en',
+  });
+  expect(macro.changes).toEqual([{ voice: 'aura-2-orion-en' }]);
+  // Macro commits config/voice.json; nothing of the agent's own is committed.
+  expect(asked).toEqual([]);
+  expect(disk.files.has('/agent/config/behavior.json')).toBe(false);
+  expect(
+    (await mySettings(context)).settings.find(({ key }) => key === 'voice')
+  ).toEqual({
+    key: 'voice',
+    value: 'aura-2-orion-en',
+    default: 'aura-2-thalia-en',
+    description: voiceDescription,
+  });
+});
+
+test('a voice that is not listed, or not a model, is refused before Macro is asked', async () => {
+  const disk = memoryDisk();
+  const macro = macroProfile(disk);
+  const context = { ...settingsOn(disk), profile: macro.profile };
+
+  await expect(
+    changeSetting(context, { key: 'voice', value: 'aura-2-zeus-en' })
+  ).rejects.toThrow(
+    "voice: aura-2-zeus-en isn't one of your voices; pick a model from listVoices"
+  );
+  await expect(
+    changeSetting(context, { key: 'voice', value: 'thalia' })
+  ).rejects.toThrow();
+  await expect(
+    changeSetting(context, { key: 'voice', value: true })
+  ).rejects.toThrow('voice takes a model from listVoices, not true');
+  expect(macro.changes).toEqual([]);
+  expect(disk.files.size).toBe(0);
+});
+
+test('a voice file that is not a voice is said, and the voice can still be set', async () => {
+  const disk = memoryDisk({ '/agent/config/voice.json': 'not json' });
+  const context = settingsOn(disk);
+
+  const read = await mySettings(context);
+  expect(read.problem).toStartWith('config/voice.json: SyntaxError');
+  expect(read.problem).toEndWith('calls fail until you set the voice');
+  expect(
+    await changeSetting(context, { key: 'voice', value: 'aura-2-orion-en' })
+  ).toEqual({ key: 'voice', value: 'aura-2-orion-en', previous: undefined });
+  expect((await mySettings(context)).problem).toBeUndefined();
 });

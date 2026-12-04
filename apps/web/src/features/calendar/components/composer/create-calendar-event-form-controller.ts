@@ -131,6 +131,8 @@ export interface CreateCalendarEventFormControllerOptions {
   /** Scoped initial guest metadata; the open picker owns personal suggestions. */
   guestOptions: Accessor<EventEditorGuestOption[]>;
   recurrenceTimeZone?: string;
+  /** See `CreateEventEditorStateOptions.clockInRecurrenceTimeZone`. */
+  clockInRecurrenceTimeZone?: boolean;
   onChange?: (value: EventEditorInitialValues) => void;
 }
 
@@ -190,6 +192,7 @@ export function createCalendarEventFormController(
     initialValues: options.initialValue,
     state,
     recurrenceTimeZone: options.recurrenceTimeZone,
+    clockInRecurrenceTimeZone: options.clockInRecurrenceTimeZone,
     isEdit: options.isEdit,
   });
 
