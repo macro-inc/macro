@@ -42,6 +42,9 @@ impl BrainAuthenticator for TwoAgents {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(agent).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(CREATOR)
+                    .unwrap()
+                    .into_owned(),
             }))
         })
     }
@@ -117,6 +120,7 @@ fn access(on: bool) -> BrainAccess {
         brains: Arc::new(TwoAgents),
         rollout: rollout(on),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     }
 }
 
@@ -169,6 +173,7 @@ async fn a_held_agent_is_answered_503_with_retry_after() {
         brains: Arc::new(Held),
         rollout: rollout(true),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     };
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -215,13 +220,29 @@ fn ledgers(pool: &PgPool, limits: SolveLimits) -> Ledgers {
     }
 }
 
+/// A gateway with no residential pool: every solve is proxyless.
 fn gateway_with<Solver: CaptchaSolver>(
     pool: &PgPool,
     solver: Solver,
     limits: SolveLimits,
 ) -> (Router, Arc<RecordingUsage>) {
+    gateway_exiting(pool, solver, Arc::new(NoPool), limits)
+}
+
+fn gateway_exiting<Solver: CaptchaSolver>(
+    pool: &PgPool,
+    solver: Solver,
+    exits: Arc<dyn solves::AgentExits>,
+    limits: SolveLimits,
+) -> (Router, Arc<RecordingUsage>) {
     let usage = Arc::new(RecordingUsage::default());
-    let gateway = CaptchaGateway::new(access(true), solver, usage.clone(), ledgers(pool, limits));
+    let gateway = CaptchaGateway::new(
+        access(true),
+        solver,
+        exits,
+        usage.clone(),
+        ledgers(pool, limits),
+    );
     (router(gateway), usage)
 }
 
@@ -322,7 +343,12 @@ async fn a_recaptcha_v2_is_solved_from_its_page_without_query_and_billed_once(po
     );
     let events = usage.events();
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].user.as_ref(), AGENT);
+    // Billed to the agent's creator, kept per agent.
+    assert_eq!(events[0].user.as_ref(), CREATOR);
+    assert_eq!(
+        events[0].agent_user_id.as_ref().map(|agent| agent.as_ref()),
+        Some(AGENT)
+    );
     assert_eq!(events[0].feature, AiFeature::AgentSession);
     assert_eq!(events[0].model, "capsolver-recaptcha-v2");
     assert_eq!(
@@ -797,6 +823,7 @@ async fn a_run_allows_two_solves(pool: PgPool) {
     let app = router(CaptchaGateway::new(
         access(true),
         Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
+        Arc::new(NoPool),
         usage,
         Ledgers {
             runs: runs.clone(),
@@ -872,6 +899,7 @@ async fn refused_callers_and_bad_challenges_never_reach_the_vendor(pool: PgPool)
     let off = router(CaptchaGateway::new(
         access(false),
         Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
+        Arc::new(NoPool),
         Arc::new(RecordingUsage::default()),
         ledgers(&pool, FAST),
     ));
@@ -1711,6 +1739,7 @@ async fn a_run_allows_six_recognitions_beside_its_solves(pool: PgPool) {
     let app = router(CaptchaGateway::new(
         access(true),
         Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
+        Arc::new(NoPool),
         Arc::new(RecordingUsage::default()),
         Ledgers {
             runs: runs.clone(),
@@ -2001,4 +2030,347 @@ async fn telemetry_records_a_recognitions_kind_and_size_but_never_its_image_or_q
     ] {
         assert!(!recorded.contains(secret), "{secret} in {recorded}");
     }
+}
+
+#[tokio::test]
+async fn a_payer_out_of_credits_is_refused_with_the_code() {
+    let response = brain_refused(
+        &tracing::Span::none(),
+        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+    );
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("out_of_ai_credits: "),
+        "{body}"
+    );
+    assert_eq!(body["code"], "out_of_ai_credits");
+}
+
+/// The browser's user agent the teammate sends.
+const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Agent";
+
+/// Agent exits over a pool in which [`AGENT`] leases a proxy when
+/// `leasing`, and browses directly otherwise.
+fn exits(leasing: bool) -> Arc<dyn solves::AgentExits> {
+    Arc::new(PoolExits(if leasing {
+        agent_exits::test::Leases::of(AGENT)
+    } else {
+        Arc::new(agent_exits::test::Leases(Some(Default::default())))
+    }))
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_leasing_agent_solves_enterprise_through_its_own_exit(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let solver = Capsolver::new("capsolver-key", &emulator.base_url()).unwrap();
+    let (app, usage) = gateway_exiting(&pool, solver, exits(true), FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let mut outcomes = Vec::new();
+    for (solve, challenge) in [
+        (
+            1_u128,
+            json!({ "kind": "recaptchaV2", "pageUrl": "https://signup.example.com/join?ref=secret-query",
+                    "siteKey": "v2e-key", "enterprise": true, "dataS": "s-value" }),
+        ),
+        (
+            2,
+            json!({ "kind": "recaptchaV3", "pageUrl": "https://signup.example.com/join",
+                    "siteKey": "v3e-key", "action": "signup", "enterprise": true }),
+        ),
+        (
+            3,
+            json!({ "kind": "recaptchaV2", "pageUrl": "https://signup.example.com/join", "siteKey": "v2-key" }),
+        ),
+    ] {
+        let (_, outcome) = answer(
+            &app,
+            solve_request(
+                "mak_agent",
+                &run,
+                json!({
+                    "solveId": Uuid::from_u128(solve),
+                    "challenge": challenge,
+                    "userAgent": BROWSER_USER_AGENT,
+                }),
+            ),
+        )
+        .await;
+        outcomes.push(outcome);
+    }
+
+    for outcome in &outcomes {
+        assert_eq!(outcome["outcome"], "solved", "{outcome}");
+    }
+    let login = "pool-user";
+    let tasks = emulator.created_tasks();
+    assert_eq!(
+        tasks[0].task,
+        json!({
+            "type": "ReCaptchaV2EnterpriseTask",
+            "websiteURL": "https://signup.example.com/join",
+            "websiteKey": "v2e-key",
+            "enterprisePayload": { "s": "s-value" },
+            "proxyType": "http",
+            "proxyAddress": "gate.example",
+            "proxyPort": 8000,
+            "proxyLogin": login,
+            "userAgent": BROWSER_USER_AGENT,
+        })
+    );
+    assert_eq!(
+        tasks[1].task,
+        json!({
+            "type": "ReCaptchaV3EnterpriseTask",
+            "websiteURL": "https://signup.example.com/join",
+            "websiteKey": "v3e-key",
+            "pageAction": "signup",
+            "proxyType": "http",
+            "proxyAddress": "gate.example",
+            "proxyPort": 8000,
+            "proxyLogin": login,
+            "userAgent": BROWSER_USER_AGENT,
+        })
+    );
+    assert!(tasks[0].proxy_password_sent && tasks[1].proxy_password_sent);
+    // Not Enterprise: its score doesn't depend on the exit, so the pool's
+    // credentials don't go with it.
+    assert_eq!(
+        tasks[2].task,
+        json!({
+            "type": "ReCaptchaV2TaskProxyLess",
+            "websiteURL": "https://signup.example.com/join",
+            "websiteKey": "v2-key",
+        })
+    );
+    assert!(!tasks[2].proxy_password_sent);
+    // Nothing the agent is answered carries the pool.
+    let answered = serde_json::to_string(&outcomes).unwrap();
+    assert!(
+        !answered.contains(agent_exits::test::POOL_PASSWORD),
+        "{answered}"
+    );
+    assert!(!answered.contains(login), "{answered}");
+    let models: Vec<String> = usage
+        .events()
+        .iter()
+        .map(|event| event.model.clone())
+        .collect();
+    assert_eq!(
+        models,
+        [
+            "capsolver-recaptcha-v2-enterprise",
+            "capsolver-recaptcha-v3-enterprise",
+            "capsolver-recaptcha-v2",
+        ]
+    );
+}
+
+/// One Enterprise v3 solve by [`AGENT`] through `exits`; the task it
+/// created.
+async fn one_enterprise_solve(
+    pool: &PgPool,
+    exits: Arc<dyn solves::AgentExits>,
+) -> (StatusCode, Value, Option<capsolver_emulator::CreatedTask>) {
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let solver = Capsolver::new("capsolver-key", &emulator.base_url()).unwrap();
+    let (app, _) = gateway_exiting(pool, solver, exits, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let (status, outcome) = answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                // Each its own solve: a repeated id would replay the last one.
+                "solveId": Uuid::new_v4(),
+                "challenge": { "kind": "recaptchaV3", "pageUrl": "https://signup.example.com/",
+                               "siteKey": "v3e-key", "enterprise": true },
+                "userAgent": BROWSER_USER_AGENT,
+            }),
+        ),
+    )
+    .await;
+    // Ended, so the agent's next run may start: one is live per agent.
+    answer(&app, end_request("mak_agent", &run, "{}")).await;
+    (status, outcome, emulator.created_tasks().into_iter().next())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_browsing_directly_solves_enterprise_proxyless(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+
+    let (_, outcome, task) = one_enterprise_solve(&pool, exits(false)).await;
+
+    assert_eq!(outcome["outcome"], "solved");
+    let task = task.unwrap();
+    assert_eq!(
+        task.task,
+        json!({
+            "type": "ReCaptchaV3EnterpriseTaskProxyLess",
+            "websiteURL": "https://signup.example.com/",
+            "websiteKey": "v3e-key",
+        })
+    );
+    assert!(!task.proxy_password_sent);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn without_a_pool_every_agent_solves_proxyless(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+
+    let (_, outcome, task) = one_enterprise_solve(&pool, Arc::new(NoPool)).await;
+
+    assert_eq!(outcome["outcome"], "solved");
+    let task = task.unwrap();
+    assert_eq!(task.task["type"], "ReCaptchaV3EnterpriseTaskProxyLess");
+    assert!(task.task.get("proxyLogin").is_none());
+    assert!(task.task.get("userAgent").is_none());
+    assert!(!task.proxy_password_sent);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unreadable_browser_network_is_a_503_and_no_task(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let unreadable: Arc<dyn solves::AgentExits> =
+        Arc::new(PoolExits(Arc::new(agent_exits::test::Leases(None))));
+
+    let (status, outcome, task) = one_enterprise_solve(&pool, unreadable).await;
+
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(outcome["code"], "unavailable");
+    assert!(task.is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_user_agent_past_its_bound_is_refused(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let (status, _) = answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": Uuid::from_u128(1),
+                "challenge": { "kind": "turnstile", "pageUrl": "https://example.com/", "siteKey": "key" },
+                "userAgent": "M".repeat(MAX_USER_AGENT_CHARS + 1),
+            }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(emulator.created_tasks().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn spans_say_how_an_enterprise_solve_went_out_but_never_the_pool(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let (_, through_exit, _) = one_enterprise_solve(&pool, exits(true)).await;
+    let through_exit_spans = std::mem::take(&mut *recorded.0.lock().unwrap()).join("\n");
+    let (_, proxyless, _) = one_enterprise_solve(&pool, exits(false)).await;
+    let proxyless_spans = recorded.0.lock().unwrap().join("\n");
+
+    assert_eq!(through_exit["outcome"], "solved");
+    assert_eq!(proxyless["outcome"], "solved");
+    for expected in [
+        "captcha.proxy=agent_exit",
+        "captcha.kind=ReCaptchaV3EnterpriseTask",
+    ] {
+        assert!(
+            through_exit_spans.contains(expected),
+            "{expected} not in {through_exit_spans}"
+        );
+    }
+    assert!(
+        !through_exit_spans.contains("captcha.score_risk"),
+        "{through_exit_spans}"
+    );
+    for expected in ["captcha.proxy=none", "captcha.score_risk=proxyless"] {
+        assert!(
+            proxyless_spans.contains(expected),
+            "{expected} not in {proxyless_spans}"
+        );
+    }
+    for secret in [
+        agent_exits::test::POOL_PASSWORD,
+        "pool-user",
+        "gate.example",
+        BROWSER_USER_AGENT,
+        "capsolver-key",
+    ] {
+        assert!(
+            !through_exit_spans.contains(secret),
+            "{secret} in {through_exit_spans}"
+        );
+    }
+}
+
+#[test]
+fn a_task_through_an_exit_never_shows_its_credentials_in_debug() {
+    let upstream = agent_exits::test::upstream();
+    let task = CaptchaTask::new(Challenge::RecaptchaV3 {
+        page_url: "https://signup.example.com/".to_owned(),
+        site_key: "v3e-key".to_owned(),
+        action: None,
+        enterprise: true,
+    })
+    .unwrap()
+    .through(solves::AgentExit {
+        upstream,
+        user_agent: Some(BROWSER_USER_AGENT.to_owned()),
+    });
+
+    let debug = format!("{task:?}");
+
+    assert!(
+        debug.contains("ReCaptchaV3EnterpriseThroughExit"),
+        "{debug}"
+    );
+    for secret in [agent_exits::test::POOL_PASSWORD, "pool-user"] {
+        assert!(!debug.contains(secret), "{secret} in {debug}");
+    }
+}
+
+#[test]
+fn only_an_enterprise_challenge_goes_through_an_exit() {
+    let exit = solves::AgentExit {
+        upstream: agent_exits::test::upstream(),
+        user_agent: None,
+    };
+    let turnstile = CaptchaTask::new(Challenge::Turnstile {
+        page_url: "https://example.com/".to_owned(),
+        site_key: "key".to_owned(),
+        action: None,
+        cdata: None,
+    })
+    .unwrap();
+
+    let through = turnstile.clone().through(exit);
+
+    assert_eq!(through, turnstile);
+    assert!(through.exit.is_none());
 }

@@ -282,20 +282,68 @@ impl AgentRepository for PgRepository {
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         );
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND (grants @> $3 OR grants @> $4 OR user_id=$5) AND ($6::uuid IS NULL OR id < $6) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT $7"#,team.0,pattern,team_grant,agent_grant,agent.as_ref(),after.map(|item| item.0),i64::from(limit)).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        let query = query.trim().to_lowercase();
+        let rows = if query.is_empty() {
+            // Everything it may see, newest first, after the cursor.
+            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND (grants @> $2 OR grants @> $3 OR user_id=$4) AND ($5::uuid IS NULL OR id < $5) ORDER BY id DESC LIMIT $6"#,team.0,team_grant,agent_grant,agent.as_ref(),after.map(|item| item.0),i64::from(limit))
+                .fetch_all(&mut *transaction)
+                .await
+                .map_err(database_error)?
+                .into_iter()
+                .map(|row| (row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use))
+                .collect::<Vec<_>>()
+        } else {
+            super::resemblance_threshold(&mut transaction).await?;
+            // Ranked like the vault's own search (contains, then resembles,
+            // then newest) through the team's trigram index; a page resumes
+            // after the cursor item's rank. A cursor item that no longer
+            // matches ends the search rather than restarting it.
+            sqlx::query!(
+                r#"WITH matched AS (
+                     SELECT item.id,item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,
+                            (lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE lower($2) ESCAPE '\' AS contains,
+                            word_similarity($8, (lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url','')))) AS likeness,
+                            similarity($8, (lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url','')))) AS closeness
+                     FROM password_item_entities item
+                     WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting
+                       AND (item.grants @> $3 OR item.grants @> $4 OR item.user_id=$5)
+                       AND ((lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE lower($2) ESCAPE '\' OR $8 <% (lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))))
+                   ), cursor AS (SELECT contains, likeness, closeness, id FROM matched WHERE id = $6)
+                   SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM matched
+                   WHERE $6::uuid IS NULL OR (contains, likeness, closeness, id) < (SELECT contains, likeness, closeness, id FROM cursor)
+                   ORDER BY contains DESC, likeness DESC, closeness DESC, id DESC
+                   LIMIT $7"#,
+                team.0,
+                pattern,
+                team_grant,
+                agent_grant,
+                agent.as_ref(),
+                after.map(|item| item.0),
+                i64::from(limit),
+                query
+            )
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(database_error)?
+            .into_iter()
+            .map(|row| (row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use))
+            .collect::<Vec<_>>()
+        };
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
-            .map(|row| {
-                decode(
-                    row.metadata,
-                    row.user_id,
-                    row.grants,
-                    row.deleting,
-                    row.revision,
-                    row.totp_key_id,
-                    row.credential_use,
-                )
-            })
+            .map(
+                |(metadata, user_id, grants, deleting, revision, totp_key_id, credential_use)| {
+                    decode(
+                        metadata,
+                        user_id,
+                        grants,
+                        deleting,
+                        revision,
+                        totp_key_id,
+                        credential_use,
+                    )
+                },
+            )
             .collect()
     }
 
@@ -874,6 +922,83 @@ impl AgentRepository for PgRepository {
                         stored.request_updated_at,
                     )?,
                 ))
+            })
+            .collect()
+    }
+
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
+        let agent_grant = serde_json::json!([{"kind":"agent","id":agent.as_ref()}]);
+        let mut transaction = self.bounded_transaction().await?;
+        // Two bounded sources, each over one agent: items holding its grant
+        // (the grants GIN index) and its pending requests (the team's pending
+        // queue index). Each keeps its first page; the union keeps the page.
+        let rows = sqlx::query!(
+            r#"WITH matched AS (
+                (SELECT item.id FROM password_item_entities item
+                WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting AND item.grants @> $2
+                    AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
+                ORDER BY item.id LIMIT $6)
+                UNION
+                (SELECT item.id FROM password_agent_access access
+                JOIN password_item_entities item ON item.team_id=access.team_id AND item.id=access.item_id
+                WHERE access.team_id=$1 AND access.request_status='pending' AND access.agent_user_id=$3
+                    AND item.deleted_at IS NULL AND NOT item.deleting
+                    AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
+                ORDER BY item.id LIMIT $6)
+            )
+            SELECT item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,
+                access.agent_user_id IS NOT NULL AS "has_access!",COALESCE(access.approved_by IS NOT NULL,FALSE) AS "approved!",
+                COALESCE(access.permission_revision,0) AS "permission_revision!",access.request_id AS "request_id?",
+                access.request_permission AS "request_permission?",access.request_status AS "request_status?",
+                COALESCE(access.request_revision,0) AS "request_revision!",access.request_updated_at AS "request_updated_at?"
+            FROM matched
+            JOIN password_item_entities item ON item.team_id=$1 AND item.id=matched.id
+            LEFT JOIN password_agent_access access ON access.team_id=$1 AND access.item_id=matched.id AND access.agent_user_id=$3
+            ORDER BY matched.id LIMIT $6"#,
+            team.0,
+            agent_grant,
+            agent.as_ref(),
+            creator.map(|creator| creator.as_ref()),
+            after.map(|item| item.0),
+            i64::from(limit)
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+        transaction.commit().await.map_err(database_error)?;
+        rows.into_iter()
+            .map(|stored| {
+                let record = decode(
+                    stored.metadata,
+                    stored.user_id,
+                    stored.grants,
+                    stored.deleting,
+                    stored.revision,
+                    stored.totp_key_id,
+                    stored.credential_use,
+                )?;
+                let access = stored
+                    .has_access
+                    .then(|| {
+                        row(
+                            stored.approved,
+                            stored.permission_revision,
+                            stored.request_id,
+                            stored.request_permission,
+                            stored.request_status,
+                            stored.request_revision,
+                            stored.request_updated_at,
+                        )
+                    })
+                    .transpose()?;
+                Ok((record, access))
             })
             .collect()
     }

@@ -257,6 +257,7 @@ impl GithubPullRequestService for StubPullRequests {
 
 fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithubPullRequest {
     StoredGithubPullRequest {
+        stack: None,
         id: Uuid::new_v4(),
         github_key: github_key.to_string(),
         owner: "macro".to_string(),
@@ -279,6 +280,10 @@ fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithub
         comments: Vec::new(),
         checks: Vec::new(),
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: Vec::new(),
+        default_branch: None,
+        linked_macro_users: std::collections::BTreeMap::new(),
         base: Some(GitRefDto {
             name: Some("main".to_string()),
             sha: Some("base-sha".to_string()),
@@ -287,6 +292,10 @@ fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithub
             name: Some("feature".to_string()),
             sha: Some(sha.to_string()),
         }),
+        merged_by: None,
+        closed_by: None,
+        closed_at: None,
+        merged_at: None,
     }
 }
 

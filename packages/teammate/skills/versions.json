@@ -4,8 +4,8 @@
     "hash": "81cec9991f5f495d95d5a5bc40edafbc676e7bb53051d4109729205c6da7aee5"
   },
   "sign-up": {
-    "version": 1,
-    "hash": "0ade39c892845c93949c6d18e1f4463ced5be35a353b6145dce884bb9e596a45"
+    "version": 2,
+    "hash": "3010b1cd19b256a37fe78494b625cec5203d3300bf6980c412736b14025808a5"
   },
   "log-in": {
     "version": 1,
@@ -22,5 +22,9 @@
   "tidy-memory": {
     "version": 1,
     "hash": "1a3829ae77d70e4414eedcb6989163a57f3e892944e19d2ad7ebb704a87565a5"
+  },
+  "develop-character": {
+    "version": 1,
+    "hash": "3c2dcbf4a3a20800ddaa24b93cb7ff001b1a52e9421a31cc59618450e643ffbc"
   }
 }

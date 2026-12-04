@@ -38,6 +38,23 @@ pub(crate) struct ChannelMessageIndex {
 /// The channel index field of a message's link URLs.
 pub(crate) const LINKS_KEY: &str = "links";
 
+/// What `links` holds in place of each `_`. Its `pattern` analyzer keeps `_`
+/// inside a word, so `wiki/Solar_System` would be the one token
+/// `solar_system`; it splits at any other character but an ASCII letter or
+/// digit, so this makes `solar`, `system`, as `.` splits a host. The indexer
+/// ends a URL at fullwidth punctuation, so no indexed link holds it already.
+const LINK_UNDERSCORE: &str = "\u{FF3F}";
+
+/// A link as `links` holds it ([`LINK_UNDERSCORE`]).
+pub(crate) fn link_for_index(link: &str) -> String {
+    link.replace('_', LINK_UNDERSCORE)
+}
+
+/// A `links` highlight with its links as they were written.
+pub(crate) fn link_as_written(indexed: &str) -> String {
+    indexed.replace(LINK_UNDERSCORE, "_")
+}
+
 #[derive(Default)]
 pub(crate) struct ChannelMessageSearchConfig;
 
@@ -62,6 +79,7 @@ pub(crate) struct ChannelMessageQueryBuilder {
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
+    excluded_sender_ids: Vec<String>,
 }
 
 impl ChannelMessageQueryBuilder {
@@ -90,8 +108,15 @@ impl ChannelMessageQueryBuilder {
         self
     }
 
+    /// Leaves out the messages these people sent.
+    pub fn excluded_sender_ids(mut self, excluded_sender_ids: Vec<String>) -> Self {
+        self.excluded_sender_ids = excluded_sender_ids;
+        self
+    }
+
     /// Lists the senders' messages when there are no words, as find in a
-    /// channel does for `from:` alone.
+    /// channel does for `from:` alone, or every message but those of the
+    /// senders left out.
     pub fn lists_senders_alone(mut self) -> Self {
         self.lists_senders_alone = true;
         self
@@ -111,8 +136,9 @@ impl ChannelMessageQueryBuilder {
 
     /// Builds the main bool query for the index
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let senders_alone =
-            self.lists_senders_alone && self.no_terms && !self.sender_ids.is_empty();
+        let senders_alone = self.lists_senders_alone
+            && self.no_terms
+            && !(self.sender_ids.is_empty() && self.excluded_sender_ids.is_empty());
         let mut content_bool_query = if senders_alone {
             self.inner.build_access_bool_query()?
         } else {
@@ -133,6 +159,12 @@ impl ChannelMessageQueryBuilder {
         // Add sender_ids to must clause if provided
         if !self.sender_ids.is_empty() {
             content_bool_query.filter(QueryType::terms("sender_id", self.sender_ids.clone()));
+        }
+        if !self.excluded_sender_ids.is_empty() {
+            content_bool_query.must_not(QueryType::terms(
+                "sender_id",
+                self.excluded_sender_ids.clone(),
+            ));
         }
 
         // A term a minus left out drops every message it would match.
@@ -156,6 +188,8 @@ pub struct ChannelMessageSearchArgs {
     pub thread_ids: Vec<String>,
     pub mentions: Vec<String>,
     pub sender_ids: Vec<String>,
+    /// Senders whose messages are left out.
+    pub excluded_sender_ids: Vec<String>,
     pub collapse: bool,
     pub ids_only: bool,
 }
@@ -173,6 +207,7 @@ impl From<ChannelMessageSearchArgs> for ChannelMessageQueryBuilder {
             .collapse(args.collapse)
             .ids_only(args.ids_only)
             .sender_ids(args.sender_ids)
+            .excluded_sender_ids(args.excluded_sender_ids)
     }
 }
 
@@ -206,6 +241,7 @@ fn build_channel_search_request(
         thread_ids: args.thread_ids.clone(),
         mentions: args.mentions.clone(),
         sender_ids: args.sender_ids.clone(),
+        excluded_sender_ids: Vec::new(),
     };
 
     // The channel's own search reads only the channels it is given

@@ -336,9 +336,8 @@ impl MacroEntrypoint {
                 let env = DdEnv::new()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|_| "unknown".to_string());
-                let grafana_endpoint = matches!(self.env, Environment::Develop)
-                    .then(GrafanaOtlpEndpoint::new)
-                    .flatten();
+                // Set only in ECS tasks that run the Alloy sidecar.
+                let grafana_endpoint = GrafanaOtlpEndpoint::new();
                 let meter_provider = init_otel_metrics(env.clone());
                 let tracer_provider = init_opentelemetry(env, grafana_endpoint.as_deref());
 
@@ -350,7 +349,8 @@ impl MacroEntrypoint {
                 let otel_layer = otel_layer_with_error_mapping(tracer).with_filter(otel_filter);
 
                 // Build the JSON event format, then wrap it with DatadogFormat
-                // to inject dd.trace_id / dd.span_id for trace-log correlation.
+                // to inject dd.trace_id / dd.span_id (and the W3C otel.* IDs) for
+                // trace-log correlation.
                 let json_format = tracing_subscriber::fmt::format::Format::default()
                     .json()
                     .with_current_span(true)

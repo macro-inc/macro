@@ -34,6 +34,7 @@ type ReplyEnvelopeProps = {
   portalScope: Accessor<'local' | undefined>;
   replyType: Accessor<ReplyType | undefined>;
   disabled: Accessor<boolean>;
+  recipientError: Accessor<string | undefined>;
 };
 
 /** Sender, recipients and subject, sharing field behavior across both layouts. */
@@ -68,6 +69,18 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
     return `${action} ${getRecipientDisplayName(first)}${suffix}`;
   };
   const limitHintId = createUniqueId();
+  const RecipientError = (errorProps: { class?: string }) => (
+    <Show when={props.recipientError()}>
+      {(message) => (
+        <div
+          role="alert"
+          class={cn('text-failure-ink text-sm mt-1', errorProps.class)}
+        >
+          {message()}
+        </div>
+      )}
+    </Show>
+  );
   const limitHint = () => {
     const inboxId = props.activeInboxId();
     const inbox = props.inboxes().find((inbox) => inbox.id === inboxId);
@@ -210,6 +223,8 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                   </div>
                   <RecipientInput field="to" />
                 </RecipientDropRow>
+                {/* Under the field, past the w-14 label and its gap. */}
+                <RecipientError class="pl-16" />
                 {/* Expanded CC */}
                 <Show when={showCc() || props.values().cc.length > 0}>
                   <RecipientDropRow
@@ -298,6 +313,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             </Show>
           </Button>
         </RecipientDropRow>
+        <RecipientError />
 
         <Show when={showCc() || props.values().cc.length > 0}>
           <RecipientDropRow

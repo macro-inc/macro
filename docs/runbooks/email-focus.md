@@ -1,6 +1,6 @@
 # Email Focus rollout
 
-The Email Focus worker (`services/email_focus_worker`) classifies mail for the
+The Email Focus worker (`services/email_focus_service`) classifies mail for the
 Focus tab of inboxes in the `enable-email-focus` rollout: an inbox is in while
 its owner or a user it is linked to has the flag and has used Macro in the
 last 7 days (had it open, or changed something themselves; work an agent
@@ -25,7 +25,7 @@ date answers the harness rejected for citing text the thread lacks
 (`DueDateRejected`, on the "Classifications and due dates" panel): the thread
 gets no date, as it would from a failure. Each publish also logs
 "focus usage this minute" with that minute's tokens and dollars. The metric
-names, units and meanings are in `services/email_focus_worker/src/metrics.rs`;
+names, units and meanings are in `services/email_focus_service/src/metrics.rs`;
 the thresholds are in `infra/stacks/observability/nixos/grafana-provisioning/email-focus.nix`.
 
 Cost uses the prices in `ai_effective_pricing`, read once per model in the
@@ -40,7 +40,7 @@ counted.
 TypeSafe allows 100,000 tokens and 80 requests a second, shared with the agent
 services. The worker keeps its backfills and sweeps to 60,000 tokens a second,
 every call counting at least 1,250 tokens so the request limit holds too
-(`services/email_focus_worker/src/outbound/token_budget.rs`). New mail never
+(`services/email_focus_service/src/outbound/token_budget.rs`). New mail never
 waits on the budget, but what it spends is taken out of it, so a burst of new
 mail makes the backfill wait instead. When Jev finds TypeSafe unavailable
 after its own retries (a rate limit, overload, timeout, server error, or a

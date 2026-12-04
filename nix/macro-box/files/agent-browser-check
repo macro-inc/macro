@@ -1,0 +1,33 @@
+# `agent-browser-check <agent.env> <published> <owner> <applied>`: run as
+# root, outside the sandbox, before the agent's browser starts
+# (`ExecStartPre=+`); it never refuses. It snapshots what the browser
+# starts with into <applied> (root's, 0644, in /run, where neither the
+# sandbox nor <owner> writes), which `agent-browser` follows and
+# `agent-browser-net` and `agent-browser-switch` read back: `{"agent":
+# false}` without an agent (<agent.env> absent), else the browser part
+# (`browser_part`, files/agent-browser-common) of <published>, which only
+# <owner> (`agent-browser-net`'s user) writes, with `"agent": true`. A
+# published file that is missing, a link, not <owner>'s or invalid gives
+# direct, Macro unreachable (`failure: setting`). Root reads it once, with
+# a bound, never through a link, and never prints it.
+credentials=$1
+published=$2
+owner=$3
+applied=$4
+
+if [[ ! -e $credentials ]]; then
+  part='{"agent":false}'
+else
+  part=
+  if [[ -f $published && ! -L $published && $(stat -c %U "$published") == "$owner" ]]; then
+    part=$(timeout 5 dd if="$published" iflag=nofollow bs=65536 count=1 status=none 2>/dev/null |
+      timeout 5 jq -c "$browser_jq"' select(browser_valid) | browser_part' 2>/dev/null) || part=
+  fi
+  if [[ -z $part ]]; then
+    echo "the agent's browser network isn't published or is invalid; it browses directly" >&2
+    part='{"mode":"direct","reason":"unreachable","failure":"setting"}'
+  fi
+  part=$(jq -c '. + {agent: true}' <<<"$part")
+fi
+
+write_json "$applied" "$part" 022

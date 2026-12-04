@@ -300,6 +300,7 @@ export function TaskList(props: TaskListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: panel.isPanelActive,
+    element: grid,
     navigation: {
       // Hold focus at a group's last loaded task until its next page arrives;
       // a failed page lets focus continue into the next group.
@@ -768,6 +769,7 @@ export function TaskList(props: TaskListProps) {
               <EntitySelectionToolbar
                 selected={selectedTasks()}
                 onClear={listInteractions.selection.clear}
+                list={grid}
                 analyticsSource="tasks_view_selection_toolbar"
               />
             </Show>

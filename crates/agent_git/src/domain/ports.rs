@@ -12,6 +12,7 @@ use crate::domain::models::{
     AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
     GitResponse, MintedCloneToken, RepoToken, RepoTokenHash, StoredCloneToken,
 };
+use crate::domain::profile::ProfileChange;
 use crate::domain::template::{PersonaSeed, RenderedFile};
 use crate::domain::voice::VoiceConfig;
 
@@ -254,6 +255,17 @@ pub trait AgentGitService: Send + Sync + 'static {
         agent_user_id: &MacroUserIdStr<'_>,
         team_id: Uuid,
         voice: &VoiceConfig,
+    ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
+
+    /// Commit a team admin's rename or job description change to `main`
+    /// (`agent.json`'s `name`, `config/persona.json`'s `jobDescription`),
+    /// keeping every other key, for a caller that already authorized
+    /// `team_id`. Saving the current values again commits nothing.
+    fn set_profile(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &ProfileChange,
     ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
 
     /// Bring the repo's job index level with the job files on its `main`.

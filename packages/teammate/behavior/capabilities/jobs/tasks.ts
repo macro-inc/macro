@@ -22,12 +22,33 @@ export type JobTasks = {
   /** The task's priority as Macro has it now, if it has one. */
   readonly priority: (taskId: string) => Promise<TaskPriority | undefined>;
   readonly comment: (taskId: string, text: string) => Promise<void>;
+  /**
+   * Starts the teammate's timer on the task, as a person's: the one timer it
+   * may have, so one already running (on any task) is stopped and saved
+   * first.
+   */
+  readonly startTimer: (taskId: string) => Promise<void>;
+  /**
+   * Stops and saves the teammate's running timer, when it is on `taskId`
+   * (any task when undefined). One past Macro's 8-hour limit, whose end is
+   * unknown, is thrown away instead.
+   */
+  readonly stopTimer: (taskId: string | undefined) => Promise<TimerStop>;
 };
 
-/** The task's status for a job's state. A blocked job is still in progress: Macro has no Blocked. */
+/** What stopping the timer came to. */
+export type TimerStop = 'stopped' | 'none' | 'other' | 'discarded';
+
+/** The task's status for a job's state. A blocked or paused job is still in progress: Macro has neither. */
 export const taskStatusOf = (digest: Pick<Digest, 'status'>): TaskStatus =>
   match(digest.status)
-    .with('queued', 'running', 'blocked', () => 'in_progress' as const)
+    .with(
+      'queued',
+      'running',
+      'blocked',
+      'paused',
+      () => 'in_progress' as const
+    )
     .with('done', () => 'completed' as const)
     .with('failed', 'cancelled', () => 'canceled' as const)
     .exhaustive();

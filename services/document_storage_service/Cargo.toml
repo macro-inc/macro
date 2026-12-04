@@ -87,7 +87,7 @@ cal = { path = "../../crates/cal", features = ["axum", "outbound"] }
 call = { path = "../../crates/call" }
 feature_flags = { path = "../../crates/feature_flags" }
 channel_bots = { path = "../../crates/channel_bots" }
-messages = { path = "../../crates/messages", features = ["annotations", "broker", "delivery", "inbound"] }
+messages = { path = "../../crates/messages", features = ["annotations", "broker", "delivery", "inbound", "static_media"] }
 channels = { path = "../../crates/channels", features = [
   "entity_mutation",
   "inbound",
@@ -99,6 +99,7 @@ chat = { path = "../../crates/chat", default-features = false, features = [
   "outbound",
 ] }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 collab_surface = { path = "../../crates/collab_surface", features = [
   "inbound",
   "postgres",
@@ -301,6 +302,8 @@ sync_service_hex = { path = "../../crates/sync_service", package = "sync_service
 system_properties = { path = "../../crates/system_properties" }
 task_dedup = { path = "../../crates/task_dedup" }
 task_templates = { path = "../../crates/task_templates" }
+entity_templates = { path = "../../crates/entity_templates" }
+project_templates = { path = "../../crates/project_templates" }
 time_tracking = { path = "../../crates/time_tracking", features = ["inbound", "outbound"] }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
@@ -335,7 +338,7 @@ zip = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 bebop = { workspace = true }
-sync_service_bebop_schema = { path = "../sync-service/bebop-schema" }
+sync_service_bebop_schema = { path = "../sync_service/bebop-schema" }
 tokio-tungstenite = { workspace = true }
 flate2 = "1"
 frecency = { path = "../../crates/frecency", features = ["mock"] }

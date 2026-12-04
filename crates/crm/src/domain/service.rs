@@ -165,11 +165,11 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk teardown for one user's email link within one team: drops
-    /// the team's `crm_contact_sources` rows owned by `link_id`, then
-    /// cascades to `crm_contacts` and `crm_companies` for the rows
-    /// orphaned as a result. Companies with `email_sync = false` are
-    /// preserved. See
+    /// Bulk teardown for one user's email link within one team: deletes
+    /// the people and companies only `link_id` added and nobody worked on,
+    /// then drops the link's remaining `crm_contact_sources` rows in the
+    /// team, so the records someone worked on stay without it. Companies
+    /// with `email_sync = false` are preserved. See
     /// [`crate::domain::companies_repo::CompaniesRepository::depopulate_link_in_team`].
     ///
     /// Used by the `DepopulateCrmForUser` backfill step. Unlike
@@ -305,6 +305,18 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         access: &CrmContactReceipt<ViewAccessLevel>,
         name: &str,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// Set (`Some`) or remove (`None`) the LinkedIn profile of the contact
+    /// addressed by `access`, for whoever may rename it
+    /// ([`CrmService::set_contact_name`]'s access). The link is stored as
+    /// `https://www.linkedin.com/in/<slug>`; anything that is not a LinkedIn
+    /// profile is [`CrmError::InvalidRequest`]. Returns the contact as it
+    /// reads now. Safe to repeat.
+    fn set_contact_linkedin(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        url: Option<&str>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Make an address the contact's primary, adding it when the contact does
     /// not hold it yet. Never merges identities; an identical retry is safe.
@@ -597,6 +609,20 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         kind: ImportRecordKind,
     ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
         let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
+    /// The company or contact `record_id` an import recorded, as it is now
+    /// in the caller's team: itself, else the survivor it was merged into;
+    /// `None` once deleted. The caller's membership is checked; visibility
+    /// is not.
+    fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send {
+        let _ = (access, kind, record_id);
         async { Err(import_unsupported()) }
     }
 
@@ -1244,6 +1270,27 @@ where
             .await
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), cleared = url.is_none()), err)]
+    async fn set_contact_linkedin(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        let url = url
+            .map(super::contact_linkedin::linkedin_profile_url)
+            .transpose()?;
+        let team_id = access.team_id();
+        let contact_id = access.contact_id()?;
+        let include_hidden = access.include_hidden();
+        self.companies_repository
+            .set_contact_linkedin(&team_id, &contact_id, url.as_deref(), include_hidden)
+            .await?;
+        self.companies_repository
+            .get_contact_for_team(&team_id, &contact_id, include_hidden)
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn set_contact_email(
         &self,
@@ -1717,6 +1764,15 @@ where
         self.replayed_record_as(access, request, kind).await
     }
 
+    async fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        self.imported_record_now_as(access, kind, record_id).await
+    }
+
     async fn complete_import(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -1967,6 +2023,14 @@ impl CrmService for NoOpCrmService {
         _name: &str,
     ) -> Result<(), CrmError> {
         unimplemented!("NoOpCrmService.set_contact_name")
+    }
+
+    async fn set_contact_linkedin(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        Err(CrmError::CrmDisabledForTeam)
     }
 
     async fn set_contact_email(

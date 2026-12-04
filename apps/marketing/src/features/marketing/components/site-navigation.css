@@ -48,16 +48,16 @@
 .site-nav-start::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, #ffffffb3 0%, #ffffff33 24%, #0000000a 60%, #00000038 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; pointer-events: none; }
 .site-nav-start svg { flex-shrink: 0; width: 20px; height: 20px; }
 /* The highlight is clipped to the pill and sits beneath its text and rim. */
-.site-nav-start, .site-nav-demo { isolation: isolate; }
-.site-nav-start::before, .site-nav-demo::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 220ms ease; }
+:is(.site-nav-start, :where(html[data-palette='cream']) .macro-home-demo), .site-nav-demo { isolation: isolate; }
+:is(.site-nav-start, :where(html[data-palette='cream']) .macro-home-demo)::before, .site-nav-demo::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 220ms ease; }
 .site-nav-demo::before { background: radial-gradient(ellipse 70% 150% at var(--glow-x, 50%) var(--glow-y, 50%), rgb(255 255 255 / 16%), rgb(255 255 255 / 5%) 42%, transparent 75%); }
-.site-nav-start::before { background: radial-gradient(ellipse 70% 150% at var(--glow-x, 50%) var(--glow-y, 50%), rgb(185 201 222 / 30%), rgb(255 255 255 / 75%) 38%, transparent 75%); }
+:is(.site-nav-start, :where(html[data-palette='cream']) .macro-home-demo, :where(html[data-palette='cream'] .site-header-actions) .site-nav-demo)::before { background: radial-gradient(ellipse 70% 150% at var(--glow-x, 50%) var(--glow-y, 50%), rgb(185 201 222 / 30%), rgb(255 255 255 / 75%) 38%, transparent 75%); }
 @media (hover: hover) and (pointer: fine) {
-  .site-nav-start:hover::before, .site-nav-demo:hover::before { opacity: .4; }
+  :is(.site-nav-start, :where(html[data-palette='cream']) .macro-home-demo):hover::before, .site-nav-demo:hover::before { opacity: .4; }
 }
-.site-nav-start:focus-visible::before, .site-nav-demo:focus-visible::before { opacity: .4; }
+:is(.site-nav-start, :where(html[data-palette='cream']) .macro-home-demo):focus-visible::before, .site-nav-demo:focus-visible::before { opacity: .4; }
 @media (prefers-reduced-motion: reduce) {
-  .site-nav-start::before, .site-nav-demo::before { transition: none; }
+  :is(.site-nav-start, :where(html[data-palette='cream']) .macro-home-demo)::before, .site-nav-demo::before { transition: none; }
 }
 .site-nav-start:active { filter: brightness(.93); }
 @keyframes site-menu-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }

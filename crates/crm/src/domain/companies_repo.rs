@@ -467,24 +467,19 @@ pub trait CompaniesRepository:
     ) -> impl Future<Output = Result<Vec<String>, CrmError>> + Send;
 
     /// Reverses [`populate_contact`] for one `(link_id, email)`: drops the
-    /// matching `crm_contact_sources` row, then `crm_contacts` if no other
-    /// source rows remain for that contact, then `crm_companies` (cascading
-    /// to `crm_domains`) if no other contact rows remain for that company
-    /// **and** the company has `email_sync = true`. Companies with
-    /// `email_sync = false` are kept because that flag is an explicit
-    /// team-side opt-out (the team turned off email sharing for this
-    /// company) — preserving the row makes the choice survive a link
-    /// teardown so a future populate doesn't re-discover the company
-    /// in a "default sync = true" state.
+    /// matching `crm_contact_sources` row and deletes what
+    /// [`depopulate_link_in_team`] would for that one person, by the same
+    /// rule (`mailbox_removal/qualify.sql`). The contact goes when the link
+    /// was their only source and nobody made, edited, noted, favorited, set
+    /// a reminder on, shared by rule or referenced them or their company.
+    /// The company (cascading to `crm_domains`) goes with its last contact
+    /// when nobody worked on it either. Archived companies and companies
+    /// with `email_sync = false` stay with their people: that flag is the
+    /// team's explicit opt-out, and keeping the row makes the choice survive
+    /// a teardown so a future populate doesn't re-discover the company in a
+    /// "default sync = true" state. Whoever stays loses only this source.
     ///
-    /// Source and contact rows are derived data and are always cleaned
-    /// up regardless of the company's `email_sync` — except rows with
-    /// `manually_created = TRUE` (user-created via
-    /// [`create_contact_for_company`] / [`create_company_for_team`]),
-    /// which are never deleted by this teardown.
-    ///
-    /// [`create_contact_for_company`]: CompaniesRepository::create_contact_for_company
-    /// [`create_company_for_team`]: CompaniesRepository::create_company_for_team
+    /// [`depopulate_link_in_team`]: CompaniesRepository::depopulate_link_in_team
     ///
     /// The whole cascade runs in a single transaction that begins by
     /// acquiring the same advisory lock [`populate_contact`] takes (key
@@ -534,25 +529,24 @@ pub trait CompaniesRepository:
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk counterpart to [`depopulate_contact`]: removes everything
-    /// the link contributed to a single team's CRM rows. In one
-    /// transaction:
-    ///   1. Delete every `crm_contact_sources` row whose `link_id`
-    ///      matches AND whose contact lives under `team_id`.
-    ///   2. Delete every `crm_contacts` row in `team_id` that has no
-    ///      remaining `crm_contact_sources` (orphaned by step 1 or by
-    ///      any earlier cleanup race).
-    ///   3. Delete every `crm_companies` row in `team_id` that has no
-    ///      remaining `crm_contacts` AND `email_sync = true`. Companies
-    ///      with `email_sync = false` are preserved so the team's
-    ///      explicit "off" choice survives the link teardown.
-    ///      `crm_domains` falls out via FK cascade.
+    /// Bulk counterpart to [`depopulate_contact`]: removes what the link
+    /// alone contributed to a single team's CRM rows. In one transaction:
+    ///   1. Find what only the link added and nobody worked on, by the
+    ///      rule a mailbox removal uses (`mailbox_removal/qualify.sql`):
+    ///      people whose only source is the link, and companies whose
+    ///      people all qualify. A record someone edited, noted, listed,
+    ///      favorited, set a reminder on or referenced is kept, and so are
+    ///      the people of a company kept for that reason. Archived
+    ///      companies and companies with `email_sync = false` are kept so
+    ///      the team's explicit "off" choice survives the link teardown.
+    ///   2. Delete those people, then those companies. `crm_domains`
+    ///      falls out via FK cascade.
+    ///   3. Delete the link's remaining `crm_contact_sources` rows under
+    ///      `team_id`: the records kept in step 1 lose the link's source.
     ///
     /// Scoping every query to `team_id` keeps the blast radius bounded
     /// — sources the link contributed to a *different* team (from a
-    /// prior membership) are untouched — and lets the orphan cleanup
-    /// run as a single SQL pass per layer instead of snapshotting
-    /// candidate ids into memory first.
+    /// prior membership) are untouched.
     ///
     /// Does NOT take per-`(team, domain)` advisory locks. A link can
     /// span many domains within a team, and a concurrent populate on
@@ -560,7 +554,7 @@ pub trait CompaniesRepository:
     /// membership change has propagated, so the race window is benign.
     ///
     /// Used by the `DepopulateCrmForUser` backfill step (fired when a
-    /// user is removed from a team).
+    /// user is removed from a team) and by mailbox deletion.
     fn depopulate_link_in_team(
         &self,
         team_id: &uuid::Uuid,
@@ -660,7 +654,9 @@ pub trait CompaniesRepository:
     /// callers can't reach a hidden contact or a contact under a
     /// hidden company. Returns [`CrmError::ContactNotFoundForTeam`]
     /// when the contact doesn't exist, belongs to another team, or is
-    /// hidden from the caller.
+    /// hidden from the caller. A renamed contact is marked
+    /// `manually_created`, as every other edit marks it: someone worked on
+    /// it, so removing a mailbox's records keeps it.
     ///
     /// [`get_contact_for_team`]: CompaniesRepository::get_contact_for_team
     fn set_contact_name(
@@ -668,6 +664,19 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         name: &str,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// Set (`Some`) or clear (`None`) the contact's LinkedIn profile, already
+    /// normalized, with [`Self::set_contact_name`]'s scope, hidden guard and
+    /// `manually_created` mark. Returns [`CrmError::ContactNotFoundForTeam`]
+    /// when the contact doesn't exist, belongs to another team, or is hidden
+    /// from the caller.
+    fn set_contact_linkedin(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 

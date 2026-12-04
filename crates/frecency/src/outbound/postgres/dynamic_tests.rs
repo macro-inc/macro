@@ -4,7 +4,10 @@ use super::*;
 use crate::domain::models::{AggregateId, FrecencyData};
 use chrono::{DateTime, Utc};
 use filter_ast::Expr;
-use item_filters::ast::{date::DateLiteral, document::DocumentLiteral};
+use item_filters::ast::{
+    date::DateLiteral, document::DocumentLiteral, project::ProjectLiteral,
+    share_source::ShareSource,
+};
 use item_filters::{
     ChatFilters, DocumentFilters, EntityFilters, NotificationFilters, ProjectFilters, TaskFilters,
     ast::EntityFilterAst,
@@ -38,6 +41,84 @@ async fn pull_request_filters_fail_explicitly_before_database_access() {
         result,
         Err(FrecencyStorageErr::UnsupportedGithubPullRequestFilter)
     ));
+}
+
+/// A share-source filter on projects and documents keeps the rows the viewer
+/// holds a grant of that source on.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn share_source_filters_projects_and_documents(pool: PgPool) {
+    let storage = FrecencyPgStorage::new(pool.clone());
+    let user = MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap();
+    let shared_project = Uuid::from_u128(11);
+    let other_project = Uuid::from_u128(12);
+    let shared_document = Uuid::from_u128(13);
+    for (entity_type, id) in [
+        (EntityType::Project, shared_project),
+        (EntityType::Project, other_project),
+        (EntityType::Document, shared_document),
+    ] {
+        storage
+            .set_aggregate(AggregateFrecency {
+                id: AggregateId {
+                    entity: entity_type.with_entity_string(id.to_string()),
+                    user_id: user.clone(),
+                },
+                data: FrecencyData {
+                    event_count: 1,
+                    frecency_score: 100.0,
+                    first_event: Utc::now(),
+                    recent_events: VecDeque::new(),
+                },
+            })
+            .await
+            .unwrap();
+    }
+    for (id, entity_type) in [(shared_project, "project"), (shared_document, "document")] {
+        sqlx::query(
+            "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) \
+             VALUES ($1, $2, $3, 'user', 'view')",
+        )
+        .bind(id)
+        .bind(entity_type)
+        .bind(user.as_ref())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let ids = |filters: EntityFilterAst| {
+        let storage = &storage;
+        let user = user.clone();
+        async move {
+            let mut ids: Vec<String> = storage
+                .get_top_entities(FrecencyPageRequest {
+                    user_id: user,
+                    from_score: None,
+                    limit: 10,
+                    filters: Some(filters),
+                })
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|row| row.id.entity.entity_id.to_string())
+                .collect();
+            ids.sort();
+            ids
+        }
+    };
+    let projects = |source| EntityFilterAst {
+        project_filter: Some(Arc::new(Expr::Literal(ProjectLiteral::ShareSource(source)))),
+        document_filter: Some(Arc::new(Expr::Literal(DocumentLiteral::ShareSource(
+            source,
+        )))),
+        ..Default::default()
+    };
+
+    assert_eq!(
+        ids(projects(ShareSource::Direct)).await,
+        vec![shared_project.to_string(), shared_document.to_string()]
+    );
+    assert!(ids(projects(ShareSource::TeamOrChannel)).await.is_empty());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -74,6 +155,7 @@ async fn date_literals_match_nothing_and_preserve_negation(pool: PgPool) {
         value: PropertyMatchValue::DateRange(DateRange {
             start: None,
             end: None,
+            whole_days_in: None,
         }),
     }));
     for (filter, count) in [(literal.clone(), 0), (Expr::is_not(literal), 1)] {
@@ -1048,6 +1130,8 @@ async fn test_dynamic_filter_document_date_created_at_gt(pool: PgPool) {
         github_pull_request_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         agent_session_filter: None,
         properties_filter: None,
     };
@@ -1150,6 +1234,8 @@ async fn test_dynamic_filter_document_date_created_at_lt(pool: PgPool) {
         github_pull_request_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         agent_session_filter: None,
         properties_filter: None,
     };
@@ -1248,6 +1334,8 @@ async fn test_dynamic_filter_document_date_updated_at_gt(pool: PgPool) {
         github_pull_request_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         agent_session_filter: None,
         properties_filter: None,
     };
@@ -1351,6 +1439,8 @@ async fn test_dynamic_filter_document_date_updated_at_lt(pool: PgPool) {
         github_pull_request_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         agent_session_filter: None,
         properties_filter: None,
     };

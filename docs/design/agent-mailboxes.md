@@ -18,9 +18,10 @@ replace it later.
 flowchart LR
   A[agent: SDK, MCP code mode, starter-agent mailbox capability] -- agent's own credential --> R[/email/agent-mailbox/]
   T[authentication_service: agent removed or account deleted] -- internal key --> I[/internal/agent-mailboxes/user/agent/]
+  O[authentication_service team_agents: team admin reads, after its admin check] -- internal key, GET only --> I
   R --> S[AgentMailboxService]
   I --> S
-  S --> P[(agent_mailboxes, agent_mailbox_sends)]
+  S --> P[(agent_mailboxes, agent_mailbox_sends, agent_mailbox_messages)]
   S -- one server key --> V[provider REST API]
 ```
 
@@ -31,15 +32,28 @@ flowchart LR
 | Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
+| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
 
 ## Decisions
 
-- **Made on first use.** The first time an agent account calls any mailbox
-  route, the mailbox is created, named after the agent. Nothing provisions
-  ahead of time, and only a seated agent teammate (`"User"."isAgent"` with a
-  `team_agents` row) gets one (`403 not_an_agent`), so a removed agent, whose
-  account stays, can't get a new one. An agent whose creator has
+- **Made at creation.** Every agent teammate has its mailbox from its
+  invite: team_agents asks email_service for it (`PUT
+  /internal/agent-mailboxes/user/{user_id}`) beside the join and purchase,
+  never failing the invite. email_service's reconciler (every 30 seconds)
+  makes it for any seated agent still without one: a failed attempt, the
+  provider account's mailbox cap, or an agent from before mailboxes were made
+  at creation. A failure is recorded with its reason
+  (`agent_mailbox_provisioning`: `mailbox_limit`, `provider_unavailable`,
+  `rejected`, `key_refused`, `teammates_off`, `internal`) and retried from 30
+  seconds to an hour apart; its team admins read where it stands from `GET
+  /internal/agent-mailboxes/user/{user_id}` (`ready` with the address,
+  `pending`, or `failed` with the reason and the next try), and each attempt
+  counts on `agent_mailbox.provisions` by outcome. The agent's own first call
+  still makes it if nothing has. Only a seated agent teammate
+  (`"User"."isAgent"` with a `team_agents` row) gets one (`403
+  not_an_agent`), so a removed agent, whose account stays, can't get a new
+  one. An agent whose creator has
   `enable-agent-teammates` off gets the same `403 not_an_agent`: the mailbox
   follows the agent teammates rollout, which fails closed (and so is off
   without `POSTHOG_API_KEY`). Release is never gated.
@@ -57,9 +71,11 @@ flowchart LR
 - **Provider REST, not its MCP server.** The provider's MCP server takes an inbox
   id as a tool argument and also exposes forwarding and calendar invitations
   that would bypass Macro's send policy.
-- **Sends go out at once.** An agent teammate sends and replies on its own,
-  with no one's approval. The provider caps each mailbox at 10 sends an hour
-  (its guardrail, set at create); Macro counts 40 a day per mailbox. A send's
+- **Sends go out at once, or queue.** An agent teammate sends and replies on
+  its own, with no one's approval. Macro counts 10 sends an hour and 40 a day
+  per mailbox; the provider holds the hourly cap too (its guardrail, set at
+  create). A send within both caps goes out at once; one past either is
+  queued and goes out later (see **Queued sends**), never refused. A send's
   provider key is derived from the mailbox's create key, the kind of send and
   the caller's key; Macro counts that key once, so a retry is free and the
   provider sends it once. A key first counted over a day ago (past the
@@ -80,12 +96,51 @@ flowchart LR
 - **No payment.** The provider offers per-call payment when a key is missing; the
   adapter treats `402` as not configured and never sends payment headers.
 
+## Queued sends
+
+- `POST /messages` and `POST /messages/{id}/reply` answer `200 {"status":
+  "sent", "id", "threadId"}` when the provider took the send, and `202
+  {"status": "queued", "id", "sendAt"}` when a cap is full. `sendAt` is the
+  earliest time both caps fit: when enough sends counted in the last hour and
+  the last 24 hours (`agent_mailbox_sends`) have left their windows. A `429`
+  from the provider's own hourly cap queues the send too, until the oldest
+  send Macro counted in the hour leaves it.
+- A queued send is a row in `agent_mailbox_messages` with `send_state
+  'queued'`, its `send_at`, the provider key it goes out under (`send_key`)
+  and, for a reply, the provider message it answers (`reply_to`). Its id is
+  `queued-<send_key>` until it is sent; then it takes the provider's id, `at`
+  becomes the send time and `send_state` becomes `'sent'`. Sent mail carries
+  its key too, so a retry with the same idempotency key answers the queued
+  or sent send as it stands (a failed one answers `502 provider_rejected`).
+- A mailbox holds at most 100 queued sends; past that a send is refused with
+  `429 send_queue_full`: cancel one or wait for the queue to drain.
+- The relay in email_service (`composition/agent_mailboxes.rs`, every two
+  seconds, every replica) claims due rows with `FOR UPDATE SKIP LOCKED`,
+  marking each `'sending'` with a five-minute lease on `send_at`, counts each
+  again under its stored key (a retry counts once), and sends it under that
+  key. A `'sending'` row whose lease ran out (its relay stopped) is claimed
+  again and goes out under the same key, so the provider sends it once. Still limited, it waits until both caps
+  fit, back in `'queued'`; a provider that could not take it goes back to
+  `'queued'` and retries after `2^attempts` seconds (at most an hour); a provider that refused it, or a reply whose message is
+  gone, marks it `'failed'` with a code in `send_error` (never content). Each
+  send is its own `agent_mailbox.queued_send` span (`outcome`, `attempts`); a
+  round with nothing due opens none. Mail goes out only for a seated agent
+  with teammates on, as a send made now would.
+- `DELETE /queued/{id}` cancels a queued send (`204`): it deletes only a
+  `'queued'` row, so a send the relay is sending answers `409
+  send_in_progress` and goes out; one no longer queued is `404`. `GET /caps` answers each cap's use (`used`, `limit`, `resetsAt`:
+  when the oldest counted send leaves the window) and the queue's (`count`,
+  `limit`), for the agent and the Mail pane. The index lists queued and
+  failed sends with their `sendState` and `sendAt`.
+
 ## Release
 
 - Removing an agent teammate (`team_agents` delete, and taking back an invite
   whose computer failed its first start) deletes its mailbox and all its mail,
-  best effort: removal finishes if email_service or the provider fails, and the
-  failure is logged on the `team_agents.release_mailbox` span. A re-added
+  and removal finishes if email_service or the provider fails, with the
+  failure logged on the `team_agents.release_mailbox` span. The reconciler
+  then releases the mailbox of every agent no longer seated, every round
+  until it succeeds (`agent_mailbox.reconcile_releases` counts them). A re-added
   teammate is a new account and gets a fresh mailbox.
 - Deleting an account (`delete_user_data`) deletes its mailbox before the
   profile, and fails the deletion (to be retried) if that fails.
@@ -126,6 +181,11 @@ provider webhook (message.received, signed)
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
+- **No mail ends in silence.** Any other mail wakes the agent, whose guidance
+  is to answer mail written to it. Its email sends and replies file receipts
+  under the wake, like its chat posts; a turn that sent no email and posted
+  nothing in the owner's DM ends with the teammate's code DMing the owner the
+  agent's own last sentence on the message (`mailbox.turn.told_owner`).
 - **Outbox.** The row recording a message is its dedupe (the provider may
   redeliver for a day) and the relay's work. The relay publishes once, then
   wakes the computer (a hibernated one is restored), and marks the row once the
@@ -206,6 +266,10 @@ webhook in the provider and registering again.
 | `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
+Send caps are constants in `crates/agent_mailbox/src/domain/service.rs`:
+`SENDS_PER_HOUR` (10, also the provider's guardrail), `SENDS_PER_DAY` (40)
+and `MAX_QUEUED_SENDS` (100).
+
 A deployment whose provider URL is not the provider's real API reports
 `vendorMode: "fake"` and the notice "fake vendor, not live" on every mailbox.
 
@@ -229,6 +293,12 @@ A deployment whose provider URL is not the provider's real API reports
   changes; it is idempotent and only ever the agent's own.
 - Account deletion waits on email_service: with a recorded mailbox and a
   provider that refuses the key, it fails until the key works again.
+- A queued send reaches the provider only under the key it was queued with;
+  one waiting more than a day after its key was first counted (a send the
+  provider's own cap refused, then held up longer) fails as `key_expired`
+  rather than risk a second send.
+- Outbound mail a pod from before queued sends indexed during the rollout has
+  no `send_state`.
 - One server key can reach every agent's mailbox, so a bug in the service's
   confinement is not backstopped by the provider.
 

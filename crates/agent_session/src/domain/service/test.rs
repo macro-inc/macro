@@ -24,6 +24,83 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 use tracing::instrument::WithSubscriber as _;
 
+const CREDENTIAL: &str = "Bearer placeholder-session-credential";
+
+#[tokio::test]
+async fn actor_session_opening_log_shape_omits_server_headers() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{
+        HttpHeader, InitializeResponse, McpServer, McpServerHttp,
+    };
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = AgentSessionId::new();
+    repo.insert_session(test_agent_session(session));
+    let claim = claim_for_test(&repo, session).await;
+    let (outbound, mut received) = mpsc::channel(8);
+    let (_inbound_sender, inbound) = mpsc::channel(8);
+    let (_commands_sender, commands) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let server = McpServer::Http(
+        McpServerHttp::new("macro", "https://egress.example.test/mcp-macro")
+            .headers(vec![HttpHeader::new("Authorization", CREDENTIAL)]),
+    );
+    let mut actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        vec![server],
+        PermissionPolicy::AutoAccept,
+        RecordingTransport { outbound, inbound },
+        LiveSessionLogWriter::fenced(repo.clone(), NoOpRealtime, claim),
+        commands,
+        handshake,
+        Arc::new(NoOpTurnObserver),
+        Arc::new(crate::domain::ports::NoOpToolCatalog),
+    );
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        }))
+        .await;
+    let ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize))) =
+        received.recv().await.unwrap()
+    else {
+        panic!("expected initialize request")
+    };
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        ))))
+        .await;
+
+    let opening = received.recv().await.unwrap();
+    assert!(
+        serde_json::to_string(&opening)
+            .unwrap()
+            .contains(CREDENTIAL)
+    );
+    let history = AgentSessionLogRepo::list_by_session(&repo, session)
+        .await
+        .unwrap();
+    let logged_opening = history
+        .iter()
+        .find(|entry| matches!(&entry.entry.content,
+            Message::ToRuntime(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(request))))
+                if request.method.as_ref() == "session/new"
+        ))
+        .expect("session/new logged");
+    let encoded = serde_json::to_value(&logged_opening.entry.content).unwrap();
+    assert!(!encoded.to_string().contains(CREDENTIAL));
+    assert_eq!(
+        encoded["content"]["params"]["mcpServers"],
+        serde_json::json!([])
+    );
+}
+
 mod first_output;
 mod presentation;
 
@@ -819,6 +896,14 @@ impl AgentSessionRepo for BlockingPromptLogs {
         self.repo.set_egress_token_hash(id, hash).await
     }
 
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.repo.egress_token_hash(id).await
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        self.repo.set_runtime_credential_stale(id, stale).await
+    }
+
     async fn set_turn_prompter(
         &self,
         id: AgentSessionId,
@@ -1023,6 +1108,27 @@ impl AgentSessionLogRepo for BlockingPromptLogs {
         }
         self.repo
             .create_projected(log, claim, boundary, turn_state)
+            .await
+    }
+
+    async fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: TurnState,
+        folded_through: Option<Uuid>,
+    ) -> Result<Option<StoredAgentSessionLog>> {
+        if self.hang_disconnect
+            && matches!(
+                &log.content,
+                Message::ToServer(ToServerMessage::Event {
+                    event: SystemEvent::Disconnected
+                })
+            )
+        {
+            return std::future::pending().await;
+        }
+        self.repo
+            .create_projected_if_current(log, turn_state, folded_through)
             .await
     }
 
@@ -1685,6 +1791,84 @@ async fn a_recorded_frame_is_stored_and_published_at_once() {
         1,
         "viewers hear it without a flush"
     );
+}
+
+/// A held call settled as its turn fails is recorded out of band, from a fold
+/// of the log read before the failure landed. That fold still has the turn
+/// open, so its projection must not overwrite the failure the actor stored:
+/// the session would read as working until its next turn.
+#[tokio::test]
+async fn an_out_of_band_frame_folded_before_a_failure_keeps_the_turn_failed() {
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_session();
+    repo.insert_session(test_agent_session(session));
+    for entry in parse_log_as(
+        session,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"What is this payment?"}]}}}"#,
+    ) {
+        AgentSessionLogRepo::create_projected(&repo, entry, None, None, Some(TurnState::Running))
+            .await
+            .expect("the prompt is stored");
+    }
+    let notice = |status| agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice {
+        approval_id: "a1".to_owned(),
+        server_slug: "macro".to_owned(),
+        server_name: "Macro".to_owned(),
+        tool_name: "WebSearch".to_owned(),
+        arguments: serde_json::json!({}),
+        requested_by: None,
+        status,
+        resolved_by: None,
+        remembered: false,
+    };
+    let frame = |notice: agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice| {
+        AgentSessionLog {
+            agent_session_id: session,
+            user_id: None,
+            content: Message::ToServer(notice.to_server_message()),
+            logged_at: None,
+        }
+    };
+    let mut approvals = connection(repo.clone());
+    AgentSessionLogWriter::append(
+        &mut approvals,
+        frame(notice(
+            agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Pending,
+        )),
+    )
+    .await
+    .expect("the held call is recorded");
+    assert_eq!(repo.turn_state(session), Some(TurnState::Blocked));
+
+    // The actor stores the prompt's failure while the approval writer's fold
+    // still has the turn open.
+    for entry in parse_log_as(
+        session,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error","data":"the model failed"}}}"#,
+    ) {
+        AgentSessionLogRepo::create_projected(&repo, entry, None, None, Some(TurnState::Failed))
+            .await
+            .expect("the failure is stored");
+    }
+
+    AgentSessionLogWriter::append(
+        &mut approvals,
+        frame(notice(
+            agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Cancelled,
+        )),
+    )
+    .await
+    .expect("the cancelled call is recorded");
+
+    assert_eq!(
+        repo.turn_state(session),
+        Some(TurnState::Failed),
+        "the failed turn stays failed"
+    );
+    let stored = AgentSessionLogRepo::list_by_session(&repo, session)
+        .await
+        .expect("stored log can be read");
+    assert_eq!(stored.len(), 4, "every frame is stored once");
 }
 
 /// A review's change announcement is stored and reaches viewers at once,

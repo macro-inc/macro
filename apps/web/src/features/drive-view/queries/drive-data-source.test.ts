@@ -1,19 +1,10 @@
 import type { EntityData } from '@entity';
 import type { SoupEntityFilter } from '@queries/soup/items';
-import type { ListedDatabase } from '@service-storage/generated/schemas/listedDatabase';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DriveSelection } from '../context/drive-source';
 
 const mocks = vi.hoisted(() => ({
-  database: {
-    isSuccess: true,
-    isPending: false,
-    isFetching: false,
-    error: null as unknown,
-    data: [] as ListedDatabase[],
-    refetch: vi.fn(async () => {}),
-  },
   soup: {
     isPending: false,
     isSuccess: true,
@@ -23,28 +14,21 @@ const mocks = vi.hoisted(() => ({
     isFetchingNextPage: false,
     hasNextPage: false,
     error: null as unknown,
-    data: { entities: [] },
+    data: { entities: [] as EntityData[] },
     refresh: vi.fn(async () => {}),
     fetchNextPage: vi.fn(async () => {}),
   },
   soupOptions: undefined as (() => unknown) | undefined,
-}));
-vi.mock('@queries/storage/databases', () => ({
-  useDatabasesQuery: () => mocks.database,
-}));
-// Forms are off in these cases; their list never loads.
-vi.mock('@queries/storage/forms', () => ({
-  useFormsQuery: () => ({
-    isSuccess: false,
-    isPending: true,
-    error: null,
-    data: undefined,
-    refetch: async () => {},
-  }),
+  search: {
+    error: undefined as Error | undefined,
+    isFetchNextPageError: false,
+    refetch: vi.fn(async () => {}),
+  },
 }));
 vi.mock('@queries/soup/items', () => ({
   useSoupItemsQuery: (_args: unknown, options?: () => unknown) => {
-    mocks.soupOptions = options;
+    // The Drive list registers first; the search catalog after it.
+    mocks.soupOptions ??= options;
     return mocks.soup;
   },
 }));
@@ -59,10 +43,17 @@ vi.mock('@app/features/soup/search', () => ({
     isLocalSearchSettling: () => false,
     isFetching: () => false,
     featuredIds: () => [],
-    error: () => undefined,
+    error: () => mocks.search.error,
+    usesServiceSearch: () => true,
+    searchQuery: {
+      get isFetchNextPageError() {
+        return mocks.search.isFetchNextPageError;
+      },
+    },
     hasNextPage: () => false,
     isFetchingNextPage: () => false,
     refresh: async () => {},
+    refetch: mocks.search.refetch,
     fetchNextPage: async () => {},
   }),
 }));
@@ -72,31 +63,40 @@ import { createDriveDataSource } from './drive-data-source';
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
+  mocks.soupOptions = undefined;
+  mocks.soup.error = null;
+  mocks.search.error = undefined;
+  mocks.search.isFetchNextPageError = false;
   vi.clearAllMocks();
 });
 function setup() {
-  mocks.database.data = [
-    {
-      database: {
+  mocks.soup.data = {
+    entities: [
+      {
+        type: 'database',
         id: 'db',
         name: 'Book Organizer',
-        owner_id: 'me',
-        created_at: '2026-09-01T00:00:00Z',
-        trashed_at: null,
-        project_id: null,
+        ownerId: 'me',
+        createdAt: '2026-09-01T00:00:00Z',
+        updatedAt: '2026-09-03T00:00:00Z',
+        grant: 'owner',
       },
-      grant: 'owner',
-      tables: [],
-    },
-  ];
-  mocks.database.error = null;
-  mocks.database.isSuccess = true;
+      {
+        type: 'document',
+        id: 'doc',
+        name: 'Reading notes',
+        ownerId: 'me',
+        fileType: 'md',
+        createdAt: '2026-09-01T00:00:00Z',
+        updatedAt: '2026-09-02T00:00:00Z',
+      },
+    ] as EntityData[],
+  };
   mocks.soup.hasNextPage = false;
   mocks.soup.error = null;
   mocks.soup.isSuccess = true;
   return createRoot((cleanup) => {
     dispose = cleanup;
-    const [enabled, setEnabled] = createSignal(true);
     const [selection, setSelection] = createSignal<DriveSelection>({
       location: { kind: 'tab', tab: 'owned' },
       scope: 'default',
@@ -106,63 +106,63 @@ function setup() {
     });
     const source = createDriveDataSource({
       selection,
-      databasesEnabled: enabled,
-      formsEnabled: () => false,
       userId: () => 'me',
       tagSets: () => [],
       tagSetsReady: () => true,
       // Notification enrichment is replaced above; this capability is unused.
       notificationSource: {} as never,
     });
-    return { source, setSelection, selection, setEnabled };
+    return { source, setSelection, selection };
   });
 }
-describe('Drive database source integration', () => {
-  it('merges databases with files, searches names and applies type facets', () => {
-    const { source, setSelection, selection } = setup();
+describe('Drive databases and forms from Soup', () => {
+  it("lists the page's databases among its files, in its order", () => {
+    const { source } = setup();
     expect(source.items().map((row) => row.entity.name)).toEqual([
       'Book Organizer',
+      'Reading notes',
     ]);
+  });
+
+  it("matches the location's databases by name while searching, and applies type facets", () => {
+    const { source, setSelection, selection } = setup();
     setSelection({
       ...selection(),
       search: 'organizer',
       facets: { type: ['database'] },
     });
-    expect(source.items()).toHaveLength(1);
+    expect(source.items().map((row) => row.entity.id)).toEqual(['db']);
     setSelection({ ...selection(), facets: { type: ['doc-markdown'] } });
     expect(source.items()).toHaveLength(0);
   });
-  it('removes cached databases immediately when the flag turns off', () => {
-    const { source, setEnabled } = setup();
-    expect(source.items()).toHaveLength(1);
-    setEnabled(false);
-    expect(source.items()).toHaveLength(0);
-  });
-  it('refreshes both transports to recover database failures', async () => {
-    const { source } = setup();
-    await source.refresh();
-    expect(mocks.database.refetch).toHaveBeenCalledOnce();
+
+  it("retries a failed search catalog read from the list's Try again", async () => {
+    const { source, setSelection, selection } = setup();
+    setSelection({ ...selection(), search: 'organizer' });
+    mocks.soup.error = new Error('catalog unavailable');
+    await expect(source.loadMore()).rejects.toBe(mocks.soup.error);
     expect(mocks.soup.refresh).toHaveBeenCalledOnce();
   });
-  it('retains cached database rows after a failed refetch without blocking file pagination', async () => {
+
+  it("retries a search whose first page failed from the list's Try again", async () => {
     const { source, setSelection, selection } = setup();
-    expect(source.items()).toHaveLength(1);
-    mocks.database.error = new Error('catalog unavailable');
-    mocks.database.isSuccess = false;
-    mocks.soup.hasNextPage = true;
-    setSelection({ ...selection() });
-    expect(source.items()).toHaveLength(1);
-    expect(source.databaseError()).toBe(mocks.database.error);
-    expect(source.error()).toBeUndefined();
-    expect(source.isFetching()).toBe(false);
-    await source.loadMore();
-    expect(mocks.soup.fetchNextPage).toHaveBeenCalledOnce();
+    setSelection({ ...selection(), search: 'organizer' });
+    mocks.search.error = new Error('search unavailable');
+    await expect(source.loadMore()).rejects.toBe(mocks.search.error);
+    expect(mocks.search.refetch).toHaveBeenCalledOnce();
+    expect(mocks.soup.refresh).not.toHaveBeenCalled();
   });
-  it('keeps database rows visible when the file transport fails', () => {
+
+  it('refreshes the one Soup list', async () => {
+    const { source } = setup();
+    await source.refresh();
+    expect(mocks.soup.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("reports a failed page as the list's error", () => {
     const { source } = setup();
     mocks.soup.error = new Error('files unavailable');
     mocks.soup.isSuccess = false;
-    expect(source.hasData()).toBe(true);
     expect(source.error()).toBe(mocks.soup.error);
   });
 });

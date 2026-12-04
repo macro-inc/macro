@@ -26,7 +26,9 @@
     "eval",
     "skills",
     "test",
-    ".migrations"
+    ".migrations",
+    "testing",
+    "scenarios"
   ],
   "exclude": ["behavior/capabilities/dashboard/page"]
 }

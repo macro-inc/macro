@@ -41,17 +41,45 @@ function displayName(item: CommandMenuItem): string {
 }
 
 /**
+ * Queries up to this many characters are short. The menu lists its best
+ * commands first for them, and three letters are often a verb that starts
+ * other commands ("set", "add").
+ */
+export const SHORT_QUERY_LENGTH = 3;
+
+/**
  * A command's label is a verb and what it acts on ("Go to Settings", "Change
- * theme"), and people type the latter. A label ending in the query from a
- * later word names the command after it: it ranks under exact names and above
- * names that only start with the query. A later word starting with the query
- * ranks with names starting with it.
+ * theme"), and people type the latter. A query from a later word to the end
+ * of the label names the command after it, as does a query longer than short
+ * that reaches into its last word ("sett" for "Go to Settings"): it ranks
+ * under exact names and above names that only start with the query. Any
+ * other later word starting with the query ranks with names starting with it.
  */
 function commandNameRank(label: string, term: string): number {
   if (!term) return 0;
   const name = normalizeNameText(label);
-  if (name.endsWith(` ${term}`)) return 2;
-  return name.includes(` ${term}`) ? 1 : 0;
+  const at = name.lastIndexOf(` ${term}`);
+  if (at < 0) return 0;
+  const end = at + 1 + term.length;
+  if (end === name.length) return 2;
+  const intoLastWord = end > name.lastIndexOf(' ') + 1;
+  return intoLastWord && term.length > SHORT_QUERY_LENGTH ? 2 : 1;
+}
+
+/**
+ * A command's keywords of several words are other names for its action
+ * ("sign out" for Logout). A query that is one of them in full ranks the
+ * command with names starting with the query, above names that only contain
+ * its words. A one-word keyword ("make", "note") only helps find the command.
+ */
+function commandKeywordRank(
+  keywords: readonly string[] | undefined,
+  term: string
+): number {
+  if (!term.includes(' ') || !keywords) return 0;
+  return keywords.some((keyword) => normalizeNameText(keyword) === term)
+    ? NAME_STARTS_WITH_QUERY_RANK
+    : 0;
 }
 
 function compareRecency(left: CommandMenuItem, right: CommandMenuItem) {
@@ -332,7 +360,8 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
         result.item.kind === 'command'
           ? Math.max(
               result.nameMatchRank,
-              commandNameRank(displayName(result.item), term)
+              commandNameRank(displayName(result.item), term),
+              commandKeywordRank(result.item.data.keywords, term)
             )
           : result.nameMatchRank;
       const stranger = isStranger(result.item);

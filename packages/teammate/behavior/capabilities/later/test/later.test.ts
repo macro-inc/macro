@@ -23,6 +23,9 @@ import { claim, type Digest, maxAttempts } from '../../jobs/digest.ts';
 import { quietPrefix } from '../../jobs/names.ts';
 import { jobStore } from '../../jobs/store.ts';
 import type { JobTasks, Synced } from '../../jobs/tasks.ts';
+import { requestKey } from '../../steer/context.ts';
+import { notes } from '../../steer/notes.ts';
+import { runningWakes } from '../../steer/running.ts';
 import { laterContext } from '../context.ts';
 import {
   finishTask,
@@ -125,11 +128,15 @@ const area = (
   };
   const traced = spans();
   let ids = 0;
+  let noteIds = 0;
   /** What was done to Macro tasks, in order. */
   const taskCalls: string[] = [];
   let taskIds = 0;
   /** Each task's priority as Macro has it: set by the job, or by its owner in a test. */
   const taskPriorities = new Map<string, TaskPriority>();
+  /** The teammate's timer starts and stops, and the task it runs on now. */
+  const timerCalls: string[] = [];
+  const timer: { on?: string } = {};
   const tasks: JobTasks = {
     create: async (name) => {
       taskCalls.push(`create ${name}`);
@@ -144,6 +151,18 @@ const area = (
     priority: async (taskId) => taskPriorities.get(taskId),
     comment: async (taskId, text) =>
       void taskCalls.push(`${taskId} comment ${text}`),
+    // One timer, as Macro keeps one per person: starting stops the last.
+    startTimer: async (taskId) => {
+      timerCalls.push(`start ${taskId}`);
+      timer.on = taskId;
+    },
+    stopTimer: async (taskId) => {
+      if (timer.on === undefined) return 'none';
+      if (taskId !== undefined && timer.on !== taskId) return 'other';
+      timerCalls.push(`stop ${timer.on}`);
+      timer.on = undefined;
+      return 'stopped';
+    },
   };
   const work = later({
     jobs,
@@ -172,10 +191,13 @@ const area = (
     pool: pool(options.pool ?? 1),
     holds: async () => options.held,
     seen: new Map<string, string>(),
+    status: { signal: () => undefined, jobEnded: () => undefined },
     tasks,
     taskCalls,
     taskPriorities,
+    timerCalls,
     synced: new Map<string, Synced>(),
+    timing: new Map<string, string>(),
     join,
     state: { run: (owner: string) => `run/${owner}` },
     log: {
@@ -192,6 +214,23 @@ const area = (
         : options.wake(text);
     },
     trace: traced.trace,
+    steer: {
+      running: runningWakes({
+        disk,
+        join,
+        directory: 'run/steer/running',
+        requestKey,
+      }),
+      notes: notes({
+        disk,
+        join,
+        directory: 'run/steer/notes',
+        orphaned: 'run/steer/orphaned',
+        clock,
+        id: () => `n${++noteIds}`,
+      }),
+    },
+    restores: { count: 0 },
   };
 };
 
@@ -426,6 +465,41 @@ test('one job runs at a time, oldest first, and each run joins its hand-over tra
   expect(runs[1]?.attributes['agent.job.queue_depth']).toBe(1);
 });
 
+test("a job's wake is known by its request while it runs, so a message for the job reaches it; one it finished without reading is answered", async () => {
+  const seen: unknown[] = [];
+  const context = area({
+    wake: async (text) => {
+      seen.push((await context.steer.running.expected(text))?.taskId);
+      // A message in the first job's thread arrives while it runs, and is never read.
+      if (seen.length === 1)
+        await context.steer.notes.add('j1', {
+          kind: 'message',
+          text: 'Ada: "use the work email"',
+        });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'sign up for Slack',
+    label: 'sign up',
+    channelId: 'c1',
+    root: 'm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // Each run found its own job: the first, then the one answering for it.
+  expect(seen).toEqual(['j1', 'j2']);
+  // Its wake is over: nothing is filed under its request any more.
+  expect(context.woken).toHaveLength(2);
+  expect(await context.steer.running.expected(context.woken[0] ?? '')).toBe(
+    undefined
+  );
+  // The unread message became a job of its own, answering in the thread.
+  const answer = await digestOf(context, 'j2');
+  expect(answer.label).toBe('answer messages for "sign up"');
+  expect(answer.asker).toEqual({ channelId: 'c1', root: 'm1' });
+});
+
 test('a run that ends without its final word has one said for it', async () => {
   const context = area();
   await context.work.start({
@@ -533,6 +607,53 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
     context.spans.recorded.find(({ name }) => name === 'agent.job.resume')
       ?.attributes['agent.job.resume.match']
   ).toBe('thread');
+});
+
+test('a message about something else resumes a blocked job, whose blocker said again word for word is not posted twice', async () => {
+  const context = area({
+    wake: async () => {
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: 'Google wants a phone number to finish my account.',
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // A new ask at the top of the DM: the only job blocked there resumes.
+  context.clock.advance(60_000);
+  const resumedJob = await resumeOn(context, {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      root: null,
+      thread: null,
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: '2026-01-05T11:00:00Z',
+      text: 'Sign up for Notion.',
+    },
+  });
+  expect(resumedJob?.status).toBe('queued');
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.woken[1]).toContain('report it again word for word');
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    'Google wants a phone number to finish my account.',
+  ]);
+  const waiting = await digestOf(context, 'j1');
+  expect(waiting.status).toBe('blocked');
+  expect(waiting.blocker?.messageId).toBe('p2');
+  expect(waiting.run?.fallback).toBeUndefined();
 });
 
 test('with two jobs blocked in one conversation, the reply run resumes the one it names', async () => {
@@ -1194,4 +1315,113 @@ test('the spending cap starts no new job, and says so on it', async () => {
   const [digest] = (await context.jobs.list()).digests;
   expect(digest?.waiting).toBe('held');
   expect(await context.work.inFlight()).toContain('held: no new task starts');
+});
+
+/** A wake `budgeted` ended out of AI credits (`creditsRefused`). */
+const outOfCredits: Woke = {
+  kind: 'failed',
+  error:
+    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits."}}',
+};
+
+test('a run that ends out of AI credits pauses its job in place, says nothing, and frees the slot', async () => {
+  const order: string[] = [];
+  const context = area({
+    wake: async (text) => {
+      const which = text.includes('first') ? 'first' : 'second';
+      order.push(which);
+      return which === 'first' ? outOfCredits : { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'first',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  context.clock.advance(1_000);
+  await context.work.start({ task: 'second', label: 'b' });
+  await runAll(context);
+  const first = await digestOf(context, 'j1');
+  expect(first.status).toBe('paused');
+  expect(first.attempts).toBe(0);
+  expect(first.run?.outcome).toBe('paused');
+  expect(first.run?.fallback).toBeUndefined();
+  expect(first.pausedAt).toBeDefined();
+  expect(first.queuedAt).toBe(start);
+  // Nothing said for it: the owner and whoever asked are told elsewhere.
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+  // The next job ran; the paused one isn't picked again.
+  expect(order).toEqual(['first', 'second']);
+  expect(context.pool.running.size).toBe(0);
+});
+
+test('credits back while a run is being refused: the job goes straight back in line, not paused', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs > 1) return { kind: 'done', reply: 'ok' };
+      // `usage.restored` is handled between the refusal and the hold.
+      context.restores.count += 1;
+      return outOfCredits;
+    },
+  });
+  await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
+  await runAll(context);
+  // Requeued, so the runner picked it again and it ran.
+  expect(runs).toBe(2);
+  expect((await digestOf(context, 'j1')).status).not.toBe('paused');
+});
+
+test('the daily cap’s refusal still ends the run as before', async () => {
+  const context = area({
+    wake: async () => ({
+      kind: 'failed',
+      error:
+        "budget (already told): I've spent $50.00 today, which reaches my daily cap.",
+    }),
+  });
+  await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+});
+
+test("a run is timed on its job's Macro task, as a person's timer, from start to end however it ends", async () => {
+  const context = area({
+    wake: async (text) =>
+      text.includes('credits') ? outOfCredits : { kind: 'done', reply: 'ok' },
+  });
+  await context.work.start({
+    task: 'Sign up.',
+    label: 'sign up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  // Nobody asked: no task, so no timer.
+  await context.work.start({ task: 'tidy', label: 'tidy' });
+  await context.work.start({
+    task: 'out of credits',
+    label: 'pay',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  expect(context.timerCalls).toEqual([
+    'start t1',
+    'stop t1',
+    // Paused for credits: its time so far is logged too.
+    'start t2',
+    'stop t2',
+  ]);
+  expect(context.timing.size).toBe(0);
+});
+
+test('a timer a cut-off run left running is stopped when the agent boots', async () => {
+  const context = area({});
+  await context.tasks.startTimer('t9');
+  const booting = { ...context, startup: { pending: { bootId: 'boot-2' } } };
+  await startUp(booting);
+  expect(context.timerCalls).toEqual(['start t9', 'stop t9']);
+  expect(context.logged).toContainEqual({ timer_dangling: 'stopped' });
 });
