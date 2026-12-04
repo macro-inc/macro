@@ -482,8 +482,13 @@ test.describe('Slide pictures', () => {
 
   test('retypes no text that holds what a script added', async ({ page }) => {
     const note = stage(page).getByText('Plain note');
-    await clickOnSlide(page, note, 2);
-    await expect(note).toHaveAttribute('contenteditable', 'true');
+    // A frame that loads again meanwhile forgets the text being typed.
+    await expect(async () => {
+      await clickOnSlide(page, note, 2);
+      await expect(note).toHaveAttribute('contenteditable', 'true', {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 30_000 });
     await page.keyboard.press('Escape');
     await expect(note).not.toHaveAttribute('contenteditable');
 

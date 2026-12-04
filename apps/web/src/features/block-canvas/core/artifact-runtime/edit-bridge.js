@@ -66,13 +66,33 @@
    * itself names none, and neither does one a script copied: the copy and
    * its original cannot be told apart.
    */
-  function stampOf(element, container) {
+  function stampOf(element) {
     const stamp = element.getAttribute(STAMP);
     if (!stamp || !STAMP_PATH.test(stamp)) return null;
-    if (container.querySelectorAll(`[${STAMP}="${stamp}"]`).length !== 1)
-      return null;
+    if (stampCounts().get(stamp) !== 1) return null;
     return stamp.split('.').map(Number);
   }
+  // How many elements carry each mark, counted again after the page changes:
+  // a pick, a scroll and a style preview each ask, and a page can be large.
+  let counted = null;
+  function stampCounts() {
+    if (counted) return counted;
+    counted = new Map();
+    for (const element of document.querySelectorAll(`[${STAMP}]`)) {
+      const stamp = element.getAttribute(STAMP);
+      counted.set(stamp, (counted.get(stamp) ?? 0) + 1);
+    }
+    return counted;
+  }
+  if (kind !== 'component')
+    new MutationObserver(() => {
+      counted = null;
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: [STAMP],
+    });
   function restamp(element, path) {
     Array.prototype.forEach.call(element.children, (child, index) => {
       const at = [...path, index];
@@ -149,13 +169,12 @@
       const container = root();
       if (!container) return null;
       let node = element;
-      while (node && node !== container && !stampOf(node, container))
+      while (node && node !== container && !stampOf(node))
         node = node.parentElement;
-      if (!node) return null;
       if (node === container)
         return { path: [], element: node, imported: false };
-      if (!container.contains(node)) return null;
-      return { path: stampOf(node, container), element: node, imported: false };
+      if (!node || !container.contains(node)) return null;
+      return { path: stampOf(node), element: node, imported: false };
     }
 
     // An element drawn by an imported component stands for that import's
@@ -183,7 +202,9 @@
       const element = path.length
         ? container?.querySelector(`[${STAMP}="${path.join('.')}"]`)
         : container;
-      return element ? [element] : [];
+      // A place a copy shares with its original names neither.
+      if (!element || (path.length && !stampOf(element))) return [];
+      return [element];
     }
     const name = imported ? 'data-dc-import' : 'data-dc-path';
     return Array.from(
@@ -198,14 +219,15 @@
     if (element.hasAttribute('data-dc-bound')) return false;
     // Text holding what a script added or copied would write that into the
     // source.
-    if (kind !== 'component') {
-      const container = root();
-      for (const inner of element.querySelectorAll('*'))
-        if (!container || !stampOf(inner, container)) return false;
-    }
-    return !element.querySelector(
-      '[data-dc-bound], sc-for, img, svg, x-icon, table'
-    );
+    if (
+      element.querySelector('[data-dc-bound], sc-for, img, svg, x-icon, table')
+    )
+      return false;
+    if (kind === 'component') return true;
+    if (!stampOf(element)) return false;
+    for (const inner of element.querySelectorAll('*'))
+      if (!stampOf(inner)) return false;
+    return true;
   }
 
   function report(target) {
