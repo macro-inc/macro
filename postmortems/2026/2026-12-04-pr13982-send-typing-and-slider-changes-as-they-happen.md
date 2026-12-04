@@ -18,6 +18,9 @@ paths:
   - "apps/web/src/features/block-pptx/primitives/create-presentation-session.test.ts"
   - "apps/web/src/features/block-pptx/primitives/create-presentation-session.ts"
   - "apps/web/src/features/block-pptx/views/pptx-editor.tsx"
+  - "apps/web/src/features/block-pptx/components/ribbon/other-tabs.tsx"
+  - "apps/web/src/features/block-pptx/components/ribbon/slide-master-tab.tsx"
+  - "apps/web/src/features/block-pptx/primitives/create-smart-art.ts"
 severity: user-facing
 source: written
 ---
@@ -36,7 +39,7 @@ Quiet-period timers sat on the typing path (notes 800 ms, SmartArt 150 ms, equat
 
 ## Fix
 
-A latest-wins sender replaces the timers: a change goes out at once, and changes made while it applies collapse into one more send. Notes typing is one undo group per burst. Render versions move on the edit result, before the outline read. The slider applies on input, one undo group per drag. Notes key to engine went from p50 823 ms to 10 ms; Ctrl+B to repaint p95 from 90 ms to 48 ms.
+A latest-wins sender replaces the timers: a change goes out at once, and changes made while it applies collapse into one more send. Notes typing is one undo group per burst, and undo and redo wait for any change still on its way so they never land ahead of it. Render versions move on the edit result, before the outline read. The slider applies on input, one undo group per drag. Notes key to engine went from p50 823 ms to 10 ms; Ctrl+B to repaint p95 from 90 ms to 48 ms.
 
 ## How it was found
 
