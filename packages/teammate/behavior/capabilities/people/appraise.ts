@@ -13,6 +13,7 @@ import reflectText from './reflect.md' with { type: 'text' };
 import {
   type ActName,
   appraisable,
+  type Channel,
   dayOf,
   detailAllowed,
   type Event,
@@ -38,6 +39,8 @@ export type Said = {
   readonly text: string;
   /** Old history has no flag: unknown counts as private. */
   readonly dm?: boolean;
+  /** Where it was said; a chat message when unsaid. */
+  readonly channel?: Channel;
 };
 
 /** Asks a model one question and returns its answer as text. No tools, nobody woken. */
@@ -221,6 +224,7 @@ export const applyProposal = async (
       }
       const event: Event = {
         at: message.at,
+        channel: message.channel ?? 'chat',
         act,
         importance,
         note: clean(note, maxNote),

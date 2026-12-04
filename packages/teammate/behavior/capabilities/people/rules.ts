@@ -184,8 +184,14 @@ export const At = z.string().refine((text) => {
   }
 });
 
+/** Where something happened: a chat message, a call, or mail. */
+export const Channel = z.enum(['chat', 'call', 'mail']);
+export type Channel = z.infer<typeof Channel>;
+
 export const Event = z.object({
   at: At,
+  /** Older events have none. */
+  channel: Channel.optional(),
   act: ActNameSchema,
   importance: Importance,
   /** What happened, specifically, from the agent's side. Empty once forgotten. */

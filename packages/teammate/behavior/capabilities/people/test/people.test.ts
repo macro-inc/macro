@@ -408,7 +408,7 @@ test('forgetting wipes details, notes and reflection, and leaves a fading impres
     ],
     reflection: { at: ago(0), shared: 'x', private: 'x', stance: 'cold' },
   }));
-  await records.update(ada, '', forgotten);
+  await records.update(ada, '', (person) => forgotten(person, ago(0)));
   const person = await records.load(ada);
   expect(person?.details).toEqual([]);
   expect(person?.reflection).toBeUndefined();
