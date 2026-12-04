@@ -33,17 +33,27 @@ People, Access). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   (`features/settings/views/remove-team-agent.tsx`); once removed the
   teammate is no longer the team's, so the sidebar goes and the DM stays.
 - `views/panes/`: one file per pane.
-- People (`views/panes/people-pane.tsx`, `person-view.tsx`) is a read-only
-  mock behind the env-only `ENABLE_TEAMMATE_PEOPLE` (dev builds only): who
-  the teammate knows, each with a status (Close … On thin ice), and per
-  person its opinion (its own words, the feeling words, like/trust/respect
-  over 90 days with a dot per moment that moved them) and an interaction
-  log. It follows the teammate `people` capability
+- People (`views/panes/people-pane.tsx`, `person-view.tsx`) is read only,
+  behind the remote `enable-teammate-people` flag (on in dev builds; the
+  harness checks the same key): who the teammate knows, each with a status
+  (Close … On thin ice), and per person its opinion (its own words, the
+  feeling words, like/trust/respect over 90 days with a dot per moment that
+  moved them) and its notable moments (the acts it recorded, with what each
+  moved: there is no log of everyday messages, and a private act never shows
+  its note). It follows the teammate `people` capability
   (`packages/teammate/behavior/capabilities/people`) and reads a
-  `PeopleSource` (`context/people-source.tsx`) that the pane fills with the
-  in-memory fixture (`queries/people-fixture.ts`, invented people); a real
-  adapter replaces that one line. The model is `core/people.ts`. Only the
-  teammate's creator (`TeamAgent.createdBy`) sees it; nobody edits it here.
+  `PeopleSource` (`context/people-source.tsx`): in the app
+  `harnessPeopleSourceFor` (`queries/harness-people-source.ts`), which maps
+  the harness's answer (`GET /teammates/{agent}/people[/{key}]`, hand-written
+  client `lib/service-clients/service-agent-harness/teammate-people.ts`) onto
+  the model in `core/people.ts`. A read is `ready`, `asleep` (never woken for
+  it), `outdated` (old image or runtime) or `unavailable` (Try again, like a
+  failed request); an act or channel this build doesn't know reads as
+  `other` / none, never an error. Only the teammate's owner sees it
+  (`useAgentOwnerId`: the creator while on the team, else the team owner, as
+  the harness decides; it answers 404 to anyone else). The load runs under a
+  `teammate.people` flow from the pane's click (`beginInteraction`) to the
+  harness; spans carry states, counts and the hashed agent id only.
 
 ## Scope
 
@@ -120,5 +130,7 @@ People, Access). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 - `bun run test src/features/teammate-sidebar` (from `apps/web`)
 - Browser: `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`
-  (`?pane=people`, `?people=empty`, `?viewer=member` for a viewer who
-  doesn't own the teammate)
+  (`?pane=people`, `?people=empty|asleep|outdated|unavailable|failed`,
+  `?viewer=member` for a viewer who doesn't own the teammate). People reads
+  invented people (`browser-test/people-fixture.ts`) through the real
+  adapter, in the harness's wire shapes.
