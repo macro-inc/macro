@@ -181,10 +181,9 @@ const updateOfTwo = { soupUpdates: [update('two')], failed: false };
 describe('createEmailRestoreDeletionExchange', () => {
   let stopDeferring = () => {};
   beforeEach(() => {
-    stopDeferring = deferEmailThreadDeletions((threadId, recheck) => {
-      if (threadId !== 'one') return false;
-      recheck();
-      return true;
+    stopDeferring = deferEmailThreadDeletions({
+      holds: (threadId) => threadId === 'one',
+      defer: (recheck) => recheck(),
     });
   });
   afterEach(() => {
@@ -262,10 +261,11 @@ describe('createEmailRestoreDeletionExchange', () => {
 
   it('leaves the deletion to a later restore of the thread that has not been answered yet', async () => {
     const pending: (() => void)[] = [];
-    const stopLater = deferEmailThreadDeletions((threadId, recheck) => {
-      if (threadId !== 'one') return false;
-      pending.push(recheck);
-      return true;
+    const stopLater = deferEmailThreadDeletions({
+      holds: (threadId) => threadId === 'one',
+      defer: (recheck) => {
+        pending.push(recheck);
+      },
     });
     try {
       expect(await deliver({ soupEntity: null })).toEqual({
