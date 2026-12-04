@@ -949,6 +949,9 @@ included, and reads a day whose times failed in German, and a browser in a langu
 The booking link editor's Duration hours and minutes boxes, new and edited,
 show their value and three typed digits in Inter, Playfair Display, Roboto Mono
 and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
+In the same file, Escape on the duration slider (focused by Next over an
+invalid duration) or a Booking rules slider hides the slider's value first,
+then asks to discard or closes the editor.
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
