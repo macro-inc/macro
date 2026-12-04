@@ -400,13 +400,16 @@ export function createPaneNavigation(options: {
     const history = { reset: next.entries, index: next.index };
     const currentStays = to.id === from.id;
     const kept = new Set(next.entries.map((entry) => entry.id));
-    const removed = snapshot.entries.filter((entry) => !kept.has(entry.id));
+    const removedIds = snapshot.entries
+      .map((entry) => entry.id)
+      .filter((id) => !kept.has(id));
 
     const forgetRemoved = (result: NavigationResult) => {
-      const committed = isCommitted(result);
-      if (committed) url.forget(removed.map((entry) => entry.id));
+      if (!isCommitted(result)) return false;
 
-      return committed;
+      url.forget(removedIds, predicate);
+
+      return true;
     };
 
     if (currentStays) {

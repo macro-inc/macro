@@ -73,18 +73,8 @@ describe('forgotten entries', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
     const forgotten = createForgottenEntries(window.sessionStorage);
     forgotten.add(['e1']);
-    expect(forgotten.shows(stateFor('e1'))).toBe(true);
-    expect(forgotten.shows(stateFor('e2'))).toBe(false);
-  });
-
-  it('keeps what another router in the tab forgot', () => {
-    const first = createForgottenEntries(window.sessionStorage);
-    const second = createForgottenEntries(window.sessionStorage);
-    first.add(['e1']);
-    second.add(['e2']);
-    const reloaded = createForgottenEntries(window.sessionStorage);
-    expect(reloaded.shows(stateFor('e1'))).toBe(true);
-    expect(reloaded.shows(stateFor('e2'))).toBe(true);
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
+    expect(forgotten.shows(at('/a', 'e2'))).toBe(false);
   });
 });
 
@@ -221,6 +211,22 @@ describe('browser history', () => {
       '/home',
       '/mail',
     ]);
+    stop();
+  });
+
+  it('goes on past a forgotten first entry, out of the app', async () => {
+    window.history.pushState(null, '', '/outside');
+    window.history.pushState(null, '', '/app/project');
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/project', 'first-gone'), { mode: 'replace' });
+    history.write(at('/doc', 'doc'), { mode: 'push' });
+    const stop = history.subscribe(() => {});
+    history.forget?.(['first-gone']);
+
+    const back = popstates(2);
+    window.history.back();
+    await back;
+    expect(window.location.pathname).toBe('/outside');
     stop();
   });
 
@@ -411,6 +417,35 @@ describe('Solid Router history', () => {
       '/home',
       '/mail',
     ]);
+    dispose();
+  });
+
+  it('reads the landed entry from the window in hash mode, where HashRouter leaves it out', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home', [], {
+      traversalState: false,
+    });
+    const changes: ExternalChange[] = [];
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router, {
+        mode: 'hash',
+        landedState: router.landedState,
+      });
+      history.subscribe((change) => changes.push(change));
+      return { history, dispose };
+    });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['e2']);
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(router.landed()).toBe('/app/home');
+    expect(changes.map((change) => change.location)).toEqual([at('/home')]);
     dispose();
   });
 

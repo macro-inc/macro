@@ -72,7 +72,7 @@ export function createBrowserHistory(
     const previous = last;
     if (landed) furthest = Math.max(furthest, landed.index);
 
-    if (landed && forgotten.shows(landed.value)) {
+    if (landed && forgotten.shows(read())) {
       passOver(landed, previous.index, furthest, {
         go: (delta) => win.history.go(delta),
         replace: () => putBack(previous),
@@ -116,6 +116,7 @@ export function createBrowserHistory(
     },
 
     forget: forgotten.add,
+    skip: forgotten.skip,
 
     subscribe(listener) {
       if (!hasListeners()) win.addEventListener('popstate', onPopState);

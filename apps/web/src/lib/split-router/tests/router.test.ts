@@ -971,6 +971,26 @@ describe('split router', () => {
     expect(router.entry(pane(0))).toBe(home);
   });
 
+  it('passes over an entry the pane no longer held that shows what was removed', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    const isHome = (entry: Entry) => routeIds(entry)?.[0] === 'home';
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    // The pane's own Back rewrites the URL, so the first mail entry stays behind.
+    await router.goBackTo(pane(0), isHome);
+    await router.navigatePane(pane(0), '/drive');
+    await router.navigatePane(pane(0), '/mail');
+    await router.goBackTo(pane(0), (entry) => !isMail(entry));
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    expect(history.entries()[1]?.path).toBe('/mail');
+
+    history.go(-3);
+    await router.settled();
+    expect(history.index()).toBe(0);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['home']);
+  });
+
   it('passes over removed entries on browser Back through the Solid Router adapter', async () => {
     vi.useFakeTimers();
     const { router, solid } = track(setupSolid('/app/home'));

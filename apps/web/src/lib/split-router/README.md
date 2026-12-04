@@ -59,10 +59,15 @@ and `layoutFromHref` carry them.
 `removeEntries` drops a pane's entries that show something gone, such as a
 deleted project. The router then tells its history adapter which entry ids it
 dropped (`forget`), and the browser's Back and Forward pass over browser
-entries that show one in any pane, continuing the same way as the router's own
-Back does; with no known entry beyond, the traversal returns where it started.
-The adapters keep the ids in the tab's `sessionStorage`, so a reload behaves
-the same.
+entries that show one in any pane, going on the same way as the router's own
+Back does. For the rest of the session they also pass over entries that show
+what a removal matched under an id no pane holds: ones the router's own Back
+rewrote away from, from before a reload, or of a closed pane (`skip`). Back
+always takes another step, so it can leave the app; Forward returns where it
+started when no entry is known beyond. The adapters keep the ids in the tab's
+`sessionStorage`, so a reload still passes over them. Under `HashRouter`, which
+leaves the history state out of its location after Back and Forward, the Solid
+Router adapter reads it from the window.
 
 ## Outlets
 

@@ -55,6 +55,12 @@ export type SolidRouterHistoryOptions = {
   transformPath?: (path: string) => string;
   /** The host path a Back or Forward landed on; defaults to `window.location`. */
   landedPath?: () => string;
+  /**
+   * The history state of the entry the host is on, read in hash mode, where
+   * `HashRouter` leaves it out of `location` after Back and Forward; defaults
+   * to `window.history.state`.
+   */
+  landedState?: () => unknown;
   /** Where entries the router removed are remembered for the tab; defaults to `sessionStorage`. */
   storage?: Storage;
 };
@@ -102,7 +108,13 @@ export function createSolidRouterHistory(
   );
 
   const hasListeners = () => listeners.items().length > 0;
-  const hostState = () => untrack(() => location.state);
+  const landedState = options.landedState ?? (() => window.history.state);
+  const hostState = () => {
+    const state = untrack(() => location.state);
+    if (state != null || options.mode !== 'hash') return state;
+
+    return landedState();
+  };
   const ownSlice = () => readSlice(hostState());
 
   const toMount = (path: string) =>
@@ -196,7 +208,7 @@ export function createSolidRouterHistory(
     const previous = last;
     if (landed) furthest = Math.max(furthest, landed.index);
 
-    if (landed && forgotten.shows(landed.value)) {
+    if (landed && forgotten.shows(next)) {
       passOver(landed, previous.index, furthest, {
         go: (delta) => navigate(delta),
         replace: () => navigateTo(previous.location, previous.index, true),
@@ -349,6 +361,7 @@ export function createSolidRouterHistory(
       : undefined,
 
     forget: forgotten.add,
+    skip: forgotten.skip,
   };
 }
 

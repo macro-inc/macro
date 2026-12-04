@@ -6,6 +6,7 @@ import type { ExternalChange, HistoryAdapter, InterceptHandler } from './types';
 export type MemoryHistory = HistoryAdapter & {
   intercept(handler: InterceptHandler): () => void;
   forget(entryIds: readonly string[]): void;
+  skip(test: (location: ExternalLocation) => boolean): () => void;
   entries(): readonly ExternalLocation[];
   index(): number;
   go(delta: number): void;
@@ -47,7 +48,7 @@ export function createMemoryHistory(
     const step = Math.sign(delta);
     let target = Math.max(0, Math.min(lastIndex, index + delta));
 
-    while (target !== index && forgotten.shows(entries[target]!.state)) {
+    while (target !== index && forgotten.shows(entries[target]!)) {
       const next = target + step;
       if (next < 0 || next > lastIndex) return index;
 
@@ -75,6 +76,7 @@ export function createMemoryHistory(
     href: (location) => formatLocation(location),
     intercept: interceptors.add,
     forget: forgotten.add,
+    skip: forgotten.skip,
 
     entries: () => entries,
     index: () => index,
