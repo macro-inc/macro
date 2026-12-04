@@ -6,8 +6,7 @@ The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 computer's update, via `src/control_plane.rs`: `POST /internal/admin`,
 `TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as actor). Add provisioning and
 removal under `agents`. Feature `mail` (default) links Kafka's C library;
-without it the binary builds musl-static, as the Agent runtime rollout workflow
-builds it.
+without it the binary builds musl-static (the runtime rollout workflow's).
 
 ## Recipes
 
