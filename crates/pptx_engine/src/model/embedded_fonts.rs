@@ -27,6 +27,14 @@ pub enum FontSlot {
     BoldItalic,
 }
 
+/// Parts whose text names fonts.
+const FONT_PARTS: [&str; 4] = [
+    "/ppt/slides/",
+    "/ppt/slideLayouts/",
+    "/ppt/slideMasters/",
+    "/ppt/notesSlides/",
+];
+
 const SLOTS: [(&str, FontSlot); 4] = [
     ("regular", FontSlot::Regular),
     ("bold", FontSlot::Bold),
@@ -191,6 +199,56 @@ impl Presentation {
         }
         self.document_fonts.overlay = Some((revision, Arc::clone(&db)));
         Some(db)
+    }
+
+    /// The Latin font families the presentation's text names (slides,
+    /// layouts, masters, notes, and the theme's heading and body fonts), most
+    /// used first, then by name. Theme references (`+mj-lt`) count as the
+    /// theme's fonts.
+    pub fn font_families(&mut self) -> Vec<String> {
+        let parts: Vec<String> = self
+            .pkg
+            .part_names()
+            .filter(|name| {
+                name.ends_with(".xml") && FONT_PARTS.iter().any(|prefix| name.starts_with(prefix))
+            })
+            .map(str::to_owned)
+            .collect();
+        let theme = self.theme_for(None);
+        let mut counts: Vec<(String, usize)> = Vec::new();
+        let mut count = |family: &str| {
+            let family = family.trim();
+            if family.is_empty() {
+                return;
+            }
+            match counts
+                .iter_mut()
+                .find(|(f, _)| f.eq_ignore_ascii_case(family))
+            {
+                Some((_, n)) => *n += 1,
+                None => counts.push((family.to_owned(), 1)),
+            }
+        };
+        count(&theme.major.latin);
+        count(&theme.minor.latin);
+        for part in parts {
+            let Ok(doc) = self.xml(&part) else {
+                continue;
+            };
+            for node in doc.descendants(doc.root()) {
+                if !doc.is(node, Ns::A, "latin") {
+                    continue;
+                }
+                match doc.attr(node, "typeface") {
+                    Some(t) if t.starts_with("+mj") => count(&theme.major.latin),
+                    Some(t) if t.starts_with("+mn") => count(&theme.minor.latin),
+                    Some(t) => count(t),
+                    None => {}
+                }
+            }
+        }
+        counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        counts.into_iter().map(|(family, _)| family).collect()
     }
 
     /// How each of `families` is drawn in this presentation with `base`

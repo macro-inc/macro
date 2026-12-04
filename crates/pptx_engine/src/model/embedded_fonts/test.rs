@@ -297,3 +297,31 @@ fn a_family_the_host_registers_later_is_no_longer_missing() {
     pres.render_slide(0, 240, &host).unwrap();
     assert!(!pres.missing_fonts(&host).iter().any(|m| m == "Carlito"));
 }
+
+#[test]
+fn lists_the_font_families_the_text_names() {
+    let bytes = crate::test_support::deck(&[
+        &slide("Brand Serif"),
+        &format!(
+            "{}{}",
+            slide("Brand Serif"),
+            text_box(
+                3,
+                0,
+                0,
+                914400,
+                914400,
+                r#"<a:p><a:r><a:rPr lang="en-US"><a:latin typeface="+mj-lt"/></a:rPr><a:t>x</a:t></a:r></a:p>"#
+            )
+        ),
+    ]);
+    let mut pres = Presentation::open(bytes).unwrap();
+    let theme = pres.theme_for(None);
+    let families = pres.font_families();
+    assert!(families.iter().any(|f| f == "Brand Serif"), "{families:?}");
+    // The theme's body font, which the master's styles name everywhere, leads.
+    assert_eq!(families.first(), Some(&theme.minor.latin));
+    assert!(families.contains(&theme.major.latin));
+    assert!(families.contains(&theme.minor.latin));
+    assert!(!families.iter().any(|f| f.starts_with('+')));
+}
