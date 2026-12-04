@@ -141,7 +141,10 @@ import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
 import { SoupGroupContinuation } from './soup-group-continuation';
 import { useSoupNavigationHotkeys } from './use-soup-navigation-hotkeys';
-import { useSoupViewHotkeys } from './use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from './use-soup-view-hotkeys';
 
 export const DefaultGroupHeader = (
   props: GroupHeaderProps & { highlighted?: boolean; icon?: JSX.Element }
@@ -388,6 +391,15 @@ export const SoupView = (props: SoupViewProps) => {
     return component() === listView;
   };
 
+  const showsAgentInput = () =>
+    !isTouchDevice() &&
+    ENABLE_UNIFIED_LIST_AI_INPUT &&
+    !isHomeView() &&
+    !isComponentListView('search') &&
+    !isComponentListView('calls');
+  const [agentInput, setAgentInput] = createSignal<HTMLDivElement>();
+  const agentInputSize = createElementSize(agentInput);
+
   const activeListView = createMemo<ListView | undefined>(() => {
     const id = component();
     return id && isListViewID(id) ? id : undefined;
@@ -415,6 +427,7 @@ export const SoupView = (props: SoupViewProps) => {
     },
   });
 
+  const [suggestionsHost, setSuggestionsHost] = createSignal<HTMLElement>();
   const content = () => (
     <div
       class="relative size-full flex flex-col @container"
@@ -521,6 +534,7 @@ export const SoupView = (props: SoupViewProps) => {
                     <Layer depth={2}>
                       <div class="grow ml-2 min-w-0 [contain:inline-size]">
                         <SoupSearchbar
+                          suggestionsHost={suggestionsHost}
                           variant="secondary"
                           placeholder="Search, @mention contacts"
                           initialValue={props.initialSearchText}
@@ -570,25 +584,29 @@ export const SoupView = (props: SoupViewProps) => {
           Showing cached mail. Only synchronized messages are available.
         </p>
       </Show>
+      {/* Search's suggestion rows are listed here, above the results. */}
+      <Show when={isComponentListView('search') && !isTouchDevice()}>
+        <div ref={setSuggestionsHost} class="shrink-0" />
+      </Show>
       <div class="relative grow min-h-1 flex max-sm:flex-col flex-row size-full">
         <Suspense>
           <SoupViewList
             listStart={props.listStart}
             onOpenEntity={props.onOpenEntity}
+            bottomInset={
+              showsAgentInput()
+                ? (agentInputSize.height ?? undefined)
+                : undefined
+            }
           />
         </Suspense>
       </div>
       <Suspense>
-        <Show
-          when={
-            !isTouchDevice() &&
-            ENABLE_UNIFIED_LIST_AI_INPUT &&
-            !isHomeView() &&
-            !isComponentListView('search') &&
-            !isComponentListView('calls')
-          }
-        >
-          <div class="absolute bottom-0 inset-x-px pb-2.5 px-2 flex justify-center pointer-events-none">
+        <Show when={showsAgentInput()}>
+          <div
+            ref={setAgentInput}
+            class="absolute bottom-0 inset-x-px pb-2.5 px-2 flex justify-center pointer-events-none"
+          >
             <div class="pointer-events-auto w-full min-w-0 max-w-3xl">
               <MobileAgentComposer />
             </div>
@@ -627,6 +645,8 @@ interface SoupViewListProps {
   uploadProjectId?: string;
   customScrollbarHidden?: boolean;
   scopeId?: string;
+  /** Height of chrome pinned to the view's bottom edge (its agent input), which the selection bar sits above. */
+  bottomInset?: number;
 }
 
 /**
@@ -651,6 +671,7 @@ export const SoupViewList = (props: SoupViewListProps) => (
       loadingContent={props.loadingContent}
       errorContent={props.errorContent}
       emptyContent={props.emptyContent}
+      bottomInset={props.bottomInset}
     />
   </SoupRowMetadataProvider>
 );
@@ -668,7 +689,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     searchText,
     featuredIds,
     moreChatCount,
+    shownChatIds,
     showMoreChats,
+    hideMoreChats,
     isSearchServiceLoading,
     isLocalSearchSettling,
     isKeptSearchRow,
@@ -704,6 +727,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   });
   // Where Search says the next results are loading: above the rows it keeps.
   const searchingAtTop = () => currentView() === 'search' && !isTouchDevice();
+  // Keyboard focus moves to the best match the chats fold under, where the
+  // row that lists them again sits.
+  const foldChats = () => {
+    const shown = shownChatIds();
+    const under = featuredIds()
+      .filter((id) => !shown.includes(id))
+      .at(-1);
+    hideMoreChats();
+    const target = under ? soup.navigate.toId(under) : undefined;
+    if (target)
+      virtualizerHandle()?.scrollToIndex(target.index, { align: 'nearest' });
+    panel.panelRef()?.focus({ preventScroll: true });
+  };
 
   const narrowLayout = createMemo<NarrowLayoutVariant>(() => {
     const view = currentView();
@@ -827,6 +863,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // scope). Most handlers are disposed with SoupViewList, but j/k intentionally
   // remain on the split scope so an entity opened from the list can continue to
   // drive list navigation and update the split content.
+  const bringKeyboardIn = createKeyboardReturn(soupViewRef, () =>
+    localEntityListRef()
+  );
   useSoupNavigationHotkeys({
     scopeId: scopeId(),
     soup,
@@ -841,6 +880,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       load: fetchNextGroupPage,
       isLoading: isFetchingGroupPage,
       failed: (groupKey) => Boolean(groupPageError(groupKey)),
+    },
+    bringKeyboardIn,
+    search: {
+      active: () => currentView() === 'search',
+      shownChatIds,
+      foldChats,
     },
   });
 
@@ -886,6 +931,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
     isKeptRow: isKeptSearchRow,
+    rows: () => localEntityListRef(),
+    bringKeyboardIn,
   });
 
   // Create markDone action for swipe/click handlers
@@ -1668,13 +1715,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                 <Show
                                   when={
                                     i() === featuredCount() - 1 &&
-                                    moreChatCount() > 0
+                                    (moreChatCount() > 0 ||
+                                      shownChatIds().length > 0)
                                   }
                                 >
                                   <SearchMoreChats
                                     count={moreChatCount()}
+                                    expanded={shownChatIds().length > 0}
                                     rowFamily={rowEntry().family}
-                                    onShow={() => {
+                                    onToggle={() => {
+                                      if (shownChatIds().length > 0) {
+                                        foldChats();
+                                        return;
+                                      }
                                       // Keyboard focus moves to the first chat
                                       // shown, where this row was.
                                       const index = i() + 1;
@@ -1748,6 +1801,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
             selected={soup.selection.selected()}
             onClose={soup.selection.clear}
             onClear={soup.selection.clear}
+            list={soupViewRef}
+            bottomInset={props.bottomInset}
           />
         </Show>
       </div>

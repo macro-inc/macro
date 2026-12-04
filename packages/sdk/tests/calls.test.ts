@@ -236,3 +236,46 @@ test('call previews preserve input order and omit missing records', async () => 
     callIds: ['call-1', 'call-2', 'call-3'],
   });
 });
+
+test('a recording in parts lists them and reads each one', async () => {
+  const part = (index: number) => ({
+    index,
+    startedAt: `2026-01-01T0${index + 1}:00:00Z`,
+    stoppedAt: `2026-01-01T0${index + 1}:30:00Z`,
+    recordingStartedAt: `2026-01-01T0${index + 1}:00:05Z`,
+    recordingUrl: null,
+  });
+  const requests = serve({
+    'GET /call/record/call-1': () =>
+      Response.json({
+        callId: 'call-1',
+        createdBy: 'user-1',
+        discussion: { kind: 'call_chat', call_id: 'call-1' },
+        guests: [],
+        isActive: false,
+        participants: [],
+        shareWithTeam: false,
+        startedAt: '2026-01-01T01:00:00Z',
+        transcript: [],
+        recordingEnabled: true,
+        recordingParts: [part(0), part(1)],
+      }),
+    'GET /call/record/call-1/recording': (request) =>
+      new Response(
+        new Uint8Array([
+          Number(new URL(request.url).searchParams.get('part') ?? 9),
+        ]),
+        { headers: { 'content-type': 'video/mp4' } },
+      ),
+  });
+  const call = macro().calls.byId('call-1');
+
+  const parts = await call.recordingParts();
+  expect(parts.map((p) => p.startedAt)).toEqual([
+    '2026-01-01T01:00:00Z',
+    '2026-01-01T02:00:00Z',
+  ]);
+  expect(await call.recording.bytes({ part: 1 })).toEqual(new Uint8Array([1]));
+  expect(await call.recording.bytes()).toEqual(new Uint8Array([9]));
+  expect(new URL(requests[2]?.url ?? '').search).toBe('');
+});

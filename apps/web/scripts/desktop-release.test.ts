@@ -24,7 +24,7 @@ describe('desktop releases', () => {
   const directories: string[] = [];
   afterEach(() => { for (const dir of directories.splice(0)) rmSync(dir, { recursive: true }); });
 
-  test('requires both signed platform artifacts with the packaged version', () => {
+  test('lists each signed platform artifact with the packaged version', () => {
     const dir = mkdtempSync(join(tmpdir(), 'macro-desktop-release-'));
     directories.push(dir);
     const tag = 'v2026.10.6.1';
@@ -45,6 +45,27 @@ describe('desktop releases', () => {
     }
     rmSync(join(dir, 'Macro-2026.1006.1-x86_64-linux.AppImage.sig'));
     expect(() => createManifest(dir, tag, 'macro-inc/macro', '14.0')).toThrow();
+  });
+
+  test('publishes any platform that arrived on its own, and nothing without one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'macro-desktop-release-'));
+    directories.push(dir);
+    const tag = 'v2026.10.6.1';
+    const identity = releaseIdentity(tag);
+    expect(() => createManifest(dir, tag, 'macro-inc/macro', '14.0')).toThrow('No desktop platform');
+    const write = (target: string, suffix: string) => {
+      const name = `Macro-${identity.version}-${suffix}`;
+      writeFileSync(join(dir, name), 'artifact');
+      writeFileSync(join(dir, `${name}.sig`), 'signature');
+      writeFileSync(join(dir, `${target}.release.json`), JSON.stringify({ ...identity, enabled: true }));
+    };
+    // The AppImage failed: the Mac app still publishes.
+    write('darwin-aarch64', 'aarch64-darwin.app.tar.gz');
+    expect(Object.keys(createManifest(dir, tag, 'macro-inc/macro', '14.0').platforms)).toEqual(['darwin-aarch64']);
+    // The Mac app failed QA: Linux still publishes.
+    rmSync(join(dir, 'darwin-aarch64.release.json'));
+    write('linux-x86_64', 'x86_64-linux.AppImage');
+    expect(Object.keys(createManifest(dir, tag, 'macro-inc/macro', '14.0').platforms)).toEqual(['linux-x86_64']);
   });
 
   test('adds Windows only when its build was released', () => {

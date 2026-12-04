@@ -23,6 +23,47 @@ fn an_upstream_rate_limit_is_a_rate_limited_connected_app() {
     ));
 }
 
+#[test]
+fn a_tool_call_result_decodes_its_error_flag_content_and_structured_output() {
+    let result = called_tool_result(json!({
+        "isError": true,
+        "content": [{"type": "text", "text": "no such charge"}],
+        "structuredContent": {"code": "not_found"},
+    }))
+    .unwrap();
+
+    assert!(result.is_error);
+    assert_eq!(
+        result.content,
+        vec![json!({"type": "text", "text": "no such charge"})]
+    );
+    assert_eq!(
+        result.structured_content,
+        Some(json!({"code": "not_found"}))
+    );
+}
+
+#[test]
+fn a_tool_call_result_without_is_error_is_a_success() {
+    let result = called_tool_result(json!({
+        "content": [{"type": "text", "text": "ok"}],
+    }))
+    .unwrap();
+
+    assert!(!result.is_error);
+}
+
+#[test]
+fn a_non_boolean_is_error_is_a_broken_exchange_not_a_success() {
+    let error = called_tool_result(json!({
+        "isError": "true",
+        "content": [{"type": "text", "text": "card declined"}],
+    }))
+    .unwrap_err();
+
+    assert!(matches!(error, CodeModeError::ConnectedAppUnreachable));
+}
+
 use agent_egress::domain::model::McpServerListing;
 use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use bots::domain::models::{AgentMcpServer, AgentMcpServers};

@@ -64,7 +64,7 @@ test('the committed copy is the session, scrubbed, entry by entry, and copying a
   expect(copies.committed('wake', id)).toBe(committed);
   const text = readFileSync(committed, 'utf8');
   expect(text).not.toContain('macro-key-0123456789');
-  expect(text).toContain('[secret:MACRO_API_KEY]');
+  expect(text).toContain('…[redacted MACRO_API_KEY]');
   expect(text).not.toContain(png);
   const [blob] = readdirSync(join(root, 'blobs'));
   expect(blob).toMatch(/^[0-9a-f]{64}\.png$/);

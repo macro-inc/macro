@@ -98,7 +98,7 @@ test('+ opens an agent being invited as a row above the teammates', async ({
   await expect(draft).toContainText('New agent');
   await expect(draft).toContainText('Not added yet');
   await expect(
-    draft.getByRole('button', { name: 'New agent' })
+    draft.getByRole('button', { name: 'New agent', exact: true })
   ).toHaveAttribute('aria-current', 'page');
   expect(
     await list
@@ -115,10 +115,17 @@ test('+ opens an agent being invited as a row above the teammates', async ({
   await page.getByRole('button', { name: 'Invite agent' }).click();
   await expect(draft).toHaveCount(1);
 
+  // Its X ends it at once; + starts a new one.
+  await draft.getByRole('button', { name: 'Dismiss Juno' }).click();
+  await expect(draft).toHaveCount(0);
+  await page.getByRole('button', { name: 'Invite agent' }).click();
+  await expect(draft).toHaveCount(1);
+  await page.evaluate(() => window.agentDraft.name('Juno'));
+
   // Added, it opens the agent's DM until a teammate's row has that DM.
   await page.evaluate(() => window.agentDraft.add('dm-juno'));
   await expect(count).toHaveText(String(teammates + 1));
-  await draft.getByRole('button', { name: 'Juno' }).click();
+  await draft.getByRole('button', { name: 'Juno', exact: true }).click();
   await expect(page.getByTestId('selected')).toHaveText('dm-juno');
   expect(errors).toEqual([]);
 });

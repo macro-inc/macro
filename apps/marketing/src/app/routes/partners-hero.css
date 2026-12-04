@@ -98,7 +98,7 @@ html[data-palette='cream'] .partners-article .partners-video-frame { border-colo
 
 /* The poster remains photographic in both palettes. */
 .partners-article .partners-play > span:last-child { color: #fff; }
-html[data-palette='cream'] .partners-article .partners-hero .partners-subtitle { color: #54524f; }
+html[data-palette='cream'] .partners-article .partners-hero .partners-subtitle { color: var(--site-body-ink, #373532); }
 
 /* Keep the sequence aligned with the reading column, not nested inside it. */
 .partners-article .post-body .partners-steps {

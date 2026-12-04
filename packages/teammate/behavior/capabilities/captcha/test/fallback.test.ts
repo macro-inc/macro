@@ -5,6 +5,7 @@
  * tools. What the page shows after decides the outcome. Runs when
  * `chromium` is on PATH; no model is ever called.
  */
+import { fileTries } from '../tries.ts';
 import 'temporal-polyfill/global';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -226,6 +227,7 @@ const solveWithFallback = async (
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs: 300_000,
+          ownerPollMs: 50,
           fallback: {
             role: 'vision',
             timeoutMs: 60_000,
@@ -257,6 +259,13 @@ const solveWithFallback = async (
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
         watchSubmit: () => undefined,
         busy: unmarked,
+        exit: async () => 'residential',
+        askTakeOver: async () => undefined,
+        tries: fileTries({
+          disk: memoryDisk(),
+          file: 'run/captcha/tries.json',
+          clock: fixedClock('2026-01-05T10:00:00Z'),
+        }),
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>

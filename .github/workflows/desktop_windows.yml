@@ -2,7 +2,6 @@
 # Source: tooling/xtask/crates/xtask_workflows/src/workflows/desktop_windows.rs
 name: Desktop Windows smoke
 on:
-  workflow_call: {}
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -55,7 +54,7 @@ jobs:
           # the release identity `desktop-release.mjs prepare` wrote.
 
           # Vite inlines this at build time (see build_appimage.sh). Release builds must
-          # carry it; the pull request smoke build leaves it out, so the app it launches
+          # carry it; the smoke build leaves it out, so the app it launches
           # on the runner never reports to PostHog.
           if [ "${REQUIRE_POSTHOG_API_KEY:-}" = true ]; then
             : "${VITE_POSTHOG_API_KEY:?must be set from the POSTHOG_API_KEY secret so desktop feature flags work}"
@@ -82,7 +81,7 @@ jobs:
           jq -er '.version' apps/web/tauri/desktop-release.json > windows-input/version
           nix develop --command bun apps/web/scripts/desktop-release.mjs tauri-config windows-input/tauri.release.json
 
-          # The pull request smoke build opens WebView2's DevTools port, so its launch
+          # The smoke build opens WebView2's DevTools port, so its launch
           # check can read the page. Tauri passes these switches in place of its
           # defaults, so they repeat wry's (`--disable-features=...` and, with autoplay
           # on, `--autoplay-policy=...`). Tauri's --config replaces the windows array
@@ -165,7 +164,7 @@ jobs:
           # workload identity this job's GitHub OIDC token stands for, so CI holds no
           # signing secret, only the non-secret ids in repository variables.
           #
-          # The dlib and SignTool are found on every build, so a pull request build
+          # The dlib and SignTool are found on every build, so the smoke build
           # proves they still are; signing (and its .NET check) is configured only on a
           # release tag with every variable set.
           # Outputs: signed (the installer will be signed) and publish (it may reach the
@@ -318,7 +317,7 @@ jobs:
 
           signing_config=$(cygpath -u "$TAURI_SIGNING_CONFIG")
           configs=(--config "$(cygpath -w "$PWD/windows-input/tauri.release.json")" --config "$TAURI_SIGNING_CONFIG")
-          # Only the unsigned pull request build opens WebView2's DevTools port (see
+          # Only the unsigned smoke build opens WebView2's DevTools port (see
           # build_windows_frontend.sh). Nothing else that is merged may open it, so a
           # build that can be signed or published never does.
           for config in "$app/tauri.conf.json" "$app/tauri.windows.conf.json" windows-input/tauri.release.json "$signing_config"; do
@@ -342,7 +341,22 @@ jobs:
           fi
           (
             cd "$app"
-            cargo tauri build --verbose --bundles nsis "${configs[@]}"
+            cargo tauri build --verbose --no-bundle "${configs[@]}"
+            # The bundler downloads NSIS and its Tauri plugin from GitHub releases on a
+            # fresh runner, and a dropped download fails the bundle. Bundling again
+            # reuses the build above, so retry it before failing the job.
+            attempts=3
+            for attempt in $(seq "$attempts"); do
+              if cargo tauri bundle --verbose --bundles nsis "${configs[@]}"; then
+                break
+              fi
+              if [ "$attempt" -eq "$attempts" ]; then
+                echo "Bundling the installer failed $attempts times" >&2
+                exit 1
+              fi
+              echo "Bundling the installer failed (attempt $attempt of $attempts); retrying" >&2
+              sleep $((attempt * 30))
+            done
           )
 
           version=$(cat windows-input/version)
@@ -369,7 +383,7 @@ jobs:
           # checks what it registered. With LAUNCH=true it then checks the Start menu
           # shortcut carries the AppUserModelID Macro's notifications use (APP_ID),
           # launches Macro, checks that it and WebView2 start and stay up for 30 seconds,
-          # and uninstalls. With DEVTOOLS_PORT set (the unsigned pull request build, which
+          # and uninstalls. With DEVTOOLS_PORT set (the unsigned smoke build, which
           # opens WebView2's DevTools port) it also checks the page loaded and that a
           # notification's launch URI opens that notification, whether Macro was closed
           # or running; without it, a build that may be released, WebView2 must have
@@ -452,7 +466,7 @@ jobs:
           Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
 
           # A click on a notification opens the toast's launch URI through the macro://
-          # handler above. The pull request build therefore starts the way a click starts
+          # handler above. The smoke build therefore starts the way a click starts
           # a closed Macro: with the URI as its one argument, the handler's command line,
           # run directly so its log is kept. Once its page loads it is opened again, the
           # way a click reaches a running Macro (below).
@@ -560,7 +574,7 @@ jobs:
             Write-Output "WebView2 started: $($browser.CommandLine)"
 
             if (-not $devtools) {
-              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the pull request build may' }
+              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the smoke build may' }
             } else {
               $port = [int]$env:DEVTOOLS_PORT
               if ($browser.CommandLine -notmatch "--remote-debugging-port=$port\b") { throw "WebView2 did not get --remote-debugging-port=$port" }
@@ -763,7 +777,7 @@ jobs:
           # checks what it registered. With LAUNCH=true it then checks the Start menu
           # shortcut carries the AppUserModelID Macro's notifications use (APP_ID),
           # launches Macro, checks that it and WebView2 start and stay up for 30 seconds,
-          # and uninstalls. With DEVTOOLS_PORT set (the unsigned pull request build, which
+          # and uninstalls. With DEVTOOLS_PORT set (the unsigned smoke build, which
           # opens WebView2's DevTools port) it also checks the page loaded and that a
           # notification's launch URI opens that notification, whether Macro was closed
           # or running; without it, a build that may be released, WebView2 must have
@@ -846,7 +860,7 @@ jobs:
           Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
 
           # A click on a notification opens the toast's launch URI through the macro://
-          # handler above. The pull request build therefore starts the way a click starts
+          # handler above. The smoke build therefore starts the way a click starts
           # a closed Macro: with the URI as its one argument, the handler's command line,
           # run directly so its log is kept. Once its page loads it is opened again, the
           # way a click reaches a running Macro (below).
@@ -954,7 +968,7 @@ jobs:
             Write-Output "WebView2 started: $($browser.CommandLine)"
 
             if (-not $devtools) {
-              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the pull request build may' }
+              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the smoke build may' }
             } else {
               $port = [int]$env:DEVTOOLS_PORT
               if ($browser.CommandLine -notmatch "--remote-debugging-port=$port\b") { throw "WebView2 did not get --remote-debugging-port=$port" }

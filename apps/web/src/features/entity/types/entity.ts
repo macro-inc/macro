@@ -2,8 +2,12 @@ import type { DateValue } from '@core/util/date';
 import type { ArchiveCause } from '@service-agent-harness/generated/schemas';
 import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
+  CodeReviewStack,
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
+  GithubPullRequestReview,
+  GithubPullRequestReviewDecision,
+  GithubPullRequestUser,
   SoupCountedReaction,
   SoupLabel,
   SoupMessageAttachment,
@@ -85,12 +89,26 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     labels: GithubPullRequestLabel[];
     authorLogin?: string;
     authorId?: number;
-    /** The pull request description (body), when stored. */
+    authorGithubUserId?: string;
+    githubCreatedAt?: string;
+    githubUpdatedAt?: string;
     description?: string;
-    /** The branch carrying the pull request's changes, when stored. */
     headBranch?: string;
-    /** Whether the pull request is a draft, when known. */
+    baseBranch?: string;
+    defaultBranch?: string;
     draft?: boolean;
+    assignees?: GithubPullRequestUser[];
+    requestedReviewers?: GithubPullRequestUser[];
+    requestedReviewerGithubUserIds?: string[];
+    reviews?: GithubPullRequestReview[];
+    /** Sync-owned native stack; absent until a complete provider read succeeds. */
+    stack?: CodeReviewStack | null;
+    reviewDecision?: GithubPullRequestReviewDecision | null;
+    hasConflicts?: boolean;
+    mergedBy?: GithubPullRequestUser | null;
+    closedBy?: GithubPullRequestUser | null;
+    mergedAt?: string | null;
+    closedAt?: string | null;
   };
 };
 

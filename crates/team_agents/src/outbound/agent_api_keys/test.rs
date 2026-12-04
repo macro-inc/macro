@@ -54,3 +54,28 @@ async fn minting_an_agent_key_again_revokes_the_one_it_replaces(pool: PgPool) {
     assert!(!live(&pool, &superseded).await);
     assert!(live(&pool, &current).await);
 }
+
+// A redelivered environment's key works beside the agent's current one, which
+// stops only when the agent presents the new key; presenting the old one
+// first changes nothing.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_key_minted_alongside_retires_the_earlier_one_once_presented(pool: PgPool) {
+    let agent = insert_agent(&pool).await;
+    let keys = UserApiKeys::new(Arc::new(UserApiKeyServiceImpl::new(
+        PgUserApiKeysRepo::new(pool.clone()),
+    )));
+    let current = keys.mint(&agent).await.unwrap();
+
+    let redelivered = keys.mint_alongside(&agent).await.unwrap();
+    assert!(live(&pool, &current).await);
+    assert!(live(&pool, &redelivered).await);
+    assert_eq!(keys.retire_superseded(&agent, &current).await.unwrap(), 0);
+    assert!(live(&pool, &redelivered).await);
+
+    assert_eq!(
+        keys.retire_superseded(&agent, &redelivered).await.unwrap(),
+        1
+    );
+    assert!(!live(&pool, &current).await);
+    assert!(live(&pool, &redelivered).await);
+}

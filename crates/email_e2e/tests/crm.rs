@@ -645,15 +645,23 @@ async fn outlook_a_correspondent_joins_the_crm_once() -> Result<(), Report> {
 
 /// When a correspondent's mail is deleted from the mailbox the nightly
 /// cleanup takes them out of the team's CRM again and leaves the other
-/// contacts. When this fails the CRM keeps people whose mail is gone.
+/// contacts, and keeps one somebody worked on without the mailbox's
+/// source. When this fails the CRM keeps people whose mail is gone, or
+/// loses one a member favorited.
 async fn a_correspondent_leaves_the_crm_with_their_mail(provider: Provider) -> Result<(), Report> {
     let (stack, ada, _bob, ada_primary) = team_of_two(provider).await?;
     let carol = format!("carol@{COMPANY}");
     let dave = format!("dave@{COMPANY}");
+    let erin = format!("erin@{COMPANY}");
     let doomed = ada_primary.deliver(&Mail::new(
         &format!("Carol <{carol}>"),
         "Renewal",
         "Shall we renew?",
+    ))?;
+    let kept = ada_primary.deliver(&Mail::new(
+        &format!("Erin <{erin}>"),
+        "Pricing",
+        "Here is our offer.",
     ))?;
     ada_primary.deliver(&Mail::new(
         &format!("Dave <{dave}>"),
@@ -662,22 +670,32 @@ async fn a_correspondent_leaves_the_crm_with_their_mail(provider: Provider) -> R
     ))?;
     wait_for_contact(&ada, &carol).await?;
     wait_for_contact(&ada, &dave).await?;
+    let favorite = wait_for_contact(&ada, &erin).await?;
+    ada.document_storage_request(
+        Method::POST,
+        "/favorites",
+        Some(&json!({ "entityType": "crm_contact", "entityId": favorite["id"] })),
+    )
+    .await?
+    .ok()?;
 
-    // Her mail is deleted in the mailbox; the cleanup runs at night, on a
+    // Their mail is deleted in the mailbox; the cleanup runs at night, on a
     // message a timer puts on its queue.
-    match provider {
-        Provider::Gmail => stack
-            .gmail()
-            .delete_message(ada_primary.email(), &doomed.id)?,
-        Provider::Outlook => stack
-            .outlook()
-            .delete_message(ada_primary.email(), &doomed.id)?,
+    for message in [&doomed, &kept] {
+        match provider {
+            Provider::Gmail => stack
+                .gmail()
+                .delete_message(ada_primary.email(), &message.id)?,
+            Provider::Outlook => stack
+                .outlook()
+                .delete_message(ada_primary.email(), &message.id)?,
+        }
     }
     assert!(
         ada_primary
             .provider_messages()?
             .iter()
-            .all(|message| message.id != doomed.id),
+            .all(|message| message.id != doomed.id && message.id != kept.id),
         "the provider still has the deleted mail"
     );
     eventually(
@@ -701,6 +719,17 @@ async fn a_correspondent_leaves_the_crm_with_their_mail(provider: Provider) -> R
         async || Ok(contact(&ada, &carol).await?.is_null().then_some(())),
     )
     .await?;
+    eventually(
+        "the cleanup to drop the favorited correspondent's source",
+        DEFAULT_TIMEOUT,
+        async || Ok((sources(&stack, &ada_primary, &erin).await? == 0).then_some(())),
+    )
+    .await?;
+    assert_eq!(
+        contact(&ada, &erin).await?["id"],
+        favorite["id"],
+        "the favorited correspondent stays"
+    );
     assert_eq!(sources(&stack, &ada_primary, &carol).await?, 0);
     assert_eq!(sources(&stack, &ada_primary, &dave).await?, 1);
     assert!(!contact(&ada, &dave).await?.is_null());

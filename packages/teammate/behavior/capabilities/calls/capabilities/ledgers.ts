@@ -30,6 +30,12 @@ type MessageRef = { readonly channelId: string; readonly id: string };
  *   themselves; calling a third person, or a whole channel, takes your
  *   owner's order.
  *
+ * Another teammate (an agent account) you may call on your own work, with
+ * no `message`: say why in `why`, which is its first words. At most ten calls
+ * to teammates a day and one an hour to each, and none within an hour of
+ * another agent calling you, so a call from one agent never leads to a call
+ * to another. On the call, keep turns short and hang up once it's settled.
+ *
  * Never anyone who said not to be called. The same person at most once an
  * hour and three times a day, except on your owner's order. You ring for
  * 40 s, then hang up and leave one DM saying why.

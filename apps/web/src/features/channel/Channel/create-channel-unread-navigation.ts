@@ -30,6 +30,8 @@ export function createChannelUnreadNavigation(options: {
   scrollState: Accessor<ThreadListScrollState | undefined>;
   container: Accessor<HTMLElement | undefined>;
   insets: Accessor<{ start: number; end: number }>;
+  /** Newer messages exist that aren't loaded yet. */
+  hasNewer: Accessor<boolean>;
   onDestinationsChanged: () => void;
 }) {
   const notificationSource = useGlobalNotificationSource();
@@ -101,7 +103,8 @@ export function createChannelUnreadNavigation(options: {
       unread(),
       positions,
       scroll?.didInitialScroll ? scroll.visibleRange : undefined,
-      destinations
+      destinations,
+      !!scroll?.isNearBottom && !options.hasNewer()
     );
   });
 

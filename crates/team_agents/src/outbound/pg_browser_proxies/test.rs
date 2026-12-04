@@ -519,7 +519,7 @@ async fn concurrent_claims_never_check_one_proxy_twice_an_interval(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPool) {
+async fn the_second_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
@@ -531,7 +531,7 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
     let leased = ask(&store, &agent(ANN)).await.unwrap().unwrap();
 
     let mut checks = Vec::new();
-    for passed in [false, true, false, false] {
+    for passed in [false, true, false] {
         checks.push(
             store
                 .record_check(US_1, leased.generation, None, passed, CheckWeight::Routine)
@@ -539,7 +539,7 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
                 .unwrap(),
         );
     }
-    assert_eq!(checks, vec![CheckRecorded::Counted; 4]);
+    assert_eq!(checks, vec![CheckRecorded::Counted; 3]);
     assert!(
         store
             .add(&proxy(US_2, 8002, ProxyCountry::US))

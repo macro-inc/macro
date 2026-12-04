@@ -9,8 +9,10 @@ import type { AgentFace } from '../core/character';
  * and Add replaces it with the agent's real DM. Nothing exists on the
  * server until then.
  *
- * Drafts live only in this tab's memory. An id this tab doesn't know (a
- * reload, a restored layout) opens nothing.
+ * A draft is UI state only: in this tab's memory, never stored. It lasts
+ * while its creator is open; leaving the creator without Add, or its row's
+ * dismiss, ends it. An id this tab doesn't know (a reload, a restored
+ * layout) opens nothing.
  */
 const AGENT_DRAFT_PREFIX = 'agent-draft-';
 
@@ -74,6 +76,11 @@ export function updateAgentDraft(
 export function settleAgentDraft(id: string, channelId: string): void {
   if (!drafts[id]) return;
   setDrafts(id, 'channelId', channelId);
+}
+
+/** Ends a draft not added yet: its creator was left, or its row dismissed. */
+export function dismissAgentDraft(id: string): void {
+  if (agentDraft(id)) forgetAgentDraft(id);
 }
 
 /** Forgets an added draft once the list shows its DM. */

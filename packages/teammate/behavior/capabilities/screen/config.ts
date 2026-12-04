@@ -25,6 +25,8 @@ export type ScreenConfig = {
   readonly acked: string;
   /** The drive a desktop or browser step was refused in, if any. */
   readonly interrupted: string;
+  /** When the agent last asked a person to take over its screen. */
+  readonly asked: string;
 };
 
 const harnessDirectory = 'state';
@@ -32,6 +34,7 @@ const advisoryFile = 'screen-driver';
 const driveFile = 'screen-drive.json';
 const ackedFile = 'control.json';
 const interruptedFile = 'interrupted.json';
+const askedFile = 'asked.json';
 
 export const screenConfig = ({
   config,
@@ -46,4 +49,5 @@ export const screenConfig = ({
   drive: join(config.home, harnessDirectory, driveFile),
   acked: join(state.run(owner), ackedFile),
   interrupted: join(state.run(owner), interruptedFile),
+  asked: join(state.run(owner), askedFile),
 });

@@ -114,6 +114,9 @@ const statusOf: Record<ErrorCode, number> = {
   vault_busy: 409,
   vault_unavailable: 503,
   vault_not_provisioned: 409,
+  vault_setting_up: 409,
+  vault_setup_failed: 409,
+  vault_needs_recovery: 409,
 };
 
 const refuse = (code: ErrorCode, retryAfterMs?: number): Response =>

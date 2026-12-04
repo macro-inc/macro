@@ -1,62 +1,108 @@
-use agent_session::domain::work_registration::{WorkRegistration, WorkRegistrationId};
-use async_graphql::{ID, SimpleObject, Union};
+use std::convert::Infallible;
+use std::marker::PhantomData;
+
+use async_graphql::{ID, Object, Union};
 use graphql_soup::{GraphqlSoupAgentSession, SoupEntityEdges};
 
-/// An agent session an account registered as its work.
-#[derive(SimpleObject)]
-#[graphql(name = "GraphqlRegisteredWork")]
-pub struct GraphqlRegisteredWork<E: SoupEntityEdges> {
-    /// The registration.
-    id: ID,
-    /// The account whose work this is.
-    account_id: ID,
-    /// When the account registered it, in RFC 3339.
-    registered_at: String,
-    /// The session registered.
-    session: GraphqlSoupAgentSession<E>,
-}
+/// A removed registration of an agent session as an account's work. Never
+/// returned. Remove after 2027-01-05.
+pub struct GraphqlRegisteredWork<E: SoupEntityEdges>(Infallible, PhantomData<fn() -> E>);
 
 impl<E: SoupEntityEdges> GraphqlRegisteredWork<E> {
-    /// Pair a registration with its session as the viewer sees it.
-    pub(crate) fn new(registration: WorkRegistration, session: GraphqlSoupAgentSession<E>) -> Self {
-        Self {
-            id: ID(registration.id.to_string()),
-            account_id: ID(registration.account_id.as_ref().to_owned()),
-            registered_at: registration.registered_at.to_rfc3339(),
-            session,
-        }
+    /// Any resolver's value: the type has no values, so none ever runs.
+    fn never<T>(&self) -> T {
+        match self.0 {}
     }
 }
 
-/// A registration to show, new or with its session's list fields changed.
-#[derive(SimpleObject)]
-#[graphql(name = "GraphqlRegisteredWorkUpsert")]
-pub struct GraphqlRegisteredWorkUpsert<E: SoupEntityEdges> {
+/// A removed registration of an agent session as an account's work. Never
+/// returned. Remove after 2027-01-05.
+#[Object(name = "GraphqlRegisteredWork")]
+impl<E: SoupEntityEdges> GraphqlRegisteredWork<E> {
     /// The registration.
-    entry: GraphqlRegisteredWork<E>,
+    async fn id(&self) -> ID {
+        self.never()
+    }
+
+    /// The account whose work this is.
+    async fn account_id(&self) -> ID {
+        self.never()
+    }
+
+    /// When the account registered it, in RFC 3339.
+    async fn registered_at(&self) -> String {
+        self.never()
+    }
+
+    /// The session registered.
+    async fn session(&self) -> GraphqlSoupAgentSession<E> {
+        self.never()
+    }
 }
 
-/// A registration that ended or whose session was archived.
-#[derive(SimpleObject)]
-#[graphql(name = "GraphqlRegisteredWorkRemove")]
-pub struct GraphqlRegisteredWorkRemove {
+/// A removed registration to show. Never returned. Remove after 2027-01-05.
+pub struct GraphqlRegisteredWorkUpsert<E: SoupEntityEdges>(Infallible, PhantomData<fn() -> E>);
+
+impl<E: SoupEntityEdges> GraphqlRegisteredWorkUpsert<E> {
+    /// Any resolver's value: the type has no values, so none ever runs.
+    fn never<T>(&self) -> T {
+        match self.0 {}
+    }
+}
+
+/// A removed registration to show. Never returned. Remove after 2027-01-05.
+#[Object(name = "GraphqlRegisteredWorkUpsert")]
+impl<E: SoupEntityEdges> GraphqlRegisteredWorkUpsert<E> {
+    /// The registration.
+    async fn entry(&self) -> GraphqlRegisteredWork<E> {
+        self.never()
+    }
+}
+
+/// A removed registration to stop showing. Never returned. Remove after
+/// 2027-01-05.
+pub struct GraphqlRegisteredWorkRemove(Infallible);
+
+impl GraphqlRegisteredWorkRemove {
+    /// Any resolver's value: the type has no values, so none ever runs.
+    fn never<T>(&self) -> T {
+        match self.0 {}
+    }
+}
+
+/// A removed registration to stop showing. Never returned. Remove after
+/// 2027-01-05.
+#[Object(name = "GraphqlRegisteredWorkRemove")]
+impl GraphqlRegisteredWorkRemove {
     /// The registration to stop showing.
-    id: ID,
+    async fn id(&self) -> ID {
+        self.never()
+    }
 }
 
-/// Changes may have been missed or sharing changed: refetch the list.
-#[derive(SimpleObject)]
-#[graphql(name = "GraphqlRegisteredWorkInvalidate")]
-pub struct GraphqlRegisteredWorkInvalidate {
+/// A removed request to refetch registered work. Never returned. Remove after
+/// 2027-01-05.
+pub struct GraphqlRegisteredWorkInvalidate(Infallible);
+
+impl GraphqlRegisteredWorkInvalidate {
+    /// Any resolver's value: the type has no values, so none ever runs.
+    fn never<T>(&self) -> T {
+        match self.0 {}
+    }
+}
+
+/// A removed request to refetch registered work. Never returned. Remove after
+/// 2027-01-05.
+#[Object(name = "GraphqlRegisteredWorkInvalidate")]
+impl GraphqlRegisteredWorkInvalidate {
     /// Always true.
-    refresh: bool,
+    async fn refresh(&self) -> bool {
+        self.never()
+    }
 }
 
-/// One change to the registered work of the subscribed accounts.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "upserts dominate and carry hydrated sessions"
-)]
+/// One change to the registered work of the subscribed accounts. Never
+/// returned. Remove after 2027-01-05.
 #[derive(Union)]
 #[graphql(name = "GraphqlRegisteredWorkPatch")]
 pub enum GraphqlRegisteredWorkPatch<E: SoupEntityEdges> {
@@ -66,23 +112,4 @@ pub enum GraphqlRegisteredWorkPatch<E: SoupEntityEdges> {
     Remove(GraphqlRegisteredWorkRemove),
     /// The list must be refetched.
     Invalidate(GraphqlRegisteredWorkInvalidate),
-}
-
-impl<E: SoupEntityEdges> GraphqlRegisteredWorkPatch<E> {
-    /// The patch showing `entry`.
-    pub(crate) fn upsert(entry: GraphqlRegisteredWork<E>) -> Self {
-        Self::Upsert(GraphqlRegisteredWorkUpsert { entry })
-    }
-
-    /// The patch that stops showing `id`.
-    pub(crate) fn remove(id: WorkRegistrationId) -> Self {
-        Self::Remove(GraphqlRegisteredWorkRemove {
-            id: ID(id.to_string()),
-        })
-    }
-
-    /// The patch asking for a refetch.
-    pub(crate) fn invalidate() -> Self {
-        Self::Invalidate(GraphqlRegisteredWorkInvalidate { refresh: true })
-    }
 }

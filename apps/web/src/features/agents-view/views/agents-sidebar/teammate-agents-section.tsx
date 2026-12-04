@@ -6,27 +6,32 @@ import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-fa
 import {
   type AgentDraft,
   agentDrafts,
+  dismissAgentDraft,
   forgetAgentDraft,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
+import { dmPartnerId } from '@app/features/channels-view/core/teammate-dms';
+import { notRunningLabel } from '@app/features/settings/core/team-agent-setup';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import {
   RemoveTeamAgentDialog,
   RemoveTeamAgentMenuItem,
 } from '@app/features/settings/views/remove-team-agent';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { formatLocale, t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
-import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { agentInitial } from '@core/user/agent-initial';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import XIcon from '@icon/system/regular/x.svg';
 import { getTypingUsers } from '@queries/messages/typing';
-import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
-import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
+import { useIsTeamAdmin } from '@queries/team/teams';
+import {
+  useAgentTeammatesEnabled,
+  useCurrentTeamAgents,
+} from '@queries/team-agents/current-team-agents';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Dropdown, pressHandlers } from '@ui';
@@ -57,9 +62,9 @@ function presenceLabel(presence: TeammatePresence): string {
     .with('working', () => t('teamAgents.railWorking'))
     .with('waiting', () => t('teamAgents.railWaiting'))
     .with('online', () => t('teamAgents.railOnline'))
-    .with('settingUp', () => t('teamAgents.statusProvisioning'))
-    .with('setupFailed', () => t('teamAgents.statusSetupFailed'))
-    .with('offline', () => t('teamAgents.statusOffline'))
+    .with('settingUp', () => notRunningLabel('setting_up'))
+    .with('setupFailed', () => notRunningLabel('setup_failed'))
+    .with('offline', () => notRunningLabel('offline'))
     .with('noComputer', () => t('teamAgents.railNoComputer'))
     .exhaustive();
 }
@@ -197,7 +202,7 @@ function AgentDraftRow(props: {
     <ViewSidebar.Item
       as="div"
       active={props.active}
-      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
+      class="group/teammate-row relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
       data-agent-draft={props.draft.id}
     >
       <button
@@ -222,6 +227,19 @@ function AgentDraftRow(props: {
           {t('teamAgents.railDraft')}
         </span>
       </span>
+      {/* Until Add, dismissing ends the draft at once (an added one has no X). */}
+      <Show when={!props.draft.channelId}>
+        <span class="absolute top-1/2 right-(--sidebar-action-inset) flex -translate-y-1/2">
+          <ViewSidebar.Control
+            aria-label={t('teamAgents.railDismissDraft', { name: name() })}
+            tooltip={t('teamAgents.railDismissDraft', { name: name() })}
+            class="opacity-0 transition-opacity group-hover/teammate-row:opacity-100 group-focus-within/teammate-row:opacity-100 focus-visible:opacity-100 touch:opacity-100"
+            onClick={() => dismissAgentDraft(props.draft.id)}
+          >
+            <XIcon class="size-3.5 touch:size-4" />
+          </ViewSidebar.Control>
+        </span>
+      </Show>
     </ViewSidebar.Item>
   );
 }
@@ -261,10 +279,10 @@ export type TeammateAgentsSectionProps = {
  * second create control beside it would compete with it.
  */
 export function useInvitesTeammates(): () => boolean {
-  const flag = useFeatureFlag(enableAgentTeammates);
+  const enabled = useAgentTeammatesEnabled();
   const isAdmin = useIsTeamAdmin();
   const canInvite = useCanInviteAgents(() => isAdmin());
-  return () => !flag().loading && flag().enabled && canInvite();
+  return () => enabled() && canInvite();
 }
 
 /**
@@ -273,12 +291,12 @@ export function useInvitesTeammates(): () => boolean {
  * opens the teammate's DM; + opens the agent creator.
  */
 export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
-  const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () => !flag().loading && flag().enabled;
-  const team = useCurrentTeamQuery(enabled);
-  // The last team read, kept through a failed refresh.
-  const teamId = () => team.data?.team.id ?? '';
-  const agents = useTeamAgentsQuery(teamId, enabled);
+  const {
+    enabled,
+    team,
+    query: agentsQuery,
+    agents: teamAgents,
+  } = useCurrentTeamAgents();
   const directory = useChannelDirectory();
   const viewerId = useUserId();
   const isAdmin = useIsTeamAdmin();
@@ -288,9 +306,6 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   // The teammate whose removal is being confirmed. Its DM, if open, stays.
   const [toRemove, setToRemove] = createSignal<TeamAgent>();
 
-  const teamAgents = () =>
-    enabled() && agents.isSuccess ? agents.data.agents : [];
-
   // One pass over the joined channels: each teammate's 1:1 DM with the viewer.
   const dms = createMemo(() => {
     const viewer = viewerId();
@@ -298,12 +313,15 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     const found = new Map<string, TeammateDm>();
     if (!viewer || agentIds.size === 0) return found;
     for (const channel of directory.channels()) {
-      if (channel.channelType !== 'direct_message') continue;
-      const members = channel.participants.filter(
-        ({ leftAt }) => leftAt === null
+      const other = dmPartnerId(
+        {
+          channelType: channel.channelType,
+          participantIds: channel.participants
+            .filter(({ leftAt }) => leftAt === null)
+            .map(({ userId }) => userId),
+        },
+        viewer
       );
-      if (members.length !== 2) continue;
-      const other = members.find(({ userId }) => userId !== viewer)?.userId;
       if (!other || !agentIds.has(other) || found.has(other)) continue;
       const message = channel.latestMessage;
       const shown = message && !message.deletedAt ? message : undefined;
@@ -356,8 +374,8 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
 
   const listState = () =>
     teammateListState(
-      { status: team.status, hasTeam: teamId() !== '' },
-      agents.status
+      { status: team.status, hasTeam: !!team.data?.team.id },
+      agentsQuery.status
     );
   const loading = () => enabled() && listState() === 'loading';
   const failed = () => listState() === 'failed' && rows().length === 0;

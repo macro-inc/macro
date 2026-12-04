@@ -428,8 +428,9 @@ fn sessions_share_everything_before_their_identity() {
     assert_eq!(
         first.rest(),
         format!(
-            "\n{}\n<session_instructions>\ntask A\n</session_instructions>{agent_session}\n<user_memory>\nprefers Rust\n</user_memory>",
+            "\n{}\n<session_instructions>\ntask A\n</session_instructions>{agent_session}\n{}\n<user_memory>\nprefers Rust\n</user_memory>",
             prompt::agent_identity::render("Grunk", "grunk"),
+            opener::NOT_OPENED,
         )
     );
     assert_eq!(
@@ -486,6 +487,50 @@ fn a_whole_reply_is_told_no_opening_line_was_shown_without_splitting_the_cache()
     assert_eq!(streamed.shared(), whole.shared());
     assert!(!streamed.to_string().contains(opener::NOT_OPENED));
     assert!(whole.to_string().contains(opener::NOT_OPENED));
+}
+
+/// The opening line's model never reads a session's instructions, so a
+/// custom agent with its own (a persona such as "you can only say grungus")
+/// gets no opening line it would contradict, and its model is told none is
+/// shown. Macro's own agent keeps the line: the instructions the app gives
+/// it are context, not a voice.
+#[test]
+fn a_custom_agent_with_instructions_gets_no_opening_line() {
+    let session = AgentSessionId::new();
+    let persona = Some("you can only say grungus");
+    let context = Some("The user opened this agent session from Macro Drive.");
+    let custom = AgentIdentity {
+        bot: bot_id::BotId::TEST_A,
+        name: "grungus".to_owned(),
+        handle: "grungus".to_owned(),
+    };
+    let macro_agent = AgentIdentity {
+        bot: bot_id::MACRO_NEW_BOT_ID,
+        name: "Macro".to_owned(),
+        handle: "macro".to_owned(),
+    };
+    let streamed = ReplyDelivery::Streamed;
+
+    assert!(opens_replies(streamed, Some(&custom), None));
+    assert!(opens_replies(streamed, Some(&custom), Some("  \n")));
+    assert!(!opens_replies(streamed, Some(&custom), persona));
+    assert!(opens_replies(streamed, Some(&macro_agent), context));
+    assert!(opens_replies(streamed, None, context));
+    assert!(!opens_replies(ReplyDelivery::Whole, None, None));
+    assert!(!opens_replies(ReplyDelivery::Unseen, None, None));
+
+    let prompt = |identity, instructions| {
+        system_prompt(&TOOLS, session, streamed, identity, instructions, None)
+    };
+    let plain = prompt(Some(&custom), None);
+    let blank = prompt(Some(&custom), Some("  \n"));
+    let instructed = prompt(Some(&custom), persona);
+    let macro_context = prompt(Some(&macro_agent), context);
+    assert_eq!(plain.shared(), instructed.shared());
+    assert!(!plain.to_string().contains(opener::NOT_OPENED));
+    assert!(!blank.to_string().contains(opener::NOT_OPENED));
+    assert!(instructed.to_string().contains(opener::NOT_OPENED));
+    assert!(!macro_context.to_string().contains(opener::NOT_OPENED));
 }
 
 #[tokio::test]

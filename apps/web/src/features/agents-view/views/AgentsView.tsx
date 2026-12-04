@@ -6,6 +6,7 @@ import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import {
   useGlobalBlockOrchestrator,
   useGlobalNotificationSource,
@@ -97,6 +98,7 @@ import { createConversationListView } from '../primitives/conversation-list-view
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
 import { createOpenTeammateDm } from '../primitives/open-teammate-dm';
+import { followRoutedConversation } from '../primitives/routed-conversation';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { agentConversationsSoupInput } from '../queries/agent-conversations-query';
 import { createAgentRosterSource } from '../queries/agent-roster-source';
@@ -186,6 +188,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
     if (content.id === AGENTS_ARCHIVE_VIEW_ID) return 'archived';
   };
   const page = () => routedPage() ?? localPage();
+  const [mobileList, setMobileList] = createSignal(
+    routedPage() !== 'routines' && !props.route
+  );
   const [selected, setSelected] = createSignal<
     SelectedConversation | undefined
   >(
@@ -211,29 +216,13 @@ function AgentsWorkspace(props: AgentsViewProps) {
     });
   // The list and its conversations share one mount (`mountKey` in the routes),
   // so the selection follows navigation, including Back and Forward.
-  createEffect(
-    on(
-      () => {
-        const conversation = props.route?.conversation;
-        return conversation && `${conversation.type}:${conversation.id}`;
-      },
-      () => {
-        const conversation = props.route?.conversation;
-        if (!conversation) {
-          setSelected(undefined);
-          return;
-        }
-        // An adopted session id is the conversation already on screen.
-        if (selected()?.activeConversationId === conversation.id) return;
-        selectConversation(conversation);
-      },
-      { defer: true }
-    )
-  );
+  followRoutedConversation({
+    route: () => props.route?.conversation,
+    shows: (id) => selected()?.activeConversationId === id,
+    select: selectConversation,
+    clear: () => setSelected(undefined),
+  });
   const dataMode = () => dataModeFor(selected() ? mode() : workspace.mode());
-  const [mobileList, setMobileList] = createSignal(
-    routedPage() !== 'routines' && !props.route
-  );
   const persistedDraft = createPersistedComposerDraft(undefined, userId);
   const [search, setSearch] = createSignal('');
   const [archivedSearch, setArchivedSearch] = createSignal('');
@@ -296,7 +285,16 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const showComposer = () => {
     setMobileList(false);
     if (page() !== 'new' || panel.handle.content().id !== 'agents') {
-      panel.handle.replace({ next: { type: 'component', id: 'agents' } });
+      // The Agents and Connections pages share the composer's location, and
+      // the router ignores a navigation to the location already shown unless
+      // it hands over new params: a fresh request makes this a new visit.
+      panel.handle.replace({
+        next: {
+          type: 'component',
+          id: 'agents',
+          params: { agentPageRequest: crypto.randomUUID() },
+        },
+      });
       return;
     }
     setSelected(undefined);
@@ -341,7 +339,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
           // this entry, which is when entry state is otherwise captured.
           panel.handle.captureEntryState();
         }
-        if (mobileLayout() && content.id === 'agents') {
+        // The request's own entry already shows the composer's location; a
+        // navigation from here would push a second entry for it.
+        if (content.id === 'agents') {
           setSelected(undefined);
           setPage('new');
           setMobileList(false);
@@ -537,6 +537,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
   // A teammate's DM opens beside the sidebar, as the workspace's own entry.
   const teammateDm = createOpenTeammateDm({
     layout,
+    splits: {
+      splits: () => globalSplitManager()?.splits() ?? [],
+      removeSplit: (id) => globalSplitManager()?.removeSplit(id),
+    },
     currentId: () => panel.handle.content().id,
   });
   // A phone opens a teammate's DM, or the creator, on its own page, with

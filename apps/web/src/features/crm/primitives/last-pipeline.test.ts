@@ -9,6 +9,9 @@ function memoryStorage() {
     write: (userId: string, value: string) => {
       values.set(userId, value);
     },
+    remove: (userId: string) => {
+      values.delete(userId);
+    },
   };
 }
 
@@ -40,6 +43,21 @@ it('remembers nothing before the person is known', () => {
     expect(last.known()).toBe(false);
     last.remember('sales');
     expect(storage.read('viewer')).toBeNull();
+    dispose();
+  });
+});
+
+it('forgets a pipeline for later sessions too', () => {
+  const storage = memoryStorage();
+  createRoot((dispose) => {
+    const last = createLastPipeline(() => 'viewer', storage);
+    last.remember('sales');
+    last.forget();
+    expect(last.id()).toBeUndefined();
+    dispose();
+  });
+  createRoot((dispose) => {
+    expect(createLastPipeline(() => 'viewer', storage).id()).toBeUndefined();
     dispose();
   });
 });

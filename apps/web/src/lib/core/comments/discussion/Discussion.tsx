@@ -239,11 +239,11 @@ export function DiscussionThreadView(props: {
   const makeCopyLink = (comment: DiscussionComment) => {
     const build = source.buildCommentLink;
     if (!build) return undefined;
-    return async ({ silent }: { silent?: boolean }) => {
+    // The message toolbar and drawer confirm the copy in place.
+    return async () => {
       try {
         const url = build(comment);
         await navigator.clipboard.writeText(url);
-        if (!silent) toast.success('Link copied to clipboard');
         return true;
       } catch {
         toast.failure('Could not copy link');

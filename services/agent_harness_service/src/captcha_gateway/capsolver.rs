@@ -1,7 +1,13 @@
 //! [`CaptchaSolver`] over CapSolver's `createTask` / `getTaskResult`
 //! (<https://docs.capsolver.com/en/guide/api-createtask/>). The key travels
 //! in the JSON body as `clientKey`; only the fields the task type documents
-//! are sent, never cookies, a proxy or a user agent.
+//! are sent, never cookies. Only a task through the agent's exit carries a
+//! proxy (the agent's own pool session, as the separate `proxy*` fields of
+//! <https://docs.capsolver.com/en/guide/api-how-to-use-proxy/>) and the
+//! agent's browser user agent as `userAgent`, which the reCAPTCHA task pages
+//! no longer list as an input (the vendor may ignore it).
+//! Those credentials exist only in the request body: never in a span, a log
+//! or a `Debug`.
 
 use std::time::Duration;
 
@@ -11,10 +17,12 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tracing::{Instrument, Span, field::Empty};
 
+use team_agents::domain::browser_network::ProxyScheme;
+
 use super::recognitions::{ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask};
 use super::solves::{
-    CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, Polled, Solution, SolverError,
-    TaskId, VendorErrorKind,
+    AgentExit, CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, Polled, Solution,
+    SolverError, TaskId, VendorErrorKind,
 };
 
 #[cfg(test)]
@@ -74,7 +82,7 @@ impl Capsolver {
             .send()
             .await
             .inspect_err(|error| tracing::warn!(error = ?error, method, "capsolver request failed"))
-            .map_err(|_| SolverError::Vendor(VendorErrorKind::Unavailable))?;
+            .map_err(|_| SolverError::Unreachable)?;
 
         // Vendor errors come back as 400/401 with the same body shape, so an
         // error body decides; any other body on a failed status is an error.
@@ -87,13 +95,13 @@ impl Capsolver {
                 status = status.as_u16(),
                 "unreadable capsolver response"
             );
-            SolverError::Vendor(VendorErrorKind::Unavailable)
+            SolverError::Unreachable
         })?;
 
         span.record("capsolver.error_id", wire.error_id);
         if wire.error_id != 0 {
             let code = wire.error_code.as_deref().unwrap_or_default();
-            span.record("capsolver.error_code", known_error_code(code));
+            span.record("capsolver.error_code", error_code_name(code));
             // The code is CapSolver's fixed vocabulary; its description is
             // free text and stays out of logs.
             tracing::warn!(method, error_code = code, "capsolver refused a call");
@@ -105,7 +113,7 @@ impl Capsolver {
                 status = status.as_u16(),
                 "capsolver call failed without an error code"
             );
-            return Err(SolverError::Vendor(VendorErrorKind::Unavailable));
+            return Err(SolverError::Unreachable);
         }
         Ok(wire)
     }
@@ -116,10 +124,10 @@ async fn read_limited(response: reqwest::Response) -> Result<Vec<u8>, SolverErro
     let mut body = Vec::new();
     let mut chunks = response.bytes_stream();
     while let Some(chunk) = chunks.next().await {
-        let chunk = chunk.map_err(|_| SolverError::Vendor(VendorErrorKind::Unavailable))?;
+        let chunk = chunk.map_err(|_| SolverError::Unreachable)?;
         if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
             tracing::warn!("capsolver response is over the size limit");
-            return Err(SolverError::Vendor(VendorErrorKind::Unavailable));
+            return Err(SolverError::Unreachable);
         }
         body.extend_from_slice(&chunk);
     }
@@ -261,25 +269,21 @@ fn status_name(status: Option<&str>) -> &'static str {
     }
 }
 
-/// A CapSolver error code as one of its documented values; anything else is
-/// `other`, so the span never carries free text from the vendor.
-fn known_error_code(code: &str) -> &'static str {
-    match code {
-        "ERROR_CAPTCHA_UNSOLVABLE" => "ERROR_CAPTCHA_UNSOLVABLE",
-        "ERROR_TASK_TIMEOUT" => "ERROR_TASK_TIMEOUT",
-        "ERROR_RATE_LIMIT" => "ERROR_RATE_LIMIT",
-        "ERROR_ZERO_BALANCE" => "ERROR_ZERO_BALANCE",
-        "ERROR_SETTLEMENT_FAILED" => "ERROR_SETTLEMENT_FAILED",
-        "ERROR_KEY_DENIED_ACCESS" => "ERROR_KEY_DENIED_ACCESS",
-        "ERROR_KEY_TEMP_BLOCKED" => "ERROR_KEY_TEMP_BLOCKED",
-        "ERROR_IP_BANNED" => "ERROR_IP_BANNED",
-        "ERROR_INVALID_TASK_DATA" => "ERROR_INVALID_TASK_DATA",
-        "ERROR_BAD_REQUEST" => "ERROR_BAD_REQUEST",
-        "ERROR_TASKID_INVALID" => "ERROR_TASKID_INVALID",
-        "ERROR_TASK_NOT_SUPPORTED" => "ERROR_TASK_NOT_SUPPORTED",
-        "ERROR_SERVICE_UNAVALIABLE" => "ERROR_SERVICE_UNAVALIABLE",
-        _ => "other",
-    }
+/// The longest code after `ERROR_` that is recorded.
+const MAX_ERROR_CODE_TAIL: usize = 48;
+
+/// A CapSolver error code as it was sent when it has the shape of CapSolver's
+/// fixed vocabulary (`ERROR_` and up to 48 capital letters or underscores,
+/// such as `ERROR_PROXY_CONNECT_REFUSED`); anything else is `other`, so the
+/// span never carries free text from the vendor.
+fn error_code_name(code: &str) -> &str {
+    let shaped = code.strip_prefix("ERROR_").is_some_and(|tail| {
+        (1..=MAX_ERROR_CODE_TAIL).contains(&tail.len())
+            && tail
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
+    });
+    if shaped { code } else { "other" }
 }
 
 /// A recognition's `solution`, read as its task's kind: tiles from
@@ -337,7 +341,8 @@ fn error_for_code(code: &str) -> SolverError {
             SolverError::Vendor(VendorErrorKind::InvalidTask)
         }
         "ERROR_TASK_NOT_SUPPORTED" => SolverError::Vendor(VendorErrorKind::Unsupported),
-        // ERROR_SERVICE_UNAVALIABLE (sic) and anything new.
+        // ERROR_SERVICE_UNAVALIABLE (sic), the proxy errors and anything
+        // new: CapSolver's answer, so final, never waited out.
         _ => SolverError::Vendor(VendorErrorKind::Unavailable),
     }
 }
@@ -404,11 +409,47 @@ struct WireTask<'a> {
     enterprise_payload: Option<EnterprisePayload<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     metadata: Option<TurnstileMetadata<'a>>,
+    #[serde(flatten)]
+    proxy: Option<WireProxy<'a>>,
+}
+
+/// The agent's exit, in CapSolver's separate proxy fields: a username or
+/// password with `:` or `@` in it can't break them as it could the one
+/// `proxy` string.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WireProxy<'a> {
+    proxy_type: &'static str,
+    proxy_address: &'a str,
+    proxy_port: u16,
+    proxy_login: &'a str,
+    proxy_password: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_agent: Option<&'a str>,
+}
+
+impl<'a> From<&'a AgentExit> for WireProxy<'a> {
+    fn from(exit: &'a AgentExit) -> Self {
+        let upstream = &exit.upstream;
+        Self {
+            proxy_type: match upstream.scheme {
+                ProxyScheme::Http => "http",
+                ProxyScheme::Https => "https",
+                ProxyScheme::Socks5 => "socks5",
+            },
+            proxy_address: upstream.host.as_str(),
+            proxy_port: upstream.port.get(),
+            proxy_login: upstream.username.expose(),
+            proxy_password: upstream.password.expose(),
+            user_agent: exit.user_agent.as_deref(),
+        }
+    }
 }
 
 impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
     fn from(task: &'a CaptchaTask) -> Self {
         let task_type = task.task_type.into();
+        let proxy = task.exit.as_ref().map(WireProxy::from);
         match &task.challenge {
             Challenge::RecaptchaV2 {
                 page_url,
@@ -430,6 +471,7 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
                         .filter(|_| *enterprise)
                         .map(|s| EnterprisePayload { s }),
                     metadata: None,
+                    proxy,
                 }
             }
             Challenge::RecaptchaV3 {
@@ -446,6 +488,7 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
                 recaptcha_data_s_value: None,
                 enterprise_payload: None,
                 metadata: None,
+                proxy,
             },
             Challenge::Turnstile {
                 page_url,
@@ -464,6 +507,7 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
                     action: action.as_deref(),
                     cdata: cdata.as_deref(),
                 }),
+                proxy,
             },
         }
     }

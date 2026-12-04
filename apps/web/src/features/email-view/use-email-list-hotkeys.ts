@@ -61,8 +61,8 @@ export function useEmailListHotkeys(options: UseEmailListHotkeysOptions) {
       options.clearSelection();
       return true;
     },
-    // Without a selection, Escape clears a search, then returns the view to
-    // Signal (email-view).
+    // Without a selection, Escape closes a search field left empty, then
+    // returns the view to Signal once no search is on (email-view).
     registrationType: 'add',
     handlerPriority: HOTKEY_PRIORITY_HIGH,
   }).withGroup(group);

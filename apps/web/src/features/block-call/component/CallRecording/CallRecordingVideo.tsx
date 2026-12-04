@@ -13,6 +13,8 @@ export function CallRecordingVideo(props: {
     source: 'playback' | 'seeking' | 'seeked'
   ) => void;
   setVideoRef?: (el: HTMLVideoElement) => void;
+  onLoaded?: () => void;
+  onEnded?: () => void;
 }): JSX.Element {
   const media = createRecordingVideo(props);
   const { controls, hasVisibleVideo, playbackError, posterBlobUrl } = media;

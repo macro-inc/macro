@@ -1,6 +1,7 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
+import type { DateValue } from '@core/util/date';
 import {
   type CrmCompanyEntity,
   formatDateAndTime,
@@ -8,11 +9,12 @@ import {
 } from '@entity';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Badge, Tooltip } from '@ui';
+import { Tooltip } from '@ui';
 import { createEffect, createSignal, onMount, Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
+import { CompanyHeadingActions } from './record-actions';
 import { useSetCompanyNameMutation } from './use-crm';
 
 function Description(props: { text: string }) {
@@ -73,13 +75,26 @@ function TitleEditor(props: { company: CrmCompanyEntity }) {
   );
 }
 
+/** When the team last emailed with the company, from synced workspace mail. */
+function LastInteracted(props: { at: DateValue }) {
+  return (
+    <Tooltip label={formatDateAndTime(props.at)}>
+      <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">
+        <ClockIcon class="size-3" />
+        Last interacted {formatRelativeTimestamp(props.at)}
+      </span>
+    </Tooltip>
+  );
+}
+
 /**
- * Company overview header laid out like a project: the name, the company's
- * facts as pills beneath it, then its pre-generated description.
+ * Company overview header laid out like a project: the name; its domains
+ * beside Email, Task and Add to pipeline; its pre-generated description; then when the
+ * team last heard from it. Rows sit an even 16px apart.
  */
 export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
   return (
-    <div>
+    <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div class="size-8 shrink-0">
           <EntityIcon targetType="crm_company" size="fill" />
@@ -97,8 +112,19 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
             <CompanyVisibilityButton identity companyId={company().id} />
           )}
         </Show>
-        <Show when={props.company}>
-          {(company) => (
+      </div>
+      <Show when={props.company}>
+        {(company) => (
+          <div
+            class="flex flex-wrap items-center gap-2"
+            aria-label="Company details"
+          >
+            <Show when={company().id} keyed>
+              {(_id) => (
+                <CompanyDomainField company={company()} surface="header" />
+              )}
+            </Show>
+            <CompanyHeadingActions company={company()} />
             <AddToPipeline
               record={{
                 type: 'company',
@@ -107,37 +133,16 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
                 detail: company().domains[0]?.domain ?? '',
               }}
             />
-          )}
-        </Show>
-      </div>
-      <Show when={props.company}>
-        {(company) => (
-          <div
-            class="mb-6 mt-3 flex flex-wrap items-center gap-2"
-            aria-label="Company details"
-          >
-            <Show when={company().id} keyed>
-              {(_id) => (
-                <CompanyDomainField company={company()} surface="header" />
-              )}
-            </Show>
-            {/* `updatedAt` carries `crm_companies.last_interaction`, which
-                the backend keeps fresh from synced workspace emails. */}
-            <Show when={company().updatedAt}>
-              {(lastInteraction) => (
-                <Tooltip label={formatDateAndTime(lastInteraction())}>
-                  <Badge variant="ghost" size="sm">
-                    <ClockIcon class="size-3" />
-                    Last interacted {formatRelativeTimestamp(lastInteraction())}
-                  </Badge>
-                </Tooltip>
-              )}
-            </Show>
           </div>
         )}
       </Show>
       <Show when={props.company?.description}>
         {(description) => <Description text={description()} />}
+      </Show>
+      {/* `updatedAt` carries `crm_companies.last_interaction`, which the
+          backend keeps fresh from synced workspace emails. */}
+      <Show when={props.company?.updatedAt}>
+        {(lastInteraction) => <LastInteracted at={lastInteraction()} />}
       </Show>
     </div>
   );

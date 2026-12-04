@@ -78,3 +78,137 @@ async fn partial_refresh_defers_a_new_typed_row_until_retry_succeeds() {
     assert_eq!(rows.rows().len(), 1);
     assert_eq!(rows.rows()[0].status, Some(GithubPullRequestStatus::Closed));
 }
+
+#[tokio::test]
+async fn detail_people_lookup_collects_every_author_once_and_guards_personal_sources() {
+    use crate::domain::models::GithubPullRequestUser;
+
+    let metadata = serde_json::json!({
+        "githubKey":GITHUB_KEY, "owner":"macro", "repo":"app", "number":7,
+        "url":"https://github.com/macro/app/pull/7", "displayName":"PR",
+        "authorId":1,
+        "assignees":[{"githubUserId":"2"}],
+        "requestedReviewers":[{"githubUserId":"3"}],
+        "reviews":[{"reviewerGithubUserId":"4", "state":"approved"}],
+        "comments":[{"id":10,"body":"Review", "authorId":5, "source":"review_comment"},
+                    {"id":11,"body":"Reply", "authorId":1, "source":"issue_comment"}]
+    });
+    let record = stored_record(&team(), metadata.clone());
+    let foreign_entities = StubForeignEntityService::with_records(vec![record.clone()]);
+    let rows = StubPullRequestRows::default();
+    let service = service(&foreign_entities, &rows);
+    let result = service
+        .get_pull_request(view_receipt(&record))
+        .await
+        .unwrap();
+    assert!(result.linked_macro_users.is_empty());
+    assert_eq!(
+        rows.people_requests.lock().unwrap().as_slice(),
+        &[(
+            vec!["1".into(), "2".into(), "3".into(), "4".into(), "5".into()],
+            team()
+        )]
+    );
+
+    let outsider_record = stored_record(&SourceId::user("macro|outside@example.com"), metadata);
+    foreign_entities
+        .state
+        .lock()
+        .unwrap()
+        .records
+        .push(outsider_record.clone());
+    assert!(
+        service
+            .get_pull_request(view_receipt(&outsider_record))
+            .await
+            .unwrap()
+            .linked_macro_users
+            .is_empty()
+    );
+    assert_eq!(rows.people_requests.lock().unwrap().len(), 1);
+
+    // The typed row wins over stale record metadata when choosing people to resolve.
+    let mut typed = GithubPullRequestRow::from_metadata(&record.metadata).unwrap();
+    typed.assignees = vec![GithubPullRequestUser {
+        github_user_id: "6".into(),
+        login: None,
+    }];
+    rows.rows.lock().unwrap().push(typed);
+    service
+        .get_pull_request(view_receipt(&record))
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.people_requests.lock().unwrap()[1].0,
+        vec!["1", "3", "4", "5", "6"]
+    );
+}
+
+#[tokio::test]
+async fn detail_stack_keeps_stored_order_and_never_trusts_stored_macro_ids() {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource, CodeReviewStackStatus,
+    };
+    let mut metadata = pull_request(GithubPullRequestStatus::Open)
+        .foreign_entity_metadata(None)
+        .unwrap();
+    metadata["repositoryId"] = serde_json::json!(99);
+    let record = stored_record(&team(), metadata);
+    let foreign_entities = StubForeignEntityService::with_records(vec![record.clone()]);
+    let rows = StubPullRequestRows::default();
+    let mut typed = GithubPullRequestRow::from_metadata(&record.metadata).unwrap();
+    typed.github_key = record.foreign_entity_id.to_uppercase();
+    typed.title = Some("Current typed title".into());
+    rows.rows.lock().unwrap().push(typed);
+    let items: Vec<_> = [6, 7]
+        .into_iter()
+        .map(|number| CodeReviewStackItem {
+            provider_id: format!("review-{number}"),
+            macro_pr_id: Some(Uuid::nil()),
+            number,
+            title: format!("Review {number}"),
+            status: CodeReviewStackStatus::Open,
+            url: format!("https://github.com/macro/app/pull/{number}"),
+        })
+        .collect();
+    rows.stacks.lock().unwrap().insert(
+        record.foreign_entity_id.to_uppercase(),
+        Some(CodeReviewStack {
+            id: "stack-1".into(),
+            source: CodeReviewStackSource::ProviderNative,
+            position: 2,
+            items,
+        }),
+    );
+    rows.stack_ids
+        .lock()
+        .unwrap()
+        .insert(record.foreign_entity_id.clone(), record.id);
+    let service = service(&foreign_entities, &rows);
+    let result = service
+        .get_pull_request(view_receipt(&record))
+        .await
+        .unwrap();
+    assert_eq!(result.title.as_deref(), Some("Current typed title"));
+    let stack = result.stack.unwrap();
+    assert_eq!(stack.position, 2);
+    assert_eq!(
+        stack
+            .items
+            .iter()
+            .map(|item| item.number)
+            .collect::<Vec<_>>(),
+        vec![6, 7]
+    );
+    assert_eq!(stack.items[0].macro_pr_id, None);
+    assert_eq!(stack.items[1].macro_pr_id, Some(record.id));
+    rows.stack_ids.lock().unwrap().clear();
+    assert!(
+        service
+            .get_pull_request(view_receipt(&record))
+            .await
+            .unwrap()
+            .stack
+            .is_none()
+    );
+}

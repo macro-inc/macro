@@ -4,15 +4,11 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { MergeGithubPullRequestResponsePullRequest } from './mergeGithubPullRequestResponsePullRequest';
+import type { GithubAsyncMergeResult } from './githubAsyncMergeResult';
+import type { MergeGithubPullRequestResponseAllOf } from './mergeGithubPullRequestResponseAllOf';
 
 /**
- * Response body for a merged pull request.
+ * A merge's actual state, including accepted work and queue admission.
  */
-export interface MergeGithubPullRequestResponse {
-  /** GitHub's own summary of the merge. */
-  message: string;
-  pullRequest?: MergeGithubPullRequestResponsePullRequest;
-  /** The merge commit's SHA. */
-  sha: string;
-}
+export type MergeGithubPullRequestResponse = GithubAsyncMergeResult &
+  MergeGithubPullRequestResponseAllOf;

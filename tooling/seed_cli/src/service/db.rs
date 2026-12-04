@@ -719,7 +719,7 @@ impl SeedDb {
     ) -> anyhow::Result<()> {
         sqlx::query!(
             r#"UPDATE "Document"
-               SET uploaded = true, "contentState" = 'ready', "contentLocation" = $2, "updatedAt" = NOW()
+               SET uploaded = true, "contentState" = 'ready', "contentLocation" = $2, "contentFailure" = NULL, "updatedAt" = NOW()
                WHERE id = $1"#,
             document_id,
             location,

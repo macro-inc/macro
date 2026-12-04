@@ -1,0 +1,152 @@
+{
+  "shapes": [
+    {
+      "kind": "privateKey",
+      "hint": "-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----",
+      "secret": {
+        "type": "block",
+        "until": "-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----",
+        "stopBefore": "-----BEGIN "
+      }
+    },
+    {
+      "kind": "credentialHeader",
+      "hint": "(?:(?:proxy-)?authorization|set-cookie|cookie|x-api-key|x-macro-user-api-key)[\"']?[ \\t\\n\\r\\f\\v]*[:=][ \\t\\n\\r\\f\\v]*[\"']?(?:(?:bearer|basic|token)[ \\t\\n\\r\\f\\v]+)?",
+      "secret": { "type": "pattern", "pattern": "[^\\n\"'\\\\…]+" },
+      "caseInsensitive": true,
+      "followedBy": "notMask"
+    },
+    {
+      "kind": "bearer",
+      "hint": "[Bb]earer[ \\t\\n\\r\\f\\v]+",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9._~+/-]{16,}={0,2}" },
+      "holds": "notProse"
+    },
+    {
+      "kind": "basicAuth",
+      "hint": "[Bb]asic[ \\t\\n\\r\\f\\v]+",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9+/]{12,}={0,2}" },
+      "holds": "notProse"
+    },
+    {
+      "kind": "jwt",
+      "hint": "eyJ",
+      "secret": {
+        "type": "pattern",
+        "pattern": "[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*"
+      }
+    },
+    {
+      "kind": "slackWebhook",
+      "hint": "https://hooks\\.slack\\.com/services/",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9/]{20,}" }
+    },
+    {
+      "kind": "slackToken",
+      "hint": "xox[abcdeprs]-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9-]{10,}" }
+    },
+    {
+      "kind": "slackAppToken",
+      "hint": "xapp-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9-]{10,}" }
+    },
+    {
+      "kind": "anthropicKey",
+      "hint": "sk-ant-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_-]{20,}" }
+    },
+    {
+      "kind": "openAiProjectKey",
+      "hint": "sk-proj-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_-]{20,}" }
+    },
+    {
+      "kind": "openAiKey",
+      "hint": "sk-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_-]{20,}" },
+      "holds": "mixed"
+    },
+    {
+      "kind": "stripeKey",
+      "hint": "(?:sk|rk)_(?:live|test)_",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9]{10,}" }
+    },
+    {
+      "kind": "stripeWebhookSecret",
+      "hint": "whsec_",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9]{20,}" }
+    },
+    {
+      "kind": "githubToken",
+      "hint": "gh[opsur]_",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9]{30,}" }
+    },
+    {
+      "kind": "githubFineGrainedToken",
+      "hint": "github_pat_",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_]{20,}" }
+    },
+    {
+      "kind": "gitlabToken",
+      "hint": "glpat-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_-]{20,}" }
+    },
+    {
+      "kind": "awsAccessKey",
+      "hint": "(?:AKIA|ASIA)",
+      "secret": { "type": "pattern", "pattern": "[A-Z0-9]{16}" },
+      "followedBy": "wordEnd"
+    },
+    {
+      "kind": "googleApiKey",
+      "hint": "AIza",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_-]{35}" }
+    },
+    {
+      "kind": "npmToken",
+      "hint": "npm_",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9]{36}" }
+    },
+    {
+      "kind": "pypiToken",
+      "hint": "pypi-",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9_-]{50,}" }
+    },
+    {
+      "kind": "huggingFaceToken",
+      "hint": "hf_",
+      "secret": { "type": "pattern", "pattern": "[A-Za-z0-9]{30,}" }
+    },
+    {
+      "kind": "urlPassword",
+      "hint": "[a-z][a-z0-9+.-]{0,31}://",
+      "secret": {
+        "type": "pattern",
+        "pattern": "[^ \\t\\n\\r\\f\\v:/?#@\"'…]{1,64}:[^ \\t\\n\\r\\f\\v/?#@\"'…]{1,256}"
+      },
+      "followedBy": "at"
+    },
+    {
+      "kind": "secretField",
+      "hint": "(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)[\"']?[ \\t\\n\\r\\f\\v]*[:=][ \\t\\n\\r\\f\\v]*[\"']?",
+      "secret": { "type": "pattern", "pattern": "[^ \\t\\n\\r\\f\\v\"'&,;…]{8,}" },
+      "caseInsensitive": true,
+      "startsInWord": true,
+      "holds": "notProse"
+    }
+  ],
+  "longestMatch": 1024,
+  "dataUrl": "data:[A-Za-z0-9.+/-]+(?:;[A-Za-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]*",
+  "publicIds": "^(?:pk_(?:live|test)|acct|ch|cus|evt|in|pi|pm|po|price|prod|seti|sub|txn)_",
+  "random": {
+    "shortest": 24,
+    "mixedEntropy": 3.5,
+    "mostWordShare": 0.7,
+    "hexEntropy": 3,
+    "labelReach": 80,
+    "secretLabel": "secret|token|password|passwd|credential|signature|key",
+    "urlToQuery": "[a-z][a-z0-9+.-]{0,31}://[^ \\t\\n\\r\\f\\v?#\"'<>()\\[\\]{}|\\\\^`]*"
+  },
+  "known": { "shortest": 8 }
+}

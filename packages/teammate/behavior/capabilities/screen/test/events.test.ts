@@ -5,7 +5,7 @@ import { source } from '@macro-inc/muppet/core/event';
 import { lifecycle } from '@macro-inc/muppet/core/hook';
 import { screenHandlers } from '../../../events/handlers/screen.ts';
 import { screenSources } from '../../../events/sources/screen.ts';
-import type { ScreenPorts } from '../context.ts';
+import { askLed, type ScreenPorts } from '../context.ts';
 import type { Ack, ControlEvent, DriveRecord } from '../control.ts';
 
 const record: DriveRecord = {
@@ -21,6 +21,7 @@ const files = () => {
     drive: undefined as DriveRecord | undefined,
     acked: undefined as Ack | undefined,
     interrupted: undefined as string | undefined,
+    asked: undefined as string | undefined,
   };
   const ports: ScreenPorts = {
     config: {
@@ -28,6 +29,7 @@ const files = () => {
       drive: 'drive',
       acked: 'acked',
       interrupted: 'interrupted',
+      asked: 'asked',
     },
     observe: async () => ({
       advisory: state.advisory,
@@ -42,6 +44,14 @@ const files = () => {
       state.interrupted = driveId;
     },
     interrupted: async (driveId) => state.interrupted === driveId,
+    ask: async () => {
+      state.asked = '2026-12-01T11:58:00Z';
+    },
+    askedBefore: async (takenAt) =>
+      state.asked !== undefined && askLed(state.asked, takenAt),
+    answered: async () => {
+      state.asked = undefined;
+    },
   };
   return { state, ports };
 };
@@ -97,12 +107,16 @@ async function* events(...list: ControlEvent[]) {
 const run = async ({
   computer,
   interruptedIn,
+  askedAt,
 }: {
   readonly computer: AsyncIterable<ControlEvent>;
   readonly interruptedIn?: string;
+  /** When the agent asked for a take-over, if it did. */
+  readonly askedAt?: string;
 }) => {
   const { state, ports } = files();
   state.interrupted = interruptedIn;
+  state.asked = askedAt;
   const seen: string[] = [];
   let finishReply = () => {};
   const replyMayFinish = new Promise<void>((resolve) => {
@@ -165,7 +179,7 @@ const run = async ({
   });
   finishReply();
   await served;
-  return { seen, wakes, logged };
+  return { seen, wakes, logged, state };
 };
 
 describe('a take-over during a reply', () => {
@@ -183,7 +197,7 @@ describe('a take-over during a reply', () => {
     at: '2026-12-01T12:05:00Z',
   };
 
-  test("doesn't stop the reply, and wakes nothing while the person drives", async () => {
+  test("doesn't stop the reply and wakes nothing while the person drives; the hand-back wakes the agent once, with nothing it must do", async () => {
     const { seen, wakes, logged } = await run({
       computer: events(taken, returned),
     });
@@ -192,12 +206,37 @@ describe('a take-over during a reply', () => {
       'take-over handled mid-reply',
       'reply: done',
     ]);
-    // Nothing was refused during the drive, so the hand-back wakes nothing either.
-    expect(wakes).toEqual(['a message']);
+    expect(wakes).toHaveLength(2);
+    expect(wakes[0]).toBe('a message');
+    expect(wakes[1]).toContain('Alex Rivera has handed your computer back.');
+    expect(wakes[1]).toContain('Nothing of yours waited on it.');
+    expect(wakes[1]).toContain('end the run without a word');
+    expect(wakes[1]).not.toContain('were refused');
     expect(logged).toEqual([
       { event: 'controlTaken', drive: 'd1' },
-      { event: 'controlReturned', drive: 'd1', interrupted: false },
+      {
+        event: 'controlReturned',
+        drive: 'd1',
+        interrupted: false,
+        asked: false,
+      },
     ]);
+  });
+
+  test('a hand-back the agent asked for says so, and the ask is answered', async () => {
+    const { wakes, state } = await run({
+      computer: events(taken, { ...returned, takenAt: taken.at }),
+      askedAt: '2026-12-01T11:58:00Z',
+    });
+    expect(wakes[1]).toContain('You had asked for this');
+    expect(wakes[1]).toContain('carry on with what you were doing there');
+    expect(state.asked).toBeUndefined();
+  });
+
+  test('an ask from after the take-over began, or hours before it, is not what it answered', () => {
+    expect(askLed('2026-12-01T12:01:00Z', '2026-12-01T12:00:00Z')).toBe(false);
+    expect(askLed('2026-12-01T09:00:00Z', '2026-12-01T12:00:00Z')).toBe(false);
+    expect(askLed('2026-12-01T11:00:00Z', '2026-12-01T12:00:00Z')).toBe(true);
   });
 
   test('a hand-back after refused steps wakes the agent to look again and carry on, with the note', async () => {
@@ -208,6 +247,7 @@ describe('a take-over during a reply', () => {
     expect(wakes[0]).toBe('a message');
     expect(wakes[1]).toContain('Alex Rivera has handed your computer back');
     expect(wakes[1]).toContain('They left a note: Signed you in; carry on.');
+    expect(wakes[1]).toContain('your desktop and browser steps were refused');
     expect(wakes[1]).toContain('Look at the screen before you act on it');
   });
 });

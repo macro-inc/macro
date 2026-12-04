@@ -161,6 +161,48 @@ impl UserApiKeysRepo for PgUserApiKeysRepo {
     }
 
     #[tracing::instrument(err, skip_all)]
+    async fn insert_key_unless_named(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        id: UserApiKeyId,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> Result<Option<UserApiKeyInfo>, Self::Err> {
+        let mut transaction = self.pool.begin().await?;
+
+        // The same lock as replace_keys_named: without it, two first calls
+        // could each miss the other's uncommitted key and both insert one.
+        sqlx::query!(
+            r#"SELECT 1 AS "locked!" FROM "User" WHERE id = $1 FOR UPDATE"#,
+            user_id.as_ref(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+
+        let row = sqlx::query_as!(
+            UserApiKeyInfoRow,
+            r#"
+            INSERT INTO "UserApiKey" (id, name, user_id, hash)
+            SELECT $1, $2, $3, $4
+            WHERE NOT EXISTS (
+                SELECT 1 FROM "UserApiKey" WHERE user_id = $3 AND name = $2
+            )
+            RETURNING id, name, created_at
+            "#,
+            id.as_uuid(),
+            name,
+            user_id.as_ref(),
+            &hash[..],
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+
+        transaction.commit().await?;
+
+        Ok(row.map(UserApiKeyInfo::from))
+    }
+
+    #[tracing::instrument(err, skip_all)]
     async fn delete_key(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -177,6 +219,35 @@ impl UserApiKeysRepo for PgUserApiKeysRepo {
         .execute(&self.pool)
         .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn delete_keys_named_before(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> Result<u64, Self::Err> {
+        // The key is found by its unique hash; the user's keys by
+        // (user_id, created_at), a user holding at most a few dozen.
+        let result = sqlx::query!(
+            r#"
+            DELETE FROM "UserApiKey" AS older
+            USING "UserApiKey" AS kept
+            WHERE kept.hash = $3
+              AND kept.user_id = $1
+              AND kept.name = $2
+              AND older.user_id = $1
+              AND older.name = $2
+              AND older.created_at < kept.created_at
+            "#,
+            user_id.as_ref(),
+            name,
+            &hash[..],
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
     }
 
     #[tracing::instrument(err, skip_all)]

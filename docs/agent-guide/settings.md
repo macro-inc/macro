@@ -161,8 +161,9 @@ notifications**. Select **Enable** to request permission through the native
 notification provider on desktop and Android, or browser permissions on the web;
 macOS uses its system permission dialog. **Not now** dismisses the prompt and
 stops it returning on the next load, as does swiping it away on phones. It appears
-with other persistent prompts; on phones it stays under open sheets and their
-pickers.
+with other persistent prompts, only on pages with the app's chrome: booking
+links, calls and sign-in pages never show it, and opening one takes it away until
+you return. On phones it stays under open sheets and their pickers.
 
 ### Notification snoozes
 
@@ -217,7 +218,7 @@ puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
 a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice, Stay muted, the Recording pill, and
+a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
 no notice or pill when the call doesn't ask or isn't recorded):
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
 (`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
@@ -309,8 +310,8 @@ see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`) as a DM with the agent being invited, in
 the Agents view in the pane they were pressed in: a channel under a
-temporary `agent-draft-` id kept only in that tab (a reload shows the Agents
-view without it). The DM's header shows the agent's face and name as they
+temporary `agent-draft-` id kept only in that tab's memory while the creator
+is open (leaving it without Add, the row's X, or a reload ends it). The DM's header shows the agent's face and name as they
 are typed (**New agent** until named), the Agents sidebar shows the same row
 at the top of its **Agents** section, and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and
@@ -739,8 +740,9 @@ Existing settings URLs remain valid; `connections` still opens Integrations,
 `Usage` appears directly above Billing, including for Free accounts. The
 usage-limit dialog's
 **Monthly limit** meter displays a percentage using the backend's current-period
-usage and allowance. The info button explains AI agent chat and AI document
-editing. **Usage Credits** shows the dollar balance and `Add more`, which opens
+usage and allowance. Clicking the info button explains AI agent chat and AI document
+editing; hovering it shows no tooltip. The ordinary close buttons in the usage
+explanation, credit purchase, and Auto-Reload dialogs also have no hover hints. **Usage Credits** shows the dollar balance and `Add more`, which opens
 **Need more usage?** with `$25` / `$50` / `$100` / `Other`. **Buy $25 in
 credits** charges the card on file right away (no Stripe Checkout redirect),
 shows an `Added $25 in credits.` toast, and reports a declined card inline;
@@ -939,10 +941,12 @@ scheduled plans show no retry notice). CRM (for owners and admins while
 `enable-crm-member-access-changes` is on, **Who can use CRM** first: each person's
 CRM access switch, the same setting as their ⋯ in Members; individual email contribution, gated selective sharing rules with JSON,
 count preview and history subpages, and team/personal domain exclusions;
-a `Stages` section independent of email contribution for the company Stage options that new pipelines
-also start with, with `Customize`, inline rename, reorder by drag handle or arrow
-keys (up/down buttons on touch), delete, `Add stage`, and `Reset to defaults`,
-editable by the role set as `edit_stages_role`)
+a `Default stages for new pipelines` section independent of email contribution, read from
+`GET /crm/stages`, with `Customize`, inline rename, reorder by drag handle or arrow
+keys (up/down buttons on touch), delete (confirmed with `Delete`), `Add stage`, and
+`Reset to defaults` (confirmed with `Reset`; closing either confirmation returns focus to its button, or after a
+confirmed change to the next stage's delete, `Reset to defaults` or `Customize`),
+editable by the role set as `edit_stages_role`; its edits change no existing pipeline and no company)
 
 `Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:

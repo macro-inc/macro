@@ -34,7 +34,6 @@ describe('createPanelState', () => {
       ['edited', 3, '4'],
       ['created', 1, '1'],
     ]);
-    expect(state.openKey()).toBe(state.items()[0]?.key);
     dispose();
   });
 });

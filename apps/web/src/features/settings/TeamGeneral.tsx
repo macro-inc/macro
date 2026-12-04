@@ -16,7 +16,7 @@ import {
   usePatchTeamMutation,
 } from '@queries/team/teams';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
-import { Button, Dialog, Panel, Tabs, Tooltip } from '@ui';
+import { Button, CopyButton, Dialog, Panel, Tabs, Tooltip } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import {
   SettingsCard,
@@ -219,10 +219,11 @@ export function TeamGeneral(props: { team: TeamSummary }) {
     );
     try {
       await navigator.clipboard.writeText(targetUrl);
-      toast.success('GitHub autolink URL copied');
+      return true;
     } catch (error) {
       console.error('Failed to copy GitHub autolink URL', error);
       toast.failure('Failed to copy GitHub autolink URL');
+      return false;
     }
   };
 
@@ -380,14 +381,14 @@ export function TeamGeneral(props: { team: TeamSummary }) {
               }
               hideDescriptionOnMobile
             >
-              <Button
+              <CopyButton
                 variant="secondary"
                 size="sm"
                 onClick={handleCopyGithubAutolinkUrl}
+                icon={<CopyIcon class="size-4" />}
               >
-                <CopyIcon class="size-4" />
                 Copy target URL
-              </Button>
+              </CopyButton>
             </SettingsRow>
 
             <Show when={isAdminOrOwner()}>

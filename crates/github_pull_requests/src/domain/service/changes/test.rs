@@ -240,6 +240,39 @@ impl GithubPullRequestService for StubPullRequests {
         unreachable!("changes never write pull requests")
     }
 
+    async fn lock_stack_sync(
+        &self,
+        _repository: &str,
+    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+        unreachable!("changes never sync stacks")
+    }
+
+    async fn stored_stack(
+        &self,
+        _github_key: &str,
+    ) -> Result<Option<crate::domain::models::CodeReviewStack>, GithubPullRequestError> {
+        unreachable!("changes never read stacks")
+    }
+
+    async fn stored_stacks(
+        &self,
+        _repository_id: i64,
+        _keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>,
+        GithubPullRequestError,
+    > {
+        unreachable!("changes never read stack snapshots")
+    }
+
+    async fn update_stacks(
+        &self,
+        _repository_id: i64,
+        _updates: &[crate::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<(), GithubPullRequestError> {
+        unreachable!("changes never sync stacks")
+    }
+
     async fn stored_sources(
         &self,
         _github_key: &str,
@@ -257,6 +290,7 @@ impl GithubPullRequestService for StubPullRequests {
 
 fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithubPullRequest {
     StoredGithubPullRequest {
+        stack: None,
         id: Uuid::new_v4(),
         github_key: github_key.to_string(),
         owner: "macro".to_string(),
@@ -279,6 +313,10 @@ fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithub
         comments: Vec::new(),
         checks: Vec::new(),
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: Vec::new(),
+        default_branch: None,
+        linked_macro_users: std::collections::BTreeMap::new(),
         base: Some(GitRefDto {
             name: Some("main".to_string()),
             sha: Some("base-sha".to_string()),
@@ -287,6 +325,10 @@ fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithub
             name: Some("feature".to_string()),
             sha: Some(sha.to_string()),
         }),
+        merged_by: None,
+        closed_by: None,
+        closed_at: None,
+        merged_at: None,
     }
 }
 

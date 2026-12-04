@@ -44,19 +44,17 @@ describe('a call that asks for consent', () => {
     expect(consent.noticeOpen('call-1')).toBe(false);
   });
 
-  it('forgets the join defaults on Stay muted and agrees to only what was tried next', () => {
+  it('keeps the notice up for a publish tried before Join, which then also turns that on', () => {
     const consent = createRecordingConsent();
     consent.connecting({ callId: 'call-1', ...ASKS });
     consent.joined('call-1', { microphone: true, camera: false });
 
-    consent.decline();
-    expect(consent.noticeOpen('call-1')).toBe(false);
-    expect(consent.hasConsent('call-1')).toBe(false);
-
     consent.attempted('call-1', 'camera');
+
+    expect(consent.hasConsent('call-1')).toBe(false);
     expect(consent.noticeOpen('call-1')).toBe(true);
     expect(consent.consent('call-1')).toEqual({
-      microphone: false,
+      microphone: true,
       camera: true,
     });
   });
@@ -65,7 +63,6 @@ describe('a call that asks for consent', () => {
     const consent = createRecordingConsent();
     consent.connecting({ callId: 'call-1', ...ASKS });
     consent.joined('call-1', { microphone: false, camera: false });
-    consent.decline();
 
     consent.attempted('call-1');
 
@@ -76,19 +73,53 @@ describe('a call that asks for consent', () => {
     });
   });
 
-  it('keeps a participant who stayed muted listening through a reconnect', () => {
+  it('asks again on a reconnect to a call the participant never joined', () => {
     const consent = createRecordingConsent();
     consent.connecting({ callId: 'call-1', ...ASKS });
     consent.joined('call-1', { microphone: true, camera: false });
-    consent.decline();
 
-    consent.joined('call-1', { microphone: true, camera: false }, true);
-    expect(consent.noticeOpen('call-1')).toBe(false);
-    expect(consent.hasConsent('call-1')).toBe(false);
+    consent.joined('call-1', { microphone: false, camera: true });
 
-    // A new join, unlike a reconnect, asks again.
-    consent.joined('call-1', { microphone: true, camera: false });
     expect(consent.noticeOpen('call-1')).toBe(true);
+    expect(consent.hasConsent('call-1')).toBe(false);
+    expect(consent.consent('call-1')).toEqual({
+      microphone: false,
+      camera: true,
+    });
+  });
+
+  it('asks a participant who never joined again when the recording resumes, and Join turns back on what they had on', () => {
+    const consent = createRecordingConsent();
+    consent.connecting({ callId: 'call-1', ...ASKS });
+    consent.joined('call-1', { microphone: true, camera: false });
+
+    consent.stopped('call-1');
+    expect(consent.noticeOpen('call-1')).toBe(false);
+    expect(consent.hasConsent('call-1')).toBe(true);
+
+    expect(
+      consent.resumed('call-1', true, { microphone: false, camera: true })
+    ).toBe(true);
+    expect(consent.noticeOpen('call-1')).toBe(true);
+    expect(consent.hasConsent('call-1')).toBe(false);
+    expect(consent.consent('call-1')).toEqual({
+      microphone: false,
+      camera: true,
+    });
+  });
+
+  it('does not ask again on a resume once the participant joined with consent', () => {
+    const consent = createRecordingConsent();
+    consent.connecting({ callId: 'call-1', ...ASKS });
+    consent.joined('call-1', { microphone: true, camera: false });
+    consent.consent('call-1');
+    consent.stopped('call-1');
+
+    expect(
+      consent.resumed('call-1', true, { microphone: true, camera: false })
+    ).toBe(false);
+    expect(consent.noticeOpen('call-1')).toBe(false);
+    expect(consent.hasConsent('call-1')).toBe(true);
   });
 
   it('remembers consent for that call only', () => {

@@ -45,6 +45,13 @@ types.
 
 - `cargo test -p model_notifications` (`SQLX_OFFLINE` unset).
 
+- Channel send, reply and mention metadata store `has_attachments` (serde
+  default false, so older rows read as none). The push and digest body is the
+  message's plain text without its reply quote, or "Sent an attachment" when
+  it is empty and has attachments; the web inbox mirrors it.
+  `channel_message_without_reply_quotes` keeps a message as written but for
+  the quotes it opens with; `channels` stores an invite's `messageContent`
+  through it, and the invite email writes it as plain words.
 - `external_chat_message` carries the provider, chat name and message id for external chat navigation; its body names the provider.
 
 ## Related

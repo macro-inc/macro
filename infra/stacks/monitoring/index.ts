@@ -40,6 +40,7 @@ import './monitors/soup-sync-stream';
 import './monitors/storage-pool';
 import './monitors/stripe-inbox';
 import { teammateSkillsDashboard } from './monitors/teammate-skills';
+import './monitors/teammate-traces';
 import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
 import { searchFreshnessDashboard } from './monitors/search-freshness';
