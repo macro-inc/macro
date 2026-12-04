@@ -4,7 +4,10 @@ import { Button, ImperativeDialogHost } from '@ui';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { CalendarEmbed } from '../../calendar/components/CalendarEmbed';
-import type { CalendarEvent } from '../../calendar/types';
+import {
+  type CalendarEvent,
+  mapCalendarOccurrence,
+} from '../../calendar/types';
 import { consumeSuppressedCalendarDateSelection } from '../../calendar/utils/open-event-outside-press';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { SelectedEventDetails } from '../components/SelectedEventDetails';
@@ -124,7 +127,58 @@ const sampleEvent: CalendarEvent = {
   visibleCalendars: [calendar],
 };
 
-const shownEvent = asViewer(sampleEvent);
+// `?series` shows a weekly series held on Thursdays at 9 pm in New York,
+// mapped as the grid maps it: the server sends an occurrence's time without a
+// zone, which only the series' own time names. `?series=utc` is the same
+// series as Outlook keeps one it imported from another calendar's invitation:
+// in UTC, repeating on Fridays.
+function seriesEvent(): CalendarEvent {
+  const seriesZone =
+    params.get('series') === 'utc'
+      ? { timeZone: 'Etc/UTC', byDay: 'FR' }
+      : { timeZone: 'America/New_York', byDay: 'TH' };
+  const series = {
+    kind: 'timed' as const,
+    startsAt: '2026-10-30T01:00:00Z',
+    endsAt: '2026-10-30T02:00:00Z',
+  };
+  return mapCalendarOccurrence(
+    {
+      event: {
+        id: 'event-weekly',
+        ownerId: 'macro|you@example.com',
+        icalUid: 'event-weekly@example.com',
+        calendarId: calendar.id,
+        title: sampleEvent.title,
+        description,
+        status: 'confirmed',
+        visibility: 'default',
+        transparency: 'opaque',
+        eventType: 'default',
+        time: { ...series, timeZone: seriesZone.timeZone },
+        recurrenceLines: [`RRULE:FREQ=WEEKLY;BYDAY=${seriesZone.byDay}`],
+        sequence: 0,
+        isReadOnly: false,
+        guestPolicy: sampleEvent.guestPolicy,
+        isSnapshot: false,
+        viewerCan: sampleEvent.viewerCan,
+        attendees: sampleEvent.attendees,
+        organizerEmail: sampleEvent.organizerEmail,
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-01T00:00:00Z',
+      },
+      occurrence: {
+        eventId: 'event-weekly',
+        occurrenceKey: series.startsAt,
+        time: series,
+        isCancelled: false,
+      },
+    },
+    { sourceById: new Map([[calendar.id, calendar]]) }
+  );
+}
+
+const shownEvent = asViewer(params.has('series') ? seriesEvent() : sampleEvent);
 
 // `?grid` puts the event's week under it as a selectable grid, wired as the
 // calendar page wires it: a selection the dismissing press armed is dropped,
