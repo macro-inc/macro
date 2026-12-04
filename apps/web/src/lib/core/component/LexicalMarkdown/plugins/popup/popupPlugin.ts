@@ -48,8 +48,8 @@ export const RECOMPUTE_SELECTION_RECT: LexicalCommand<void> = createCommand(
 
 /**
  * Sent just before code selects text the person did not select, such as a
- * restored draft's: the popup stays closed for that selection until the
- * person next presses a key or the pointer in the editor.
+ * restored draft's: the popup stays closed while that selection is current,
+ * until the person changes it or selects all.
  */
 export const SELECTION_FROM_CODE_COMMAND: LexicalCommand<void> = createCommand(
   'SELECTION_FROM_CODE_COMMAND'
@@ -184,12 +184,37 @@ function $updateDomRectInSelction(
 
 function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
   let cachedLastSelection: EnhancedSelection | null = null;
-  // `held` while a selection made by code is current and the person has not
-  // acted; `released` once they have, until the selection next changes.
+  // `held` from a selection made by code until the person presses a key or
+  // the pointer in the editor, then `released` until the selection changes.
   let selectionFromCode: 'held' | 'released' | undefined;
+  let codeSelection: RangeSelection | null = null;
   const release = () => {
     if (selectionFromCode === 'held') selectionFromCode = 'released';
   };
+  const forgetCodeSelection = () => {
+    selectionFromCode = undefined;
+    codeSelection = null;
+  };
+
+  /** Whether the selection is still the one code made. */
+  function $isCodeSelection(selection: BaseSelection | null) {
+    if (selectionFromCode === undefined) return false;
+    if (selectionFromCode === 'held') {
+      // Lexical reads the selection back from the DOM; keep its reading.
+      codeSelection = $isRangeSelection(selection) ? selection.clone() : null;
+      return true;
+    }
+    if (
+      codeSelection &&
+      $isRangeSelection(selection) &&
+      selection.anchor.is(codeSelection.anchor) &&
+      selection.focus.is(codeSelection.focus)
+    ) {
+      return true;
+    }
+    forgetCodeSelection();
+    return false;
+  }
 
   function $validateAndSetSelection(selection: BaseSelection) {
     if ($isTableSelection(selection)) {
@@ -219,6 +244,7 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
       SELECTION_FROM_CODE_COMMAND,
       () => {
         selectionFromCode = 'held';
+        codeSelection = null;
         props.setIsPopupVisible(false);
         cachedLastSelection = null;
         return false;
@@ -233,7 +259,7 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
       SELECT_ALL_COMMAND,
       () => {
         if (selectionFromCode === undefined) return false;
-        selectionFromCode = undefined;
+        forgetCodeSelection();
         $onUpdate(() =>
           editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined)
         );
@@ -247,9 +273,8 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
         return batch(() => {
           props.setIsPopupVisible(false);
           cachedLastSelection = null;
-          if (selectionFromCode === 'held') return false;
-          selectionFromCode = undefined;
           const selection = $getSelection();
+          if ($isCodeSelection(selection)) return false;
           if (!selection) return false;
 
           const enhancedSelection = $validateAndSetSelection(selection);
