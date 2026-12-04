@@ -288,8 +288,8 @@ export class Task extends Document {
 
   /**
    * Sets the task's Status: `backlog`, `not_started`, `in_progress`, `in_review`,
-   * `completed`, `canceled` or `duplicate`. New Backlog and Duplicate selections
-   * require the server rollout.
+   * `completed`, `canceled` or `duplicate`. The server validates supported
+   * builtin status IDs.
    *
    * @write
    * @idempotent
