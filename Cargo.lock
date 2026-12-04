@@ -5294,6 +5294,7 @@ dependencies = [
  "graphql_initiative",
  "graphql_notification",
  "graphql_notification_inbox",
+ "graphql_passwords",
  "graphql_permission",
  "graphql_properties",
  "graphql_registered_work",
@@ -7281,6 +7282,7 @@ dependencies = [
  "graphql_crm",
  "graphql_databases",
  "graphql_initiative",
+ "graphql_passwords",
  "graphql_scheduled_action",
  "graphql_soup",
  "graphql_team_agent_mail",
@@ -10272,6 +10274,21 @@ dependencies = [
  "soup",
  "tokio",
  "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "graphql_passwords"
+version = "0.1.0"
+dependencies = [
+ "async-graphql",
+ "chrono",
+ "graphql_common",
+ "macro_user_id",
+ "passwords",
+ "tokio",
  "tracing",
  "uuid",
  "workspace-hack",
