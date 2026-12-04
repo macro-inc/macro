@@ -17,7 +17,9 @@ impl Analyzer<'_> {
     pub(super) fn prescan_module(&mut self, module: &Module) {
         for item in &module.items {
             match item {
-                ModuleItem::Export { function, .. } | ModuleItem::Function(function) => self.prescan_function(function),
+                ModuleItem::Export { function, .. } | ModuleItem::Function(function) => {
+                    self.prescan_function(function)
+                }
                 ModuleItem::Lexical(declaration) => self.prescan_lexical(declaration),
             }
         }
@@ -152,7 +154,11 @@ impl Analyzer<'_> {
     fn prescan_arguments(&mut self, arguments: &[Argument]) {
         for argument in arguments {
             match argument {
-                Argument::Expression(expression) | Argument::Spread { argument: expression, .. } => {
+                Argument::Expression(expression)
+                | Argument::Spread {
+                    argument: expression,
+                    ..
+                } => {
                     self.prescan_expression(expression);
                 }
             }
@@ -175,7 +181,11 @@ impl Analyzer<'_> {
             ExpressionKind::Array(elements) => {
                 for element in elements {
                     match element {
-                        ArrayElement::Expression(expression) | ArrayElement::Spread { argument: expression, .. } => {
+                        ArrayElement::Expression(expression)
+                        | ArrayElement::Spread {
+                            argument: expression,
+                            ..
+                        } => {
                             self.prescan_expression(expression);
                         }
                     }
@@ -191,7 +201,9 @@ impl Analyzer<'_> {
                             }
                             self.prescan_expression(value);
                         }
-                        PropertyDefinition::Spread { argument, .. } => self.prescan_expression(argument),
+                        PropertyDefinition::Spread { argument, .. } => {
+                            self.prescan_expression(argument)
+                        }
                     }
                 }
             }
@@ -205,11 +217,17 @@ impl Analyzer<'_> {
             ExpressionKind::Paren(inner)
             | ExpressionKind::NonNull(inner)
             | ExpressionKind::Await(inner)
-            | ExpressionKind::Unary { argument: inner, .. }
-            | ExpressionKind::Update { argument: inner, .. }
+            | ExpressionKind::Unary {
+                argument: inner, ..
+            }
+            | ExpressionKind::Update {
+                argument: inner, ..
+            }
             | ExpressionKind::Member { object: inner, .. }
             | ExpressionKind::InstanceOf { left: inner, .. }
-            | ExpressionKind::As { expression: inner, .. } => self.prescan_expression(inner),
+            | ExpressionKind::As {
+                expression: inner, ..
+            } => self.prescan_expression(inner),
             ExpressionKind::Index { object, index, .. } => {
                 self.prescan_expression(object);
                 self.prescan_expression(index);
@@ -238,8 +256,9 @@ impl Analyzer<'_> {
                 value,
             } => {
                 if let ExpressionKind::Identifier(ident) = &super::expr::strip_parens(target).kind {
-                    let numeric_step = matches!(operator, AssignOperator::Add | AssignOperator::Subtract)
-                        && matches!(value.kind, ExpressionKind::Number(_));
+                    let numeric_step =
+                        matches!(operator, AssignOperator::Add | AssignOperator::Subtract)
+                            && matches!(value.kind, ExpressionKind::Number(_));
                     if !numeric_step {
                         self.non_numeric_writes.insert(ident.name.clone());
                     }

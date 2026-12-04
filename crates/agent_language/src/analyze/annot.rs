@@ -13,9 +13,9 @@ impl Analyzer<'_> {
     pub(super) fn annotation(&mut self, annotation: &Type) -> Option<Kind> {
         match &annotation.kind {
             TypeKind::Paren(inner) => self.annotation(inner),
-            TypeKind::Predefined(PredefinedType::Null | PredefinedType::Undefined | PredefinedType::Void) => {
-                Some(Kind::Nil)
-            }
+            TypeKind::Predefined(
+                PredefinedType::Null | PredefinedType::Undefined | PredefinedType::Void,
+            ) => Some(Kind::Nil),
             // any, unknown, number, boolean, string, never, object: data.
             TypeKind::Predefined(_) | TypeKind::Literal(_) => Some(Kind::Data),
             TypeKind::Array(element) => Some(Kind::list(self.annotation(element)?)),

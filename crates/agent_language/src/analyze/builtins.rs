@@ -89,12 +89,18 @@ impl Analyzer<'_> {
     }
 
     /// `Math.PI`, `Number.EPSILON`, …: `Some(kind)` when the object is a built-in name.
-    pub(super) fn builtin_member(&mut self, object: &Expression, property: &Ident) -> Option<Option<Kind>> {
+    pub(super) fn builtin_member(
+        &mut self,
+        object: &Expression,
+        property: &Ident,
+    ) -> Option<Option<Kind>> {
         let ExpressionKind::Identifier(ident) = &strip_parens(object).kind else {
             return None;
         };
 
-        if !self.is_builtin(&ident.name) || matches!(ident.name.as_str(), "undefined" | "NaN" | "Infinity") {
+        if !self.is_builtin(&ident.name)
+            || matches!(ident.name.as_str(), "undefined" | "NaN" | "Infinity")
+        {
             return None;
         }
 
@@ -121,7 +127,11 @@ impl Analyzer<'_> {
     }
 
     /// K-BUILTIN: a call of a built-in function name (`String(x)`, `parseInt(s)`).
-    pub(super) fn builtin_function_call(&mut self, callee: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    pub(super) fn builtin_function_call(
+        &mut self,
+        callee: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let (accepts, result) = match callee.name.as_str() {
             "String" => (Accepts::Printable, Kind::Data),
             "Number" => (Accepts::DataOrRaw, Kind::Num),
@@ -152,11 +162,18 @@ impl Analyzer<'_> {
     }
 
     /// K-BUILTIN: `Name.method(…)` on a built-in name.
-    pub(super) fn builtin_method_call(&mut self, object: &Ident, method: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    pub(super) fn builtin_method_call(
+        &mut self,
+        object: &Ident,
+        method: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let label = format!("{}.{}", object.name, method.name);
 
         match (object.name.as_str(), method.name.as_str()) {
-            ("Promise", "all" | "allSettled" | "race" | "any") => self.promise_combinator(&method.name, arguments, &label),
+            ("Promise", "all" | "allSettled" | "race" | "any") => {
+                self.promise_combinator(&method.name, arguments, &label)
+            }
             ("Promise", "resolve") => {
                 let kind = self.single_argument(arguments, &label)?;
                 Some(Kind::promise(kind.awaited()))
@@ -175,18 +192,23 @@ impl Analyzer<'_> {
                     self.too_many(arguments, 1, &label);
                     return None;
                 }
-                self.builtin_arguments(arguments, Accepts::Data, &label).then_some(Kind::Data)
+                self.builtin_arguments(arguments, Accepts::Data, &label)
+                    .then_some(Kind::Data)
             }
-            ("Object", "keys" | "values" | "entries" | "fromEntries" | "assign" | "hasOwn") => {
-                self.builtin_arguments(arguments, Accepts::Data, &label).then_some(Kind::Data)
-            }
-            ("Array", "isArray") => self.builtin_arguments(arguments, Accepts::AnyValue, &label).then_some(Kind::Data),
+            ("Object", "keys" | "values" | "entries" | "fromEntries" | "assign" | "hasOwn") => self
+                .builtin_arguments(arguments, Accepts::Data, &label)
+                .then_some(Kind::Data),
+            ("Array", "isArray") => self
+                .builtin_arguments(arguments, Accepts::AnyValue, &label)
+                .then_some(Kind::Data),
             ("Array", "from") => self.array_from(arguments, &label),
             ("Array", "of") => {
                 let elements: Vec<ArrayElement> = arguments
                     .iter()
                     .map(|argument| match argument {
-                        Argument::Expression(expression) => ArrayElement::Expression(expression.clone()),
+                        Argument::Expression(expression) => {
+                            ArrayElement::Expression(expression.clone())
+                        }
                         Argument::Spread { argument, span } => ArrayElement::Spread {
                             argument: argument.clone(),
                             span: *span,
@@ -199,18 +221,18 @@ impl Analyzer<'_> {
                 };
                 self.value(&literal)
             }
-            ("Math", name) if MATH_FUNCTIONS.contains(&name) => {
-                self.builtin_arguments(arguments, Accepts::Data, &label).then_some(Kind::Num)
-            }
-            ("Number", "isFinite" | "isInteger" | "isSafeInteger" | "isNaN") => {
-                self.builtin_arguments(arguments, Accepts::Data, &label).then_some(Kind::Data)
-            }
-            ("Number", "parseFloat" | "parseInt") | ("Date", "now" | "parse" | "UTC") => {
-                self.builtin_arguments(arguments, Accepts::Data, &label).then_some(Kind::Num)
-            }
-            ("console", "log" | "info" | "debug" | "warn" | "error") => {
-                self.builtin_arguments(arguments, Accepts::Printable, &label).then_some(Kind::Nil)
-            }
+            ("Math", name) if MATH_FUNCTIONS.contains(&name) => self
+                .builtin_arguments(arguments, Accepts::Data, &label)
+                .then_some(Kind::Num),
+            ("Number", "isFinite" | "isInteger" | "isSafeInteger" | "isNaN") => self
+                .builtin_arguments(arguments, Accepts::Data, &label)
+                .then_some(Kind::Data),
+            ("Number", "parseFloat" | "parseInt") | ("Date", "now" | "parse" | "UTC") => self
+                .builtin_arguments(arguments, Accepts::Data, &label)
+                .then_some(Kind::Num),
+            ("console", "log" | "info" | "debug" | "warn" | "error") => self
+                .builtin_arguments(arguments, Accepts::Printable, &label)
+                .then_some(Kind::Nil),
             (object_name, member) => {
                 self.scan_arguments(arguments);
                 self.unavailable(object_name, member, method);
@@ -222,7 +244,8 @@ impl Analyzer<'_> {
     /// `new Date(…)`, `new Map(…)`, `new Set(…)`, `new Error(…)` (G8): data.
     pub(super) fn new_builtin(&mut self, callee: &Ident, arguments: &[Argument]) -> Option<Kind> {
         let label = format!("new {}", callee.name);
-        self.builtin_arguments(arguments, Accepts::Data, &label).then_some(Kind::Data)
+        self.builtin_arguments(arguments, Accepts::Data, &label)
+            .then_some(Kind::Data)
     }
 
     /// Checks every argument of a built-in; spreads of data are allowed.
@@ -256,7 +279,12 @@ impl Analyzer<'_> {
                 Argument::Spread { argument, .. } => match self.spread_elements(argument) {
                     Some(kinds) => {
                         if let Some(kind) = kinds.iter().find(|kind| !accepted(kind, accepts)) {
-                            self.not_data(argument, &Kind::list(kind.clone()), &format!("`{label}`"), "built-in functions take plain data");
+                            self.not_data(
+                                argument,
+                                &Kind::list(kind.clone()),
+                                &format!("`{label}`"),
+                                "built-in functions take plain data",
+                            );
                             ok = false;
                         }
                     }
@@ -291,7 +319,12 @@ impl Analyzer<'_> {
 
     fn first_argument_not_data(&mut self, arguments: &[Argument], kind: &Kind, label: &str) {
         if let Some(Argument::Expression(expression)) = arguments.first() {
-            self.not_data(expression, kind, &format!("`{label}`"), "only plain data or a caught value is thrown");
+            self.not_data(
+                expression,
+                kind,
+                &format!("`{label}`"),
+                "only plain data or a caught value is thrown",
+            );
         }
     }
 
@@ -317,11 +350,15 @@ impl Analyzer<'_> {
     /// `JSON.stringify(e)` and `JSON.stringify(e, null, n)`.
     fn json_stringify(&mut self, arguments: &[Argument], label: &str) -> Option<Kind> {
         match arguments {
-            [value] => self.builtin_arguments(std::slice::from_ref(value), Accepts::DataOrRaw, label).then_some(Kind::Data),
+            [value] => self
+                .builtin_arguments(std::slice::from_ref(value), Accepts::DataOrRaw, label)
+                .then_some(Kind::Data),
             [value, Argument::Expression(replacer), rest @ ..]
-                if matches!(strip_parens(replacer).kind, ExpressionKind::Null) && rest.len() <= 1 =>
+                if matches!(strip_parens(replacer).kind, ExpressionKind::Null)
+                    && rest.len() <= 1 =>
             {
-                let value_ok = self.builtin_arguments(std::slice::from_ref(value), Accepts::DataOrRaw, label);
+                let value_ok =
+                    self.builtin_arguments(std::slice::from_ref(value), Accepts::DataOrRaw, label);
                 let rest_ok = self.builtin_arguments(rest, Accepts::Data, label);
                 (value_ok && rest_ok).then_some(Kind::Data)
             }
@@ -347,7 +384,12 @@ impl Analyzer<'_> {
     }
 
     /// `Promise.all`, `allSettled`, `race`, `any`.
-    fn promise_combinator(&mut self, method: &str, arguments: &[Argument], label: &str) -> Option<Kind> {
+    fn promise_combinator(
+        &mut self,
+        method: &str,
+        arguments: &[Argument],
+        label: &str,
+    ) -> Option<Kind> {
         let [Argument::Expression(expression)] = arguments else {
             self.too_many(arguments, 1, label);
             return None;
@@ -367,16 +409,25 @@ impl Analyzer<'_> {
             Kind::List(element) => vec![element.awaited()],
             kind if kind.is_data_like() => vec![Kind::Data],
             other => {
-                self.not_data(expression, other, &format!("`{label}`"), "it takes an array of promises or values");
+                self.not_data(
+                    expression,
+                    other,
+                    &format!("`{label}`"),
+                    "it takes an array of promises or values",
+                );
                 return None;
             }
         };
 
         let result = match (method, &kind) {
             ("all", Kind::Tuple(_)) => Kind::tuple(elements),
-            ("allSettled", Kind::Tuple(_)) => Kind::tuple(elements.into_iter().map(settled).collect()),
+            ("allSettled", Kind::Tuple(_)) => {
+                Kind::tuple(elements.into_iter().map(settled).collect())
+            }
             ("all", _) => Kind::list(elements.into_iter().next().unwrap_or(Kind::Data)),
-            ("allSettled", _) => Kind::list(settled(elements.into_iter().next().unwrap_or(Kind::Data))),
+            ("allSettled", _) => {
+                Kind::list(settled(elements.into_iter().next().unwrap_or(Kind::Data)))
+            }
             // race, any: the join of the elements.
             _ => self.join_positions(&elements, expression.span)?,
         };
@@ -390,9 +441,16 @@ impl Analyzer<'_> {
             [Argument::Expression(source)] => match self.value(source)? {
                 kind if kind.is_data_like() => Some(Kind::Data),
                 Kind::List(element) => Some(Kind::List(element)),
-                Kind::Tuple(positions) => Some(Kind::list(self.join_positions(&positions, source.span)?)),
+                Kind::Tuple(positions) => {
+                    Some(Kind::list(self.join_positions(&positions, source.span)?))
+                }
                 other => {
-                    self.not_data(source, &other, &format!("`{label}`"), "it copies plain data or a list");
+                    self.not_data(
+                        source,
+                        &other,
+                        &format!("`{label}`"),
+                        "it copies plain data or a list",
+                    );
                     None
                 }
             },
@@ -408,7 +466,11 @@ impl Analyzer<'_> {
                 if !source_ok {
                     return None;
                 }
-                Some(if result.is_data_like() { Kind::Data } else { Kind::list(result) })
+                Some(if result.is_data_like() {
+                    Kind::Data
+                } else {
+                    Kind::list(result)
+                })
             }
             _ => {
                 self.too_many(arguments, 2, label);

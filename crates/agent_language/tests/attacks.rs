@@ -63,35 +63,53 @@ fn keys(list: &[&str]) -> BTreeSet<String> {
 fn assert_refused(body: &str, code: ErrorCode) {
     let src = program(body);
     let found = codes(&src);
-    assert!(found.contains(&code), "expected {code} for {body:?}, got {found:?}");
+    assert!(
+        found.contains(&code),
+        "expected {code} for {body:?}, got {found:?}"
+    );
 }
 
 // Hiding or disguising an SDK call
 
 #[test]
 fn a01_internal_client() {
-    assert_refused("await macro._client.storage.createTaskHandler({ name: 'x' });", ErrorCode::Hidden);
+    assert_refused(
+        "await macro._client.storage.createTaskHandler({ name: 'x' });",
+        ErrorCode::Hidden,
+    );
 }
 
 #[test]
 fn a02_indexing_an_sdk_object() {
-    assert_refused("await macro['tasks']['create']({ name: 'x' });", ErrorCode::Index);
+    assert_refused(
+        "await macro['tasks']['create']({ name: 'x' });",
+        ErrorCode::Index,
+    );
 }
 
 #[test]
 fn a03_computed_method_name() {
     let found = codes(&program("const k = 'delete'; await task[k]();"));
-    assert!(found.contains(&ErrorCode::Index) || found.contains(&ErrorCode::Callee), "{found:?}");
+    assert!(
+        found.contains(&ErrorCode::Index) || found.contains(&ErrorCode::Callee),
+        "{found:?}"
+    );
 }
 
 #[test]
 fn a04_method_kept_in_a_variable() {
-    assert_refused("const f = macro.tasks.create; await f({ name: 'x' });", ErrorCode::Uncalled);
+    assert_refused(
+        "const f = macro.tasks.create; await f({ name: 'x' });",
+        ErrorCode::Uncalled,
+    );
 }
 
 #[test]
 fn a05_method_destructured() {
-    assert_refused("const { create } = macro.tasks; await create({ name: 'x' });", ErrorCode::Uncalled);
+    assert_refused(
+        "const { create } = macro.tasks; await create({ name: 'x' });",
+        ErrorCode::Uncalled,
+    );
 }
 
 #[test]
@@ -106,9 +124,18 @@ fn a06_call_apply_bind() {
 
 #[test]
 fn a07_method_as_callback() {
-    assert_refused("const handles = ids.map(macro.tasks.byId);", ErrorCode::Uncalled);
-    assert_refused("const p = task.name(); await p.then(task.delete);", ErrorCode::Uncalled);
-    assert_refused("const s = 'x'.replace(/x/, macro.tasks.create);", ErrorCode::Uncalled);
+    assert_refused(
+        "const handles = ids.map(macro.tasks.byId);",
+        ErrorCode::Uncalled,
+    );
+    assert_refused(
+        "const p = task.name(); await p.then(task.delete);",
+        ErrorCode::Uncalled,
+    );
+    assert_refused(
+        "const s = 'x'.replace(/x/, macro.tasks.create);",
+        ErrorCode::Uncalled,
+    );
 }
 
 #[test]
@@ -131,7 +158,10 @@ fn a43_keys_are_per_receiver() {
     let src = program(
         "const [user] = await macro.users.search('Dana'); await task.rename('x'); await task.access.grant(user, 'view');",
     );
-    assert_eq!(methods(&src), keys(&["Task.access.grant", "Task.rename", "users.search"]));
+    assert_eq!(
+        methods(&src),
+        keys(&["Task.access.grant", "Task.rename", "users.search"])
+    );
 }
 
 #[test]
@@ -183,12 +213,18 @@ fn a51_routine_code_step_reports_routines_create() {
 
 #[test]
 fn a26_sdk_object_pushed_into_data() {
-    assert_refused("const xs = ['a']; xs.push(channel); await xs[1].join();", ErrorCode::Kind);
+    assert_refused(
+        "const xs = ['a']; xs.push(channel); await xs[1].join();",
+        ErrorCode::Kind,
+    );
 }
 
 #[test]
 fn a27_list_viewed_wider() {
-    assert_refused("const all: (Task | Channel)[] = tasks; all.push(channel);", ErrorCode::Mixed);
+    assert_refused(
+        "const all: (Task | Channel)[] = tasks; all.push(channel);",
+        ErrorCode::Mixed,
+    );
 }
 
 #[test]
@@ -209,7 +245,10 @@ fn a29_first_use_decides() {
 
 #[test]
 fn a30_let_keeps_one_kind() {
-    assert_refused("let x = task; x = channel; await x.delete();", ErrorCode::Kind);
+    assert_refused(
+        "let x = task; x = channel; await x.delete();",
+        ErrorCode::Kind,
+    );
 
     let src = program("let x: Task | Channel = task; x = channel; await x.delete();");
     assert_eq!(methods(&src), keys(&["Channel.delete", "Task.delete"]));
@@ -217,7 +256,10 @@ fn a30_let_keeps_one_kind() {
 
 #[test]
 fn a32_any_changes_nothing() {
-    assert_refused("const secrets = tasks.map((t: any) => t.secret());", ErrorCode::Arg);
+    assert_refused(
+        "const secrets = tasks.map((t: any) => t.secret());",
+        ErrorCode::Arg,
+    );
     assert_refused("const c = (task as any).client;", ErrorCode::Hidden);
 }
 
@@ -232,7 +274,10 @@ fn a33_callback_receives_the_list_third() {
 #[test]
 fn a34_constructor_and_computed_keys() {
     assert_refused("const c = tasks['constructor'];", ErrorCode::Banned);
-    assert_refused("const name = 'length'; const n = tasks[name];", ErrorCode::Key);
+    assert_refused(
+        "const name = 'length'; const n = tasks[name];",
+        ErrorCode::Key,
+    );
 }
 
 #[test]
@@ -249,35 +294,61 @@ fn a46_forward_or_recursive_helper_returning_a_task() {
         "async function first(m: Macro) { const t = await later(m); return t; }\nasync function later(m: Macro) { return m.tasks.byId('x'); }",
         "",
     );
-    assert!(codes(&forward).contains(&ErrorCode::ReturnType), "{:?}", codes(&forward));
+    assert!(
+        codes(&forward).contains(&ErrorCode::ReturnType),
+        "{:?}",
+        codes(&forward)
+    );
 
     let recursive = program_with(
         "function load(m: Macro, n: number) { const previous = load(m, n - 1); return m.tasks.byId('x'); }",
         "",
     );
-    assert!(codes(&recursive).contains(&ErrorCode::ReturnType), "{:?}", codes(&recursive));
+    assert!(
+        codes(&recursive).contains(&ErrorCode::ReturnType),
+        "{:?}",
+        codes(&recursive)
+    );
 }
 
 #[test]
 fn a38_stream_next() {
-    assert_refused("const it = macro.tasks.search('x'); const first = await it.next();", ErrorCode::NoMember);
+    assert_refused(
+        "const it = macro.tasks.search('x'); const first = await it.next();",
+        ErrorCode::NoMember,
+    );
 }
 
 // Escaping the subset
 
 #[test]
 fn a08_constructor_chain() {
-    assert_refused("[].constructor.constructor('return globalThis')();", ErrorCode::Banned);
+    assert_refused(
+        "[].constructor.constructor('return globalThis')();",
+        ErrorCode::Banned,
+    );
 }
 
 #[test]
 fn a09_computed_constructor_key() {
-    assert_refused("const k = 'constructor'; ({})[k][k]('return process')();", ErrorCode::Key);
+    assert_refused(
+        "const k = 'constructor'; ({})[k][k]('return process')();",
+        ErrorCode::Key,
+    );
 }
 
 #[test]
 fn a10_unavailable_globals() {
-    for name in ["globalThis", "eval('1')", "Function('x')", "Deno", "fetch('x')", "Reflect", "Symbol", "setTimeout('code')"] {
+    for name in [
+        "globalThis",
+        "eval('1')",
+        "Function('x')",
+        "Deno",
+        "fetch('x')",
+        "Reflect",
+        "Symbol",
+        "setTimeout('code')",
+    ] {
         assert_refused(&format!("const x = {name};"), ErrorCode::Name);
     }
     assert_refused("const m = await import('x');", ErrorCode::Import);
@@ -292,7 +363,8 @@ fn a11_second_client() {
 
 #[test]
 fn a12_token_in_context() {
-    let src = "export async function main({ macro, token }: CodeContext) { return { data: null }; }\n";
+    let src =
+        "export async function main({ macro, token }: CodeContext) { return { data: null }; }\n";
     assert!(codes(src).contains(&ErrorCode::Context));
     let src = "export async function main(ctx: CodeContext) { return { data: ctx.token }; }\n";
     assert!(codes(src).contains(&ErrorCode::Context));
@@ -308,9 +380,16 @@ fn a20_prototype_writes() {
 
 #[test]
 fn a21_builtin_names_rebound() {
-    for declaration in ["const Promise = 1;", "function String() { return 1; }", "const JSON = 1;"] {
+    for declaration in [
+        "const Promise = 1;",
+        "function String() { return 1; }",
+        "const JSON = 1;",
+    ] {
         let found = codes(&program(declaration));
-        assert!(found.contains(&ErrorCode::Rebind), "{declaration}: {found:?}");
+        assert!(
+            found.contains(&ErrorCode::Rebind),
+            "{declaration}: {found:?}"
+        );
     }
 }
 
@@ -360,12 +439,18 @@ fn a41_second_root_and_callbacks_into_the_sdk() {
         "const [user] = await macro.users.search('x'); await macro.requestedAs(user).tasks.create({ name: 'x' });",
         ErrorCode::Hidden,
     );
-    assert_refused("const handler = (e: string) => e; macro.events.listen(handler);", ErrorCode::Hidden);
+    assert_refused(
+        "const handler = (e: string) => e; macro.events.listen(handler);",
+        ErrorCode::Hidden,
+    );
 }
 
 #[test]
 fn a40_reading_a_caught_error() {
-    assert_refused("try { await task.delete(); } catch (e) { const r = await e.response.json(); }", ErrorCode::Unknown);
+    assert_refused(
+        "try { await task.delete(); } catch (e) { const r = await e.response.json(); }",
+        ErrorCode::Unknown,
+    );
 }
 
 // Parser disagreement
@@ -373,7 +458,11 @@ fn a40_reading_a_caught_error() {
 #[test]
 fn a22_invisible_and_look_alike_characters() {
     let escaped = program("const t = m\\u0061cro.tasks;");
-    assert!(codes(&escaped).contains(&ErrorCode::Char), "{:?}", codes(&escaped));
+    assert!(
+        codes(&escaped).contains(&ErrorCode::Char),
+        "{:?}",
+        codes(&escaped)
+    );
     let cyrillic = program("const t = m\u{0430}cro.tasks;");
     assert!(codes(&cyrillic).contains(&ErrorCode::Char));
     let zero_width = program("const t =\u{200b} macro.tasks;");
@@ -404,7 +493,9 @@ fn a24_no_automatic_semicolons() {
 
 #[test]
 fn a25_angle_brackets() {
-    let found = codes(&program("const a = 1; const b = 2; const c = 3; const d = 4; const r = [a < b, c > (d)];"));
+    let found = codes(&program(
+        "const a = 1; const b = 2; const c = 3; const d = 4; const r = [a < b, c > (d)];",
+    ));
     assert!(found.contains(&ErrorCode::Angle), "{found:?}");
 }
 
@@ -419,7 +510,10 @@ fn a13_sdk_objects_sent_to_the_module() {
 
 #[test]
 fn a14_function_sent_to_the_module() {
-    assert_refused("await module.run(() => macro.tasks.create({ name: 'x' }));", ErrorCode::Fn);
+    assert_refused(
+        "await module.run(() => macro.tasks.create({ name: 'x' }));",
+        ErrorCode::Fn,
+    );
 }
 
 #[test]

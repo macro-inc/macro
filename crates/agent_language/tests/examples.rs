@@ -22,7 +22,10 @@ fn render(analysis: &Analysis) -> String {
             .as_ref()
             .map(|class| format!(" <{class}>"))
             .unwrap_or_default();
-        let line = format!("{}:{} {kind} {} {hint}{declared}", site.line, site.col, site.key);
+        let line = format!(
+            "{}:{} {kind} {} {hint}{declared}",
+            site.line, site.col, site.key
+        );
         out.push_str(line.trim_end());
         out.push('\n');
     }
@@ -102,12 +105,19 @@ fn check_example(number: u32, src: &str, report: &str) -> Analysis {
     let comment = parse_comment(report);
     if number == 10 {
         // The comment lists some classes and says "every other class that has one".
-        assert!(comment.calls.is_subset(&analysis.methods), "{:?}", analysis.methods);
+        assert!(
+            comment.calls.is_subset(&analysis.methods),
+            "{:?}",
+            analysis.methods
+        );
     } else {
         assert_eq!(analysis.methods, comment.calls, "example {number} calls");
         assert_eq!(analysis.free, comment.free, "example {number} free");
     }
-    assert_eq!(analysis.module_functions, comment.module, "example {number} module");
+    assert_eq!(
+        analysis.module_functions, comment.module,
+        "example {number} module"
+    );
 
     analysis
 }
@@ -136,7 +146,11 @@ example!(example_09_module_then_write_and_share, 9, "example09");
 example!(example_10_search_across_kinds, 10, "example10");
 example!(example_11_task_with_assignee_and_due_date, 11, "example11");
 example!(example_12_routine, 12, "example12");
-example!(example_13_edit_documents_and_report_failures, 13, "example13");
+example!(
+    example_13_edit_documents_and_report_failures,
+    13,
+    "example13"
+);
 example!(example_14_one_helper_for_two_classes, 14, "example14");
 example!(example_15_share_a_document, 15, "example15");
 example!(example_16_count_with_a_map, 16, "example16");
@@ -155,6 +169,11 @@ fn example_10_reports_content_of_every_hit_class_that_has_it() {
         .collect();
     assert_eq!(
         content,
-        BTreeSet::from(["Document.content", "Message.content", "Spreadsheet.content", "Task.content"])
+        BTreeSet::from([
+            "Document.content",
+            "Message.content",
+            "Spreadsheet.content",
+            "Task.content"
+        ])
     );
 }

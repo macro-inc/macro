@@ -142,11 +142,12 @@ impl<'a> ParseError<&'a str> for PError {
     fn or(self, other: Self) -> Self {
         // Keep the error that got furthest.
         match (&self, &other) {
-            (Self::Backtrack { rest_len: mine, .. }, Self::Backtrack { rest_len: theirs, .. })
-                if mine < theirs =>
-            {
-                self
-            }
+            (
+                Self::Backtrack { rest_len: mine, .. },
+                Self::Backtrack {
+                    rest_len: theirs, ..
+                },
+            ) if mine < theirs => self,
             _ => other,
         }
     }
@@ -223,7 +224,9 @@ pub(crate) fn parse_tree(src: &str) -> Result<Module, Diagnostic> {
 
     match result {
         Ok((_, module)) => Ok(module),
-        Err(nom::Err::Error(error) | nom::Err::Failure(error)) => Err(parser.into_diagnostic(error)),
+        Err(nom::Err::Error(error) | nom::Err::Failure(error)) => {
+            Err(parser.into_diagnostic(error))
+        }
         Err(nom::Err::Incomplete(_)) => Err(parser.syntax_error(src.len(), "more input")),
     }
 }
@@ -260,13 +263,19 @@ impl<'a> Parser<'a> {
 
     /// The end of the token before the one at `offset`.
     pub(crate) fn previous_end(&self, offset: usize) -> usize {
-        self.gaps.borrow().get(&offset).map_or(offset, |gap| gap.start)
+        self.gaps
+            .borrow()
+            .get(&offset)
+            .map_or(offset, |gap| gap.start)
     }
 
     /// Whether a line terminator separates the token at `offset` from the
     /// one before it.
     pub(crate) fn newline_before(&self, offset: usize) -> bool {
-        self.gaps.borrow().get(&offset).is_some_and(|gap| gap.newline)
+        self.gaps
+            .borrow()
+            .get(&offset)
+            .is_some_and(|gap| gap.newline)
     }
 
     /// Whether the token at `offset` directly follows the previous one, with
@@ -408,10 +417,16 @@ impl<'a> Parser<'a> {
             "the statement ends without `;`".to_string()
         } else if others.len() > MAX_LISTED_SEMICOLONS {
             let more = others.len() - MAX_LISTED_SEMICOLONS;
-            let listed = others.get(..MAX_LISTED_SEMICOLONS).unwrap_or(&[]).join(", ");
+            let listed = others
+                .get(..MAX_LISTED_SEMICOLONS)
+                .unwrap_or(&[])
+                .join(", ");
             format!("the statement ends without `;` (also at {listed} and {more} more)")
         } else {
-            format!("the statement ends without `;` (also at {})", others.join(", "))
+            format!(
+                "the statement ends without `;` (also at {})",
+                others.join(", ")
+            )
         };
         let write = if others.is_empty() {
             "add `;` at the end of the statement"
@@ -483,7 +498,9 @@ impl<'a> Parser<'a> {
             return (format!("`{punct}`"), offset + punct.len());
         }
         let width = rest.chars().next().map_or(1, char::len_utf8);
-        (format!("`{}`", self.text(offset, offset + width)), offset + width)
+        (
+            format!("`{}`", self.text(offset, offset + width)),
+            offset + width,
+        )
     }
 }
-

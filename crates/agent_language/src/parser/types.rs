@@ -1,6 +1,5 @@
 //! 2.5 Types: kept in the tree for the analyzer (K-ANNOT), erased at run time.
 
-
 use super::lexical::is_reserved;
 use super::{PResult, Parser, cut};
 use crate::ast::{LiteralType, PredefinedType, PropertySignature, Type, TypeKind};
@@ -24,7 +23,9 @@ fn predefined(word: &str) -> Option<PredefinedType> {
 }
 
 /// Type operators and forms TypeScript has and 2.5 removes, by first word.
-const REMOVED_TYPE_WORDS: &[&str] = &["typeof", "keyof", "readonly", "infer", "unique", "new", "asserts", "this", "abstract"];
+const REMOVED_TYPE_WORDS: &[&str] = &[
+    "typeof", "keyof", "readonly", "infer", "unique", "new", "asserts", "this", "abstract",
+];
 
 impl<'a> Parser<'a> {
     /// `TypeAnnotation : : Type`.
@@ -91,7 +92,11 @@ impl<'a> Parser<'a> {
             let (after, _) = self.punctuator(rest, "[")?;
             if !self.at_punct(after, "]") {
                 let at = self.offset(rest);
-                return self.removed_type(at, self.offset(after) + 1, "an indexed access type `T[K]`".to_string());
+                return self.removed_type(
+                    at,
+                    self.offset(after) + 1,
+                    "an indexed access type `T[K]`".to_string(),
+                );
             }
             let (after, _) = self.punctuator(after, "]")?;
             ty = self.type_node(TypeKind::Array(Box::new(ty)), start, after);
@@ -117,30 +122,54 @@ impl<'a> Parser<'a> {
                 };
                 let (rest, _) = self.punctuator(rest, ")")?;
                 if self.at_punct(rest, "=>") {
-                    return self.removed_type(start, self.offset(rest) + 2, "a function type".to_string());
+                    return self.removed_type(
+                        start,
+                        self.offset(rest) + 2,
+                        "a function type".to_string(),
+                    );
                 }
-                return Ok((rest, self.type_node(TypeKind::Paren(Box::new(inner)), start, rest)));
+                return Ok((
+                    rest,
+                    self.type_node(TypeKind::Paren(Box::new(inner)), start, rest),
+                ));
             }
             Some('{') => return self.object_type(i),
             Some('[') => return self.tuple_type(i),
             Some('"' | '\'') => {
                 let (rest, (value, _)) = self.string_literal(i)?;
-                return Ok((rest, self.type_node(TypeKind::Literal(LiteralType::String(value)), start, rest)));
+                return Ok((
+                    rest,
+                    self.type_node(TypeKind::Literal(LiteralType::String(value)), start, rest),
+                ));
             }
-            Some('`') => return self.removed_type(start, start + 1, "a template literal type".to_string()),
+            Some('`') => {
+                return self.removed_type(start, start + 1, "a template literal type".to_string());
+            }
             Some('-') => {
                 let (rest, _) = self.punctuator(i, "-")?;
                 if !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
                     return self.expected(rest, "a number");
                 }
                 let (rest, (value, _)) = self.numeric_literal(rest)?;
-                return Ok((rest, self.type_node(TypeKind::Literal(LiteralType::Number(-value)), start, rest)));
+                return Ok((
+                    rest,
+                    self.type_node(TypeKind::Literal(LiteralType::Number(-value)), start, rest),
+                ));
             }
             Some(ch) if ch.is_ascii_digit() || ch == '.' => {
                 let (rest, (value, _)) = self.numeric_literal(i)?;
-                return Ok((rest, self.type_node(TypeKind::Literal(LiteralType::Number(value)), start, rest)));
+                return Ok((
+                    rest,
+                    self.type_node(TypeKind::Literal(LiteralType::Number(value)), start, rest),
+                ));
             }
-            Some('<') => return self.removed_type(start, start + 1, "a generic function type `<T>(…) => …`".to_string()),
+            Some('<') => {
+                return self.removed_type(
+                    start,
+                    start + 1,
+                    "a generic function type `<T>(…) => …`".to_string(),
+                );
+            }
             _ => {}
         }
 
@@ -149,11 +178,21 @@ impl<'a> Parser<'a> {
         };
         if let Some(predefined) = predefined(word) {
             let (rest, _) = self.identifier_name(i)?;
-            return Ok((rest, self.type_node(TypeKind::Predefined(predefined), start, rest)));
+            return Ok((
+                rest,
+                self.type_node(TypeKind::Predefined(predefined), start, rest),
+            ));
         }
         if word == "true" || word == "false" {
             let (rest, _) = self.identifier_name(i)?;
-            return Ok((rest, self.type_node(TypeKind::Literal(LiteralType::Boolean(word == "true")), start, rest)));
+            return Ok((
+                rest,
+                self.type_node(
+                    TypeKind::Literal(LiteralType::Boolean(word == "true")),
+                    start,
+                    rest,
+                ),
+            ));
         }
         if REMOVED_TYPE_WORDS.contains(&word) {
             return self.removed_type(start, start + word.len(), format!("`{word}` in a type"));
@@ -166,14 +205,22 @@ impl<'a> Parser<'a> {
         let (rest, name) = self.identifier_name(i)?;
         if self.at_punct(rest, ".") {
             let end = self.offset(rest) + 1;
-            return self.removed_type(start, end, format!("a qualified type name `{}.…`", name.name));
+            return self.removed_type(
+                start,
+                end,
+                format!("a qualified type name `{}.…`", name.name),
+            );
         }
-        let (rest, arguments) = if rest.starts_with('<') && !self.newline_before(self.offset(rest)) {
+        let (rest, arguments) = if rest.starts_with('<') && !self.newline_before(self.offset(rest))
+        {
             self.type_arguments(rest)?
         } else {
             (rest, Vec::new())
         };
-        Ok((rest, self.type_node(TypeKind::Reference { name, arguments }, start, rest)))
+        Ok((
+            rest,
+            self.type_node(TypeKind::Reference { name, arguments }, start, rest),
+        ))
     }
 
     /// `TypeArguments : < TypeArgumentList >`, matching single `<` and `>`.
@@ -221,7 +268,11 @@ impl<'a> Parser<'a> {
     pub(crate) fn property_signature(&self, i: &'a str) -> PResult<'a, PropertySignature> {
         let start = self.offset(i);
         if self.at_punct(i, "[") {
-            return self.removed_type(start, start + 1, "an index signature `[key: string]: T`".to_string());
+            return self.removed_type(
+                start,
+                start + 1,
+                "an index signature `[key: string]: T`".to_string(),
+            );
         }
         if let Some(word) = self.peek_word(i)
             && (word == "readonly" || word == "get" || word == "set")
@@ -229,7 +280,11 @@ impl<'a> Parser<'a> {
             let after = i.get(word.len()..).unwrap_or("");
             let (after, ()) = self.ws(after)?;
             if self.peek_word(after).is_some() || after.starts_with(['"', '\'', '[']) {
-                return self.removed_type(start, start + word.len(), format!("`{word}` in an object type"));
+                return self.removed_type(
+                    start,
+                    start + word.len(),
+                    format!("`{word}` in an object type"),
+                );
             }
         }
         let (rest, name) = self.literal_property_name(i)?;
@@ -241,7 +296,11 @@ impl<'a> Parser<'a> {
         };
         if self.at_punct(rest, "(") || rest.starts_with('<') {
             let at = self.offset(rest);
-            return self.removed_type(start, at + 1, "a method signature in an object type".to_string());
+            return self.removed_type(
+                start,
+                at + 1,
+                "a method signature in an object type".to_string(),
+            );
         }
         let (rest, type_annotation) = cut(self.type_annotation(rest))?;
         let span = self.span(start, self.end_of(rest));
@@ -272,7 +331,11 @@ impl<'a> Parser<'a> {
             let (after, element) = self.union_type(rest)?;
             if self.at_punct(after, "?") {
                 let at = self.offset(after);
-                return self.removed_type(at, at + 1, "an optional element in a tuple type".to_string());
+                return self.removed_type(
+                    at,
+                    at + 1,
+                    "an optional element in a tuple type".to_string(),
+                );
             }
             elements.push(element);
             rest = after;
@@ -286,4 +349,3 @@ impl<'a> Parser<'a> {
         Ok((rest, self.type_node(TypeKind::Tuple(elements), start, rest)))
     }
 }
-

@@ -7,9 +7,10 @@
 use std::fmt::Write as _;
 
 use crate::ast::{
-    Argument, ArrayBindingPattern, ArrayElement, ArrowBody, AssignOperator, BinaryOperator, BindingElement,
-    BindingProperty, BindingTarget, Block, Expression, ExpressionKind, FormalParameter, FunctionDeclaration, JsString,
-    LetOrConst, LexicalDeclaration, LiteralPropertyName, Module, ModuleItem, ObjectBindingPattern, PropertyDefinition,
+    Argument, ArrayBindingPattern, ArrayElement, ArrowBody, AssignOperator, BinaryOperator,
+    BindingElement, BindingProperty, BindingTarget, Block, Expression, ExpressionKind,
+    FormalParameter, FunctionDeclaration, JsString, LetOrConst, LexicalDeclaration,
+    LiteralPropertyName, Module, ModuleItem, ObjectBindingPattern, PropertyDefinition,
     PropertyName, Statement, StatementKind, TemplateLiteral, UnaryOperator,
 };
 
@@ -55,7 +56,9 @@ fn json_string(value: &JsString) -> String {
     let mut units = value.units.iter().copied().peekable();
     while let Some(unit) = units.next() {
         let is_high = (0xD800..0xDC00).contains(&unit);
-        let next_is_low = units.peek().is_some_and(|next| (0xDC00..0xE000).contains(next));
+        let next_is_low = units
+            .peek()
+            .is_some_and(|next| (0xDC00..0xE000).contains(next));
         if is_high && next_is_low {
             let low = units.next().unwrap_or(0xDC00);
             let cp = 0x1_0000 + ((u32::from(unit) - 0xD800) << 10) + (u32::from(low) - 0xDC00);
@@ -423,7 +426,10 @@ fn arguments(out: &mut String, list: &[Argument]) {
 /// A template: `NoSubstitutionTemplateLiteral` or `TemplateExpression`.
 fn template(out: &mut String, literal: &TemplateLiteral) {
     let mut quasis = literal.quasis.iter();
-    let head = quasis.next().map(|q| json_string(&q.cooked)).unwrap_or_else(|| "\"\"".to_string());
+    let head = quasis
+        .next()
+        .map(|q| json_string(&q.cooked))
+        .unwrap_or_else(|| "\"\"".to_string());
     if literal.expressions.is_empty() {
         out.push_str("(NoSubstitutionTemplateLiteral ");
         out.push_str(&head);
@@ -437,7 +443,11 @@ fn template(out: &mut String, literal: &TemplateLiteral) {
     for (index, (inner, quasi)) in literal.expressions.iter().zip(quasis).enumerate() {
         out.push_str(" (TemplateSpan ");
         expression(out, inner);
-        out.push_str(if index + 1 == count { " (TemplateTail " } else { " (TemplateMiddle " });
+        out.push_str(if index + 1 == count {
+            " (TemplateTail "
+        } else {
+            " (TemplateMiddle "
+        });
         out.push_str(&json_string(&quasi.cooked));
         out.push_str("))");
     }
@@ -530,7 +540,11 @@ fn expression(out: &mut String, node: &Expression) {
             identifier(out, &property.name);
             out.push(')');
         }
-        ExpressionKind::Index { object, index, optional } => {
+        ExpressionKind::Index {
+            object,
+            index,
+            optional,
+        } => {
             open(out, "ElementAccessExpression");
             out.push(' ');
             expression(out, object);
@@ -541,7 +555,10 @@ fn expression(out: &mut String, node: &Expression) {
             expression(out, index);
             out.push(')');
         }
-        ExpressionKind::Call { callee, arguments: list } => {
+        ExpressionKind::Call {
+            callee,
+            arguments: list,
+        } => {
             open(out, "CallExpression");
             out.push(' ');
             expression(out, callee);
@@ -550,7 +567,9 @@ fn expression(out: &mut String, node: &Expression) {
         }
         ExpressionKind::NonNull(inner) => expression(out, inner),
         ExpressionKind::New {
-            callee, arguments: list, ..
+            callee,
+            arguments: list,
+            ..
         } => {
             open(out, "NewExpression");
             identifier(out, &callee.name);
@@ -579,13 +598,24 @@ fn expression(out: &mut String, node: &Expression) {
             prefix,
             argument,
         } => {
-            open(out, if *prefix { "PrefixUnaryExpression " } else { "PostfixUnaryExpression " });
+            open(
+                out,
+                if *prefix {
+                    "PrefixUnaryExpression "
+                } else {
+                    "PostfixUnaryExpression "
+                },
+            );
             out.push_str(operator.as_str());
             out.push(' ');
             expression(out, argument);
             out.push(')');
         }
-        ExpressionKind::Binary { operator, left, right } => {
+        ExpressionKind::Binary {
+            operator,
+            left,
+            right,
+        } => {
             open(out, "BinaryExpression");
             out.push(' ');
             expression(out, left);
@@ -602,7 +632,9 @@ fn expression(out: &mut String, node: &Expression) {
             identifier(out, &right.name);
             out.push(')');
         }
-        ExpressionKind::As { expression: inner, .. } => expression(out, inner),
+        ExpressionKind::As {
+            expression: inner, ..
+        } => expression(out, inner),
         ExpressionKind::Conditional {
             test,
             consequent,
@@ -619,7 +651,11 @@ fn expression(out: &mut String, node: &Expression) {
             expression(out, alternate);
             out.push(')');
         }
-        ExpressionKind::Assign { operator, target, value } => {
+        ExpressionKind::Assign {
+            operator,
+            target,
+            value,
+        } => {
             open(out, "BinaryExpression");
             out.push(' ');
             expression(out, target);
@@ -644,7 +680,9 @@ fn object_property(out: &mut String, property: &PropertyDefinition) {
             out.push(' ');
             match key {
                 PropertyName::Literal(literal) => literal_property_name(out, literal),
-                PropertyName::Computed { expression: inner, .. } => {
+                PropertyName::Computed {
+                    expression: inner, ..
+                } => {
                     open(out, "ComputedPropertyName");
                     out.push(' ');
                     expression(out, inner);

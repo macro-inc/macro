@@ -185,11 +185,18 @@ impl Analyzer<'_> {
             _ => vec![self.value(expression)],
         };
 
-        let floats = kinds.iter().flatten().any(|kind| matches!(kind, Kind::Promise(_)));
+        let floats = kinds
+            .iter()
+            .flatten()
+            .any(|kind| matches!(kind, Kind::Promise(_)));
         if floats {
             let text = self.text(inner.span);
             let label = match &self.last_sdk_call {
-                Some((span, label)) if span.start >= inner.span.start && span.end <= inner.span.end && !label.is_empty() => {
+                Some((span, label))
+                    if span.start >= inner.span.start
+                        && span.end <= inner.span.end
+                        && !label.is_empty() =>
+                {
                     label.clone()
                 }
                 _ => text.clone(),
@@ -210,7 +217,9 @@ impl Analyzer<'_> {
 
         match &target.kind {
             ExpressionKind::Identifier(ident) => self.assign_name(operator, ident, value),
-            ExpressionKind::Member { object, property, .. } => {
+            ExpressionKind::Member {
+                object, property, ..
+            } => {
                 self.assign_member(operator, object, Some(property), None, value, target.span);
             }
             ExpressionKind::Index { object, index, .. } => {
@@ -246,7 +255,13 @@ impl Analyzer<'_> {
             return;
         }
 
-        let logical = matches!(operator, AssignOperator::Assign | AssignOperator::And | AssignOperator::Or | AssignOperator::Coalesce);
+        let logical = matches!(
+            operator,
+            AssignOperator::Assign
+                | AssignOperator::And
+                | AssignOperator::Or
+                | AssignOperator::Coalesce
+        );
 
         match binding.slot {
             // K-PENDING: `x = e` fixes a pending `x` to the kind of `e`.
@@ -258,8 +273,19 @@ impl Analyzer<'_> {
                 self.fix_pending(id, kind, ident.span, how);
             }
             Slot::Pending { .. } => {
-                self.fix_pending(id, Kind::Data, ident.span, "where it was used as plain data".to_string());
-                self.compound(operator, &Kind::Data, ident, value, Holds::Declared(binding.declared));
+                self.fix_pending(
+                    id,
+                    Kind::Data,
+                    ident.span,
+                    "where it was used as plain data".to_string(),
+                );
+                self.compound(
+                    operator,
+                    &Kind::Data,
+                    ident,
+                    value,
+                    Holds::Declared(binding.declared),
+                );
             }
             Slot::Value { kind, decided } => {
                 let holds = match decided {
@@ -288,7 +314,14 @@ impl Analyzer<'_> {
 
     /// `x += e` and the other arithmetic assignments: data-like operands, and
     /// the result fits `x`.
-    fn compound(&mut self, operator: AssignOperator, current: &Kind, ident: &Ident, value: &Expression, holds: Holds) {
+    fn compound(
+        &mut self,
+        operator: AssignOperator,
+        current: &Kind,
+        ident: &Ident,
+        value: &Expression,
+        holds: Holds,
+    ) {
         let Some(value_kind) = self.value(value) else {
             return;
         };
@@ -298,12 +331,22 @@ impl Analyzer<'_> {
                 kind: ExpressionKind::Identifier(ident.clone()),
                 span: ident.span,
             };
-            self.not_data(&target, current, &format!("`{}`", operator.as_str()), "arithmetic works on plain data");
+            self.not_data(
+                &target,
+                current,
+                &format!("`{}`", operator.as_str()),
+                "arithmetic works on plain data",
+            );
             return;
         }
 
         if !value_kind.is_data_like() {
-            self.not_data(value, &value_kind, &format!("`{}`", operator.as_str()), "arithmetic works on plain data");
+            self.not_data(
+                value,
+                &value_kind,
+                &format!("`{}`", operator.as_str()),
+                "arithmetic works on plain data",
+            );
             return;
         }
 
@@ -356,7 +399,9 @@ impl Analyzer<'_> {
             ExpressionKind::String(key) => Some(key.to_string_lossy()),
             _ => None,
         });
-        let name = property.map(|property| property.name.clone()).or(literal_name);
+        let name = property
+            .map(|property| property.name.clone())
+            .or(literal_name);
         let plain = operator == AssignOperator::Assign;
 
         match &object_kind {
@@ -447,15 +492,28 @@ impl Analyzer<'_> {
 
         match &target.kind {
             ExpressionKind::Identifier(ident) => {
-                let binding = self.scopes.resolve(&ident.name).and_then(|id| self.scopes.get(id).cloned().map(|binding| (id, binding)));
+                let binding = self
+                    .scopes
+                    .resolve(&ident.name)
+                    .and_then(|id| self.scopes.get(id).cloned().map(|binding| (id, binding)));
                 match binding {
                     Some((_, binding)) if !binding.mutable => self.not_assignable(ident),
                     Some((id, binding)) => match binding.slot {
                         Slot::Pending { .. } => {
-                            self.fix_pending(id, Kind::Data, ident.span, "where it was counted".to_string());
+                            self.fix_pending(
+                                id,
+                                Kind::Data,
+                                ident.span,
+                                "where it was counted".to_string(),
+                            );
                         }
                         Slot::Value { kind, .. } if !kind.is_data_like() => {
-                            self.not_data(target, &kind, "`++`/`--`", "arithmetic works on plain data");
+                            self.not_data(
+                                target,
+                                &kind,
+                                "`++`/`--`",
+                                "arithmetic works on plain data",
+                            );
                         }
                         Slot::Value { .. } | Slot::Poisoned => {}
                         Slot::Function(_) | Slot::Module => self.not_assignable(ident),
@@ -592,7 +650,10 @@ impl Analyzer<'_> {
                     }
 
                     let slot = match declared {
-                        Some(kind) if ok => Slot::Value { kind, decided: None },
+                        Some(kind) if ok => Slot::Value {
+                            kind,
+                            decided: None,
+                        },
                         _ => Slot::Poisoned,
                     };
                     self.scopes.declare(&ident.name, ident.span, mutable, slot);
@@ -657,7 +718,13 @@ impl Analyzer<'_> {
 
     /// Binds one name to a kind: `Nil`/`Empty` starts are pending (K-PENDING),
     /// a `let` holding `Num` stays `Num` only under numeric writes (K-BIND).
-    pub(super) fn bind_name(&mut self, ident: &Ident, kind: Option<Kind>, mutable: bool, allow_raw: bool) {
+    pub(super) fn bind_name(
+        &mut self,
+        ident: &Ident,
+        kind: Option<Kind>,
+        mutable: bool,
+        allow_raw: bool,
+    ) {
         let slot = match kind {
             None => Slot::Poisoned,
             Some(Kind::Raw) if !allow_raw => {
@@ -671,18 +738,29 @@ impl Analyzer<'_> {
                 Slot::Poisoned
             }
             Some(start @ (Kind::Nil | Kind::Empty)) => Slot::Pending { start },
-            Some(Kind::Num) if mutable && self.non_numeric_writes.contains(&ident.name) => Slot::Value {
-                kind: Kind::Data,
+            Some(Kind::Num) if mutable && self.non_numeric_writes.contains(&ident.name) => {
+                Slot::Value {
+                    kind: Kind::Data,
+                    decided: None,
+                }
+            }
+            Some(kind) => Slot::Value {
+                kind,
                 decided: None,
             },
-            Some(kind) => Slot::Value { kind, decided: None },
         };
 
         self.scopes.declare(&ident.name, ident.span, mutable, slot);
     }
 
     /// K-DESTRUCT: each property is the member read `e.p`, each element `e[i]`.
-    pub(super) fn destructure(&mut self, target: &BindingTarget, kind: Option<Kind>, source: Span, mutable: bool) {
+    pub(super) fn destructure(
+        &mut self,
+        target: &BindingTarget,
+        kind: Option<Kind>,
+        source: Span,
+        mutable: bool,
+    ) {
         match target {
             BindingTarget::Identifier(ident) => self.bind_name(ident, kind, mutable, !mutable),
             BindingTarget::Object(pattern) => {
@@ -692,15 +770,22 @@ impl Analyzer<'_> {
                     match property {
                         BindingProperty::Single { name, init, .. } => {
                             named.push(name.name.clone());
-                            let read = kind.as_ref().and_then(|kind| self.read_member(source, kind, name));
+                            let read = kind
+                                .as_ref()
+                                .and_then(|kind| self.read_member(source, kind, name));
                             let read = self.with_default(read, init.as_ref());
                             self.bind_name(name, read, mutable, !mutable);
                         }
                         BindingProperty::Property { key, value, .. } => {
                             let read = match key {
-                                LiteralPropertyName::Number { value: number, span } => {
+                                LiteralPropertyName::Number {
+                                    value: number,
+                                    span,
+                                } => {
                                     named.push(super::annot::number_key(*number));
-                                    kind.as_ref().and_then(|kind| self.literal_index(source, kind, *number, *span))
+                                    kind.as_ref().and_then(|kind| {
+                                        self.literal_index(source, kind, *number, *span)
+                                    })
                                 }
                                 _ => {
                                     let ident = Ident {
@@ -708,7 +793,8 @@ impl Analyzer<'_> {
                                         span: key.span(),
                                     };
                                     named.push(ident.name.clone());
-                                    kind.as_ref().and_then(|kind| self.read_member(source, kind, &ident))
+                                    kind.as_ref()
+                                        .and_then(|kind| self.read_member(source, kind, &ident))
                                 }
                             };
                             self.element_binding(value, read, mutable);
@@ -745,9 +831,9 @@ impl Analyzer<'_> {
                     let Some(element) = element else {
                         continue;
                     };
-                    let read = kind
-                        .as_ref()
-                        .and_then(|kind| self.literal_index(source, kind, position as f64, element.span));
+                    let read = kind.as_ref().and_then(|kind| {
+                        self.literal_index(source, kind, position as f64, element.span)
+                    });
                     self.element_binding(element, read, mutable);
                 }
 
@@ -756,7 +842,11 @@ impl Analyzer<'_> {
                         Some(kind) if kind.is_data_like() => Some(Kind::Data),
                         Some(Kind::List(element)) => Some(Kind::List(element.clone())),
                         Some(Kind::Tuple(positions)) => {
-                            let remaining: Vec<Kind> = positions.iter().skip(pattern.elements.len()).cloned().collect();
+                            let remaining: Vec<Kind> = positions
+                                .iter()
+                                .skip(pattern.elements.len())
+                                .cloned()
+                                .collect();
                             self.join_positions(&remaining, rest.span).map(Kind::list)
                         }
                         Some(_) | None => None,
@@ -806,7 +896,8 @@ impl Analyzer<'_> {
             kind if kind.is_data_like() => Some(Kind::Data),
             Kind::List(element) => Some(element.as_ref().clone()),
             Kind::Tuple(positions) => {
-                let in_range = index >= 0.0 && index.fract() == 0.0 && index < positions.len() as f64;
+                let in_range =
+                    index >= 0.0 && index.fract() == 0.0 && index < positions.len() as f64;
                 Some(if in_range {
                     positions.get(index as usize).cloned().unwrap_or(Kind::Nil)
                 } else {
@@ -822,7 +913,9 @@ impl Analyzer<'_> {
                     "only plain data and lists are read by position",
                     Some(match other {
                         Kind::Obj(_) => "name the members you need: `const { id } = …`".to_string(),
-                        Kind::Promise(_) => format!("await it first: `const [first] = await {text}`"),
+                        Kind::Promise(_) => {
+                            format!("await it first: `const [first] = await {text}`")
+                        }
                         _ => "read it another way".to_string(),
                     }),
                 );
@@ -831,4 +924,3 @@ impl Analyzer<'_> {
         }
     }
 }
-

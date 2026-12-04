@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 /// Member names a generated receiver draws from: ordinary names, names shared
 /// with built-in data methods, and names the analyzer must treat specially.
 const MEMBER_NAMES: [&str; 14] = [
-    "id", "name", "rename", "create", "items", "delete", "join", "search", "at", "values",
-    "owner", "list", "byId", "send",
+    "id", "name", "rename", "create", "items", "delete", "join", "search", "at", "values", "owner",
+    "list", "byId", "send",
 ];
 
 /// Names a generated receiver may have only as hidden members.
@@ -66,7 +66,8 @@ fn kind(receivers: Vec<String>, shape_limit: usize) -> BoxedStrategy<Value> {
     leaf.prop_recursive(3, 12, 3, |inner| {
         prop_oneof![
             inner.clone().prop_map(|kind| json!({ "list": kind })),
-            proptest::collection::vec(inner.clone(), 1..3).prop_map(|kinds| json!({ "tuple": kinds })),
+            proptest::collection::vec(inner.clone(), 1..3)
+                .prop_map(|kinds| json!({ "tuple": kinds })),
             proptest::collection::btree_map("[a-c]", inner.clone(), 1..3)
                 .prop_map(|fields| json!({ "record": fields })),
             inner.clone().prop_map(|kind| json!({ "promise": kind })),
@@ -88,15 +89,14 @@ fn member(receivers: Vec<String>) -> impl Strategy<Value = Value> {
         },
     );
 
-    let call = (kind(receivers, SHAPES), any::<bool>(), hint()).prop_map(
-        |(returns, request, hint)| {
+    let call =
+        (kind(receivers, SHAPES), any::<bool>(), hint()).prop_map(|(returns, request, hint)| {
             if request {
                 json!({ "call": { "returns": returns, "request": true, "hint": hint } })
             } else {
                 json!({ "call": { "returns": returns, "request": false } })
             }
-        },
-    );
+        });
 
     prop_oneof![1 => Just(json!("hidden")), 3 => prop, 4 => call]
 }
@@ -127,53 +127,54 @@ fn receiver(receivers: Vec<String>) -> impl Strategy<Value = Value> {
 
 /// A random valid table.
 pub fn generated_table() -> impl Strategy<Value = GeneratedTable> {
-    (0usize..=5).prop_flat_map(|class_count| {
-        let mut receivers = vec![
-            "macro".to_string(),
-            "AgentSession".to_string(),
-            "CodeExecution".to_string(),
-        ];
-        receivers.extend((0..class_count).map(|index| format!("C{index}")));
+    (0usize..=5)
+        .prop_flat_map(|class_count| {
+            let mut receivers = vec![
+                "macro".to_string(),
+                "AgentSession".to_string(),
+                "CodeExecution".to_string(),
+            ];
+            receivers.extend((0..class_count).map(|index| format!("C{index}")));
 
-        let entries = proptest::collection::vec(receiver(receivers.clone()), receivers.len());
-        let shapes: Vec<BoxedStrategy<Value>> = (0..SHAPES)
-            .map(|index| {
-                proptest::collection::btree_map("[a-c]", kind(receivers.clone(), index), 1..3)
-                    .prop_map(|fields| json!({ "record": fields }))
-                    .boxed()
-            })
-            .collect();
-        let images = proptest::sample::subsequence(receivers.clone(), 0..=2);
+            let entries = proptest::collection::vec(receiver(receivers.clone()), receivers.len());
+            let shapes: Vec<BoxedStrategy<Value>> = (0..SHAPES)
+                .map(|index| {
+                    proptest::collection::btree_map("[a-c]", kind(receivers.clone(), index), 1..3)
+                        .prop_map(|fields| json!({ "record": fields }))
+                        .boxed()
+                })
+                .collect();
+            let images = proptest::sample::subsequence(receivers.clone(), 0..=2);
 
-        (Just(receivers), entries, shapes, images)
-    })
-    .prop_map(|(receivers, entries, shapes, images)| {
-        let receiver_map: Map<String, Value> = receivers.iter().cloned().zip(entries).collect();
+            (Just(receivers), entries, shapes, images)
+        })
+        .prop_map(|(receivers, entries, shapes, images)| {
+            let receiver_map: Map<String, Value> = receivers.iter().cloned().zip(entries).collect();
 
-        let mut types: Map<String, Value> = shapes
-            .into_iter()
-            .enumerate()
-            .map(|(index, shape)| (format!("S{index}"), shape))
-            .collect();
-        types.insert("Macro".to_string(), json!({ "object": ["macro"] }));
-        for name in receivers.iter().skip(1) {
-            types.insert(name.clone(), json!({ "object": [name] }));
-        }
+            let mut types: Map<String, Value> = shapes
+                .into_iter()
+                .enumerate()
+                .map(|(index, shape)| (format!("S{index}"), shape))
+                .collect();
+            types.insert("Macro".to_string(), json!({ "object": ["macro"] }));
+            for name in receivers.iter().skip(1) {
+                types.insert(name.clone(), json!({ "object": [name] }));
+            }
 
-        let json = json!({
-            "version": 1,
-            "sdk": "generated",
-            "context": {
-                "macro": { "object": ["macro"] },
-                "session": { "object": ["AgentSession"] },
-                "execution": { "object": ["CodeExecution"] },
-            },
-            "receivers": receiver_map,
-            "types": types,
-            "images": images,
-            "errorFields": ["status", "data"],
-        });
+            let json = json!({
+                "version": 1,
+                "sdk": "generated",
+                "context": {
+                    "macro": { "object": ["macro"] },
+                    "session": { "object": ["AgentSession"] },
+                    "execution": { "object": ["CodeExecution"] },
+                },
+                "receivers": receiver_map,
+                "types": types,
+                "images": images,
+                "errorFields": ["status", "data"],
+            });
 
-        GeneratedTable { json, receivers }
-    })
+            GeneratedTable { json, receivers }
+        })
 }

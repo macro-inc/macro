@@ -527,7 +527,14 @@ impl Diagnostic {
 
         let mut out = format!(
             "error[{}] {}:{}\n    {}\n    {}{}\nfound: {}\nwhy:   {}\n",
-            self.code, self.span.line, self.span.col, line_text.text, pad, carets, self.found, self.why
+            self.code,
+            self.span.line,
+            self.span.col,
+            line_text.text,
+            pad,
+            carets,
+            self.found,
+            self.why
         );
         if let Some(write) = &self.write {
             out.push_str("write: ");

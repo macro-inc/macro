@@ -58,9 +58,9 @@ impl Analyzer<'_> {
             // K-LIT
             ExpressionKind::Null => Some(Kind::Nil),
             ExpressionKind::Number(_) => Some(Kind::Num),
-            ExpressionKind::Boolean(_) | ExpressionKind::String(_) | ExpressionKind::Regex { .. } => {
-                Some(Kind::Data)
-            }
+            ExpressionKind::Boolean(_)
+            | ExpressionKind::String(_)
+            | ExpressionKind::Regex { .. } => Some(Kind::Data),
             ExpressionKind::Template(template) => self.template(template),
             ExpressionKind::Array(elements) => self.array(elements),
             ExpressionKind::Object(properties) => self.object(properties),
@@ -94,7 +94,10 @@ impl Analyzer<'_> {
                 right,
             } => self.binary(expression, *operator, left, right),
             ExpressionKind::InstanceOf { left, right: _ } => self.instance_of(left),
-            ExpressionKind::As { expression: inner, target } => self.cast(inner, target),
+            ExpressionKind::As {
+                expression: inner,
+                target,
+            } => self.cast(inner, target),
             ExpressionKind::Conditional {
                 test,
                 consequent,
@@ -131,7 +134,9 @@ impl Analyzer<'_> {
         let expression = strip_parens(expression);
 
         match &expression.kind {
-            ExpressionKind::Member { object, property, .. } => {
+            ExpressionKind::Member {
+                object, property, ..
+            } => {
                 let prototypes = method_prototypes(&property.name).unwrap_or(&[]);
                 let nouns = prototype_nouns(prototypes);
                 let object_text = self.text(object.span);
@@ -177,7 +182,12 @@ impl Analyzer<'_> {
         match binding.slot {
             Slot::Value { kind, .. } => Some(kind),
             Slot::Pending { .. } => {
-                self.fix_pending(id, Kind::Data, ident.span, "where it was used as plain data".to_string());
+                self.fix_pending(
+                    id,
+                    Kind::Data,
+                    ident.span,
+                    "where it was used as plain data".to_string(),
+                );
                 Some(Kind::Data)
             }
             Slot::Poisoned => None,
@@ -248,7 +258,12 @@ impl Analyzer<'_> {
                 Some(kind) if kind.is_data_like() || kind == Kind::Raw => {}
                 Some(kind) => {
                     ok = false;
-                    self.not_data(substitution, &kind, "a template", "a template turns its values into text");
+                    self.not_data(
+                        substitution,
+                        &kind,
+                        "a template",
+                        "a template turns its values into text",
+                    );
                 }
                 None => ok = false,
             }
@@ -258,10 +273,18 @@ impl Analyzer<'_> {
     }
 
     /// E-NOTDATA: a non-data value where only data may go.
-    pub(super) fn not_data(&mut self, expression: &Expression, kind: &Kind, place: &str, why: &str) {
+    pub(super) fn not_data(
+        &mut self,
+        expression: &Expression,
+        kind: &Kind,
+        place: &str,
+        why: &str,
+    ) {
         let text = self.text(expression.span);
         let write = match kind {
-            Kind::Obj(_) => format!("use the data you need, such as `{text}.id` or `await {text}.name()`"),
+            Kind::Obj(_) => {
+                format!("use the data you need, such as `{text}.id` or `await {text}.name()`")
+            }
             Kind::Promise(_) => format!("await it first: `await {text}`"),
             Kind::Unknown => format!("`{text} instanceof Error ? {text}.message : String({text})`"),
             _ => "pass plain data".to_string(),
@@ -295,7 +318,9 @@ impl Analyzer<'_> {
                     "arrays and objects hold plain data, SDK objects, lists of them and promises",
                     Some(match kind {
                         Kind::Unknown => format!("store `String({text})` or `{text}.message`"),
-                        Kind::Stream(_) => format!("loop over it with `for await (const item of {text})`"),
+                        Kind::Stream(_) => {
+                            format!("loop over it with `for await (const item of {text})`")
+                        }
                         _ => "pass it straight to the SDK call that needs it".to_string(),
                     }),
                 );
@@ -313,10 +338,12 @@ impl Analyzer<'_> {
 
         for element in elements {
             match element {
-                ArrayElement::Expression(expression) => match self.element(expression, "an array") {
-                    Some(kind) => kinds.push(kind),
-                    None => ok = false,
-                },
+                ArrayElement::Expression(expression) => {
+                    match self.element(expression, "an array") {
+                        Some(kind) => kinds.push(kind),
+                        None => ok = false,
+                    }
+                }
                 ArrayElement::Spread { argument, .. } => {
                     has_spread = true;
                     match self.spread_elements(argument) {
@@ -374,7 +401,11 @@ impl Analyzer<'_> {
         self.error(
             ErrorCode::Mixed,
             span,
-            format!("an array holding {} and {}", describe(left), describe(right)),
+            format!(
+                "an array holding {} and {}",
+                describe(left),
+                describe(right)
+            ),
             "an array holds SDK objects or plain data, not both",
             Some("keep SDK objects and plain data in separate arrays".to_string()),
         );
@@ -400,7 +431,9 @@ impl Analyzer<'_> {
     pub(super) fn spread_error(&mut self, argument: &Expression, kind: &Kind) {
         let text = self.text(argument.span);
         let write = match kind {
-            Kind::Obj(_) => format!("name what you need: `{{ id: {text}.id, name: await {text}.name() }}`"),
+            Kind::Obj(_) => {
+                format!("name what you need: `{{ id: {text}.id, name: await {text}.name() }}`")
+            }
             Kind::Promise(_) => format!("await it first: `...(await {text})`"),
             Kind::Stream(_) => format!("collect it with `for await (const item of {text})`"),
             _ => "name the fields you need".to_string(),
@@ -483,7 +516,9 @@ impl Analyzer<'_> {
     ) -> bool {
         let replaced: Vec<&String> = fields
             .iter()
-            .filter(|(name, kind)| !kind.is_data_like() && !source.is_some_and(|source| source.contains_key(*name)))
+            .filter(|(name, kind)| {
+                !kind.is_data_like() && !source.is_some_and(|source| source.contains_key(*name))
+            })
             .map(|(name, _)| name)
             .collect();
 
@@ -520,7 +555,11 @@ impl Analyzer<'_> {
         if property.name == "length"
             && let Some((_, start)) = self.pending_binding(object)
         {
-            return Some(if start == Kind::Empty { Kind::Num } else { Kind::Data });
+            return Some(if start == Kind::Empty {
+                Kind::Num
+            } else {
+                Kind::Data
+            });
         }
 
         if let Some(kind) = self.builtin_member(object, property) {
@@ -532,7 +571,12 @@ impl Analyzer<'_> {
     }
 
     /// The read `e.p` on a value of a known kind (also used by K-DESTRUCT).
-    pub(super) fn read_member(&mut self, object: Span, object_kind: &Kind, property: &Ident) -> Option<Kind> {
+    pub(super) fn read_member(
+        &mut self,
+        object: Span,
+        object_kind: &Kind,
+        property: &Ident,
+    ) -> Option<Kind> {
         let name = property.name.as_str();
 
         match object_kind {
@@ -555,7 +599,9 @@ impl Analyzer<'_> {
                     property.span,
                     format!("`.{name}` on a caught value"),
                     format!("what was thrown is not known; only {readable} can be read"),
-                    Some(format!("{text} instanceof Error ? {text}.message : String({text})")),
+                    Some(format!(
+                        "{text} instanceof Error ? {text}.message : String({text})"
+                    )),
                 );
                 None
             }
@@ -601,8 +647,16 @@ impl Analyzer<'_> {
 
     /// The fields a caught value has, in words.
     pub(super) fn unknown_fields(&self) -> String {
-        let mut names: Vec<String> = ERROR_BASICS.iter().map(|name| format!("`{name}`")).collect();
-        names.extend(self.table.error_fields().iter().map(|name| format!("`{name}`")));
+        let mut names: Vec<String> = ERROR_BASICS
+            .iter()
+            .map(|name| format!("`{name}`"))
+            .collect();
+        names.extend(
+            self.table
+                .error_fields()
+                .iter()
+                .map(|name| format!("`{name}`")),
+        );
 
         match names.split_last() {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -611,7 +665,12 @@ impl Analyzer<'_> {
     }
 
     /// K-SDKPROP.
-    fn sdk_property(&mut self, object: Span, receivers: &BTreeSet<Receiver>, property: &Ident) -> Option<Kind> {
+    fn sdk_property(
+        &mut self,
+        object: Span,
+        receivers: &BTreeSet<Receiver>,
+        property: &Ident,
+    ) -> Option<Kind> {
         let name = property.name.as_str();
         let table = self.table;
         let lookups: Vec<(&str, Lookup<'_>)> = receivers
@@ -640,7 +699,10 @@ impl Analyzer<'_> {
             return None;
         }
 
-        if let Some((receiver, _)) = lookups.iter().find(|(_, lookup)| matches!(lookup, Lookup::Call(_))) {
+        if let Some((receiver, _)) = lookups
+            .iter()
+            .find(|(_, lookup)| matches!(lookup, Lookup::Call(_)))
+        {
             let text = self.text(object);
             self.error(
                 ErrorCode::Uncalled,
@@ -665,7 +727,11 @@ impl Analyzer<'_> {
                             self.error(
                                 ErrorCode::Mixed,
                                 property.span,
-                                format!("`.{name}`, which is {} on one class and {} on another", describe(&previous), describe(&prop.kind)),
+                                format!(
+                                    "`.{name}`, which is {} on one class and {} on another",
+                                    describe(&previous),
+                                    describe(&prop.kind)
+                                ),
                                 "a value is an SDK object or plain data, never either",
                                 Some("read it from one class at a time".to_string()),
                             );
@@ -691,7 +757,12 @@ impl Analyzer<'_> {
         // `member_list` starts with the receiver noun and "has:".
         let members = usable
             .split_once(" has: ")
-            .map(|(_, rest)| rest.split(" (ReadCodeDocs").next().unwrap_or(rest).to_string())
+            .map(|(_, rest)| {
+                rest.split(" (ReadCodeDocs")
+                    .next()
+                    .unwrap_or(rest)
+                    .to_string()
+            })
             .unwrap_or_default();
 
         self.error(
@@ -711,7 +782,11 @@ impl Analyzer<'_> {
         let found = if receivers.len() == 1 {
             format!("`{}`, which {noun} does not have", property.name)
         } else {
-            format!("`{}`, which none of {} has", property.name, receivers.join(", "))
+            format!(
+                "`{}`, which none of {} has",
+                property.name,
+                receivers.join(", ")
+            )
         };
         let why = if called {
             "the call cannot be matched to an SDK method"
@@ -723,7 +798,12 @@ impl Analyzer<'_> {
     }
 
     /// K-INDEX.
-    fn index(&mut self, whole: &Expression, object: &Expression, index: &Expression) -> Option<Kind> {
+    fn index(
+        &mut self,
+        whole: &Expression,
+        object: &Expression,
+        index: &Expression,
+    ) -> Option<Kind> {
         let object_kind = self.value(object)?;
 
         if let Kind::Obj(receivers) = &object_kind {
@@ -788,7 +868,13 @@ impl Analyzer<'_> {
     }
 
     /// E-INDEX on an SDK object.
-    pub(super) fn sdk_index(&mut self, whole: &Expression, object: &Expression, index: &Expression, receivers: &[&str]) {
+    pub(super) fn sdk_index(
+        &mut self,
+        whole: &Expression,
+        object: &Expression,
+        index: &Expression,
+        receivers: &[&str],
+    ) {
         let text = self.text(object.span);
         let write = match &strip_parens(index).kind {
             ExpressionKind::String(key) => format!("{text}.{}", key.to_string_lossy()),
@@ -814,7 +900,11 @@ impl Analyzer<'_> {
                     self.error(
                         ErrorCode::Mixed,
                         span,
-                        format!("one value from an array holding {} and {}", describe(&joined), describe(position)),
+                        format!(
+                            "one value from an array holding {} and {}",
+                            describe(&joined),
+                            describe(position)
+                        ),
                         "a value is an SDK object or plain data, never either",
                         Some("read each position with a fixed index (`[0]`, `[1]`)".to_string()),
                     );
@@ -862,7 +952,13 @@ impl Analyzer<'_> {
     }
 
     /// K-OP, K-EQ and K-LOGIC.
-    fn binary(&mut self, whole: &Expression, operator: BinaryOperator, left: &Expression, right: &Expression) -> Option<Kind> {
+    fn binary(
+        &mut self,
+        whole: &Expression,
+        operator: BinaryOperator,
+        left: &Expression,
+        right: &Expression,
+    ) -> Option<Kind> {
         use BinaryOperator as Op;
 
         match operator {
@@ -958,12 +1054,19 @@ impl Analyzer<'_> {
                 (left_text.clone(), right_text.clone())
             };
             let shown = self.text(whole.span).replace(&data_text, "null");
-            let target = self.declaring.clone().unwrap_or_else(|| object_text.clone());
+            let target = self
+                .declaring
+                .clone()
+                .unwrap_or_else(|| object_text.clone());
             format!("use `null` for \"nothing\" (`{shown}`) and test it with `if ({target})`")
         };
 
         let found = if both_lists {
-            format!("a value that is {} on one branch and {} on the other", describe(&left), describe(&right))
+            format!(
+                "a value that is {} on one branch and {} on the other",
+                describe(&left),
+                describe(&right)
+            )
         } else {
             format!(
                 "a value that is {} on one branch and {} on the other",
@@ -983,7 +1086,13 @@ impl Analyzer<'_> {
     }
 
     /// `c ? a : b` (K-LOGIC; the test may be `Raw`, K-RAW).
-    fn conditional(&mut self, whole: &Expression, test: &Expression, consequent: &Expression, alternate: &Expression) -> Option<Kind> {
+    fn conditional(
+        &mut self,
+        whole: &Expression,
+        test: &Expression,
+        consequent: &Expression,
+        alternate: &Expression,
+    ) -> Option<Kind> {
         let test_kind = self.non_fixing(test);
         let left = self.value(consequent);
         let right = self.value(alternate);
@@ -1002,7 +1111,9 @@ impl Analyzer<'_> {
                 argument.span,
                 format!("`await` on a caught value (`{text}`)"),
                 "what was thrown is not known, so awaiting it could run anything it holds",
-                Some(format!("{text} instanceof Error ? {text}.message : String({text})")),
+                Some(format!(
+                    "{text} instanceof Error ? {text}.message : String({text})"
+                )),
             );
             return None;
         }
@@ -1018,7 +1129,12 @@ impl Analyzer<'_> {
             return Some(Kind::Data);
         }
 
-        self.not_data(left, &kind, "`instanceof Error`", "only a caught value or plain data is tested with `instanceof Error`");
+        self.not_data(
+            left,
+            &kind,
+            "`instanceof Error`",
+            "only a caught value or plain data is tested with `instanceof Error`",
+        );
         None
     }
 
@@ -1099,7 +1215,13 @@ fn singular_nouns(prototypes: &[&str]) -> String {
 
     let first_article = singular
         .first()
-        .map(|word| if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+        .map(|word| {
+            if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            }
+        })
         .unwrap_or("a");
     format!("{first_article} {}", singular.join(" or "))
 }

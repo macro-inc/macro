@@ -59,7 +59,10 @@ pub(super) enum ParamSource<'a> {
     /// Annotations, data defaults, otherwise `Data` (K-FN).
     Declared,
     /// What a built-in passes to a callback (K-CALLBACK).
-    Supplied { args: &'a CallbackArgs, method: &'a str },
+    Supplied {
+        args: &'a CallbackArgs,
+        method: &'a str,
+    },
 }
 
 impl Analyzer<'_> {
@@ -106,8 +109,12 @@ impl Analyzer<'_> {
             forward_assumed: false,
             name_span: function.name.span,
         });
-        self.scopes
-            .declare(&function.name.name, function.name.span, false, Slot::Function(id));
+        self.scopes.declare(
+            &function.name.name,
+            function.name.span,
+            false,
+            Slot::Function(id),
+        );
         id
     }
 
@@ -210,7 +217,8 @@ impl Analyzer<'_> {
             (None, false) => body.clone(),
         };
 
-        let assumption_failed = info.forward_assumed && info.declared_result.is_none() && !body.is_data_like();
+        let assumption_failed =
+            info.forward_assumed && info.declared_result.is_none() && !body.is_data_like();
         let name_span = info.name_span;
 
         if let Some(info) = self.functions.get_mut(id) {
@@ -249,14 +257,24 @@ impl Analyzer<'_> {
 
             match name.name.as_str() {
                 "module" => {
-                    self.scopes.declare("module", name.span, false, Slot::Module);
+                    self.scopes
+                        .declare("module", name.span, false, Slot::Module);
                 }
                 context => match self.table.context(context).cloned() {
                     Some(kind) => {
-                        self.scopes.declare(context, name.span, false, Slot::Value { kind, decided: None });
+                        self.scopes.declare(
+                            context,
+                            name.span,
+                            false,
+                            Slot::Value {
+                                kind,
+                                decided: None,
+                            },
+                        );
                     }
                     None => {
-                        self.scopes.declare(context, name.span, false, Slot::Poisoned);
+                        self.scopes
+                            .declare(context, name.span, false, Slot::Poisoned);
                         self.error(
                             ErrorCode::Context,
                             name.span,
@@ -294,7 +312,11 @@ impl Analyzer<'_> {
         let kinds = match &source {
             ParamSource::Declared => match function.and_then(|id| self.functions.get(id)) {
                 Some(info) => info.params.iter().map(|param| param.kind.clone()).collect(),
-                None => self.param_sigs(&arrow.params).into_iter().map(|param| param.kind).collect(),
+                None => self
+                    .param_sigs(&arrow.params)
+                    .into_iter()
+                    .map(|param| param.kind)
+                    .collect(),
             },
             ParamSource::Supplied { args, method } => self.callback_params(arrow, args, method)?,
         };
@@ -322,7 +344,11 @@ impl Analyzer<'_> {
         let _ = span;
 
         let body = frame.returns.clone().unwrap_or(Kind::Nil);
-        let result = if arrow.is_async { Kind::promise(body) } else { body };
+        let result = if arrow.is_async {
+            Kind::promise(body)
+        } else {
+            body
+        };
 
         if let Some(id) = function {
             self.finish_function(id, Some(frame));
@@ -333,12 +359,21 @@ impl Analyzer<'_> {
 
     /// K-CALLBACK: an inline arrow's parameters take the supplied kinds; an
     /// annotated one must accept what is supplied and takes its annotation.
-    fn callback_params(&mut self, arrow: &ArrowFunction, args: &CallbackArgs, method: &str) -> Option<Vec<Kind>> {
+    fn callback_params(
+        &mut self,
+        arrow: &ArrowFunction,
+        args: &CallbackArgs,
+        method: &str,
+    ) -> Option<Vec<Kind>> {
         let mut kinds = Vec::with_capacity(arrow.params.len());
         let mut ok = true;
 
         for (position, param) in arrow.params.iter().enumerate() {
-            let supplied = args.supplied.get(position).cloned().unwrap_or_else(|| args.rest.clone());
+            let supplied = args
+                .supplied
+                .get(position)
+                .cloned()
+                .unwrap_or_else(|| args.rest.clone());
 
             let kind = match &param.type_annotation {
                 Some(annotation) => {
@@ -393,7 +428,11 @@ impl Analyzer<'_> {
         }
 
         if let Some(declared) = declared {
-            let inner = if is_async { declared.awaited() } else { declared };
+            let inner = if is_async {
+                declared.awaited()
+            } else {
+                declared
+            };
             let Some(expression) = argument else {
                 return true;
             };
@@ -433,7 +472,11 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::Mixed,
                     argument.map_or(span, |expression| expression.span),
-                    format!("a function that returns {} here and {} elsewhere", describe(&kind), describe(&previous)),
+                    format!(
+                        "a function that returns {} here and {} elsewhere",
+                        describe(&kind),
+                        describe(&previous)
+                    ),
                     "a value is an SDK object or plain data, never either",
                     Some("return `null` for \"nothing\", or split the function in two".to_string()),
                 );
@@ -494,8 +537,13 @@ impl Analyzer<'_> {
                     key: PropertyName::Literal(name),
                     value,
                     ..
-                } => (super::annot::property_name(name), name.span(), value.clone()),
-                PropertyDefinition::Property { span, .. } | PropertyDefinition::Spread { span, .. } => {
+                } => (
+                    super::annot::property_name(name),
+                    name.span(),
+                    value.clone(),
+                ),
+                PropertyDefinition::Property { span, .. }
+                | PropertyDefinition::Spread { span, .. } => {
                     let text = self.text(*span);
                     shape_error(self, *span, format!("`{text}` in main's result"));
                     ok = false;
@@ -518,7 +566,11 @@ impl Analyzer<'_> {
         }
 
         if !has_data {
-            shape_error(self, expression.span, "main's result without `data`".to_string());
+            shape_error(
+                self,
+                expression.span,
+                "main's result without `data`".to_string(),
+            );
             ok = false;
         }
 
@@ -544,7 +596,9 @@ impl Analyzer<'_> {
             ),
             (Kind::Obj(_), _) => (
                 "`data` is plain JSON for you to read; an SDK object is not".to_string(),
-                format!("return {{ data: {{ id: {text}.id, name: await {text}.name(), url: {text}.webUrl() }} }};"),
+                format!(
+                    "return {{ data: {{ id: {text}.id, name: await {text}.name(), url: {text}.webUrl() }} }};"
+                ),
             ),
             (Kind::Promise(_), _) => (
                 "`data` is plain JSON for you to read; a promise is not".to_string(),
@@ -581,7 +635,9 @@ impl Analyzer<'_> {
         let ok = match &kind {
             Kind::Nil | Kind::Empty => true,
             Kind::List(element) => receivers_ok(element, self.table),
-            Kind::Tuple(positions) => positions.iter().all(|position| receivers_ok(position, self.table)),
+            Kind::Tuple(positions) => positions
+                .iter()
+                .all(|position| receivers_ok(position, self.table)),
             _ => false,
         };
 

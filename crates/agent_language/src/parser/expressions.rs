@@ -1,11 +1,11 @@
 //! 2.4 Expressions, and the arrow functions of 2.3.
 
-
 use super::lexical::is_reserved;
 use super::{PError, PResult, Parser, cut};
 use crate::ast::{
-    Argument, ArrayElement, ArrowBody, ArrowFunction, AsTarget, AssignOperator, BinaryOperator, Expression,
-    ExpressionKind, Ident, LiteralPropertyName, PropertyDefinition, PropertyName, UnaryOperator, UpdateOperator,
+    Argument, ArrayElement, ArrowBody, ArrowFunction, AsTarget, AssignOperator, BinaryOperator,
+    Expression, ExpressionKind, Ident, LiteralPropertyName, PropertyDefinition, PropertyName,
+    UnaryOperator, UpdateOperator,
 };
 use crate::diagnostic::ErrorCode;
 
@@ -17,7 +17,11 @@ pub const BINARY_LEVELS: &[(&str, u8, &[&str])] = &[
     ("CoalesceExpression", 1, &["??"]),
     ("LogicalANDExpression", 2, &["&&"]),
     ("EqualityExpression", 3, &["==", "!=", "===", "!=="]),
-    ("RelationalExpression", 4, &["<", ">", "<=", ">=", "instanceof", "as"]),
+    (
+        "RelationalExpression",
+        4,
+        &["<", ">", "<=", ">=", "instanceof", "as"],
+    ),
     ("AdditiveExpression", 5, &["+", "-"]),
     ("MultiplicativeExpression", 6, &["*", "/", "%"]),
     ("ExponentiationExpression", 7, &["**"]),
@@ -87,7 +91,10 @@ pub(crate) fn is_banned(name: &str) -> bool {
 /// A unary expression written without parentheses (`-a`, `await a`), which
 /// may not be the left operand of `**`.
 fn is_unary(expression: &Expression) -> bool {
-    matches!(expression.kind, ExpressionKind::Unary { .. } | ExpressionKind::Await(_))
+    matches!(
+        expression.kind,
+        ExpressionKind::Unary { .. } | ExpressionKind::Await(_)
+    )
 }
 
 /// Whether an expression is `||` / `&&` (`want_logical`) or `??` (otherwise),
@@ -123,9 +130,12 @@ fn ends_with_name_or_bracket(expression: &Expression) -> bool {
 fn is_assignment_target(expression: &Expression) -> bool {
     match &expression.kind {
         ExpressionKind::Identifier(_) => true,
-        ExpressionKind::Member { optional, object, .. } | ExpressionKind::Index { optional, object, .. } => {
-            !*optional && !has_optional_link(object)
+        ExpressionKind::Member {
+            optional, object, ..
         }
+        | ExpressionKind::Index {
+            optional, object, ..
+        } => !*optional && !has_optional_link(object),
         _ => false,
     }
 }
@@ -135,7 +145,12 @@ fn has_optional_link(expression: &Expression) -> bool {
     let mut current = expression;
     loop {
         match &current.kind {
-            ExpressionKind::Member { optional, object, .. } | ExpressionKind::Index { optional, object, .. } => {
+            ExpressionKind::Member {
+                optional, object, ..
+            }
+            | ExpressionKind::Index {
+                optional, object, ..
+            } => {
                 if *optional {
                     return true;
                 }
@@ -175,7 +190,13 @@ impl<'a> Parser<'a> {
     }
 
     /// G7: refuses a banned property name.
-    pub(crate) fn check_property_name(&self, name: &str, start: usize, end: usize, written: &str) -> Result<(), nom::Err<PError>> {
+    pub(crate) fn check_property_name(
+        &self,
+        name: &str,
+        start: usize,
+        end: usize,
+        written: &str,
+    ) -> Result<(), nom::Err<PError>> {
         if is_banned(name) {
             return Err(self.fatal(
                 ErrorCode::Banned,
@@ -194,7 +215,13 @@ impl<'a> Parser<'a> {
         let (rest, expression) = self.assignment_expression(i)?;
         if self.at_punct(rest, ",") {
             let at = self.offset(rest);
-            return self.removed(ErrorCode::Comma, at, at + 1, "the comma operator `,`", "separate statements");
+            return self.removed(
+                ErrorCode::Comma,
+                at,
+                at + 1,
+                "the comma operator `,`",
+                "separate statements",
+            );
         }
         Ok((rest, expression))
     }
@@ -215,7 +242,13 @@ impl<'a> Parser<'a> {
         };
         let at = self.offset(rest);
         if matches!(op, "&=" | "|=" | "^=" | "<<=" | ">>=" | ">>>=") {
-            return self.removed(ErrorCode::Bitwise, at, at + op.len(), format!("the bitwise assignment `{op}`"), "`Math` functions");
+            return self.removed(
+                ErrorCode::Bitwise,
+                at,
+                at + op.len(),
+                format!("the bitwise assignment `{op}`"),
+                "`Math` functions",
+            );
         }
         let Some(operator) = assign_operator(op) else {
             return Ok((rest, left));
@@ -286,7 +319,13 @@ impl<'a> Parser<'a> {
         let (after, _) = self.keyword(at_function, "function")?;
         if self.at_punct(after, "*") {
             let at = self.offset(after);
-            return self.removed(ErrorCode::Generator, start, at + 1, "a generator function `function*`", "a loop");
+            return self.removed(
+                ErrorCode::Generator,
+                start,
+                at + 1,
+                "a generator function `function*`",
+                "a loop",
+            );
         }
         let end = self.end_of(after);
         self.removed(
@@ -299,7 +338,13 @@ impl<'a> Parser<'a> {
     }
 
     /// `ArrowParameters : BindingIdentifier` followed by `=>` at `rest`.
-    fn finish_single_parameter_arrow(&self, rest: &'a str, name: Ident, is_async: bool, start: usize) -> PResult<'a, Option<Expression>> {
+    fn finish_single_parameter_arrow(
+        &self,
+        rest: &'a str,
+        name: Ident,
+        is_async: bool,
+        start: usize,
+    ) -> PResult<'a, Option<Expression>> {
         let parameter = crate::ast::FormalParameter {
             span: name.span,
             target: crate::ast::BindingTarget::Identifier(name),
@@ -313,7 +358,13 @@ impl<'a> Parser<'a> {
 
     /// `( FormalParameters ) =>`, tried once per `(`: the parameters are
     /// read speculatively and the reading is dropped unless `=>` follows.
-    fn parenthesized_arrow(&self, i: &'a str, at_paren: &'a str, is_async: bool, start: usize) -> PResult<'a, Option<Expression>> {
+    fn parenthesized_arrow(
+        &self,
+        i: &'a str,
+        at_paren: &'a str,
+        is_async: bool,
+        start: usize,
+    ) -> PResult<'a, Option<Expression>> {
         let key = self.offset(at_paren);
         if self.failed_arrows.borrow().contains(&key) {
             return Ok((i, None));
@@ -321,7 +372,9 @@ impl<'a> Parser<'a> {
 
         let attempt = {
             self.speculative.set(self.speculative.get() + 1);
-            let _speculation = Speculation { counter: &self.speculative };
+            let _speculation = Speculation {
+                counter: &self.speculative,
+            };
             self.arrow_parameters(at_paren)
         };
         let (rest, params) = match attempt {
@@ -359,7 +412,13 @@ impl<'a> Parser<'a> {
     }
 
     /// `[no LineTerminator here] => ConciseBody`.
-    fn arrow_rest(&self, i: &'a str, params: Vec<crate::ast::FormalParameter>, is_async: bool, start: usize) -> PResult<'a, Expression> {
+    fn arrow_rest(
+        &self,
+        i: &'a str,
+        params: Vec<crate::ast::FormalParameter>,
+        is_async: bool,
+        start: usize,
+    ) -> PResult<'a, Expression> {
         let at = self.offset(i);
         if self.newline_before(at) {
             return self.refuse(
@@ -373,12 +432,19 @@ impl<'a> Parser<'a> {
         }
         let (rest, _) = self.punctuator(i, "=>")?;
         let (rest, body) = cut(self.concise_body(rest))?;
-        let kind = ExpressionKind::Arrow(ArrowFunction { is_async, params, body });
+        let kind = ExpressionKind::Arrow(ArrowFunction {
+            is_async,
+            params,
+            body,
+        });
         Ok((rest, self.node(kind, start, rest)))
     }
 
     /// `ArrowParameters : ( FormalParameters )`.
-    pub(crate) fn arrow_parameters(&self, i: &'a str) -> PResult<'a, Vec<crate::ast::FormalParameter>> {
+    pub(crate) fn arrow_parameters(
+        &self,
+        i: &'a str,
+    ) -> PResult<'a, Vec<crate::ast::FormalParameter>> {
         let (rest, _) = self.punctuator(i, "(")?;
         let (rest, params) = self.formal_parameters(rest)?;
         let (rest, _) = self.punctuator(rest, ")")?;
@@ -422,7 +488,12 @@ impl<'a> Parser<'a> {
             BINARY_LEVELS
                 .iter()
                 .find(|(_, _, ops)| ops.contains(&op))
-                .map(|(_, precedence, ops)| (ops.iter().copied().find(|o| *o == op).unwrap_or(""), *precedence))
+                .map(|(_, precedence, ops)| {
+                    (
+                        ops.iter().copied().find(|o| *o == op).unwrap_or(""),
+                        *precedence,
+                    )
+                })
         };
 
         if let Some(word) = self.peek_word(i) {
@@ -451,7 +522,13 @@ impl<'a> Parser<'a> {
             return Ok((i, None));
         };
         if matches!(punct, "&" | "|" | "^" | "<<" | ">>" | ">>>") {
-            return self.removed(ErrorCode::Bitwise, at, at + punct.len(), format!("the bitwise operator `{punct}`"), "`Math` functions");
+            return self.removed(
+                ErrorCode::Bitwise,
+                at,
+                at + punct.len(),
+                format!("the bitwise operator `{punct}`"),
+                "`Math` functions",
+            );
         }
         Ok((i, level_of(punct)))
     }
@@ -459,7 +536,11 @@ impl<'a> Parser<'a> {
     /// The binary levels of 2.4 (`ShortCircuitExpression` down to
     /// `ExponentiationExpression`) as one precedence-climbing loop over
     /// [`BINARY_LEVELS`].
-    pub(crate) fn binary_expression(&self, i: &'a str, min_precedence: u8) -> PResult<'a, Expression> {
+    pub(crate) fn binary_expression(
+        &self,
+        i: &'a str,
+        min_precedence: u8,
+    ) -> PResult<'a, Expression> {
         let _guard = self.enter(i)?;
         let start = self.offset(i);
         let (mut i, mut left) = self.unary_expression(i)?;
@@ -526,7 +607,11 @@ impl<'a> Parser<'a> {
                         );
                     }
                     let (rest, _) = self.punctuator(i, op)?;
-                    let next = if operator == BinaryOperator::Exponent { precedence } else { precedence + 1 };
+                    let next = if operator == BinaryOperator::Exponent {
+                        precedence
+                    } else {
+                        precedence + 1
+                    };
                     let (rest, right) = cut(self.binary_expression(rest, next))?;
 
                     let coalesce = operator == BinaryOperator::Coalesce;
@@ -566,7 +651,8 @@ impl<'a> Parser<'a> {
         if let Some(word) = self.peek_word(i) {
             match word {
                 "typeof" | "await" => {
-                    let (rest, _) = self.keyword(i, if word == "typeof" { "typeof" } else { "await" })?;
+                    let (rest, _) =
+                        self.keyword(i, if word == "typeof" { "typeof" } else { "await" })?;
                     let (rest, argument) = cut(self.unary_expression(rest))?;
                     let kind = if word == "typeof" {
                         ExpressionKind::Unary {
@@ -579,7 +665,13 @@ impl<'a> Parser<'a> {
                     return Ok((rest, self.node(kind, start, rest)));
                 }
                 "delete" => {
-                    return self.removed(ErrorCode::Delete, start, start + 6, "the `delete` operator", "build a new object without the key");
+                    return self.removed(
+                        ErrorCode::Delete,
+                        start,
+                        start + 6,
+                        "the `delete` operator",
+                        "build a new object without the key",
+                    );
                 }
                 "void" => {
                     return self.removed(
@@ -591,7 +683,13 @@ impl<'a> Parser<'a> {
                     );
                 }
                 "yield" => {
-                    return self.removed(ErrorCode::Generator, start, start + 5, "`yield`", "a loop");
+                    return self.removed(
+                        ErrorCode::Generator,
+                        start,
+                        start + 5,
+                        "`yield`",
+                        "a loop",
+                    );
                 }
                 _ => {}
             }
@@ -617,14 +715,24 @@ impl<'a> Parser<'a> {
                 let (rest, _) = self.punctuator(i, punct)?;
                 let (rest, argument) = cut(self.unary_expression(rest))?;
                 let kind = ExpressionKind::Update {
-                    operator: if punct == "++" { UpdateOperator::Increment } else { UpdateOperator::Decrement },
+                    operator: if punct == "++" {
+                        UpdateOperator::Increment
+                    } else {
+                        UpdateOperator::Decrement
+                    },
                     prefix: true,
                     argument: Box::new(argument),
                 };
                 return Ok((rest, self.node(kind, start, rest)));
             }
             if punct == "~" {
-                return self.removed(ErrorCode::Bitwise, start, start + 1, "the bitwise operator `~`", "`Math` functions");
+                return self.removed(
+                    ErrorCode::Bitwise,
+                    start,
+                    start + 1,
+                    "the bitwise operator `~`",
+                    "`Math` functions",
+                );
             }
             if punct == "<" {
                 return self.removed(
@@ -650,7 +758,11 @@ impl<'a> Parser<'a> {
             Some(op @ ("++" | "--")) if !self.newline_before(at) => {
                 let (rest, _) = self.punctuator(rest, op)?;
                 let kind = ExpressionKind::Update {
-                    operator: if op == "++" { UpdateOperator::Increment } else { UpdateOperator::Decrement },
+                    operator: if op == "++" {
+                        UpdateOperator::Increment
+                    } else {
+                        UpdateOperator::Decrement
+                    },
                     prefix: false,
                     argument: Box::new(expression),
                 };
@@ -710,7 +822,13 @@ impl<'a> Parser<'a> {
                         );
                     }
                     if rest.starts_with('`') {
-                        return self.removed(ErrorCode::Tagged, start, next + 1, "a tagged template after `?.`", "a normal call");
+                        return self.removed(
+                            ErrorCode::Tagged,
+                            start,
+                            next + 1,
+                            "a tagged template after `?.`",
+                            "a normal call",
+                        );
                     }
                     if self.at_punct(rest, "[") {
                         let (rest, index) = self.member_index(rest)?;
@@ -753,7 +871,8 @@ impl<'a> Parser<'a> {
                 }
                 Some("!") if !self.newline_before(at) => {
                     let (rest, _) = self.punctuator(i, "!")?;
-                    expression = self.node(ExpressionKind::NonNull(Box::new(expression)), start, rest);
+                    expression =
+                        self.node(ExpressionKind::NonNull(Box::new(expression)), start, rest);
                     i = rest;
                 }
                 Some("<") if self.adjacent(at) && ends_with_name_or_bracket(&expression) => {
@@ -774,7 +893,9 @@ impl<'a> Parser<'a> {
     fn refuse_call_type_arguments(&self, i: &'a str, start: usize) -> Result<(), nom::Err<PError>> {
         let reading = {
             self.speculative.set(self.speculative.get() + 1);
-            let _speculation = Speculation { counter: &self.speculative };
+            let _speculation = Speculation {
+                counter: &self.speculative,
+            };
             self.type_arguments(i)
         };
         if let Ok((rest, _)) = reading
@@ -798,10 +919,21 @@ impl<'a> Parser<'a> {
     fn member_name(&self, i: &'a str) -> PResult<'a, Ident> {
         if i.starts_with('#') {
             let at = self.offset(i);
-            return self.removed(ErrorCode::Class, at, at + 1, "a private name `#…`", "a plain object property");
+            return self.removed(
+                ErrorCode::Class,
+                at,
+                at + 1,
+                "a private name `#…`",
+                "a plain object property",
+            );
         }
         let (rest, name) = cut(self.identifier_name(i))?;
-        self.check_property_name(&name.name, name.span.start, name.span.end, &format!("`.{}`", name.name))?;
+        self.check_property_name(
+            &name.name,
+            name.span.start,
+            name.span.end,
+            &format!("`.{}`", name.name),
+        )?;
         Ok((rest, name))
     }
 
@@ -818,12 +950,19 @@ impl<'a> Parser<'a> {
     pub(crate) fn check_literal_key(&self, key: &Expression) -> Result<(), nom::Err<PError>> {
         let value = match &key.kind {
             ExpressionKind::String(value) => value.to_string_lossy(),
-            ExpressionKind::Template(template) if template.expressions.is_empty() => {
-                template.quasis.first().map(|q| q.cooked.to_string_lossy()).unwrap_or_default()
-            }
+            ExpressionKind::Template(template) if template.expressions.is_empty() => template
+                .quasis
+                .first()
+                .map(|q| q.cooked.to_string_lossy())
+                .unwrap_or_default(),
             _ => return Ok(()),
         };
-        self.check_property_name(&value, key.span.start, key.span.end, &format!("`[{}]`", self.text(key.span.start, key.span.end)))
+        self.check_property_name(
+            &value,
+            key.span.start,
+            key.span.end,
+            &format!("`[{}]`", self.text(key.span.start, key.span.end)),
+        )
     }
 
     /// `new IdentifierReference TypeArguments opt Arguments`, for `Date`,
@@ -925,17 +1064,28 @@ impl<'a> Parser<'a> {
         match first {
             Some('/') => {
                 let (rest, (pattern, flags, _)) = self.regular_expression_literal(i)?;
-                return Ok((rest, self.node(ExpressionKind::Regex { pattern, flags }, start, rest)));
+                return Ok((
+                    rest,
+                    self.node(ExpressionKind::Regex { pattern, flags }, start, rest),
+                ));
             }
             Some('`') => {
                 let (rest, (template, _)) = self.template_literal(i)?;
-                return Ok((rest, self.node(ExpressionKind::Template(template), start, rest)));
+                return Ok((
+                    rest,
+                    self.node(ExpressionKind::Template(template), start, rest),
+                ));
             }
             Some('"' | '\'') => {
                 let (rest, (value, _)) = self.string_literal(i)?;
                 return Ok((rest, self.node(ExpressionKind::String(value), start, rest)));
             }
-            Some(ch) if ch.is_ascii_digit() || (ch == '.' && i.get(1..).is_some_and(|t| t.starts_with(|c: char| c.is_ascii_digit()))) => {
+            Some(ch)
+                if ch.is_ascii_digit()
+                    || (ch == '.'
+                        && i.get(1..)
+                            .is_some_and(|t| t.starts_with(|c: char| c.is_ascii_digit()))) =>
+            {
                 let (rest, (value, _)) = self.numeric_literal(i)?;
                 return Ok((rest, self.node(ExpressionKind::Number(value), start, rest)));
             }
@@ -943,10 +1093,22 @@ impl<'a> Parser<'a> {
             Some('{') => return self.object_literal(i),
             Some('(') => return self.parenthesized_expression(i),
             Some('@') => {
-                return self.removed(ErrorCode::Decorator, start, start + 1, "a decorator `@`", "call the function directly");
+                return self.removed(
+                    ErrorCode::Decorator,
+                    start,
+                    start + 1,
+                    "a decorator `@`",
+                    "call the function directly",
+                );
             }
             Some('#') => {
-                return self.removed(ErrorCode::Class, start, start + 1, "a private name `#…`", "a plain object property");
+                return self.removed(
+                    ErrorCode::Class,
+                    start,
+                    start + 1,
+                    "a private name `#…`",
+                    "a plain object property",
+                );
             }
             _ => {}
         }
@@ -1016,7 +1178,10 @@ impl<'a> Parser<'a> {
             return self.unexpected(rest, "`)`");
         }
         let (rest, _) = self.punctuator(rest, ")")?;
-        Ok((rest, self.node(ExpressionKind::Paren(Box::new(inner)), start, rest)))
+        Ok((
+            rest,
+            self.node(ExpressionKind::Paren(Box::new(inner)), start, rest),
+        ))
     }
 
     /// `ArrayLiteral : [ ElementList opt ,opt ]` (no holes).
@@ -1059,7 +1224,10 @@ impl<'a> Parser<'a> {
             }
         }
         let (rest, _) = self.punctuator(rest, "]")?;
-        Ok((rest, self.node(ExpressionKind::Array(elements), start, rest)))
+        Ok((
+            rest,
+            self.node(ExpressionKind::Array(elements), start, rest),
+        ))
     }
 
     /// `ObjectLiteral : { PropertyDefinitionList opt ,opt }`.
@@ -1081,7 +1249,10 @@ impl<'a> Parser<'a> {
             }
         }
         let (rest, _) = self.punctuator(rest, "}")?;
-        Ok((rest, self.node(ExpressionKind::Object(properties), start, rest)))
+        Ok((
+            rest,
+            self.node(ExpressionKind::Object(properties), start, rest),
+        ))
     }
 
     /// `PropertyDefinition`, refusing methods, getters and setters (E-METHOD)

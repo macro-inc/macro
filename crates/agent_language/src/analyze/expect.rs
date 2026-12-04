@@ -55,7 +55,10 @@ impl Holds {
         match self {
             Holds::Declared(span) => format!("declared at {}:{}", span.line, span.col),
             Holds::Decided(decision) => {
-                format!("decided at {}:{}, {}", decision.at.line, decision.at.col, decision.how)
+                format!(
+                    "decided at {}:{}, {}",
+                    decision.at.line, decision.at.col, decision.how
+                )
             }
         }
     }
@@ -65,7 +68,12 @@ impl Analyzer<'_> {
     /// Checks that `expression` fits `expected`: a fresh array or object
     /// literal element by element, a pending name by fixing it, anything else
     /// by `⊑`. Returns whether it fits (a misfit is reported).
-    pub(super) fn expect(&mut self, expression: &Expression, expected: &Kind, why: &Expectation) -> bool {
+    pub(super) fn expect(
+        &mut self,
+        expression: &Expression,
+        expected: &Kind,
+        why: &Expectation,
+    ) -> bool {
         let inner = strip_parens(expression);
 
         match (&inner.kind, expected) {
@@ -74,7 +82,9 @@ impl Analyzer<'_> {
             }
             (ExpressionKind::Array(elements), Kind::Tuple(positions))
                 if elements.len() == positions.len()
-                    && elements.iter().all(|element| matches!(element, ArrayElement::Expression(_))) =>
+                    && elements
+                        .iter()
+                        .all(|element| matches!(element, ArrayElement::Expression(_))) =>
             {
                 let mut ok = true;
                 for (element, position) in elements.iter().zip(positions.iter()) {
@@ -93,7 +103,9 @@ impl Analyzer<'_> {
         if let Some((id, start)) = self.pending_binding(inner) {
             if start.fits(expected) {
                 let how = match why {
-                    Expectation::Argument { function, .. } => format!("where it was passed to `{function}`"),
+                    Expectation::Argument { function, .. } => {
+                        format!("where it was passed to `{function}`")
+                    }
                     _ => "where it was given a kind".to_string(),
                 };
                 let at = inner.span;
@@ -134,7 +146,12 @@ impl Analyzer<'_> {
                     };
                     for kind in contributed {
                         if !kind.fits(element) {
-                            self.misfit(argument, &Kind::list(kind), &Kind::list(element.clone()), why);
+                            self.misfit(
+                                argument,
+                                &Kind::list(kind),
+                                &Kind::list(element.clone()),
+                                why,
+                            );
                             ok = false;
                             break;
                         }
@@ -147,7 +164,12 @@ impl Analyzer<'_> {
     }
 
     /// A fresh object literal where `Record{…}` is expected.
-    fn fresh_record(&mut self, properties: &[PropertyDefinition], fields: &BTreeMap<String, Kind>, why: &Expectation) -> bool {
+    fn fresh_record(
+        &mut self,
+        properties: &[PropertyDefinition],
+        fields: &BTreeMap<String, Kind>,
+        why: &Expectation,
+    ) -> bool {
         let mut ok = true;
 
         for property in properties {
@@ -201,7 +223,13 @@ impl Analyzer<'_> {
     }
 
     /// Reports a value that does not fit where it was expected.
-    pub(super) fn misfit(&mut self, expression: &Expression, actual: &Kind, expected: &Kind, why: &Expectation) {
+    pub(super) fn misfit(
+        &mut self,
+        expression: &Expression,
+        actual: &Kind,
+        expected: &Kind,
+        why: &Expectation,
+    ) {
         let text = self.text(expression.span);
         let actual_words = describe(actual);
 
@@ -221,7 +249,10 @@ impl Analyzer<'_> {
                 let write = if *annotated {
                     format!("pass {} as `{parameter}`", describe(expected))
                 } else {
-                    format!("give `{parameter}` the type it holds: `{parameter}: {}`", type_text(actual))
+                    format!(
+                        "give `{parameter}` the type it holds: `{parameter}: {}`",
+                        type_text(actual)
+                    )
                 };
                 self.error(
                     ErrorCode::Arg,
@@ -259,21 +290,31 @@ impl Analyzer<'_> {
                 );
             }
             Expectation::Annotated { name } => {
-                let lists = matches!(actual, Kind::List(_) | Kind::Tuple(_)) && matches!(expected, Kind::List(_));
+                let lists = matches!(actual, Kind::List(_) | Kind::Tuple(_))
+                    && matches!(expected, Kind::List(_));
                 let why_text = if lists {
                     "an array is shared by every name that holds it, so it keeps the kind it was made with"
                 } else {
                     "a value is an SDK object or plain data, never either"
                 };
                 let write = if lists {
-                    format!("build a new list: `const {name}: {} = [...{text}];`", type_text(expected))
+                    format!(
+                        "build a new list: `const {name}: {} = [...{text}];`",
+                        type_text(expected)
+                    )
                 } else {
-                    format!("declare `{name}` with what it holds: `{name}: {}`", type_text(actual))
+                    format!(
+                        "declare `{name}` with what it holds: `{name}: {}`",
+                        type_text(actual)
+                    )
                 };
                 self.error(
                     ErrorCode::Mixed,
                     expression.span,
-                    format!("{actual_words} given to `{name}`, declared as {}", describe(expected)),
+                    format!(
+                        "{actual_words} given to `{name}`, declared as {}",
+                        describe(expected)
+                    ),
                     why_text,
                     Some(write),
                 );
@@ -303,7 +344,8 @@ impl Analyzer<'_> {
                 let write = match actual {
                     Kind::Obj(receivers) if receivers.len() == 1 => {
                         let class = type_text(actual);
-                        let mut plural: String = class.chars().take(1).flat_map(char::to_lowercase).collect();
+                        let mut plural: String =
+                            class.chars().take(1).flat_map(char::to_lowercase).collect();
                         plural.push_str(class.get(1..).unwrap_or(""));
                         plural.push('s');
                         format!(
@@ -332,7 +374,11 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::ReturnType,
                     expression.span,
-                    format!("returns {} where the result type says {}", describe(actual), describe(expected)),
+                    format!(
+                        "returns {} where the result type says {}",
+                        describe(actual),
+                        describe(expected)
+                    ),
                     "a declared result type is checked at every `return`",
                     Some(format!("change the result type to `{}`", type_text(actual))),
                 );
@@ -343,14 +389,20 @@ impl Analyzer<'_> {
                     expression.span,
                     format!("{actual_words} as the default of `{parameter}`"),
                     "a parameter's default is plain data that fits its type",
-                    Some(format!("give `{parameter}` a type and pass the value instead")),
+                    Some(format!(
+                        "give `{parameter}` a type and pass the value instead"
+                    )),
                 );
             }
             Expectation::CallbackResult { method } => {
                 self.error(
                     ErrorCode::Arg,
                     expression.span,
-                    format!("the callback of `{method}` returns {} where {} is kept", describe(actual), describe(expected)),
+                    format!(
+                        "the callback of `{method}` returns {} where {} is kept",
+                        describe(actual),
+                        describe(expected)
+                    ),
                     "the value a callback returns must fit what the method carries on",
                     Some("return the same kind as the initial value".to_string()),
                 );
@@ -382,7 +434,11 @@ pub(super) fn type_text(kind: &Kind) -> String {
         },
         Kind::Tuple(positions) => format!(
             "[{}]",
-            positions.iter().map(type_text).collect::<Vec<_>>().join(", ")
+            positions
+                .iter()
+                .map(type_text)
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         Kind::Promise(inner) => format!("Promise<{}>", type_text(inner)),
         Kind::Stream(inner) => format!("AsyncIterable<{}>", type_text(inner)),

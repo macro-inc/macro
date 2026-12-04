@@ -1,23 +1,32 @@
 //! 2.2 Program and 2.3 statements and declarations.
 
-
 use super::lexical::is_reserved;
 use super::{PResult, Parser, cut};
 use crate::ast::{
-    BindingTarget, Block, CatchClause, CatchParameter, FunctionDeclaration, LetOrConst, LexicalBinding,
-    LexicalDeclaration, Module, ModuleItem, Statement, StatementKind,
+    BindingTarget, Block, CatchClause, CatchParameter, FunctionDeclaration, LetOrConst,
+    LexicalBinding, LexicalDeclaration, Module, ModuleItem, Statement, StatementKind,
 };
 use crate::diagnostic::ErrorCode;
 
 /// Words that start a TypeScript declaration 2.5 removes, when a name
 /// follows on the same line.
-const TYPE_DECLARATION_WORDS: &[&str] = &["type", "interface", "enum", "namespace", "module", "declare", "abstract"];
+const TYPE_DECLARATION_WORDS: &[&str] = &[
+    "type",
+    "interface",
+    "enum",
+    "namespace",
+    "module",
+    "declare",
+    "abstract",
+];
 
 impl<'a> Parser<'a> {
     /// `Module : ModuleBody`, `ModuleBody : ModuleItemList`.
     pub(crate) fn module(&self, i: &'a str) -> PResult<'a, Module> {
         if i.starts_with("#!") {
-            let line_end = i.find(super::lexical::is_line_terminator).unwrap_or(i.len());
+            let line_end = i
+                .find(super::lexical::is_line_terminator)
+                .unwrap_or(i.len());
             return self.refuse(
                 ErrorCode::Comment,
                 0,
@@ -122,7 +131,14 @@ impl<'a> Parser<'a> {
         };
         let end = start + word.len();
         let removed = |code: ErrorCode, found: String, write: &str| {
-            Err(self.fatal(code, start, end, found, "it is not part of this language", Some(write.to_string())))
+            Err(self.fatal(
+                code,
+                start,
+                end,
+                found,
+                "it is not part of this language",
+                Some(write.to_string()),
+            ))
         };
 
         match word {
@@ -181,15 +197,24 @@ impl<'a> Parser<'a> {
         match self.peek_word(i) {
             Some("function") => {
                 let (rest, function) = self.function_declaration(i)?;
-                return Ok((rest, self.statement_node(StatementKind::Function(function), start, rest)));
+                return Ok((
+                    rest,
+                    self.statement_node(StatementKind::Function(function), start, rest),
+                ));
             }
             Some("async") if self.async_function_follows(i)? => {
                 let (rest, function) = self.function_declaration(i)?;
-                return Ok((rest, self.statement_node(StatementKind::Function(function), start, rest)));
+                return Ok((
+                    rest,
+                    self.statement_node(StatementKind::Function(function), start, rest),
+                ));
             }
             Some("let" | "const") => {
                 let (rest, declaration) = self.lexical_declaration(i)?;
-                return Ok((rest, self.statement_node(StatementKind::Lexical(declaration), start, rest)));
+                return Ok((
+                    rest,
+                    self.statement_node(StatementKind::Lexical(declaration), start, rest),
+                ));
             }
             _ => {}
         }
@@ -211,7 +236,10 @@ impl<'a> Parser<'a> {
 
         if self.at_punct(i, "{") {
             let (rest, block) = self.block(i)?;
-            return Ok((rest, self.statement_node(StatementKind::Block(block), start, rest)));
+            return Ok((
+                rest,
+                self.statement_node(StatementKind::Block(block), start, rest),
+            ));
         }
         if self.at_punct(i, ";") {
             return self.empty_statement(i);
@@ -243,7 +271,13 @@ impl<'a> Parser<'a> {
             let after = i.get(word.len()..).unwrap_or("");
             let (after, ()) = self.ws(after)?;
             if self.at_punct(after, ":") {
-                return self.removed(ErrorCode::Label, start, self.offset(after) + 1, format!("the label `{word}:`"), "`if` and `break`");
+                return self.removed(
+                    ErrorCode::Label,
+                    start,
+                    self.offset(after) + 1,
+                    format!("the label `{word}:`"),
+                    "`if` and `break`",
+                );
             }
         }
 
@@ -307,7 +341,10 @@ impl<'a> Parser<'a> {
         let start = self.offset(i);
         let (rest, expression) = self.expression(i)?;
         let (rest, ()) = self.semicolon(rest)?;
-        Ok((rest, self.statement_node(StatementKind::Expression(expression), start, rest)))
+        Ok((
+            rest,
+            self.statement_node(StatementKind::Expression(expression), start, rest),
+        ))
     }
 
     /// `( Expression )` after `if` / `while`.
@@ -356,7 +393,10 @@ impl<'a> Parser<'a> {
         let (rest, _) = self.keyword(i, "while")?;
         let (rest, test) = cut(self.parenthesized_condition(rest))?;
         let (rest, body) = cut(self.statement(rest))?;
-        let kind = StatementKind::While { test, body: Box::new(body) };
+        let kind = StatementKind::While {
+            test,
+            body: Box::new(body),
+        };
         Ok((rest, self.statement_node(kind, start, rest)))
     }
 
@@ -377,10 +417,20 @@ impl<'a> Parser<'a> {
 
         let kind = match self.peek_word(rest) {
             Some("var") => {
-                return self.removed(ErrorCode::Var, head, head + 3, "a `var` declaration", "`const`, or `let` when the value changes");
+                return self.removed(
+                    ErrorCode::Var,
+                    head,
+                    head + 3,
+                    "a `var` declaration",
+                    "`const`, or `let` when the value changes",
+                );
             }
             Some(word @ ("let" | "const")) => {
-                let kind = if word == "let" { LetOrConst::Let } else { LetOrConst::Const };
+                let kind = if word == "let" {
+                    LetOrConst::Let
+                } else {
+                    LetOrConst::Const
+                };
                 let (after, _) = self.keyword(rest, if word == "let" { "let" } else { "const" })?;
                 let binding_start = self.offset(after);
                 let (after, target) = cut(self.binding_target(after))?;
@@ -446,12 +496,16 @@ impl<'a> Parser<'a> {
             return Ok((after, self.statement_node(kind, start, after)));
         }
         if is_await {
-            return self.unexpected(after_binding, "`of` (`for await` loops are `for await (const x of …)`)");
+            return self.unexpected(
+                after_binding,
+                "`of` (`for await` loops are `for await (const x of …)`)",
+            );
         }
 
         // The classic `for`: finish the `LexicalDeclaration`.
         let declaration_start = head;
-        let (mut rest, first) = cut(self.lexical_binding_rest(after_binding, declaration_kind, target, binding_start))?;
+        let (mut rest, first) =
+            cut(self.lexical_binding_rest(after_binding, declaration_kind, target, binding_start))?;
         let mut bindings = vec![first];
         while self.at_punct(rest, ",") {
             let (after, _) = self.punctuator(rest, ",")?;
@@ -515,7 +569,10 @@ impl<'a> Parser<'a> {
         let (rest, _) = self.keyword(i, "continue")?;
         self.refuse_jump_label(rest, "continue")?;
         let (rest, ()) = self.semicolon(rest)?;
-        Ok((rest, self.statement_node(StatementKind::Continue, start, rest)))
+        Ok((
+            rest,
+            self.statement_node(StatementKind::Continue, start, rest),
+        ))
     }
 
     /// `BreakStatement : break ;`.
@@ -532,18 +589,30 @@ impl<'a> Parser<'a> {
         let start = self.offset(i);
         let (rest, _) = self.keyword(i, "return")?;
         let at = self.offset(rest);
-        let value_on_next_line = self.newline_before(at) && !self.at_punct(rest, ";") && !self.at_punct(rest, "}") && !rest.is_empty();
+        let value_on_next_line = self.newline_before(at)
+            && !self.at_punct(rest, ";")
+            && !self.at_punct(rest, "}")
+            && !rest.is_empty();
         if value_on_next_line {
             self.record_return_break(self.previous_end(at));
-            return Ok((rest, self.statement_node(StatementKind::Return(None), start, rest)));
+            return Ok((
+                rest,
+                self.statement_node(StatementKind::Return(None), start, rest),
+            ));
         }
         if self.at_punct(rest, ";") || self.at_punct(rest, "}") || rest.is_empty() {
             let (rest, ()) = self.semicolon(rest)?;
-            return Ok((rest, self.statement_node(StatementKind::Return(None), start, rest)));
+            return Ok((
+                rest,
+                self.statement_node(StatementKind::Return(None), start, rest),
+            ));
         }
         let (rest, argument) = cut(self.expression(rest))?;
         let (rest, ()) = self.semicolon(rest)?;
-        Ok((rest, self.statement_node(StatementKind::Return(Some(argument)), start, rest)))
+        Ok((
+            rest,
+            self.statement_node(StatementKind::Return(Some(argument)), start, rest),
+        ))
     }
 
     /// `ThrowStatement : throw [no LineTerminator here] Expression ;`.
@@ -562,7 +631,10 @@ impl<'a> Parser<'a> {
         }
         let (rest, argument) = cut(self.expression(rest))?;
         let (rest, ()) = self.semicolon(rest)?;
-        Ok((rest, self.statement_node(StatementKind::Throw(argument), start, rest)))
+        Ok((
+            rest,
+            self.statement_node(StatementKind::Throw(argument), start, rest),
+        ))
     }
 
     /// `TryStatement : try Block Catch | try Block Finally | try Block Catch Finally`.
@@ -586,7 +658,11 @@ impl<'a> Parser<'a> {
         if handler.is_none() && finalizer.is_none() {
             return self.unexpected(rest, "`catch` or `finally`");
         }
-        let kind = StatementKind::Try { block, handler, finalizer };
+        let kind = StatementKind::Try {
+            block,
+            handler,
+            finalizer,
+        };
         Ok((rest, self.statement_node(kind, start, rest)))
     }
 
@@ -627,7 +703,13 @@ impl<'a> Parser<'a> {
         } else {
             (rest, None)
         };
-        Ok((rest, CatchParameter { name, type_annotation }))
+        Ok((
+            rest,
+            CatchParameter {
+                name,
+                type_annotation,
+            },
+        ))
     }
 
     /// `LexicalDeclaration : LetOrConst BindingList ;`.
@@ -640,7 +722,13 @@ impl<'a> Parser<'a> {
         };
         let (rest, _) = self.keyword(i, word)?;
         if kind == LetOrConst::Const && self.at_word(rest, "enum") {
-            return self.removed(ErrorCode::TypeDecl, start, self.offset(rest) + 4, "a `const enum` declaration", "inline the values as constants");
+            return self.removed(
+                ErrorCode::TypeDecl,
+                start,
+                self.offset(rest) + 4,
+                "a `const enum` declaration",
+                "inline the values as constants",
+            );
         }
         let (mut rest, first) = cut(self.lexical_binding(rest, kind))?;
         let mut bindings = vec![first];
@@ -652,19 +740,36 @@ impl<'a> Parser<'a> {
         }
         let (rest, ()) = self.semicolon(rest)?;
         let span = self.span(start, self.end_of(rest));
-        Ok((rest, LexicalDeclaration { kind, bindings, span }))
+        Ok((
+            rest,
+            LexicalDeclaration {
+                kind,
+                bindings,
+                span,
+            },
+        ))
     }
 
     /// `LexicalBinding : BindingIdentifier TypeAnnotation opt Initializer opt |
     /// BindingPattern TypeAnnotation opt Initializer`.
-    pub(crate) fn lexical_binding(&self, i: &'a str, kind: LetOrConst) -> PResult<'a, LexicalBinding> {
+    pub(crate) fn lexical_binding(
+        &self,
+        i: &'a str,
+        kind: LetOrConst,
+    ) -> PResult<'a, LexicalBinding> {
         let start = self.offset(i);
         let (rest, target) = self.binding_target(i)?;
         self.lexical_binding_rest(rest, kind, target, start)
     }
 
     /// The rest of a `LexicalBinding` after its target.
-    fn lexical_binding_rest(&self, i: &'a str, kind: LetOrConst, target: BindingTarget, start: usize) -> PResult<'a, LexicalBinding> {
+    fn lexical_binding_rest(
+        &self,
+        i: &'a str,
+        kind: LetOrConst,
+        target: BindingTarget,
+        start: usize,
+    ) -> PResult<'a, LexicalBinding> {
         let (rest, type_annotation) = if self.at_punct(i, ":") {
             let (rest, ty) = self.type_annotation(i)?;
             (rest, Some(ty))
@@ -714,7 +819,13 @@ impl<'a> Parser<'a> {
         let (rest, _) = self.keyword(rest, "function")?;
         if self.at_punct(rest, "*") {
             let at = self.offset(rest);
-            return self.removed(ErrorCode::Generator, start, at + 1, "a generator function `function*`", "a loop");
+            return self.removed(
+                ErrorCode::Generator,
+                start,
+                at + 1,
+                "a generator function `function*`",
+                "a loop",
+            );
         }
         if !self.peek_word(rest).is_some() {
             return self.unexpected(rest, "the function's name");
@@ -722,7 +833,13 @@ impl<'a> Parser<'a> {
         let (rest, name) = cut(self.binding_identifier(rest))?;
         if rest.starts_with('<') {
             let at = self.offset(rest);
-            return self.removed(ErrorCode::TypeArgs, at, at + 1, "type parameters `<T>` on a function", "drop `<…>` and name the types");
+            return self.removed(
+                ErrorCode::TypeArgs,
+                at,
+                at + 1,
+                "type parameters `<T>` on a function",
+                "drop `<…>` and name the types",
+            );
         }
         let (rest, _) = cut(self.punctuator(rest, "("))?;
         let (rest, params) = cut(self.formal_parameters(rest))?;

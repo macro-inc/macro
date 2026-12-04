@@ -1,11 +1,10 @@
 //! 2.3 Binding identifiers, binding patterns and formal parameters.
 
-
 use super::lexical::is_reserved;
 use super::{PResult, Parser, cut};
 use crate::ast::{
-    ArrayBindingPattern, BindingElement, BindingProperty, BindingTarget, Expression, FormalParameter, Ident,
-    LiteralPropertyName, ObjectBindingPattern,
+    ArrayBindingPattern, BindingElement, BindingProperty, BindingTarget, Expression,
+    FormalParameter, Ident, LiteralPropertyName, ObjectBindingPattern,
 };
 use crate::diagnostic::ErrorCode;
 
@@ -212,7 +211,12 @@ impl<'a> Parser<'a> {
         match i.chars().next() {
             Some('"' | '\'') => {
                 let (rest, (value, end)) = self.string_literal(i)?;
-                self.check_property_name(&value.to_string_lossy(), start, end, &format!("`{}`", self.text(start, end)))?;
+                self.check_property_name(
+                    &value.to_string_lossy(),
+                    start,
+                    end,
+                    &format!("`{}`", self.text(start, end)),
+                )?;
                 let span = self.span(start, end);
                 Ok((rest, LiteralPropertyName::String { value, span }))
             }
@@ -228,7 +232,12 @@ impl<'a> Parser<'a> {
             }
             _ => {
                 let (rest, name) = self.identifier_name(i)?;
-                self.check_property_name(&name.name, name.span.start, name.span.end, &format!("`{}`", name.name))?;
+                self.check_property_name(
+                    &name.name,
+                    name.span.start,
+                    name.span.end,
+                    &format!("`{}`", name.name),
+                )?;
                 Ok((rest, LiteralPropertyName::Identifier(name)))
             }
         }

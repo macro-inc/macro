@@ -13,11 +13,52 @@ use crate::diagnostic::ErrorCode;
 
 /// `ReservedWord`, with the strict-mode and module-only words.
 pub(crate) const RESERVED_WORDS: &[&str] = &[
-    "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
-    "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import",
-    "in", "instanceof", "new", "null", "return", "super", "switch", "this", "throw", "true", "try",
-    "typeof", "var", "void", "while", "with", "yield", "let", "static", "implements", "interface",
-    "package", "private", "protected", "public",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "import",
+    "in",
+    "instanceof",
+    "new",
+    "null",
+    "return",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    "let",
+    "static",
+    "implements",
+    "interface",
+    "package",
+    "private",
+    "protected",
+    "public",
 ];
 
 /// Every punctuator the lexer recognizes, longest first. The removed
@@ -52,8 +93,11 @@ pub(crate) fn is_line_terminator(ch: char) -> bool {
 
 /// The `IdentifierName` at the start of `rest`, if any.
 pub(crate) fn peek_identifier_name(rest: &str) -> Option<&str> {
-    let result: PResult<'_, &str> =
-        recognize(pair(satisfy(is_identifier_start), take_while(is_identifier_part))).parse(rest);
+    let result: PResult<'_, &str> = recognize(pair(
+        satisfy(is_identifier_start),
+        take_while(is_identifier_part),
+    ))
+    .parse(rest);
     result.ok().map(|(_, word)| word)
 }
 
@@ -61,7 +105,11 @@ pub(crate) fn peek_identifier_name(rest: &str) -> Option<&str> {
 /// digit is `?` (OptionalChainingPunctuator).
 pub(crate) fn lex_punctuator(rest: &str) -> Option<&'static str> {
     let punct = PUNCTUATORS.iter().copied().find(|p| rest.starts_with(p))?;
-    if punct == "?." && rest.get(2..).is_some_and(|after| after.starts_with(|ch: char| ch.is_ascii_digit())) {
+    if punct == "?."
+        && rest
+            .get(2..)
+            .is_some_and(|after| after.starts_with(|ch: char| ch.is_ascii_digit()))
+    {
         return Some("?");
     }
     Some(punct)
@@ -128,7 +176,10 @@ impl<'a> Parser<'a> {
                             Some("close the comment with `*/`".to_string()),
                         );
                     };
-                    if body.get(..end).is_some_and(|text| text.contains(is_line_terminator)) {
+                    if body
+                        .get(..end)
+                        .is_some_and(|text| text.contains(is_line_terminator))
+                    {
                         newline = true;
                     }
                     rest = body.get(end + 2..).unwrap_or("");
@@ -264,7 +315,11 @@ impl<'a> Parser<'a> {
                 let body = i.get(2..).unwrap_or("");
                 let digits = self.digits(body, radix)?;
                 if digits.is_empty() {
-                    return self.malformed_number(start, 2, "a `0x`, `0o` or `0b` prefix with no digits");
+                    return self.malformed_number(
+                        start,
+                        2,
+                        "a `0x`, `0o` or `0b` prefix with no digits",
+                    );
                 }
                 (integer_value(&digits, radix), 2 + digits_len(body, radix))
             }
@@ -285,7 +340,11 @@ impl<'a> Parser<'a> {
                 );
             }
             if is_identifier_part(next) {
-                return self.malformed_number(start, len + next.len_utf8(), "a number directly followed by a letter or digit");
+                return self.malformed_number(
+                    start,
+                    len + next.len_utf8(),
+                    "a number directly followed by a letter or digit",
+                );
             }
         }
         let (rest, ()) = self.ws(rest)?;
@@ -293,7 +352,11 @@ impl<'a> Parser<'a> {
     }
 
     /// `DecimalLiteral`: its value and length.
-    fn decimal_literal(&self, i: &'a str, start: usize) -> Result<(f64, usize), nom::Err<super::PError>> {
+    fn decimal_literal(
+        &self,
+        i: &'a str,
+        start: usize,
+    ) -> Result<(f64, usize), nom::Err<super::PError>> {
         let mut text = String::new();
         let mut len = 0;
 
@@ -321,7 +384,11 @@ impl<'a> Parser<'a> {
         if rest.starts_with('.') {
             let fraction_src = rest.get(1..).unwrap_or("");
             if fraction_src.starts_with('_') {
-                return Err(self.malformed_number_err(start, len + 2, "a separator `_` next to the decimal point"));
+                return Err(self.malformed_number_err(
+                    start,
+                    len + 2,
+                    "a separator `_` next to the decimal point",
+                ));
             }
             let fraction = self.digits(fraction_src, 10)?;
             if integer.is_empty() && fraction.is_empty() {
@@ -344,7 +411,11 @@ impl<'a> Parser<'a> {
             }
             let exponent = self.digits(exponent_src, 10)?;
             if exponent.is_empty() {
-                return Err(self.malformed_number_err(start, len + exponent_len, "an exponent with no digits"));
+                return Err(self.malformed_number_err(
+                    start,
+                    len + exponent_len,
+                    "an exponent with no digits",
+                ));
             }
             text.push('e');
             text.push_str(sign);
@@ -367,7 +438,10 @@ impl<'a> Parser<'a> {
                 out.push(ch);
                 previous_digit = true;
             } else if ch == '_' {
-                let next_digit = i.get(index + 1..).and_then(|t| t.chars().next()).is_some_and(|n| n.is_digit(radix));
+                let next_digit = i
+                    .get(index + 1..)
+                    .and_then(|t| t.chars().next())
+                    .is_some_and(|n| n.is_digit(radix));
                 if !previous_digit || !next_digit {
                     let at = self.offset(i) + index;
                     return Err(self.fatal(
@@ -393,7 +467,12 @@ impl<'a> Parser<'a> {
     }
 
     /// E-SYNTAX for a malformed number, as an error value.
-    fn malformed_number_err(&self, start: usize, len: usize, found: &str) -> nom::Err<super::PError> {
+    fn malformed_number_err(
+        &self,
+        start: usize,
+        len: usize,
+        found: &str,
+    ) -> nom::Err<super::PError> {
         self.fatal(
             ErrorCode::Syntax,
             start,
@@ -452,7 +531,10 @@ impl<'a> Parser<'a> {
             line_end,
             "a string that is not closed on its line",
             "a string ends with the quote it starts with, on the same line",
-            Some("close the string, or use a template literal (`…`) for text over several lines".to_string()),
+            Some(
+                "close the string, or use a template literal (`…`) for text over several lines"
+                    .to_string(),
+            ),
         )
     }
 
@@ -493,11 +575,16 @@ impl<'a> Parser<'a> {
                     backslash + 2,
                     found,
                     "strict code has no octal escapes",
-                    Some("write `\\x07` or `\\u0007` for a character code, or `\\0` alone for NUL".to_string()),
+                    Some(
+                        "write `\\x07` or `\\u0007` for a character code, or `\\0` alone for NUL"
+                            .to_string(),
+                    ),
                 )
             }
             'x' => {
-                let hex = after.get(..2).filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()));
+                let hex = after
+                    .get(..2)
+                    .filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()));
                 match hex.and_then(|h| u16::from_str_radix(h, 16).ok()) {
                     Some(unit) => Ok((after.get(2..).unwrap_or(""), vec![unit])),
                     None => self.bad_escape(backslash, "`\\x` without two hex digits"),
@@ -521,16 +608,22 @@ impl<'a> Parser<'a> {
             };
             let hex = body.get(..close).unwrap_or("");
             let valid = !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit());
-            let value = u32::from_str_radix(hex.trim_start_matches('0'), 16).ok().or(valid.then_some(0));
+            let value = u32::from_str_radix(hex.trim_start_matches('0'), 16)
+                .ok()
+                .or(valid.then_some(0));
             match value.filter(|cp| valid && *cp <= 0x10_FFFF) {
                 Some(cp) => {
                     push_code_point(&mut units, cp);
                     Ok((body.get(close + 1..).unwrap_or(""), units))
                 }
-                None => self.bad_escape(backslash, "`\\u{…}` that is not a code point up to 10FFFF"),
+                None => {
+                    self.bad_escape(backslash, "`\\u{…}` that is not a code point up to 10FFFF")
+                }
             }
         } else {
-            let hex = i.get(..4).filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()));
+            let hex = i
+                .get(..4)
+                .filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()));
             match hex.and_then(|h| u16::from_str_radix(h, 16).ok()) {
                 Some(unit) => Ok((i.get(4..).unwrap_or(""), vec![unit])),
                 None => self.bad_escape(backslash, "`\\u` without four hex digits"),
@@ -546,7 +639,10 @@ impl<'a> Parser<'a> {
             backslash + 2,
             found,
             "this is not a valid escape sequence",
-            Some("write `\\xHH`, `\\uHHHH` or `\\u{H…}` with hex digits, or `\\\\` for a backslash".to_string()),
+            Some(
+                "write `\\xHH`, `\\uHHHH` or `\\u{H…}` with hex digits, or `\\\\` for a backslash"
+                    .to_string(),
+            ),
         )
     }
 
@@ -580,16 +676,29 @@ impl<'a> Parser<'a> {
                     rest = chars.as_str();
                     let end = self.offset(rest);
                     quasis.push(TemplateElement {
-                        cooked: JsString { units: std::mem::take(&mut units) },
+                        cooked: JsString {
+                            units: std::mem::take(&mut units),
+                        },
                         span: self.span(piece_start, end),
                     });
                     let (rest, ()) = self.ws(rest)?;
-                    return Ok((rest, (TemplateLiteral { quasis, expressions }, end)));
+                    return Ok((
+                        rest,
+                        (
+                            TemplateLiteral {
+                                quasis,
+                                expressions,
+                            },
+                            end,
+                        ),
+                    ));
                 }
                 Some('$') if chars.as_str().starts_with('{') => {
                     let after = chars.as_str().get(1..).unwrap_or("");
                     quasis.push(TemplateElement {
-                        cooked: JsString { units: std::mem::take(&mut units) },
+                        cooked: JsString {
+                            units: std::mem::take(&mut units),
+                        },
                         span: self.span(piece_start, self.offset(after)),
                     });
                     let (after, ()) = self.ws(after)?;
@@ -622,7 +731,10 @@ impl<'a> Parser<'a> {
 
     /// `RegularExpressionLiteral`: the body and flags, validated by an
     /// ECMAScript regular-expression parser. Returns `(pattern, flags, end)`.
-    pub(crate) fn regular_expression_literal(&self, i: &'a str) -> PResult<'a, (String, String, usize)> {
+    pub(crate) fn regular_expression_literal(
+        &self,
+        i: &'a str,
+    ) -> PResult<'a, (String, String, usize)> {
         if !i.starts_with('/') {
             return self.expected(i, "a regular expression");
         }
@@ -646,14 +758,20 @@ impl<'a> Parser<'a> {
         };
         let pattern = body_src.get(..body_len).unwrap_or("");
         let after_body = body_src.get(body_len + 1..).unwrap_or("");
-        let flags_len = after_body.find(|c: char| !is_identifier_part(c)).unwrap_or(after_body.len());
+        let flags_len = after_body
+            .find(|c: char| !is_identifier_part(c))
+            .unwrap_or(after_body.len());
         let flags = after_body.get(..flags_len).unwrap_or("");
         let end = start + 1 + body_len + 1 + flags_len;
 
         let mut seen = String::new();
         for flag in flags.chars() {
             if !"dgimsuvy".contains(flag) {
-                return self.bad_regex(start, end, format!("the flag `{flag}`, which regular expressions do not have"));
+                return self.bad_regex(
+                    start,
+                    end,
+                    format!("the flag `{flag}`, which regular expressions do not have"),
+                );
             }
             if seen.contains(flag) {
                 return self.bad_regex(start, end, format!("the flag `{flag}` written twice"));
@@ -664,7 +782,10 @@ impl<'a> Parser<'a> {
             return self.bad_regex(start, end, "both the `u` and `v` flags".to_string());
         }
 
-        let parsed = regress::backends::try_parse(pattern.chars().map(u32::from), regress::Flags::from(flags));
+        let parsed = regress::backends::try_parse(
+            pattern.chars().map(u32::from),
+            regress::Flags::from(flags),
+        );
         if let Err(error) = parsed {
             return self.bad_regex(start, end, format!("an invalid pattern: {error}"));
         }
@@ -676,7 +797,11 @@ impl<'a> Parser<'a> {
 
     /// E-REGEX for a literal that does not end on its line.
     fn unterminated_regex<T>(&self, start: usize) -> PResult<'a, T> {
-        self.bad_regex(start, start + 1, "a regular expression that is not closed on its line".to_string())
+        self.bad_regex(
+            start,
+            start + 1,
+            "a regular expression that is not closed on its line".to_string(),
+        )
     }
 
     /// E-REGEX.
@@ -694,7 +819,8 @@ impl<'a> Parser<'a> {
 
 /// Length in bytes of the digits (with separators) at the start of `i`.
 fn digits_len(i: &str, radix: u32) -> usize {
-    i.find(|ch: char| !(ch.is_digit(radix) || ch == '_')).unwrap_or(i.len())
+    i.find(|ch: char| !(ch.is_digit(radix) || ch == '_'))
+        .unwrap_or(i.len())
 }
 
 /// The value of an integer written in `radix`, rounded to the nearest double

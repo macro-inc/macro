@@ -12,10 +12,7 @@ const MEMBERS_LISTED: usize = 7;
 
 /// Source text for a message: one line, at most [`MAX_QUOTE`] characters.
 pub(super) fn quote(text: &str) -> String {
-    let one_line: String = text
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let one_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
 
     if one_line.chars().count() <= MAX_QUOTE {
         return one_line;
@@ -29,7 +26,10 @@ pub(super) fn quote(text: &str) -> String {
 /// Whether a receiver is a class (`Task`, `Document.access`) rather than the
 /// root or a namespace (`macro`, `tasks`, `calendar.booking`).
 fn is_class(receiver: &str) -> bool {
-    receiver.chars().next().is_some_and(|first| first.is_ascii_uppercase())
+    receiver
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_uppercase())
 }
 
 /// "a" or "an" before a word.
@@ -129,7 +129,11 @@ pub(super) fn member_list(table: &KindTable, receivers: &[&str], wanted: &str) -
 
     let noun = receivers_noun(receivers.iter().copied());
     let shown: Vec<&str> = names.iter().copied().take(MEMBERS_LISTED).collect();
-    let more = if names.len() > MEMBERS_LISTED { ", …" } else { "" };
+    let more = if names.len() > MEMBERS_LISTED {
+        ", …"
+    } else {
+        ""
+    };
     let docs = receivers.first().copied().unwrap_or("");
 
     let mut line = format!(
@@ -150,7 +154,12 @@ fn closest_name<'n>(names: &[&'n str], wanted: &str) -> Option<&'n str> {
 
     names
         .iter()
-        .map(|name| (edit_distance(&name.to_ascii_lowercase(), &wanted.to_ascii_lowercase()), *name))
+        .map(|name| {
+            (
+                edit_distance(&name.to_ascii_lowercase(), &wanted.to_ascii_lowercase()),
+                *name,
+            )
+        })
         .filter(|(distance, _)| *distance <= limit)
         .min()
         .map(|(_, name)| name)
@@ -166,7 +175,8 @@ fn edit_distance(left: &str, right: &str) -> usize {
         current.push(i + 1);
 
         for (j, right_byte) in right.iter().enumerate() {
-            let substitute = previous.get(j).copied().unwrap_or(0) + usize::from(left_byte != *right_byte);
+            let substitute =
+                previous.get(j).copied().unwrap_or(0) + usize::from(left_byte != *right_byte);
             let delete = previous.get(j + 1).copied().unwrap_or(0) + 1;
             let insert = current.get(j).copied().unwrap_or(0) + 1;
             current.push(substitute.min(delete).min(insert));

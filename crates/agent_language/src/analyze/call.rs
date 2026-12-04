@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use super::Analyzer;
 use super::expect::{Expectation, ordinal};
 use super::expr::strip_parens;
+use super::function::ParamSource;
 use super::messages::describe;
 use super::report::Resolved;
 use super::scope::{FnId, Slot};
-use super::function::ParamSource;
 use crate::ast::{Argument, ArrowFunction, Expression, ExpressionKind, Ident};
 use crate::diagnostic::{ErrorCode, Span};
 use crate::kinds::{Kind, Receiver};
@@ -35,9 +35,16 @@ impl CallbackArgs {
 
 impl Analyzer<'_> {
     /// A call expression: dispatches on the callee's form.
-    pub(super) fn call(&mut self, whole: &Expression, callee: &Expression, arguments: &[Argument]) -> Option<Kind> {
+    pub(super) fn call(
+        &mut self,
+        whole: &Expression,
+        callee: &Expression,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         match &callee.kind {
-            ExpressionKind::Member { object, property, .. } => self.method_call(whole, object, property, arguments),
+            ExpressionKind::Member {
+                object, property, ..
+            } => self.method_call(whole, object, property, arguments),
             ExpressionKind::Identifier(ident) => self.name_call(ident, arguments),
             _ => {
                 // E-CALLEE: a parenthesized expression, an index, the result of a
@@ -102,15 +109,26 @@ impl Analyzer<'_> {
     }
 
     /// `e.m(args)`.
-    fn method_call(&mut self, whole: &Expression, object: &Expression, property: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    fn method_call(
+        &mut self,
+        whole: &Expression,
+        object: &Expression,
+        property: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         if let ExpressionKind::Identifier(ident) = &strip_parens(object).kind {
             if let Some(id) = self.scopes.resolve(&ident.name)
-                && matches!(self.scopes.get(id).map(|binding| &binding.slot), Some(Slot::Module))
+                && matches!(
+                    self.scopes.get(id).map(|binding| &binding.slot),
+                    Some(Slot::Module)
+                )
             {
                 return self.module_call(property, arguments);
             }
 
-            if self.is_builtin(&ident.name) && !matches!(ident.name.as_str(), "undefined" | "NaN" | "Infinity") {
+            if self.is_builtin(&ident.name)
+                && !matches!(ident.name.as_str(), "undefined" | "NaN" | "Infinity")
+            {
                 return self.builtin_method_call(ident, property, arguments);
             }
         }
@@ -130,8 +148,12 @@ impl Analyzer<'_> {
         match object_kind {
             Kind::Obj(receivers) => self.sdk_call(whole, object, &receivers, property, arguments),
             kind if kind.is_data_like() => self.data_call(object, property, arguments),
-            Kind::List(_) | Kind::Tuple(_) => self.list_call(object, &object_kind, property, arguments),
-            Kind::Promise(inner) if matches!(property.name.as_str(), "then" | "catch" | "finally") => {
+            Kind::List(_) | Kind::Tuple(_) => {
+                self.list_call(object, &object_kind, property, arguments)
+            }
+            Kind::Promise(inner)
+                if matches!(property.name.as_str(), "then" | "catch" | "finally") =>
+            {
                 self.then_call(&inner, property, arguments)
             }
             Kind::Unknown => {
@@ -143,7 +165,9 @@ impl Analyzer<'_> {
                     property.span,
                     format!("`.{}(…)` called on a caught value", property.name),
                     format!("what was thrown is not known; only {readable} can be read"),
-                    Some(format!("{text} instanceof Error ? {text}.message : String({text})")),
+                    Some(format!(
+                        "{text} instanceof Error ? {text}.message : String({text})"
+                    )),
                 );
                 None
             }
@@ -153,9 +177,14 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::NoMember,
                     property.span,
-                    format!("`{}` called on an object holding SDK objects", property.name),
+                    format!(
+                        "`{}` called on an object holding SDK objects",
+                        property.name
+                    ),
                     "such an object has fields, not methods",
-                    Some(format!("call methods on its fields: `{text}.field.method(…)`")),
+                    Some(format!(
+                        "call methods on its fields: `{text}.field.method(…)`"
+                    )),
                 );
                 None
             }
@@ -168,13 +197,20 @@ impl Analyzer<'_> {
     }
 
     /// `x.push(e…)` on a pending empty array (K-PENDING).
-    fn push_into_pending(&mut self, id: usize, object: &Expression, arguments: &[Argument]) -> Option<Kind> {
+    fn push_into_pending(
+        &mut self,
+        id: usize,
+        object: &Expression,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let mut joined = Kind::Nil;
         let mut ok = true;
 
         for argument in arguments {
             let kinds = match argument {
-                Argument::Expression(expression) => self.element(expression, "an array").map(|kind| vec![kind]),
+                Argument::Expression(expression) => {
+                    self.element(expression, "an array").map(|kind| vec![kind])
+                }
                 Argument::Spread { argument, .. } => self.spread_elements(argument),
             };
 
@@ -191,7 +227,11 @@ impl Analyzer<'_> {
                         self.error(
                             ErrorCode::Mixed,
                             span,
-                            format!("{} and {} pushed together", describe(&joined), describe(&kind)),
+                            format!(
+                                "{} and {} pushed together",
+                                describe(&joined),
+                                describe(&kind)
+                            ),
                             "an array holds SDK objects or plain data, not both",
                             None,
                         );
@@ -210,8 +250,17 @@ impl Analyzer<'_> {
             .map(|argument| self.text(argument_span(argument)))
             .collect::<Vec<_>>()
             .join(", ");
-        let kind = if joined.is_data_like() { Kind::Data } else { Kind::list(joined) };
-        self.fix_pending(id, kind, object.span, format!("where `{pushed}` was pushed"));
+        let kind = if joined.is_data_like() {
+            Kind::Data
+        } else {
+            Kind::list(joined)
+        };
+        self.fix_pending(
+            id,
+            kind,
+            object.span,
+            format!("where `{pushed}` was pushed"),
+        );
         Some(Kind::Num)
     }
 
@@ -255,7 +304,10 @@ impl Analyzer<'_> {
             return None;
         }
 
-        if let Some((receiver, _)) = lookups.iter().find(|(_, lookup)| matches!(lookup, Lookup::Prop(_))) {
+        if let Some((receiver, _)) = lookups
+            .iter()
+            .find(|(_, lookup)| matches!(lookup, Lookup::Prop(_)))
+        {
             self.scan_arguments(arguments);
             let text = self.text(object.span);
             self.error(
@@ -329,7 +381,14 @@ impl Analyzer<'_> {
                     };
 
                     let accepted = kind.is_data_like()
-                        || matches!(kind, Kind::Obj(_) | Kind::List(_) | Kind::Tuple(_) | Kind::Record(_) | Kind::Opaque);
+                        || matches!(
+                            kind,
+                            Kind::Obj(_)
+                                | Kind::List(_)
+                                | Kind::Tuple(_)
+                                | Kind::Record(_)
+                                | Kind::Opaque
+                        );
 
                     if !accepted {
                         let text = self.text(expression.span);
@@ -338,7 +397,9 @@ impl Analyzer<'_> {
                                 let method = label.rsplit('.').next().unwrap_or(label);
                                 format!("await it first: `.{method}(await {text})`")
                             }
-                            Kind::Stream(_) => format!("collect it first with `for await (const item of {text})`"),
+                            Kind::Stream(_) => {
+                                format!("collect it first with `for await (const item of {text})`")
+                            }
                             Kind::Unknown => format!("pass `String({text})`"),
                             Kind::Raw => format!("pass `String({text})`"),
                             _ => "pass plain data or SDK objects".to_string(),
@@ -354,7 +415,9 @@ impl Analyzer<'_> {
                     }
                 }
                 Argument::Spread { argument, .. } => match self.value(argument) {
-                    Some(kind) if kind.is_data_like() || matches!(kind, Kind::List(_) | Kind::Tuple(_)) => {}
+                    Some(kind)
+                        if kind.is_data_like()
+                            || matches!(kind, Kind::List(_) | Kind::Tuple(_)) => {}
                     Some(kind) => {
                         self.spread_error(argument, &kind);
                         ok = false;
@@ -468,7 +531,12 @@ impl Analyzer<'_> {
     }
 
     /// K-CALL: a call of a function declared in the program.
-    fn user_call(&mut self, function: FnId, callee: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    fn user_call(
+        &mut self,
+        function: FnId,
+        callee: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let Some(info) = self.functions.get(function) else {
             return None;
         };
@@ -502,7 +570,12 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::Arg,
                     expression.span,
-                    format!("a {} argument to `{}`, which has {} parameters", ordinal(position), callee.name, params.len()),
+                    format!(
+                        "a {} argument to `{}`, which has {} parameters",
+                        ordinal(position),
+                        callee.name,
+                        params.len()
+                    ),
                     "each argument goes to the parameter at its position",
                     Some(format!("pass at most {} arguments", params.len())),
                 );
@@ -548,7 +621,13 @@ impl Analyzer<'_> {
 
     /// K-CALLBACK: a callback given to a built-in, which passes it the kinds
     /// in `args`. Returns the callback's result kind.
-    pub(super) fn callback(&mut self, argument: &Argument, args: &CallbackArgs, method: &str, conversions: bool) -> Option<Kind> {
+    pub(super) fn callback(
+        &mut self,
+        argument: &Argument,
+        args: &CallbackArgs,
+        method: &str,
+        conversions: bool,
+    ) -> Option<Kind> {
         let expression = match argument {
             Argument::Expression(expression) => expression,
             Argument::Spread { argument, span } => {
@@ -567,11 +646,25 @@ impl Analyzer<'_> {
         let inner = strip_parens(expression);
 
         match &inner.kind {
-            ExpressionKind::Arrow(arrow) => self.arrow(arrow, inner.span, ParamSource::Supplied { args, method }, None),
+            ExpressionKind::Arrow(arrow) => self.arrow(
+                arrow,
+                inner.span,
+                ParamSource::Supplied { args, method },
+                None,
+            ),
             ExpressionKind::Identifier(ident) => {
-                match self.scopes.resolve(&ident.name).and_then(|id| self.scopes.get(id)).map(|binding| binding.slot.clone()) {
-                    Some(Slot::Function(function)) => self.named_callback(function, ident, args, method),
-                    None if conversions && matches!(ident.name.as_str(), "String" | "Number" | "Boolean") => {
+                match self
+                    .scopes
+                    .resolve(&ident.name)
+                    .and_then(|id| self.scopes.get(id))
+                    .map(|binding| binding.slot.clone())
+                {
+                    Some(Slot::Function(function)) => {
+                        self.named_callback(function, ident, args, method)
+                    }
+                    None if conversions
+                        && matches!(ident.name.as_str(), "String" | "Number" | "Boolean") =>
+                    {
                         self.conversion_callback(ident, args, method)
                     }
                     _ => {
@@ -602,7 +695,12 @@ impl Analyzer<'_> {
 
     /// `.map(String)`, `.filter(Boolean)`: the value passed must be data, or
     /// any value for `Boolean`.
-    fn conversion_callback(&mut self, ident: &Ident, args: &CallbackArgs, method: &str) -> Option<Kind> {
+    fn conversion_callback(
+        &mut self,
+        ident: &Ident,
+        args: &CallbackArgs,
+        method: &str,
+    ) -> Option<Kind> {
         let first = args.supplied.first().cloned().unwrap_or(Kind::Nil);
         let result = match ident.name.as_str() {
             "Number" => Kind::Num,
@@ -613,7 +711,11 @@ impl Analyzer<'_> {
             self.error(
                 ErrorCode::Arg,
                 ident.span,
-                format!("`{}` given to `{method}` over {}", ident.name, describe(&first)),
+                format!(
+                    "`{}` given to `{method}` over {}",
+                    ident.name,
+                    describe(&first)
+                ),
                 "converting an SDK object to text or a number calls into it",
                 Some(format!("{method}((item) => item.id)")),
             );
@@ -624,7 +726,13 @@ impl Analyzer<'_> {
     }
 
     /// A function name used as a callback: it must accept every supplied argument.
-    fn named_callback(&mut self, function: FnId, ident: &Ident, args: &CallbackArgs, method: &str) -> Option<Kind> {
+    fn named_callback(
+        &mut self,
+        function: FnId,
+        ident: &Ident,
+        args: &CallbackArgs,
+        method: &str,
+    ) -> Option<Kind> {
         let params = self.functions.get(function)?.params.clone();
         let mut ok = true;
 
@@ -655,22 +763,47 @@ impl Analyzer<'_> {
     }
 
     /// K-THEN: `.then(f)`, `.then(f, g)`, `.catch(g)`, `.finally(h)` on `Promise(κ)`.
-    fn then_call(&mut self, inner: &Kind, property: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    fn then_call(
+        &mut self,
+        inner: &Kind,
+        property: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let method = format!(".{}", property.name);
 
         match (property.name.as_str(), arguments) {
             ("then", [fulfilled]) => {
-                let result = self.callback(fulfilled, &CallbackArgs::new(vec![inner.clone()]), &method, false)?;
+                let result = self.callback(
+                    fulfilled,
+                    &CallbackArgs::new(vec![inner.clone()]),
+                    &method,
+                    false,
+                )?;
                 Some(Kind::promise(result.awaited()))
             }
             ("then", [fulfilled, rejected]) => {
-                let result = self.callback(fulfilled, &CallbackArgs::new(vec![inner.clone()]), &method, false);
-                let recovered = self.callback(rejected, &CallbackArgs::new(vec![Kind::Unknown]), &method, false);
+                let result = self.callback(
+                    fulfilled,
+                    &CallbackArgs::new(vec![inner.clone()]),
+                    &method,
+                    false,
+                );
+                let recovered = self.callback(
+                    rejected,
+                    &CallbackArgs::new(vec![Kind::Unknown]),
+                    &method,
+                    false,
+                );
                 let (result, recovered) = (result?.awaited(), recovered?.awaited());
                 self.join_callback_results(&result, &recovered, property)
             }
             ("catch", [rejected]) => {
-                let recovered = self.callback(rejected, &CallbackArgs::new(vec![Kind::Unknown]), &method, false)?;
+                let recovered = self.callback(
+                    rejected,
+                    &CallbackArgs::new(vec![Kind::Unknown]),
+                    &method,
+                    false,
+                )?;
                 self.join_callback_results(inner, &recovered.awaited(), property)
             }
             ("finally", [settled]) => {
@@ -691,9 +824,15 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::Mixed,
                     at.span,
-                    format!("a promise of {} on success and {} on failure", describe(left), describe(right)),
+                    format!(
+                        "a promise of {} on success and {} on failure",
+                        describe(left),
+                        describe(right)
+                    ),
                     "a value is an SDK object or plain data, never either",
-                    Some("return `null` from the failure handler: `.catch(() => null)`".to_string()),
+                    Some(
+                        "return `null` from the failure handler: `.catch(() => null)`".to_string(),
+                    ),
                 );
                 None
             }
@@ -702,7 +841,12 @@ impl Analyzer<'_> {
 
     /// K-NOFN: an arrow in a position where functions are not values. The
     /// body is still analyzed so its calls are reported (A17).
-    pub(super) fn misplaced_arrow(&mut self, arrow: &ArrowFunction, span: Span, place: Option<&str>) {
+    pub(super) fn misplaced_arrow(
+        &mut self,
+        arrow: &ArrowFunction,
+        span: Span,
+        place: Option<&str>,
+    ) {
         self.function_value_error(span, place);
         self.arrow(arrow, span, ParamSource::Declared, None);
     }

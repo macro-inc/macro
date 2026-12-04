@@ -118,12 +118,18 @@ const DATA_METHODS: &[(&str, DataMethod)] = &[
 
 /// The row of an allowed data method, Date's `get…`/`set…` included.
 pub(super) fn data_method(name: &str) -> Option<DataMethod> {
-    if let Some((_, method)) = DATA_METHODS.iter().find(|(candidate, _)| *candidate == name) {
+    if let Some((_, method)) = DATA_METHODS
+        .iter()
+        .find(|(candidate, _)| *candidate == name)
+    {
         return Some(*method);
     }
 
     let date_accessor = (name.starts_with("get") || name.starts_with("set"))
-        && name.chars().nth(3).is_some_and(|letter| letter.is_ascii_uppercase())
+        && name
+            .chars()
+            .nth(3)
+            .is_some_and(|letter| letter.is_ascii_uppercase())
         && METHOD_NAMES
             .iter()
             .any(|(candidate, prototypes)| *candidate == name && *prototypes == ["Date"]);
@@ -203,7 +209,11 @@ impl ListMethod {
     fn mutates(self) -> bool {
         matches!(
             self,
-            ListMethod::Take | ListMethod::Push | ListMethod::Splice | ListMethod::Sort | ListMethod::Reverse
+            ListMethod::Take
+                | ListMethod::Push
+                | ListMethod::Splice
+                | ListMethod::Sort
+                | ListMethod::Reverse
         )
     }
 }
@@ -247,7 +257,12 @@ impl Analyzer<'_> {
     }
 
     /// K-DATACALL: `e.m(args)` with `e` data-like.
-    pub(super) fn data_call(&mut self, object: &Expression, property: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    pub(super) fn data_call(
+        &mut self,
+        object: &Expression,
+        property: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let name = property.name.as_str();
         let Some(method) = data_method(name) else {
             self.scan_arguments(arguments);
@@ -273,7 +288,11 @@ impl Analyzer<'_> {
                 let mut ok = true;
                 for argument in arguments {
                     let expression = match argument {
-                        Argument::Expression(expression) | Argument::Spread { argument: expression, .. } => expression,
+                        Argument::Expression(expression)
+                        | Argument::Spread {
+                            argument: expression,
+                            ..
+                        } => expression,
                     };
                     ok &= self.expect(
                         expression,
@@ -292,11 +311,19 @@ impl Analyzer<'_> {
                 let result = self.callback(first, &element(), &label, !flat);
                 let rest_ok = self.data_arguments(rest, &label);
                 let result = result?;
-                let result = if flat { self.flat_result(result, property)? } else { result };
+                let result = if flat {
+                    self.flat_result(result, property)?
+                } else {
+                    result
+                };
                 if !rest_ok {
                     return None;
                 }
-                Some(if result.is_data_like() { Kind::Data } else { Kind::list(result) })
+                Some(if result.is_data_like() {
+                    Kind::Data
+                } else {
+                    Kind::list(result)
+                })
             }
             DataMethod::Test | DataMethod::TestIndex => {
                 let (first, rest) = self.callback_first(arguments, &label, property.span)?;
@@ -304,11 +331,20 @@ impl Analyzer<'_> {
                 let result = self.callback(first, &element(), &label, conversions);
                 let rest_ok = self.data_arguments(rest, &label);
                 result?;
-                rest_ok.then_some(if method == DataMethod::Test { Kind::Data } else { Kind::Num })
+                rest_ok.then_some(if method == DataMethod::Test {
+                    Kind::Data
+                } else {
+                    Kind::Num
+                })
             }
             DataMethod::ForEach => {
                 let (first, rest) = self.callback_first(arguments, &label, property.span)?;
-                let result = self.callback(first, &CallbackArgs::new(vec![Kind::Data, Kind::Data, Kind::Data]), &label, false);
+                let result = self.callback(
+                    first,
+                    &CallbackArgs::new(vec![Kind::Data, Kind::Data, Kind::Data]),
+                    &label,
+                    false,
+                );
                 let rest_ok = self.data_arguments(rest, &label);
                 result?;
                 rest_ok.then_some(Kind::Nil)
@@ -317,7 +353,12 @@ impl Analyzer<'_> {
             DataMethod::Sort => match arguments {
                 [] => Some(Kind::Data),
                 [compare] => {
-                    self.callback(compare, &CallbackArgs::new(vec![Kind::Data, Kind::Data]), &label, false)?;
+                    self.callback(
+                        compare,
+                        &CallbackArgs::new(vec![Kind::Data, Kind::Data]),
+                        &label,
+                        false,
+                    )?;
                     Some(Kind::Data)
                 }
                 _ => {
@@ -412,7 +453,12 @@ impl Analyzer<'_> {
     }
 
     /// `reduce`/`reduceRight` on data (`list` is `None`) or on a list.
-    fn reduce(&mut self, arguments: &[Argument], list: Option<(&Kind, &Kind)>, label: &str) -> Option<Kind> {
+    fn reduce(
+        &mut self,
+        arguments: &[Argument],
+        list: Option<(&Kind, &Kind)>,
+        label: &str,
+    ) -> Option<Kind> {
         let (reducer, initial) = match arguments {
             [reducer] if list.is_none() => (reducer, None),
             [reducer, initial] => (reducer, Some(initial)),
@@ -434,9 +480,18 @@ impl Analyzer<'_> {
         let carried = match initial {
             Some(Argument::Expression(expression)) => match self.value(expression)? {
                 kind if kind.is_data_like() => Kind::Data,
-                kind @ (Kind::Obj(_) | Kind::List(_) | Kind::Tuple(_) | Kind::Record(_) | Kind::Promise(_)) => kind,
+                kind @ (Kind::Obj(_)
+                | Kind::List(_)
+                | Kind::Tuple(_)
+                | Kind::Record(_)
+                | Kind::Promise(_)) => kind,
                 other => {
-                    self.not_data(expression, &other, &format!("`{label}`"), "the initial value is plain data, SDK objects or lists");
+                    self.not_data(
+                        expression,
+                        &other,
+                        &format!("`{label}`"),
+                        "the initial value is plain data, SDK objects or lists",
+                    );
                     return None;
                 }
             },
@@ -448,7 +503,9 @@ impl Analyzer<'_> {
         };
 
         let supplied = match list {
-            Some((element, whole)) => vec![carried.clone(), element.clone(), Kind::Num, whole.clone()],
+            Some((element, whole)) => {
+                vec![carried.clone(), element.clone(), Kind::Num, whole.clone()]
+            }
             None => vec![carried.clone(), Kind::Data, Kind::Num, Kind::Data],
         };
 
@@ -456,7 +513,11 @@ impl Analyzer<'_> {
 
         if !result.fits(&carried) {
             let expression = match reducer {
-                Argument::Expression(expression) | Argument::Spread { argument: expression, .. } => expression,
+                Argument::Expression(expression)
+                | Argument::Spread {
+                    argument: expression,
+                    ..
+                } => expression,
             };
             self.misfit(
                 expression,
@@ -491,7 +552,10 @@ impl Analyzer<'_> {
     /// Where the kind of the binding an expression names came from.
     pub(super) fn holds_of(&self, expression: &Expression) -> Holds {
         if let ExpressionKind::Identifier(ident) = &strip_parens(expression).kind
-            && let Some(binding) = self.scopes.resolve(&ident.name).and_then(|id| self.scopes.get(id))
+            && let Some(binding) = self
+                .scopes
+                .resolve(&ident.name)
+                .and_then(|id| self.scopes.get(id))
         {
             return match &binding.slot {
                 Slot::Value {
@@ -506,7 +570,13 @@ impl Analyzer<'_> {
     }
 
     /// K-LISTCALL: `e.m(args)` with `e : List(κ)` or a tuple.
-    pub(super) fn list_call(&mut self, object: &Expression, list: &Kind, property: &Ident, arguments: &[Argument]) -> Option<Kind> {
+    pub(super) fn list_call(
+        &mut self,
+        object: &Expression,
+        list: &Kind,
+        property: &Ident,
+        arguments: &[Argument],
+    ) -> Option<Kind> {
         let name = property.name.as_str();
         let label = format!(".{name}");
         let is_tuple = matches!(list, Kind::Tuple(_));
@@ -527,7 +597,9 @@ impl Analyzer<'_> {
                 property.span,
                 format!("`{name}` called on {}", describe(list)),
                 why,
-                Some(format!("map it to data first: `{text}.map((item) => item.id).{name}(…)`")),
+                Some(format!(
+                    "map it to data first: `{text}.map((item) => item.id).{name}(…)`"
+                )),
             );
             return None;
         };
@@ -553,7 +625,11 @@ impl Analyzer<'_> {
                 } else {
                     result
                 };
-                Some(if result.is_data_like() { Kind::Data } else { Kind::list(result) })
+                Some(if result.is_data_like() {
+                    Kind::Data
+                } else {
+                    Kind::list(result)
+                })
             }
             ListMethod::Filter => {
                 let [predicate] = arguments else {
@@ -576,20 +652,33 @@ impl Analyzer<'_> {
                 match arguments {
                     [] => {}
                     [compare] => {
-                        self.callback(compare, &CallbackArgs::new(vec![element.clone(), element.clone()]), &label, false)?;
+                        self.callback(
+                            compare,
+                            &CallbackArgs::new(vec![element.clone(), element.clone()]),
+                            &label,
+                            false,
+                        )?;
                     }
                     _ => {
                         self.too_many(arguments, 1, &label);
                         return None;
                     }
                 }
-                Some(if method == ListMethod::Sort { list.clone() } else { fresh })
+                Some(if method == ListMethod::Sort {
+                    list.clone()
+                } else {
+                    fresh
+                })
             }
             ListMethod::Concat => {
                 let mut ok = true;
                 for argument in arguments {
                     let expression = match argument {
-                        Argument::Expression(expression) | Argument::Spread { argument: expression, .. } => expression,
+                        Argument::Expression(expression)
+                        | Argument::Spread {
+                            argument: expression,
+                            ..
+                        } => expression,
                     };
                     let Some(kind) = self.value(expression) else {
                         ok = false;
@@ -598,12 +687,22 @@ impl Analyzer<'_> {
                     // The result is a new array, so arguments are read, never shared.
                     let fits = match &kind {
                         Kind::List(other) => other.fits(&element),
-                        Kind::Tuple(positions) => positions.iter().all(|position| position.fits(&element)),
+                        Kind::Tuple(positions) => {
+                            positions.iter().all(|position| position.fits(&element))
+                        }
                         Kind::Empty | Kind::Nil => true,
                         other => other.fits(&element),
                     };
                     if !fits {
-                        self.misfit(expression, &kind, &fresh, &Expectation::Stored { target: self.text(object.span), holds: self.holds_of(object) });
+                        self.misfit(
+                            expression,
+                            &kind,
+                            &fresh,
+                            &Expectation::Stored {
+                                target: self.text(object.span),
+                                holds: self.holds_of(object),
+                            },
+                        );
                         ok = false;
                     }
                 }
@@ -644,7 +743,11 @@ impl Analyzer<'_> {
                         ok &= self.value(expression).is_some();
                     }
                 }
-                ok.then_some(if method == ListMethod::Includes { Kind::Data } else { Kind::Num })
+                ok.then_some(if method == ListMethod::Includes {
+                    Kind::Data
+                } else {
+                    Kind::Num
+                })
             }
             ListMethod::Reduce => self.reduce(arguments, Some((&element, list)), &label),
             ListMethod::Push => {
@@ -669,7 +772,15 @@ impl Analyzer<'_> {
                                 continue;
                             };
                             if let Some(kind) = kinds.iter().find(|kind| !kind.fits(&element)) {
-                                self.misfit(argument, kind, &element, &Expectation::Stored { target: target.clone(), holds: holds.clone() });
+                                self.misfit(
+                                    argument,
+                                    kind,
+                                    &element,
+                                    &Expectation::Stored {
+                                        target: target.clone(),
+                                        holds: holds.clone(),
+                                    },
+                                );
                                 ok = false;
                             }
                         }
@@ -690,7 +801,14 @@ impl Analyzer<'_> {
                     ok &= if position < 2 {
                         self.data_like(expression, "a position of `.splice`")
                     } else {
-                        self.expect(expression, &element, &Expectation::Stored { target: target.clone(), holds: holds.clone() })
+                        self.expect(
+                            expression,
+                            &element,
+                            &Expectation::Stored {
+                                target: target.clone(),
+                                holds: holds.clone(),
+                            },
+                        )
                     };
                 }
                 ok.then_some(fresh)
@@ -726,4 +844,3 @@ impl Analyzer<'_> {
         }
     }
 }
-

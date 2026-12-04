@@ -103,15 +103,20 @@ fn check(id: String, src: &str, table: Option<&agent_language::KindTable>) -> Ou
 
 /// Loads the kind table named by `--table`.
 fn load_table(path: &PathBuf) -> Result<agent_language::KindTable, String> {
-    let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    agent_language::KindTable::from_json(&text).map_err(|error| format!("{}: {error}", path.display()))
+    let text =
+        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    agent_language::KindTable::from_json(&text)
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The report of an accepted program, for a person.
 fn print_report(analysis: &agent_language::Analysis) {
     println!("accepted");
     for site in &analysis.calls {
-        let hint = site.hint.map(|hint| format!(" ({hint})")).unwrap_or_default();
+        let hint = site
+            .hint
+            .map(|hint| format!(" ({hint})"))
+            .unwrap_or_default();
         let kind = match site.kind {
             agent_language::SiteKind::Request => "calls",
             agent_language::SiteKind::Free => "free ",
