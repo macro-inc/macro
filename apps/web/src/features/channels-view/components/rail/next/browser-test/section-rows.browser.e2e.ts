@@ -6,6 +6,7 @@ const fixture =
 // The rows each section lists before its own: the row in view and the
 // virtualizer's overscan below it.
 const ROWS_BELOW_THE_FOLD = 7;
+const ROW_HEIGHT = 34;
 
 async function frames(page: Page, count: number) {
   await page.evaluate(
@@ -53,19 +54,35 @@ test('opening the sidebar creates only the rows each section shows', async ({
   );
 });
 
-test('a section scrolled into view lists the rows in view', async ({
+test('a section scrolled into view lists the rows in view and its overscan', async ({
   page,
 }) => {
   await openSidebar(page);
 
-  await page.getByTestId('sidebar').evaluate((sidebar) => {
-    const section = sidebar.querySelector('[data-section="channels"]');
-    if (!section) return;
-    sidebar.scrollTop +=
-      section.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
-  });
+  // Half a row into the channels section's sixteenth row, so no row sits on
+  // the edge of the view.
+  await page.getByTestId('sidebar').evaluate(
+    (sidebar, { rowHeight }) => {
+      const rows = sidebar.querySelector('[data-section-rows="channels"]');
+      if (!rows) return;
+      sidebar.scrollTop +=
+        rows.getBoundingClientRect().top -
+        sidebar.getBoundingClientRect().top +
+        15.5 * rowHeight;
+    },
+    { rowHeight: ROW_HEIGHT }
+  );
   await frames(page, 10);
 
-  await expect(page.locator('[data-row="channels-0"]')).toBeInViewport();
-  await expect(page.locator('[data-row="channels-12"]')).toBeInViewport();
+  // The rows mounted follow from where the section starts in the sidebar's
+  // scroll content: a start read from anywhere else moves them off the view.
+  const { inView, mounted, overscan } = await page.evaluate(() =>
+    window.readSectionRange('channels')
+  );
+  expect(inView[0]).toBe(15);
+  const first = Math.max(0, inView[0] - overscan);
+  const last = Math.min(39, inView[inView.length - 1] + overscan);
+  expect(mounted).toEqual(
+    Array.from({ length: last - first + 1 }, (_, index) => first + index)
+  );
 });

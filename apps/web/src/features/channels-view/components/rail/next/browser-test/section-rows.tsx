@@ -2,13 +2,25 @@ import '@app/index.css';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { ChannelRailVirtualizer } from '../ChannelRailVirtualizer';
+import {
+  CHANNEL_RAIL_OVERSCAN,
+  ChannelRailVirtualizer,
+} from '../ChannelRailVirtualizer';
 import { createSectionRowsScroll } from '../section-rows-scroll';
 
 declare global {
   interface Window {
     /** Every row the sidebar has created since it opened, and those mounted now. */
     readSectionRows: () => { created: string[]; mounted: string[] };
+    /**
+     * The rows of a section in the sidebar's view, from where they sit, and
+     * the rows it has mounted: those in view and an overscan either side.
+     */
+    readSectionRange: (name: string) => {
+      inView: number[];
+      mounted: number[];
+      overscan: number;
+    };
   }
 }
 
@@ -33,6 +45,28 @@ window.readSectionRows = () => ({
     (row) => row.dataset.row ?? ''
   ),
 });
+
+window.readSectionRange = (name) => {
+  const sidebar = document.querySelector('[data-testid="sidebar"]');
+  const viewport = document.querySelector(`[data-section-rows="${name}"]`);
+  const rows = SECTIONS.find((section) => section.key === name)?.rows ?? 0;
+  if (!sidebar || !viewport) return { inView: [], mounted: [], overscan: 0 };
+  const view = sidebar.getBoundingClientRect();
+  const top = viewport.getBoundingClientRect().top;
+  return {
+    inView: Array.from({ length: rows }, (_, index) => index).filter(
+      (index) =>
+        top + (index + 1) * ROW_HEIGHT > view.top &&
+        top + index * ROW_HEIGHT < view.bottom
+    ),
+    mounted: [
+      ...viewport.querySelectorAll<HTMLElement>(`[data-row^="${name}-"]`),
+    ]
+      .map((row) => Number(row.dataset.row?.slice(name.length + 1)))
+      .sort((a, b) => a - b),
+    overscan: CHANNEL_RAIL_OVERSCAN,
+  };
+};
 
 // One section as the sidebar's BrowseSection lays it out when the sidebar
 // scrolls its rows: a heading, then a viewport whose rows are listed in the
@@ -60,7 +94,7 @@ function Section(props: {
   return (
     <section data-section={props.name}>
       <h3 style={{ height: `${HEADING_HEIGHT}px`, margin: 0 }}>{props.name}</h3>
-      <div ref={setViewport}>
+      <div ref={setViewport} data-section-rows={props.name}>
         <ChannelRailVirtualizer
           keys={keys}
           scrollRoot={rowsScroll.root()}
@@ -101,7 +135,14 @@ function Sidebar() {
     <div
       ref={setRoot}
       data-testid="sidebar"
-      style={{ height: '600px', width: '280px', 'overflow-y': 'auto' }}
+      // Positioned like the rail's scroll root, so the section's start is read
+      // from the top of its scroll content, not from the page.
+      style={{
+        position: 'relative',
+        height: '600px',
+        width: '280px',
+        'overflow-y': 'auto',
+      }}
     >
       <div ref={setStack}>
         <ChannelRailVirtualizer
