@@ -319,6 +319,34 @@ test('keeps the format bar closed when a restored composer with mixed formatting
   await expect(formatBar(page)).toBeVisible();
 });
 
+test('closes the format bar on the first Escape and Command K on the next', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  const text = 'search messages from julia about budget';
+  await search.fill(text);
+  const input = dialog.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com budget');
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(formatBar(page)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(formatBar(page)).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveText(text);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  const again = await reopen(page);
+  await expect(
+    again.getByRole('textbox', { name: 'Your input', exact: true })
+  ).toHaveText(text);
+});
+
 test('keeps the extracted Search for while formatting leaves the words as they were', async ({
   page,
 }) => {
