@@ -1,3 +1,4 @@
+import type { CalendarTimeFormat } from '@app/features/calendar/types';
 import {
   parseMacroAppLink,
   sanitizeCalendarDescription,
@@ -7,7 +8,6 @@ import {
   removeCalendarMacroCall,
 } from '@app/features/calendar/utils/macro-call-link';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
-import type { CalendarTimeFormat } from '@app/features/calendar/types';
 import { SharedEventActions } from '@app/features/calendar-view/components/SharedEventActions';
 import {
   type CalendarMentionTarget,

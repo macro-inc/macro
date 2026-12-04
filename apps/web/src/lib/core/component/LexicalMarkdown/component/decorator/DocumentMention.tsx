@@ -1,7 +1,7 @@
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-target';
 import { calendarMentionTimeLabel } from '@app/features/calendar-view/mention-time-label';
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
-import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
