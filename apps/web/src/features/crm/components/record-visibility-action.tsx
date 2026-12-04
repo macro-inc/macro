@@ -50,6 +50,10 @@ function focusOpenSection(scope: ParentNode) {
   return !!control && document.activeElement === control;
 }
 
+/** Whether nothing holds focus, as after a focused control disappears. */
+const focusLost = () =>
+  !document.activeElement || document.activeElement === document.body;
+
 function VisibilityControl(props: RecordVisibilityActionProps) {
   const [confirming, setConfirming] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
@@ -68,19 +72,23 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     if (!submitting() || !returnFocus) return;
     const id = props.recordId;
     requestAnimationFrame(() => {
+      // Someone who moved on while the change saved keeps their focus.
+      if (!focusLost()) return;
       // A details sheet that stays open would pull focus back into itself.
       if (sheet?.isConnected) {
         sheet.focus({ preventScroll: true });
         return;
       }
-      const opposite = document.querySelector<HTMLButtonElement>(
+      // The same record can be open in another split.
+      const scope = pane ?? document;
+      const opposite = scope.querySelector<HTMLButtonElement>(
         `[data-crm-visibility-record="${CSS.escape(id)}"]`
       );
       opposite?.focus();
       if (opposite && document.activeElement === opposite) return;
       // The opposite control isn't on screen with the details closed or
       // another section open; the record keeps focus instead.
-      if (focusOpenSection(pane ?? document)) return;
+      if (focusOpenSection(scope)) return;
       pane?.focus({ preventScroll: true });
     });
   });
@@ -114,6 +122,11 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
         if (!alive) return;
         setSubmitting(false);
         setFailed(true);
+        if (!returnFocus || confirming()) return;
+        // The mutation leaves pending, which re-enables the button, after this.
+        requestAnimationFrame(() => {
+          if (alive && focusLost()) button?.focus();
+        });
       }
     );
   };

@@ -721,3 +721,45 @@ test('restoring a person by keyboard with the details open focuses Archive', asy
     .press('Enter');
   await expect(archiveAction(page)).toBeFocused();
 });
+
+test('restoring a person by keyboard keeps focus in its own split', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/?archived&otherSplit');
+  const other = page.getByRole('region', { name: 'Other split' });
+  await page
+    .locator('[data-split-id="fixture"]')
+    .getByRole('button', { name: 'Restore', exact: true })
+    .press('Enter');
+  await expect(
+    other.getByRole('button', { name: 'Archive person' })
+  ).toBeVisible();
+  await expect(openSection(page, 'Overview', isMobile)).toBeFocused();
+});
+
+test('moving on while a person restore saves keeps focus where it went', async ({
+  page,
+}) => {
+  await page.goto('/?archived');
+  await page.evaluate(() => window.archiveFixture.holdNext());
+  await page
+    .getByRole('button', { name: 'Restore', exact: true })
+    .press('Enter');
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await share.focus();
+  await page.evaluate(() => window.archiveFixture.release());
+  await expect(
+    page.getByRole('button', { name: 'Archived — details' })
+  ).toHaveCount(0);
+  await expect(share).toBeFocused();
+});
+
+test('a failed person restore puts focus back on Restore', async ({ page }) => {
+  await page.goto('/?archived');
+  await page.evaluate(() => window.archiveFixture.failNext());
+  const restore = page.getByRole('button', { name: 'Restore', exact: true });
+  await restore.press('Enter');
+  await expect(page.getByText('Could not restore. Try again.')).toBeVisible();
+  await expect(restore).toBeFocused();
+});
