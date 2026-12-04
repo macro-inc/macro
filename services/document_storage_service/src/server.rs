@@ -1130,6 +1130,11 @@ async fn run_server() -> anyhow::Result<()> {
             provider: passwords_provider,
             availability: passwords_availability,
             setup: passwords_setup,
+            changes: Arc::new(
+                crate::outbound::passwords_vault_changes::KafkaVaultChanges {
+                    broker: macro_event_broker.clone(),
+                },
+            ),
         }),
         authorization: authorization_state.clone(),
     };
