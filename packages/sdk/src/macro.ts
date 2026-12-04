@@ -486,8 +486,11 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
 export {
   type ApprovalDanger,
+  ApprovalNotFoundError,
   ApprovalRequest,
   type ApprovalStatus,
+  ApprovalUnusableError,
+  type ApprovalUnusableReason,
 } from './entities/agent-approvals/approval-request';
 export {
   AgentApprovalNamespace,

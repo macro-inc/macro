@@ -1,9 +1,10 @@
 import type {
   AgentApprovalDanger,
+  AgentApprovalFailure,
   AgentApprovalState,
   AgentApprovalStatus,
 } from '../../../generated/storage/types.gen';
-import { unwrap } from '../../utils';
+import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 
 /** What makes an action an agent asks approval for dangerous. */
@@ -15,6 +16,49 @@ export type ApprovalDanger = AgentApprovalDanger;
  * or `expired` an hour after it was made.
  */
 export type ApprovalStatus = AgentApprovalStatus;
+
+/** Why an approval can't be spent: the agent must not act. */
+export type ApprovalUnusableReason =
+  | 'not_approved'
+  | 'expired'
+  | 'already_used'
+  | 'danger_mismatch';
+
+const unusableReasons: readonly ApprovalUnusableReason[] = [
+  'not_approved',
+  'expired',
+  'already_used',
+  'danger_mismatch',
+];
+
+/** Thrown by `use()` when the approval can't be spent; `reason` says why. */
+export class ApprovalUnusableError extends MacroError {
+  constructor(readonly reason: ApprovalUnusableReason) {
+    super(`approval can't be used: ${reason}`);
+    this.name = 'ApprovalUnusableError';
+  }
+}
+
+/** Thrown when the request isn't there, or isn't the asking agent's. */
+export class ApprovalNotFoundError extends MacroError {
+  constructor(readonly id: string) {
+    super(`no approval request ${id}`);
+    this.name = 'ApprovalNotFoundError';
+  }
+}
+
+/** The typed refusal for a failed answer the caller can act on, if it is one. */
+const refusalOf = (
+  id: string,
+  status: number | undefined,
+  error: AgentApprovalFailure | undefined,
+): MacroError | undefined => {
+  if (status === 404) return new ApprovalNotFoundError(id);
+  const reason = unusableReasons.find((each) => each === error?.code);
+  if (status === 409 && reason !== undefined)
+    return new ApprovalUnusableError(reason);
+  return undefined;
+};
 
 /**
  * An agent's request, in a channel, for a person to approve one dangerous
@@ -71,29 +115,31 @@ export class ApprovalRequest {
     return this.state?.usedAt;
   }
 
-  /** Read the request's current state. */
+  /** Read the request's current state; `ApprovalNotFoundError` when it isn't there. */
   async get(): Promise<ApprovalRequest> {
-    this.state = unwrap(
-      await this.client.storage.agentApprovalsAgentGet({
-        path: { request: this.id },
-      }),
-    );
+    const result = await this.client.storage.agentApprovalsAgentGet({
+      path: { request: this.id },
+    });
+    const refused = refusalOf(this.id, result.response?.status, result.error);
+    if (refused !== undefined) throw refused;
+    this.state = unwrap(result);
     return this;
   }
 
   /**
    * Spend the approval right before taking the action, naming its danger.
    * It succeeds once, while the request is approved and unexpired; any other
-   * answer (`not_approved`, `expired`, `already_used`, `danger_mismatch`)
-   * throws, and the agent must not act.
+   * answer throws `ApprovalUnusableError` with its reason (`not_approved`,
+   * `expired`, `already_used`, `danger_mismatch`), and the agent must not act.
    */
   async use(danger: ApprovalDanger): Promise<ApprovalRequest> {
-    this.state = unwrap(
-      await this.client.storage.agentApprovalsAgentUse({
-        path: { request: this.id },
-        body: { danger },
-      }),
-    );
+    const result = await this.client.storage.agentApprovalsAgentUse({
+      path: { request: this.id },
+      body: { danger },
+    });
+    const refused = refusalOf(this.id, result.response?.status, result.error);
+    if (refused !== undefined) throw refused;
+    this.state = unwrap(result);
     return this;
   }
 }
