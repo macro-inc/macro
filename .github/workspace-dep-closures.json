@@ -17715,6 +17715,7 @@
       "crates/bot_id",
       "crates/bot_token",
       "crates/cowlike",
+      "crates/database_env_vars",
       "crates/document_sub_type",
       "crates/genai_telemetry",
       "crates/harness_id",
