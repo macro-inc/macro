@@ -183,6 +183,9 @@ pub(crate) struct DssSharedReadPeople {
     pub(crate) access: Arc<EntityAccessService>,
 }
 
+/// How a reader sees someone with no first or last name.
+const UNNAMED_PERSON: &str = "Someone";
+
 impl SharedReadPeople for DssSharedReadPeople {
     async fn name(&self, user: &MacroUserIdStr<'static>) -> Result<String, ArtifactError> {
         let row = sqlx::query!(
@@ -208,7 +211,9 @@ impl SharedReadPeople for DssSharedReadPeople {
                     .join(" ")
             })
             .filter(|name| !name.is_empty());
-        Ok(name.unwrap_or_else(|| user.as_ref().trim_start_matches("macro|").to_owned()))
+        // Never the user id: it holds their email, and this name reaches
+        // everyone who reads the artifact, visitors by link included.
+        Ok(name.unwrap_or_else(|| UNNAMED_PERSON.to_owned()))
     }
 
     async fn team_of(&self, user: &MacroUserIdStr<'static>) -> Result<Option<Uuid>, ArtifactError> {

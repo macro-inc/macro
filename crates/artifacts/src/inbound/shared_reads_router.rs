@@ -359,10 +359,11 @@ pub async fn served_read_response<T: SharedReadsApi>(
 }
 
 /// Refuses any program (an agent's code, a routine run, an artifact's page)
-/// whatever its access. Approving, revoking and refreshing are a person's
-/// decisions, and a preview shows rows read with the owner's own access
-/// before anyone agreed to share them, so a page the owner opens must not
-/// read it.
+/// whatever its access, and every credential but the person's own session:
+/// an API key, an SDK or MCP token, or an account manager's credential.
+/// Approving, revoking and refreshing are a person's decisions, and a
+/// preview shows rows read with the owner's own access before anyone agreed
+/// to share them, so a page the owner opens must not read it.
 async fn person_only<Auth: MacroAuthorizationService>(
     State(authorization): State<MacroAuthorizationState<Auth>>,
     request: Request,
@@ -378,7 +379,9 @@ async fn person_only<Auth: MacroAuthorizationService>(
         Ok(caller) => caller,
         Err(rejection) => return rejection.into_response(),
     };
-    if is_program_run(caller.authorization.attribution(), &parts.headers) {
+    if !caller.authorization.is_human_session()
+        || is_program_run(caller.authorization.attribution(), &parts.headers)
+    {
         return ArtifactError::NotArtifactOwner.into_response();
     }
     next.run(Request::from_parts(parts, body)).await
@@ -409,7 +412,9 @@ where
     }
 }
 
-/// The artifact's shared reads: what each shows and where it stands.
+/// The artifact's shared reads: what each shows and where it stands. Not
+/// for someone here only by the public link: it names the owner and their
+/// databases.
 #[utoipa::path(
     tag = "artifacts",
     get,
@@ -419,6 +424,7 @@ where
     responses(
         (status = 200, body = SharedReadsResponse),
         (status = 401, body = ErrorResponse),
+        (status = 403, description = "Only the artifact's link lets the caller in", body = ErrorResponse),
         (status = 404, body = ErrorResponse),
     )
 )]
@@ -432,6 +438,9 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    if state.audience.audience(&access.entity_access_receipt).await? == Audience::Visitor {
+        return Err(ArtifactError::LinkOnly);
+    }
     let overview = state
         .service
         .overview(&access.entity_access_receipt)
