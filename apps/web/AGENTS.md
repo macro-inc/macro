@@ -1187,6 +1187,16 @@ same suite's `swipe-done.browser.e2e.ts` swipes a row in the real
 feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
 
+A channel message's preview is its own words (`channelMessagePreview` in
+`features/notifications/notification-metadata.ts`): `withoutReplyQuotes` leaves
+out the `<m-reply-target>` quotes a reply opens with, which `StaticMarkdown` otherwise
+draws as a raw chip once a sender name or "Reacted to:" precedes it, and a
+message of only attachments (`hasAttachments`) says "Sent an attachment", as
+pushes and the digest do. An invite's message (Notifications rows) and a
+message that names a document (Home cards) leave the quotes out too. The same suite's `message-previews.browser.e2e.ts`
+(`?previews`) checks a quoting reply in a direct message, a group chat and a
+reaction, and an image-only message, on desktop and phone.
+
 Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
 an unfolded notification, with and without a preview, and checks each press
 completes the next one and the arrows go on from it, not from the top.
