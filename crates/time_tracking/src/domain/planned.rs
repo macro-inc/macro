@@ -74,6 +74,20 @@ pub struct PlannedSession {
     pub updated_at: DateTime<Utc>,
 }
 
+/// A planned session a stopped timer's entry replaced, as it stood: what
+/// Undo on that switch sends back to plan it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacedSession {
+    /// The session's id.
+    pub id: Uuid,
+    /// When it was planned to start.
+    pub starts_at: DateTime<Utc>,
+    /// When it was planned to end.
+    pub ends_at: DateTime<Utc>,
+}
+
 /// When a session starts and ends, validated against the session rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionSpan {
@@ -170,6 +184,8 @@ pub struct PlannedSessionPageRequest {
     pub limit: Option<u8>,
     /// Continue after this session.
     pub after: Option<PlannedSessionCursor>,
+    /// Only sessions ending after this instant: under way or still to come.
+    pub from: Option<DateTime<Utc>>,
 }
 
 /// The caller's sessions on a task, earliest start first.
@@ -213,8 +229,14 @@ impl SessionRange {
 
     /// The earliest start a session overlapping the span can have.
     pub fn earliest_start(&self) -> DateTime<Utc> {
-        self.from - TimeDelta::minutes(i64::from(MAX_SESSION_MINUTES))
+        earliest_start_ending_after(self.from)
     }
+}
+
+/// The earliest start a session ending after `instant` can have: one longest
+/// session before it.
+pub fn earliest_start_ending_after(instant: DateTime<Utc>) -> DateTime<Utc> {
+    instant - TimeDelta::minutes(i64::from(MAX_SESSION_MINUTES))
 }
 
 /// The caller's sessions overlapping a span, earliest start first.

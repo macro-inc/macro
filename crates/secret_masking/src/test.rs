@@ -86,6 +86,39 @@ fn no_shape_is_written_to_match_a_mask() {
 }
 
 #[test]
+fn find_shapes_reports_shapes_and_leaves_random_ids() {
+    let text = format!(
+        "key xox{} and tool toolu_01AbCdEfGhIjKlMnOpQrStUv",
+        "b-1234567890-abcdefghij"
+    );
+    let found = crate::find_shapes(&text);
+    assert_eq!(
+        found,
+        vec![crate::FoundSecret {
+            kind: SecretKind::SlackToken,
+            hint: "xoxb-",
+            secret: "1234567890-abcdefghij",
+        }]
+    );
+}
+
+#[test]
+fn mask_known_masks_the_known_values_and_no_shape() {
+    let token = format!("xox{}", "b-1234567890-abcdefghij");
+    let text = format!(r#"{{"key":"header-value-0123456789","note":"{token}"}}"#);
+    let masker = Masker::new([KnownSecret {
+        name: None,
+        value: "header-value-0123456789",
+    }]);
+    let masked = masker.mask_known(&text);
+    assert_eq!(
+        masked.text,
+        format!(r#"{{"key":"…[redacted]","note":"{token}"}}"#)
+    );
+    assert_eq!(masked.count, 1);
+}
+
+#[test]
 fn text_with_nothing_to_mask_is_borrowed() {
     let masked = mask("nothing secret here");
     assert!(matches!(masked.text, std::borrow::Cow::Borrowed(_)));

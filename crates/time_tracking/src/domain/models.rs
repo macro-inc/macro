@@ -9,6 +9,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::domain::planned::ReplacedSession;
+
 /// The longest single entry, typed or timed: 24 hours.
 pub const MAX_ENTRY_MINUTES: u16 = 24 * 60;
 
@@ -399,6 +401,9 @@ pub struct StartTimer {
     /// The caller's session on the task to work from, which the entry the
     /// timer saves replaces.
     pub planned_session_id: Option<Uuid>,
+    /// A session the switch being undone replaced, to plan again and work
+    /// from; only Undo sends it, never with `planned_session_id`.
+    pub restore_session: Option<ReplacedSession>,
 }
 
 /// A started timer, and the entry saved for the timer it replaced.
@@ -410,9 +415,9 @@ pub struct StartedTimer {
     pub timer: RunningTimer,
     /// The previous timer's saved entry, when starting stopped one that ran half a minute or more.
     pub stopped: Option<LoggedTime>,
-    /// The planned session that saved entry replaced, when the previous timer
-    /// was started from one.
-    pub stopped_replaced_session_id: Option<Uuid>,
+    /// The planned session that saved entry replaced, as it stood, when the
+    /// previous timer was started from one.
+    pub stopped_replaced_session: Option<ReplacedSession>,
 }
 
 /// What a stopped timer logs.

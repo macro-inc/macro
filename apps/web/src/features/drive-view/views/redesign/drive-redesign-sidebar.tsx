@@ -326,7 +326,7 @@ export function DriveRedesignSidebarContent(props: {
             <FolderPlusIcon class="size-3.5" />
           </CollapsibleSection.Action>
           <CollapsibleSection.Action
-            aria-label={t('drive.searchDrivePlaceholder')}
+            aria-label={t('drive.searchFolders')}
             onClick={() => {
               folderSearch.toggle();
               if (folderSearch.isOpen()) state.setRootOpen(true);
@@ -347,7 +347,13 @@ export function DriveRedesignSidebarContent(props: {
           </Show>
           <ViewSidebar.Nav aria-label={t('drive.myFolders')}>
             <Show when={creatingSidebarParentId() === null}>
-              <div class="mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
+              {/* The new folder's own row stands in while its name is written. */}
+              <div
+                class={cn(
+                  'mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2',
+                  inlineEdit.isPending() && 'hidden'
+                )}
+              >
                 <FolderIcon class="size-4 shrink-0 text-accent" />
                 <InlineNameInput
                   initialValue=""

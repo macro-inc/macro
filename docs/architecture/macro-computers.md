@@ -452,6 +452,10 @@ holding macrod's socket issues the agent's environment through its
 agent's key) and sends it down that socket as `ToRuntimeMessage::ApplyAgent`,
 with the setup `traceparent` the agent's start joins.
 Each macrod connection hands it over again until the agent reports online.
+After that, only an operator's redelivery (`hosted_runtimes::domain::agent_redelivery`,
+`teammates_admin computers redeliver`) hands a running agent its environment
+again, issued with team_agents' `redeliver_enrollment`, which keeps the
+agent's previous key until it reports online with the new one.
 team_agents reads an agent computer's roster state with
 `ComputerService::status_for_roster` (answered on a detached fleet too) and
 releases it with `request_release` when the agent is removed: normal release

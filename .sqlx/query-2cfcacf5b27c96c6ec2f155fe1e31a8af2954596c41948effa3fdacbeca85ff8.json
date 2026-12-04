@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity\n            SET status = 'imported', entity_id = $3, entity_type = $4, waiting_on = NULL,\n                last_error = NULL, updated_at = NOW()\n            WHERE user_id = $1 AND id = $2 AND status = 'importing'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2cfcacf5b27c96c6ec2f155fe1e31a8af2954596c41948effa3fdacbeca85ff8"
+}

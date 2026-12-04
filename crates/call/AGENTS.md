@@ -138,6 +138,15 @@ in-call chat.
 - `GET /call/{channel_id}` remains the shipped get-or-create path. New callers
   start with `POST /call/{channel_id}` and join a specific live session with
   `POST /call/record/{call_id}/join`; the latter never creates a call.
+- A call with no channel is a standalone Macro call (never team-shared, listed
+  only through a viewer's own grant) unless it is imported
+  (`CallRecord::imported`): its owner may share an import with the team, and
+  team and channel grants list it like a channel call's (`team_shareable`,
+  `list_reach`).
+  Imports are not in `call_records`, so call search does not see them:
+  `get_accessible_call_ids` and the search backfill read only `call_records`,
+  and keep their own channel-or-own-grant rule for native calls. Making
+  imports searchable means changing both, not only `list_reach`.
 - A view grant alone does not admit a user to a live call. Channel membership,
   standalone ownership, attendance, or an explicit invite is required.
 - Every authenticated token-producing HTTP route refuses a program
@@ -167,7 +176,8 @@ in-call chat.
   list, downloads without `part`) keep working; recorder webhooks update both
   by egress id. Archive closes an open part at the session's end.
 - Stop and resume each hold the call's recording (`recording_change_until`, a
-  30 s lease) for their whole run, and a second one gets 409: a stop lists and
+  30 s lease) for their whole run; a second one waits up to 10 s for the hold,
+  then gets 409: a stop lists and
   deletes every transcription dispatch in the room, so it must never run beside
   a resume that just dispatched one, and the later room announcement must be
   the one that holds. Each runs on its own task (`RecordingChange`) and
@@ -176,6 +186,11 @@ in-call chat.
   after the answer, still under the hold, which is let go only when they are
   done. A stop stops its media at once beside the announcement and retries a
   failure five times over about 8 s; it never announces recording again. A
+  recorder still running then is tried again for about four minutes after the
+  hold is let go (`keep_stopping_runaway_recorder`, counted as
+  `call.recording.runaway_recorders`), since it writes into the stopped part's
+  file. The service tracks these tasks: a host awaits
+  `CallServiceImpl::finish_recording_changes` after its graceful shutdown. A
   resume announces before it starts the recorder and the agent, so a
   participant who never agreed unpublishes first; when the announcement or
   the media fail it runs the stop's steps (`roll_back_resume`) and announces

@@ -15,7 +15,7 @@ import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
-import { Button } from '@ui';
+import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { RedesignFolderTree } from '../../components/redesign/redesign-folder-tree';
@@ -275,7 +275,13 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
           <CollapsibleSection.Content>
             <ViewSidebar.Nav aria-label={t('drive.myFolders')}>
               <Show when={creatingSidebarParentId() === null}>
-                <div class="flex min-h-11 items-center gap-2 px-2">
+                {/* The new folder's own row stands in while its name is written. */}
+                <div
+                  class={cn(
+                    'flex min-h-11 items-center gap-2 px-2',
+                    inlineEdit.isPending() && 'hidden'
+                  )}
+                >
                   <FolderIcon class="size-4 shrink-0 text-ink-muted" />
                   <InlineNameInput
                     initialValue=""

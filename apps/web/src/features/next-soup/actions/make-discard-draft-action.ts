@@ -3,7 +3,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { type EmailEntity, type EntityData, isEmailEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { useDeleteDraftMutation } from '@queries/email/draft';
-import { publishDraftLifecycleChange } from '@queries/email/draft-lifecycle-events';
+import { publishDraftDeleted } from '@queries/email/draft-lifecycle-events';
 import {
   deleteEmailDraftQueued,
   draftQueueActive,
@@ -48,6 +48,7 @@ export const makeDiscardDraftAction = () => {
     draft: ThreadDraftHandle
   ): Promise<Result<void, DiscardFailure>> => {
     const { threadId } = draft;
+    let queued = false;
     if (draftQueueActive()) {
       const outcome = await ResultAsync.fromPromise(
         deleteEmailDraftQueued({
@@ -60,6 +61,7 @@ export const makeDiscardDraftAction = () => {
       if (outcome.isErr()) return err(outcome.error);
       if (outcome.value.kind === 'rejected')
         return err({ kind: 'rejected', code: outcome.value.code });
+      queued = outcome.value.kind === 'queued';
     } else {
       const removed = await ResultAsync.fromPromise(
         remove.mutateAsync({
@@ -73,7 +75,7 @@ export const makeDiscardDraftAction = () => {
       if (removed.isErr()) return err(removed.error);
     }
     // An open composer on this draft rereads it and closes.
-    publishDraftLifecycleChange(draft.draftId, draft.inboxId);
+    publishDraftDeleted(draft.draftId, draft.inboxId, { queued });
     return ok(undefined);
   };
 
@@ -136,21 +138,11 @@ export const makeDiscardDraftAction = () => {
     const failures = results.flatMap((result) =>
       result.isErr() ? [result.error] : []
     );
-    if (failures.length > 0) {
-      failures.forEach(reportFailure);
-      if (failures.some((failure) => failure.kind !== 'rejected'))
-        toast.failure(t('entityActions.toastDiscardDraftFailed'));
-      return;
-    }
-    const discarded = results.reduce(
-      (sum, result) => sum + (result.isOk() ? result.value : 0),
-      0
-    );
-    if (discarded === 0) return;
-    toast.success(
-      t('entityActions.toastDiscardedDrafts', { count: discarded }),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
+    // The row's draft badge and preview fall back to the thread.
+    if (failures.length === 0) return;
+    failures.forEach(reportFailure);
+    if (failures.some((failure) => failure.kind !== 'rejected'))
+      toast.failure(t('entityActions.toastDiscardDraftFailed'));
   };
 
   /** Rows stay where they are, even though the thread's sort time moves back

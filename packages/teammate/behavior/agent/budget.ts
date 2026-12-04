@@ -64,6 +64,8 @@ export type Ledger = {
   readonly add: (day: Temporal.PlainDate, spend: Spend) => Promise<void>;
   /** What the runs of that day spent, in USD. */
   readonly spent: (day: Temporal.PlainDate) => Promise<number>;
+  /** That day's finished runs, oldest first. */
+  readonly spends: (day: Temporal.PlainDate) => Promise<readonly Spend[]>;
   /** The last day the owner was told its cap was reached, so a restart doesn't tell them again. */
   readonly told: {
     readonly read: () => Promise<string | undefined>;
@@ -83,21 +85,23 @@ export const fileLedger = ({
   readonly disk: Pick<Disk, 'read' | 'write' | 'append'>;
   readonly join: (...parts: readonly string[]) => string;
   readonly directory: string;
-}): Ledger => ({
-  add: (day, spend) =>
-    disk.append(join(directory, dayFile(day)), jsonLine(spend)),
-  spent: async (day) =>
-    parseLines(Spend, await disk.read(join(directory, dayFile(day)))).reduce(
-      (sum, { costUsd }) => sum + costUsd,
-      0
-    ),
-  told: {
-    read: async () =>
-      (await disk.read(join(directory, toldFile)))?.trim() || undefined,
-    write: (day) =>
-      disk.write(join(directory, toldFile), `${day.toString()}\n`),
-  },
-});
+}): Ledger => {
+  const spends = async (day: Temporal.PlainDate): Promise<readonly Spend[]> =>
+    parseLines(Spend, await disk.read(join(directory, dayFile(day))));
+  return {
+    add: (day, spend) =>
+      disk.append(join(directory, dayFile(day)), jsonLine(spend)),
+    spent: async (day) =>
+      (await spends(day)).reduce((sum, { costUsd }) => sum + costUsd, 0),
+    spends,
+    told: {
+      read: async () =>
+        (await disk.read(join(directory, toldFile)))?.trim() || undefined,
+      write: (day) =>
+        disk.write(join(directory, toldFile), `${day.toString()}\n`),
+    },
+  };
+};
 
 /** The directory, in the run bucket, the ledger and every `told` file are kept in. */
 export const budgetOwner = 'budget';
@@ -173,19 +177,7 @@ export const dailyRoom =
       caps.perDayUsd - (await ledger.spent(dayAt(clock.now(), timeZone)))
     );
 
-/** How a refused wake's error starts: the first of the day, which is the one to tell the owner, and the rest. */
-const noticePrefix = 'budget: ';
-const repeatPrefix = 'budget (already told): ';
-
 const dollars = (usd: number): string => `$${usd.toFixed(2)}`;
-
-/** Whether a wake's error is the budget refusing it: the wake never ran. */
-export const budgetRefused = (error: string): boolean =>
-  error.startsWith(noticePrefix) || error.startsWith(repeatPrefix);
-
-/** The line for the owner when a wake was refused for the first time today, or undefined for any other failure. */
-export const budgetNotice = (error: string): string | undefined =>
-  error.startsWith(noticePrefix) ? error.slice(noticePrefix.length) : undefined;
 
 /** How the agent tells its owner it is paused. */
 export type OwnerLine = {
@@ -242,22 +234,11 @@ export const outOfCreditsLine =
   "I'm out of AI credits, so I've stopped. Add credits or turn on automatic reload in Settings, under Usage.";
 
 /**
- * How a wake that ended out of AI credits fails: this prefix, then the
- * provider's error as the wake gave it, so logs and spans keep what the
- * gateway said. Not a budget refusal: the wake ran.
- */
-const creditsPrefix = 'out of AI credits: ';
-
-/** Whether a wake's error is `budgeted` ending it for being out of AI credits (not the daily cap). */
-export const creditsRefused = (error: string): boolean =>
-  error.startsWith(creditsPrefix);
-
-/**
  * The agent, held to the daily cap. A wake on a day that has spent the cap
- * isn't started: it fails, so the runtime fires `hooks.failed`, and only the
- * first such failure of the day carries a `budgetNotice`. A wake that ends
- * with its payer out of AI credits fails with `creditsRefused`'s prefix,
- * and the owner hears it once a day.
+ * isn't started: it fails for reason `budget`, and the owner hears why with
+ * the first one each day. A wake that ends with its payer out of AI credits
+ * fails for reason `credits`, keeping the provider's error for logs and
+ * spans, and the owner hears it once a day.
  */
 export const budgeted = ({
   agent,
@@ -283,10 +264,14 @@ export const budgeted = ({
     const spent = await ledger.spent(day);
     if (spent < caps.perDayUsd) return undefined;
     const why = `I've spent ${dollars(spent)} today, which reaches my daily cap of ${dollars(caps.perDayUsd)} (budgetUsdPerDay in agent.json), so I won't wake again until midnight (${timeZone}).`;
-    if ((await ledger.told.read()) === day.toString())
-      return { kind: 'failed', error: `${repeatPrefix}${why}` };
+    const refused: Woke = { kind: 'failed', reason: 'budget', error: why };
+    if ((await ledger.told.read()) === day.toString()) return refused;
+    // Kept as told before the line goes out, so it is never said twice.
     await ledger.told.write(day);
-    return { kind: 'failed', error: `${noticePrefix}${why}` };
+    const sent = await owner.tell(why);
+    if (sent.outcome !== 'sent')
+      await owner.log({ budget_line: 'cap', ...sent });
+    return refused;
   };
   /** A wake that ended out of AI credits: the owner told once a day. */
   const outOfCreditsPause = (error: string): Promise<Woke> =>
@@ -307,7 +292,7 @@ export const budgeted = ({
         if (sent.outcome !== 'sent')
           await owner.log({ credits_line: 'out', ...sent });
       }
-      return { kind: 'failed', error: `${creditsPrefix}${error}` };
+      return { kind: 'failed', reason: 'credits', error };
     });
   return {
     wake: async (wake) => {
