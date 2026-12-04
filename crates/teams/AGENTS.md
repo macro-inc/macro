@@ -2,196 +2,82 @@
 
 ## What it is
 
-Part of account/workspace management — team membership, invites, roles,
-CRM/analytics settings, and the `macro.teams` lifecycle event producer that
-other features (billing, CRM) subscribe to. See `README.md` for the full
-event contract (schema, sanitization, delivery semantics).
+Team membership, invites, roles, seats, team settings, and the `macro.teams`
+lifecycle event producer that billing and CRM consume. The event contract
+(schema, sanitization, delivery) is in [README.md](README.md).
 
 ## Start here
 
-- `src/domain/team_service.rs`: the main service — creation, invites,
-  membership, role changes, auto-join-domain toggle. Team-wide settings
-  (default link share, interface language) are fields on `PatchTeamRequest`.
-- `src/domain/team_service/invite_link.rs`: the team's shareable invite link
-  (`TeamInviteLinkService`) — who may see, create, reset, or turn it off, and
-  joining through it via the same direct-join path as domain auto-join.
-- `src/domain/domain_notice.rs` + `join_announcement.rs`: the one-time email a
-  new work-domain team sends to the creator's same-domain contacts who are not
-  on Macro yet (`POST /team/domain-notice`, at most 25 per team). Its
-  unsubscribe link is signed by the notification service at send time.
-- `src/domain/team_service/invite_reminders.rs` +
-  `src/inbound/invite_reminder_worker.rs`: reminder emails for unanswered
-  invites, swept hourly in `authentication_service`. The repository claims
-  due invites and counts the reminder before sending, so replicas never
-  double-send and a failed send drops that reminder rather than retrying.
-- `src/domain/invite_rewards.rs`: the `InviteRewarder` port, called when an
-  invite is accepted or someone joins through an invite link (rewarding the
-  sender or `team_invite_link.created_by`). Billing implements it in
-  `authentication_service`; `teams` cannot depend on `ai_billing`.
-- `src/domain/owned_entity_cleanup.rs` + `open_seat_release.rs`: account/team
-  deletion side effects (owned-entity transfer, seat release). Team deletion
-  calls `OwnedEntityCleanup::release_computers` after the purge and before
-  cancelling the subscription, so computers leave through their own lifecycle.
-- `src/domain/subscription_terms.rs`: `TeamSubscriptionTerms`, the team
-  subscription's period end, interval and whether it is trialing, for
-  callers outside seat accounting (whether a team may get a Macro computer).
-  The team subscription holds seat items only; Macro computers are free.
-  Wrap each Stripe call in
-  `traced(stripe_span!("stripe.<object>.<verb>", <object>_id = …), …)`
-  (`customer_repo/stripe_calls.rs`).
-- `src/inbound/axum_router.rs` / `src/inbound/toolset.rs`: HTTP routes and AI
-  tool surface.
-- `src/domain/contacts_enqueuer.rs` (`ContactsEnqueuer`, adapter
-  `outbound/contacts_enqueuer.rs`): the contacts side effects of membership,
-  best-effort after the change commits. A join also enqueues legacy edges
-  joiner ↔ teammates. Joins and removals send `directory_changed` both ways
-  (the roster re-reads the member; the member re-reads the roster), and team
-  deletion sends every member the whole roster. Teammates are computed from the
-  roster, so nothing is written; a roster over 500 is sent as unknown.
-  `authentication_service` wires it through the `contacts-list-writes` gate.
-- `src/outbound/team_repo.rs`: the Postgres repository; reads use the supplied pool.
-- `src/domain/team_repo.rs`: reuse `get_user_teams` for viewer teams, `get_team_role` for one user's current role, and `get_all_team_members` for rosters, including owners; never trace user IDs in role lookups.
+- `src/domain/team_service.rs`: creation, invites, membership, roles, settings.
+- `src/domain/team_service/admission.rs`: `admit_member`, every join's path.
+- `src/domain/team_service/invite_link.rs`, `invite_reminders.rs`: invite
+  links and the hourly reminder sweep.
+- `src/domain/owned_entity_cleanup.rs`: account and team deletion effects.
+- `src/outbound/customer_repo/`: Stripe seats, personal plans and terms.
+- `src/inbound/axum_router.rs`, `src/inbound/toolset.rs`: routes and AI tools.
 
 ## Scope
 
-- Owns: the `"Team"` table's lifecycle, membership, invites, and the
-  `macro.teams` Kafka producer.
-- Not here: billing/seat pricing logic → `crates/ai_billing` (consumes this
-  crate); CRM company/contact sync → `crates/crm` (this crate only enqueues).
+- Owns: the `"Team"` table, membership, invites, seats, the `macro.teams`
+  Kafka producer.
+- Not here: billing pricing → `crates/ai_billing`; CRM sync → `crates/crm`
+  (this crate only enqueues); computers → `crates/hosted_runtimes`.
 
 ## Boundaries
 
-- Depends on: `entity_access`, `contacts` (feature `outbound`), `channels` (feature `backfill_binary`),
-  `analytics_client`, `ai_toolset` (feature `ai_tools`).
-- Used by: `services/authentication_service`, `services/document_storage_service`,
-  `services/calendar_service`, `services/agent_harness_service`,
-  `services/agent_harness_service`, `crates/scheduled_action`, `crates/ai_tools`,
-  `crates/ai_billing`, `crates/calendar_scheduling`.
+- Depends on: `entity_access`, `contacts`, `channels`, `analytics_client`,
+  `ai_toolset`.
+- Used by: authentication_service, document_storage_service,
+  calendar_service, agent_harness_service, `scheduled_action`, `ai_tools`,
+  `ai_billing`, `calendar_scheduling`.
+- `InviteRewarder` is a port billing implements: this crate never depends on
+  `ai_billing`.
 
 ## Recipes
 
 - Add a team mutation: `src/domain/team_service.rs` → `src/domain/events.rs`
-  (new event variant, if it should publish) → `src/outbound/team_repo.rs` →
-  `src/inbound/axum_router.rs`.
+  (if it publishes) → `src/outbound/team_repo.rs` → `src/inbound/axum_router.rs`.
 - Repair missed teammate DMs: `just crates/teams/backfill_teammate_dms_local`
-  (see README's "Delivery semantics" for when this is needed).
-
-## Gotchas
-
-- Inviting, creating an invite link, patching the team (roles, CRM access, default share scope), changing a member's plan, and the auto-join-domain and non-admin-invite toggles refuse an agent's program or a bot (`refuse_programs` in `inbound/axum_router.rs`, `macro_authorization::is_program_run`, 403). A person does those in Settings, Team; an agent account's own key counts as a person.
-- Carry async-stripe's `stripe::PriceId` through generic item changes; validate
-  once at configuration/provider boundaries.
-
-- A user is on at most one team, enforced only by the `team_owner_id_unique`
-  and `team_user_user_id_unique` constraints. `create_team` maps either
-  violation to `CreateTeamError::AlreadyOnTeam` (409); a new insert path into
-  `team` or `team_user` must map them too, or it answers 500.
-- A trialing subscription that gains its first seat above Premium (Business or
-  Max) ends the trial and starts a new billing cycle immediately. Every other
-  seat change keeps the trial, including on a subscription already trialing
-  on one, so its scheduled downgrades still apply at the trial's end.
-- Seat prices come per plan and interval (`SeatPrices`, `PlanPrices`). A new
-  seat item uses the price sold at the subscription's interval; an existing
-  item keeps its price, so a legacy price is reused for added seats. Premium
-  has no annual price: on an annual subscription Premium seats are refused
-  (`PlanUnavailable`) and joining members start on Business
-  (`SeatPlan::cheapest_at`, `joining_seat_plan`).
-- A team is entirely free or entirely paid. An owner's checkout buys one
-  seat per member (`billable_seat_count`; agent teammates' seats are
-  included, so not counted), and when the subscription starts
-  (`restore_permissions_for_team_members` with a `SubscriptionStart`) or the
-  legacy backfill links the owner's subscription, `bill_every_member_locked`
-  moves every member to the subscription's one plan and sets its seat count
-  to the member count (`set_seat_count`, absolute, so a retry is a no-op).
-  A subscription already split across plans is left alone.
-- Every way of joining (invite, domain auto-join, invite link, agent
-  teammate) takes the team billing guard (`lock_team_billing`), writes the
-  membership row, and runs `admit_member` (`team_service/admission.rs`), so
-  a join never races the team starting to pay. `admit_member` bills the seat
-  on a paying team and adds the seat's roles, then releases the guard (its
-  pool holds 4 connections per process: keep Stripe round trips out of it),
-  joins the team channels, and last ends the joiner's personal plan
-  (`end_personal_subscriptions`: nobody on a team pays for a plan of their
-  own), which cannot be undone. A failed step undoes the ones before it
-  under the guard. Once the guard was released the team may have started
-  paying and billed everyone, so the undo reads the team's billing and the
-  member's plan again, and removes every team role the member did not hold
-  before joining. Never take the guard
-  again while holding it (the legacy link is `link_owner_subscription_locked`):
-  it is not reentrant.
-- When a team starts paying (activation, or the legacy link), every member
-  but the owner has their personal plan ended too, after the guard is
-  released (`end_members_personal_plans`). Restore marks the team paying
-  under the guard first, so the revoke of each ended plan re-stamps the
-  member's seat roles. The legacy link bills the members before binding the
-  team, so a failure part way leaves it unbound and the next join links again.
-- `end_personal_subscriptions` (`customer_repo/personal_plans.rs`) cancels
-  every live subscription without `team_id` metadata. An active one is
-  cancelled with `prorate` and `invoice_now`, which credits the unused time
-  to the customer's balance; that credit is refunded to the card (newest
-  charges first) and debited from the balance, all under idempotency keys
-  naming the subscription. Only the cancellation's own invoice counts (this
-  subscription, stamped at the cancellation), finalized first if it is a
-  draft. The balance is debited for whatever was refunded even when a later
-  refund fails. A failed refund is logged and leaves the credit; it never
-  fails the join. The personal plan's cancellation webhook then
-  revokes its tier role, so the Stripe consumer calls
-  `restore_member_seat_roles` after every personal revoke.
-- A scheduled downgrade records its source and target plan
-  (`subscription_plan_schedule.member_plans` values `{"from", "to"}`); a record
-  written before Business is a bare target plan and reads as from Max.
-- Creating or linking a team moves the owner's personal subscription onto the
-  team, but the owner keeps the `professional_subscriber` role it granted. When
-  the team subscription lapses, `revoke_permissions_for_team_members` removes
-  that role too, unless the owner's Stripe customer still has an active or
-  trialing subscription (another one, or the team's own when the lapse event
-  is stale).
-- Team routes resolve the caller's current team from the principal. A client
-  holding a team (the SDK's `Team` handle) passes it as `team_id` to
-  `POST /team/invite` and `GET /team/invites`, and `is_expected_team` answers
-  409 in that same request when it is no longer the caller's team; without
-  `team_id` the routes act on whatever team is current.
-
-- Invite and reminder emails carry the inviter's display name
-  (`TeamRepository::get_user_display_name`). A failed lookup is logged and the
-  email falls back to the inviter's address, so it never blocks an invite.
-
-- `team_invite.is_agent` makes an address with no account sign up as an agent.
-  `authentication_service`'s agent setup joins the team, so the seat is added
-  without a separate acceptance. Existing accounts accept like any other invite.
-  Its email links to the agent signup page (`/app/signup/agent?team_invite=<id>`).
-
-## Billing identifiers
-
-- Use `stripe::PriceId` for seat price configuration, item quantity changes, and price lookups; its parse accepts any string, so callers validate configured ids before building `SeatPrices`.
+  (README, "Delivery semantics and compatibility").
 
 ## Checks
 
-- `cargo test -p teams` (`SQLX_OFFLINE` unset).
-- After query changes: `nix develop --command just prepare_db` from the repo root
-  inside Nix.
+- `cargo test -p teams`
 
-- Registered external chats are human-owned; owned-entity cleanup treats their dependency order like other conversations.
+## Gotchas
+
+- Team-admin mutations refuse programs and bots (`refuse_programs`, 403); an
+  agent account's own key counts as a person.
+- One team per user is enforced only by `team_owner_id_unique` and
+  `team_user_user_id_unique`; a new insert path maps both to
+  `CreateTeamError::AlreadyOnTeam` (409), not 500.
+- Every join takes `lock_team_billing`, writes the membership and runs
+  `admit_member`. The guard is not reentrant and its pool is small: keep
+  Stripe calls out of it. A failed step undoes earlier ones after re-reading
+  the team's billing.
+- `end_personal_subscriptions` cannot be undone and never fails a join; the
+  Stripe consumer calls `restore_member_seat_roles` after every personal revoke.
+- A team is entirely free or entirely paid: when it starts paying,
+  `bill_every_member_locked` sets an absolute seat count so retries are no-ops.
+- Wrap each Stripe call in `traced(stripe_span!(...))`
+  (`customer_repo/stripe_calls.rs`). Carry `stripe::PriceId` and validate
+  configured ids before building `SeatPrices`.
+- Premium has no annual price: annual subscriptions refuse Premium seats and
+  joiners start on Business.
+- Routes act on the caller's current team; a client holding a team passes
+  `team_id` so `is_expected_team` answers 409 when it changed.
+- Team deletion: `prepare_team_deletion` first, then
+  `OwnedEntityCleanup::release_computers` before cancelling the subscription.
+  `delete_team` lock or statement timeouts are `TeamError::Busy` (503) and a
+  retry resumes. A new team-scoped CRM writer locks the team row first
+  (`crates/crm/AGENTS.md`).
+- CRM preference writes require `CrmAccessRollout`; the flag never affects
+  reads or removal compensation.
+- Invite emails fall back to the inviter's address if the display name lookup
+  fails; never block an invite on it. Never trace user ids in role lookups.
 
 ## Related
 
-- Docs: `crates/teams/README.md` · Rules: `.agents/rules/rust/db.md`
-
-- Subscription item/pricing data errors are typed in `customer_repo/subscription_error.rs`, bridged to the existing customer error contract.
-
-- `customer_repo/billing.rs` handles subscription locks, schedules, and request construction; `subscription_items.rs` maps provider intervals and reads subscription items; `subscription_terms.rs` reads a subscription's terms.
-
-## Team vault cleanup
-
-- Run `OwnedEntityCleanup::prepare_team_deletion` before census and ordinary cleanup;
-  namespace failures stop before entity, session, subscription or team deletion.
-  Retain its optional opaque guard in `ClearedTeam` through billing and row deletion.
-  `delete_team` takes the team-share guard, then locks the team row (its `DELETE`) before the cascade reaches members, CRM pipelines and import receipts, all under a five-second `lock_timeout`, and the delete statement (with its cascade) under a 30-second `statement_timeout`, since a stream of import writes can keep it waiting one lock at a time: a timeout of either, or a deadlock, is `TeamError::Busy` (503), and deleting again resumes, since every step before it is idempotent. CRM import writes hold the team row `FOR KEY SHARE` (`crates/crm/AGENTS.md`), so the delete waits for them instead of deadlocking. A new team-scoped CRM writer locks the team row before any row the cascade deletes, unless it holds the team-share guard, which serializes it with deletion already.
-- Keep membership removal and rollback unchanged: vault items belong to the team,
-  retain their creator, and lose departing members through current membership checks.
-
-- `PATCH /team` accepts `member_crm_access` for a current admin/owner to change a plain member. Lock actor and target memberships before checking current roles; never deny admins/owners or combine this operation with role changes. `GET /team` returns effective `crm_member_access` separately from contribution consent. Removal compensation restores the stored CRM preference captured by `DELETE ... RETURNING`, including denials masked by an admin role.
-
-- CRM preference writes require `CrmAccessRollout`; unwired services refuse them.
-  The flag never affects read enforcement or removal compensation. Enable changes
-  only after every old membership writer has drained.
+- Docs: [README.md](README.md),
+  [agent teammates](../../docs/design/agent-teammates.md)
+- Rules: `.agents/rules/rust/db.md`

@@ -26,19 +26,19 @@ remembers a dismissal by that id.
 ## Scope
 
 - Owns: status storage, history, the staff check, and the broadcast payload.
-- Not here: delivery to sockets → `services/connection_gateway_service`; the banner
-  and dashboard → `apps/web/src/features/system-status/`.
+- Not here: delivery to sockets → `services/connection_gateway_service`; the
+  banner and dashboard → `apps/web/src/features/system-status/`.
 
 ## Boundaries
 
 - Depends on: `macro_authorization` (axum), `connection_gateway_client`.
 - Used by: `services/authentication_service`, which mounts the router at
-  `/system-status` and lists it in `src/api/swagger.rs`.
+  `/system-status` and lists it in
+  `services/authentication_service/src/api/swagger.rs`.
 
 ## Checks
 
-- `cargo test -p system_status --all-features` (`SQLX_OFFLINE` unset).
-- `nix develop --command just prepare_db` from the repo root after query changes.
+- `cargo test -p system_status --all-features`
 
 ## Gotchas
 
@@ -47,5 +47,5 @@ remembers a dismissal by that id.
 
 ## Related
 
-- Rules: `.agents/rules/rust/architecture.md` · Skill:
+- `.agents/rules/rust/architecture.md`; skill:
   `cloud-storage-hexagonal-architecture`
