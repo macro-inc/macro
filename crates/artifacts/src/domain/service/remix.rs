@@ -147,7 +147,8 @@ where
 
     /// The remix's own database: an empty copy of the structure of the one
     /// the original keeps, owned by whoever remixes it, or a new one when the
-    /// original's was since removed. Returns the database made.
+    /// original's was since removed or the remixer can't read it. Returns the
+    /// database made.
     async fn remix_database(
         &self,
         source: &ArtifactDocument,
@@ -155,11 +156,24 @@ where
         publisher: &Publisher,
         declares: &mut Declares,
     ) -> Result<uuid::Uuid, ArtifactError> {
-        let kept = self.records.database(&source.document_id).await?;
+        // The original's grants (to the remixer, a channel or a team) let
+        // them read its database through it, structure and saved queries
+        // included, so copying those shows them nothing new. Its link is no
+        // such grant: someone here only by the link gets a new database, and
+        // the remix's shared reads keep asking the original's owner.
+        let kept = match self.records.database(&source.document_id).await? {
+            Some(kept)
+                if self
+                    .documents
+                    .granted_level(&source.document_id, &publisher.user_id)
+                    .await?
+                    .is_some() =>
+            {
+                Some(kept)
+            }
+            _ => None,
+        };
         let database_id = match kept {
-            // Anyone who can open the artifact reads its database through
-            // it, structure included, so copying the structure shows the
-            // remixer nothing new.
             Some(kept) => {
                 self.databases
                     .duplicate_structure(kept, &publisher.user_id, publisher.bot_id, &remix.name)
