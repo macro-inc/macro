@@ -294,6 +294,12 @@ open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
 
+A file that can't be shown keeps its file menu (the real Drive and Home
+breadcrumbs, the touch header beside a list, and the load gate's failed panel,
+with every request failing): Rename, Move to folder and Delete for a PDF and
+an image, and Share on touch. It is in the same Drive suite:
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts unavailable-file-menu`.
+
 The keyboard around a tutorial entry (the real row, sidebar items and video
 dialog, with the support link stubbed out) has a backend-free regression:
 closing the video by Escape or its X returns the keyboard to the tutorial that
@@ -834,7 +840,11 @@ suite covers the Add guests and Forward invitation editors (the real
 `EventGuests` over a stand-in contact picker) on desktop and phone, long
 guest addresses wrapping in both, over a selectable week (`?grid`) a click on
 empty time closing an open editor, then the details, before the next click
-creates an event, and the phone hour gutter (`axis.html`, the real
+creates an event, a New York weekly series mapped as the grid maps it
+(`?series`, its occurrence without a zone, as the server sends it) naming
+the reader's weekday in UTC and New York, with its Original time only where
+the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps an
+imported meeting), and the phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
 hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs
@@ -897,9 +907,11 @@ menu like Booking links:
 The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
-title, dates and times alone. It also draws a new event in German and
-Japanese: the grid's block names it in the interface language, while the
-composer, not translated yet, names it in English like its fields. It walks
+title, dates and times alone. In German and Japanese it draws a new event,
+which the composer names as the grid's block does, and walks the composer on
+desktop and phone (its folded groups, repeat menu, custom repeat, out of
+office and time wheel), failing on any calendar or common message still in
+English (`language.ts`). It walks
 the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
 description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
@@ -915,7 +927,8 @@ inbox queries, with its preview) has a backend-free desktop/phone regression:
 with no calendar to write to it shows no calendar row and asks for none in the
 preview, only a notice saying what to do (connect, reconnect or wait); with
 another calendar it keeps the row and offers it; and the row and its menu come
-back once a calendar arrives.
+back once a calendar arrives. In German and Japanese its notices, buttons and
+preview speak the interface language.
 `DRAFT_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
 
@@ -1669,7 +1682,11 @@ stays cut off.
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
-  applies the deletion.
+  applies the deletion. Cached search results skip a held thread's deletion
+  that passed the exchange before its restore began, which a slow cache can
+  hand on after Undo put the thread back, and one the exchange confirmed before
+  a later restore of it began (`emailDeletionPredatesRestore`, from
+  `dropDeletedSearchResults`).
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
@@ -1744,8 +1761,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `src/features/crm/README.md` and `docs/agent-guide/crm.md` at the repo root.
   Keep Files scoped to the contact when it has no email; emit one
   email-attachment participant literal per address the contact holds.
-  Put Archive in the details panel for visible CRM records; put the Archived chip and
-  separate compact secondary Restore button in the identity heading for archived records.
+  Put Archive in the details panel for visible CRM records and Restore there for archived
+  ones; also put the Archived chip and a separate compact secondary Restore button in the
+  identity heading for archived records.
   Match record metadata to the 24px property-control scale while reserving separate
   44px touch targets; see the CRM README for the visible-face and hit-area contract.
   Keep explanations on the chip and retain company-only Email sharing controls.

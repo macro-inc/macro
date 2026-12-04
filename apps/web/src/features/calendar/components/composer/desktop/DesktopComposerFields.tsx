@@ -21,7 +21,7 @@ import {
 } from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { focusFirstControl } from '../../../utils/composer-focus';
-import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
+import { formatReminderOffset } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
 import { ComposerCalendar } from '../parts/ComposerCalendar';
 import { ComposerConference } from '../parts/ComposerConference';
@@ -46,6 +46,11 @@ type ComposerGroup = 'date' | 'guests' | 'calendar';
 
 function desktopSummaryDetails(...parts: (string | undefined)[]) {
   return parts.filter((part) => part !== undefined && part !== '').join(', ');
+}
+
+/** Lowers only a label's first letter after a comma: German keeps its nouns and month names capitalized. */
+function continuingLabel(label: string) {
+  return label.charAt(0).toLocaleLowerCase(formatLocale()) + label.slice(1);
 }
 
 function Summary(props: {
@@ -117,10 +122,10 @@ export function DesktopComposerFields(props: {
           .formatToParts(instant)
           .find((part) => part.type === 'timeZoneName')?.value
       : undefined;
-    return desktopSummaryDetails(
-      short && namedTimeZoneLabel(short, model.timeZone(), namesPlace()),
-      controller.selectedRecurrenceOption().label.toLowerCase()
-    );
+    const zone =
+      short && namedTimeZoneLabel(short, model.timeZone(), namesPlace());
+    const repeat = controller.selectedRecurrenceOption().label;
+    return desktopSummaryDetails(zone, zone ? continuingLabel(repeat) : repeat);
   };
   const guestDetail = () =>
     desktopSummaryDetails(
@@ -134,10 +139,7 @@ export function DesktopComposerFields(props: {
   const calendarDetail = () =>
     desktopSummaryDetails(
       controller.reminderMinutes().length
-        ? controller
-            .reminderMinutes()
-            .map(formatReminderOffsetInEnglish)
-            .join(', ')
+        ? controller.reminderMinutes().map(formatReminderOffset).join(', ')
         : t('calendar.addReminder'),
       model.transparency() === 'transparent'
         ? t('calendar.free').toLowerCase()
