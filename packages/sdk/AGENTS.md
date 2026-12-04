@@ -357,7 +357,8 @@ the existing gateway prefixes.
   handwritten SDK against these clients; then regenerate the clients, and run
   them again on the exported specs.
 - Run `bun run generate` to regenerate SDK clients and normalize whitespace-only
-  lines; do not hand-edit generated output to satisfy whitespace checks.
+  lines; invoke the generator CLI once instead of passing an imported config
+  array programmatically, which multiplies jobs through config-file merging.
 - The SDK reference (`../sdk-docs`) and the code-mode bundle and documentation
   (`crates/code_mode_assets`) are generated from this source at build time and
   never committed; run `bun run test` in `../sdk-docs` and `../code-mode-sdk`
