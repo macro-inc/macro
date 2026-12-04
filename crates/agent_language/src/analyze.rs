@@ -13,6 +13,7 @@ mod call;
 mod expect;
 mod expr;
 mod function;
+mod member;
 mod messages;
 mod method_names;
 mod methods;
