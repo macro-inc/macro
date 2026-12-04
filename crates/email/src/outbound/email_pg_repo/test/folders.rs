@@ -955,6 +955,22 @@ async fn gmail_not_spam_sent_while_its_report_runs_brings_the_thread_back_to_the
 /// A restore that arrives while a Trash holds the thread waits for it before
 /// reading the thread, so it sees the thread in Trash and puts it back in the
 /// inbox; read before the Trash committed, it would skip the INBOX write.
+/// Counts the requests for a thread's label-write lock.
+struct LockRequests(tokio::sync::watch::Sender<usize>);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for LockRequests {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _id: &tracing::span::Id,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if attrs.metadata().name() == "lock_thread_label_writes" {
+            self.0.send_modify(|requests| *requests += 1);
+        }
+    }
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
@@ -972,10 +988,16 @@ async fn gmail_restore_waits_for_a_trash_that_holds_the_thread(
 ) -> anyhow::Result<()> {
     use super::thread_archive::{RecordingEnqueuer, service_with_enqueuer};
     use crate::domain::models::mailbox_action::MailboxAction;
+    use std::time::Duration;
+    use tracing_subscriber::layer::SubscriberExt;
 
     let service = service_with_enqueuer(pool.clone(), RecordingEnqueuer::default());
     let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
     put_folder_thread_in_inbox(&pool).await?;
+    let (lock_requests, mut lock_requested) = tokio::sync::watch::channel(0);
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::registry().with(LockRequests(lock_requests)),
+    );
 
     // A Trash's writes, staged under the thread's lock and not yet committed.
     let mut trash = pool.begin().await?;
@@ -996,28 +1018,25 @@ async fn gmail_restore_waits_for_a_trash_that_holds_the_thread(
     )
     .await?;
 
-    let commit_once_the_restore_waits = async {
-        loop {
-            let waiting: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-                 AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))",
-            )
-            .fetch_one(&pool)
-            .await?;
-            if waiting {
-                return trash.commit().await.map_err(anyhow::Error::from);
-            }
-            tokio::task::yield_now().await;
-        }
-    };
-    let (restored, committed) = tokio::join!(
-        service.change_thread_mailbox_state_impl(
-            owner.clone(),
-            FOLDER_THREAD,
-            MailboxAction::Trashed(false)
-        ),
-        commit_once_the_restore_waits
+    // Another test thread can register the lock's callsite against no
+    // subscriber, caching "never"; the Trash's request registered it by now.
+    tracing::callsite::rebuild_interest_cache();
+    let asked_before = *lock_requested.borrow_and_update();
+    let restore = service.change_thread_mailbox_state_impl(
+        owner.clone(),
+        FOLDER_THREAD,
+        MailboxAction::Trashed(false),
     );
+    let commit_once_the_restore_asks_for_the_lock = async {
+        tokio::time::timeout(
+            Duration::from_secs(10),
+            lock_requested.wait_for(|asked| *asked > asked_before),
+        )
+        .await
+        .map_err(|_| anyhow::anyhow!("the restore never asked for the thread's lock"))??;
+        trash.commit().await.map_err(anyhow::Error::from)
+    };
+    let (restored, committed) = tokio::join!(restore, commit_once_the_restore_asks_for_the_lock);
     committed?;
     restored?;
 
