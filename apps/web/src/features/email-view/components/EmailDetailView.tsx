@@ -119,9 +119,14 @@ export function EmailDetailView(props: {
     const index = splits.findIndex((split) => split.id === panel.handle.id);
     return index > 0 ? splits[index - 1].content : null;
   };
+  // A native pane with nothing earlier closes, as native Back does.
+  const stepBack = () => {
+    if (panel.handle.canGoBack()) panel.handle.goBack();
+    else panel.handle.close();
+  };
   const back = () => {
     if (threadBackStepsThroughHistory(previousContent())) {
-      panel.handle.goBack();
+      stepBack();
       return;
     }
     closeThread();
@@ -139,7 +144,7 @@ export function EmailDetailView(props: {
   );
   const leave = () => {
     if (reachedFromMail()) closeThread();
-    else panel.handle.goBack();
+    else stepBack();
   };
   // The Trash closes the thread. Beside the list, the list takes back the
   // keyboard the thread had, as it does on Escape.

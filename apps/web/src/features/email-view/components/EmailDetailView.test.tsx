@@ -35,6 +35,8 @@ const state = vi.hoisted(() => ({
   previous: null as SplitContent | null,
   openedFromList: undefined as { id: string } | undefined,
   goBack: vi.fn(),
+  canGoBack: true,
+  close: vi.fn(),
   loadFailed: false,
   cancel: vi.fn(() => false),
   returnToRow: vi.fn(),
@@ -67,7 +69,9 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
     handle: {
       id: 'thread-split',
       previousContent: () => state.previous,
+      canGoBack: () => state.canGoBack,
       goBack: state.goBack,
+      close: state.close,
     },
   }),
   useCanAutofocusSplitContent: () => false,
@@ -164,6 +168,8 @@ beforeEach(() => {
   state.previous = null;
   state.openedFromList = undefined;
   state.goBack.mockReset();
+  state.canGoBack = true;
+  state.close.mockReset();
   state.cancel.mockReset().mockReturnValue(false);
   state.returnToRow.mockReset();
   state.afterReminderSaved.mockReset();
@@ -304,9 +310,10 @@ it('leaves a thread opened from Search back to Search on a phone', () => {
   expect(state.closeThread).not.toHaveBeenCalled();
 });
 
-it('leaves a thread opened from Search back to Search in the native app', () => {
+it('closes the pane of a thread opened from Search in the native app', () => {
   state.touch = true;
   state.native = true;
+  state.canGoBack = false;
   state.splits = [
     { id: 'search-split', content: { type: 'component', id: 'search' } },
     { id: 'thread-split', content: { type: 'component', id: 'mail' } },
@@ -315,7 +322,8 @@ it('leaves a thread opened from Search back to Search in the native app', () => 
   const list = state.phoneList!;
   expect(list.listNavigation).toBeUndefined();
   list.onDeleted?.();
-  expect(state.goBack).toHaveBeenCalledOnce();
+  expect(state.close).toHaveBeenCalledOnce();
+  expect(state.goBack).not.toHaveBeenCalled();
   expect(state.closeThread).not.toHaveBeenCalled();
 });
 

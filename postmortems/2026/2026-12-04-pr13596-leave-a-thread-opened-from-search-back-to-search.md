@@ -31,8 +31,9 @@ list, so the person landed in Mail.
 ## Root cause
 
 `EmailDetailView` treated every thread as part of Mail's list. Trash, Mark
-unread and an offline send called `closeThread`, which opens the Mail list, and the view always handed the thread Mail's list navigation. Only the
-back arrow and Escape (#13521) looked at where the thread came from.
+unread and an offline send called `closeThread`, which opens the Mail list, and
+the view always handed the thread Mail's list navigation. Only the back arrow
+and Escape (#13521) looked at where the thread came from.
 
 ## Fix
 
@@ -41,7 +42,8 @@ which survives the reading pane's cursor replacing Mail's history entry), or
 when Mail or nothing came before it: its split's previous entry, or in the
 native app, whose Back closes the front pane, the pane behind it (as
 `EmailBlockAdapter` reads it). Only such a thread gets Mail's list navigation
-and closes to the list. Any other thread steps back on those exits.
+and closes to the list. Any other thread steps back on those exits, or in the
+native app, with nothing earlier in its pane, closes that pane.
 `EmailThreadHostView` merges the host with `mergeProps` so its list navigation
 stays live instead of being copied at mount.
 
