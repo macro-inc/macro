@@ -64,7 +64,8 @@ legacy workspace intact when the flag is off.
 - Unit tests: `bun run test --maxWorkers=2 src/features/drive-view/` (from `apps/web`)
 - Backend-free browser suite:
   `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-  (from `apps/web`)
+  (from `apps/web`). The fixture draws a stand-in sidebar; `?sidebar` mounts
+  the real one (`DriveRedesignSidebarContent`).
 - Static & code rules: `just check`
 
 ## Gotchas
@@ -92,6 +93,9 @@ legacy workspace intact when the flag is off.
   feed, so each section pages on its own; a search still reads one feed. Key
   section loops by bucket (`sharedBuckets`), not by the group objects, or
   every page load remounts the sections.
+- A sidebar new-folder field hides while its name is written: the folder's
+  optimistic row stands in for it (a folder search keeps that row listed,
+  `filterFolderTree`), and a failed write shows the field again.
 - Item menus (`SoupEntityActionsMenu`) need `GlobalAppStateProvider` and
   `MutationUndoProvider`; the browser fixture stubs both.
 - `<Tooltip>` renders an `inline-flex` trigger (`min-width: auto`); pass

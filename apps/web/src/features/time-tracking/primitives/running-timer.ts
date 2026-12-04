@@ -48,8 +48,25 @@ const BUSY = {
 } as const;
 
 /** `id` names the timer before the reply does, for a caller that must know it. */
-type StartArgs = { id?: string; taskId: string; startedAt?: string };
+type StartArgs = {
+  id?: string;
+  taskId: string;
+  startedAt?: string;
+  plannedSessionId?: string;
+};
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
+
+/**
+ * A start from a session the server cannot use, before it ran anything: a
+ * server older than `plannedSessionId` refuses the field, and a session gone
+ * since this page read it (removed or logged elsewhere) is not found.
+ */
+function refusesSession(result: TimeWriteResult<unknown>): boolean {
+  if (result.isOk() || result.error.kind !== 'refused') return false;
+  const { code, message } = result.error;
+  if (code === undefined) return message.includes('"plannedSessionId"');
+  return code === 'NOT_FOUND' && message === 'planned session not found';
+}
 
 /** The timer writes, for use inside one exclusive change. */
 export type TimerOps = {
@@ -140,10 +157,17 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
   const ops: TimerOps = {
     start: async (args) => {
       const id = args.id ?? uuidv7();
-      return settle(
-        await startTimer({ ...args, id }, { client: dependencies.client() }),
-        (timer) => timer?.id === id
-      );
+      const client = { client: dependencies.client() };
+      const started = await startTimer({ ...args, id }, client);
+      // Without a session it can use, start the task's timer on its own.
+      const result =
+        args.plannedSessionId && refusesSession(started)
+          ? await startTimer(
+              { ...args, id, plannedSessionId: undefined },
+              client
+            )
+          : started;
+      return settle(result, (timer) => timer?.id === id);
     },
     stop: async (args) =>
       settle(

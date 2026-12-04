@@ -3194,6 +3194,13 @@ updates live and shows each collaborator's caret with their name
   A first-open sync `/exists` 404 is expected: the editor seeds collaboration
   from the stored upload. The export endpoint returns 409 while parts are
   missing and never publishes an empty archive.
+- Once a DOCX's content is `failed` with a reason (a password-protected or
+  damaged upload), the editor no longer opens it: the `write` block's load
+  reads the location fresh, past its caches, beside its open context and
+  returns `FAILED`, so the view shows the preview's **Can’t preview this
+  file** panel with the reason and **Download** (see "Previews that aren't
+  ready" in `files.md`). An open while the content is still `pending` gets the
+  editor.
 - Pages are `[data-docx-page="<index>"]` elements. Click a page to place the
   caret, drag to select, double-click for a word and triple-click for a
   paragraph. On a touch screen a swipe scrolls, a tap places the caret, and

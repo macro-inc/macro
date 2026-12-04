@@ -18,6 +18,7 @@ import {
   searchOperatorIndexes,
   searchOperatorPersonNames,
   searchOperatorSpans,
+  searchOperatorsApart,
   searchQueryParts,
   searchTypeToken,
   splitSearchTerms,
@@ -254,6 +255,30 @@ describe('searchedWords', () => {
     ['workers -draft "and pages"', ['workers', 'and pages']],
   ])('reads %s as looking for %j', (query, words) => {
     expect(searchedWords(query)).toEqual(words);
+  });
+});
+
+describe('searchOperatorsApart', () => {
+  it.each([
+    ['from:me assignee:me', ['from:me', 'assignee:me']],
+    ['-from:me -assignee:me budget', ['-from:me', '-assignee:me']],
+    [
+      'status:open from:ana@example.com',
+      ['status:open', 'from:ana@example.com'],
+    ],
+    ['assignee:me in:#launch', ['assignee:me', 'in:#launch']],
+    ['type:task status:missed', ['type:task', 'status:missed']],
+  ])('names the two operators of %s that share no kind', (query, apart) => {
+    expect(searchOperatorsApart(read(query))).toEqual(apart);
+  });
+
+  it.each([
+    'from:me author:me',
+    '-from:me -author:me',
+    'author:me',
+    'from:me tag:finance',
+  ])('names none while %s finds some kind', (query) => {
+    expect(searchOperatorsApart(read(query))).toBeUndefined();
   });
 });
 

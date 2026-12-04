@@ -95,6 +95,17 @@ events to the `macro.properties` Kafka topic.
   on a whole day's due date is kept. Two times, and writes without a zone,
   compare by instant.
 
+- `domain::ports::WholeDayDates` is the per-user `enable-whole-day-dates`
+  rollout (`outbound::whole_day_dates`: on for everyone on a local stack, the
+  user's PostHog flag elsewhere, off without a flag client or when the load
+  fails). Each user's answer is kept for a minute (ten seconds after a
+  failed load), because every load is a billed remote PostHog call. With it,
+  `SetEntityProperty` stores a date without a time at 00:00 UTC of the date
+  as written, whatever offset it was written with, and asks only when that
+  changes the value. Its description, which every user sees, says to send
+  midnight in the user's zone, which names the right day with the rollout
+  on or off. The import and the task date firings read the same port.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md` · Docs: `README.md`

@@ -10,6 +10,7 @@ import { ViewShell } from '@app/components/view-shell';
 import { interfaceLanguageReady } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { render } from 'solid-js/web';
@@ -130,7 +131,7 @@ function Fixture() {
     me: NO_CALENDAR
       ? {
           id: '00000000-0000-4000-8000-000000000001',
-          name: 'My calendar',
+          name: 'Alex Morgan',
           description: '',
           schedules: [],
           eventTypes: [],
@@ -676,6 +677,7 @@ function Fixture() {
     </div>
   );
 }
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const root = document.getElementById('root');
 // Like the app's boot, paint once the browser language's messages are in.
 await interfaceLanguageReady(1000);

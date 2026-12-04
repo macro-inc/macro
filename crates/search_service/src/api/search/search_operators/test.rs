@@ -390,6 +390,45 @@ fn author_means_a_task_creator_unless_type_names_documents() {
 }
 
 #[test]
+fn an_author_beside_a_sender_without_a_type_names_the_events_organizer() {
+    for query in [
+        "from:me author:me",
+        "author:me from:me",
+        "-from:me -author:me",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert_eq!(kinds(&filters), ["calendar"], "{query}");
+        assert_eq!(read.operators, 2, "{query}");
+        assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+    }
+
+    let query = "from:ana@example.com author:ana@example.com standup";
+    let (filters, read, _) = apply(query);
+    let (typed, _, _) = apply(&format!("type:calendar {query}"));
+    assert_eq!(kinds(&filters), ["calendar"]);
+    assert_eq!(read.terms, ["standup"]);
+    assert_eq!(
+        filters.calendar_event_filters, typed.calendar_event_filters,
+        "the organizer type:calendar names"
+    );
+}
+
+#[test]
+fn operators_that_share_no_kind_without_a_type_match_nothing() {
+    for query in [
+        "from:me assignee:me",
+        "-from:me -assignee:me",
+        "status:open from:ana@example.com",
+        "assignee:me in:#launch",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert!(kinds(&filters).is_empty(), "{query}: {:?}", kinds(&filters));
+        assert_eq!(read.operators, 2, "{query}: both are read");
+        assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+    }
+}
+
+#[test]
 fn an_author_the_request_leaves_out_matches_nothing() {
     let mut filters = every_kind();
     filters.document_filters.owners = vec!["macro|bo@example.com".to_string()];

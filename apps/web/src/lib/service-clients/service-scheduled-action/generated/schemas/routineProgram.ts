@@ -5,9 +5,12 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
+
 import type { AgentMcpServer } from './agentMcpServer';
+import type { RoutineInput } from './routineInput';
 import type { RoutineProgramSdk } from './routineProgramSdk';
 import type { RoutineStep } from './routineStep';
+import type { RoutineSubRoutine } from './routineSubRoutine';
 
 /**
  * What a routine does each time it runs.
@@ -21,6 +24,10 @@ the owner. Agent ("Ask AI") steps keep their own agent attribution
 either way: an agent session speaking as a person is a different
 change. A single agent task has no code steps, so it never applies. */
   dangerously_operate_as_user?: boolean;
+  /** The values the step that spawned this routine gave it, read as
+`inputs.<name>`. Empty unless another routine's run spawned it from
+one of its sub-routines. */
+  inputs?: RoutineInput[];
   /** Apps the routine requires, handed to its agent on top of the agent's
 own. The owner must have each one connected to save the routine and
 for it to run. */
@@ -28,4 +35,8 @@ for it to run. */
   sdk?: RoutineProgramSdk;
   /** Steps run in order. A failed step stops the run. */
   steps: RoutineStep[];
+  /** Routines its runs create, defined here so its owner reads and edits
+them and their code is checked with this routine's. A code step
+creates one with `subRoutines.<id>.spawn(...)`. */
+  sub_routines?: RoutineSubRoutine[];
 }

@@ -123,6 +123,7 @@ async fn a_clickup_plan_waits_on_its_rollout(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )
@@ -163,6 +164,7 @@ async fn a_rolled_out_clickup_plan_reads_the_workspace(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )
@@ -318,6 +320,7 @@ async fn a_clickup_write_waits_on_its_rollout(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )
