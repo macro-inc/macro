@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { downloadFile } from '@filesystem/download';
 import { Telemetry } from '@macro-inc/observability';
@@ -9,22 +8,18 @@ import type { DocxEditor } from './create-docx-editor';
 const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-export type DocxDownloadFailure = { title: string; subtext: string };
-
 /**
- * What a failed download tells the person: the shared download failure, or,
- * when the export answers that the document has neither its parts nor its
- * original, what its preview says.
+ * Why a download failed, as the person is told: the export answered that the
+ * document has neither its parts nor its original, that it is still
+ * processing, or something else went wrong.
  */
+export type DocxDownloadFailure = 'unavailable' | 'processing' | 'failed';
+
 function downloadFailure(error: unknown): DocxDownloadFailure {
-  const unavailable = thrownResultErrorHasCode(error, 'NOT_FOUND');
-  if (!unavailable) Telemetry.error(error, { surface: 'docx-download' });
-  return {
-    title: 'Unable to download file',
-    subtext: unavailable
-      ? t('common.previewOriginalUnavailable')
-      : 'Try again. The file may no longer be available.',
-  };
+  if (thrownResultErrorHasCode(error, 'NOT_FOUND')) return 'unavailable';
+  if (thrownResultErrorHasCode(error, 'CONFLICT')) return 'processing';
+  Telemetry.error(error, { surface: 'docx-download' });
+  return 'failed';
 }
 
 /**

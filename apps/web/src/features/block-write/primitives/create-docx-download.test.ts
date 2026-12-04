@@ -81,18 +81,16 @@ describe('createDocxDownload', () => {
 
     await download.download();
 
-    expect(onFailure).toHaveBeenCalledWith({
-      title: 'Unable to download file',
-      subtext: 'Try again. The file may no longer be available.',
-    });
+    expect(onFailure).toHaveBeenCalledWith('failed');
   });
 
-  it('says the original is gone when the export has nothing to download', async () => {
+  it.each([
+    ['NOT_FOUND', 'unavailable'],
+    ['CONFLICT', 'processing'],
+  ])('reports an export answering %s as %s', async (code, failure) => {
     const onFailure = vi.fn();
     mocks.downloadExportedDocument.mockRejectedValueOnce(
-      new ThrownResultError([
-        { code: 'NOT_FOUND', message: 'Resource not found' },
-      ])
+      new ThrownResultError([{ code, message: code }])
     );
     const download = createRoot(() =>
       createDocxDownload({
@@ -104,9 +102,6 @@ describe('createDocxDownload', () => {
 
     await download.download();
 
-    expect(onFailure).toHaveBeenCalledWith({
-      title: 'Unable to download file',
-      subtext: 'The original file is no longer available. Upload it again.',
-    });
+    expect(onFailure).toHaveBeenCalledWith(failure);
   });
 });
