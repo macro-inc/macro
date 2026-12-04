@@ -4,7 +4,7 @@ use super::*;
 use cache_core::channel_timeline::{TIMELINE_HEAD, TIMELINE_START};
 
 #[path = "../support/channels.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "the sync tests use only part of the channel support")]
 mod channels;
 
 const FIELDS: &str = "__typename id channelId sortKey threadId deletedAt content";
