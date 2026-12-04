@@ -1,0 +1,27 @@
+apps/web/src/lib/queries/team-agents/agent-owner.test.ts
+  s_a051f8b1076a2c::t_3c8f4083ce639f 56,92-103,108-115
+  s_a051f8b1076a2c::t_e2ee599e08a35f 6-7,52-53,104-107
+  s_a051f8b1076a2c::t_27c84602d99956 10,21
+  s_a051f8b1076a2c::t_7fad912ee65788 116
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_a051f8b1076a2c::t_e2ee599e08a35f 11,49-50,66
+apps/web/src/lib/queries/team-agents/agent-owner.ts
+  s_a051f8b1076a2c::t_06881c350e3119 5-11,14-16,18,20,22,27-39,42-47
+  s_a051f8b1076a2c::t_aaf1f3e54b9af0 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b88f6e7b3d6d80a483735a3de65fa3e5aadd8e4c",
+  "prompts": {},
+  "sessions": {
+    "s_a051f8b1076a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506661fb-151b-4ce9-97a1-3af26c622e11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
