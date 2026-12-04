@@ -2,7 +2,7 @@
 //! `sync-operations.js:510` syncFetchedChunk, `:588` gapDeletions, `:616` expungeTrailing,
 //! and `tools.js:1082` compareExisting, by UID only.
 use super::*;
-use crate::domain::ids::{MessageId, ModSeq};
+use crate::domain::ids::{MessageId, ModSeq, ThreadId};
 
 /// Native identities a FETCH row may carry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -10,7 +10,7 @@ pub struct NativeIds {
     /// `g:<hex>` from X-GM-MSGID or `o:<base64url>` from EMAILID.
     pub message_id: Option<String>,
     /// `g:<hex>` from X-GM-THRID or `o:<base64url>` from THREADID.
-    pub thread_id: Option<String>,
+    pub thread_id: Option<ThreadId>,
 }
 
 /// One server FETCH row.

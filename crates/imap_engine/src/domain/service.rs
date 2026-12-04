@@ -960,7 +960,7 @@ fn new_draft(state: &AccountState, id: MessageId, input: DraftInput) -> Result<D
         .as_ref()
         .and_then(|p| state.messages.get(p))
         .map(|m| m.thread_id.clone())
-        .unwrap_or_else(|| format!("t:{}", input.correlation));
+        .map_or_else(|| ThreadId::new(format!("t:{}", input.correlation)), Ok)?;
     let mut content = input.content.clone();
     if let Some(message) = content.get_mut("message").and_then(Value::as_object_mut) {
         message.remove("attachments");

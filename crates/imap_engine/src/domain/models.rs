@@ -209,7 +209,7 @@ pub struct Message {
     /// Move-stable link-scoped message id.
     pub id: MessageId,
     /// Stable conversation id.
-    pub thread_id: String,
+    pub thread_id: ThreadId,
     /// Current physical folder.
     pub folder_id: FolderId,
     /// Standard IMAP flags.
@@ -291,7 +291,7 @@ pub struct Draft {
     /// Move-stable id shared by the eventual Sent copy.
     pub id: MessageId,
     /// Stable conversation id.
-    pub conversation_id: String,
+    pub conversation_id: ThreadId,
     /// Conditional edit token.
     pub version: String,
     /// False once submission has been accepted.
@@ -772,7 +772,7 @@ pub struct AccountState {
     /// Current remote locations.
     pub locations: Vec<Location>,
     /// Stable header reference to thread mapping, scoped by this account.
-    pub thread_refs: BTreeMap<String, String>,
+    pub thread_refs: BTreeMap<String, ThreadId>,
     /// Durable editable drafts and sent fallback snapshots.
     pub drafts: BTreeMap<MessageId, DraftState>,
     /// Uploads.

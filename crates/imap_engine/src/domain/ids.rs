@@ -108,107 +108,85 @@ impl UidNext {
     }
 }
 
-/// Longest folder id the engine issues or accepts.
-pub const MAX_FOLDER_ID_BYTES: usize = 1024;
+macro_rules! string_id {
+    ($(#[$doc:meta])* $name:ident, $max:ident, $label:literal) => {
+        #[doc = concat!("Longest ", $label, " the engine issues or accepts.")]
+        pub const $max: usize = 1024;
 
-/// A folder's account-scoped identity: stable across renames, distinct from its
-/// wire path. Nonempty, bounded and free of control characters.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct FolderId(String);
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(try_from = "String", into = "String")]
+        pub struct $name(String);
 
-impl FolderId {
-    /// Validate a folder id.
-    pub fn new(value: impl Into<String>) -> Result<Self, OutOfRange> {
-        let value = value.into();
-        if value.is_empty()
-            || value.len() > MAX_FOLDER_ID_BYTES
-            || value.chars().any(char::is_control)
-        {
-            return Err(OutOfRange("folder id"));
+        impl $name {
+            #[doc = concat!("Validate a ", $label, ".")]
+            pub fn new(value: impl Into<String>) -> Result<Self, OutOfRange> {
+                let value = value.into();
+                if value.is_empty() || value.len() > $max || value.chars().any(char::is_control) {
+                    return Err(OutOfRange($label));
+                }
+                Ok(Self(value))
+            }
+            /// The id as stored and as hosts see it.
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
         }
-        Ok(Self(value))
-    }
-    /// The id as stored and as hosts see it.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-impl TryFrom<String> for FolderId {
-    type Error = OutOfRange;
-    fn try_from(value: String) -> Result<Self, OutOfRange> {
-        Self::new(value)
-    }
-}
-impl From<FolderId> for String {
-    fn from(value: FolderId) -> String {
-        value.0
-    }
-}
-/// Folder id literals in tests.
-#[cfg(test)]
-impl From<&str> for FolderId {
-    fn from(value: &str) -> Self {
-        Self::new(value).expect("test folder ids are valid")
-    }
-}
-/// Maps keyed by folder id are read with a borrowed id.
-impl std::borrow::Borrow<str> for FolderId {
-    fn borrow(&self) -> &str {
-        &self.0
-    }
-}
-impl std::fmt::Display for FolderId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// Longest message id the engine issues or accepts.
-pub const MAX_MESSAGE_ID_BYTES: usize = 1024;
-
-/// A message's account-scoped identity, stable across moves. A draft keeps
-/// its id when it is sent, so one type names both. Nonempty, bounded and free
-/// of control characters.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct MessageId(String);
-
-impl MessageId {
-    /// Validate a message id.
-    pub fn new(value: impl Into<String>) -> Result<Self, OutOfRange> {
-        let value = value.into();
-        if value.is_empty()
-            || value.len() > MAX_MESSAGE_ID_BYTES
-            || value.chars().any(char::is_control)
-        {
-            return Err(OutOfRange("message id"));
+        impl TryFrom<String> for $name {
+            type Error = OutOfRange;
+            fn try_from(value: String) -> Result<Self, OutOfRange> {
+                Self::new(value)
+            }
         }
-        Ok(Self(value))
-    }
-    /// The id as stored and as hosts see it.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
+        impl From<$name> for String {
+            fn from(value: $name) -> String {
+                value.0
+            }
+        }
+        /// Literals in tests.
+        #[cfg(test)]
+        impl From<&str> for $name {
+            fn from(value: &str) -> Self {
+                Self::new(value).expect("test ids are valid")
+            }
+        }
+        /// Maps keyed by this id are read with a borrowed one.
+        impl std::borrow::Borrow<str> for $name {
+            fn borrow(&self) -> &str {
+                &self.0
+            }
+        }
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+    };
 }
-impl TryFrom<String> for MessageId {
-    type Error = OutOfRange;
-    fn try_from(value: String) -> Result<Self, OutOfRange> {
-        Self::new(value)
-    }
-}
-impl From<MessageId> for String {
-    fn from(value: MessageId) -> String {
-        value.0
-    }
-}
-/// Message id literals in tests.
-#[cfg(test)]
-impl From<&str> for MessageId {
-    fn from(value: &str) -> Self {
-        Self::new(value).expect("test message ids are valid")
-    }
-}
+
+string_id!(
+    /// A folder's account-scoped identity: stable across renames, distinct from
+    /// its wire path. Nonempty, bounded and free of control characters.
+    FolderId,
+    MAX_FOLDER_ID_BYTES,
+    "folder id"
+);
+string_id!(
+    /// A message's account-scoped identity, stable across moves. A draft keeps
+    /// its id when it is sent, so one type names both. Nonempty, bounded and
+    /// free of control characters.
+    MessageId,
+    MAX_MESSAGE_ID_BYTES,
+    "message id"
+);
+string_id!(
+    /// A conversation's account-scoped identity: a provider thread id, or one
+    /// the engine assigns from message references.
+    ThreadId,
+    MAX_THREAD_ID_BYTES,
+    "thread id"
+);
+
 /// Message id comparisons and lookups with literals in tests.
 #[cfg(test)]
 impl PartialEq<&str> for MessageId {
@@ -240,18 +218,6 @@ impl std::borrow::Borrow<String> for MessageId {
         &self.0
     }
 }
-/// Maps keyed by message id are read with a borrowed id.
-impl std::borrow::Borrow<str> for MessageId {
-    fn borrow(&self) -> &str {
-        &self.0
-    }
-}
-impl std::fmt::Display for MessageId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
 /// An opaque journal position the engine issued for one folder. Hosts store it
 /// and hand it back; only the engine reads it, and an outdated one is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

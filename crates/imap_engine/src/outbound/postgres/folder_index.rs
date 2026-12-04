@@ -1141,7 +1141,7 @@ impl FolderIndex for PgRepository {
         &self,
         account: &Account,
         references: &[String],
-    ) -> Result<BTreeMap<String, String>, Error> {
+    ) -> Result<BTreeMap<String, ThreadId>, Error> {
         let rows = sqlx::query!(
             r#"
             SELECT key, document

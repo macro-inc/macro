@@ -1055,7 +1055,7 @@ impl FolderIndex for MemoryRepository {
         &self,
         _: &Account,
         references: &[String],
-    ) -> Result<BTreeMap<String, String>, Error> {
+    ) -> Result<BTreeMap<String, ThreadId>, Error> {
         let state = self.state.lock().unwrap();
         Ok(references
             .iter()

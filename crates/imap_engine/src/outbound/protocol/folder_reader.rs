@@ -145,7 +145,7 @@ fn parse_row(attributes: &[AttributeValue<'_>]) -> (Option<ServerRow>, Option<Ve
                 row.native.message_id = Some(format!("g:{value:x}"))
             }
             AttributeValue::GmailThrId(value) => {
-                row.native.thread_id = Some(format!("g:{value:x}"))
+                row.native.thread_id = ThreadId::new(format!("g:{value:x}")).ok()
             }
             AttributeValue::EmailId(value) => {
                 row.native.message_id =
@@ -153,7 +153,7 @@ fn parse_row(attributes: &[AttributeValue<'_>]) -> (Option<ServerRow>, Option<Ve
             }
             AttributeValue::ThreadId(Some(value)) => {
                 row.native.thread_id =
-                    Some(format!("o:{}", URL_SAFE_NO_PAD.encode(value.as_bytes())))
+                    ThreadId::new(format!("o:{}", URL_SAFE_NO_PAD.encode(value.as_bytes()))).ok()
             }
             AttributeValue::InternalDate(value) => row.internal_date = internal_date(value),
             AttributeValue::Rfc822Size(value) => row.size = Some(*value),

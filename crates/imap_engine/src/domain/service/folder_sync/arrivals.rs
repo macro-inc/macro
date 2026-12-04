@@ -251,7 +251,7 @@ impl Engine {
                             .find_map(|reference| thread_refs.get(reference).cloned())
                     })
                 })
-                .unwrap_or_else(|| format!("t:{}", Uuid::now_v7()));
+                .map_or_else(|| ThreadId::new(format!("t:{}", Uuid::now_v7())), Ok)?;
             if let Some(header_id) = &item.message_id_header
                 && !thread_refs.contains_key(header_id)
             {

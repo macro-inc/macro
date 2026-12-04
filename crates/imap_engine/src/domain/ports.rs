@@ -271,7 +271,7 @@ pub struct RemoteMessage {
     /// Native RFC8474 EMAILID, already wrapped in an opaque provider id.
     pub native_message_id: Option<String>,
     /// Native RFC8474 THREADID or Gmail X-GM-THRID.
-    pub native_thread_id: Option<String>,
+    pub native_thread_id: Option<ThreadId>,
 }
 
 /// SMTP result plus an account-wide deadline penalty hint, independent of public delivery outcome.
@@ -602,7 +602,7 @@ pub struct PageCommit {
     /// Messages replaced by a relink.
     pub removed_messages: Vec<MessageId>,
     /// Header references to thread ids.
-    pub thread_refs: BTreeMap<String, String>,
+    pub thread_refs: BTreeMap<String, ThreadId>,
     /// Drafts whose Sent copy arrived.
     pub drafts: BTreeMap<MessageId, DraftState>,
 }
@@ -790,7 +790,7 @@ pub trait FolderIndex: Send + Sync {
         &self,
         account: &Account,
         references: &[String],
-    ) -> Result<BTreeMap<String, String>, Error>;
+    ) -> Result<BTreeMap<String, ThreadId>, Error>;
     /// Drafts whose frozen or current Message-ID is one of these (without angle
     /// brackets), keyed by that Message-ID, with content projected to it.
     async fn sent_drafts(

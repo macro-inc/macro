@@ -131,7 +131,14 @@ async fn gmail_wire_scans_only_three_physical_folders_and_derives_native_label_f
     assert_eq!(inbox.path, "All Mail");
     assert_eq!(inbox.messages.len(), 1);
     assert_eq!(inbox.messages[0].native.message_id.as_deref(), Some("g:2a"));
-    assert_eq!(inbox.messages[0].native.thread_id.as_deref(), Some("g:30"));
+    assert_eq!(
+        inbox.messages[0]
+            .native
+            .thread_id
+            .as_ref()
+            .map(ThreadId::as_str),
+        Some("g:30")
+    );
     let project = snapshot
         .iter()
         .find(|f| f.folder.name == "Envoyés")

@@ -71,7 +71,10 @@ impl ProtocolTransport {
                     modseq: item.modseq.and_then(ModSeq::new),
                     gmail_message_id: item.gmail_msg_id().copied(),
                     native_message_id: native.get(&wire_uid).and_then(|(m, _, _)| m.clone()),
-                    native_thread_id: native.get(&wire_uid).and_then(|(_, t, _)| t.clone()),
+                    native_thread_id: native
+                        .get(&wire_uid)
+                        .and_then(|(_, t, _)| t.clone())
+                        .and_then(|t| ThreadId::new(t).ok()),
                 })
             } else {
                 None
