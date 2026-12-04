@@ -54,6 +54,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getAgentAutoArchivePreferences getAgentCodingPreferences getAgentSandboxSize getAgentSession
       getAgentSessionAutoArchive getAgentSessionChanges getAgentSessionChangesPatch getCodeExecution
       getAgentSessionLog getAgentSessionFoldedLog getAgentSessionPermissions getSessionReview
+      getAgentVoiceSample
     `,
     listed: `
       listAgentConversations listAgentRepositories listAgentRepositoryBranches
@@ -110,6 +111,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     cancelled: 'stopSuggestionRun',
   },
   unfurl: { read: 'getUnfurl getUnfurlBulk' },
+  'static-files': { uploaded: 'putPresignedUrl' },
   auth: {
     read: 'macroApiToken getReferralCode getTeam getUserInfo postProfilePictures',
     listed:

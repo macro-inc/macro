@@ -239,6 +239,29 @@ export class MeNamespace {
   }
 
   /**
+   * A short WAV of a call voice saying a fixed line, to play to someone
+   * choosing a voice, for an agent teammate choosing its own. Send it with
+   * `macro.audio.upload()` and `channel.send(text, { audio })`.
+   *
+   * @readonly
+   * @mcp-exclude Only an agent teammate's own runtime picks its voice.
+   */
+  async agentVoiceSample(
+    voice: AgentVoiceOption,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    // Read as raw bytes: the spec types the WAV body as a list of numbers.
+    const sample: unknown = unwrap(
+      await this.client.agentHarness.getAgentVoiceSample({
+        path: { model: voice.model },
+        parseAs: 'arrayBuffer',
+      }),
+    );
+    if (!(sample instanceof ArrayBuffer))
+      throw new MacroError(`no audio sample for ${voice.model}`);
+    return new Uint8Array(sample);
+  }
+
+  /**
    * Called only by an agent teammate's own runtime, from its scheduler; a
    * program never needs it (schedules report themselves). Says when the
    * agent next has something scheduled (a reminder, a 9:00 wake), or
