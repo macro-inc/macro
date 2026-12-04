@@ -687,6 +687,12 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
   it('keeps hiding at Undo a thread no list showed from the cache, though its Trash is not queued yet', async () => {
     mocks.enqueues.length = 0;
     mocks.answers.true = 'queued-later';
+    // The cache holds it, so its restore can predict it back.
+    mocks.readRecordsByKeys.mockResolvedValue({
+      records: [
+        { recordKey: 'early', record: { ...BEFORE_TRASH, id: 'early' } },
+      ],
+    });
     const restorePoint = emailTrashRestorePoint();
     const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
       restorePoint,
