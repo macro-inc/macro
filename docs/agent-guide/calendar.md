@@ -682,9 +682,8 @@ primary writable calendar connects sets up the default personal booking link
 `Connect calendar` instead of links, the workspace's personal Booking links,
 Availability and Booking page tabs show `Connect your calendar`
 (`ConnectCalendarPrompt`) with no New, Create with agent, or search (nor its
-hotkey), and the scheduling
-service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Each of those `Connect calendar` actions
+hotkey), and the scheduling service refuses to save a first personal profile. A
+profile saved earlier keeps its links and keeps saving. Each of those `Connect calendar` actions
 (`useConnectCalendar`) first asks the viewer's own inbox that lacks working
 calendar access for it, primary first, at its provider with its address
 preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
