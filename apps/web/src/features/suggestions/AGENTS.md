@@ -24,7 +24,10 @@ none of it: its idle pane is the composer alone.
 - `primitives/feed.ts` holds each list's rows (`view(list)`, `counts()`),
   the topics that group them (`topics()`, `groups(list, topic)`)
   and decides what a row's action does for its kind: a composer prompt
-  accepts, then opens the composer; a background prompt only accepts, which
+  accepts, then opens the composer with the items it is about as mention
+  chips before its prompt (`composerDraft` in `suggestion-actions.ts`, named
+  and typed from each item's preview), so "the attached thread" reaches the
+  agent in every composer mode; a background prompt only accepts, which
   starts its run; an entity suggestion accepts, then opens its item
   or draft; a routine suggestion saves its drafted routine. Whether a row is
   then done is the server's: a reply suggestion stays open until the person

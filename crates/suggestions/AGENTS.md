@@ -206,8 +206,10 @@ scheduler's spec.
   it as it is now otherwise). Clicking Run is the approval:
   the run is told never to stop to ask or wait (`run_prompt`), and posts or
   sends only what the suggestion's `sends` says (shown on the card, approved by
-  running it), or nothing. The run row keeps the `sends` it started with; a run
-  started with none gets a `no_send` scope where the harness mints its
+  running it), or nothing. Its prompt starts with a mention chip for each
+  item the suggestion is about (`domain/item_mentions.rs`), as the app's
+  composer draft does, so the prompt's "attached" items can be read. The
+  run row keeps the `sends` it started with; a run started with none gets a `no_send` scope where the harness mints its
   credential (`RunScopes`, read from that snapshot): every service refuses its
   sends and posts. While a run is unsettled, a rewrite of the suggestion's
   `prompt` or `sends` is refused (`{ ok: false }`, `Written::RunGoing`).

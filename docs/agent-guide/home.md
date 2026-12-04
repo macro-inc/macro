@@ -379,14 +379,16 @@ routine**), **Mark done** where taking it up finishes it, and **Dismiss**
 (**Stop the run and dismiss** while it runs).
 
 **Run** starts a background run at once (a run that posts or sends something
-says so at the start of its line, and first in the dialog); the row reads
+says so at the start of its line, and first in the dialog), its prompt sent
+after a mention chip for each item the suggestion is about; the row reads
 "Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
 until the server opens it again). A finished run stays in place for the
 visit with a green check, the one line its run reported, and **Open**, which
 opens its session; a failed run turns red, and its dialog offers **Retry**.
-**Open chat** opens the composer with a prompt typed, unsent, and **Edit in
-chat** puts a run's prompt there without starting it. **Turn on** saves a
-routine switched on in one click: the row reads "<name> is on" with a green
+**Open chat** opens the composer with a prompt typed, unsent, after the items
+the suggestion is about as mention chips (in Auto, Chat and Code alike), and
+**Edit in chat** puts a run's prompt there the same way without starting it.
+**Turn on** saves a routine switched on in one click: the row reads "<name> is on" with a green
 dot and when it runs, **Edit** and its switch, and a toast offers **View
 routine**. Switched off there, it reads "<name> is off" with a grey dot. A
 To do row names the item it is about, who wrote, whether a reply is drafted,
