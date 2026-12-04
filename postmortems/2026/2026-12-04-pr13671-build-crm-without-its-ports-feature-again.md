@@ -53,3 +53,7 @@ traced the compile error to #13374.
 Before merging a crm change that adds a type to an always-compiled module,
 build crm with `--no-default-features` and with each consumer's feature set,
 and build the services that use it without `ports` (search_processing_service).
+
+## Prior art
+
+- [#8696](https://github.com/macro-inc/macro/pull/8696): a cfg gate in a shared crate also passed PR CI and broke deploy builds.
