@@ -74,6 +74,7 @@ vi.mock('./category-search-filters', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.open.mockReturnValue({ status: 'opened' });
   mocks.typedSearch = true;
   mocks.active.mockReturnValue(undefined);
   mocks.search.mockReturnValue(undefined);
@@ -130,7 +131,7 @@ it('opens full search with the same baseline filters as Command K', () => {
           initialClientFilters: { hidden: false },
         },
       }),
-      expect.objectContaining({ allowDuplicate: true })
+      expect.objectContaining({ allowDuplicate: false })
     );
     mocks.active.mockReturnValue({
       id: 'current',

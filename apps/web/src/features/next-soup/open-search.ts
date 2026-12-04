@@ -21,12 +21,9 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
   ) => {
     const active = globalSplitManager()?.activeSplit();
     const content = active?.content();
-    if (
-      !newSplit &&
-      content?.type === 'component' &&
-      content.id === 'search' &&
-      active
-    ) {
+    const activeShowsSearch =
+      content?.type === 'component' && content.id === 'search';
+    if (!newSplit && activeShowsSearch && active) {
       const controller = getSearchSplit(active.id);
       if (controller) {
         controller.applyOverrides(search);
@@ -34,7 +31,7 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
         return;
       }
     }
-    openWithSplit(
+    const result = openWithSplit(
       {
         type: 'component',
         id: 'search',
@@ -46,7 +43,16 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
           initialClientFilters: search.clientFilters,
         },
       },
-      { referredFrom, preferNewSplit: newSplit, allowDuplicate: true }
+      {
+        referredFrom,
+        preferNewSplit: newSplit,
+        // A Search open in another split takes the search. Only a new split,
+        // or the active Search before its view registers, gets its own entry.
+        allowDuplicate: newSplit || activeShowsSearch,
+      }
     );
+    if (result.status === 'reused' && result.split) {
+      getSearchSplit(result.split.id)?.applyOverrides(search);
+    }
   };
 }
