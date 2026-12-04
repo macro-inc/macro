@@ -62,9 +62,9 @@ export const libraryPorts = (
           0,
           capability.file.lastIndexOf('/')
         );
-        const tests = (await base.disk.list(base.join(directory, 'test'))).filter(
-          (name) => name.endsWith('.test.ts')
-        );
+        const tests = (
+          await base.disk.list(base.join(directory, 'test'))
+        ).filter((name) => name.endsWith('.test.ts'));
         return {
           name: capability.name,
           summary: capability.summary,

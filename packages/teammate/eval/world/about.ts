@@ -92,7 +92,9 @@ export const myUsage = (context: WorldContext): Promise<MyUsage> =>
   );
 
 /** The agent's own library, in a world where it has written nothing yet. */
-export const myCapabilities = (_context: WorldContext): Promise<MyCapabilities> =>
+export const myCapabilities = (
+  _context: WorldContext
+): Promise<MyCapabilities> =>
   library({ own: async () => [], lastCheck: async () => undefined });
 
 export const aboutModule = module({
