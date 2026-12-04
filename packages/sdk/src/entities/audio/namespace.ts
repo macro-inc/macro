@@ -13,8 +13,6 @@ export interface UploadAudioOptions {
 /**
  * Audio files to attach to messages, where they play inline like a voice
  * memo.
- *
- * @routing Use when sending a voice memo or audio clip in a channel; not speech-to-text or calls.
  */
 export class AudioNamespace {
   constructor(private readonly client: MacroClient) {}
