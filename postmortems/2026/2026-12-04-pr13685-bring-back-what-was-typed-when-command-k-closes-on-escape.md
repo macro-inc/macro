@@ -13,6 +13,7 @@ paths:
   - "apps/web/src/features/command/state.test.ts"
   - "apps/web/src/features/command/state.ts"
   - "apps/web/src/features/universal-input/browser-test/command-drafts.browser.e2e.ts"
+  - "apps/web/src/features/universal-input/browser-test/command-input.browser.e2e.ts"
   - "apps/web/src/features/universal-input/browser-test/fixture.tsx"
   - "apps/web/src/features/universal-input/context/input-session.ts"
   - "apps/web/src/features/universal-input/core/input.test.ts"
