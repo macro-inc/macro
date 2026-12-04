@@ -43,8 +43,8 @@ none of it: its idle pane is the composer alone.
   `forYou.suggestion` search). When a split already shows For you
   (`paneShowing`), it opens from the thread's split without `preferNewSplit`,
   so the router's claim yields to that split, and `focusShownPane` gives it the
-  keyboard, as search results do (`docs/agent-guide/search.md`); a new split
-  would take the search without coming up. The split focus browser test checks
+  keyboard, as search results do (`docs/agent-guide/search.md`); asking for a
+  new split would update For you without bringing it up. The split focus browser test checks
   it with and without room for another column. The bar
   links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request

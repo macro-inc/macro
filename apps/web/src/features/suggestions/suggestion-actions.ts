@@ -102,8 +102,8 @@ export function createItemOpener(
  * Opens For you with `suggestion` shown first, on Today or, once it is done,
  * on Done: Today lists only what still waits or runs. A For you split already
  * open is brought up from the split the open starts in, so the router's claim
- * yields to it, carrying the suggestion, and it takes the keyboard; asked for
- * a new split, the open would land in it without either.
+ * yields to it, carrying the suggestion, and it takes the keyboard; asking for
+ * a new split would update it without bringing it up or giving it the keyboard.
  */
 export function openSuggestion(
   layout: Pick<SplitManager, 'openWithSplit'>,

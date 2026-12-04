@@ -160,7 +160,8 @@ test('a click in another split on a row that opens in place makes that split act
 });
 
 // Without room for another column the open goes through the thread's pane;
-// with room it would land in a new one.
+// with room, asking for a new split would update the open For you without
+// bringing it up.
 for (const [layout, width] of [
   ['no room for another column', 1200],
   ['room for another column', 1800],
