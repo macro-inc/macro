@@ -1,0 +1,51 @@
+services/agent_harness_service/src/internal_mcp/test/trace.rs
+  s_1448bfc0b2c3bd::t_9db6b405513fa5 18-27,97,178,295
+  s_1448bfc0b2c3bd::t_5b8bf5e3790b5a 17
+services/agent_harness_service/src/internal_mcp/test/code_mode.rs
+  s_1448bfc0b2c3bd::t_9db6b405513fa5 44,49-56
+  s_1448bfc0b2c3bd::t_fd3b9df947c2f4 57-59,140
+services/agent_harness_service/src/internal_mcp.rs
+  s_1448bfc0b2c3bd::t_a60f5af277155f 121,193,206,212,215,351-354
+  s_1448bfc0b2c3bd::t_bbe7e06e04ab44 3-4,6-9,105-120,122-165,191,195-205,207-211,213,217-219,272-296,343-350,355-358
+services/agent_harness_service/src/internal_mcp/test/permissions.rs
+  s_1448bfc0b2c3bd::t_a1877b31708195 1-291
+services/agent_harness_service/src/internal_mcp/test/acting_as.rs
+  s_1448bfc0b2c3bd::t_9db6b405513fa5 18-27,82
+  s_1448bfc0b2c3bd::t_de60bab1e7edde 17
+services/agent_harness_service/src/code_mode.rs
+  s_1448bfc0b2c3bd::t_7a51c964650df4 227,232-240,447
+services/agent_harness_service/src/code_mode/test.rs
+  s_1448bfc0b2c3bd::t_9da30c842a82e9 704,714-722
+services/agent_harness_service/src/lib.rs
+  s_1448bfc0b2c3bd::t_48fcb4274b74ea 998-1008,1081
+  s_1448bfc0b2c3bd::t_ed3f9d03ac98c7 974-975,1082,1176
+services/agent_harness_service/src/internal_mcp/test/flag_off.rs
+  s_1448bfc0b2c3bd::t_9db6b405513fa5 22-31,79
+  s_1448bfc0b2c3bd::t_db67430b1bf3a3 21
+services/agent_harness_service/src/code_mode/permissions.rs
+  s_1448bfc0b2c3bd::t_9bf9d11b32f3ef 1-132
+services/agent_harness_service/src/internal_mcp/test.rs
+  s_1448bfc0b2c3bd::t_9db6b405513fa5 287
+  s_1448bfc0b2c3bd::t_b84cab09a7f32a 220
+  s_1448bfc0b2c3bd::t_a60f5af277155f 511
+services/agent_harness_service/src/code_mode/permissions/test.rs
+  s_1448bfc0b2c3bd::t_2b5e32890569ee 2-3
+  s_1448bfc0b2c3bd::t_49007ddb032e91 4
+  s_1448bfc0b2c3bd::t_e7d48d254bb639 1,5-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2d59a5df81ac08a26b963009cd24f39083921b71",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
