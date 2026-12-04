@@ -54,12 +54,26 @@ snapshots:
       start: 18
       end: 28
   ? |
+    fn run_worker() { email_outbound::mailbox_pg::PgMailboxSync::new(db); }
+  : labels:
+    - source: email_outbound::mailbox_pg::PgMailboxSync::new
+      style: primary
+      start: 18
+      end: 64
+  ? |
     use ::tokio::fs::{read, File};
   : labels:
     - source: ::tokio::fs::{read, File}
       style: primary
       start: 4
       end: 29
+  ? |
+    use calendar_events_outbound::google::GoogleCalendarClient as Calendar;
+  : labels:
+    - source: calendar_events_outbound::google::GoogleCalendarClient as Calendar
+      style: primary
+      start: 4
+      end: 70
   ? |
     use crate::outbound::Repo;
   : labels:

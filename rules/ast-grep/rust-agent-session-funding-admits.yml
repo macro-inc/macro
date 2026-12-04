@@ -1,7 +1,7 @@
 id: rust-agent-session-funding-admits
 language: rust
 severity: error
-message: Admit agent session work through agent_api_keys::domain::SessionFunding, never by asking billing for AiFeature::AgentSession yourself.
+message: Admit agent session work through agent_api_keys_core::SessionFunding, never by asking billing for AiFeature::AgentSession yourself.
 note: |-
   Whether an agent session's work runs on the agent's own key or on the
   owner's Macro allowance is decided once, by `SessionFunding`

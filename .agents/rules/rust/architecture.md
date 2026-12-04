@@ -40,8 +40,10 @@ Boundaries between crates and layers in the Rust backend.
   In service-local modules, `src/domain/**` never imports
   `crate::inbound`/`crate::outbound`, and `src/outbound/**` never imports
   `crate::inbound` — define a port in domain and implement it in the adapter.
-  Enforced by ast-grep `rust-domain-no-adapter-imports` warning,
-  `rust-outbound-no-inbound-imports` error.
+  Ast-grep checks split crates with `rust-domain-no-adapter-imports` and
+  `rust-outbound-no-inbound-imports`. The corresponding local-module rules are
+  `rust-domain-no-local-adapter-imports` and
+  `rust-outbound-no-local-inbound-imports`.
 - **CS-53** Inbound adapters run no database queries — handlers, tools, and
   listeners call a domain service backed by an outbound repository, never sqlx
   directly. Enforced by ast-grep `rust-no-sqlx-in-inbound`, warning.

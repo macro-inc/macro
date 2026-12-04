@@ -115,11 +115,11 @@ invalid:
   - |
     use crate::util::redis::RedisClient;
   - |
-    use email::outbound::EmailPgRepo;
+    use email_outbound::EmailPgRepo;
   - |
-    use calendar_events::outbound::google::GoogleCalendarClient;
+    use calendar_events_outbound::google::GoogleCalendarClient;
   - |
-    use calendar_events::{outbound::google::GoogleCalendarClient};
+    use calendar_events_outbound::{google::GoogleCalendarClient};
   - |
     use crate::calendar_tokens::CalendarTokenProviderAdapter;
   - |
@@ -129,7 +129,7 @@ invalid:
   - |
     use crate::{calendar_tokens::{CalendarTokenProviderAdapter}};
   - |
-    use email::{outbound::EmailPgRepo};
+    use email_outbound::{EmailPgRepo};
   - |
     fn process(p: &str) { std::fs::read(p); }
   - |

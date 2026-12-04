@@ -1,15 +1,14 @@
 id: rust-outbound-no-inbound-imports
 language: rust
 severity: error
-message: Outbound adapters must not import from crate::inbound — adapters depend on the domain, not on each other.
+message: Outbound crates must not import inbound crates — both adapters depend on the core.
 note: |-
   Hexagonal architecture (cloud-storage-hexagonal-architecture skill): an
   outbound adapter that needs a type defined in inbound is a sign the type
   is transport-agnostic and belongs in the domain — move it there. Tests
   are exempt.
 files:
-  - crates/**/src/outbound/**
-  - services/**/src/outbound/**
+  - crates/**/outbound/src/**
 ignores:
   - '**/test.rs'
   - '**/tests.rs'
@@ -17,10 +16,26 @@ ignores:
   - '**/tests/**'
 rule:
   any:
-    - kind: scoped_identifier
-      regex: ^crate::inbound\b
-      not:
-        inside:
-          kind: scoped_identifier
+    - all:
+        - any:
+            - kind: scoped_identifier
+            - kind: scoped_type_identifier
+            - kind: scoped_use_list
+            - kind: use_as_clause
+            - kind: use_wildcard
+            - kind: identifier
+              inside:
+                kind: use_list
+        - regex: ^(?:::)?\w+_inbound\b
+        - not:
+            any:
+              - inside:
+                  any:
+                    - kind: scoped_identifier
+                    - kind: scoped_type_identifier
+                    - kind: use_as_clause
+              - inside:
+                  kind: scoped_use_list
+                  stopBy: end
     - kind: use_declaration
-      regex: ^use crate::inbound\b
+      regex: ^(?:pub(?:\([^)]*\))?\s+)?use\s+(?:::)?\w+_inbound\b

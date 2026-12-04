@@ -79,9 +79,9 @@ invalid:
   - |
     use email_api_client_outbound::{OutlookApiClientRepository as Provider};
   - |
-    use calendar_events::outbound::google::GoogleCalendarClient;
+    use calendar_events_outbound::google::GoogleCalendarClient;
   - |
-    use calendar_events::{outbound::google::GoogleCalendarClient};
+    use calendar_events_outbound::{google::GoogleCalendarClient};
   - |
     use email_api_client_outbound::{gmail::{GmailApiClientRepository}};
   - |
@@ -99,11 +99,11 @@ invalid:
   - |
     use crate::inbound::handler;
   - |
-    use email::outbound::EmailPgRepo;
+    use email_outbound::EmailPgRepo;
   - |
     use crate::util::redis::RedisClient;
   - |
-    use email::{outbound::EmailPgRepo};
+    use email_outbound::{EmailPgRepo};
   - |
     use crate::outbound as adapters;
   - |

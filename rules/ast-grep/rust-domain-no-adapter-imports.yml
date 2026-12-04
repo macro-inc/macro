@@ -1,7 +1,7 @@
 id: rust-domain-no-adapter-imports
 language: rust
 severity: warning
-message: Domain modules must not import from crate::inbound or crate::outbound — dependencies point inward.
+message: Domain code must not import inbound or outbound adapters — dependencies point inward.
 note: |-
   Hexagonal architecture (cloud-storage-hexagonal-architecture skill):
   adapters depend on the domain, never the reverse. If the domain needs an
@@ -9,11 +9,8 @@ note: |-
   in outbound (see notification's VoipPushDelivery). If it needs something
   from inbound, the type is in the wrong layer — move it into the domain.
   Tests in domain test.rs files are exempt (they may wire real adapters).
-  1 legacy use exists (import's domain service builds its toolsets from
-  crate::inbound::toolset) — don't add new ones.
 files:
   - crates/**/core/src/**
-  - services/**/src/domain/**
 ignores:
   - '**/test.rs'
   - '**/tests.rs'
@@ -21,10 +18,26 @@ ignores:
   - '**/tests/**'
 rule:
   any:
-    - kind: scoped_identifier
-      regex: ^crate::(inbound|outbound)\b
-      not:
-        inside:
-          kind: scoped_identifier
+    - all:
+        - any:
+            - kind: scoped_identifier
+            - kind: scoped_type_identifier
+            - kind: scoped_use_list
+            - kind: use_as_clause
+            - kind: use_wildcard
+            - kind: identifier
+              inside:
+                kind: use_list
+        - regex: ^(?:::)?(?:crate::(?:inbound|outbound)|\w+_(?:inbound|outbound))\b
+        - not:
+            any:
+              - inside:
+                  any:
+                    - kind: scoped_identifier
+                    - kind: scoped_type_identifier
+                    - kind: use_as_clause
+              - inside:
+                  kind: scoped_use_list
+                  stopBy: end
     - kind: use_declaration
-      regex: ^use crate::(inbound|outbound)\b
+      regex: ^(?:pub(?:\([^)]*\))?\s+)?use\s+(?:::)?(?:crate::(?:inbound|outbound)|\w+_(?:inbound|outbound))\b

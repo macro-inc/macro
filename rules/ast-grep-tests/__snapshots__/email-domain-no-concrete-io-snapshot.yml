@@ -92,30 +92,18 @@ snapshots:
       start: 4
       end: 23
   ? |
-    use calendar_events::outbound::google::GoogleCalendarClient;
+    use calendar_events_outbound::google::GoogleCalendarClient;
   : labels:
-    - source: calendar_events::outbound::google::GoogleCalendarClient
+    - source: calendar_events_outbound::google::GoogleCalendarClient
       style: primary
       start: 4
-      end: 59
+      end: 58
   ? |
-    use calendar_events::{outbound::google::GoogleCalendarClient};
+    use calendar_events_outbound::{google::GoogleCalendarClient};
   : labels:
-    - source: calendar_events::{outbound::google::GoogleCalendarClient}
+    - source: calendar_events_outbound::{google::GoogleCalendarClient}
       style: primary
       start: 4
-      end: 61
-    - source: calendar_events
-      style: secondary
-      start: 4
-      end: 19
-    - source: outbound::google::GoogleCalendarClient
-      style: secondary
-      start: 22
-      end: 60
-    - source: outbound::google::GoogleCalendarClient
-      style: secondary
-      start: 22
       end: 60
   ? |
     use connection_gateway_client::Client;
@@ -172,32 +160,6 @@ snapshots:
       start: 4
       end: 43
   ? |
-    use email::outbound::EmailPgRepo;
-  : labels:
-    - source: email::outbound::EmailPgRepo
-      style: primary
-      start: 4
-      end: 32
-  ? |
-    use email::{outbound::EmailPgRepo};
-  : labels:
-    - source: email::{outbound::EmailPgRepo}
-      style: primary
-      start: 4
-      end: 34
-    - source: email
-      style: secondary
-      start: 4
-      end: 9
-    - source: outbound::EmailPgRepo
-      style: secondary
-      start: 12
-      end: 33
-    - source: outbound::EmailPgRepo
-      style: secondary
-      start: 12
-      end: 33
-  ? |
     use email_api_client_outbound as provider;
   : labels:
     - source: email_api_client_outbound as provider
@@ -246,6 +208,20 @@ snapshots:
       style: primary
       start: 4
       end: 27
+  ? |
+    use email_outbound::EmailPgRepo;
+  : labels:
+    - source: email_outbound::EmailPgRepo
+      style: primary
+      start: 4
+      end: 31
+  ? |
+    use email_outbound::{EmailPgRepo};
+  : labels:
+    - source: email_outbound::{EmailPgRepo}
+      style: primary
+      start: 4
+      end: 33
   ? |
     use gmail_client::Client;
   : labels:
