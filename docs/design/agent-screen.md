@@ -81,7 +81,14 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   thing on the agent's X socket and turns input requests into no-ops while
   the harness's driver file (`/run/macro-agent-screen/driver`, out of the
   agent's view, written before the records and removed on the hand-back)
-  exists. That gate is the enforcement; nothing freezes the agent. It gets
+  exists. Its browser's DevTools have the same kind of gate: Chromium
+  listens on a port the agent can't reach, and a gate on the agent's
+  DevTools port answers every `Input.*` call with an error while that file
+  exists, so a script's `page.click` stops too; reads, page script and
+  screenshots pass. The clipboard stays open: the driver's own copy in the
+  agent's browser goes through the same display client. The gates are the
+  enforcement; nothing freezes the agent, and a take-over the guest can't
+  confirm is refused rather than frozen. It gets
   the take-over and hand-back as replayable events (`computer.controlTaken`, `computer.controlReturned`);
   replies, calls, mail and jobs keep running, and only the brain routes that
   drive the computer (CAPTCHA solving and its model) are held while a person
@@ -125,36 +132,6 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   same-origin access, with a strict content security policy, so a bug in the
   decoder can't reach the Macro origin. Bytes cross on a message port, and the
   frame may only send the RFB messages a viewer needs.
-
-## Proposed: the browser's DevTools gate
-
-The display gate stops X input, but the agent's Chromium also takes input
-over DevTools (`127.0.0.1:9223`), which the agent's group can reach: a Bash
-Playwright `page.click` sends `Input.dispatchMouseEvent` and lands on the page
-the driver is using. The runtime's browser guard denies such scripts, but it
-says itself that it stops a reflex, not someone determined.
-
-- **Gate:** Chromium's DevTools move to `127.0.0.1:9224`, which the firewall
-  closes to group `macro-agent` like `:9222`. `macro-agent-cdpgate`
-  (`files/macro-agent-cdpgate.py`, Python standard library, run as the display
-  gate's user) listens on `:9223` and relays HTTP and WebSocket bytes. On the
-  upgrade it drops `Sec-WebSocket-Extensions`, so frames stay uncompressed.
-  While `/run/macro-agent-screen/driver` exists it answers each client text
-  frame whose `method` starts with `Input.` itself with a DevTools error (same
-  `id` and `sessionId`, message: a person is using this computer until they
-  hand it back) and never forwards it. Every other method passes, so the
-  agent can still read pages and take screenshots. It fails closed like the
-  display gate and logs each change of state to the journal.
-- **Not covered:** page script (`Runtime.evaluate` of `el.click()`) still runs;
-  it is not input, and gating it would also stop reading pages. The runtime
-  already refuses its own browser steps during a drive.
-- **Clipboard stays open:** the driver's own copy in the agent's Chromium is
-  that client's `SetSelectionOwner` through the display gate, so gating the
-  clipboard would break the driver's copy and paste.
-- **Tests:** framing and the driver state in `checks.macro-box-agent-cdpgate`;
-  in the VM test, during a drive, `macro-agent.service` stays active and
-  unfrozen, `Input.dispatchMouseEvent` over `:9223` is refused, and
-  `Runtime.evaluate` and `Page.captureScreenshot` still answer.
 
 ## Not in this version
 
