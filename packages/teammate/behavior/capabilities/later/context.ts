@@ -120,6 +120,25 @@ export const laterContext = (
     comment: async (taskId, text) => {
       await (await macro()).tasks.byId(taskId).comment(text);
     },
+    startTimer: async (taskId) => {
+      await (await macro()).tasks.byId(taskId).startTimer();
+    },
+    stopTimer: async (taskId) => {
+      const timer = await (await macro()).time.timer();
+      if (timer === undefined) return 'none';
+      if (taskId !== undefined && (await timer.task()).id !== taskId)
+        return 'other';
+      try {
+        await timer.stop();
+        return 'stopped';
+      } catch (error) {
+        // By name: the error may cross the relay from a script's process.
+        if (!(error instanceof Error && error.name === 'TimerOverLimitError'))
+          throw error;
+        await timer.discard();
+        return 'discarded';
+      }
+    },
   };
   const startup: { pending?: { readonly bootId: string } } = {};
   return (
@@ -132,6 +151,8 @@ export const laterContext = (
         tasks,
         /** What was done to each job's Macro task, so it follows the job once per change. */
         synced: new Map<string, Synced>(),
+        /** The running jobs whose Macro task is timed, oldest start first: job id to task id. */
+        timing: new Map<string, string>(),
         pool: pool(config.jobPool),
         /** Why no new job may start: the day's spending cap. Running jobs go on. */
         holds: () =>

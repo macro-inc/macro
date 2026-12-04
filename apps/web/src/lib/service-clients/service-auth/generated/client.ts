@@ -3791,18 +3791,33 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Signs this device out and tries to end the user's single sign-on sessions
+ * It needs no valid access token. A client usually signs out after its access
+token expired, and requiring one left both cookies, with a refresh token
+that still worked, on the device. The cookies are always cleared. The SSO
+sessions end only for the FusionAuth user an access token FusionAuth issued
+for this application names, expired or not: anyone can send a cookie, but
+only FusionAuth can sign one. A browser request from a page outside
+Macro's origins is refused.
+ * @summary Signs this device out and tries to end the user's single sign-on sessions.
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
   status: 200;
 };
 
+export type logoutResponse403 = {
+  data: void;
+  status: 403;
+};
+
 export type logoutResponseSuccess = logoutResponse200 & {
   headers: Headers;
 };
+export type logoutResponseError = logoutResponse403 & {
+  headers: Headers;
+};
 
-export type logoutResponse = logoutResponseSuccess;
+export type logoutResponse = logoutResponseSuccess | logoutResponseError;
 
 export const getLogoutUrl = () => {
   return `/logout`;

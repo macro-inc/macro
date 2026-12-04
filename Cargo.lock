@@ -6074,6 +6074,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "unfurl",
+ "url",
  "utoipa",
  "uuid",
  "workspace-hack",
