@@ -1,0 +1,26 @@
+packages/sdk-mcp/src/kind-table.test.ts
+  s_10526b6df581f7::t_2e31f2138833e7 41-44,51-54,287-290,303-305,354-356
+  s_10526b6df581f7::t_65dad04a78b34a 127-137
+  s_10526b6df581f7::t_909c0ef53b649c 138-139,188,193-195,197-200,202,321-326,328-330
+packages/sdk-mcp/scripts/kind-table.ts
+  s_10526b6df581f7::t_2e31f2138833e7 369-371,386,453-455,475,587-589,729-732,759-760,765
+  s_10526b6df581f7::t_ae15935c3c795c 603,605,612
+packages/sdk-mcp/AGENTS.md
+  s_10526b6df581f7::t_c6e47938ac3935 11-16,46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f8c93f9970f8c8e971952d934711318b5d5cdaf",
+  "prompts": {},
+  "sessions": {
+    "s_10526b6df581f7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b651b060-7752-4fea-94e3-8bdbb11ee42c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
