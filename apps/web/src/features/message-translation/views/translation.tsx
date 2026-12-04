@@ -1,10 +1,11 @@
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { onElementConnect } from '@core/util/onElementConnect';
 import type { EditorState } from 'lexical';
 import {
   type Accessor,
   type ComponentProps,
-  createMemo,
+  createEffect,
   createSignal,
   type JSX,
   onCleanup,
@@ -17,6 +18,7 @@ import {
   useMarkdownTranslation,
 } from '../context/markdown-translation-context';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
+import type { TranslationTarget } from '../core/translation';
 import { createTranslation } from '../primitives/create-translation';
 import { htmlTranslationTarget } from '../primitives/html-target';
 import { createMarkdownTranslationTarget } from '../primitives/markdown-target';
@@ -134,9 +136,18 @@ export function HtmlTranslation(props: {
   sourceLanguage?: string | null;
   controlMount?: Accessor<HTMLElement | undefined>;
 }) {
-  const target = createMemo(() => {
+  const [target, setTarget] = createSignal<TranslationTarget>();
+  createEffect(() => {
     const root = props.root();
-    return root ? htmlTranslationTarget(root) : undefined;
+    setTarget(undefined);
+    if (!root) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    onElementConnect(root.host, () => {
+      if (current) setTarget(htmlTranslationTarget(root));
+    });
   });
   const translation = createTranslation({
     ...props.capabilities,

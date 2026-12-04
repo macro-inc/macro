@@ -312,9 +312,9 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   }
 
   /**
-   * This message as a forward: a SendEmail draft with the note, the quoted
-   * message under the forwarded-message header, and its attachments as
-   * Macro documents. Pass it to `execution.reviews.create({kind: 'email'})`
+   * Create a forward draft with this message, its attachments, and an optional note.
+   * The quoted message stays under the forwarded-message header, with attachments
+   * as Macro documents. Pass it to `execution.reviews.create({kind: 'email'})`
    * in a session; in a thread, use {@link forwardConfirmed}.
    *
    * @write
@@ -545,9 +545,8 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   }
 
   /**
-   * The message's original source, exactly as Gmail or Outlook holds it, as
-   * `message/rfc822` bytes for an `.eml` file. Drafts and messages still on
-   * their way have no source yet and fail with a 404.
+   * Download the original `message/rfc822` source as an `.eml` file.
+   * Drafts and messages still on their way have no source yet and fail with a 404.
    *
    * @readonly
    * @mcp-exclude Returns raw bytes only; MCP calls carry JSON.

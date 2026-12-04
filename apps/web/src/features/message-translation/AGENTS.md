@@ -9,6 +9,7 @@ The `enable-message-translation` flag defaults off, including development.
 
 - `message-translation.tsx` composes the production client, identity, locale, and controls.
 - `primitives/create-translation.ts` owns cancellation, batching, restoration, and stale-result fencing.
+- `core/translation-machine.ts` defines the pure lifecycle; the loading state owns cancellation and stale-result fencing.
 - `core/markdown-segments.ts` reads the exact StaticMarkdown AST; `primitives/html-target.ts` walks the email renderer's shadow tree.
 - `core/segments.ts` groups paragraph text across inline runs and uses numbered placeholders for protected text and formatting boundaries.
 - `context/markdown-translation-context.ts` shares one channel translation lifetime between its timestamp action and rendered body.
@@ -20,7 +21,7 @@ The `enable-message-translation` flag defaults off, including development.
 - Send the message kind/id with every request; the server verifies current access and that restored pieces occur in the stored message before reading its scoped cache or calling the model.
 - Preserve numbers, URLs, addresses, emoji, mentions, code, links, DOM elements, and attributes with exact-once ordered placeholders.
 - Keep paragraph context across inline text nodes; split long paragraphs at sentence/word boundaries, not at protected text or inline formatting.
-- Exclude hidden email preheaders and never parse model output as HTML or Markdown; replace only existing text nodes or StaticMarkdown text values.
+- Collect HTML targets only after their host connects; skip hidden subtrees, evaluate inheritable visibility at text nodes, and never parse model output as markup.
 - Cancel and restore on content, message, viewer session, locale changes, and unmount.
 - Render `Message.Translation` beside centered timestamps in channel rows, standalone parents, and standalone replies; grouped rows and replies show a compact timestamp beside their action.
 - Portal each email control into its own header, immediately before Reply, with matching 24px buttons and 14px icons outside the rendered body.

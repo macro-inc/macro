@@ -84,20 +84,33 @@ pub fn html_text(source: &str) -> String {
         return String::new();
     }
     let mut output = String::new();
-    append_element(document.html.root_element(), &mut output);
+    append_element(
+        document.html.root_element(),
+        &mut output,
+        TextVisibility::default(),
+    );
     output
 }
 
-fn append_element(element: ElementRef<'_>, output: &mut String) {
+#[derive(Clone, Copy, Default)]
+struct TextVisibility {
+    hidden: bool,
+    zero_font: bool,
+}
+
+fn append_element(element: ElementRef<'_>, output: &mut String, inherited: TextVisibility) {
     let value = element.value();
     let tag = value.name();
     if matches!(tag, "script" | "style" | "svg" | "math" | "textarea")
         || value.attr("hidden").is_some()
         || value.attr("aria-hidden") == Some("true")
-        || hidden_style(value.attr("style").unwrap_or_default())
     {
         return;
     }
+    let Some(visibility) = style_visibility(value.attr("style").unwrap_or_default(), inherited)
+    else {
+        return;
+    };
     let block = matches!(
         tag,
         "p" | "div"
@@ -123,8 +136,11 @@ fn append_element(element: ElementRef<'_>, output: &mut String) {
     }
     for child in element.children() {
         if let Some(element) = ElementRef::wrap(child) {
-            append_element(element, output);
-        } else if let Some(text) = child.value().as_text() {
+            append_element(element, output, visibility);
+        } else if let Some(text) = child.value().as_text()
+            && !visibility.hidden
+            && !visibility.zero_font
+        {
             output.push_str(text);
         }
     }
@@ -133,7 +149,7 @@ fn append_element(element: ElementRef<'_>, output: &mut String) {
     }
 }
 
-fn hidden_style(style: &str) -> bool {
+fn style_visibility(style: &str, mut inherited: TextVisibility) -> Option<TextVisibility> {
     let style = style.to_ascii_lowercase();
     let declarations = style
         .split(';')
@@ -154,9 +170,22 @@ fn hidden_style(style: &str) -> bool {
                 .ok()
         }) == Some(0.0)
     };
-    property("display") == Some("none")
-        || matches!(property("visibility"), Some("hidden" | "collapse"))
+    if property("display") == Some("none")
         || zero(property("opacity"))
-        || zero(property("font-size"))
         || (zero(property("max-height")) && property("overflow") == Some("hidden"))
+    {
+        return None;
+    }
+    match property("visibility") {
+        Some("hidden" | "collapse") => inherited.hidden = true,
+        Some("visible" | "initial") => inherited.hidden = false,
+        _ => {}
+    }
+    if let Some(size) = property("font-size")
+        && !matches!(size, "inherit" | "unset")
+    {
+        let relative = size.ends_with('%') || (size.ends_with("em") && !size.ends_with("rem"));
+        inherited.zero_font = zero(Some(size)) || (relative && inherited.zero_font);
+    }
+    Some(inherited)
 }

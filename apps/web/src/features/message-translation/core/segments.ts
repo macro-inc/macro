@@ -27,7 +27,7 @@ type PlannedPiece = {
 
 const TOKEN = /⟦(0|[1-9]\d*)⟧/gu;
 const PROTECTED_TEXT =
-  /⟦[^⟦⟧]*⟧|[⟦⟧]|https?:\/\/[^\s]+|www\.[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\p{N}+(?:[.,:/-]\p{N}+)*|(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|\uFE0E|\uFE0F|\u200D|\u20E3)+|[\r\n]+/giu;
+  /⟦[^⟦⟧]*⟧|[⟦⟧]|https?:\/\/[^\s]+|www\.[^\s]+|[\p{L}\p{M}\p{N}_.+-]+@[\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}]{2,}|\p{N}+(?:[.,:/-]\p{N}+)*|(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|\uFE0E|\uFE0F|\u200D|\u20E3)+|[\r\n]+/giu;
 
 const token = (index: number) => `⟦${index}⟧`;
 
