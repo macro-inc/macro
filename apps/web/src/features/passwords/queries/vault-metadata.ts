@@ -79,6 +79,9 @@ const FAVORITE_UUID_NAMESPACE = '6f1d2a8e-3c4b-4e5f-9a1b-2c3d4e5f6a7b';
 /** Waits before reopening the updates stream, by consecutive failures. */
 const RESUBSCRIBE_DELAYS_MS = [0, 1_000, 3_000, 10_000, 30_000];
 
+/** A stream that listened this long before it ended was healthy, not failing. */
+const HEALTHY_STREAM_MS = 60_000;
+
 const ITEM_TYPENAME = 'PasswordItem';
 const FOLDER_TYPENAME = 'PasswordFolder';
 
@@ -624,6 +627,15 @@ export function createGraphqlVaultMetadata(
             optimistic,
             {
               uuid: uuidv7(),
+              // The answer names the items it unfiled by id only: read the
+              // list again for where they are now, whenever the delete
+              // commits, a queued one too.
+              revalidations: [
+                {
+                  document: PasswordVaultMetadataDocument,
+                  variables: { vaultId, limit: VAULT_ITEMS_LIMIT },
+                },
+              ],
               updates: listUpdates(() =>
                 removed.map((folderId) =>
                   update(
@@ -635,29 +647,17 @@ export function createGraphqlVaultMetadata(
             }
           ).toPromise()
       );
-      if (result.isErr()) return err(result.error);
-      // The answer names the items it unfiled by id only: read the list
-      // again for where they are now.
-      if (result.value?.deletePasswordFolder.unfiledItemIds.length)
-        await refresh();
-      return ok(undefined);
+      return result.map(() => undefined);
     },
   };
 
+  // Ids the cached list holds, kinds this client does not show included, so
+  // a change to one of those never reads the whole list again.
   const known = () => {
-    const currentItems = items();
-    const currentFolders = folders();
+    const vault = list.data ? vaultOf(querySnapshot(list.data)) : undefined;
     return {
-      items: new Set(
-        currentItems.t === 'ready'
-          ? currentItems.value.map((item) => item.id)
-          : []
-      ),
-      folders: new Set(
-        currentFolders.t === 'ready'
-          ? currentFolders.value.map((folder) => folder.id)
-          : []
-      ),
+      items: new Set(vault?.items.items.map((item) => item.id) ?? []),
+      folders: new Set(vault?.folders.map((folder) => folder.id) ?? []),
     };
   };
   const stopFollowing = followVaultUpdates(client, vaultId, (updates) => {
@@ -690,9 +690,16 @@ function followVaultUpdates(
 
   const open = () => {
     let ended = false;
+    let listeningSince: number | undefined;
     const end = (reason: 'error' | 'ended') => {
       if (ended || stopped) return;
       ended = true;
+      // A stream that listened for a while was healthy: start the backoff over.
+      if (
+        listeningSince !== undefined &&
+        Date.now() - listeningSince >= HEALTHY_STREAM_MS
+      )
+        failures = 0;
       const delay =
         RESUBSCRIBE_DELAYS_MS[
           Math.min(failures, RESUBSCRIBE_DELAYS_MS.length - 1)
@@ -723,9 +730,7 @@ function followVaultUpdates(
         }
         const updates = result.data?.passwordVaultUpdates;
         if (!updates) return;
-        // Only a real change proves the stream healthy: a stream that ends
-        // right after listening each time must keep backing off.
-        if (updates.length > 0) failures = 0;
+        listeningSince ??= Date.now();
         onUpdates(updates);
       })
     ));

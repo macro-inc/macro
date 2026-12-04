@@ -62,6 +62,13 @@ export function AccessPane(props: { agent: TeamAgent }) {
               isCurrent: () => isCurrentQueryAccount(current.account),
               signal: viewer.signal,
             };
+            // A team's vault id is its team's id; the names come from the
+            // vault list the Passwords view reads too. Built here, not in the
+            // prop: a prop expression reruns on every read of it.
+            const itemNames = createVaultItemNames(
+              getGraphqlSoupClient(),
+              current.teamId
+            );
             return (
               <PasswordAccess
                 agent={props.agent}
@@ -70,12 +77,7 @@ export function AccessPane(props: { agent: TeamAgent }) {
                   current.teamId,
                   sourceScope
                 )}
-                // A team's vault id is its team's id; the names come from
-                // the vault list the Passwords view reads too.
-                itemNames={createVaultItemNames(
-                  getGraphqlSoupClient(),
-                  current.teamId
-                )}
+                itemNames={itemNames}
               />
             );
           }}
