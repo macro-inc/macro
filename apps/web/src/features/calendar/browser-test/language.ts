@@ -56,8 +56,9 @@ function renderedPattern(template: string) {
   const pattern = parts
     .map((part, index) => {
       if (index % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      // A count is a number, so "{{count}}min" never matches "Termin".
-      return part === 'count' ? '\\d[\\d.,\\s]*?' : '.{1,80}?';
+      // A count is a number, so "{{count}}min" never matches "Termin", nor
+      // "{{count}} min" written in another language.
+      return part === 'count' ? '\\d(?:[\\d.,\\s]*\\d)?' : '.{1,80}?';
     })
     .join('');
   return new RegExp(`^${pattern}$`, 'u');
