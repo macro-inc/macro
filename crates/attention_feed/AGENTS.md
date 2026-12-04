@@ -1,46 +1,12 @@
 # attention_feed
 
-## What it is
-
-The shared layer under Macro's attention feeds: Home's work feed
-(`crates/work_feed`) and the notifications inbox
-(`crates/notification_inbox`). It pages authorized, hydrated candidates with
-their notifications; completes, reads and restores them; and batches realtime
-changes into recomputes. Each feed keeps its own model on top.
-
-## How it works
-
-A feed builds a `CandidateRequest` and hands `FeedReader::page` a closure
-turning each `Loaded` candidate into an entry (or dropping it); the reader
-refills from later candidate pages. Done yields `Acknowledgment`s whose
-`DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
-`live::coalesce` and recompute with `FeedReader::current`.
-
-## Start here
-
-- `src/domain/models.rs`: keys, revisions, cursors, receipts, candidates.
-- `src/domain/reader.rs`: paging with refill, recompute by key,
-  `reader::listed` (how a new notification would be listed).
-- `src/domain/keying.rs`: which candidate a notification belongs to.
-- `src/outbound/soup.rs`: the candidate source over Soup's attention query
-  and `unread_keys`.
-
-## Scope
-
-- Not here: items, stacks and reasons → `crates/work_feed`; inbox rows →
-  `crates/notification_inbox`; candidate SQL, access gates and hydration →
-  `crates/soup`; notification storage → `crates/notification`.
-
-## Recipes
-
-- Change notification keying: `src/domain/keying.rs` and the matching
-  `thread_keyed` SQL in `crates/soup/src/outbound/pg_soup_repo/attention.rs`,
-  with tests on both sides.
-
-## Checks
-
-- `cargo test -p attention_feed --all-features`; feeds' tests use
-  `test_support` (feature `test-utils`).
+The shared layer under Home's work feed (`crates/work_feed`) and the
+notifications inbox (`crates/notification_inbox`): pages authorized, hydrated
+candidates with their notifications; completes, reads and restores them; and
+batches realtime changes into recomputes (`live::coalesce`). A feed hands
+`FeedReader::page` a closure turning each `Loaded` candidate into an entry or
+dropping it, and the reader refills from later candidate pages. Done yields
+`Acknowledgment`s whose `DoneReceipt` is the undo token.
 
 ## Gotchas
 
@@ -56,8 +22,13 @@ refills from later candidate pages. Done yields `Acknowledgment`s whose
   before any write.
 - Under `ThreadScoped`, a `channel_message` candidate reads its channel's
   notifications; the feed scopes them to the thread.
+- Notification keying is `src/domain/keying.rs` plus the matching
+  `thread_keyed` SQL in `crates/soup/src/outbound/pg_soup_repo/attention.rs`;
+  change both, with tests on both sides.
 
-## Related
+## Checks
 
-- Rules: `.agents/rules/rust/architecture.md` · Docs:
-  `docs/guides/add-notification-kind.md`
+- `cargo test -p attention_feed --all-features`; feeds' tests use
+  `test_support` (feature `test-utils`).
+
+New notification kind: `docs/guides/add-notification-kind.md`.

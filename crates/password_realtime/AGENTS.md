@@ -1,46 +1,20 @@
 # password_realtime
 
-## What it is
-
-Part of Passwords: keeps the web vault live. It consumes `macro.password_vault`
-hints (ids only) and fans them out to this process's GraphQL subscribers,
-keyed by vault. No composition root; starts no tasks itself.
-
-## Start here
-
-- `src/domain.rs`: `PasswordVaultRealtime` (`run` distributes, `subscribe`
-  per vault through the object-safe `VaultHints`) and the `VaultHintConsumer`
-  port.
-- `src/outbound.rs` (`kafka` feature): `VaultTopicConsumer`, ungrouped, from
-  the end of every partition, committing nothing.
-
-## Scope
-
-- Owns: local fan-out of vault hints.
-- Not here: what a hint means for a subscriber → `crates/graphql_passwords`
-  (`passwordVaultUpdates` re-reads each id through the `passwords` service);
-  publishing → `crates/passwords` (`VaultChangeSink`) and DSS's
-  `outbound/passwords_vault_changes.rs`; the event types → `crates/password_events`.
-
-## Boundaries
-
-- Depends on: `broadcast`, `password_events`; `kafka_util`, `macro_event_broker`,
-  `rdkafka` behind `kafka`.
-- Used by: `document_storage_service` (consumer task), `graphql_passwords`
-  (`VaultHints`, without `kafka`).
-
-## Checks
-
-- `cargo test -p password_realtime`
+Keeps the web vault live: consumes `macro.password_vault` hints (ids only) and fans them
+out to this process's GraphQL subscribers, keyed by vault. Starts no tasks itself; DSS
+runs the consumer. What a hint means → `crates/graphql_passwords` (re-reads each id
+through `passwords`); publishing → `crates/passwords` (`VaultChangeSink`); event types
+→ `crates/password_events`.
 
 ## Gotchas
 
-- Hints grant nothing and carry no names; never widen them. A subscriber that
-  falls behind is closed and must re-read the vault, as after any resubscribe.
-- `run` returns after five failed receives in a row; DSS restarts it with
-  backoff (5 s doubling to 5 min). A consumer starts at the end of the topic,
-  so `run` closes every open subscription when it starts and when it stops:
-  readers resubscribe and re-read instead of waiting on hints nobody heard.
-- Rollout: `macro.password_vault` must exist before a DSS that consumes it
-  deploys. A missing topic never fails startup; it only turns live updates off
-  until the topic appears.
+- Hints grant nothing and carry no names; never widen them. A subscriber that falls
+  behind is closed and must re-read the vault, as after any resubscribe.
+- The Kafka consumer (`kafka` feature) is ungrouped, starts at the end of every
+  partition, and commits nothing.
+- `run` returns after five failed receives in a row; DSS restarts it with backoff (5 s
+  doubling to 5 min). Since a consumer starts at the end of the topic, `run` closes every
+  open subscription when it starts and when it stops: readers resubscribe and re-read
+  instead of waiting on hints nobody heard.
+- Rollout: `macro.password_vault` must exist before a DSS that consumes it deploys. A
+  missing topic never fails startup; it only turns live updates off until it appears.

@@ -1,47 +1,15 @@
 # database_sql
 
-## What it is
-
-Part of the Databases feature: the SQL subset agents and the console use to read
-and write Macro databases. A pure parse → resolve → split → engine → fold
-pipeline, compiled natively and to `wasm32` (the browser's SQL editor uses the
-wasm build directly).
-
-## Start here
-
-- `src/lib.rs`: the pipeline diagram and public re-exports; read it first.
-- `src/parse.rs` → `src/resolve.rs` → `src/split.rs` → `src/engine.rs` →
-  `src/fold.rs`: the stages in order; each has a sibling `test.rs`.
-- `src/run.rs`: `describe_read`/`describe_select` return compiler-bound table
-  and column metadata without fetching rows; `run_select` executes a resolved
-  read without a write sink.
-- `src/local_people.rs`: parameterized SQLite/Turso plans over an
-  adapter-owned, scoped `__people` relation.
-- `examples/repl.rs` (console against a live stack), `examples/gql.rs` (the
-  GraphQL `split` emits); `fixtures/transcripts/*.json`: one fixture per SQL
-  feature.
-
-## Scope
-
-- Owns: the SQL grammar, catalog binding, GraphQL-query splitting and the row
-  fold, with no knowledge of Postgres, Soup or HTTP.
-- Not here: table and row storage and the ops API → `crates/databases`; the
-  agent-facing adapter over that service and Soup → `crates/databases_sql`.
-
-## Boundaries
-
-- Depends on: `filter_ast`, `item_filters`, `models_databases`.
-- Used by: `crates/databases` and `crates/databases_sql` natively; the web SQL
-  console through `src/wasm.rs` (crate-type `cdylib`).
-- Features: `openapi` (HTTP result derives), `schema` (result JSON Schemas),
-  `cli` (the type codegen binary).
+The SQL subset agents and the console use on Macro databases: a pure parse →
+resolve → split → engine → fold pipeline (diagram in `src/lib.rs`), native and
+`wasm32` (the browser SQL editor uses it directly). Storage and the ops API →
+`crates/databases`; the agent adapter → `crates/databases_sql`.
 
 ## Recipes
 
-- Add a SQL feature: `src/parse/ast.rs` + `src/parse/parser.rs` →
-  `src/resolve.rs` → `src/split.rs` → `src/fold.rs` → a fixture under
-  `fixtures/transcripts/`.
-- Regenerate the TypeScript wire types:
+- Add a SQL feature: `src/parse/` → `resolve.rs` → `split.rs` → `fold.rs` → a
+  fixture under `fixtures/transcripts/`.
+- Regenerate TypeScript wire types:
   `cargo run -p database_sql --features cli --bin database_sql_types`; never
   hand-edit the output.
 
@@ -54,7 +22,7 @@ wasm build directly).
 ## Gotchas
 
 - No native-only dependencies (`tokio`, `sqlx`); native tooling goes behind
-  `cli`. Keep native transport dependencies out of the engine.
+  `cli`.
 - The grammar is the contract: a statement this crate rejects must never reach
   the `databases` ops API another way.
 - Reject more than 64 parenthesis levels before parsing, and keep pushed
@@ -71,7 +39,3 @@ wasm build directly).
   refuse explicitly. Ordinary tables named people keep ordinary hints.
 - Preserve `Catalog.scope` through the browser wire boundary; it gives the
   selected database precedence for unqualified table names.
-
-## Related
-
-- Skill: `database-core` · Rules: `.agents/rules/rust/architecture.md`

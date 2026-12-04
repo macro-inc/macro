@@ -1,25 +1,12 @@
 # import_hubspot
 
-## What it is
-
 Read-only HubSpot CRM inventory (portal, owners, deal pipelines, companies,
-contacts, deals, custom property names). Used by the reviewed workspace
-importer in `crates/import`.
-
-## Start here
-
-- `src/domain.rs`: the typed inventory, `HubspotError` and the
-  `HubspotConnections` read port.
-- `src/outbound/client.rs`: `HubspotRead` (the closed set of requests),
-  paging, company links and the error mapping; `client/wire.rs` holds
-  HubSpot's JSON shapes and `client/fixtures/` real-shaped answers.
-
-## Boundaries
-
-Reads only, through the user's `hubspot` connection
-(`connectors::ApiConnectionsService`) and the shared paced, retried transport
-in `import_tracker::outbound::connection`. Planning, authorization, approval
-and writes to Macro belong to `import`; credentials belong to `connectors`.
+contacts, deals, custom property names) for the reviewed workspace importer in
+`crates/import`, which owns planning, authorization, approval and writes. Reads
+go through the user's `hubspot` connection and the shared paced, retried
+transport in `import_tracker::outbound::connection`. `src/outbound/client.rs`
+holds `HubspotRead` (the closed set of requests); `client/fixtures/` holds
+real-shaped answers.
 
 ## Checks
 

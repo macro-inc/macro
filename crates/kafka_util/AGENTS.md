@@ -1,56 +1,38 @@
 # kafka_util
 
-## What it is
-
-Shared environment-aware Kafka transports: plaintext locally, MSK IAM in hosted
-environments, with trace propagation and typed grouped/ungrouped consumers.
-
-## Start here
-
-- `src/lib.rs`: group markers, assignment, publish/receive and configuration.
-- `src/msk_iam.rs`: OAuth token refresh; statistics observers must preserve it.
-- `src/statistics.rs`: opt-in callbacks for ungrouped consumers, without changing
-  assignment or commit behavior. Observers must not block or log raw statistics.
-- `src/progress.rs`: per-partition position and backlog from a sample, and
-  `assess`, whether a consumer is progressing (fresh sample, brokers up,
-  partitions caught up or advancing). The webhook stream's heartbeat and the
-  notification consumer's health read it.
-
-## Scope
-
-- Owns transport mechanics, not domain event decoding or retry policy.
-- `Ungrouped` always uses manual assignment with automatic commits/stores off.
-- Used by `macro_event_broker` and other domain Kafka adapters.
+Environment-aware Kafka transports (plaintext locally, MSK IAM hosted) with
+trace propagation and typed grouped/ungrouped consumers. Transport mechanics
+only: no domain decoding or retry policy. `Ungrouped` always uses manual
+assignment with automatic commits and stores off.
 
 ## Checks
 
-- `cargo test -p kafka_util` (`SQLX_OFFLINE` unset).
-- The in-process librdkafka mock broker tests verify statistics, uncommitted
-  application offsets and the bounded prefetch; no external Kafka/Docker setup
-  is needed.
+- The in-process librdkafka mock broker tests cover statistics, uncommitted
+  application offsets and the bounded prefetch; no Kafka or Docker needed.
 
 ## Gotchas
 
-- Statistics callbacks run while polling, not independently of consumption.
-  Health reporters must detect stale samples rather than repeating old zero lag.
-- A grouped consumer reads all its partitions from one local queue, and
-  librdkafka's queue limits apply to that queue as a whole. With the defaults a
-  backlogged partition puts up to 100,000 records ahead of every other
-  partition's; `GroupName::PREFETCH` bounds it per group. A bounded queue also
-  caps how fast quick records drain, about one fetch per partition per
-  `BOUNDED_FETCH_QUEUE_BACKOFF_MS`, and a record batch larger than the fetch
-  size is still fetched whole.
+- Statistics observers must keep MSK IAM token refresh working, never block,
+  and never log raw statistics. Callbacks run while polling, so health
+  reporters must detect stale samples instead of repeating an old zero lag.
+- `src/progress.rs` `assess` decides whether a consumer is progressing; the
+  webhook stream's heartbeat and the notification consumer's health read it.
+- A grouped consumer reads all its partitions from one local queue, whose
+  librdkafka limits apply as a whole: by default a backlogged partition puts up
+  to 100,000 records ahead of every other. `GroupName::PREFETCH` bounds it per
+  group; a bounded queue drains about one fetch per partition per
+  `BOUNDED_FETCH_QUEUE_BACKOFF_MS`, and an oversized batch is fetched whole.
 - Consumer-group lag cannot describe an ungrouped consumer; use application
-  positions and explicitly handle unknown offsets and prefetched records.
-- `position` and `cached_watermarks` read the client's own state without a
-  broker request, and the fetcher keeps the watermarks current while the
-  application is not receiving, so they work where statistics go stale. A
-  partition's high watermark stops moving once its prefetch queue is full.
-- `KafkaEventProducer::send` records the payload's event type on the
-  `kafka.publish` span as `macro.event.type`.
-- With `auto.offset.reset` set, librdkafka resets a partition's position after
-  an error (out of range, a truncated log, a failing offset query) without
-  telling the application; it only logs an `OFFSET` warning. Every consumer counts those in `kafka.consumer.offset_resets`
-  (`topic`), which the search freshness monitors read. rust-rdkafka sets
-  librdkafka's log level from the `log` crate's (off in tests), so consumer
-  configs keep it at warning or above; a lower level hides the reset.
+  positions and handle unknown offsets and prefetched records explicitly.
+- `position` and `cached_watermarks` read the client's own state, which the
+  fetcher keeps current while the application isn't receiving, so they work
+  where statistics go stale. A high watermark stops once the prefetch queue
+  is full.
+- `KafkaEventProducer::send` records the event type on the `kafka.publish`
+  span as `macro.event.type`.
+- With `auto.offset.reset` set, librdkafka silently resets a partition after an
+  error (out of range, truncated log, failing offset query), logging only an
+  `OFFSET` warning. Consumers count those in `kafka.consumer.offset_resets`
+  (`topic`), which the search freshness monitors read. rust-rdkafka takes its
+  log level from the `log` crate (off in tests): keep consumer configs at
+  warning or above, or the reset is hidden.

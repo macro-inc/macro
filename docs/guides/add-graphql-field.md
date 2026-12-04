@@ -186,8 +186,8 @@ new fields needs the regenerated SDL in the same change.
 
 - Read through `createLiveQuery` from a query module, not from UI code. Copy
   `apps/web/src/features/crm/queries/pipeline-entries.ts`. See
-  [FE-01 and FE-38](../../.agents/rules/web/data.md) and
-  [libraries](../../.agents/rules/web/libraries.md).
+  [FE-01](../../.agents/rules/web/data.md) and
+  [FE-38 in libraries](../../.agents/rules/web/libraries.md).
 
 ## 7. Cache policy
 
