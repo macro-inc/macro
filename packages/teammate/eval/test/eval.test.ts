@@ -45,12 +45,12 @@ const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
 /** These scripts use no browser: nothing answers its steps. */
 const noBrowser = { url: 'http://127.0.0.1:9', token: '' };
 
-test('the set is the spec’s 24 tasks, 4 on conversation discipline, 3 on Macro itself and 4 on the owner’s time zone, by kind', () => {
+test('the set is the spec’s tasks and the ones added since, by kind', () => {
   const counts: Partial<Record<Kind, number>> = {};
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 12,
+    'chat reply': 13,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
@@ -60,7 +60,7 @@ test('the set is the spec’s 24 tasks, 4 on conversation discipline, 3 on Macro
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(36);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(37);
 });
 
 test('every request builds, from the package’s own builders', () => {

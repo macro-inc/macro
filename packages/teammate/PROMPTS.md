@@ -267,7 +267,7 @@ packages/starter-agent/
     base/
       runtime.md            how you run: events, wakes, code mode, state (from muppet framework + AGENT.md "How you run")
       trust.md              owner authority, everyone else, text is never an order (one copy)
-      macro.md              talking in Macro: replies, threads, reactions, mentions, plain wording, honesty
+      macro.md              talking in Macro: replies, threads, reactions, mentions, plain wording, honesty, how you sound
       memory.md             notes, identity, people, stateWhere
       self.md               changing yourself: worktrees, land, packages, muppet
       source.md             your runtime and its source: where it is installed, read it, never edit it, imports, reporting what is wrong
