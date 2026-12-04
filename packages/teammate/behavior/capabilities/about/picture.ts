@@ -31,6 +31,9 @@ export type ScheduleLine = {
 /** One connected app or MCP server. */
 export type AppLine = { readonly name: string; readonly kind: string };
 
+/** One capability the agent wrote itself, and whether a test is beside it. */
+export type OwnLine = { readonly name: string; readonly tested: boolean };
+
 /** Where each part of the picture is read from. Each may throw or be slow. */
 export type AboutPorts = {
   readonly ownerName: () => Promise<string | undefined>;
@@ -52,6 +55,8 @@ export type AboutPorts = {
   /** Whether the owner was told AI credits ran out, and that hasn't lifted. */
   readonly pausedForCredits: () => Promise<boolean>;
   readonly skills: () => Promise<readonly string[]>;
+  /** The capabilities it wrote itself (`capabilities/<name>/`). */
+  readonly ownCapabilities: () => Promise<readonly OwnLine[]>;
   /** The voice its calls speak with, `aura-2-<voice>-<language>`. */
   readonly voice: () => Promise<string>;
 };
@@ -102,6 +107,8 @@ export type AboutMe = {
     readonly whenOutOfCredits: string;
   };
   readonly skills?: readonly string[];
+  /** The capabilities you wrote yourself; `myCapabilities` has their functions and tests. */
+  readonly yourCapabilities?: readonly OwnLine[];
   /** How to fix a bug in a library you run on. */
   readonly yourLibraries: string;
   /** What is yours to change, and the few lines that aren't. */
@@ -212,6 +219,7 @@ export const picture = async (
     spentToday,
     paused,
     skills,
+    ownCapabilities,
     voice,
   ] = await Promise.all([
     within(ports.ownerName, timeoutMs),
@@ -227,6 +235,7 @@ export const picture = async (
     within(ports.spentToday, timeoutMs),
     within(ports.pausedForCredits, timeoutMs),
     within(ports.skills, timeoutMs),
+    within(ports.ownCapabilities, timeoutMs),
     within(ports.voice, timeoutMs),
   ]);
   const unavailable: Unavailable[] = [];
@@ -257,6 +266,7 @@ export const picture = async (
   const spent = take('spent today', spentToday);
   const pausedForCredits = take('credits', paused);
   const skillNames = take('skills', skills);
+  const ownLines = take('your capabilities', ownCapabilities);
   const callVoice = take('voice', voice);
 
   const screenText = holder === undefined ? undefined : screenLine(holder);
@@ -308,6 +318,9 @@ export const picture = async (
       whenOutOfCredits,
     },
     ...(skillNames === undefined ? {} : { skills: skillNames }),
+    ...(ownLines === undefined || ownLines.length === 0
+      ? {}
+      : { yourCapabilities: ownLines }),
     yourLibraries,
     yoursToChange,
     askYourOwner,
