@@ -204,6 +204,12 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 ## Gotchas
 
+- An agent that does not offer HTTP MCP (`mcpCapabilities.http`) may refuse
+  the session's MCP servers: OpenClaw's ACP bridge answers any
+  `session/new`, `resume` or `load` that carries them with an error naming MCP.
+  The session machine asks once more without them and runs the session
+  without Macro's tools until its next opening, which offers them again. Any
+  other refusal, or a second one, still stops the session.
 - MCP credentials never enter the log. `Message`'s serialization applies
   `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
   go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
