@@ -928,12 +928,19 @@ speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
 states, the controls that show the rest of a long list and hide it again,
 by mouse and keyboard, and how a series repeats, worded on the reader's
 days (a Tokyo Thursday morning repeats on Wednesdays in New York; a rule no
-wording says there names Tokyo's zone), in the same suite. Event details and
-forwarded invitations, not translated yet, say how a series repeats in
-English (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
+wording says there names Tokyo's zone), in the same suite, as does a
+teammate's card opened from a row. Forwarded invitations, an email sent
+elsewhere, say how a series repeats in English
+(`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
 real components), while the composer, not translated yet, keeps its All day toggle
-in English beside its other labels (`composer.browser.e2e.ts`). The phone
+in English beside its other labels (`composer.browser.e2e.ts`). Event
+details speak it whole on desktop and phone, with their delete confirmation
+and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
+in `just test-calendar-details-browser`), and so does the Outlook Replace
+dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`).
+Parts they share with the composer or the email invitation card take an
+`english` option there (`inEnglishWhen`) until those are translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's
