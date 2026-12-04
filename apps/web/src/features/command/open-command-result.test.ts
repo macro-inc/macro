@@ -74,7 +74,6 @@ vi.mock('./category-search-filters', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.open.mockReturnValue({ status: 'opened' });
   mocks.typedSearch = true;
   mocks.active.mockReturnValue(undefined);
   mocks.search.mockReturnValue(undefined);

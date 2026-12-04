@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   active: false,
   mounted: true,
+  room: true,
+  replace: vi.fn(),
   openedSplitIds: [] as string[],
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
@@ -14,6 +16,7 @@ vi.mock('@components/app/split-layout/layout', () => ({
 }));
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => ({
+    canAppendSplit: () => mocks.room,
     activeSplit: () =>
       mocks.active
         ? {
@@ -40,6 +43,7 @@ beforeEach(() => {
   mocks.navigate.mockReturnValue({ status: 'opened', split: { id: 'new' } });
   mocks.active = false;
   mocks.mounted = true;
+  mocks.room = true;
   mocks.openedSplitIds = [];
 });
 describe('global Search navigation', () => {
@@ -69,7 +73,7 @@ describe('global Search navigation', () => {
     mocks.navigate.mockReturnValue({
       status: 'reused',
       owner: 'other',
-      split: { id: 'other' },
+      split: { id: 'other', replace: mocks.replace },
     });
     createGlobalSearchOpener('kommand-menu')(search);
     expect(mocks.navigate).toHaveBeenCalledWith(
@@ -78,6 +82,31 @@ describe('global Search navigation', () => {
     );
     expect(mocks.openedSplitIds).toEqual(['other']);
     expect(mocks.override).toHaveBeenCalledWith(search);
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+  it('gives Search open in another split a new entry before its view registers', () => {
+    mocks.mounted = false;
+    mocks.navigate.mockReturnValue({
+      status: 'reused',
+      owner: 'other',
+      split: { id: 'other', replace: mocks.replace },
+    });
+    createGlobalSearchOpener('kommand-menu')(search);
+    expect(mocks.replace).toHaveBeenCalledWith({
+      next: expect.objectContaining({
+        id: 'search',
+        params: expect.objectContaining({ initialQuery: search.query }),
+      }),
+      referredFrom: 'kommand-menu',
+    });
+  });
+  it('takes Search open in another split when a new split would not fit', () => {
+    mocks.room = false;
+    createGlobalSearchOpener('kommand-menu')(search, true);
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'search' }),
+      expect.objectContaining({ allowDuplicate: false, preferNewSplit: true })
+    );
   });
   it('opens a second Search only when asked for a new split', () => {
     createGlobalSearchOpener('kommand-menu')(search, true);
@@ -87,9 +116,14 @@ describe('global Search navigation', () => {
     );
     expect(mocks.override).not.toHaveBeenCalled();
   });
-  it('opens Search in the active split when no split shows it', () => {
+  it('leaves Search to open in the active split when no split shows it', () => {
     createGlobalSearchOpener('kommand-menu')(search);
     expect(mocks.navigate).toHaveBeenCalledOnce();
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'search' }),
+      expect.objectContaining({ allowDuplicate: false, preferNewSplit: false })
+    );
     expect(mocks.override).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 });
