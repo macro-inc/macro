@@ -121,7 +121,7 @@ pub(crate) fn hide_instead_of_closing(
     let Some(windows) = app.try_state::<StartupWindows>() else {
         return;
     };
-    if app.get_webview(window.label()).is_none() {
+    if app.get_webview_window(window.label()).is_none() {
         return;
     }
     if !windows

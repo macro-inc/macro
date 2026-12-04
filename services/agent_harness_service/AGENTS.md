@@ -611,8 +611,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   computer where it can't refuses the take-over): the guest's
   display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
   client of the agent goes through, drops their input while it exists, so
-  not even a Bash `xdotool` reaches the display. That gate is the
-  enforcement; nothing freezes the agent. A tell
+  not even a Bash `xdotool` reaches the display, and the browser's DevTools
+  gate (`macro-agent-cdpgate.py`) refuses DevTools input calls while it
+  exists. Those gates are the enforcement; nothing freezes the agent. A tell
   that fails or takes over 15 s refuses the take-over with
   `agentNotPausable`; a guest without the agent's state directory (not an
   agent's computer) has nothing to tell. A take-over whose access check fails
@@ -650,6 +651,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   supported protocol revisions are capped at `NEWEST_PROTOCOL_VERSION`;
   raising it requires teaching `every_handshake_describes_the_listed_tools`
   the new revision's handshake.
+  Public `ExecuteCode` keeps each run's module for a day in the shared
+  Redis (`src/code_mode/user_programs.rs`, keyed by execution, the user
+  checked on read), so a later call can `revise` it.
   `src/code_mode/ui_commands.rs` carries `macro.ui.open`: turn facts from
   the session repo, Redis budgets and
   the gateway `ui_command` send.

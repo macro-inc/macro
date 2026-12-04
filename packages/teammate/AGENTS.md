@@ -73,6 +73,16 @@ in `packages/sdk`:
   also the `voice` setting: `setMySetting({ key: 'voice' })` goes through
   `setVoice`.
 
+- `capabilities/about`: `myUsage` is what the agent costs and has done:
+  Macro's meter (`macro.me.agentUsage`, `GET /team_agents/me/costs`: today,
+  the last 7 and 30 UTC days, and the part counted against the allowance),
+  its own budget ledger's finished runs by kind of wake (the owner's days),
+  its caps, whether it is paused for credits, and its jobs by status and how
+  those that ended in each period ended (`usage.ts`; span `agent.about.usage`,
+  counts only). The "What you are" section shows today's spend from the
+  ledger and the last 30 days from the meter as last read: a read older than
+  10 minutes is refreshed behind the wake, so no wake waits on it.
+
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
   named in the charter's "How you run". A new area gets its file there too

@@ -147,11 +147,12 @@ const reason = (error: unknown): string => {
     : text || 'could not be read';
 };
 
-type Settled<Value> =
+export type Settled<Value> =
   | { readonly kind: 'ok'; readonly value: Value }
   | { readonly kind: 'unavailable'; readonly why: string };
 
-const within = <Value>(
+/** `read`'s answer, or why it isn't there: it threw or took longer than `timeoutMs`. */
+export const within = <Value>(
   read: () => Promise<Value>,
   timeoutMs: number
 ): Promise<Settled<Value>> => {
