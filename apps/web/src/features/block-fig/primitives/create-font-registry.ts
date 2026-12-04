@@ -10,21 +10,22 @@
 
 import type { FigEngine } from '@core/fig-engine/client';
 import type { FontUse } from '@core/fig-engine/types';
-import { fireAndForget } from '@core/util/fireAndForget';
-import { createSignal } from 'solid-js';
-import type {
-  FigFontSource,
-  LocalFontFile,
-} from '../context/fig-viewer-context';
 import {
   type FontFaceSource,
   facesFor,
   type GoogleFamily,
   googleCssUrl,
   googleFamilies,
-  localFontsFor,
   parseFontFaces,
-} from '../core/fonts';
+} from '@core/fonts/catalog';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { createSignal } from 'solid-js';
+import type {
+  FigFontSource,
+  LocalFontFile,
+} from '../context/fig-viewer-context';
+import { localFontsFor } from '../core/fonts';
+import { parseStyle } from '../core/type';
 
 export interface FontRegistryOptions {
   engine: FigEngine;
@@ -151,7 +152,7 @@ export function createFontRegistry(options: FontRegistryOptions) {
     if (!google || !source) return false;
     const faces = facesFor(
       (await facesOf(google)).map((f) => ({ ...f, family: google.family })),
-      style,
+      parseStyle(style),
       text
     );
     const loaded = await Promise.all(

@@ -7,17 +7,18 @@
  * tool or the Character panel is about to change it.
  */
 
+import { localFontsFor } from '@app/features/block-fig/core/fonts';
+import { parseStyle } from '@app/features/block-fig/core/type';
+import type { AiEngine } from '@core/ai-engine/client';
+import type { FontUse } from '@core/ai-engine/types';
 import {
   type FontFaceSource,
   facesFor,
   type GoogleFamily,
   googleCssUrl,
   googleFamilies,
-  localFontsFor,
   parseFontFaces,
-} from '@app/features/block-fig/core/fonts';
-import type { AiEngine } from '@core/ai-engine/client';
-import type { FontUse } from '@core/ai-engine/types';
+} from '@core/fonts/catalog';
 import { createSignal } from 'solid-js';
 import type { AiFontSource, AiLocalFont } from '../context/ai-editor-context';
 
@@ -155,7 +156,7 @@ export function createFontLoader(options: FontLoaderOptions) {
     if (!google || !source) return false;
     const faces = facesFor(
       (await facesOf(google)).map((f) => ({ ...f, family: google.family })),
-      style,
+      parseStyle(style),
       text
     );
     const loaded = await Promise.all(
