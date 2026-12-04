@@ -67,6 +67,9 @@
       }
       // Runtime 2: the app's answers and the viewer's details for the page.
       if (data.type === 'macro:frame:relay') toPage(data.message);
+      // The person presents the page: the app has focused this document, and
+      // the page takes their keys (a slide's arrows) at once.
+      if (data.type === 'macro:frame:focus') frame.focus();
       return;
     }
     if (event.source === frame.contentWindow && event.origin === pageOrigin) {

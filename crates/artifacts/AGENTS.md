@@ -112,6 +112,9 @@ block is
 - Never serve an artifact's bytes as a page from an API origin; the files
   route returns JSON.
 - The frame script's sandbox string must equal `PAGE_SANDBOX`; a test holds it.
+- Never let the frame document or the page allow full screen (`allow`,
+  sandbox, Permissions-Policy): presenting is the app taking the element
+  around its frame full screen on the person's click (docs, "Presenting").
 - Never record a content token: spans carry the viewer hash. Never record or
   log a page credential (`IssuedCredential`'s `Debug` redacts it).
 - Every runtime route refuses scoped credentials, internal callers and

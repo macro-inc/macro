@@ -44,6 +44,8 @@ export type ArtifactSurfaceProps = {
   props?: Record<string, unknown>;
   /** `page` for the artifact's own block, `embed` inside a document. */
   host: ArtifactHost;
+  /** Whether the person is presenting the page full screen. */
+  presenting?: boolean;
   /** `false` shows the page live but lets it take no input (a phone embed). */
   interactive?: boolean;
   /** The height of the page's content, whenever the page reports it. */
@@ -130,6 +132,7 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     host: () => props.host,
     visitor: () => props.visitor === true,
     props: () => props.props ?? NO_PROPS,
+    presenting: () => props.presenting === true,
     ownDatabaseId: () =>
       artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined,
     runtime: frame.runtime,
@@ -149,6 +152,21 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     })
   );
 
+  // A presented page takes the person's keys at once (its own slides step
+  // with the arrows): focus the frame document, which passes focus on.
+  let frameHost: HTMLElement | undefined;
+  createEffect(
+    on(
+      () => props.presenting === true,
+      (presenting) => {
+        if (!presenting) return;
+        frameHost?.querySelector('iframe')?.focus();
+        frame.focusPage();
+      },
+      { defer: true }
+    )
+  );
+
   createEffect(
     on(frame.version, (version) => {
       if (version !== undefined) props.onVersion?.(version);
@@ -165,6 +183,7 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
           <div
             ref={(element) => {
               // Computed styles are empty until the element is attached.
+              frameHost = element;
               onElementConnect(element, () => {
                 tokenSource = element;
                 readThemeTokens();

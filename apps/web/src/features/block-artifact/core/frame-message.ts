@@ -63,6 +63,14 @@ export function themeMessage(theme: FrameTheme, tokens: FrameThemeTokens) {
 }
 
 /**
+ * Pass focus on to the page, once the app has focused the frame document, so
+ * the page takes the person's keys.
+ */
+export function focusMessage() {
+  return { type: 'macro:frame:focus' } as const;
+}
+
+/**
  * A message for the page (runtime 2: answers, the viewer and props), which
  * the frame passes on unchanged.
  */

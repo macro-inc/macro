@@ -150,6 +150,31 @@ describe('artifact runtime 2', () => {
     });
   });
 
+  it('tells the page when the person presents it, and only on a change', () => {
+    const { runtime, fromFrame } = page();
+    const seen: boolean[] = [];
+    const heard: string[] = [];
+    runtime.onPresentingChange((presenting) => seen.push(presenting));
+    runtime.onViewerChange(() => heard.push('viewer'));
+    runtime.onPropsChange(() => heard.push('props'));
+    expect(runtime.presenting).toBe(false);
+
+    fromFrame({ type: 'macro:init', viewer: {}, props: {}, presenting: true });
+    fromFrame({ type: 'macro:init', viewer: {}, props: {}, presenting: true });
+    expect(runtime.presenting).toBe(true);
+
+    // An init without the field (an older app) leaves presenting as it was.
+    fromFrame({ type: 'macro:init', viewer: {}, props: {} });
+    expect(runtime.presenting).toBe(true);
+
+    fromFrame({ type: 'macro:init', viewer: {}, props: {}, presenting: false });
+    expect(runtime.presenting).toBe(false);
+    expect(seen).toEqual([true, false]);
+    // Presenting alone changed after the first init: a page that resets on
+    // new props keeps its place.
+    expect(heard).toEqual(['viewer']);
+  });
+
   it('rejects a refused shared read with a typed error', async () => {
     const { runtime, posted, fromFrame } = page();
     fromFrame({ type: 'macro:init', viewer: {}, props: {} });

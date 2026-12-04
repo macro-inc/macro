@@ -73,8 +73,23 @@ export function describeRefusal(
   }
 }
 
+/**
+ * Macro's dialogs draw over the app, and a full-screen element hides
+ * everything else, so a presented page leaves full screen first: the person
+ * sees what they decide.
+ */
+async function leavePresentation(): Promise<void> {
+  if (!document.fullscreenElement) return;
+  try {
+    await document.exitFullscreen();
+  } catch {
+    // The browser left full screen first.
+  }
+}
+
 /** The consent question, with the design's exact words. */
 export async function confirmConsent(): Promise<boolean> {
+  await leavePresentation();
   return await confirmDialog({
     title: t('artifacts.consentTitle'),
     body: t('artifacts.consentBody'),
@@ -85,6 +100,7 @@ export async function confirmConsent(): Promise<boolean> {
 
 /** Show where a link goes before opening it. */
 export async function confirmOpenUrl(url: string): Promise<boolean> {
+  await leavePresentation();
   return await confirmDialog({
     title: t('artifacts.openUrlTitle'),
     body: `${t('artifacts.openUrlBody')} ${url}`,
@@ -102,6 +118,7 @@ export function openConfirmedUrl(url: string): void {
 export async function requestEntityAccess(
   entity: RefusedEntity
 ): Promise<boolean> {
+  await leavePresentation();
   const confirmed = await confirmDialog({
     title: t('artifacts.requestAccessTitle'),
     body: t('artifacts.requestAccessBody', { type: entityLabel(entity.type) }),

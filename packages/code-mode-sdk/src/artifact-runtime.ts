@@ -248,6 +248,7 @@ export function installArtifactRuntime(win: RuntimeWindow) {
   const themeListeners = new Set<Listener<'light' | 'dark'>>();
   const viewerListeners = new Set<Listener<Viewer>>();
   const propsListeners = new Set<Listener<Record<string, unknown>>>();
+  const presentingListeners = new Set<Listener<boolean>>();
   const initialTheme = new URLSearchParams(win.location.search).get('theme');
   let theme: 'light' | 'dark' = initialTheme === 'dark' ? 'dark' : 'light';
   let viewer: Viewer = {
@@ -257,6 +258,7 @@ export function installArtifactRuntime(win: RuntimeWindow) {
     consented: false,
   };
   let props: Record<string, unknown> = Object.freeze({});
+  let presenting = false;
   let markReady: () => void = () => {};
   const ready = new Promise<void>((resolve) => {
     markReady = resolve;
@@ -334,14 +336,29 @@ export function installArtifactRuntime(win: RuntimeWindow) {
           applyTokens(data.tokens);
         }
         return;
+      // Sent again whenever any of its parts changes, so each listener
+      // hears only the part that did.
       case 'macro:init':
-        if (isRecord(data.viewer)) {
+        if (
+          isRecord(data.viewer) &&
+          JSON.stringify(data.viewer) !== JSON.stringify(viewer)
+        ) {
           viewer = Object.freeze({ ...(data.viewer as Viewer) });
           for (const listener of viewerListeners) listener(viewer);
         }
-        if (isRecord(data.props)) {
+        if (
+          isRecord(data.props) &&
+          JSON.stringify(data.props) !== JSON.stringify(props)
+        ) {
           props = Object.freeze({ ...data.props });
           for (const listener of propsListeners) listener(props);
+        }
+        if (
+          typeof data.presenting === 'boolean' &&
+          data.presenting !== presenting
+        ) {
+          presenting = data.presenting;
+          for (const listener of presentingListeners) listener(presenting);
         }
         markReady();
         return;
@@ -411,6 +428,18 @@ export function installArtifactRuntime(win: RuntimeWindow) {
     onPropsChange(listener: Listener<Record<string, unknown>>) {
       propsListeners.add(listener);
       return () => propsListeners.delete(listener);
+    },
+    /**
+     * Whether the person is presenting the page: it fills their screen, and
+     * Macro shows nothing around it. Only the person enters and leaves
+     * presenting, from Macro.
+     */
+    get presenting() {
+      return presenting;
+    },
+    onPresentingChange(listener: Listener<boolean>) {
+      presentingListeners.add(listener);
+      return () => presentingListeners.delete(listener);
     },
     /** A read the artifact's owner shared, by the name the version declares. */
     async shared<T = unknown>(name: string): Promise<SharedRead<T>> {

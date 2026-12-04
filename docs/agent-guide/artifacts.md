@@ -86,6 +86,12 @@ double-click. The node keeps the scene in `subpath` and the props in `props`.
 - On desktop, a version picker (when there are several versions) and a scene
   picker (when the current version has scenes). On touch they are rows of the
   title menu.
+- On desktop, **Present** (a header button, and a row of the title menu)
+  takes the page full screen with nothing of Macro around it; Esc leaves. It
+  shows the version and scene the block shows, and a runtime 2 page reads
+  `macro.presenting` while it lasts. Touch, the public page and embeds have
+  no Present. A consent, link or access dialog the page asks for leaves full
+  screen first.
 - An older version shows a banner with Show current, and Restore for editors.
 - The page itself is an iframe on `frame.<content host>` (sandbox
   `allow-scripts allow-same-origin`), which holds the page on
@@ -127,6 +133,8 @@ to an artifact the person can no longer open is not shown.
   the frame target of the browser tool, not the app's DOM.
 - The page cannot open popups, submit forms or navigate away; links that try
   do nothing. That is the sandbox working, not a bug.
+- A headless browser may refuse full screen; Present then does nothing. The
+  `artifact.present` span records whether the browser entered it.
 - The content token in the page URL lasts five minutes and the app renews it
   in place, without reloading the page.
 - A page's changes need a click or key press inside the page: a change a page
