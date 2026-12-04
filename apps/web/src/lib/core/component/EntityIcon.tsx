@@ -711,6 +711,7 @@ type EntityIconData = { type: EntityData['type'] | 'saved_view' } & {
   hasIcsAttachment?: EmailEntity['hasIcsAttachment'];
   foreignSource?: ForeignEntity['foreignSource'];
   metadata?: ForeignEntity['metadata'];
+  initiativeId?: string | null;
 };
 
 /** The shared entity-to-icon mapping used by lists, previews, and drag images. */
@@ -740,7 +741,9 @@ export function getEntityIconType(entity: EntityIconData): EntityWithValidIcon {
     .with({ type: 'chat' }, () => 'chat')
     .with({ type: 'agent_session' }, () => 'agent')
     .with({ type: 'initiative' }, () => 'initiative')
-    .with({ type: 'project' }, () => 'project')
+    .with({ type: 'project' }, (e) =>
+      e.initiativeId ? 'initiative' : 'project'
+    )
     .with({ type: 'calendar_event' }, () => 'calendar')
     .with({ type: 'call' }, () => 'call')
     .with({ type: 'routine' }, () => 'routine')

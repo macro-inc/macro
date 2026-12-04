@@ -1,5 +1,8 @@
 import { listOwnedSlotName } from '@app/components/list';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
+import { openProject } from '@app/features/projects/open-project';
+import { ProjectShareLauncher } from '@app/features/projects/project-share';
+import { Projects } from '@app/features/projects/projects';
 import {
   type FacetSelection,
   useSoupListNavigationHotkeys,
@@ -9,12 +12,16 @@ import type { TutorialId } from '@app/features/video-tutorials';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
-import { enableDriveRedesign } from '@core/constant/featureFlags';
+import {
+  enableDriveRedesign,
+  enableProjectFolders,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -32,6 +39,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createSignal,
   on,
   onCleanup,
   onMount,
@@ -46,6 +54,7 @@ import {
   topLevelFolders,
 } from './core/drive-items';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
+import { filterBackingFolders } from './core/folder-tree';
 import { driveLocationKey, driveLocationLabel } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
@@ -86,6 +95,7 @@ export type DriveViewProps = { initialFacets?: FacetSelection };
 /** Constructs production sources and injects app capabilities into the workspace. */
 function DriveComposition(props: { route: DriveRouteState }) {
   const panel = useSplitPanelOrThrow();
+  const layout = useSplitLayout();
   const navigation = useDriveDetailNavigation();
   const userId = useUserId();
   // Docs, and the Blocks listed in Drive that are rolled out to this person.
@@ -100,6 +110,9 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const redesignFlag = useFeatureFlag(enableDriveRedesign);
   const isRedesignEnabled = () =>
     !redesignFlag().loading && redesignFlag().enabled;
+  const projectFoldersFlag = useFeatureFlag(enableProjectFolders);
+  const isProjectFoldersEnabled = () =>
+    !projectFoldersFlag().loading && projectFoldersFlag().enabled;
   const view = createDriveViewState(props.route, () => list.reset());
   const isDedicatedRedesignTab = (
     location: ReturnType<typeof view.value>['location']
@@ -168,7 +181,12 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const sidebar = {
     ...rawSidebar,
     folders: () =>
-      isRedesignEnabled() ? optimisticFolders.folders() : rawSidebar.folders(),
+      filterBackingFolders(
+        isRedesignEnabled()
+          ? optimisticFolders.folders()
+          : rawSidebar.folders(),
+        isProjectFoldersEnabled()
+      ),
   };
   const agents = useDriveAgents(userId, isRedesignEnabled);
   // Rows show their folder's path from the folders the sidebar already holds.
@@ -192,6 +210,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
     createDriveDataSource({
       selection,
       redesignEnabled: isRedesignEnabled,
+      hideProjectBackingFolders: () => !isProjectFoldersEnabled(),
       sortDirection: preferences.sortDirection,
       userId,
       myAgentIds: agents.myAgentIds,
@@ -363,6 +382,8 @@ function DriveComposition(props: { route: DriveRouteState }) {
       const loc = selection().location;
       return loc.kind === 'tab' && loc.tab === 'trash';
     });
+    const [sharingInitiativeId, setSharingInitiativeId] =
+      createSignal<string>();
     const { host, undo } = createDriveRedesignHost({
       userId,
       projectId: () => state.projectId(),
@@ -370,6 +391,34 @@ function DriveComposition(props: { route: DriveRouteState }) {
       items: source.items,
       baseActions: actions,
       optimisticFolders,
+      onOpenCreateProject: (parentFolderId) => {
+        layout.popoverSplit({
+          type: 'component',
+          id: 'project-compose',
+          params: {
+            initialDraft: {
+              name: '',
+              description: '',
+              shareWithTeam: true,
+              properties: [],
+              parentFolderId,
+            },
+          },
+        });
+      },
+      onOpenInProjects: (initiativeId, section = 'overview', newSplit) => {
+        openProject(layout, initiativeId, { section, newSplit });
+      },
+      onShareInitiative: (initiativeId) => setSharingInitiativeId(initiativeId),
+      onProjectDeleted: (initiativeId) => {
+        const current = sidebar
+          .folders()
+          .find((folder) => folder.id === state.projectId());
+        if (current?.initiativeId === initiativeId) {
+          if (current.parentId) state.selectFolder(current.parentId);
+          else state.selectTab('owned');
+        }
+      },
     });
     const activeSelection = createDriveActiveSelection();
     let focusSearchHandler: (() => void) | undefined;
@@ -410,6 +459,16 @@ function DriveComposition(props: { route: DriveRouteState }) {
         }}
       >
         <DriveRedesignEntry tour={<ViewTour tour={documentsTour} />} />
+        <Show when={sharingInitiativeId()} keyed>
+          {(initiativeId) => (
+            <Projects>
+              <ProjectShareLauncher
+                projectId={initiativeId}
+                onClose={() => setSharingInitiativeId(undefined)}
+              />
+            </Projects>
+          )}
+        </Show>
       </DriveRedesignProvider>
     );
   }
@@ -425,6 +484,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
         actions,
         tutorials,
         redesignEnabled: isRedesignEnabled,
+        projectFoldersEnabled: isProjectFoldersEnabled,
       }}
     >
       <KnownFoldersProvider value={knownFolders}>

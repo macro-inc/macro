@@ -4,6 +4,7 @@ import { buildStartDateDefaultProperty } from '@entity/extractors-property';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { EntityPropertiesSection } from '@property/side-panel/properties/EntityPropertiesSection';
 import { type ParentProps, Show } from 'solid-js';
+import { ProjectLocationSection } from '../../components/project-location-picker';
 import type { ProjectWorkspaceProps } from '../../context/project-workspace';
 import { useProjectsContext } from '../../context/projects-context';
 import { canEditProject } from '../../core/project';
@@ -95,6 +96,10 @@ export function ProjectWorkspaceLayout(
             )}
           </Show>
         )}
+      />
+      <ProjectLocationSection
+        project={props.project}
+        commands={props.commands}
       />
       <Show when={references}>
         {(source) => <ProjectReferencedBy source={source()} />}

@@ -7,6 +7,7 @@ import {
 import { SoupEntityContextMenu } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { MenuItem } from '@core/component/ContextMenu';
 import { toast } from '@core/component/Toast/Toast';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -22,6 +23,7 @@ import {
 } from '@entity';
 import ShareIcon from '@icon/share.svg';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
@@ -84,6 +86,10 @@ function GridCardMenu(props: {
 }) {
   const { host } = useDriveRedesign();
   const canMutate = () => host.canMutateEntity(props.row.entity);
+  const initiativeId = () =>
+    props.row.entity.type === 'project'
+      ? (props.row.entity.initiativeId ?? undefined)
+      : undefined;
 
   return (
     <Dropdown placement="bottom-end">
@@ -104,6 +110,21 @@ function GridCardMenu(props: {
               : t('drive.openFullView')}
           </span>
         </Dropdown.Item>
+        <Show
+          when={
+            initiativeId() && host.openInProjects ? initiativeId() : undefined
+          }
+        >
+          {(initId) => (
+            <Dropdown.Item onSelect={() => host.openInProjects?.(initId())}>
+              <ArrowSquareOutIcon
+                class="size-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{t('drive.openInProjects')}</span>
+            </Dropdown.Item>
+          )}
+        </Show>
         <Show when={canMutate()}>
           <Dropdown.Item onSelect={props.onStartRename}>
             <PencilIcon class="size-3.5 shrink-0" aria-hidden="true" />
@@ -120,29 +141,43 @@ function GridCardMenu(props: {
           <ShareIcon class="size-3.5 shrink-0" aria-hidden="true" />
           <span>{t('drive.share')}</span>
         </Dropdown.Item>
-        <Dropdown.Item
-          onSelect={() =>
-            fireAndForget(
-              host.duplicateEntities([props.row.entity]),
-              'drive-grid-dup'
-            )
-          }
-        >
-          <span>{t('drive.duplicate')}</span>
-        </Dropdown.Item>
+        <Show when={!initiativeId()}>
+          <Dropdown.Item
+            onSelect={() =>
+              fireAndForget(
+                host.duplicateEntities([props.row.entity]),
+                'drive-grid-dup'
+              )
+            }
+          >
+            <span>{t('drive.duplicate')}</span>
+          </Dropdown.Item>
+        </Show>
         <Show when={canMutate()}>
           <Dropdown.Separator />
           <Dropdown.Item
             class="text-failure-ink"
-            onSelect={() =>
+            onSelect={() => {
+              const initId = initiativeId();
+              if (initId && host.deleteProject) {
+                fireAndForget(
+                  host.deleteProject(initId, props.row.entity.name),
+                  'drive-grid-delete-project'
+                );
+                return;
+              }
               fireAndForget(
                 host.trashEntitiesWithUndo([props.row.entity]),
                 'drive-grid-trash'
-              )
-            }
+              );
+            }}
           >
             <TrashIcon class="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('drive.moveToTrash')}</span>
+            <span>
+              {initiativeId()
+                ? t('drive.deleteProject')
+                : t('drive.moveToTrash')}
+            </span>
           </Dropdown.Item>
         </Show>
       </Dropdown.Content>
@@ -311,12 +346,16 @@ function FolderGridCard(props: {
             when={props.row.subfolderCount > 0}
             fallback={
               <span class="shrink-0 whitespace-nowrap">
-                {t('drive.kindFolder')}
+                {driveKindLabel(driveItemKind(props.row.entity))}
               </span>
             }
           >
             <span class="shrink-0 whitespace-nowrap">
-              {t('drive.subfolderCount', { count: props.row.subfolderCount })}
+              {driveItemKind(props.row.entity) === 'project'
+                ? `${t('drive.kindProject')} · ${t('drive.subfolderCount', { count: props.row.subfolderCount })}`
+                : t('drive.subfolderCount', {
+                    count: props.row.subfolderCount,
+                  })}
             </span>
           </Show>
           <Show when={isShared()}>
@@ -676,6 +715,36 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
         }
         viewContext={actionContext()}
         viewedProjectId={state.projectId()}
+        extraItems={(() => {
+          const entity = row().entity;
+          if (entity.type !== 'project' || !entity.initiativeId)
+            return undefined;
+          const initId = entity.initiativeId;
+          return (
+            <>
+              <Show when={host.openInProjects}>
+                <MenuItem
+                  text={t('drive.openInProjects')}
+                  icon={ArrowSquareOutIcon}
+                  onClick={() => host.openInProjects?.(initId)}
+                />
+              </Show>
+              <Show when={host.canMutateEntity(entity) && host.deleteProject}>
+                <MenuItem
+                  text={t('drive.deleteProject')}
+                  icon={TrashIcon}
+                  class="text-failure-ink"
+                  onClick={() =>
+                    fireAndForget(
+                      host.deleteProject!(initId, entity.name),
+                      'drive-grid-context-delete-project'
+                    )
+                  }
+                />
+              </Show>
+            </>
+          );
+        })()}
         onOpenChange={(open) => {
           if (open) browse.focus(row().id);
         }}

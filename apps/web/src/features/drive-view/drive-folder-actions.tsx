@@ -21,6 +21,7 @@ import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ProjectEntity } from '@entity';
 import ShareIcon from '@icon/share.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
@@ -45,7 +46,14 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
     name: props.folder.name,
     ownerId: props.folder.userId,
     projectId: props.folder.parentId ?? undefined,
+    ...(props.folder.initiativeId
+      ? { initiativeId: props.folder.initiativeId }
+      : {}),
+    ...(props.folder.appearance !== undefined
+      ? { appearance: props.folder.appearance }
+      : {}),
   });
+  const initiativeId = () => props.folder.initiativeId ?? undefined;
 
   const favorite = makeFavoriteAction();
 
@@ -84,6 +92,16 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
   return (
     <>
       <MenuSeparator />
+      <Show when={initiativeId() && redesign?.host.openInProjects}>
+        <MenuItem
+          text={t('drive.openInProjects')}
+          icon={ArrowSquareOutIcon}
+          onClick={() => {
+            const id = initiativeId();
+            if (id) redesign?.host.openInProjects?.(id);
+          }}
+        />
+      </Show>
       <Show when={redesign && entity().ownerId === userId()}>
         <MenuItem
           text={t('drive.newSubfolder')}
@@ -138,7 +156,7 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
           }}
         />
       </Show>
-      <Show when={duplicate.canExecute(entity())}>
+      <Show when={!initiativeId() && duplicate.canExecute(entity())}>
         <MenuItem
           text={t('entityActions.duplicate')}
           icon={CopyIcon}
@@ -160,22 +178,48 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
       <MenuItem
         text={t('entityActions.share')}
         icon={ShareIcon}
-        onClick={() => fireAndForget(share.execute([entity()]), 'drive-view')}
+        onClick={() => {
+          if (redesign && initiativeId()) {
+            redesign.host.shareEntities([entity()]);
+            return;
+          }
+          fireAndForget(share.execute([entity()]), 'drive-view');
+        }}
       />
-      <Show when={deleteFolder.canExecute(entity())}>
+      <Show
+        when={
+          initiativeId()
+            ? entity().ownerId === userId()
+            : deleteFolder.canExecute(entity())
+        }
+      >
         <MenuSeparator />
         <MenuItem
-          text={redesign ? t('drive.moveToTrash') : t('entityActions.delete')}
+          text={
+            initiativeId()
+              ? t('drive.deleteProject')
+              : redesign
+                ? t('drive.moveToTrash')
+                : t('entityActions.delete')
+          }
           icon={TrashIcon}
           class="text-failure-ink"
-          onClick={() =>
+          onClick={() => {
+            const id = initiativeId();
+            if (id && redesign?.host.deleteProject) {
+              fireAndForget(
+                redesign.host.deleteProject(id, props.folder.name),
+                'drive-view'
+              );
+              return;
+            }
             fireAndForget(
               redesign
                 ? redesign.host.trashEntitiesWithUndo([entity()])
                 : deleteFolder.execute([entity()]),
               'drive-view'
-            )
-          }
+            );
+          }}
         />
       </Show>
     </>

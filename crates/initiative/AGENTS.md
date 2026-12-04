@@ -73,6 +73,15 @@ realtime appearance events do not re-ingest history.
   (`entity_access_db_utils::scoped_grants`): only people who already have
   access can be added, and nobody can be removed. A new sharing field that
   isn't a grant joins the route check.
+- Each initiative owns a 1:1 backing Drive folder (`"Project".initiative_id`
+  with partial unique index `project_initiative_id_unique_idx`). Create
+  provisions it atomically (with optional `parent_folder_id`), rename syncs its
+  name, move updates its `parentId` with ancestor cycle checks and parent-grant
+  reconciliation, share/member changes mirror grants onto the backing folder's
+  container subtree, and delete reparents direct children up to the project's
+  parent folder before removing the backing row (never cascading data loss).
+  Legacy projects lazily provision via `ensure_backing_folder` /
+  `ensureInitiativeFolder`.
 
 ## Related
 

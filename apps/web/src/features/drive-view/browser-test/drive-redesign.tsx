@@ -47,6 +47,7 @@ import { ImperativeDialogHost } from '@ui';
 import { startOfDay } from 'date-fns';
 import {
   type Accessor,
+  createEffect,
   createMemo,
   createSignal,
   For,
@@ -95,7 +96,10 @@ import { createDriveViewPreferences } from '../primitives/drive-view-preferences
 import type { DriveTrashSource } from '../queries/drive-trash';
 import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mobile';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
-import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
+import {
+  type DriveHeaderProjectMode,
+  DriveRedesignHeader,
+} from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
 import { DriveRedesignSidebarContent } from '../views/redesign/drive-redesign-sidebar';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
@@ -104,6 +108,7 @@ import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
 
 const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
+const projectFoldersEnabled = params.get('projectFolders') === '1';
 // The app's own sidebar instead of the stand-in navigation.
 const realSidebar = params.has('sidebar');
 declare global {
@@ -413,8 +418,41 @@ function DriveRedesignFixture() {
 
   const [folders, setFolders] = createSignal<DriveFolderMetadata[]>([
     ...INITIAL_FOLDERS,
+    ...(projectFoldersEnabled
+      ? [
+          {
+            id: 'folder-proj-redesign',
+            name: 'Website Redesign',
+            parentId: 'folder-product',
+            userId: ALICE_ID,
+            initiativeId: 'init-redesign',
+            appearance: {
+              icon: { kind: 'macro', name: 'rocket' },
+              color: 'blue',
+            },
+            createdAt: minsAgo(160),
+            updatedAt: minsAgo(7),
+          } satisfies DriveFolderMetadata,
+        ]
+      : []),
   ]);
-  const [docs, setDocs] = createSignal<EntityData[]>(makeInitialDocs());
+  const [docs, setDocs] = createSignal<EntityData[]>([
+    ...makeInitialDocs(),
+    ...(projectFoldersEnabled
+      ? [
+          {
+            type: 'document' as const,
+            id: 'doc-redesign-spec',
+            name: 'Client Spec.md',
+            fileType: 'md',
+            ownerId: ALICE_ID,
+            projectId: 'folder-proj-redesign',
+            updatedAt: minsAgo(3),
+            createdAt: minsAgo(40),
+          },
+        ]
+      : []),
+  ]);
   const [trashed, setTrashed] = createSignal<DriveTrashItem[]>([
     {
       id: 'trash-old-draft',
@@ -993,6 +1031,13 @@ function DriveRedesignFixture() {
     canMutateEntity: (entity) =>
       !('ownerId' in entity) || entity.ownerId === ALICE_ID,
     openFolderInNewSplit: () => {},
+    openInProjects: (initiativeId) => {
+      setOpenedLog((prev) => [...prev, `project:${initiativeId}`]);
+    },
+    deleteProject: async (initiativeId) => {
+      setOpenedLog((prev) => [...prev, `delete-project:${initiativeId}`]);
+      return true;
+    },
     askAi: async () => {
       setAskAiCalls((count) => count + 1);
     },
@@ -1023,10 +1068,36 @@ function DriveRedesignFixture() {
       new Map<string, KnownFolder>(
         folders().map((f) => [
           f.id,
-          { id: f.id, name: f.name, parentId: f.parentId, ownerId: f.userId },
+          {
+            id: f.id,
+            name: f.name,
+            parentId: f.parentId,
+            ownerId: f.userId,
+            initiativeId: f.initiativeId ?? null,
+            appearance: f.appearance ?? null,
+          },
         ])
       )
   );
+
+  const [projectMode, setProjectMode] =
+    createSignal<DriveHeaderProjectMode>('files');
+
+  createEffect(
+    on(
+      () => state.projectId(),
+      () => setProjectMode('files')
+    )
+  );
+
+  const activeProjectInitiativeId = createMemo(() => {
+    if (!projectFoldersEnabled) return undefined;
+    const id = state.projectId();
+    if (!id) return undefined;
+    return (
+      folders().find((folder) => folder.id === id)?.initiativeId ?? undefined
+    );
+  });
 
   const panel = {
     handle: {
@@ -1088,6 +1159,8 @@ function DriveRedesignFixture() {
                               actions,
                               tutorials: () => [],
                               redesignEnabled: () => true,
+                              projectFoldersEnabled: () =>
+                                projectFoldersEnabled,
                             }}
                           >
                             <DriveRedesignProvider
@@ -1337,6 +1410,10 @@ function DriveRedesignFixture() {
                                                 onStartInlineFolder={
                                                   startInlineFolder
                                                 }
+                                                projectMode={projectMode}
+                                                onProjectModeChange={
+                                                  setProjectMode
+                                                }
                                               />
                                               <ViewShell.Content>
                                                 <div class="flex size-full min-h-0 min-w-0 flex-row overflow-hidden">
@@ -1357,6 +1434,22 @@ function DriveRedesignFixture() {
                                                           when={isStarred()}
                                                         >
                                                           <DriveRedesignStarred />
+                                                        </Match>
+                                                        <Match
+                                                          when={
+                                                            activeProjectInitiativeId() &&
+                                                            projectMode() !==
+                                                              'files'
+                                                          }
+                                                        >
+                                                          <div
+                                                            data-testid="drive-project-inline-view"
+                                                            data-mode={projectMode()}
+                                                            data-initiative-id={activeProjectInitiativeId()}
+                                                            class="flex flex-1 items-center justify-center p-6 text-sm text-ink-secondary"
+                                                          >
+                                                            {`Project ${activeProjectInitiativeId()} — ${projectMode()}`}
+                                                          </div>
                                                         </Match>
                                                         <Match
                                                           when={

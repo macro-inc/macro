@@ -206,6 +206,19 @@ export const enableDriveRedesign = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/**
+ * Unified project containers in Drive and Projects: projects appear in Drive,
+ * can nest inside folders, contain documents and subfolders in a Files tab,
+ * and support per-item parent-access inheritance restrictions in the Share
+ * modal. Visible in local previews; deployed apps defer to PostHog. Override
+ * with VITE_ENABLE_PROJECT_FOLDERS.
+ */
+export const enableProjectFolders = defineFlag({
+  key: 'enable-project-folders',
+  env: 'ENABLE_PROJECT_FOLDERS',
+  default: LOCAL_ONLY || undefined,
+});
+
 export const ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE = defineFlag({
   env: 'ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE',
   default: true,

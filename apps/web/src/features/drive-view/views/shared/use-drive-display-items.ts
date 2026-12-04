@@ -50,6 +50,10 @@ export function folderToProjectEntity(
     name: folder.name,
     ownerId: folder.userId,
     projectId: folder.parentId ?? undefined,
+    ...(folder.initiativeId ? { initiativeId: folder.initiativeId } : {}),
+    ...(folder.appearance !== undefined
+      ? { appearance: folder.appearance }
+      : {}),
     createdAt: folder.createdAt,
     updatedAt: folder.updatedAt,
   };
@@ -114,7 +118,22 @@ export function useDriveDisplayItems() {
     const filtered = hasFilters();
     const counts = subfolderCounts();
 
-    const rawEntities: EntityData[] = source.items().map((row) => row.entity);
+    const foldersMap = foldersById();
+    const rawEntities: EntityData[] = source.items().map((row) => {
+      const entity = row.entity;
+      if (entity.type !== 'project') return entity;
+      const meta = foldersMap.get(entity.id);
+      if (!meta) return entity;
+      return {
+        ...entity,
+        ...(meta.initiativeId && !entity.initiativeId
+          ? { initiativeId: meta.initiativeId }
+          : {}),
+        ...(meta.appearance !== undefined && entity.appearance === undefined
+          ? { appearance: meta.appearance }
+          : {}),
+      };
+    });
     const seen = new Set(rawEntities.map((entity) => entity.id));
 
     const folderFilter = driveFolderFilter(

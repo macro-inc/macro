@@ -8,6 +8,8 @@ export function toProjectDetail(
     id: project.id,
     name: project.name,
     appearance: project.appearance,
+    folderId: project.folderId,
+    parentFolderId: project.parentFolderId,
     updatedAt: project.updatedAt,
     ownerId: project.ownerId,
     memberIds: project.memberIds,

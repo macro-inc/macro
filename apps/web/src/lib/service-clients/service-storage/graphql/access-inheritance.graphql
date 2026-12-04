@@ -1,0 +1,26 @@
+query AccessInheritance($entity: EntityRefInput!) {
+  user {
+    id
+    accessInheritance(entity: $entity) {
+      inheritsParentAccess
+      parentContainerId
+      parentContainerName
+      parentInitiativeId
+    }
+  }
+}
+
+mutation SetEntityAccessInheritance(
+  $entity: EntityRefInput!
+  $inheritParentAccess: Boolean!
+) {
+  setEntityAccessInheritance(
+    entity: $entity
+    inheritParentAccess: $inheritParentAccess
+  ) {
+    inheritsParentAccess
+    parentContainerId
+    parentContainerName
+    parentInitiativeId
+  }
+}

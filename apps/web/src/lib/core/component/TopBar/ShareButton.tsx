@@ -134,6 +134,7 @@ import { ForwardToChannel } from '../ForwardToChannel';
 import { Permissions } from '../SharePermissions';
 import { toast } from '../Toast/Toast';
 import { ScrollIndicators } from '../VerticalScrollIndicators';
+import { AccessInheritanceBanner } from './AccessInheritanceBanner';
 import { openLoginModal } from './LoginButton';
 import {
   buildLinkSharePayload,
@@ -835,6 +836,15 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
           <Show when={effectiveActiveTab() === 'people'}>
             <AccessRequestError source={props.requests} />
             <PermissionRequestsView source={props.requests} />
+            <div class="px-4 pt-3 empty:hidden">
+              <AccessInheritanceBanner
+                itemType={props.itemType}
+                id={props.id}
+                open={props.isOpen}
+                isOwner={props.userPermissions === Permissions.OWNER}
+                onChanged={props.refetch}
+              />
+            </div>
             <div class="grid gap-3 text-ink text-sm select-none py-3 px-4">
               <Show when={props.owner}>
                 <div class="flex justify-between">
@@ -1669,6 +1679,14 @@ export function ShareModal(props: ShareModalProps) {
         </Panel>
 
         <AccessRequestError source={requests} />
+        <AccessInheritanceBanner
+          itemType={props.itemType}
+          id={props.id}
+          open={props.open}
+          isOwner={userPermissions() === Permissions.OWNER}
+          onChanged={() => fireAndForget(refetch(), 'share-modal')}
+          class="elevated-surface rounded-[20px] bg-dialog px-4 py-3"
+        />
         <Show
           when={
             requests.state()?.canReview &&

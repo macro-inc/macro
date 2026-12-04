@@ -80,7 +80,11 @@ function TrashNavDropItem(props: { active: boolean; onClick: () => void }) {
   const trashableEntities = (data: unknown) => {
     if (!isEntityDragData(data) || data.operation() !== 'move') return [];
     const dragged = data.selection?.entities() ?? [data];
-    return dragged.filter((entity) => host.canMutateEntity(entity));
+    return dragged.filter(
+      (entity) =>
+        host.canMutateEntity(entity) &&
+        !(entity.type === 'project' && entity.initiativeId)
+    );
   };
 
   const droppable = dragContext
