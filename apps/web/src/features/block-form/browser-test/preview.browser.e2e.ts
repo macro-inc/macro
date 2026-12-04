@@ -90,17 +90,19 @@ test.describe('on a phone', () => {
     const times = page.getByRole('button', { name: /^\d{1,2}:\d{2}\s[AP]M$/ });
     await expect(times.first()).toBeVisible();
     const controls = [
-      page.getByRole('button', { name: 'Timezone' }),
+      page.getByRole('button', { name: 'Timezone', exact: true }),
       page.getByRole('button', { name: 'Next month' }),
       page.getByRole('button', { name: 'Refresh' }),
       times,
     ];
-    for (const control of controls)
+    for (const control of controls) {
+      await expect(control.first()).toBeVisible();
       for (const one of await control.all())
         expect(
           (await one.boundingBox())?.height,
           `${control}`
         ).toBeGreaterThanOrEqual(44);
+    }
     await capture(page, 'booking-step-times-phone');
 
     await page.getByRole('button', { name: /^2:00\sPM$/ }).click();

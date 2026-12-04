@@ -660,7 +660,7 @@ for (const viewport of [
         .click();
       await page.getByRole('button', { name: 'Next month' }).click();
       await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
-      const zone = page.getByRole('button', { name: 'Timezone' });
+      const zone = page.getByRole('button', { name: 'Timezone', exact: true });
       await expectTapSize(
         [
           zone,
