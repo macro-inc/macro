@@ -37,6 +37,9 @@ Docs: `docs/architecture/firecracker-computers.md`,
 - Runtime updater fetches only from enrollment's bucket (`/var/lib/macrod/runtime-bucket-url`,
   else deployed S3; plain http only for LocalStack). Exit codes: 0 applied, 1 refused,
   2 rolled back, 3 rollback failed, 5 busy, 6 incompatible (5/6 change nothing).
+  A refusal prints `macro-agent-runtime-reason=`. `submit-install` installs a new
+  computer's first runtime (download, digest, extract, select; no drain or
+  restart) and refuses once the agent ran or a runtime is selected.
 - Update `outputHash` in `_agent-runtime.nix` on `packages/teammate/bun.lock` edits;
   starter deps or `muppetApi` bumps need a new runtime major; never edit published records.
 - `_home.nix` provides teammate Home Manager (`flake-registry` pins `nixpkgs`/

@@ -21,6 +21,7 @@ use harnesses::domain::models::CreateHostedPairing;
 use harnesses::domain::ports::{HarnessError, HarnessService};
 use harnesses::domain::service::HarnessServiceImpl;
 use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
+use hosted_runtimes::domain::first_runtime::DesiredFirstRuntime;
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
 use hosted_runtimes::domain::operator::MacrodConnected;
@@ -138,6 +139,24 @@ pub(crate) async fn release_rollout(config: &Config, pool: &PgPool) -> anyhow::R
         catalog,
         SystemClock,
     ))
+}
+
+/// The runtime a new agent computer installs before its agent's first
+/// start: the default release channel's target, from the same bucket the
+/// release rollout reads.
+async fn first_runtime(
+    config: &Config,
+    pool: &PgPool,
+) -> DesiredFirstRuntime<PgReleaseChannels, S3RuntimeReleaseCatalog, S3RuntimeReleaseCatalog> {
+    let catalog = S3RuntimeReleaseCatalog::from_client(
+        macro_aws_config::s3_client().await,
+        config.teammate_runtime_bucket.clone(),
+    );
+    DesiredFirstRuntime::new(
+        PgReleaseChannels::new(operator_pool(pool)),
+        catalog.clone(),
+        catalog,
+    )
 }
 
 /// How long a screen waits for its hibernated computer to wake before it
@@ -353,7 +372,8 @@ pub(crate) async fn operator(
         PgComputerRepo::new(operator_pool(pool)),
         pool.clone(),
     )))
-    .with_golden_images(golden_images);
+    .with_golden_images(golden_images)
+    .with_first_runtime(Arc::new(first_runtime(config, pool).await));
     Ok(Some(Arc::new(operator)))
 }
 

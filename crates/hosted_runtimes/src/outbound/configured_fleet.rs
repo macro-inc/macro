@@ -132,4 +132,14 @@ impl Fleet for ConfiguredFleet {
             .await?
             .map_err(ConfiguredFleetError::from)))
     }
+
+    async fn install_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        bundle: &crate::domain::runtime_update::RuntimeBundle,
+    ) -> Result<Option<crate::domain::runtime_update::FirstInstall>, rootcause::Report> {
+        self.install_first(computer_id, bundle)
+            .await
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())
+    }
 }

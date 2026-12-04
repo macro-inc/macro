@@ -315,6 +315,21 @@ impl Fleet for FakeFleet {
             .push(format!("exec {id} {}", argv.join(" ")));
         Ok(crate::domain::fakes::scripted_process(|_| (Vec::new(), 0)))
     }
+
+    async fn install_first_runtime(
+        &self,
+        id: ComputerId,
+        bundle: &crate::domain::runtime_update::RuntimeBundle,
+    ) -> Result<Option<crate::domain::runtime_update::FirstInstall>, rootcause::Report> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("install first runtime {id} {}", bundle.version));
+        Ok(Some(crate::domain::runtime_update::FirstInstall {
+            outcome: crate::domain::runtime_update::RuntimeUpdateOutcome::Applied,
+            reason: None,
+        }))
+    }
 }
 
 #[tokio::test]

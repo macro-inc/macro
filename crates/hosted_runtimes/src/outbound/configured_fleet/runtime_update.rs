@@ -8,8 +8,8 @@ use super::{ConfiguredFleet, ConfiguredFleetError};
 use crate::domain::ids::ComputerId;
 use crate::domain::ports::GuestProcess;
 use crate::domain::runtime_update::{
-    GuestRuntimeUpdate, GuestRuntimeUpdateReport, RuntimeBundle, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress,
+    FirstInstall, GuestRuntimeUpdate, GuestRuntimeUpdateReport, RuntimeBundle,
+    RuntimeUpdateOutcome, RuntimeUpdateProgress,
 };
 
 const EXEC: &str = "/run/current-system/sw/bin/env";
@@ -96,6 +96,58 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
 }
 
 impl ConfiguredFleet {
+    /// Run the updater's install of a new computer's first runtime: no
+    /// drain or restart, so no progress to report. An image whose updater
+    /// predates it answers as an unknown mode, which is no install.
+    #[tracing::instrument(
+        name = "computer.runtime_update.first_install",
+        skip_all,
+        fields(computer_id = %computer, to_version = %bundle.version),
+        err
+    )]
+    pub(super) async fn install_first(
+        &self,
+        computer: ComputerId,
+        bundle: &RuntimeBundle,
+    ) -> Result<Option<FirstInstall>, RuntimeUpdateTransportError> {
+        let GuestProcess {
+            mut stdin,
+            stdout,
+            exit,
+        } = self
+            .exec_as_root(computer, &[EXEC, UPDATER, "submit-install"])
+            .await?;
+        let request = serde_json::to_vec(bundle)?;
+        let write = async move {
+            stdin.write_all(&request).await?;
+            stdin.shutdown().await?;
+            Ok::<_, RuntimeUpdateTransportError>(())
+        };
+        let guest = tracing::Span::current();
+        let mut phases = GuestPhases {
+            guest,
+            computer,
+            update: Uuid::nil(),
+            open: None,
+        };
+        let (progress, _ignored) = tokio::sync::mpsc::unbounded_channel();
+        let read = read_guest_output(stdout, &mut phases, &progress);
+        let (_, output, code) = tokio::try_join!(write, read, async {
+            exit.await.map_err(RuntimeUpdateTransportError::from)
+        })?;
+        drop(phases);
+        // No updater (127), or one without the install, which refuses the
+        // mode before any result.
+        if code == 127 || output.last_line.is_none() {
+            return Ok(None);
+        }
+        let outcome = terminal_outcome(output.last_line.as_deref(), code)?;
+        Ok(Some(FirstInstall {
+            outcome,
+            reason: output.reason,
+        }))
+    }
+
     /// The updater as root on either backend. Nothing else runs as root
     /// through a fleet: the port's exec is the macro user's.
     async fn exec_as_root(

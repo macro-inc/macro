@@ -492,6 +492,22 @@ pub trait Fleet: Send + Sync + 'static {
         computer_id: ComputerId,
         argv: &[&str],
     ) -> impl Future<Output = Result<GuestProcess<Self::Err>, Self::Err>> + Send;
+
+    /// Install `bundle` as a new computer's first runtime, before its agent
+    /// ever starts: the guest's updater downloads, checks and selects it with
+    /// no drain or restart, and refuses once the agent has started or a
+    /// runtime is selected. `None` from a fleet whose guests have no such
+    /// install (the agent starts on its image's runtime).
+    fn install_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        bundle: &crate::domain::runtime_update::RuntimeBundle,
+    ) -> impl Future<
+        Output = Result<Option<crate::domain::runtime_update::FirstInstall>, rootcause::Report>,
+    > + Send {
+        let _ = (computer_id, bundle);
+        async { Ok(None) }
+    }
 }
 
 /// The fleets one control plane drives: every Firecracker host row, or a

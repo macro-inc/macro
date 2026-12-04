@@ -391,6 +391,36 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
     > + Send;
 }
 
+/// What installing a new computer's first runtime did
+/// ([`crate::domain::ports::Fleet::install_first_runtime`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstInstall {
+    /// `Applied` when the runtime is selected for the agent's first start
+    /// (or the image already runs it); otherwise what the guest answered.
+    pub outcome: RuntimeUpdateOutcome,
+    /// Why the guest did not install it, as it said.
+    pub reason: Option<String>,
+}
+
+/// The runtime release a new computer installs before its agent first
+/// starts: the environment's desired release, as a bundle to download.
+pub trait FirstRuntime: Send + Sync {
+    /// The bundle, or `None` while the environment desires no release.
+    fn first_runtime(
+        &self,
+    ) -> futures::future::BoxFuture<'_, Result<Option<FirstRuntimeBundle>, rootcause::Report>>;
+}
+
+/// A release to install and its bundle (no `Debug`: the bundle's URL is
+/// presigned).
+#[derive(Clone)]
+pub struct FirstRuntimeBundle {
+    /// The release's version.
+    pub release: semver::Version,
+    /// Where and what to download.
+    pub bundle: RuntimeBundle,
+}
+
 /// A host's fixed guest runtime update operation.
 pub trait GuestRuntimeUpdate: Send + Sync {
     /// A transport error leaves the result unknown and the lease intact.

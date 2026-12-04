@@ -62,6 +62,10 @@ const TIMER_BATCH: u32 = 64;
 const EFFECT_LEASE: Duration = Duration::minutes(10);
 /// Includes lease acquisition, fleet I/O and persistence; less than the lease.
 const EFFECT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(8 * 60);
+/// The longest a new computer's first runtime install holds its agent's
+/// hand-off: well inside the [`AGENT_START_DEADLINE`](crate::domain::lifecycle::AGENT_START_DEADLINE) that started at
+/// macrod's connection, which the agent's own start also needs.
+const FIRST_RUNTIME_INSTALL: std::time::Duration = std::time::Duration::from_secs(90);
 /// Bound composite fleet calls below both the batch deadline and the lease.
 const FLEET_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(7 * 60);
 /// Shutdown waits for the active effect before cancelling it and returning its lease.
@@ -99,6 +103,9 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     /// Goldens the goldens pass last found failed, so it logs a failure
     /// when it starts and when it clears, not on every pass.
     failed_goldens: std::sync::Mutex<std::collections::HashSet<goldens::GoldenKey>>,
+    /// The runtime a new agent computer installs before its agent's first
+    /// start; `None` starts it on its image's runtime.
+    first_runtime: Option<std::sync::Arc<dyn crate::domain::runtime_update::FirstRuntime>>,
 }
 
 #[derive(Default)]
@@ -144,11 +151,22 @@ where
             goldens_requested: std::sync::Mutex::default(),
             golden_images: Vec::new(),
             failed_goldens: std::sync::Mutex::default(),
+            first_runtime: None,
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.
         let _ = operator.home_host().await;
         Ok(operator)
+    }
+
+    /// Install `first_runtime`'s release on each new agent computer before
+    /// its agent's first start (see [`Effect::DeliverAgent`]).
+    pub fn with_first_runtime(
+        mut self,
+        first_runtime: std::sync::Arc<dyn crate::domain::runtime_update::FirstRuntime>,
+    ) -> Self {
+        self.first_runtime = Some(first_runtime);
+        self
     }
 
     /// Fire due timers; returns how many were due. A timer whose computer

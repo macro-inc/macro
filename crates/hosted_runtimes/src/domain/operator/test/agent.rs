@@ -338,3 +338,75 @@ async fn a_redelivery_is_refused_unless_the_running_agent_can_take_it() {
             .is_empty()
     );
 }
+
+/// The environment's release, as a fixed bundle.
+struct FixedFirstRuntime(Option<&'static str>);
+
+impl crate::domain::runtime_update::FirstRuntime for FixedFirstRuntime {
+    fn first_runtime(
+        &self,
+    ) -> futures::future::BoxFuture<
+        '_,
+        Result<Option<crate::domain::runtime_update::FirstRuntimeBundle>, rootcause::Report>,
+    > {
+        let sha = self.0;
+        Box::pin(async move {
+            Ok(sha.map(|sha| crate::domain::runtime_update::FirstRuntimeBundle {
+                release: semver::Version::new(4, 0, 5),
+                bundle: crate::domain::runtime_update::RuntimeBundle {
+                    version: sha.to_owned(),
+                    digest: "0".repeat(64),
+                    url: format!(
+                        "https://bucket.s3.amazonaws.com/agent-runtime-bundles/{sha}/runtime.tar.zst?X-Amz-Signature=fake"
+                    ),
+                },
+            }))
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_new_agent_computer_installs_the_environments_runtime_before_its_agent_is_handed_over() {
+    let sha = "3333333333333333333333333333333333333333";
+    let operator = operator(FakeFleet::default())
+        .await
+        .with_first_runtime(std::sync::Arc::new(FixedFirstRuntime(Some(sha))));
+    let id = connected_agent_computer(&operator).await;
+
+    operator.run_fleet_effects().await.unwrap();
+
+    assert!(
+        operator
+            .fleet
+            .calls
+            .lock()
+            .unwrap()
+            .contains(&format!("install first runtime {id} {sha}"))
+    );
+    let generation = operator.repo.computers.lock().unwrap()[&id].enrollment_generation;
+    assert_eq!(
+        *operator.harnesses.delivered_agents.lock().unwrap(),
+        vec![(HARNESS, id, generation)]
+    );
+}
+
+#[tokio::test]
+async fn with_no_desired_release_the_agent_is_handed_over_on_its_images_runtime() {
+    let operator = operator(FakeFleet::default())
+        .await
+        .with_first_runtime(std::sync::Arc::new(FixedFirstRuntime(None)));
+    connected_agent_computer(&operator).await;
+
+    operator.run_fleet_effects().await.unwrap();
+
+    assert!(
+        !operator
+            .fleet
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|call| call.starts_with("install first runtime"))
+    );
+    assert_eq!(operator.harnesses.delivered_agents.lock().unwrap().len(), 1);
+}
