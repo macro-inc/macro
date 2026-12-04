@@ -38,6 +38,15 @@ export type TeammateRow = {
   activityAt: number;
 };
 
+/**
+ * Whether the row's face is dimmed: only while the teammate is away (offline,
+ * or without a computer). Setting up, or a setup that failed, shows its face
+ * as the sidebar does, with the badge and line saying the state.
+ */
+export function teammateFaceDimmed(presence: TeammatePresence): boolean {
+  return presence === 'offline' || presence === 'noComputer';
+}
+
 /** Whether the badge says the teammate cannot answer now. */
 export function teammateUnavailable(presence: TeammatePresence): boolean {
   return (

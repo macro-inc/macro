@@ -207,6 +207,8 @@ impl HarnessAuthorizer for SelfHarnessAuthorizer {
 struct RecordingOpener {
     opened: Mutex<Vec<OpenExternalAgentSession>>,
     managed: Mutex<Vec<OpenManagedSession>>,
+    /// What a managed open is refused with, when set.
+    refusal: Option<ai_billing::AiAdmissionError>,
 }
 
 impl SessionOpener for RecordingOpener {
@@ -246,6 +248,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -259,6 +262,9 @@ impl SessionOpener for RecordingOpener {
         &self,
         request: OpenManagedSession,
     ) -> crate::domain::error::Result<AgentSession> {
+        if let Some(refusal) = self.refusal {
+            return Err(refusal.into());
+        }
         session_owner_user(&request.owner)?;
         let bot_id = request
             .profile
@@ -287,6 +293,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -523,6 +530,7 @@ impl ExternalSessionRequester for RecordingRequester {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -1992,4 +2000,64 @@ fn an_agents_program_is_not_a_user_principal() {
         control_principal(&routine_step, &plain),
         ControlPrincipal::Program
     ));
+}
+
+/// A create the owner's allowance refuses is an answer the caller gets (402),
+/// not a fault: the create handler's span is left without error status. A
+/// create the billing check could not decide (503) still marks it.
+#[tokio::test]
+async fn an_allowance_refusal_leaves_the_create_span_without_error_status() {
+    use ai_billing::{AiAdmissionError, DenyReason};
+    use opentelemetry::trace::{Status, TracerProvider as _};
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    for (refusal, status, is_error) in [
+        (
+            AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
+            StatusCode::PAYMENT_REQUIRED,
+            false,
+        ),
+        (
+            AiAdmissionError::Unavailable,
+            StatusCode::SERVICE_UNAVAILABLE,
+            true,
+        ),
+    ] {
+        let exporter = InMemorySpanExporter::default();
+        let provider = SdkTracerProvider::builder()
+            .with_simple_exporter(exporter.clone())
+            .build();
+        let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+        // The test runtime runs on this thread alone, so the handler runs
+        // under this subscriber.
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+        tracing::callsite::rebuild_interest_cache();
+        let opener = Arc::new(RecordingOpener {
+            refusal: Some(refusal),
+            ..RecordingOpener::default()
+        });
+
+        let response = router(opener)
+            .oneshot(as_user(
+                OWNER,
+                serde_json::json!({ "prompt": "fix it" }).to_string(),
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), status, "{refusal:?}");
+        provider.force_flush().expect("flush");
+        let spans = exporter.get_finished_spans().expect("finished spans");
+        let span = spans
+            .iter()
+            .find(|span| span.name == "create_agent_session_handler")
+            .expect("the create handler's span");
+        assert_eq!(
+            matches!(span.status, Status::Error { .. }),
+            is_error,
+            "{refusal:?}: {:?}",
+            span.status
+        );
+    }
 }

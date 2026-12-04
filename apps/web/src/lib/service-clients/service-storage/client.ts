@@ -165,6 +165,7 @@ import type { SearchContactsResponse } from './generated/schemas/searchContactsR
 import type { SetChannelPictureRequest } from './generated/schemas/setChannelPictureRequest';
 import type { SetContactCompanyRequest } from './generated/schemas/setContactCompanyRequest';
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
+import type { SetContactLinkedinRequest } from './generated/schemas/setContactLinkedinRequest';
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
@@ -2629,9 +2630,13 @@ export const storageServiceClient = {
       ).map((result) => result.data);
     },
   },
-  async getDeletedItems() {
+  async getDeletedItems(params) {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.cursor) query.set('cursor', params.cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : '';
     return (
-      await dssFetch<TypedSuccessResponse>('/recents/deleted', {
+      await dssFetch<TypedSuccessResponse>(`/recents/deleted${suffix}`, {
         method: 'GET',
       })
     ).map((result) => result.data);
@@ -2717,11 +2722,14 @@ export const storageServiceClient = {
       { method: 'GET' }
     );
   },
-  async getCompanyByDomain({ domain }: GetCompanyByDomainParams) {
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
     const query = new URLSearchParams({ domain });
     return await dssFetch<GetCompanyByDomainResponse>(
       `/crm/companies/by-domain?${query.toString()}`,
-      { method: 'GET' }
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({
@@ -2821,6 +2829,25 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+  },
+  async setContactLinkedin({
+    contactId,
+    ...body
+  }: { contactId: string } & SetContactLinkedinRequest) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: contactEditErrorHandler,
+      }
+    );
+  },
+  async removeContactLinkedin({ contactId }: { contactId: string }) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      { method: 'DELETE', errorResponseHandler: contactEditErrorHandler }
+    );
   },
   async setContactEmail({
     contactId,

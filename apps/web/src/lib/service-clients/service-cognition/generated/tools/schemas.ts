@@ -11039,6 +11039,7 @@ export const GetCompanyResponse = z.object({
       id: z.string().uuid(),
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
+      linkedinUrl: z.union([z.string(), z.null()]).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })
   ),
@@ -20567,6 +20568,7 @@ export const ReadMetadataResponse = z.object({
           z.literal('unknown'),
           z.literal('pending'),
           z.literal('ready'),
+          z.literal('failed'),
         ];
         const errors = schemas.reduce<z.ZodError[]>(
           (errors, schema) =>
@@ -20593,6 +20595,34 @@ export const ReadMetadataResponse = z.object({
               z.literal('docx_bom_parts'),
               z.literal('converted_pdf'),
               z.literal('unknown'),
+            ];
+            const errors = schemas.reduce<z.ZodError[]>(
+              (errors, schema) =>
+                ((result) =>
+                  result.error ? [...errors, result.error] : errors)(
+                  schema.safeParse(x)
+                ),
+              []
+            );
+            if (schemas.length - errors.length !== 1) {
+              ctx.addIssue({
+                path: ctx.path,
+                code: 'invalid_union',
+                unionErrors: errors,
+                message: 'Invalid input: Should pass single schema',
+              });
+            }
+          }),
+          z.null(),
+        ])
+        .optional(),
+      failure: z
+        .union([
+          z.any().superRefine((x, ctx) => {
+            const schemas = [
+              z.literal('password_protected'),
+              z.literal('damaged'),
+              z.literal('not_word_document'),
             ];
             const errors = schemas.reduce<z.ZodError[]>(
               (errors, schema) =>

@@ -197,8 +197,12 @@ export function MessageList(props: MessageListProps) {
       >
         <Layer depth={1}>
           <StaticMarkdownContext>
-            {/* Key by db_id so prepends and refetches keep per-row state. */}
-            <Key each={context.messages.list()} by="db_id">
+            {/* Key by the card's identity so prepends, refetches and the
+              server's copy of a sent reply keep per-row state. */}
+            <Key
+              each={context.messages.list()}
+              by={(message) => context.messages.cardKey(message)}
+            >
               {(message) => {
                 const chronologicalIndex = createMemo(() =>
                   context.messages

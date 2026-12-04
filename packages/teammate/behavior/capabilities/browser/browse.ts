@@ -17,6 +17,7 @@ import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
+import type { BrowserExit } from './exit.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
@@ -177,10 +178,12 @@ export type Seen = {
   readonly attach?: { readonly endpoint: string; readonly targetId: string };
   /** For `observe` and `act`: the fast loop's view of the page, its title and text wrapped as untrusted. */
   readonly observed?: Observed;
+  /** Which tab the step ended on, and how many were open: for its span, never returned. */
+  readonly tab?: { readonly index: number; readonly count: number };
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
-export type Stepped = Omit<Seen, 'events' | 'snapshotMasked'> & {
+export type Stepped = Omit<Seen, 'events' | 'snapshotMasked' | 'tab'> & {
   /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
   readonly events?: string;
 };
@@ -227,10 +230,35 @@ export const within = (path: string, roots: readonly string[]): boolean =>
     return path === base || path.startsWith(`${base}/`);
   });
 
+/**
+ * A search engine's own search page: Google's (`google.<tld>`, `/`,
+ * `/search` or `/webhp`), Bing's and DuckDuckGo's. They show a browser on a
+ * shared or datacenter address a human check, so searches go through
+ * `searchWeb` instead. Google's other hosts (mail, accounts, docs) open.
+ */
+export const searchEnginePage = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const path = parsed.pathname;
+  if (/^google(\.com?)?\.[a-z]{2,3}$/.test(host))
+    return ['/', '/search', '/webhp'].includes(path);
+  if (host === 'bing.com') return path === '/' || path === '/search';
+  if (host === 'duckduckgo.com' || host === 'html.duckduckgo.com')
+    return path === '/' || path === '/html' || path === '/html/';
+  return false;
+};
+
 /** Why a step is malformed before it reaches the browser, or undefined. */
 export const invalid = (action: Step, places?: Places): string | undefined => {
   if (action.kind === 'open' && !web.test(action.url))
     return `only http and https pages open, not ${action.url}`;
+  if (action.kind === 'open' && searchEnginePage(action.url))
+    return "search with searchWeb, not a search engine's page: it shows your browser a human check";
   if (
     places !== undefined &&
     action.kind === 'screenshot' &&
@@ -258,6 +286,8 @@ export type StepPorts = {
   readonly trace: Trace;
   /** Where a step's own files may be; anywhere when absent (the agent's own process). */
   readonly places?: Places;
+  /** Which network the browser runs on (`exit.ts`), for the span; none when unknown. */
+  readonly exit?: () => Promise<BrowserExit | undefined>;
 };
 
 /** The session didn't do the step, and whether it ever reached the browser. */
@@ -345,6 +375,7 @@ export const maskedAttribute = 'browser.secrets_masked';
 export const wrapped = ({
   events,
   snapshotMasked: _counted,
+  tab: _onTheSpan,
   ...seen
 }: Seen): Stepped => ({
   ...seen,
@@ -381,6 +412,33 @@ export const wrapped = ({
       }),
 });
 
+/** The span attribute each kind of browser event is counted under. */
+const eventAttribute = (event: BrowserEvent): string =>
+  match(event)
+    .with({ name: 'computer.browser.dialog' }, () => 'browser.dialogs')
+    .with(
+      { name: 'computer.browser.tab', change: 'opened' },
+      () => 'browser.tabs_opened'
+    )
+    .with(
+      { name: 'computer.browser.tab', change: 'closed' },
+      () => 'browser.tabs_closed'
+    )
+    .with({ name: 'computer.browser.download' }, () => 'browser.downloads')
+    .exhaustive();
+
+/** How many of each kind of event a step saw, by span attribute: a tab bug shows as tabs opened or closed. */
+export const eventCounts = (
+  events: readonly BrowserEvent[]
+): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    const attribute = eventAttribute(event);
+    counts.set(attribute, (counts.get(attribute) ?? 0) + 1);
+  }
+  return counts;
+};
+
 /**
  * Runs one step in a `browser.step` span, unless the owner or the CAPTCHA
  * solver is driving the screen. A browser that never answered is
@@ -389,7 +447,7 @@ export const wrapped = ({
  * process.
  */
 export const step = async (
-  { driver, session, trace, places }: StepPorts,
+  { driver, session, trace, places, exit }: StepPorts,
   action: Step,
   parent?: string
 ): Promise<Stepped> => {
@@ -404,6 +462,8 @@ export const step = async (
         span.set(computerAttributes.outcome, value);
       const driving = await driver();
       span.set(computerAttributes.driver, driving.kind);
+      const network = await exit?.();
+      if (network !== undefined) span.set('browser.exit', network);
       const refused = refusal(driving);
       if (refused !== undefined) {
         outcome(blocked(driving));
@@ -429,6 +489,14 @@ export const step = async (
         span.set('browser.dialog_open', seen.dialog !== undefined);
         if (seen.events.length > 0)
           span.set('browser.events', seen.events.length);
+        for (const [attribute, count] of eventCounts(seen.events))
+          span.set(attribute, count);
+        if (seen.tab !== undefined) {
+          span.set('browser.tab_index', seen.tab.index);
+          span.set('browser.tab_count', seen.tab.count);
+        }
+        if (seen.attach !== undefined)
+          span.set('browser.target_id', seen.attach.targetId);
         if (seen.fullSnapshot !== undefined)
           span.set('browser.snapshot_cut', true);
         outcome('ok');
@@ -508,6 +576,8 @@ export const onPage = async <PageLike>(
     const { attach: at } = await ask({ kind: 'page' });
     if (at === undefined) throw new Error("your browser didn't name its tab");
     return trace('browser.with_page', async (span) => {
+      // The same tab's `browser.step` (the `page` step) has the same id.
+      span.set('browser.target_id', at.targetId);
       const attached = await attach(at);
       let finished = false;
       let stop: (reason: string) => void = () => undefined;

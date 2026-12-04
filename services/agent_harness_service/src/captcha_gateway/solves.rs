@@ -14,7 +14,9 @@ use ai_usage::financial::{
 };
 use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder};
 use chrono::Utc;
+use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
+use team_agents::domain::browser_network::ProxyUpstream;
 use tokio::time::Instant;
 use tracing::{Instrument, Span};
 use uuid::Uuid;
@@ -75,33 +77,79 @@ pub(crate) enum Challenge {
     },
 }
 
-/// The CapSolver task type a challenge is solved with; proxyless only. Its
-/// string form is CapSolver's task type name.
+/// The CapSolver task type a challenge is solved with: proxyless, except an
+/// Enterprise reCAPTCHA solved through the agent's own exit. Its string form
+/// is CapSolver's task type name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub(crate) enum TaskType {
     #[strum(serialize = "ReCaptchaV2TaskProxyLess")]
     ReCaptchaV2,
     #[strum(serialize = "ReCaptchaV2EnterpriseTaskProxyLess")]
     ReCaptchaV2Enterprise,
+    #[strum(serialize = "ReCaptchaV2EnterpriseTask")]
+    ReCaptchaV2EnterpriseThroughExit,
     #[strum(serialize = "ReCaptchaV3TaskProxyLess")]
     ReCaptchaV3,
     #[strum(serialize = "ReCaptchaV3EnterpriseTaskProxyLess")]
     ReCaptchaV3Enterprise,
+    #[strum(serialize = "ReCaptchaV3EnterpriseTask")]
+    ReCaptchaV3EnterpriseThroughExit,
     #[strum(serialize = "AntiTurnstileTaskProxyLess")]
     Turnstile,
 }
 
 impl TaskType {
-    /// The `ai_pricing` row a solved task is billed at.
+    /// The `ai_pricing` row a solved task is billed at. A task through the
+    /// agent's exit costs what its proxyless kind does.
     pub(crate) fn pricing_model(self) -> &'static str {
         match self {
             Self::ReCaptchaV2 => "capsolver-recaptcha-v2",
-            Self::ReCaptchaV2Enterprise => "capsolver-recaptcha-v2-enterprise",
+            Self::ReCaptchaV2Enterprise | Self::ReCaptchaV2EnterpriseThroughExit => {
+                "capsolver-recaptcha-v2-enterprise"
+            }
             Self::ReCaptchaV3 => "capsolver-recaptcha-v3",
-            Self::ReCaptchaV3Enterprise => "capsolver-recaptcha-v3-enterprise",
+            Self::ReCaptchaV3Enterprise | Self::ReCaptchaV3EnterpriseThroughExit => {
+                "capsolver-recaptcha-v3-enterprise"
+            }
             Self::Turnstile => "capsolver-turnstile",
         }
     }
+
+    /// Enterprise reCAPTCHA, whose score depends on where it was solved.
+    pub(crate) fn is_enterprise(self) -> bool {
+        match self {
+            Self::ReCaptchaV2Enterprise
+            | Self::ReCaptchaV2EnterpriseThroughExit
+            | Self::ReCaptchaV3Enterprise
+            | Self::ReCaptchaV3EnterpriseThroughExit => true,
+            Self::ReCaptchaV2 | Self::ReCaptchaV3 | Self::Turnstile => false,
+        }
+    }
+}
+
+/// Where a solve reaches the page from when it is not CapSolver's own
+/// address: the agent's residential exit, and its browser's user agent.
+/// The upstream's credentials stay redacted in `Debug`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentExit {
+    pub(crate) upstream: ProxyUpstream,
+    pub(crate) user_agent: Option<String>,
+}
+
+/// The agent's browser network could not be read.
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("the agent's browser network could not be read")]
+pub(crate) struct ExitUnknown;
+
+/// Where an agent's browser exits to the web.
+#[async_trait::async_trait]
+pub(crate) trait AgentExits: Send + Sync + 'static {
+    /// The residential pool upstream the agent's browser exits through, or
+    /// none when it reaches the web directly or there is no pool.
+    async fn upstream_of(
+        &self,
+        agent: &MacroUserIdStr<'static>,
+    ) -> Result<Option<ProxyUpstream>, ExitUnknown>;
 }
 
 /// A challenge checked for sending: its page reduced to scheme, host and
@@ -112,6 +160,8 @@ pub(crate) struct CaptchaTask {
     pub(crate) task_type: TaskType,
     /// The page's host, the only part of it telemetry records.
     pub(crate) host: String,
+    /// The agent's exit the task is solved through; none is proxyless.
+    pub(crate) exit: Option<AgentExit>,
 }
 
 /// Why a challenge can't be sent.
@@ -187,7 +237,38 @@ impl CaptchaTask {
             challenge,
             task_type,
             host,
+            exit: None,
         })
+    }
+
+    /// The task solved through `exit`. Only an Enterprise challenge changes:
+    /// its token is scored against the address and browser that solved it,
+    /// so it must come from where the agent submits it. Any other kind stays
+    /// proxyless and never carries the pool's credentials.
+    pub(crate) fn through(mut self, exit: AgentExit) -> Self {
+        self.task_type = match self.task_type {
+            TaskType::ReCaptchaV2Enterprise | TaskType::ReCaptchaV2EnterpriseThroughExit => {
+                TaskType::ReCaptchaV2EnterpriseThroughExit
+            }
+            TaskType::ReCaptchaV3Enterprise | TaskType::ReCaptchaV3EnterpriseThroughExit => {
+                TaskType::ReCaptchaV3EnterpriseThroughExit
+            }
+            TaskType::ReCaptchaV2 | TaskType::ReCaptchaV3 | TaskType::Turnstile => return self,
+        };
+        self.exit = Some(exit);
+        self
+    }
+
+    /// The task as it is sent without the agent's exit: CapSolver's own
+    /// address, the proxyless type.
+    pub(crate) fn proxyless(mut self) -> Self {
+        self.task_type = match self.task_type {
+            TaskType::ReCaptchaV2EnterpriseThroughExit => TaskType::ReCaptchaV2Enterprise,
+            TaskType::ReCaptchaV3EnterpriseThroughExit => TaskType::ReCaptchaV3Enterprise,
+            other => other,
+        };
+        self.exit = None;
+        self
     }
 }
 
@@ -285,7 +366,13 @@ pub(crate) enum SolverError {
     Unsolvable,
     /// The vendor gave up on it.
     TimedOut,
+    /// The vendor answered with an error: final, never polled again, except
+    /// a rate limit.
     Vendor(VendorErrorKind),
+    /// The vendor couldn't be reached, or its answer couldn't be read: the
+    /// one failure a poll waits out, as the task may still be solved. It
+    /// ends as `Unavailable` when the wait runs out.
+    Unreachable,
 }
 
 /// A CAPTCHA-solving vendor's task API.
@@ -405,6 +492,9 @@ impl From<SolverError> for SolveOutcome {
             SolverError::Unsolvable => Self::Unsolvable,
             SolverError::TimedOut => Self::Timeout,
             SolverError::Vendor(kind) => Self::VendorError { kind },
+            SolverError::Unreachable => Self::VendorError {
+                kind: VendorErrorKind::Unavailable,
+            },
         }
     }
 }
@@ -509,6 +599,7 @@ impl KeyBlock {
 /// Solves challenges for agents, once per `solveId`.
 pub(crate) struct Solves<Solver> {
     solver: Arc<Solver>,
+    exits: Arc<dyn AgentExits>,
     ledger: Arc<dyn SolveLedger>,
     recorder: Arc<dyn UsageRecorder>,
     limits: SolveLimits,
@@ -520,6 +611,7 @@ pub(crate) struct Solves<Solver> {
 impl<Solver: CaptchaSolver> Solves<Solver> {
     pub(crate) fn new(
         solver: Arc<Solver>,
+        exits: Arc<dyn AgentExits>,
         ledger: Arc<dyn SolveLedger>,
         recorder: Arc<dyn UsageRecorder>,
         limits: SolveLimits,
@@ -528,12 +620,37 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
     ) -> Self {
         Self {
             solver,
+            exits,
             ledger,
             recorder,
             limits,
             key_block,
             tasks,
         }
+    }
+
+    /// `task` as it is sent for `agent`: an Enterprise challenge through the
+    /// agent's residential exit when it has one, with `user_agent` (its
+    /// browser's); anything else as it is. Only an Enterprise challenge
+    /// reads the agent's browser network. It runs before the solve is
+    /// claimed, so a failed read is a refusal the caller retries, never a
+    /// recorded outcome.
+    pub(crate) async fn place(
+        &self,
+        agent: &BrainCaller,
+        task: CaptchaTask,
+        user_agent: Option<String>,
+    ) -> Result<CaptchaTask, ExitUnknown> {
+        if !task.task_type.is_enterprise() {
+            return Ok(task);
+        }
+        Ok(match self.exits.upstream_of(&agent.user_id).await? {
+            Some(upstream) => task.through(AgentExit {
+                upstream,
+                user_agent: user_agent.filter(|user_agent| !user_agent.trim().is_empty()),
+            }),
+            None => task,
+        })
     }
 
     /// Solve `task` for `agent` on `run`, or answer what the first request
@@ -573,8 +690,8 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
                 let answer = match ledger.claim(&claim).await {
                     Err(error) => Err(SolveRefused::Ledger(error)),
                     Ok(Claimed::New) => {
-                        let (outcome, task_id) =
-                            run_task(solver.as_ref(), &task, limits, &solve_span).await;
+                        let (Ran { outcome, task_id, .. }, task) =
+                            run_placed(solver.as_ref(), task, limits, &solve_span).await;
                         key_block.note(match outcome {
                             SolveOutcome::VendorError { kind } => Some(kind),
                             _ => None,
@@ -697,44 +814,114 @@ async fn run_task<Solver: CaptchaSolver>(
     solver: &Solver,
     task: &CaptchaTask,
     limits: SolveLimits,
-    span: &Span,
-) -> (SolveOutcome, Option<TaskId>) {
-    let deadline = Instant::now() + limits.max_wait;
+    deadline: Instant,
+) -> Ran {
+    let ran = |outcome, task_id, polls| Ran {
+        outcome,
+        task_id,
+        polls,
+    };
     let task_id = match tokio::time::timeout_at(deadline, solver.create_task(task)).await {
-        Err(_) => return (SolveOutcome::Timeout, None),
-        Ok(Err(error)) => return (error.into(), None),
+        Err(_) => return ran(SolveOutcome::Timeout, None, 0),
+        Ok(Err(error)) => return ran(error.into(), None, 0),
         Ok(Ok(Created::Ready(task_id, solution))) => {
-            span.record("captcha.task_id", task_id.as_str());
-            return (solved(task_id.clone(), solution), Some(task_id));
+            return ran(solved(task_id.clone(), solution), Some(task_id), 0);
         }
         Ok(Ok(Created::Pending(task_id))) => task_id,
     };
-    span.record("captcha.task_id", task_id.as_str());
 
     let mut polls: u32 = 0;
     loop {
         let next = Instant::now() + limits.poll_interval;
         if next >= deadline || polls >= MAX_POLLS_PER_TASK {
-            span.record("captcha.polls", polls);
-            return (SolveOutcome::Timeout, Some(task_id));
+            return ran(SolveOutcome::Timeout, Some(task_id), polls);
         }
         tokio::time::sleep_until(next).await;
 
         polls += 1;
         let polled = tokio::time::timeout_at(deadline, solver.task_result(&task_id)).await;
-        span.record("captcha.polls", polls);
         match polled {
-            Err(_) => return (SolveOutcome::Timeout, Some(task_id)),
+            Err(_) => return ran(SolveOutcome::Timeout, Some(task_id), polls),
             Ok(Ok(Polled::Pending)) => {}
             Ok(Ok(Polled::Ready(solution))) => {
-                return (solved(task_id.clone(), solution), Some(task_id));
+                return ran(solved(task_id.clone(), solution), Some(task_id), polls);
             }
-            Ok(Err(SolverError::Vendor(
-                VendorErrorKind::RateLimited | VendorErrorKind::Unavailable,
-            ))) => {}
-            Ok(Err(error)) => return (error.into(), Some(task_id)),
+            // A rate limit or CapSolver out of reach is waited out; any other
+            // error CapSolver answers is its last word on the task.
+            Ok(Err(
+                SolverError::Unreachable | SolverError::Vendor(VendorErrorKind::RateLimited),
+            )) => {}
+            Ok(Err(error)) => return ran(error.into(), Some(task_id), polls),
         }
     }
+}
+
+/// What one task came to: its outcome, CapSolver's id for it, and how many
+/// times it was polled.
+struct Ran {
+    outcome: SolveOutcome,
+    task_id: Option<TaskId>,
+    polls: u32,
+}
+
+/// Whether a task through the agent's exit failed in a way the exit may
+/// explain (CapSolver refused or couldn't use the proxy), so it is worth
+/// sending once more from CapSolver's own address: a token that may score
+/// low beats a certain failure. A spent budget, a blocked key or a rate
+/// limit isn't the exit's doing, and a timeout leaves no time to try again.
+fn exit_may_explain(outcome: &SolveOutcome) -> bool {
+    match outcome {
+        SolveOutcome::Unsolvable => true,
+        SolveOutcome::VendorError { kind } => matches!(
+            kind,
+            VendorErrorKind::Unavailable
+                | VendorErrorKind::InvalidTask
+                | VendorErrorKind::Unsupported
+        ),
+        SolveOutcome::Solved { .. }
+        | SolveOutcome::Timeout
+        | SolveOutcome::BudgetExceeded { .. } => false,
+    }
+}
+
+/// Run `task`, and, when it went through the agent's exit and failed in a
+/// way the exit may explain, once more without it. Records on `span`, once
+/// each, the task type sent last (`captcha.kind`), how it went out
+/// (`captcha.proxy`: `agent_exit`, `none`, or `proxyless_after_exit`),
+/// CapSolver's id for the last task and the polls of both. Both share one
+/// wait. Answers the last task sent, which is the one billed when it is
+/// solved.
+async fn run_placed<Solver: CaptchaSolver>(
+    solver: &Solver,
+    task: CaptchaTask,
+    limits: SolveLimits,
+    span: &Span,
+) -> (Ran, CaptchaTask) {
+    let deadline = Instant::now() + limits.max_wait;
+    let first = run_task(solver, &task, limits, deadline).await;
+    let (ran, sent, proxy) = if task.exit.is_some() && exit_may_explain(&first.outcome) {
+        let proxyless = task.proxyless();
+        let second = run_task(solver, &proxyless, limits, deadline).await;
+        let polls = first.polls + second.polls;
+        (Ran { polls, ..second }, proxyless, "proxyless_after_exit")
+    } else {
+        let proxy = if task.exit.is_some() {
+            "agent_exit"
+        } else {
+            "none"
+        };
+        (first, task, proxy)
+    };
+    span.record("captcha.kind", <&'static str>::from(sent.task_type));
+    span.record("captcha.proxy", proxy);
+    if sent.exit.is_none() && sent.task_type.is_enterprise() {
+        span.record("captcha.score_risk", "proxyless");
+    }
+    span.record("captcha.polls", ran.polls);
+    if let Some(task_id) = &ran.task_id {
+        span.record("captcha.task_id", task_id.as_str());
+    }
+    (ran, sent)
 }
 
 fn solved(task_id: TaskId, solution: Solution) -> SolveOutcome {

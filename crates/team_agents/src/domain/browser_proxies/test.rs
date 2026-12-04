@@ -161,6 +161,7 @@ impl TeamAgentRepository for World {
                 job_description: String::new(),
                 personality: String::new(),
                 voice: None,
+                portrait: None,
             },
             created_at: at(0),
             first_online_at: None,
@@ -399,6 +400,28 @@ async fn an_agent_leases_a_free_proxy_in_its_country_with_its_sign_in_and_macros
         kinds(&world, ADA),
         vec![(BrowserNetworkEventKind::Leased, None)]
     );
+}
+
+#[tokio::test]
+async fn an_agents_exit_is_the_proxy_it_leases_with_its_sign_in_and_none_without_one_and_asking_takes_nothing()
+ {
+    let (pool, world, _) = pool();
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
+        .await
+        .unwrap();
+
+    // Asking for an exit takes no lease: Ada has none yet.
+    assert_eq!(pool.exit_of(&user(ADA)).await.unwrap(), None);
+    assert!(kinds(&world, ADA).is_empty());
+
+    lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
+    let exit = pool.exit_of(&user(ADA)).await.unwrap().expect("an exit");
+    assert_eq!(exit.host.as_str(), "one.gate.example");
+    assert_eq!(exit.username.expose(), "pool-user");
+    assert_eq!(exit.password.expose(), "pw");
+    // Bob waits in line, browsing directly: no exit.
+    pool.own_network(agent_caller(BOB)).await.unwrap();
+    assert_eq!(pool.exit_of(&user(BOB)).await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -652,7 +675,20 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
                 Some(BrowserNetworkEventReason::ForwarderExited)
             ),
         ]
-    );
+    ); // It keeps its lease but runs directly: it has no exit to solve from.
+    assert_eq!(pool.exit_of(&user(ADA)).await.unwrap(), None);
+    // Back on its proxy, the exit is its proxy again.
+    pool.renew(
+        agent_caller(ADA),
+        RenewLease {
+            proxy_id: Some(proxy_id),
+            generation: Some(generation),
+            fallback: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(pool.exit_of(&user(ADA)).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -961,27 +997,20 @@ async fn reimporting_a_list_is_idempotent_and_revives_a_bad_proxy_rotated_or_not
 }
 
 #[tokio::test]
-async fn a_proxy_goes_bad_after_three_failed_checks_in_a_row_and_a_pass_resets_the_count() {
+async fn a_proxy_goes_bad_after_two_failed_checks_in_a_row_and_a_pass_resets_the_count() {
     let (pool, world, prober) = pool();
     pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
     let mut marked_bad = Vec::new();
-    for (minute, passes) in [
-        (10, false),
-        (21, false),
-        (32, true),
-        (43, false),
-        (54, false),
-        (65, false),
-    ] {
+    for (minute, passes) in [(10, false), (21, true), (32, false), (43, false)] {
         world.set_clock(at(minute));
         prober.0.store(passes, Ordering::SeqCst);
         marked_bad.push(pool.round().await.marked_bad);
     }
 
-    assert_eq!(marked_bad, vec![0, 0, 0, 0, 0, 1]);
+    assert_eq!(marked_bad, vec![0, 0, 0, 1]);
 }
 
 #[tokio::test]
@@ -1002,7 +1031,8 @@ async fn a_proxy_is_checked_once_per_interval_however_many_rounds_run() {
     };
 
     assert_eq!(checked, vec![1, 0, 0, 0, 1]);
-    assert_eq!(pool.counts().await.unwrap().bad, 0);
+    // Two checks, both failed: the second made it bad.
+    assert_eq!(pool.counts().await.unwrap().bad, 1);
 }
 
 #[tokio::test]
@@ -1440,4 +1470,50 @@ async fn a_bad_proxy_that_passes_its_check_again_comes_back() {
         pool.own_network(agent_caller(ADA)).await.unwrap(),
         AgentBrowserNetwork::Residential { .. }
     ));
+}
+
+#[test]
+fn an_empty_or_exhausted_pool_is_a_state_not_a_failure() {
+    let counts = |usable, leased, waiting_asking| PoolCounts {
+        usable,
+        leased,
+        bad: 0,
+        lapsed: 0,
+        waiting: waiting_asking,
+        waiting_asking,
+    };
+    // No proxies at all: agents browse directly, by design.
+    assert_eq!(PoolState::of(counts(0, 0, 0)), PoolState::RunningLow);
+    assert_eq!(PoolState::of(counts(0, 0, 2)), PoolState::Exhausted);
+    assert_eq!(PoolState::of(counts(10, 10, 1)), PoolState::Exhausted);
+    assert_eq!(PoolState::of(counts(10, 8, 0)), PoolState::RunningLow);
+    assert_eq!(PoolState::of(counts(10, 2, 0)), PoolState::Healthy);
+    // Free proxies and asking waiters after the line was served: a defect.
+    assert_eq!(PoolState::of(counts(10, 2, 1)), PoolState::LineNotServed);
+}
+
+#[tokio::test]
+async fn an_empty_pool_with_an_asking_waiter_is_said_once_not_every_round() {
+    let (pool, _, _) = pool();
+    // Bob asks for a proxy from an empty pool: direct at once, in line.
+    assert_eq!(
+        pool.own_network(agent_caller(BOB)).await.unwrap(),
+        AgentBrowserNetwork::Direct {
+            reason: DirectReason::NoResidentialIp
+        }
+    );
+
+    let first = pool.round().await;
+    assert_eq!(PoolState::of(first.counts), PoolState::Exhausted);
+    assert_eq!(
+        pool.pool_state_changed(PoolState::of(first.counts)),
+        None,
+        "the round already noted the change"
+    );
+    pool.round().await;
+    assert_eq!(pool.pool_state_changed(PoolState::Exhausted), None);
+    assert_eq!(
+        pool.pool_state_changed(PoolState::Healthy),
+        Some(PoolState::Healthy)
+    );
 }

@@ -48,7 +48,7 @@ import {
 import { ENABLE_PDF_MULTISPLIT } from './constant/featureFlags';
 import { blockDataSignal } from './internal/BlockLoader';
 import type { Source, SourcePreload } from './source';
-import { PREVIEW_PENDING } from './util/preview-pending';
+import { PREVIEW_FAILED, PREVIEW_PENDING } from './util/preview-pending';
 import type { ObjectLike, ResultError } from './util/result';
 
 export { BlockAliasRegistry, BlockRegistry } from '../constants/block-registry';
@@ -204,6 +204,9 @@ export const LoadErrors = {
   PENDING: err<never, ResultError<'PENDING'>[]>([
     { code: 'PENDING', message: 'The document is not ready to view' },
   ]),
+  FAILED: err<never, ResultError<'FAILED'>[]>([
+    { code: 'FAILED', message: 'The document can’t be previewed' },
+  ]),
 } as const;
 
 type LoadErrorCodes = keyof typeof LoadErrors;
@@ -237,6 +240,12 @@ function toLoadResult<E extends string, T extends ObjectLike>(
     result.error.some((error) => error.code === PREVIEW_PENDING)
   ) {
     return err(LoadErrors.PENDING.error);
+  }
+  if (
+    result.isErr() &&
+    result.error.some((error) => error.code === PREVIEW_FAILED)
+  ) {
+    return err(LoadErrors.FAILED.error);
   }
   if (result.isErr()) return err(LoadErrors.INVALID.error);
   return ok(result.value);

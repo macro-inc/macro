@@ -144,6 +144,12 @@ export default {
   searchAssigneesLabel: 'Search assignees',
   loadingTeamMembers: 'Loading team members…',
   teamMembersUnavailable: 'Team members could not be loaded.',
+  addAddress: 'Add {{email}}',
+  inviteAddress: 'Invite {{email}}',
+  addressWithoutAccountDescription:
+    '{{email}} isn’t on Macro yet. Share with them to invite them.',
+  addressLookupFailed: 'Couldn’t look up {{email}}.',
+  inviteFailed: 'Couldn’t open Share to invite {{email}}',
   createdBy: 'Created by',
   searchCreators: 'Search creators...',
   searchCreatorsLabel: 'Search creators',

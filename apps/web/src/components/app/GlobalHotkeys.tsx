@@ -461,6 +461,7 @@ export default function GlobalShortcuts() {
     scopeId: 'global',
     description: () => t('commands.logout'),
     icon: LogoutIcon,
+    keywords: ['sign out', 'log out', 'sign off', 'log off'],
     keyDownHandler: () => {
       logout().catch((error) => {
         Telemetry.error(error, { surface: 'logout' });
@@ -637,7 +638,7 @@ export default function GlobalShortcuts() {
     description: () => t('commands.uploadFiles'),
     icon: () => <Upload class="size-4" />,
     keyDownHandler: () => {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return true;

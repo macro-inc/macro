@@ -35,7 +35,10 @@ check	build_desktop_on_tag.yml	build-dmg-x86_64	Build macOS DMG (Intel)
 check	build_desktop_on_tag.yml	build-windows-frontend	Build Windows frontend
 check	build_desktop_on_tag.yml	build-windows	Build Windows installer
 check	build_desktop_on_tag.yml	launch-windows	Launch Windows installer
-check	build_desktop_on_tag.yml	publish-installers	Publish desktop installers
+check	build_desktop_on_tag.yml	publish-linux	Publish Linux installer
+check	build_desktop_on_tag.yml	publish-macos	Publish macOS installer
+check	build_desktop_on_tag.yml	publish-macos-x86_64	Publish macOS installer (Intel)
+check	build_desktop_on_tag.yml	publish-windows	Publish Windows installer
 check	build_desktop_on_tag.yml	qa-macos	QA macOS release app
 check	build_desktop_on_tag.yml	publish-release	Sign and publish desktop updates
 check	build_dmg_on_tag.yml	build-dmg	Build macOS DMG
@@ -147,6 +150,7 @@ check	ensure_daytona_snapshot.yml	publish-image	Publish sandbox image to GHCR
 check	export-ci-telemetry.yml	export	export
 check	export-datadog-observability.yml	export	export
 check	firecracker-image-rollout.yml	validate	Validate the inputs
+check	firecracker-image-rollout.yml	check-teammate	Check the teammate package
 check	firecracker-image-rollout.yml	build	Build and publish the image
 check	firecracker-image-rollout.yml	roll-out	Roll out (${{ inputs.environment }})
 check	ios-app-store-publish.yml	publish	Release the approved iOS version on the App Store
@@ -204,10 +208,8 @@ check	pr-ci.yml	observability-cluster/check-manifests	Observability cluster / Ch
 check	pr-ci.yml	macrod-update/linux	macrod update / macrod update (linux)
 check	pr-ci.yml	macrod-update/macos	macrod update / macrod update (macos)
 check	pr-ci.yml	macrod-update/windows	macrod update / macrod update (windows)
-check	pr-ci.yml	desktop-windows/build-windows-frontend	Desktop Windows / Build Windows frontend
-check	pr-ci.yml	desktop-windows/build-windows	Desktop Windows / Build Windows installer
-check	pr-ci.yml	desktop-windows/launch-windows	Desktop Windows / Launch Windows installer
 check	pr-ci.yml	gate	CI gate
+check	pr-postmortem-check.yml	check	A fix PR adds its postmortem
 check	pr-privacy-check.yml	check	PR text has no personal or support-channel details
 check	publish-android-play.yml	publish	Upload to internal testing
 check	publish-android-play.yml	promote	Promote tested version to production

@@ -4,6 +4,7 @@ import { Button, Dialog, EntityComposer } from '@ui';
 import { Show } from 'solid-js';
 import { useTaskTemplateControls } from '../../task-templates/views/shared/task-template-controls';
 import { TemplateNameStrip } from '../../templates/components/template-name-strip';
+import { TemplateOwnershipToggle } from '../../templates/components/template-ownership-toggle';
 import { TemplateDeleteAction } from '../../templates/template-delete-action';
 import { createTemplateDiscardGuard } from '../../templates/views/shared/template-discard';
 import type { TaskComposerController } from '../primitives/task-composer';
@@ -49,18 +50,8 @@ export function TaskTemplateEditorDialog(props: {
                 ? selection.name
                 : '';
             }}
-            teamId={() => {
-              const selection = composer.templateSelection();
-              return selection.kind === 'new'
-                ? selection.teamId
-                : selection.kind === 'editing'
-                  ? selection.template.teamId
-                  : null;
-            }}
-            team={composer.team}
             saving={composer.isSavingTemplate}
             onNameChange={composer.setTemplateName}
-            onTeamIdChange={composer.setTemplateTeamId}
           />
           <Show
             when={
@@ -85,7 +76,21 @@ export function TaskTemplateEditorDialog(props: {
         </EntityComposer.Main>
         <TaskComposerParts.ErrorMessage />
         <EntityComposer.Footer class="flex-wrap items-center justify-between gap-2">
-          <TaskComposerParts.ShareToggle />
+          <TemplateOwnershipToggle
+            mode={
+              composer.templateSelection().kind === 'new' ? 'new' : 'editing'
+            }
+            team={composer.team}
+            teamId={() => {
+              const selection = composer.templateSelection();
+              if (selection.kind === 'new') return selection.teamId;
+              if (selection.kind === 'editing')
+                return selection.template.teamId;
+              return null;
+            }}
+            saving={composer.isSavingTemplate}
+            onChange={composer.setTemplateTeamId}
+          />
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <Button
               variant="ghost"

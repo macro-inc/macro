@@ -71,6 +71,8 @@ mod presence;
 pub mod project;
 /// contains the ast literal value for property-based filtering
 pub mod properties;
+/// Viewer-relative share provenance filter values.
+pub mod share_source;
 
 #[cfg(test)]
 mod tests;
@@ -294,6 +296,28 @@ pub struct EntityFilterAst {
 }
 
 impl EntityFilterAst {
+    /// Read every DATE range and initiative due-date bound Soup evaluates in
+    /// the viewer's `zone`, or by instant without one, replacing whatever
+    /// zone the filter carried (a continuation cursor holds the one its first
+    /// page was read in).
+    pub fn with_whole_days_in(mut self, zone: Option<&properties::WholeDayZone>) -> Self {
+        self.initiative_filter = self
+            .initiative_filter
+            .map(|tree| Arc::new(tree.map_literals(|literal| literal.with_whole_days_in(zone))));
+        self.properties_filter = self
+            .properties_filter
+            .map(|tree| Arc::new(tree.map_literals(|literal| literal.with_whole_days_in(zone))));
+        self.document_filter = self.document_filter.map(|tree| {
+            Arc::new(tree.map_literals(|literal| match literal {
+                DocumentLiteral::Property(literal) => {
+                    DocumentLiteral::Property(literal.with_whole_days_in(zone))
+                }
+                other => other,
+            }))
+        });
+        self
+    }
+
     /// expand the input [EntityFilters] into an ast representation
     pub fn new_from_filters(entity_filter: EntityFilters) -> Result<Option<Self>, ExpandErr> {
         if entity_filter.is_empty() {

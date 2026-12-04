@@ -602,6 +602,16 @@ where
                     );
                     self.turn_observer.runtime_closed(self.machine.id());
                 }
+                Effect::RuntimeCredential { stale } => {
+                    if stale {
+                        tracing::warn!(
+                            id = %self.machine.id(),
+                            "the runtime's agent holds a replaced Macro credential until it is relaunched"
+                        );
+                    }
+                    self.turn_observer
+                        .runtime_credential(self.machine.id(), stale);
+                }
                 Effect::Stop { reason } => {
                     self.telemetry.on_stopped(&reason);
                     // The one place a session's `disconnected` event is
@@ -894,7 +904,8 @@ where
                 | Effect::EstablishInitialization { .. }
                 | Effect::PersistAcpSession { .. }
                 | Effect::Initialized { .. }
-                | Effect::RuntimeClosed => {}
+                | Effect::RuntimeClosed
+                | Effect::RuntimeCredential { .. } => {}
             }
         }
         if let Some(stop) = stop {

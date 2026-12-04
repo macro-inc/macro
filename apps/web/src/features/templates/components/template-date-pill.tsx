@@ -56,24 +56,28 @@ export function TemplateDatePill(props: TemplateDatePillProps) {
   return (
     <Property.Root property={props.property} canEdit={!props.disabled}>
       <Tooltip label={fullLabel()} disabled={!fullLabel()}>
-        <Property.Pill variant="secondary" size="xs">
+        <Property.Pill variant="outline" size="xs">
           <span class="inline-flex min-w-0 items-center gap-1">
             <Show
-              when={props.field === 'due'}
-              fallback={<Property.Icon property={props.property} />}
-            >
-              <FlagIcon class="size-3 shrink-0" />
-            </Show>
-            <Show
               when={rule() || props.property.value}
-              fallback={<span>{props.property.displayName}</span>}
+              fallback={
+                <Property.Empty
+                  propertyDefinitionId={props.property.propertyDefinitionId}
+                  label={props.property.displayName}
+                />
+              }
             >
               <Show
-                when={valueLabel()}
-                fallback={<Property.Text property={props.property} hideIcon />}
+                when={props.field === 'due'}
+                fallback={<Property.Icon property={props.property} />}
               >
-                {(label) => <span>{label()}</span>}
+                <FlagIcon class="size-3 shrink-0" />
               </Show>
+              <Property.Text
+                property={props.property}
+                text={valueLabel() || undefined}
+                hideIcon
+              />
             </Show>
           </span>
           <Property.Caret />

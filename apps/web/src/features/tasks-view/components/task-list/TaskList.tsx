@@ -769,6 +769,7 @@ export function TaskList(props: TaskListProps) {
               <EntitySelectionToolbar
                 selected={selectedTasks()}
                 onClear={listInteractions.selection.clear}
+                list={grid}
                 analyticsSource="tasks_view_selection_toolbar"
               />
             </Show>

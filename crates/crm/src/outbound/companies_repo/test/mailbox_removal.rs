@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::helpers::{insert_company, insert_company_alias};
+use crate::domain::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crate::domain::mailbox_removal::{
     RemovalCommand, RemovalError, RemovalScope, RemovedRecord, SharedMailbox,
     service::MailboxRemovalRepository,
@@ -611,11 +612,11 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
             .await,
         Err(RemovalError::PermissionRequired)
     ));
-    assert!(
-        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
-            .await
-            .unwrap()
-    );
+    let stop = repo
+        .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Sam was sharing");
     let consent = sqlx::query!(
         "SELECT enabled, selected_enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
         TEAM,
@@ -626,7 +627,7 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .unwrap();
     assert!(!consent.enabled && !consent.selected_enabled);
     let history = sqlx::query!(
-        "SELECT action, actor_kind, link_id FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2",
+        "SELECT event_id, action, actor_kind, link_id FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2",
         TEAM,
         SAM,
     )
@@ -636,18 +637,19 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     assert_eq!(history.len(), 1);
     assert_eq!(
         (
+            history[0].event_id,
             history[0].action.as_str(),
             history[0].actor_kind.as_str(),
             history[0].link_id
         ),
-        ("stopped_by_admin", "system", SAM_MAILBOX)
+        (stop, "stopped_by_admin", "system", SAM_MAILBOX)
     );
     // Nothing left to stop.
     assert!(
-        !repo
-            .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
             .await
             .unwrap()
+            .is_none()
     );
 
     // A retry whose removal committed before Sam shared again stops nothing.
@@ -676,10 +678,10 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .await
     .unwrap();
     assert!(
-        !repo
-            .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), key)
+        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), key)
             .await
             .unwrap()
+            .is_none()
     );
     let sharing = sqlx::query_scalar!(
         "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
@@ -690,6 +692,178 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .await
     .unwrap();
     assert!(sharing);
+}
+
+async fn share(pool: &PgPool, enabled: bool) {
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = $3 WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+        enabled,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn admin_removal(repo: &CompaniesRepositoryImpl) -> Uuid {
+    repo.remove(
+        &scope(ADMIN, true),
+        &sams_mailbox(),
+        &command(repo, SAM_MAILBOX, true).await,
+    )
+    .await
+    .unwrap()
+    .removal_id
+    .expect("Sam's mailbox added records only it holds")
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn every_removal_after_an_admin_stop_answers_to_that_stop(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    share(&pool, true).await;
+    let stop = repo
+        .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Sam was sharing");
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        Some(stop)
+    );
+    // A removal and a Restore leave the sharing as the stop left it, so the
+    // owner's counts stay keyed to the stop and go out once.
+    let removal = admin_removal(&repo).await;
+    repo.restore(&scope(ADMIN, true), removal, None)
+        .await
+        .unwrap();
+    admin_removal(&repo).await;
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        Some(stop)
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn an_admin_stop_stands_only_until_the_owner_shares_again(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        None
+    );
+    share(&pool, true).await;
+    repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Sam was sharing");
+    // The older Settings toggle, which writes no history entry.
+    share(&pool, true).await;
+    share(&pool, false).await;
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+/// What a merge does to a selective sharer whose rules name a merged record,
+/// sharing or not: a new rule revision, one version step, and its history
+/// entry.
+async fn merge_into_kims_rules(pool: &PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    let revision = CompaniesRepositoryImpl::insert_rule_revision(
+        &mut tx,
+        TEAM,
+        KIM,
+        KIM_MAILBOX,
+        &EmailRuleSet {
+            schema_version: 1,
+            include: vec![EmailInclusionRule::Address {
+                address: "pat@partner.example".into(),
+            }],
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"WITH merged AS (
+               UPDATE crm_email_consent SET active_rule_revision = $3
+               WHERE team_id = $1 AND user_id = $2
+               RETURNING team_id, user_id, link_id, consent_incarnation, policy_version
+           )
+           INSERT INTO crm_email_policy_audit
+               (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                action, actor_kind, next_revision, details)
+           SELECT team_id, user_id, $4, link_id, consent_incarnation, policy_version,
+                  'records_merged', 'system', $3, '{}'::jsonb
+           FROM merged"#,
+        TEAM,
+        KIM,
+        revision,
+        Uuid::now_v7(),
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Kim's selective sharing on or off, as the older toggle does it: no
+/// history entry.
+async fn kim_shares(pool: &PgPool, selected_enabled: bool) {
+    sqlx::query!(
+        "UPDATE crm_email_consent SET selected_enabled = $3 WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        KIM,
+        selected_enabled,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_merge_of_the_owners_rule_records_leaves_an_admin_stop_standing(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let kims = SharedMailbox {
+        link_id: KIM_MAILBOX,
+        email: "kim@removal.example".into(),
+        user_id: KIM.into(),
+        sharing: true,
+    };
+    kim_shares(&pool, true).await;
+    let stop = repo
+        .stop_sharing(&scope(ADMIN, true), &kims, Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Kim was sharing");
+    // Merges between the stop's refused removal and the admin's retry.
+    merge_into_kims_rules(&pool).await;
+    merge_into_kims_rules(&pool).await;
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &kims).await.unwrap(),
+        Some(stop)
+    );
+    // Sharing again and stopping without a history entry still ends it.
+    kim_shares(&pool, true).await;
+    kim_shares(&pool, false).await;
+    assert_eq!(repo.standing_admin_stop(TEAM, &kims).await.unwrap(), None);
 }
 
 #[sqlx::test(
@@ -948,5 +1122,241 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
             .unwrap()
             .map(|r| r.removal.companies),
         Some(1)
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn mailbox_teardown_keeps_a_person_renamed_after_it_qualified_them(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let gate = std::sync::Arc::new(super::ContactWriteGate::default());
+    let mut repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.before_teardown_locks_people = Some(gate.clone());
+    let tearing_down = repo.clone();
+    let teardown = tokio::spawn(async move {
+        tearing_down
+            .depopulate_link_in_team(&TEAM, &SAM_MAILBOX)
+            .await
+    });
+    gate.entered.notified().await;
+    // Renaming takes the person's row, never the company locks teardown holds.
+    repo.set_contact_name(&TEAM, &person(2, 1), "Renamed", true)
+        .await
+        .unwrap();
+    gate.resume.notify_one();
+    teardown.await.unwrap().unwrap();
+
+    let gone: Vec<Uuid> = members_removable_people()
+        .into_iter()
+        .filter(|id| *id != person(2, 1))
+        .collect();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    assert_eq!(
+        existing(&pool, &[person(2, 1), company(2)]).await,
+        2,
+        "the renamed person stays, and their company with them"
+    );
+    let sources = sqlx::query_scalar!(
+        "SELECT link_id FROM crm_contact_sources WHERE contact_id = $1",
+        person(2, 1),
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(sources.is_empty(), "without the mailbox's source");
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn mailbox_teardown_deletes_what_a_members_removal_takes_and_keeps_the_rest_without_it(
+    pool: PgPool,
+) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let team_records = || {
+        sqlx::query_scalar!(
+            r#"SELECT id AS "id!" FROM crm_companies WHERE team_id = $1
+               UNION ALL SELECT id FROM crm_contacts WHERE team_id = $1"#,
+            TEAM,
+        )
+        .fetch_all(&pool)
+    };
+    let before = team_records().await.unwrap();
+    let mut gone = members_removable_people();
+    gone.push(company(2));
+
+    repo.depopulate_link_in_team(&TEAM, &SAM_MAILBOX)
+        .await
+        .unwrap();
+
+    let after = team_records().await.unwrap();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    assert_eq!(
+        sorted(after),
+        sorted(before.into_iter().filter(|id| !gone.contains(id)).collect()),
+        "everything someone worked on stays, with the archived company's people"
+    );
+    let sources = sqlx::query!(
+        r#"SELECT s.contact_id, s.link_id FROM crm_contact_sources s
+           JOIN crm_contacts c ON c.id = s.contact_id WHERE c.team_id = $1"#,
+        TEAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sources
+            .iter()
+            .map(|s| (s.contact_id, s.link_id))
+            .collect::<Vec<_>>(),
+        [(person(4, 2), KIM_MAILBOX)],
+        "what stays loses the mailbox's source"
+    );
+    // Only Kim's earlier rule named a deleted person, so its history learns of it.
+    let events = sqlx::query!(
+        "SELECT source_kind, source_id FROM crm_email_policy_source_events WHERE team_id = $1",
+        TEAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .map(|e| (e.source_kind.as_str(), e.source_id))
+            .collect::<Vec<_>>(),
+        [("contact", friend(10))]
+    );
+    assert_eq!(
+        records(&pool).await["blocked"],
+        serde_json::json!(["blocked.example"])
+    );
+}
+
+async fn found_addresses(pool: &PgPool, ids: &[Uuid]) -> Vec<(String, String)> {
+    sqlx::query!(
+        r#"SELECT lower(c.email) AS "email!", split_part(lower(c.email), '@', 2) AS "domain!"
+           FROM crm_contact_sources s JOIN crm_contacts c ON c.id = s.contact_id
+           WHERE s.link_id = $1 AND c.team_id = $2
+             AND (cardinality($3::uuid[]) = 0 OR c.id = ANY($3))
+           ORDER BY c.id"#,
+        SAM_MAILBOX,
+        TEAM,
+        ids,
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.domain, row.email))
+    .collect()
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn tearing_down_each_correspondent_leaves_what_mailbox_teardown_leaves(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let team_records = || {
+        sqlx::query_scalar!(
+            r#"SELECT id AS "id!" FROM crm_companies WHERE team_id = $1
+               UNION ALL SELECT id FROM crm_contacts WHERE team_id = $1"#,
+            TEAM,
+        )
+        .fetch_all(&pool)
+    };
+    let before = team_records().await.unwrap();
+    let mut gone = members_removable_people();
+    gone.push(company(2));
+
+    for (domain, email) in found_addresses(&pool, &[]).await {
+        repo.depopulate_contact(&TEAM, &SAM_MAILBOX, &domain, &email)
+            .await
+            .unwrap();
+    }
+
+    let after = team_records().await.unwrap();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    assert_eq!(
+        sorted(after),
+        sorted(before.into_iter().filter(|id| !gone.contains(id)).collect()),
+        "everything someone worked on stays, with the archived company's people"
+    );
+    let sources = sqlx::query!(
+        r#"SELECT s.contact_id, s.link_id FROM crm_contact_sources s
+           JOIN crm_contacts c ON c.id = s.contact_id WHERE c.team_id = $1"#,
+        TEAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sources
+            .iter()
+            .map(|s| (s.contact_id, s.link_id))
+            .collect::<Vec<_>>(),
+        [(person(4, 2), KIM_MAILBOX)],
+        "what stays loses the mailbox's source"
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_correspondent_renamed_while_their_teardown_waits_stays(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // Leave the person their company's last, so a teardown that qualified
+    // them before the rename would delete the company and them with it.
+    for (domain, email) in found_addresses(&pool, &[person(2, 2)]).await {
+        repo.depopulate_contact(&TEAM, &SAM_MAILBOX, &domain, &email)
+            .await
+            .unwrap();
+    }
+    assert_eq!(existing(&pool, &[person(2, 2)]).await, 0);
+    let [(domain, email)] = <[_; 1]>::try_from(found_addresses(&pool, &[person(2, 1)]).await)
+        .expect("Sam's mailbox found the person");
+    let mut rename = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE crm_contacts SET name = 'Renamed', manually_created = TRUE WHERE id = $1",
+        person(2, 1),
+    )
+    .execute(&mut *rename)
+    .await
+    .unwrap();
+    let teardown = tokio::spawn(async move {
+        repo.depopulate_contact(&TEAM, &SAM_MAILBOX, &domain, &email)
+            .await
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                              WHERE datname = current_database() AND wait_event_type = 'Lock')
+               AS "waiting!""#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the teardown waits for the rename");
+    rename.commit().await.unwrap();
+
+    let outcome = teardown.await.unwrap().unwrap();
+    assert!(outcome.source_deleted && !outcome.contact_deleted && !outcome.company_deleted);
+    assert_eq!(
+        existing(&pool, &[person(2, 1), company(2)]).await,
+        2,
+        "the renamed person stays, and their company with them"
     );
 }

@@ -19,7 +19,7 @@ version it was made for. The repository's `cli.ts` imports this package's.
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
-- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 27 fixtures
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 33 fixtures
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
@@ -66,6 +66,26 @@ in `packages/sdk`:
   named in the charter's "How you run". A new area gets its file there too
   (`test/capability-paths.test.ts` fails without it).
 
+- A script's process (and the tool host) runs under bwrap (`hiding` in
+  `behavior/context/startup.ts`): the enrollment's credentials hidden, the
+  checkout and its `.git` mount points (they can't be moved aside), its
+  `.git/config` and hooks read-only. So git there can't authenticate to the
+  agent's remote: code that fetches or pushes uses `heartbeat.git`, which in
+  a script sends `fetch`/`push` to the agent's process over the relay
+  (`capabilities/heartbeat/remote.ts`, `/local/git/run`). That refuses any
+  other command, remote or option, and any forced push or delete of `main`,
+  and runs what it allows with the agent's own git (`agentGit` in
+  `capabilities/heartbeat/repository.ts`), which trusts nothing a script can
+  write: `gitCommand` pins every setting that names a program, and on a
+  computer (`Startup.gitRemote`, from start-agent) the launcher's credential
+  helper and remote URL, no proxy or resolve override, `GIT_COMMON_DIR`, no
+  global config and only the remote's scheme; `guardRemote` refuses a fetch
+  or push that `insteadOf` would send elsewhere, and `guardSubmodules` any
+  `add` while a repository is staged inside the checkout (add would run git
+  in it, with its own config). Run the agent's own git
+  through `agentGit`, never `git` by hand. start-agent rewrites
+  `.git/config` each boot, so a filter, diff or merge driver can only come
+  from a config a script wrote past the sandbox.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
@@ -93,16 +113,21 @@ in `packages/sdk`:
   (`spannedWakes` in `agent/wake.ts`, `finishWake` in `agent/billing.ts`)
   through `/brain/teammate/*` on the relay
   (`behavior/context/harness.ts`: one POST, answers read against the Rust
-  route's type, every failure a value, every call given up after
+  route's type, every failure a value (a refusal with the harness's
+  `message` as its `reason`), every call given up after
   `harnessTimeoutMs` so a hung harness never holds a wake or a script). What the agent costs is its model
   calls at API prices, metered by the harness. The work
   log (`capabilities/work-log`) is for people; a failed write is logged in
-  the `work-log` stream, a failed finish in `wakes`. The local budget
+  the `work-log` stream and never fails the work, a failed finish in
+  `wakes`. A note's `taskId` that names one of the agent's jobs stands for
+  that job's Macro task (or none): a job's id is no Macro task. The local budget
   ledger (`budget.ts`) stays a safety cap on model spend.
 - Out of AI credits: the brain gateway refuses a model call with a 403 whose
   message starts with the code `out_of_ai_credits:`. `budget.ts`
-  `budgeted` matches the code in the wake's error (`billing.ts`
-  `outOfCredits`), never the prose, and ends the wake with its own prefix
+  `budgeted` reads the code from the wake's error (`refusal.ts`
+  `refusalOf`, a typed `RefusalCode` from the provider body or the
+  message's leading code, checked against
+  `crates/brain_gateway/contract/refusals.json`), never the prose, and ends the wake with its own prefix
   (`creditsRefused`, outcome category `credits`), keeping the provider's
   error for logs and spans. The owner hears "I'm out of AI credits …" in
   their DM once a day (`state/run/budget/told-credits`, the instant they
@@ -119,6 +144,15 @@ in `packages/sdk`:
   place, the run isn't one of its attempts, and nothing is said for it; if
   credits came back while it was being refused, it goes straight back in
   line.
+- Job time: a run of a job with a Macro task (`macroTaskId`) is timed on
+  that task as the teammate's own timer (`events/handlers/later.ts`
+  `startTiming`/`stopTiming`, `JobTasks.startTimer`/`stopTimer`): started as
+  the run starts, stopped and saved as it ends however it ends (done,
+  failed, paused for credits, waiting on a person). The teammate has one
+  timer, so of runs at once the newest is timed and the next one resumes
+  when it ends. A boot stops a timer a cut-off run left running (one past
+  Macro's 8-hour limit is discarded). Never the model's to start or stop;
+  outcomes on the run span (`agent.job.timer`, `agent.job.timer_stop`).
 - Credits back (`agent/restored.ts`, `events/handlers/restored.ts`): the
   harness closes the pause when the payer can spend again and wakes the
   computer; the agent reads `usage.restored {reason, remaining}` from

@@ -224,6 +224,29 @@ pub struct DroppedValue {
     pub value: PropertyValue,
 }
 
+/// People merged together whose LinkedIn profiles differ. As with a
+/// [`FieldConflict`], the profile of the person who stays is kept (else the
+/// first merged person's, by id); the others are dropped and kept in the
+/// merge log.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedinConflict {
+    /// The profile kept.
+    pub kept: String,
+    /// The profiles dropped, with the person each came from.
+    pub dropped: Vec<DroppedLinkedin>,
+}
+
+/// One LinkedIn profile a merge drops.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DroppedLinkedin {
+    /// The person merged away who had it.
+    pub record_id: Uuid,
+    /// The profile.
+    pub url: String,
+}
+
 /// What moves to the record that stays.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -364,6 +387,9 @@ pub struct PeopleMergeReview {
     pub shared_pipelines: Vec<SharedPipeline>,
     /// Team-visible values that differ.
     pub conflicts: Vec<FieldConflict>,
+    /// The LinkedIn profiles that differ. Older servers omit it.
+    #[schema(required = false)]
+    pub linkedin_conflict: Option<LinkedinConflict>,
     /// Teammates' sharing rules naming a person merged away.
     pub sharing_rules: Option<SharingRulesPreview>,
     /// As `MergePreview::pipeline_moves`.
@@ -383,6 +409,7 @@ impl From<MergePreview> for PeopleMergeReview {
             moves: preview.moves,
             shared_pipelines: preview.shared_pipelines,
             conflicts: preview.conflicts,
+            linkedin_conflict: preview.linkedin_conflict,
             sharing_rules: preview.sharing_rules,
             pipeline_moves: preview.pipeline_moves,
             reference_holders: preview.reference_holders,
@@ -446,6 +473,10 @@ pub struct MergePreview {
     pub shared_pipelines: Vec<SharedPipeline>,
     /// Team-visible values that differ.
     pub conflicts: Vec<FieldConflict>,
+    /// For a people merge, the LinkedIn profiles that differ. Older servers
+    /// omit it.
+    #[schema(required = false)]
+    pub linkedin_conflict: Option<LinkedinConflict>,
     /// What email sync does.
     pub email_sync: MergeEmailSync,
     /// Teammates' sharing rules naming a record merged away.

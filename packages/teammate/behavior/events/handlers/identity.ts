@@ -10,6 +10,7 @@ import {
   introduce,
   introduceFallback,
   known,
+  packagedHello,
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import type { Base } from '../../context/index.ts';
@@ -30,7 +31,9 @@ const introducedFile = 'introduced';
  * without it is tried again, and after the last try the owner gets a fixed
  * hello, so a new agent always says hello. The marker is written only once
  * the owner has it, and a restart mid-introduction keeps the schedule it
- * already has.
+ * already has. The wake is handed the script that sends the hello
+ * (`packagedHello`), so it posts in one script, with nothing to look up
+ * first.
  */
 export const ensureIntroduction = async (
   context: Needs & {
@@ -49,9 +52,10 @@ export const ensureIntroduction = async (
   const described = (await readIdentity(context)) !== undefined;
   const set = await schedules.set(introduction, {
     at: isoText(context.clock.now()),
+    internal: true,
     why: "A new agent's first wake: it says hello to its owner.",
     data: {
-      wake: introduce(described),
+      wake: introduce(described, packagedHello),
       owesOwnerDm: {
         fallback: introduceFallback(
           givenName(context.config.identity.name),

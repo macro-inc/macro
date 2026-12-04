@@ -19,10 +19,11 @@ import {
   adjacentStop,
   nextThreadStop,
   shownStops,
+  stepOverComposer,
   type ThreadStop,
   threadStopFromHover,
 } from '../core/thread-stops';
-import { isUnreadMessage } from '../core/thread-window';
+import { isUnreadMessage, type NavDirection } from '../core/thread-window';
 import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import {
   hiddenMessagesControl,
@@ -368,7 +369,7 @@ export function createThreadNavigation(
       .exhaustive();
   };
 
-  const navigateMessage = createCallback((dir: 'prev' | 'next') => {
+  const navigateMessage = createCallback((dir: NavDirection, key?: string) => {
     const messages = context.messages.list();
     const list = context.messagesListRef();
     if (!messages?.length || !list) return false;
@@ -393,7 +394,11 @@ export function createThreadNavigation(
       if (context.messages.hiddenChipFocused())
         return { kind: 'hidden-chip' } as const;
       const anchor = listAnchor();
-      if (anchor === 'title' || anchor === 'composer') {
+      // A reply that handed the keyboard back selects its message.
+      if (
+        anchor === 'title' ||
+        (anchor === 'composer' && !context.messages.focusedId())
+      ) {
         return { kind: anchor } as const;
       }
       const focusedId = context.messages.focusedId();
@@ -444,14 +449,21 @@ export function createThreadNavigation(
         : undefined);
 
     return applyStop(
-      nextThreadStop({ stops, keyboard, hover: cursor, dir }),
+      stepOverComposer(
+        stops,
+        nextThreadStop({ stops, keyboard, hover: cursor, dir }),
+        dir,
+        key
+      ),
       messages,
       list
     );
   });
 
-  const navigateToPreviousMessage = () => navigateMessage('prev');
-  const navigateToNextMessage = () => navigateMessage('next');
+  const navigateToPreviousMessage = (event?: KeyboardEvent) =>
+    navigateMessage('prev', event?.key);
+  const navigateToNextMessage = (event?: KeyboardEvent) =>
+    navigateMessage('next', event?.key);
 
   // Space pages the list from wherever the keyboard is in the thread. Focus
   // usually sits on the host's frame around the list, outside its scroller, so
@@ -622,7 +634,12 @@ export function createThreadNavigation(
     }
 
     // If there's an active reply, just clear it (don't collapse the message)
-    if (context.messages.replyingToMessageId() === focusedId) {
+    if (
+      context.messages.sameMessage(
+        context.messages.replyingToMessageId(),
+        focusedId
+      )
+    ) {
       context.messages.setReplyingToMessageId(undefined);
       return true;
     }

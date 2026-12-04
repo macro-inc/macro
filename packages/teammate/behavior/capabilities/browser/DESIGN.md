@@ -50,9 +50,13 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (`computer.driver_end`) and whether the process was stopped mid-call (`computer.paused`: the event loop stood still
   over 5 s, so a shorter stop goes unseen and a long stall counts).
   A take-over pauses only this computer use: the rest of the agent keeps running, a refused
-  step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
-  and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
+  step records its drive (`capabilities/screen`), and every hand-back wakes the agent once, saying
+  whether its steps were refused and whether it had asked for the take-over, to look again and
+  carry on if it has something to do there. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
   image's display gate (`nix/macro-box`).
+- **The agent's tab is the one on its screen.** Every step (and every `withPage` attach) first
+  brings the session's current tab to the front, so the owner watching the screen sees, and can
+  take over, the page the agent works in, never Chrome's first tab with the work in a tab behind.
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
@@ -96,7 +100,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
   `browser.save_to_vault` span has the field and the item's id, never the value.
-- **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
+- **Spans** carry the step's kind, the host, the network the browser runs on (`browser.exit`:
+  `residential` or `direct`, from the image's snapshot, `exit.ts`; absent off a computer), who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
   answered, `error`), whether a dialog is open and how many events came, as `computer.*` and
   `browser.*` attributes shared with the desktop server's `desktop.action` spans
@@ -105,6 +110,12 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
   the call. Passwords are pasted, never shown.
+- **Searches don't go through a search engine's page.** `searchWeb` asks Macro's search service
+  (`macro.web.search`, cognition's `POST /web/search`, Tavily) as the agent's own account and
+  returns title, URL and snippet per result; its `browser.search_web` span has the result count,
+  never the query. `invalid` (browse.ts) refuses `open` of Google's, Bing's and DuckDuckGo's own
+  search pages (`searchEnginePage`), which show a browser on a shared or datacenter address a
+  reCAPTCHA within seconds; Google's other hosts open.
 - **Two speeds.** The wake's model plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
   an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
   viewport, with password and one-time-code fields marked from their `type`/`autocomplete`; text
@@ -150,8 +161,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   navigation's DOM and two frames (a combobox's suggestions up to 400 ms), not network quiet.
   Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
 - **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
-  `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
-  ms, outcome); the SDK's decision request carries the step's trace.
+  `browser.fast_step` per cycle (operation, target ref and role, probabilities and margins,
+  decide/text/act ms, outcome, and why a decision went unanswered); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".

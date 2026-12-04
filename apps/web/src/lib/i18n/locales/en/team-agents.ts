@@ -56,7 +56,7 @@ export default {
     "Usually about 2 minutes. You can leave; it says hello here when it's ready.",
   dmFailedTitle: "{{name}} didn't start on its computer",
   dmFailedBody: 'Retry starts it again on the same computer.',
-  setupSaysHello: 'Says hello',
+  setupLoadBrain: 'Load agent brain',
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
   removeBody:
@@ -77,6 +77,7 @@ export default {
   railMore: { one: '{{count}} more', other: '{{count}} more' },
   railFewer: 'Show fewer',
   railDraft: 'Not added yet',
+  railDismissDraft: 'Dismiss {{name}}',
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',
   connectClaudeBody:
     '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',

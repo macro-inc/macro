@@ -17,6 +17,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
   on,
   onCleanup,
@@ -185,6 +186,7 @@ export function createReplyComposer(
   // Each keyed composer owns a target and draft version. Parent props can already
   // point at the next target when Solid disposes this editor and flushes its save.
   const replyTarget = props.replyingTo();
+  const replyTargetId = () => ctx.replyTargetId?.() ?? replyTarget?.db_id;
   const draftSeed = props.draft;
   const initialThread = ctx.thread();
   const thread = () => {
@@ -207,7 +209,9 @@ export function createReplyComposer(
         : undefined
   );
   const sourceEntityId = props.sourceEntityId;
-  const undoKey = `${sourceEntityId}:${replyTarget?.db_id ?? draftSeed?.replying_to_id ?? draftSeed?.db_id ?? 'new'}`;
+  // The box an Undo reopens shows the id the reply's card shows by then.
+  const undoKey = () =>
+    `${sourceEntityId}:${replyTargetId() ?? draftSeed?.replying_to_id ?? draftSeed?.db_id ?? 'new'}`;
   const userEmail = props.viewerEmail;
 
   const primaryInboxId = props.accounts.primaryId;
@@ -273,7 +277,7 @@ export function createReplyComposer(
   );
   // A pending undo-send restore that belongs to this thread (inline reply
   // remount case). It carries a just-undone send. Consumed below.
-  const restoredSnapshot = replyUndo.takePending(undoKey);
+  const restoredSnapshot = replyUndo.takePending(undoKey());
   // A retried load takes the keyboard once the reply can be edited, not as it
   // mounts: editing can still wait on draft readers recovering from the same
   // failure.
@@ -486,10 +490,18 @@ export function createReplyComposer(
     if (snapshot.replyAppended) setQuoteCollapsed(false);
   };
   let mounted = true;
-  const unregisterUndo = replyUndo.register(undoKey, restoreMountedReply);
+  // An Undo can name this box by any id its card has shown since it opened:
+  // the sent reply's composer may have unmounted before the server's copy
+  // took the card's place.
+  const undoRegistrations = new Map<string, () => void>();
+  createRenderEffect(() => {
+    const key = undoKey();
+    if (!undoRegistrations.has(key))
+      undoRegistrations.set(key, replyUndo.register(key, restoreMountedReply));
+  });
   onCleanup(() => {
     mounted = false;
-    unregisterUndo();
+    for (const unregister of undoRegistrations.values()) unregister();
   });
 
   const initialHtml = () =>
@@ -539,10 +551,10 @@ export function createReplyComposer(
       // Keep the recovery snapshot available if restoring the server draft
       // fails. Consume it only after the authoritative restore succeeds.
       replyUndo.take(draftId);
-      if (draftRestored) replyUndo.notifyMounted(undoKey, snapshot);
+      if (draftRestored) replyUndo.notifyMounted(undoKey(), snapshot);
       else {
         // Resolve the legacy restore after cache updates and unmounts settle.
-        setTimeout(() => replyUndo.restore(undoKey, snapshot), 0);
+        setTimeout(() => replyUndo.restore(undoKey(), snapshot), 0);
       }
       props.setShowReply?.(true);
     }
@@ -634,6 +646,17 @@ export function createReplyComposer(
   const submitting = () => sendPhase() !== 'idle';
   let sendOperationVersion = 0;
   const [pendingDeletion, setPendingDeletion] = createSignal(false);
+  // Send refused for want of a recipient: the reply opens its recipients and
+  // says so under To, as the new-email composer does.
+  const [recipientsRefused, setRecipientsRefused] = createSignal(false);
+  const hasRecipients = () => {
+    const { to, cc, bcc } = form.recipients();
+    return to.length + cc.length + bcc.length > 0;
+  };
+  const recipientError = () =>
+    recipientsRefused() && !hasRecipients()
+      ? 'Please select at least one recipient'
+      : undefined;
 
   // A reloaded draft keeps its quoted thread as plain blocks (the server
   // strips the editor's markers), so only the saved body knows it is there.
@@ -682,7 +705,7 @@ export function createReplyComposer(
       body_html: prepared.bodyHtml,
       cc: form.recipients().cc.map(convertEmailRecipientToContactInfo),
       provider_id: draftSeed?.provider_id,
-      replying_to_id: replyTarget?.db_id,
+      replying_to_id: replyTargetId(),
       subject: form.subject(),
       to: form.recipients().to.map(convertEmailRecipientToContactInfo),
       body_macro: forDelivery ? prepareMacroBody(bodyMacro()) : undefined,
@@ -842,7 +865,8 @@ export function createReplyComposer(
         ? [change.draftId, change.originalDraftId].includes(savedDraftId()!)
         : !hasLocalChanges &&
           change.threadId === thread()?.db_id &&
-          change.replyingToId === replyTarget?.db_id,
+          (change.replyingToId === replyTarget?.db_id ||
+            change.replyingToId === replyTargetId()),
     ready: () => !sendLocked(),
     version: () => `${identityVersion}:${editVersion}:${session.epoch()}`,
     cancelPendingSave: () => {
@@ -1063,6 +1087,7 @@ export function createReplyComposer(
     }
 
     if (form.replyType() !== requestReplyType) {
+      setRecipientsRefused(false);
       form.setReplyType(requestReplyType);
     } else if (requestReplyType === 'forward') {
       // setReplyType is skipped when the type is unchanged, so land the
@@ -1103,16 +1128,15 @@ export function createReplyComposer(
       return;
     }
 
+    setRecipientsRefused(!hasRecipients());
+    if (recipientsRefused()) {
+      recipients.setShowExpandedRecipients(true);
+      return;
+    }
+
     const to = form.recipients().to.map(convertEmailRecipientToContactInfo);
     const cc = form.recipients().cc.map(convertEmailRecipientToContactInfo);
     const bcc = form.recipients().bcc.map(convertEmailRecipientToContactInfo);
-
-    if ((to?.length ?? 0) + (cc?.length ?? 0) + (bcc?.length ?? 0) === 0) {
-      props.notices.feedback.failure(
-        'Email failed to send. No recipients provided'
-      );
-      return;
-    }
 
     const currentThread = thread();
     if (!currentThread) {
@@ -1187,7 +1211,7 @@ export function createReplyComposer(
           db_id: snapshotDraftId,
           provider_id: draftSeed?.provider_id,
           provider_thread_id: currentThread.provider_id,
-          replying_to_id: replyTarget?.db_id,
+          replying_to_id: replyTargetId(),
           subject: form.subject(),
           thread_db_id: snapshotThreadId,
           to,
@@ -1347,7 +1371,7 @@ export function createReplyComposer(
           cc,
           provider_id: draftSeed?.provider_id,
           provider_thread_id: currentThread.provider_id,
-          replying_to_id: replyTarget?.db_id,
+          replying_to_id: replyTargetId(),
           subject: form.subject(),
           thread_db_id: currentThread.db_id,
           to,
@@ -1504,6 +1528,7 @@ export function createReplyComposer(
     form.reset();
     schedule.reset();
     setTerminalState(undefined);
+    setRecipientsRefused(false);
     hasLocalChanges = false;
   };
 
@@ -1526,6 +1551,17 @@ export function createReplyComposer(
     setPendingDeletion(true);
     autosave.cancel();
     try {
+      // Recorded before waiting for a save still on its way, which can take
+      // the server's round trip: a page closed meanwhile still discards it.
+      await autosave.flushLocal().catch(props.notices.reportError);
+      const requested = savedDraftId();
+      if (requested)
+        await props.drafts
+          .requestDiscard?.({
+            draftId: requested,
+            threadId: savedDraftThreadId(),
+          })
+          .catch(props.notices.reportError);
       await autosave.settled().catch(() => {});
       await autosave.flushLocal().catch(props.notices.reportError);
       const draftId = savedDraftId();
@@ -1957,6 +1993,7 @@ export function createReplyComposer(
     setQuoteCollapsed,
     savedDraftId,
     handleEditorConnect,
+    cancelPendingFocus: focus.cancel,
     isSending: () =>
       submitting() || scheduling() || operationSending(currentOperation()),
     recipients,
@@ -1980,6 +2017,7 @@ export function createReplyComposer(
       scheduleBlocked() || schedule.pickerDisabled(),
     editingDisabled,
     sendUnavailableReason,
+    recipientError,
     hasBodyText,
     sendActionDisabled,
     toggleQuotedText,

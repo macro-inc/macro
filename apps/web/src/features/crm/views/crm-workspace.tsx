@@ -67,6 +67,7 @@ import {
 } from '../core/navigation';
 import type { CrmRecordRef } from '../core/record';
 import { createCrmExportLoader } from '../primitives/export-source';
+import { createSharedPipelineNavigation } from '../primitives/shared-pipelines';
 import { CrmActivityView } from './activity';
 import { useApplyCrmView } from './apply-view';
 import { Crm as CrmSettings } from './crm-settings';
@@ -326,6 +327,19 @@ export function CrmWorkspaceView(props: {
     const tab = active();
     return isCrmActivityTab(tab) ? tab : undefined;
   };
+  const sharedPipelines = createSharedPipelineNavigation({
+    denied: () => accessState() === 'denied',
+    onDefaultTab: () =>
+      active() === 'active' &&
+      records().length === 0 &&
+      !itemOpen() &&
+      !settings.isOpen(),
+    pipelineId,
+    source: pipelines,
+    lastOpened: useCrmContext().createLastPipeline(),
+    land: (id) =>
+      view.withReplaceHistory(() => view.setActiveTab(pipelineTab(id))),
+  });
   const [exporting, setExporting] = createSignal(false);
   createEffect(() => {
     if (accessState() !== 'denied') return;
@@ -565,6 +579,12 @@ export function CrmWorkspaceView(props: {
       </ViewShell.Aside>
       <CollectionPanes
         hasDetail={settings.isOpen() || recordOpen() || itemOpen()}
+        // Settings, a record, and an item opened from one all close, so the
+        // press lands on the tab's list even from Settings over a record.
+        returnToList={() => {
+          settings.close();
+          view.host.record.close();
+        }}
         list={
           <>
             <Show when={canAccess()}>
@@ -576,7 +596,10 @@ export function CrmWorkspaceView(props: {
               <Show
                 when={canAccess() || !!pipelineId()}
                 fallback={
-                  <>
+                  <Show
+                    when={!sharedPipelines.landing()}
+                    fallback={<CrmListSkeleton label="Loading pipeline" />}
+                  >
                     <Show when={!isTouchDevice()}>
                       <ViewShell.Header>
                         <CrmNavigationControls />
@@ -586,7 +609,7 @@ export function CrmWorkspaceView(props: {
                       state={accessState()}
                       onRetry={retryAccess}
                     />
-                  </>
+                  </Show>
                 }
               >
                 <Show when={pipelineId()} keyed>
@@ -615,7 +638,7 @@ export function CrmWorkspaceView(props: {
                 </Show>
                 <Show when={pipelineId() && !activePipeline()}>
                   <Show
-                    when={!pipelines.loading()}
+                    when={!pipelines.loading() && !sharedPipelines.lookingUp()}
                     fallback={<CrmListSkeleton label="Loading pipeline" />}
                   >
                     <CrmListError

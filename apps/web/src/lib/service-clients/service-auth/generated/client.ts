@@ -6,6 +6,7 @@
  */
 import type {
   AgentApiKey,
+  AgentSetupParams,
   AgentSetupResponse,
   AgentVoice,
   AiBillingErrorBody,
@@ -57,6 +58,8 @@ import type {
   GithubLinkStatusResponse,
   GithubPullRequestMergeabilityRequest,
   GithubPullRequestMergeabilityResponse,
+  GithubPullRequestMergeOptions,
+  GithubPullRequestNumber,
   GmailLinkStatusResponse,
   GtmInviteLink,
   GtmInviteLinkList,
@@ -102,6 +105,7 @@ import type {
   PutProfilePictureFileRequest,
   PutProfilePictureParams,
   PutUserNameParams,
+  ReadGithubPullRequestMergeStatus,
   RedeemGtmInviteLinkRequest,
   ReleaseBody,
   ResendFusionauthVerifyUserEmailRequest,
@@ -109,6 +113,7 @@ import type {
   SendInviteBody,
   SendMobileWelcomeEmailRequest,
   SendMobileWelcomeEmailResponse,
+  SetGithubPullRequestAutoMergeRequest,
   SetGithubPullRequestDraftRequest,
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
@@ -1533,6 +1538,108 @@ export const verifyEmailLink = async (
 };
 
 /**
+ * @summary Changes native GitHub auto-merge or merge queue membership and confirms the new state.
+ */
+export type setGithubPullRequestAutoMergeResponse200 = {
+  data: GithubPullRequestMergeOptions;
+  status: 200;
+};
+
+export type setGithubPullRequestAutoMergeResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type setGithubPullRequestAutoMergeResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type setGithubPullRequestAutoMergeResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setGithubPullRequestAutoMergeResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type setGithubPullRequestAutoMergeResponse422 = {
+  data: ErrorResponse;
+  status: 422;
+};
+
+export type setGithubPullRequestAutoMergeResponse428 = {
+  data: ErrorResponse;
+  status: 428;
+};
+
+export type setGithubPullRequestAutoMergeResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type setGithubPullRequestAutoMergeResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type setGithubPullRequestAutoMergeResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
+export type setGithubPullRequestAutoMergeResponseSuccess =
+  setGithubPullRequestAutoMergeResponse200 & {
+    headers: Headers;
+  };
+export type setGithubPullRequestAutoMergeResponseError = (
+  | setGithubPullRequestAutoMergeResponse401
+  | setGithubPullRequestAutoMergeResponse403
+  | setGithubPullRequestAutoMergeResponse404
+  | setGithubPullRequestAutoMergeResponse409
+  | setGithubPullRequestAutoMergeResponse422
+  | setGithubPullRequestAutoMergeResponse428
+  | setGithubPullRequestAutoMergeResponse500
+  | setGithubPullRequestAutoMergeResponse502
+  | setGithubPullRequestAutoMergeResponse503
+) & {
+  headers: Headers;
+};
+
+export type setGithubPullRequestAutoMergeResponse =
+  | setGithubPullRequestAutoMergeResponseSuccess
+  | setGithubPullRequestAutoMergeResponseError;
+
+export const getSetGithubPullRequestAutoMergeUrl = () => {
+  return `/github_pull_requests/auto_merge`;
+};
+
+export const setGithubPullRequestAutoMerge = async (
+  setGithubPullRequestAutoMergeRequest: SetGithubPullRequestAutoMergeRequest,
+  options?: RequestInit
+): Promise<setGithubPullRequestAutoMergeResponse> => {
+  const res = await fetch(getSetGithubPullRequestAutoMergeUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(setGithubPullRequestAutoMergeRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setGithubPullRequestAutoMergeResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setGithubPullRequestAutoMergeResponse;
+};
+
+/**
  * @summary Converts a GitHub pull request to a draft, or marks it ready for review,
 as the authenticated user with their own GitHub grant.
  */
@@ -1815,6 +1922,192 @@ export const mergeGithubPullRequest = async (
     status: res.status,
     headers: res.headers,
   } as mergeGithubPullRequestResponse;
+};
+
+/**
+ * @summary Reads repository merge methods and the PR's current native automatic merge state.
+ */
+export type getGithubPullRequestMergeOptionsResponse200 = {
+  data: GithubPullRequestMergeOptions;
+  status: 200;
+};
+
+export type getGithubPullRequestMergeOptionsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getGithubPullRequestMergeOptionsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getGithubPullRequestMergeOptionsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getGithubPullRequestMergeOptionsResponse422 = {
+  data: ErrorResponse;
+  status: 422;
+};
+
+export type getGithubPullRequestMergeOptionsResponse428 = {
+  data: ErrorResponse;
+  status: 428;
+};
+
+export type getGithubPullRequestMergeOptionsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getGithubPullRequestMergeOptionsResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type getGithubPullRequestMergeOptionsResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
+export type getGithubPullRequestMergeOptionsResponseSuccess =
+  getGithubPullRequestMergeOptionsResponse200 & {
+    headers: Headers;
+  };
+export type getGithubPullRequestMergeOptionsResponseError = (
+  | getGithubPullRequestMergeOptionsResponse401
+  | getGithubPullRequestMergeOptionsResponse403
+  | getGithubPullRequestMergeOptionsResponse404
+  | getGithubPullRequestMergeOptionsResponse422
+  | getGithubPullRequestMergeOptionsResponse428
+  | getGithubPullRequestMergeOptionsResponse500
+  | getGithubPullRequestMergeOptionsResponse502
+  | getGithubPullRequestMergeOptionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getGithubPullRequestMergeOptionsResponse =
+  | getGithubPullRequestMergeOptionsResponseSuccess
+  | getGithubPullRequestMergeOptionsResponseError;
+
+export const getGetGithubPullRequestMergeOptionsUrl = () => {
+  return `/github_pull_requests/merge_options`;
+};
+
+export const getGithubPullRequestMergeOptions = async (
+  githubPullRequestNumber: GithubPullRequestNumber,
+  options?: RequestInit
+): Promise<getGithubPullRequestMergeOptionsResponse> => {
+  const res = await fetch(getGetGithubPullRequestMergeOptionsUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(githubPullRequestNumber),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getGithubPullRequestMergeOptionsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getGithubPullRequestMergeOptionsResponse;
+};
+
+/**
+ * @summary Reads one asynchronous merge as the linked viewer; an expired UUID leaves the outcome unknown.
+ */
+export type getGithubPullRequestMergeStatusResponse200 = {
+  data: MergeGithubPullRequestResponse;
+  status: 200;
+};
+
+export type getGithubPullRequestMergeStatusResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getGithubPullRequestMergeStatusResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getGithubPullRequestMergeStatusResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getGithubPullRequestMergeStatusResponse428 = {
+  data: ErrorResponse;
+  status: 428;
+};
+
+export type getGithubPullRequestMergeStatusResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getGithubPullRequestMergeStatusResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type getGithubPullRequestMergeStatusResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
+export type getGithubPullRequestMergeStatusResponseSuccess =
+  getGithubPullRequestMergeStatusResponse200 & {
+    headers: Headers;
+  };
+export type getGithubPullRequestMergeStatusResponseError = (
+  | getGithubPullRequestMergeStatusResponse401
+  | getGithubPullRequestMergeStatusResponse403
+  | getGithubPullRequestMergeStatusResponse404
+  | getGithubPullRequestMergeStatusResponse428
+  | getGithubPullRequestMergeStatusResponse500
+  | getGithubPullRequestMergeStatusResponse502
+  | getGithubPullRequestMergeStatusResponse503
+) & {
+  headers: Headers;
+};
+
+export type getGithubPullRequestMergeStatusResponse =
+  | getGithubPullRequestMergeStatusResponseSuccess
+  | getGithubPullRequestMergeStatusResponseError;
+
+export const getGetGithubPullRequestMergeStatusUrl = () => {
+  return `/github_pull_requests/merge_status`;
+};
+
+export const getGithubPullRequestMergeStatus = async (
+  readGithubPullRequestMergeStatus: ReadGithubPullRequestMergeStatus,
+  options?: RequestInit
+): Promise<getGithubPullRequestMergeStatusResponse> => {
+  const res = await fetch(getGetGithubPullRequestMergeStatusUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(readGithubPullRequestMergeStatus),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getGithubPullRequestMergeStatusResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getGithubPullRequestMergeStatusResponse;
 };
 
 /**
@@ -3498,18 +3791,33 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Initiates a passwordless login
+ * It needs no valid access token. A client usually signs out after its access
+token expired, and requiring one left both cookies, with a refresh token
+that still worked, on the device. The cookies are always cleared. The SSO
+sessions end only for the FusionAuth user an access token FusionAuth issued
+for this application names, expired or not: anyone can send a cookie, but
+only FusionAuth can sign one. A browser request from a page outside
+Macro's origins is refused.
+ * @summary Signs this device out and tries to end the user's single sign-on sessions.
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
   status: 200;
 };
 
+export type logoutResponse403 = {
+  data: void;
+  status: 403;
+};
+
 export type logoutResponseSuccess = logoutResponse200 & {
   headers: Headers;
 };
+export type logoutResponseError = logoutResponse403 & {
+  headers: Headers;
+};
 
-export type logoutResponse = logoutResponseSuccess;
+export type logoutResponse = logoutResponseSuccess | logoutResponseError;
 
 export const getLogoutUrl = () => {
   return `/logout`;
@@ -7566,8 +7874,9 @@ export const setTeamAgentVoice = async (
 };
 
 /**
- * Safe to repeat until the agent confirms it saved the token: a reload replaces
-the key, and a failed join stays pending for the next attempt.
+ * Safe to repeat until the agent confirms it saved the token: a repeat keeps
+the token already issued (the agent may be using it) unless `rotate` asks
+for a new one, and a failed join stays pending for the next attempt.
  * @summary Finishes an agent's signup: joins the team that invited it and mints its
 SDK token.
  */
@@ -7612,14 +7921,27 @@ export type agentSetupResponse =
   | agentSetupResponseSuccess
   | agentSetupResponseError;
 
-export const getAgentSetupUrl = () => {
-  return `/user/agent_setup`;
+export const getAgentSetupUrl = (params?: AgentSetupParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/user/agent_setup?${stringifiedParams}`
+    : `/user/agent_setup`;
 };
 
 export const agentSetup = async (
+  params?: AgentSetupParams,
   options?: RequestInit
 ): Promise<agentSetupResponse> => {
-  const res = await fetch(getAgentSetupUrl(), {
+  const res = await fetch(getAgentSetupUrl(params), {
     ...options,
     method: 'POST',
   });

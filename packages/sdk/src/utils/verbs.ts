@@ -59,7 +59,6 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       listAgentConversations listAgentRepositories listAgentRepositoryBranches
       agentSessionsForPullRequest getAgentSessionActivity listExecutionConnectedApps
       listConnectedAppTools listExecutionReviews listAgentSessionPullRequests getAgentSessionQueue
-      listAgentWorkRegistrations
       listAgentSessionUpdates listCodingAgents
     `,
     searched: 'discoverConnectedApps searchConnectedAppTools',
@@ -82,12 +81,11 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     unlinked: 'unlinkAgentSessionPullRequest',
     added: 'addConnectedMcpServer',
-    removed: 'removeQueuedAction unregisterAgentSessionWork',
+    removed: 'removeQueuedAction',
     submitted: 'answerAgentSessionToolApproval',
     approved: 'decideSessionReview',
     requested: 'openInApp',
     shared: 'presentSessionView',
-    registered: 'registerAgentSessionWork',
   },
   'scheduled-action': {
     generated: 'suggestRoutine',
@@ -142,8 +140,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     cancelled: 'discardCalendarReplacement',
   },
   cognition: {
-    listed:
-      'listSkills listImportEntities listDatabaseSyncSources listDatabaseSyncs',
+    listed: 'listSkills listImportEntities',
     added: 'trackImportEntity',
     rejected: 'declineImportEntity',
     imported: 'importNotionPage',
@@ -153,8 +150,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     searched: 'searchWeb',
     queried: 'decisions decisionsBatch structuredCompletion',
-    created: 'createConfirmedCalendarEvent createChat createDatabaseSync',
-    deleted: 'deleteChat permanentlyDeleteChat deleteDatabaseSync',
+    created: 'createConfirmedCalendarEvent createChat',
+    deleted: 'deleteChat permanentlyDeleteChat',
     edited: `
       patchChat
       editExplicitMemory
@@ -164,7 +161,6 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     sent: 'sendConfirmedEmail sendChatMessage',
     generated: 'generateImage',
     stopped: 'stopChatStream',
-    ran: 'runDatabaseSync',
   },
   contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {
@@ -199,6 +195,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
   notification: {
     removed: 'removeUnsubscribeItem resetChannelNotificationSettings',
     listed: `
+      listAgentSessionNotificationSettings
       listChannelNotificationSettings
       listTypedNotifications
       getNotificationTypePreferences
@@ -212,7 +209,10 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       unsubscribeItem
     `,
     enabled: 'enableNotificationType',
-    edited: 'updateChannelNotificationSettings',
+    edited: `
+      updateAgentSessionNotificationSettings
+      updateChannelNotificationSettings
+    `,
     sent: 'sendPing',
   },
   properties: {
@@ -301,7 +301,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       updateCrmEmailPolicy updateCrmEmailPrivacy
       resetCrmTeamStages updateAgent editAnchor patchBot meetingUpdate editCallRecord
       editCallTranscript patchChannel setChannelPicture setEmailSync setCompanyHidden
-      setCrmCompanyName setContactHidden setCrmContactName applyCrmPipelineOps
+      setCrmCompanyName setContactHidden setCrmContactName setCrmContactLinkedin
+      removeCrmContactLinkedin applyCrmPipelineOps
       updateCrmPipelinePermissions setCrmPipelineStageRequirement putCrmTeamSettings
       putCrmTeamStages applyDatabaseOps updateDatabasePermissions convertDatabaseColumn
       presaveDocumentHandler editDocument saveDocumentHandler editDocumentWithAi simpleSave

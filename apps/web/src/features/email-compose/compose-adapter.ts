@@ -41,6 +41,7 @@ import {
   graphqlCacheRecoveryState,
   readEmailDraft,
   recoverDraftSynchronization,
+  requestEmailDraftDiscard,
   retryEmailDraftSynchronization,
   saveEmailDraftQueued,
   watchEmailDrafts,
@@ -404,6 +405,10 @@ export function createEmailComposeContext(): EmailComposeContext {
         if (result.threadId) refreshEmailLists();
         return result;
       },
+      async requestDiscard({ draftId, threadId }) {
+        if (threadId && draftQueueActive())
+          await requestEmailDraftDiscard(draftId);
+      },
       async deleteDraft({ completingThread, inboxId, ...input }) {
         assertEmailDraftQueueAvailable();
         if (input.threadId && draftQueueActive()) {
@@ -474,6 +479,7 @@ export function createEmailComposeContext(): EmailComposeContext {
               ]),
               inboxId: draft.senderLinkId,
               delivered: attempt?.status === 'SENT',
+              sendTime: attempt?.sendTime ?? undefined,
               message: {
                 to: contacts(draft.to),
                 cc: contacts(draft.cc),

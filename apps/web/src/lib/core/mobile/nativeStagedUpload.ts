@@ -1,17 +1,26 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { contentHash } from '@core/util/hash';
 import { hashFile } from '@core/util/hashFile';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { isDesktopPlatform, isTauri } from '@core/util/platform';
+import { Telemetry } from '@macro-inc/observability';
+import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { ResultAsync } from 'neverthrow';
 
 /**
  * Native staged upload bridge.
  *
  * Some iOS sources, like pasteboard images and photo-library media, stage
- * bytes on disk and hand JS a placeholder `File`. Staging does not start a
- * network upload; the Rust upload starts later, after JS obtains a presigned
- * URL.
+ * bytes on disk and hand JS a placeholder `File`. The desktop app registers
+ * the files the user picks or drops (`desktop-file`) and pastes. Staging does
+ * not start a network upload; the Rust upload starts later, after JS obtains a
+ * presigned URL, and streams the file from disk.
  */
 
-export type NativeStagedUploadSource = 'pasteboard' | 'photo-library' | 'share';
+export type NativeStagedUploadSource =
+  | 'pasteboard'
+  | 'photo-library'
+  | 'share'
+  | 'desktop-file';
 
 export type NativeStagedUploadData = {
   token: string | null;
@@ -20,7 +29,22 @@ export type NativeStagedUploadData = {
   size: number | null;
   previewPath: string | null;
   sha256?: string;
+  /** Milliseconds since the epoch, for desktop files. */
+  lastModified?: number | null;
 };
+
+/**
+ * Desktop uploads at least this large go from Rust. The Tauri HTTP plugin
+ * copies a request body into the renderer and across IPC as JSON, about 25
+ * times its size in memory, so a large video crashed the app; below this the
+ * copy is harmless.
+ */
+export const NATIVE_UPLOAD_MIN_BYTES = 16 * 1024 * 1024;
+
+/** What `cancel_staged_upload` makes the native upload reject with. */
+const NATIVE_UPLOAD_CANCELLED = 'upload cancelled';
+
+type NativeUploadProgress = { sent: number; total: number };
 
 export type NativeStagedUpload = {
   source: NativeStagedUploadSource;
@@ -40,6 +64,7 @@ export function createNativeStagedUploadFile(
 ): File | null {
   const file = new File([], media.name ?? '', {
     type: media.mimeType ?? undefined,
+    lastModified: media.lastModified ?? undefined,
   });
   return tagNativeStagedUpload(file, source, media) ? file : null;
 }
@@ -78,6 +103,26 @@ export function getNativeStagedUpload(
   return nativeStagedUploads.get(file);
 }
 
+async function cancelNativeUpload(uploadId: string) {
+  const cancelled = await ResultAsync.fromPromise(
+    invoke('cancel_staged_upload', { uploadId }),
+    (error) => error
+  );
+  // Native builds before cancellation finish the upload anyway.
+  if (cancelled.isErr()) {
+    Telemetry.warn('file_upload.cancel_failed', {
+      'file_upload.error': String(cancelled.error),
+    });
+  }
+}
+
+type NativeUploadOptions = {
+  /** Cancels the native upload; it then rejects with the signal's reason. */
+  signal?: AbortSignal;
+  /** Bytes sent so far. Native builds older than progress never call it. */
+  onProgress?: (sent: number) => void;
+};
+
 /**
  * Starts and awaits the Rust-side upload of a staged native file without
  * pulling the bytes through JS.
@@ -85,14 +130,49 @@ export function getNativeStagedUpload(
 export async function uploadNativeStagedFileToPresignedUrl(
   file: NativeStagedUpload,
   uploadUrl: string,
-  checksumSha256?: string
+  checksumSha256?: string,
+  options: NativeUploadOptions = {}
 ): Promise<void> {
-  await invoke('upload_staged_file_to_presigned_url', {
-    source: file.source,
-    token: file.token,
-    uploadUrl,
-    mimeType: file.mimeType,
-    checksumSha256,
+  const { signal, onProgress } = options;
+  signal?.throwIfAborted();
+  await Telemetry.span('file_upload.native_put', async (span) => {
+    span.setAttr('file_upload.source', file.source);
+    span.setAttr('file_upload.bytes', file.size);
+    const uploadId = crypto.randomUUID();
+    // Channel messages and the command's result travel separately, so the
+    // last report can land after the upload settled and its caller moved on.
+    let settled = false;
+    const progress = new Channel<NativeUploadProgress>();
+    progress.onmessage = (message) => {
+      if (!settled) onProgress?.(message.sent);
+    };
+    const cancel = () =>
+      fireAndForget(cancelNativeUpload(uploadId), 'file-upload');
+    signal?.addEventListener('abort', cancel, { once: true });
+    const result = await ResultAsync.fromPromise(
+      invoke('upload_staged_file_to_presigned_url', {
+        source: file.source,
+        token: file.token,
+        uploadUrl,
+        mimeType: file.mimeType,
+        checksumSha256,
+        uploadId,
+        onProgress: progress,
+      }),
+      (error) => error
+    );
+    settled = true;
+    signal?.removeEventListener('abort', cancel);
+    if (result.isOk()) {
+      span.setAttr('file_upload.outcome', 'uploaded');
+      return;
+    }
+    if (result.error === NATIVE_UPLOAD_CANCELLED || signal?.aborted) {
+      span.setAttr('file_upload.outcome', 'cancelled');
+      throw signal?.reason ?? new DOMException('Aborted', 'AbortError');
+    }
+    span.setAttr('file_upload.outcome', 'failed');
+    throw result.error;
   });
 }
 
@@ -109,6 +189,12 @@ export function getUploadFileSize(file: File): number {
 export async function getNativeStagedUploadChecksum(
   file: NativeStagedUpload
 ): Promise<string> {
+  if (file.source === 'desktop-file') {
+    // Rust hashes the file where it is; it is never read into JS. Not cached
+    // here: the user's file can change before a retry, and Rust hashes it
+    // again when it has.
+    return invoke<string>('hash_desktop_upload_file', { token: file.token });
+  }
   if (file.sha256) return file.sha256;
   if (!file.previewSrc) throw new Error('Native attachment bytes unavailable');
   // Use the WebView's asset protocol, not the native HTTP client, for local files.
@@ -133,7 +219,7 @@ export async function resolveUploadSource(
   file: File,
   onHashProgress?: (fraction: number) => void
 ): Promise<UploadSource> {
-  const staged = getNativeStagedUpload(file);
+  const staged = await stageForNativeUpload(file);
   if (staged) {
     const sha = await getNativeStagedUploadChecksum(staged);
     return { kind: 'staged', staged, sha, size: staged.size };
@@ -144,6 +230,50 @@ export async function resolveUploadSource(
     sha: await hashFile(file, onHashProgress),
     size: file.size,
   };
+}
+
+/**
+ * The staged upload for `file`, staging it first when the desktop app holds a
+ * large file the user dropped. Every desktop upload path calls this before it
+ * sends, so a large `File` from a drop uploads from disk however it reached
+ * the uploader. Returns undefined for a file that uploads from JS: small
+ * files, other platforms, a file Rust can't place, and native builds that
+ * predate desktop staging.
+ */
+export async function stageForNativeUpload(
+  file: File
+): Promise<NativeStagedUpload | undefined> {
+  const staged = getNativeStagedUpload(file);
+  if (staged) return staged;
+  if (!isTauri() || !isDesktopPlatform() || file.size < NATIVE_UPLOAD_MIN_BYTES)
+    return undefined;
+  return Telemetry.span('file_upload.stage', async (span) => {
+    span.setAttr('file_upload.bytes', file.size);
+    const result = await ResultAsync.fromPromise(
+      invoke<NativeStagedUploadData | null>('stage_desktop_upload_file', {
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+      }),
+      (error) => error
+    );
+    if (result.isErr()) {
+      // `Command … not found` on native builds before desktop staging.
+      span.setAttr('file_upload.outcome', 'unavailable');
+      span.setAttr('file_upload.error', String(result.error));
+      return undefined;
+    }
+    const media = result.value;
+    span.setAttr('file_upload.outcome', media ? 'staged' : 'unmatched');
+    if (!media) return undefined;
+    // Previews keep using the real File; only the upload goes through Rust.
+    const tagged = tagNativeStagedUpload(file, 'desktop-file', {
+      ...media,
+      mimeType: file.type || media.mimeType,
+      previewPath: null,
+    });
+    return tagged ? getNativeStagedUpload(file) : undefined;
+  });
 }
 
 /** S3 expects the native SHA-256 digest as base64 rather than hexadecimal. */

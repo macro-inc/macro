@@ -13,7 +13,7 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
-import type { Trace } from '../../agent/trace.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import type { Conversation, Incoming } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
 import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
@@ -21,6 +21,7 @@ import type {
   Change,
   Committer,
 } from '../../capabilities/heartbeat/committer.ts';
+import { ensureInternal } from '../../capabilities/heartbeat/schedules.ts';
 import {
   answeredWhileRunning,
   claim,
@@ -85,7 +86,7 @@ export const quietAgain = Temporal.Duration.from({ minutes: 30 });
 
 /** What the runner uses of the context. */
 export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
-  readonly schedules: Pick<Schedules, 'set' | 'remove' | 'list'>;
+  readonly schedules: Pick<Schedules, 'set' | 'remove' | 'list' | 'pause'>;
   readonly trace: Trace;
   readonly log: Pick<Log, 'event'>;
   readonly commits: Pick<Committer, 'soon'>;
@@ -106,6 +107,8 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly tasks: JobTasks;
   /** What was done to each job's Macro task. */
   readonly synced: Map<string, Synced>;
+  /** The running jobs whose Macro task is timed, oldest start first: job id to task id. */
+  readonly timing: Map<string, string>;
   /** Where the wake running a job is found, so a message for the job reaches that wake; and the messages a finished job left unread (`steer`). */
   readonly steer: Orphans['steer'] & {
     readonly running: Pick<RunningWakes, 'expect' | 'unexpect'>;
@@ -179,6 +182,7 @@ const scheduleQuietCheck = async (
 ): Promise<void> => {
   const set = await schedules.set(quietName(jobId), {
     at: isoText(clock.now().add(after)),
+    internal: true,
     why: `whether job ${jobId} has gone quiet`,
   });
   if (set.kind === 'invalid') throw new Error(set.error);
@@ -293,6 +297,53 @@ export const hold = async (
   });
 };
 
+/**
+ * Times a run on its job's Macro task, as a person's timer: started as the
+ * run starts. The teammate has one timer, so of runs at once the newest is
+ * timed. Failures are on the span and the log; the run goes on.
+ */
+const startTiming = async (
+  context: Pick<Runner, 'tasks' | 'timing' | 'log'>,
+  span: TraceSpan,
+  job: Digest
+): Promise<void> => {
+  const taskId = job.macroTaskId;
+  if (taskId === undefined) return;
+  context.timing.set(job.id, taskId);
+  try {
+    await context.tasks.startTimer(taskId);
+    span.set('agent.job.timer', 'started');
+  } catch (error) {
+    span.set('agent.job.timer', 'start_failed');
+    await context.log.event(laterLog, { timer_start: job.id, error: String(error) });
+  }
+};
+
+/**
+ * Stops a run's timer as the run ends (done, failed, paused, waiting on a
+ * person), when it is still on the job's task, and times the newest other
+ * timed run instead, if one is still going.
+ */
+const stopTiming = async (
+  context: Pick<Runner, 'tasks' | 'timing' | 'log'>,
+  span: TraceSpan,
+  job: Digest
+): Promise<void> => {
+  const taskId = context.timing.get(job.id);
+  if (taskId === undefined) return;
+  context.timing.delete(job.id);
+  try {
+    const stopped = await context.tasks.stopTimer(taskId);
+    span.set('agent.job.timer_stop', stopped);
+    const next = [...context.timing.values()].at(-1);
+    if (stopped === 'stopped' && next !== undefined)
+      await context.tasks.startTimer(next);
+  } catch (error) {
+    span.set('agent.job.timer_stop', 'failed');
+    await context.log.event(laterLog, { timer_stop: job.id, error: String(error) });
+  }
+};
+
 /** One run of a job: claimed, woken for, watched for going quiet, and settled however it ends. */
 const runJob = async (
   context: Running,
@@ -322,6 +373,7 @@ const runJob = async (
       // The wake asked this is the job's: a message in its thread finds it.
       await context.steer.running.expect(asked, steerJobOf(job));
       context.status.signal({ kind: 'job', label: job.label });
+      await startTiming(context, span, job);
       const restoresBefore = context.restores.count;
       const woke = await context
         .wake(asked)
@@ -329,6 +381,8 @@ const runJob = async (
           (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
         )
         .finally(() => context.status.jobEnded());
+      // The run is over however it ended: its time is logged on the task.
+      await stopTiming(context, span, job);
       // Its wake is over. A filing left behind only names a request no wake
       // is asked again; it is logged, and the run still settles.
       await context.steer.running.unexpect(asked).catch((error: unknown) => {
@@ -770,6 +824,11 @@ export const startUp = async (
   if (started === undefined) return;
   try {
     await ensureScan(context.schedules);
+    // A run the restart cut off left its timer running: stop it (one past
+    // Macro's limit, whose end is unknown, is thrown away).
+    const dangling = await context.tasks.stopTimer(undefined);
+    if (dangling !== 'none')
+      await context.log.event(laterLog, { timer_dangling: dangling });
     await recover(context, started);
     // What is on disk now is what the runner has seen.
     const { digests } = await context.jobs.list();
@@ -786,15 +845,12 @@ export const startUp = async (
 
 /** Makes sure the standing scan exists, leaving it alone if it does. */
 export const ensureScan = async (
-  schedules: Pick<Schedules, 'set' | 'list'>
+  schedules: Pick<Schedules, 'set' | 'list' | 'pause'>
 ): Promise<void> => {
-  if ((await schedules.list()).some(({ name }) => name === scanSchedule))
-    return;
-  const set = await schedules.set(scanSchedule, {
+  await ensureInternal(schedules, scanSchedule, {
     every: scanEvery,
     why: 'Runs the next job if a change to the job files went unseen.',
   });
-  if (set.kind === 'invalid') throw new Error(set.error);
 };
 
 export const laterHandlers = (

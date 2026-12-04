@@ -39,6 +39,13 @@ export class Link extends MacroEntity<LinkRecord> {
   /** Whether this is the user's primary inbox. */
   readonly isPrimary = this.field('is_primary');
 
+  /**
+   * Whether the user owns this inbox. False for an inbox another account owns
+   * that the user reaches, such as their own other Macro account's or a
+   * shared mailbox.
+   */
+  readonly isOwn = this.field('is_own');
+
   /** Whether syncing is currently active for this inbox. */
   readonly isSyncActive = this.field('is_sync_active');
 

@@ -127,7 +127,15 @@ newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover
 or keyboard focus. Enter on a header reached by keyboard sorts like Space
 instead of opening the list's highlighted row; after a mouse click focus
-returns to the list. Companies, People and lists share one sort, kept when one
+returns to the list. The same holds for every other button reached by
+keyboard beside the rows: a sidebar view or section, the sidebar toggle, New,
+the header search, Filter, Sort, Group, the Views, Display and Visibility
+menus, the connector import card, Close settings, and the selection toolbar's
+Actions, Clear and Merge. Enter presses them as Space does, and a sidebar view
+picked with the mouse focuses the list again. After a click on any other of
+them, while the list shows rows, an arrow, j, k, Home or End brings the
+keyboard back to the list. A
+row's checkbox that a click left focused still leaves Enter to the list. Companies, People and lists share one sort, kept when one
 of them is picked in the sidebar (even the open one); applying a saved or
 default view sets its own. Names
 are ordered on the server (case-insensitive, accents with their letter): a
@@ -324,8 +332,14 @@ old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
 when another split already shows that record, the split with the old id steps
-back (or closes) and that one comes up. Touch devices keep the standalone
-record pages; a Customers record URL redirects there unless it opens a linked
+back (or closes) and that one comes up. A link from before contacts had CRM
+ids names a person by email (`/app/contact/<email>`) and a company by its
+`@domain`; it opens the record under its id, on desktop and touch, so Copy link
+and Back use the id, and brings forward a split already showing it. When the
+team's CRM has no such record, or the reader has no CRM access, a toast says
+why, as for an old contact chip, and the link opens nothing (a page loaded from
+it shows the record's load error). Touch devices keep the standalone record
+pages; a Customers record URL redirects there unless it opens a linked
 item inside Customers.
 Each record opened from the details appends a breadcrumb and a history entry: a
 contact from a company's Team tab gives `Companies > <company> > <contact>`, and
@@ -348,6 +362,23 @@ or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
 covering it. Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
+
+A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
+chip follows the company pill in the header and opens the profile in a new
+tab; **Record details** has a **LinkedIn** row after **Company**, showing
+`linkedin.com/in/<name>` with **Remove LinkedIn** and **Edit LinkedIn** (on
+hover or focus on desktop, always on touch), or **Add LinkedIn** when unset.
+Edit and Add open one field with **Save**. The server stores a profile link in
+one form, `https://www.linkedin.com/in/<name>` (with or without `https://`,
+`www.` or a country subdomain), and refuses anything else, such as a company
+page or another site: the field stays open with *Enter a LinkedIn profile
+link, such as linkedin.com/in/name.* under it. Hovering a person's address
+or mention shows **Open LinkedIn** after **Open contact** when a profile is
+set, under the same rule as **Open contact**. A people merge keeps the profile
+of the person kept, else the first merged person's, and the review lists a
+differing one under **Different values**. The SDK (`contact.linkedinUrl`,
+`contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
+/crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
@@ -400,7 +431,9 @@ admin can remove a domain from a company whose email sync is off. The SDK
 /crm/companies/{id}/domains` and the `AddCompanyDomain` and
 `RemoveCompanyDomain` agent tools do the same.
 
-Company and contact headers group `Copy link` separately from the side-panel toggle.
+Company and contact headers put **Ask Macro**, then **Share** with `Copy link`, each
+in its own island, before the side-panel toggle; a member without CRM access
+never reaches a record, so never sees them.
 Desktop section tabs collapse to icons in narrow panes; each icon keeps a tooltip.
 With the keyboard on the record pane (as a record opens, with nothing focused,
 or after a click on its text), Tab, Shift+Tab and the number keys move along
@@ -420,15 +453,16 @@ The workspace's scrollable mobile view strip is unchanged. Copy-link islands are
 a 24px icon. Verify both record types, section changes, dismissal, copy feedback,
 and header fit at phone and tablet widths.
 
-To archive a person or company, choose **Archive** immediately beside **Copy link**
-in the top toolbar. Confirming archives the record for the team while retaining its
+To archive a person or company, open the details panel (the **Show details**
+sheet on phones) and choose **Archive company** or **Archive person** at the foot
+of **Record details**. Confirming archives the record for the team while retaining its
 history; Cancel changes nothing. While saving, duplicate actions and dismissal are
 blocked. A rejected save retains the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
 button beside its name on desktop, grouped beneath it on phones. Its toolbar keeps
-Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
+Ask Macro, Share, Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
 Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px phone
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
@@ -448,8 +482,8 @@ Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only: Stage, Owner and Revenue are
 company-only, so its **Add property** list leaves them out (a company's leaves
-out task-only properties). **Add property** attaches one, such as a Phone text
-or a LinkedIn link, and it saves, clears and survives a reload like a company
+out task-only properties). **Add property** attaches one, such as a Phone text,
+and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
 
@@ -472,10 +506,15 @@ from `apps/web`. It exercises cancellation, pending/error handling, restoration,
 permissions, and changing records with an open confirmation on desktop, phone,
 and tablet.
 
-Their information panel starts closed and opens as a floating bubble at every
-width, without shrinking the record content. Click outside the bubble or use
-the toggle to dismiss it; the open state is not restored on a later visit.
-It copies the record's direct URL and shows a confirmation toast; this is also
+Their information panel is the same floating bubble. On a pane at least 960px
+wide it opens beside the record on each visit and the overview pads so the
+bubble does not cover it; clicks on the record leave it open. When another
+split narrows the pane below 960px the bubble closes, and it opens again when
+the pane widens. Narrower panes keep it closed until the toggle, and then it
+covers the record until a click
+outside or the toggle dismisses it. Touch uses the bottom drawer. The open
+state is not restored on a later visit.
+It copies the record's direct URL and its icon turns into a check (no toast); this is also
 available in the embedded company and contact breadcrumb header.
 
 The Team, Emails, Files, Tasks, Projects, and Calls views share a compact
@@ -512,9 +551,21 @@ checkboxes, including on touch devices.
 A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
-Touch headers use the section drawer described above. Overview shows the name, pills
-for each domain and `Last interacted`, the generated description, a
-**Pipelines** section and the Discussion. Pipelines stacks one full-width card
+Touch headers use the section drawer described above. Its top bar, on the
+record's page and in the Customers workspace, has **Ask Macro** and **Share**
+with Copy link, each its own island. Overview shows the name, then a row with
+the domain pills, **Email**, **Task** and, last, the solid **Add to pipeline**
+(icons alone on phones), then the generated description and `Last interacted`, each row 16px
+apart, then a
+**Pipelines** section, **Recent emails**, and the Discussion. Email addresses
+the people on the company's first Team page that have an email, in a new
+composer where the sending account can be changed. Ask Macro opens a new agent
+split with the company attached. People are added from the **Team** section.
+Recent emails
+shows up to five threads with the company, collapses, and its View all opens
+the Emails section. A thread opens over the Overview; Shift-click opens it in a
+new split, and one already open in another split comes forward.
+Pipelines stacks one full-width card
 per row of a pipeline you can open that references the record. A card's header
 strip names the pipeline (a lock marks a private one); below it, the row's fields
 are a list, one field per row with its label in a left column and its value
@@ -535,7 +586,8 @@ into view. Cells edit like the pipeline table's when you can edit that pipeline.
 `Open <pipeline>` button opens it. The `Pipelines` caret header collapses and expands the cards, like the Discussion
 header; both start expanded on each visit. The
 section is absent when the record is in no pipeline.
-When pipelines are enabled, **Add to pipeline** beside the title (a plus icon
+When pipelines are enabled, **Add to pipeline** at the end of the row under the
+title (a plus icon
 on phones) lists the team's pipelines of the record's type, by name; generic and
 trashed pipelines are never listed. A pipeline the record is in shows a check and
 `In <stage>`; one you can only view or comment on is greyed, with the reason in a
@@ -583,8 +635,18 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 `Try again` reloads it; a failed later page keeps the rows and shows `Couldn't
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
-`Projects`, and `Calls`: Overview pills show the email, the company (opens it) and `Last
-interacted`, followed by the contact's Pipelines cards. Its Files, Tasks, Projects,
+`Projects`, and `Calls`: the name sits beside a profile photo when one exists,
+otherwise initials; its top bar has **Ask Macro** and **Share** with Copy link. Email opens a new composer to that
+person, where the sending account can be changed; it is disabled without an
+address. Ask Macro opens a new agent split with this person attached. Task opens the task composer with
+the record (and a person's company) already in Companies and Contacts, as
+the Tasks section does; it is on companies too. Share, on both records, sends the record to a
+channel or a direct message with an optional note; its dialog's lower card says
+the record is shared with everyone on the team who can use CRM and that sending
+attaches it without changing who can open it. Overview's row under the name holds the email and
+company (opens it) pills, then **Email**, **Task** and **Add to pipeline**;
+`Last interacted` sits under it, followed by the contact's Pipelines cards and up to five recent emails
+(collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`
 property, an @mention of it, or for a task a custom entity property that names
 it), not everything associated with its company;
@@ -605,8 +667,11 @@ returns to the captured section and entry state. The item URL is nested under
 `/<record-type>/<record-id>/<tasks-emails-or-calls>/<item-id>`, without
 repeating the item type or a task's `md/task` suffix. Redundant typed URLs for
 these sections do not resolve. Workspace activity retains
-`/<item-type>/<item-id>` and document metadata. Record Files and overview notes
-retain document metadata on routes restricted to those sections.
+`/<item-type>/<item-id>` and document metadata. Any other item opened from a
+record (Overview notes and Recent emails, Files, or a reference in the details
+panel on a tab that doesn't list its type, such as a task on Team or Emails)
+keeps `/<item-type>/<item-id>`, with document metadata for documents, after the
+tab it was opened from, so closing it returns to that tab.
 Back and Forward restore the item and source; selecting the source breadcrumb or
 closing the item returns to the source list or record with its entry state.
 Reload keeps the selected item's URL. Shift-click uses the existing separate
@@ -1056,16 +1121,14 @@ company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM
 
-These controls require `enable-crm-thread-exclusions`, off by default everywhere.
-The API also refuses set/clear while its rollout flag is unavailable or disabled.
-Keep the flag off until ingestion and Team email reader binaries both support
-thread exceptions; older inlined readers ignore them.
+These controls require `enable-crm-thread-exclusions`, on for everyone in
+PostHog since 2026-12-03. The API refuses set/clear while the flag is
+unavailable or disabled.
 
 Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
-The desktop header also has an exclusion icon immediately before the reminder
-bell; an excluded thread offers **Remove from excluded threads**, even after
-mailbox sharing is turned off. Both surfaces disable exclusion with a reason for another member’s thread, an unshared
+An excluded thread offers **Remove from excluded threads** there, even after
+mailbox sharing is turned off. The menu disables exclusion with a reason for another member’s thread, an unshared
 mailbox, or unavailable privacy state. The phone header keeps its existing
 title and Info controls. This stops
 sharing your copy through CRM, including mail already contributed, on the next
@@ -1088,7 +1151,7 @@ existing interaction dates remain; later population recomputes dates from
 eligible history. Labels and folders are not supported yet.
 
 Members denied CRM viewing can still manage their own mailbox consent and
-exclude or restore their own threads from the email header and the excluded-thread
+exclude or restore their own threads from the email thread menu and the excluded-thread
 list in CRM settings. The list uses owner-scoped email references, so a member can
 open and remove an exclusion without fetching CRM record, company, or contact data.
 Viewing access does not authorize changes to another member's contribution.
@@ -1098,9 +1161,23 @@ Viewing access does not authorize changes to another member's contribution.
 Existing and new members start with CRM access. An admin or owner can patch a
 team with `member_crm_access: { user_id, enabled }`; ordinary members cannot
 change this setting, and admins and owners cannot be denied. Mailbox contribution
-consent stays unchanged. Denied members have no Customers entry in desktop navigation,
-Go To hotkeys, or the mobile dock. Company/contact search, Quick Access, user-card
-actions, and the Customer / Contact picker retire immediately when access is revoked.
+consent stays unchanged. A denied member keeps the Customers entry (desktop navigation,
+Go To hotkeys, the mobile dock and its More sheet) only while `GET /crm/pipelines` lists
+a pipeline granted to them directly or through a DM or channel; without one there is
+no entry (`useCustomersEntry`, `features/crm/customers-entry.ts`). The list is read
+only while access is denied, and again on focus and reconnect: sharing or unsharing a
+pipeline sends the recipient no event, so the entry follows at their next focus,
+reconnect, or change of access (which refetches every active query). Customers' default tab, with no record, item or settings
+open, then replaces its history entry with the pipeline the member opened last
+(remembered per person in this browser), else the first listed, and shows the
+loading skeleton instead of the access-denied screen while the list or the signed-in
+person loads. A URL that
+names People, a list, an activity feed or a record keeps the access-denied state,
+and a default saved view waits for the access proof and does not apply while access
+is denied. A linked pipeline the
+cached list lacks is read again once before it reads as unavailable. Company/contact
+search, Quick Access, user-card actions, and the Customer / Contact picker retire
+immediately when access is revoked.
 Preference mutations return 503 while the deployment
 rollout is disabled; existing access checks continue to enforce stored denials.
 In team settings, admins and owners find **CRM access** in each person's ⋯

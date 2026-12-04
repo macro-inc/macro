@@ -219,6 +219,8 @@ tools/HTTP/GraphQL surfaces over them.
   policy mutation compares the legacy observation under locks, initializes
   identity and transfers history atomically. `Existing` never creates a row.
   `email_policy_api.rs` owns opaque CAS, direct activation and trusted actor audit.
+  The Settings Stop (`SetConsent { enabled: false }`) writes the same `withdrawn`
+  entry when it changes the policy version, with the actor its route derives.
   Use empty struct variants for payload-free policy commands so serde rejects unknown fields.
   Fingerprint explicit authority fields, never whole mailbox/member row versions
   or sync/billing fields. A cleared same-grant reauth may preserve intent; an
@@ -407,6 +409,13 @@ tools/HTTP/GraphQL surfaces over them.
   same-team duplicates without disclosing restricted matches. A new address
   must be free across the team; a link, switch or unlink re-checks every
   address the contact holds. Preserve ID, archive and sources.
+- A person's LinkedIn profile is `crm_contacts.linkedin_url`, set and cleared
+  by `PUT`/`DELETE /crm/contacts/{id}/linkedin` (`CrmService::set_contact_linkedin`,
+  the receipt and visibility rules of a rename). `domain/contact_linkedin.rs`
+  stores only `https://www.linkedin.com/in/<slug>` and refuses anything else
+  (`CrmError::InvalidRequest`, 400) before any write. A people merge folds it with
+  `plan::plan_linkedin`: the survivor's, else the first source's by id; the
+  review shows the others as `linkedinConflict` and binds them in its revision.
 - Company domain setters (`domain/company_domains.rs`, `PUT`/`DELETE
   /crm/companies/{id}/domains`, the `AddCompanyDomain` and
   `RemoveCompanyDomain` tools) add or remove one of a company's
@@ -502,8 +511,7 @@ tools/HTTP/GraphQL surfaces over them.
   Keep these contribution controls available to members denied CRM viewing,
   like mailbox consent; use membership authority without `check_access`.
   Require `enable-crm-thread-exclusions` in the domain before set/clear, failing
-  closed when unavailable; keep rollout off until ingestion and Team email readers
-  understand exceptions. Keep `crm_email_thread_excluded`, the Team reader's
+  closed when unavailable. Keep `crm_email_thread_excluded`, the Team reader's
   `ALLOWED` rule and the set-based interaction scan in parity.
   Another contributor's copy remains eligible. Restore queues backfill; exclusion
   preserves records and prior interaction dates, like personal blocked domains.
@@ -631,10 +639,26 @@ tools/HTTP/GraphQL surfaces over them.
   a record (a new owner of rows that name it) adds a probe there, or a
   removal deletes work: an `AND NOT EXISTS` on an index, never an `OR`, which
   turned a 20,000-person mailbox's qualification from under a second into
-  53 s. Its shape takes a team and a link, so depopulation can
-  call it later. A member removes for their own mailbox, an admin for any;
+  53 s. Mailbox teardown (`depopulate_link_in_team`, on mailbox deletion and
+  when a member leaves the team) deletes the same set, archived companies kept,
+  then drops the link's remaining sources, so worked-on records stay without
+  them; never give teardown an orphan rule of its own. Like a removal, it
+  locks the set's people after the companies and qualifies again before
+  deleting: a rename locks only the person, and a deleted company takes its
+  people with it. One correspondent's teardown (`depopulate_contact`, from the
+  nightly cleanup and the `DepopulateCrmContact` job) passes the person as
+  `$4` and deletes what that returns, after locking their company and then
+  them. A member removes for
+  their own mailbox, an admin for any;
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
-  in its sharing history and a notice to its owner). A removal that took
+  in its sharing history, and a notice to its owner sent after the removal,
+  with only the counts it moved to the Trash, or none if it failed). The
+  stop, removal and notice run in a task the request awaits, so a dropped
+  request still finishes them. A counted notice's id comes from the stop's
+  history entry: an admin's later removal of a mailbox whose consent version
+  still stands at that stop, give or take the merges recorded since (the
+  retry after the counts changed), sends the stop's counts, once while the
+  notification is kept (30 days). A removal that took
   every person a mailbox found leaves it out of `shared_mailbox`, so `remove`
   answers a retry for an unlisted mailbox from its request key
   (`replayed_removal`, for the owner or an admin). Removed rows are deleted

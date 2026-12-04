@@ -162,15 +162,6 @@ export {
   type OpResultOf,
 } from './entities/databases/database';
 export type { DatabaseRow } from './entities/databases/row';
-export {
-  DatabaseSync,
-  type DatabaseSyncColumn,
-  type DatabaseSyncDetachedColumn,
-  type DatabaseSyncJSON,
-  type DatabaseSyncSource,
-  type DatabaseSyncSources,
-  NotionDataSource,
-} from './entities/databases/sync';
 export type { DatabaseTable } from './entities/databases/table';
 export type { DatabaseView } from './entities/databases/view';
 export type { DatabaseWebhook } from './entities/databases/webhook';
@@ -502,6 +493,8 @@ export {
   AgentInvocation,
 } from './entities/agent-sessions/activity';
 export type {
+  AgentSessionNotificationKind,
+  AgentSessionNotificationSettings,
   AgentSessionUpdate,
   AgentSessionUpdates,
   ArchiveCause,
@@ -694,7 +687,10 @@ export type {
   ExplicitMemory,
   MemoryEdit,
 } from './entities/memory/namespace';
-export type { TimelineOptions } from './entities/messages/thread';
+export type {
+  TimelineOptions,
+  TimelinePage,
+} from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
 export type {
   AgentAccessRequest,

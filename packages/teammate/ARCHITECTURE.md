@@ -21,6 +21,7 @@ This package:
 index.ts                       builds the real context, the agent and the behavior
 .migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
+patches.ts                     the boot's patches: the launcher lays the agent's patches/ over the image's packages before it starts
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
@@ -89,6 +90,51 @@ that role's model and thinking level. The judge uses a separate model.
 `testing/` is the kit capability tests are written with (fake context, ports,
 scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
 test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
+
+## Traces
+
+Every process of the agent's exports OTLP to the endpoint the computer names
+(on dev, the analytics proxy, which forwards everything to Datadog us5),
+as service `macro-agent`, with no sampling. Each span carries `computer_id`
+(the harness's name for it), `macro.agent.id` (a hash, never the
+account's email) and, on a Firecracker computer, `computer.image`: the image
+its system disk runs, e.g. `macro-box-agent/2026-12-03f`, which the host
+names in MMDS each boot, `macro-restore` writes to `/run/macro/image` and
+`start-agent` passes as `MACRO_COMPUTER_IMAGE` (an image's files can't know
+the name they're published under). Beside it, `agent.runtime.id` (the
+runtime: `image` for the image's own, else a runtime update's
+`<version>:<digest>`) and `agent.runtime.revision` (the agent repository's
+commit it runs), from `start-agent`'s `MACRO_AGENT_RUNTIME_ID` and
+`MACRO_AGENT_RUNTIME_REVISION`. All are resource attributes, left out when
+unset, so they are on every span (`agent.start` and
+`captcha.solve_captcha` included) and a script's process gets them too. A wake is one trace, joined across processes by
+traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
+RunCapabilityScript` → `agent.capability_script` (the agent's process:
+`agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
+(the script's process: `agent.script_interrupted` when its time limit,
+or an error nothing caught, ended it) → `browser.request` → `browser.step`
+(the agent's process again: `browser.step`, `browser.host`,
+`computer.outcome`, `browser.tab_index`/`tab_count`,
+`browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
+`browser.target_id` on a `page` step), and `browser.with_page` (the
+script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`captcha.run_id` and `captcha.outcome`. A command's process flushes its
+spans before it exits, however it ends; a script past its time limit is
+asked to stop (SIGTERM to its process group, through bwrap) and killed
+only `stopGraceMs` later, so it can.
+
+In Datadog an OTLP span's name is its `resource_name`; `operation_name` is
+its kind (`Internal`), so `operation_name:browser.step` finds nothing. To
+read a wake's browser steps: `service:macro-agent @agent.wake_id:<wake id>`,
+open the trace. Or by computer: `service:macro-agent
+resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
+run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`, and
+by image: `resource_name:captcha.solve_captcha
+@computer.image:macro-box-agent/2026-12-03f` (or `@agent.runtime.id:<id>`).
+On dev every teammate span is kept by a retention filter
+(`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
+older than Datadog's 15-minute live window is there only if sampling kept
+its trace.
 
 ## An area
 

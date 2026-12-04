@@ -34,7 +34,15 @@ handles and server id together), so mail the reader sent from another client
 or address folds nothing, and mail shown while a reply was being confirmed
 stays open when the server's copy replaces it. A reply box open at
 the bottom stays on the message it answers, keeping its focus and text, and the
-new message gets its own Reply buttons. The messages that were unread when the
+new message gets its own Reply buttons. That holds for a reply on your own sent
+reply when the server's copy takes its place under another id: each card, and
+the reply box under it, is keyed by the first id the thread showed among a
+send's ids (`messages.cardKey`). Reply checks follow a message to the copy
+shown in its place (`messages.shownAs`, `messages.sameMessage`), within one
+send only: a box opened on a reply that is then undone doesn't follow it to a
+new id when it is sent again, and while both copies show only the first has
+the box or the draft. The box saves and sends to the id its
+card shows now. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 
 Mail that arrives unread while the thread is open is marked read once its card
@@ -313,7 +321,8 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 `Shift+M` also work on a thread opened in its own split. In a thread, `O` opens
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
-messages like the arrows, and `Space`/`Shift+Space` page the thread down and
+messages like the arrows but pass over an open reply (only the arrows stop
+in it), and `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every
@@ -343,6 +352,11 @@ or a soup view) that carry the Draft badge. The thread keeps its row and its
 place, even though its sort time falls back to the last real message, until
 the tab, filters, or sort change; only the badge and preview change back to
 that message. Check it on a reply draft in All: the row must not move.
+On a phone the same trash button sits first in the composer's header (Delete
+draft, or Discard for a reply not saved yet), and a draft row's long-press
+sheet, like the desktop right-click menu, lists Discard draft just above
+Delete. A row in Scheduled offers no Discard draft until its schedule is
+cancelled.
 From the list and from the composer alike, a discarded draft leaves Drafts (or
 drops its badge elsewhere) as the delete is queued, before the server answers;
 check it with a draft written on this device, whose client handle differs from
@@ -847,7 +861,12 @@ Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
 afterward. If the retry misses too, the cache revalidates mounted queries. Each
-offline replayed trash write settles independently by thread.
+offline replayed trash write settles independently by thread. A selection of
+more than 32 threads goes as one mutation per 32, each queued as soon as the one
+before is in the queue: Trash 70 threads, close the tab right away and reopen,
+and every one must end in Trash. Without the cache (paused or unavailable), each
+batch still waits for the answer to the one before, so a tab closed meanwhile
+leaves the rest unmoved.
 A rejected thread keeps its state and other acknowledged threads stay in Trash.
 Returned and recovered rows update Inbox and other locally maintained Mail lists.
 Spam and Trash still get membership and their list-specific preview from the
@@ -1192,8 +1211,13 @@ then Reply all drop to icon-only pills until it fits on one line; check at 320,
 Reply all, in the message header and on touch, shows only when it reaches
 someone Reply doesn't: a To or Cc recipient other than the sender and the
 inbox the reply sends from (with its aliases). A reply to a message that inbox
-sent already goes to everyone, so it has no Reply all; a message from another
+sent already goes to everyone it went to, so it has no Reply all; one the
+inbox sent only to itself goes back to it, as in other mail apps, rather than
+opening with no recipients. A message from another
 of the viewer's inboxes counts as someone else's, as it does in the composer.
+Send on a reply whose recipients were all removed sends nothing and shows
+"Please select at least one recipient" under To, opening the desktop reply's
+recipients, as the new-email composer does, until someone is added.
 Replies appear inline on desktop and in a full-screen composer on touch devices,
 including tablets. Reply, Reply all, and Forward use the same grouped header
 actions as new email: attach, schedule, and send. The schedule clock matches
@@ -1215,6 +1239,10 @@ The reply composer reopens with the saved text.
 On desktop, a saved reply that reappears with its thread (opening it, stepping
 to it with j/k, the reading pane following the list) stays unfocused, so the
 next j moves on instead of typing into it; `r` or a click continues it.
+Escape in a desktop reply hands the keyboard back to the message it answers
+(the selected message, else that one): a reply with text stays open with its
+draft, an empty one closes and discards its draft, and a menu open in the
+reply (emoji search, mentions) takes the first Escape.
 Desktop draft bodies and app-controlled message text use 15px, matching channels.
 HTML messages with preserved sender typography retain their explicit sizes.
 Desktop reply actions sit together at the bottom right: discard, attach, schedule,
@@ -1470,8 +1498,12 @@ available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
 uploads them again.
 
-A completed discard must not resurrect on reload. A clean,
-fully synchronized local copy must not hide newer server edits or sent state.
+A completed discard must not resurrect on reload. Nor may one cut short:
+discard while a slow save is still on its way, close the tab at once and
+reopen; the next tab finishes the delete. The same goes for Discard draft on a
+row whose draft was written on this device, closed while the thread loads, and
+for a discard in a tab whose cache does not answer, closed 15 s later.
+A clean, fully synchronized local copy must not hide newer server edits or sent state.
 While online, create a disposable reply, wait for its server identity, discard
 it, then leave and reopen the thread and reload. Its local body and attachment
 bytes must be gone and the server draft must stay deleted. Repeat with a second
@@ -1543,9 +1575,16 @@ still pending. It stays visible until the thread refresh confirms it, with no
 duplicate message. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
 thread display uses the existing REST delivery path.
+Until it is delivered, a sent message sorts at the time it goes out, the end of
+its undo window; before the server accepts it, it sorts after everything the
+thread shows. Send two replies a few seconds apart: they stay in send order
+through both deliveries. Mail that arrives during a reply's undo window sorts
+above the reply and stays there once the reply is delivered.
 Sending must leave the new message's reply composer closed. After delivery,
 focus belongs to the sent message card in the same thread pane, even while
-the thread refresh is still pending. Replying again requires clicking Reply
+the thread refresh is still pending, unless the reader opened another reply
+box since Send: the card above the sent reply folds and closes the first
+composer, and the box opened since keeps the keyboard. Replying again requires clicking Reply
 or using a reply shortcut.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the

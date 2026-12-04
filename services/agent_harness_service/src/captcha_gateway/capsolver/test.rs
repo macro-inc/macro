@@ -22,12 +22,14 @@ use uuid::Uuid;
 
 use super::{Capsolver, MAX_RESPONSE_BYTES};
 use crate::anthropic_gateway::brain::BrainCaller;
+use crate::captcha_gateway::agent_exits::{self, NoPool};
 use crate::captcha_gateway::recognitions::{
     ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask, TileGrid,
 };
 use crate::captcha_gateway::solves::{
-    CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, KeyBlock, MAX_POLLS_PER_TASK,
-    Polled, Solution, SolveLimits, SolveOutcome, SolverError, Solves, TaskId, VendorErrorKind,
+    AgentExit, CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, KeyBlock,
+    MAX_POLLS_PER_TASK, Polled, Solution, SolveLimits, SolveOutcome, SolverError, Solves, TaskId,
+    VendorErrorKind,
 };
 use crate::captcha_gateway::test::GATEWAY_CALLSITES;
 use crate::config::CapsolverApiKey;
@@ -111,10 +113,7 @@ async fn a_redirect_is_not_followed_with_the_key() {
 
     let created = capsolver.create_task(&recaptcha_task()).await;
 
-    assert_eq!(
-        created.unwrap_err(),
-        SolverError::Vendor(VendorErrorKind::Unavailable)
-    );
+    assert_eq!(created.unwrap_err(), SolverError::Unreachable);
     assert!(
         !followed.load(std::sync::atomic::Ordering::SeqCst),
         "the body with clientKey was resent to the redirect target"
@@ -122,7 +121,7 @@ async fn a_redirect_is_not_followed_with_the_key() {
 }
 
 #[tokio::test]
-async fn a_failed_status_with_a_success_body_is_unavailable() {
+async fn a_failed_status_with_a_success_body_is_unreachable() {
     let _callsites = GATEWAY_CALLSITES.read().await;
     let app = Router::new().route(
         "/createTask",
@@ -132,10 +131,7 @@ async fn a_failed_status_with_a_success_body_is_unavailable() {
 
     let created = capsolver.create_task(&recaptcha_task()).await;
 
-    assert_eq!(
-        created.unwrap_err(),
-        SolverError::Vendor(VendorErrorKind::Unavailable)
-    );
+    assert_eq!(created.unwrap_err(), SolverError::Unreachable);
 }
 
 #[tokio::test]
@@ -183,10 +179,7 @@ async fn an_endless_response_is_cut_off_at_the_limit() {
     .await
     .expect("the response was read past the limit");
 
-    assert_eq!(
-        created.unwrap_err(),
-        SolverError::Vendor(VendorErrorKind::Unavailable)
-    );
+    assert_eq!(created.unwrap_err(), SolverError::Unreachable);
 }
 
 #[tokio::test]
@@ -248,6 +241,7 @@ async fn a_pending_task_is_polled_every_second() {
     let solver = Arc::new(ClockedSolver::default());
     let solves = Solves::new(
         solver.clone(),
+        Arc::new(NoPool),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),
@@ -294,6 +288,230 @@ async fn a_pending_task_is_polled_every_second() {
     );
 }
 
+/// Answers each `createTask` with `through_exit` when the task carries the
+/// agent's exit and a pending task otherwise, then each poll with the next
+/// of `polls`; keeps the type of every task sent.
+struct ScriptedSolver {
+    through_exit: Option<SolverError>,
+    polls: std::sync::Mutex<std::collections::VecDeque<Result<Polled, SolverError>>>,
+    sent: std::sync::Mutex<Vec<&'static str>>,
+}
+
+impl ScriptedSolver {
+    fn new(
+        through_exit: Option<SolverError>,
+        polls: impl IntoIterator<Item = Result<Polled, SolverError>>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            through_exit,
+            polls: std::sync::Mutex::new(polls.into_iter().collect()),
+            sent: std::sync::Mutex::default(),
+        })
+    }
+
+    fn polls_left(&self) -> usize {
+        self.polls.lock().unwrap().len()
+    }
+}
+
+impl CaptchaSolver for ScriptedSolver {
+    async fn create_task(&self, task: &CaptchaTask) -> Result<Created, SolverError> {
+        self.sent.lock().unwrap().push(task.task_type.into());
+        match (&task.exit, &self.through_exit) {
+            (Some(_), Some(error)) => Err(*error),
+            _ => Ok(Created::Pending(TaskId::new("task-1".to_owned()))),
+        }
+    }
+
+    async fn task_result(&self, _: &TaskId) -> Result<Polled, SolverError> {
+        self.polls
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("polled past the script")
+    }
+
+    async fn create_recognition(
+        &self,
+        _: &RecognitionTask,
+    ) -> Result<Created<ReadAnswer>, SolverError> {
+        unreachable!("only a solve is sent here")
+    }
+
+    async fn recognition_result(
+        &self,
+        _: &RecognitionTask,
+        _: &TaskId,
+    ) -> Result<Polled<ReadAnswer>, SolverError> {
+        unreachable!("only a solve is sent here")
+    }
+}
+
+fn ready() -> Result<Polled, SolverError> {
+    Ok(Polled::Ready(Solution {
+        token: CaptchaToken::new("token".to_owned()),
+        user_agent: None,
+    }))
+}
+
+/// An Enterprise reCAPTCHA v2 task placed on the agent's exit.
+fn through_exit_task() -> CaptchaTask {
+    CaptchaTask::new(Challenge::RecaptchaV2 {
+        page_url: "https://example.com/login".to_owned(),
+        site_key: "site".to_owned(),
+        invisible: false,
+        enterprise: true,
+        data_s: None,
+        action: None,
+    })
+    .unwrap()
+    .through(AgentExit {
+        upstream: agent_exits::test::upstream(),
+        user_agent: None,
+    })
+}
+
+async fn solve_with(solver: Arc<ScriptedSolver>, task: CaptchaTask) -> SolveOutcome {
+    let solves = Solves::new(
+        solver,
+        Arc::new(NoPool),
+        Arc::new(EverySolve),
+        Arc::new(NoUsage),
+        SolveLimits::default(),
+        KeyBlock::default(),
+        tokio_util::task::TaskTracker::new(),
+    );
+    let agent = BrainCaller {
+        user_id: MacroUserIdStr::parse_from_str("macro|scripted@agents.macro.invalid")
+            .unwrap()
+            .into_owned(),
+        team_id: Uuid::now_v7(),
+        payer: MacroUserIdStr::parse_from_str("macro|owner@example.com")
+            .unwrap()
+            .into_owned(),
+    };
+    solves
+        .solve(
+            &agent,
+            SolverRunId(Uuid::now_v7()),
+            Uuid::now_v7(),
+            task,
+            &tracing::Span::none(),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_capsolver_answers_a_poll_with_ends_the_solve_at_once() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
+    // A code the adapter doesn't know, such as a proxy error, reads as
+    // unavailable.
+    let solver = ScriptedSolver::new(
+        None,
+        [
+            Err(SolverError::Vendor(VendorErrorKind::Unavailable)),
+            ready(),
+        ],
+    );
+    let started = tokio::time::Instant::now();
+
+    let outcome = solve_with(solver.clone(), recaptcha_task()).await;
+
+    assert_eq!(
+        outcome,
+        SolveOutcome::VendorError {
+            kind: VendorErrorKind::Unavailable
+        }
+    );
+    assert_eq!(solver.polls_left(), 1);
+    assert_eq!(started.elapsed(), Duration::from_secs(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_limit_or_an_unreachable_capsolver_is_waited_out() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
+    let solver = ScriptedSolver::new(
+        None,
+        [
+            Err(SolverError::Unreachable),
+            Err(SolverError::Vendor(VendorErrorKind::RateLimited)),
+            ready(),
+        ],
+    );
+
+    let outcome = solve_with(solver.clone(), recaptcha_task()).await;
+
+    assert!(
+        matches!(outcome, SolveOutcome::Solved { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(solver.polls_left(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_capsolver_refuses_through_the_exit_is_sent_once_more_proxyless() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
+    for refusal in [
+        SolverError::Vendor(VendorErrorKind::Unavailable),
+        SolverError::Vendor(VendorErrorKind::InvalidTask),
+        SolverError::Vendor(VendorErrorKind::Unsupported),
+        SolverError::Unsolvable,
+    ] {
+        let solver = ScriptedSolver::new(Some(refusal), [ready()]);
+
+        let outcome = solve_with(solver.clone(), through_exit_task()).await;
+
+        assert!(
+            matches!(outcome, SolveOutcome::Solved { .. }),
+            "{refusal:?}: {outcome:?}"
+        );
+        assert_eq!(
+            *solver.sent.lock().unwrap(),
+            [
+                "ReCaptchaV2EnterpriseTask",
+                "ReCaptchaV2EnterpriseTaskProxyLess"
+            ],
+            "{refusal:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_the_exit_cant_explain_is_not_sent_again() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
+    for kind in [
+        VendorErrorKind::RateLimited,
+        VendorErrorKind::OutOfBalance,
+        VendorErrorKind::KeyBlocked,
+    ] {
+        let solver = ScriptedSolver::new(Some(SolverError::Vendor(kind)), []);
+
+        let outcome = solve_with(solver.clone(), through_exit_task()).await;
+
+        assert_eq!(outcome, SolveOutcome::VendorError { kind });
+        assert_eq!(*solver.sent.lock().unwrap(), ["ReCaptchaV2EnterpriseTask"]);
+    }
+}
+
+#[test]
+fn only_a_code_shaped_like_capsolvers_is_recorded() {
+    let longest = format!("ERROR_{}", "X".repeat(48));
+    for (code, recorded) in [
+        ("ERROR_PROXY_CONNECT_REFUSED", "ERROR_PROXY_CONNECT_REFUSED"),
+        ("ERROR_SERVICE_UNAVALIABLE", "ERROR_SERVICE_UNAVALIABLE"),
+        (longest.as_str(), longest.as_str()),
+        (&format!("ERROR_{}", "X".repeat(49)), "other"),
+        ("ERROR_", "other"),
+        ("ERROR_proxy", "other"),
+        ("ERROR_PROXY 1.2.3.4", "other"),
+        ("PROXY_ERROR", "other"),
+        ("", "other"),
+    ] {
+        assert_eq!(super::error_code_name(code), recorded, "{code:?}");
+    }
+}
+
 #[test]
 fn a_whole_wait_of_polls_stays_under_the_vendors_per_task_limit() {
     let limits = SolveLimits::default();
@@ -317,6 +535,7 @@ async fn capsolver_live_contract() {
     let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
         Arc::new(Capsolver::new(key, base_url.as_str()).unwrap()),
+        Arc::new(NoPool),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),

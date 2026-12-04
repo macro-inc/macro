@@ -29,8 +29,16 @@ export type RoutePorts = {
   readonly sleep: (milliseconds: number) => Promise<void>;
 };
 
+/** One skill's answer: its full name and the probability of yes. */
+export type Scored = { readonly name: string; readonly probability: number };
+
 export type Routed =
-  | { readonly kind: 'chosen'; readonly skills: readonly Listed[] }
+  | {
+      readonly kind: 'chosen';
+      readonly skills: readonly Listed[];
+      /** Every skill that was on, with its answer, surest first: why these were chosen. */
+      readonly scores: readonly Scored[];
+    }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'failed'; readonly error: string };
 
@@ -73,6 +81,57 @@ export const chosen = (
     .slice(0, mostSuggested)
     .map(({ listed }) => listed);
 
+/** Each skill's answer, surest first; one the model didn't answer is left out. */
+export const scored = (
+  skills: readonly Listed[],
+  probabilities: Readonly<Record<string, number>>
+): readonly Scored[] =>
+  skills
+    .flatMap((listed) => {
+      const name = nameOf(listed);
+      const probability = probabilities[name];
+      return probability === undefined ? [] : [{ name, probability }];
+    })
+    .sort(
+      (a, b) => b.probability - a.probability || a.name.localeCompare(b.name)
+    );
+
+/** The most answers a routing span lists. */
+export const mostScoresShown = 8;
+
+/**
+ * What a routing span records of how it went: the skills chosen by name,
+ * how many were asked about, and the surest answers as `name=0.93`, so a
+ * routing can be followed from its span. Skill names and probabilities
+ * only, never the request.
+ */
+export const routeAttributes = (
+  routed: Routed,
+  asked: number
+): Readonly<Record<string, string | number>> => {
+  const base = {
+    'skill.route.outcome': routed.kind,
+    'skill.route.candidates': asked,
+  };
+  if (routed.kind !== 'chosen') return base;
+  const top = routed.scores[0];
+  return {
+    ...base,
+    'skill.route.chosen': routed.skills.length,
+    'skill.route.chosen_names': routed.skills.map(nameOf).join(','),
+    ...(top === undefined
+      ? {}
+      : {
+          'skill.route.top': top.name,
+          'skill.route.top_p': top.probability,
+        }),
+    'skill.route.scores': routed.scores
+      .slice(0, mostScoresShown)
+      .map(({ name, probability }) => `${name}=${probability.toFixed(2)}`)
+      .join(','),
+  };
+};
+
 /** Routes a wake's request to the skills that are on, within the deadline. */
 export const route = async (
   skills: readonly Listed[],
@@ -80,7 +139,7 @@ export const route = async (
   wake: { readonly event: string; readonly request: string }
 ): Promise<Routed> => {
   const on = skills.filter((listed) => listed.off === undefined);
-  if (on.length === 0) return { kind: 'chosen', skills: [] };
+  if (on.length === 0) return { kind: 'chosen', skills: [], scores: [] };
   const input = {
     wake: wake.event,
     request: wake.request.slice(0, mostRequest),
@@ -88,16 +147,17 @@ export const route = async (
   const answers = Promise.all(
     questionBatches(on).map((questions) => ports.decide(input, questions))
   ).then(
-    (all): Routed => ({
-      kind: 'chosen',
-      skills: chosen(
-        on,
-        all.reduce<Readonly<Record<string, number>>>(
-          (merged, answers) => ({ ...merged, ...answers }),
-          {}
-        )
-      ),
-    }),
+    (all): Routed => {
+      const probabilities = all.reduce<Readonly<Record<string, number>>>(
+        (merged, answers) => ({ ...merged, ...answers }),
+        {}
+      );
+      return {
+        kind: 'chosen',
+        skills: chosen(on, probabilities),
+        scores: scored(on, probabilities),
+      };
+    },
     (error: unknown): Routed => ({
       kind: 'failed',
       error: error instanceof Error ? error.message : String(error),

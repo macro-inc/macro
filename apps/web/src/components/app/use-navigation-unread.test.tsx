@@ -64,6 +64,7 @@ function setup(options: {
   numbersEnabled?: boolean;
   counts?: readonly InboxUnreadCount[];
   homeIsNotifications?: boolean;
+  alwaysCount?: boolean;
 }) {
   return createRoot((disposer) => {
     dispose = disposer;
@@ -76,6 +77,7 @@ function setup(options: {
     return {
       unread: useNavigationUnread({
         homeIsNotifications: options.homeIsNotifications,
+        alwaysCount: options.alwaysCount,
       }),
       setUnified,
       setCounts,
@@ -117,6 +119,18 @@ describe('useNavigationUnread with the unified Notifications view', () => {
       expect(unread.has('mail')).toBe(false);
     }
   );
+
+  it('counts with numbers off when the surface is only a number', () => {
+    const { unread } = setup({
+      unified: flag(true),
+      numbersEnabled: false,
+      counts: [row('email', 4), row('channel_mention', 1)],
+      homeIsNotifications: true,
+      alwaysCount: true,
+    });
+
+    expect(unread.count('home')).toBe(5);
+  });
 
   it('counts each section from its kinds of inbox row', () => {
     const { unread } = setup({

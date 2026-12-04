@@ -577,6 +577,7 @@ fn company_review(
         },
         shared_pipelines: pipelines.shared,
         conflicts: values.conflicts.clone(),
+        linkedin_conflict: None,
         email_sync: MergeEmailSync {
             survivor_syncs: state.survivor.email_sync,
             kept_out: state.kept_out(),
@@ -693,6 +694,7 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         },
         shared_pipelines: pipelines.shared,
         conflicts: values.conflicts.clone(),
+        linkedin_conflict: plan::plan_linkedin(&survivor, &sources).conflict,
         // Mail from every address follows the company of the contact that
         // stays, as mail from its own addresses does.
         email_sync: MergeEmailSync {
@@ -710,7 +712,7 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         reference_holders: facts.owned.references.clone(),
     };
     // Which contact holds each address, and under which company, is not
-    // shown either.
+    // shown either, nor a LinkedIn profile the person who stays takes.
     let unshown: Vec<String> = sharing_revisions(&facts.sharing)
         .chain(
             std::iter::once(&state.survivor)
@@ -721,6 +723,14 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
                         .as_ref()
                         .map_or_else(String::new, |(id, _)| id.to_string());
                     format!("{}:{}:{}", contact.id, company, contact.addresses.join(","))
+                }),
+        )
+        .chain(
+            std::iter::once(&state.survivor)
+                .chain(&state.sources)
+                .filter_map(|contact| {
+                    let url = contact.linkedin_url.as_deref()?;
+                    Some(format!("linkedin:{}:{url}", contact.id))
                 }),
         )
         .collect();
@@ -2203,6 +2213,8 @@ impl<I: notification::domain::service::NotificationIngress>
                 notification: model_notifications::CrmEmailSharingChangedMetadata {
                     team_id,
                     reason,
+                    trashed_companies: None,
+                    trashed_contacts: None,
                 },
             }
             // One per member per merge, however often it is sent.
@@ -2221,8 +2233,14 @@ impl<I: notification::domain::service::NotificationIngress>
 impl<I: notification::domain::service::NotificationIngress>
     crate::domain::mailbox_removal::service::RemovalNotices for SharingNotices<I>
 {
-    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id))]
-    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid) {
+    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id, companies = trashed.companies, contacts = trashed.contacts))]
+    async fn sharing_stopped(
+        &self,
+        team_id: Uuid,
+        member: &str,
+        key: Uuid,
+        trashed: crate::domain::mailbox_removal::TrashedCounts,
+    ) {
         let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(member) else {
             tracing::warn!("a stopped mailbox's notice has no valid recipient");
             return;
@@ -2236,6 +2254,8 @@ impl<I: notification::domain::service::NotificationIngress>
             notification: model_notifications::CrmEmailSharingChangedMetadata {
                 team_id,
                 reason: model_notifications::CrmEmailSharingChangeReason::StoppedByAdmin,
+                trashed_companies: Some(trashed.companies),
+                trashed_contacts: Some(trashed.contacts),
             },
         }
         .into_request_with_id(Uuid::new_v5(&key, member.as_bytes()))

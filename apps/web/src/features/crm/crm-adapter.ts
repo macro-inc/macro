@@ -1,4 +1,5 @@
 import { propertyValueLabel } from '@app/features/activity/queries/property-value';
+import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { useCreateContext } from '@app/features/command/context/create-context';
 import {
   useCrmCompanyPickerSearch,
@@ -20,6 +21,7 @@ import { emailToMacroId, getInitialsFromName } from '@core/user';
 import { idToEmail } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
@@ -70,6 +72,7 @@ import {
 } from './navigation-adapter';
 import { PipelineDatabaseEditor, PipelineShare } from './pipeline-adapter';
 import { createCrmPipelineEntries } from './pipeline-entries-adapter';
+import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
@@ -94,6 +97,7 @@ import { useContactEmailsQuery } from './queries/contact-emails';
 import {
   useContactQuery,
   useSetContactHiddenMutation,
+  useSetContactLinkedinMutation,
   useSetContactNameMutation,
 } from './queries/contacts';
 import { createEmailPolicySource } from './queries/email-policy';
@@ -119,6 +123,7 @@ import {
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
 import { useCrmContactSearch } from './record-adapter';
+import { ShareCrmRecord } from './share-record-adapter';
 import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
@@ -224,6 +229,8 @@ function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
 }
 
 /** Only this app-facing adapter constructs production capabilities. */
+const LAST_PIPELINE = createUserScopedStorage('macro:crm:last-pipeline');
+
 export function createAppCrmContext(): CrmContext {
   const deps = {
     client: useQueryClient(),
@@ -282,6 +289,7 @@ export function createAppCrmContext(): CrmContext {
       }));
     },
     createPipelines: (teamId) => createPipelinesSource(deps, teamId),
+    createLastPipeline: () => createLastPipeline(userId, LAST_PIPELINE),
     PipelineEditor: PipelineDatabaseEditor,
     PipelineEntries: createCrmPipelineEntries({
       graphql: getGraphqlSoupClient,
@@ -319,29 +327,37 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
-    createCompanyEmails: (...args) =>
+    createCompanyEmails: (domains, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          domains,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
-    createContactEmails: (...args) =>
+    createContactEmails: (emails, scope, signal, pageSize) =>
       withRowNotifications(
         useContactEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          emails,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),
-    openEmailComposer: (recipient) =>
-      composeEmail(
-        layout.openWithSplit,
-        undefined,
-        recipient ? [recipient] : undefined
-      ),
+    openEmailComposer: (recipient) => {
+      let recipients: string[] | undefined;
+      if (typeof recipient === 'string') recipients = [recipient];
+      else if (recipient) recipients = [...recipient];
+      composeEmail(layout.openWithSplit, undefined, recipients);
+    },
+    ShareRecord: ShareCrmRecord,
+    openRecordChat: (record) => fireAndForget(openChatWithAgent(record), 'crm'),
     createActivity: (tab, options) => {
       const tags = useTagSets();
       const tagsReady = useTagSetsReady();
@@ -463,6 +479,7 @@ export function createAppCrmContext(): CrmContext {
     renameContact: (...args) => useSetContactNameMutation(deps, ...args),
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),
+    editContactLinkedin: () => useSetContactLinkedinMutation(deps),
     editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),
     hideContact: (...args) => useSetContactHiddenMutation(deps, ...args),

@@ -112,3 +112,6 @@ pub mod company_domains;
 /// The text a Companies search matches, from what a person typed.
 #[cfg(feature = "ports")]
 pub(crate) mod company_search;
+/// A person's LinkedIn profile link, as it is stored.
+#[cfg(feature = "ports")]
+pub(crate) mod contact_linkedin;

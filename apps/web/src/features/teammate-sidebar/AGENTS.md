@@ -53,14 +53,24 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - The frame, panel and head render in the conversation's own pass (no
   lazy import above them); only each pane's code loads lazily, behind
   `PaneLoading`.
+- A teammate DM's header, split title and composer placeholder read the
+  teammate's name through `useConversationName` (the team's agents cache,
+  which a rename updates), not the channel directory's DM name.
+- The Tasks pane reads its list again on the gateway's
+  `team_agent_tasks_changed` for its teammate (`useTeamAgentTasksChanged`,
+  `lib/queries/team-agents/activity.ts`), which agent_harness_service sends
+  to the DM's viewers when a task assigned to the teammate changes. It has
+  no poll: a push missed while the socket was down shows on the next change
+  or the next time the pane opens.
+- The portrait editor opens on `TeamAgent.portrait` (the look the picture was
+  drawn from); saving a drawn face sends it with `avatarUrl`, an upload sends
+  `portrait: null`.
 - Empty and error states go through `PaneMessage`/`PaneError`, which fill
   the pane and sit a fixed distance below its top in every pane.
 - The agent creator's draft DM mounts `TeammateSidebarProvider` with a
   `draft` (no `teammate`): `teammateSubject` is then the draft, and
   `TeammateSidebarBody` shows its face, role and "Not added yet", with no
   panes until the agent exists.
-- In a teammate DM the floating Work panel (`DmWorkProvider disabled`) is off;
-  the sidebar replaces it.
 - In a teammate DM the header's account manager button and the in-chat
   account manager cards are off (`useTeammateSidebar()?.teammate()`); the
   Access pane's row replaces them.

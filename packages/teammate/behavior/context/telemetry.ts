@@ -78,15 +78,32 @@ export const tracesHeaders = (
       })
   );
 
-/** The OTel settings a script's process exports with: where, and nothing secret. */
+/**
+ * What the agent runs on, as the image's launcher (`start-agent`) names it,
+ * and the resource attribute every span of the agent's carries each in: the
+ * image this boot runs (e.g. `macro-box-agent/2026-12-03f`), the runtime
+ * (`image` for the image's own, else an update's `<version>:<digest>`), and
+ * the agent repository's commit it runs. A span is tied to the code it ran
+ * on by them; each is left out when unset (a Docker guest, an older image).
+ */
+const runsOn = [
+  ['MACRO_COMPUTER_IMAGE', 'computer.image'],
+  ['MACRO_AGENT_RUNTIME_ID', 'agent.runtime.id'],
+  ['MACRO_AGENT_RUNTIME_REVISION', 'agent.runtime.revision'],
+] as const;
+
+/** The OTel settings a script's process exports with: where, what it runs on, and nothing secret. */
 const telemetryVariables = [
   'OTEL_EXPORTER_OTLP_ENDPOINT',
   'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
   'OTEL_DEPLOYMENT_ENVIRONMENT',
-] as const;
+  ...runsOn.map(([variable]) => variable),
+];
 
 /** The one export header a script gets: the computer's name, never a credential. */
 const computerHeader = 'x-macro-computer-id';
+/** The resource attribute every span of the agent's carries the computer's id in: the harness's spans' name for it. */
+const computerIdAttribute = 'computer_id';
 
 /**
  * The telemetry settings to hand a child, as they are set here. Of the export
@@ -340,6 +357,9 @@ export const startTelemetryAs = async ({
   readonly ring?: WatchedRing;
 }): Promise<void> => {
   const url = tracesUrl(environment);
+  // The computer's id (a uuid, the one the harness knows it by), so a
+  // computer's spans are found by it, in every process of the agent's.
+  const computer = tracesHeaders(environment)[computerHeader];
   // No sampling: no class is configured, so every span this process makes
   // (the agent's: a wake, a reply run, a task, a script's run; a script's
   // own: its calls) is exported.
@@ -347,7 +367,18 @@ export const startTelemetryAs = async ({
     serviceName,
     environment: environment.OTEL_DEPLOYMENT_ENVIRONMENT ?? 'unset',
     tracesUrl: url,
-    resourceAttributes: { 'macro.agent.id': agentId },
+    resourceAttributes: {
+      'macro.agent.id': agentId,
+      ...(computer === undefined ? {} : { [computerIdAttribute]: computer }),
+      ...Object.fromEntries(
+        runsOn.flatMap(([variable, attribute]) => {
+          const value = environment[variable];
+          return value === undefined || value === ''
+            ? []
+            : [[attribute, value]];
+        })
+      ),
+    },
     // Spans are made either way: the ring keeps them when nothing exports.
     enabled: async () => url !== undefined || ring !== undefined,
     tracingProvider: agentTracingProvider({
@@ -583,6 +614,9 @@ export const traceStart = <Value>(
     ? start()
     : Telemetry.remoteContext(traceparent).run(start);
 };
+
+/** The longest a command's process waits for its spans' export before it exits: less than `stopGraceMs` (`shell.ts`). */
+export const exitFlushLimitMs = 3_000;
 
 /** Runs `run` under the span a parent process passed in TRACEPARENT, if any. */
 export const underParent = <Value>(

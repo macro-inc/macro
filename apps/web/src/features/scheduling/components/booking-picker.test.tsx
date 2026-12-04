@@ -263,9 +263,9 @@ describe('BookingPicker', () => {
       true
     );
 
-    pending.reject(new BookingRejectedError('That time was just taken.'));
+    pending.reject(new BookingRejectedError());
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'That time was just taken.'
+      'The request was not accepted. Check your details and refresh availability before trying again.'
     );
     await user.click(
       screen.getByRole('button', { name: '← Choose another time' })

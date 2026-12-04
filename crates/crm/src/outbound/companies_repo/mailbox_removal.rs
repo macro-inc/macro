@@ -45,21 +45,38 @@ fn count(n: i64) -> u32 {
 }
 
 impl CompaniesRepositoryImpl {
-    async fn qualify_in(
+    /// What only `link_id` added to the team and nobody worked on: the set a
+    /// removal moves to the Trash and mailbox teardown deletes. With
+    /// `contact`, only that person and their company are considered.
+    #[tracing::instrument(
+        name = "crm.mailbox_records.qualify",
+        skip_all,
+        fields(
+            team_id = %team_id,
+            link_id = %link_id,
+            contact_id = ?contact,
+            archived_companies,
+            companies = tracing::field::Empty,
+            contacts = tracing::field::Empty,
+        ),
+        err
+    )]
+    pub(in crate::outbound::companies_repo) async fn qualify_in(
         conn: &mut PgConnection,
         team_id: Uuid,
         link_id: Uuid,
         archived_companies: bool,
-    ) -> Result<QualifiedRecords, RemovalError> {
+        contact: Option<Uuid>,
+    ) -> Result<QualifiedRecords, sqlx::Error> {
         let rows = sqlx::query_file!(
             "src/outbound/companies_repo/mailbox_removal/qualify.sql",
             team_id,
             link_id,
-            archived_companies
+            archived_companies,
+            contact
         )
         .fetch_all(&mut *conn)
-        .await
-        .map_err(db)?;
+        .await?;
         let mut records = QualifiedRecords::default();
         for row in rows {
             match row.record_type.as_str() {
@@ -72,7 +89,65 @@ impl CompaniesRepositoryImpl {
         }
         records.companies.sort_unstable();
         records.contacts.sort_unstable();
+        let span = tracing::Span::current();
+        span.record("companies", records.companies.len());
+        span.record("contacts", records.contacts.len());
         Ok(records)
+    }
+
+    /// Locks the people `found` holds, for a caller that already locked the
+    /// team's companies, and qualifies again until every person in the set is
+    /// locked. A rename that committed meanwhile makes its person worked on,
+    /// and deleting a company takes its people with it, so only a set read
+    /// under these locks is safe to delete. Returns it and the rounds taken.
+    #[tracing::instrument(
+        name = "crm.mailbox_records.lock_people",
+        skip_all,
+        fields(team_id = %team_id, link_id = %link_id, rounds = tracing::field::Empty),
+        err
+    )]
+    pub(in crate::outbound::companies_repo) async fn lock_qualified_people(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        link_id: Uuid,
+        mut found: QualifiedRecords,
+    ) -> Result<QualifiedRecords, CrmError> {
+        // Each round only adds locks; a set still growing after this many
+        // fails the teardown rather than hold the team's companies longer.
+        const ROUNDS: u32 = 3;
+        let db = |e: sqlx::Error| CrmError::StorageLayerError(e.into());
+        let mut locked = HashSet::new();
+        for round in 1..=ROUNDS {
+            let unlocked: Vec<Uuid> = found
+                .contacts
+                .iter()
+                .filter(|id| !locked.contains(*id))
+                .copied()
+                .collect();
+            if unlocked.is_empty() {
+                tracing::Span::current().record("rounds", round - 1);
+                return Ok(found);
+            }
+            sqlx::query!(
+                "SELECT id FROM crm_contacts WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+                &unlocked,
+            )
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(db)?;
+            locked.extend(unlocked);
+            found = Self::qualify_in(conn, team_id, link_id, false, None)
+                .await
+                .map_err(db)?;
+        }
+        tracing::Span::current().record("rounds", ROUNDS);
+        if found.contacts.iter().all(|id| locked.contains(id)) {
+            Ok(found)
+        } else {
+            Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "the people a mailbox teardown qualified kept changing"
+            )))
+        }
     }
 
     /// The actor's role and CRM access, re-read under a share lock so a
@@ -472,9 +547,54 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies).await?;
+        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies, None)
+            .await
+            .map_err(db)?;
         tx.commit().await.map_err(db)?;
         Ok(records)
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %team_id, link_id = %mailbox.link_id), err)]
+    async fn standing_admin_stop(
+        &self,
+        team_id: Uuid,
+        mailbox: &SharedMailbox,
+    ) -> Result<Option<Uuid>, RemovalError> {
+        // The consent's version moves one step on every change to its
+        // sharing, including the older Settings toggle that writes no history
+        // entry. A merge that rewrites a stopped owner's rules moves it too,
+        // one step with its `records_merged` entry, so the stop stands while
+        // those entries account for every step since it. Only the newest stop
+        // can stand: a later stop's own step is no merge.
+        sqlx::query_scalar!(
+            r#"SELECT a.event_id AS "event_id!"
+               FROM crm_email_consent c
+               CROSS JOIN LATERAL (
+                   SELECT s.event_id, s.policy_version
+                   FROM crm_email_policy_audit s
+                   WHERE s.team_id = c.team_id AND s.user_id = c.user_id
+                     AND s.link_id = c.link_id
+                     AND s.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation
+                     AND s.action = 'stopped_by_admin'
+                   ORDER BY s.event_id DESC
+                   LIMIT 1
+               ) a
+               WHERE c.team_id = $1 AND c.user_id = $2 AND c.link_id = $3
+                 AND c.policy_version - a.policy_version = (
+                     SELECT count(*)
+                     FROM crm_email_policy_audit m
+                     WHERE m.team_id = c.team_id AND m.user_id = c.user_id
+                       AND m.event_id > a.event_id
+                       AND m.action = 'records_merged'
+                       AND m.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation
+                 )"#,
+            team_id,
+            mailbox.user_id,
+            mailbox.link_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %scope.team_id, link_id = %mailbox.link_id), err)]
@@ -483,7 +603,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
         request_key: Uuid,
-    ) -> Result<bool, RemovalError> {
+    ) -> Result<Option<Uuid>, RemovalError> {
         let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
             .execute(&mut *tx)
@@ -512,7 +632,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?;
         if replayed {
             tx.commit().await.map_err(db)?;
-            return Ok(false);
+            return Ok(None);
         }
         let Some(stopped) = sqlx::query!(
             r#"UPDATE crm_email_consent SET enabled = FALSE, selected_enabled = FALSE
@@ -527,7 +647,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?
         else {
             tx.commit().await.map_err(db)?;
-            return Ok(false);
+            return Ok(None);
         };
         // What the member's own Stop cancels: unfinished history.
         sqlx::query!(
@@ -551,6 +671,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .map_err(|e| RemovalError::Crm(CrmError::StorageLayerError(e.into())))?;
         let actor = serde_json::to_value(EmailPolicyActorKind::System)
             .map_err(|e| RemovalError::Crm(CrmError::StorageLayerError(e.into())))?;
+        let event_id = Uuid::now_v7();
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_audit
                (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
@@ -558,7 +679,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $9, $10)"#,
             scope.team_id,
             mailbox.user_id,
-            Uuid::now_v7(),
+            event_id,
             stopped.link_id,
             stopped.consent_incarnation,
             stopped.policy_version,
@@ -571,7 +692,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         tx.commit().await.map_err(db)?;
-        Ok(true)
+        Ok(Some(event_id))
     }
 
     #[tracing::instrument(
@@ -620,7 +741,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
 
         span.record("phase", "qualify");
-        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await?;
+        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin, None)
+            .await
+            .map_err(db)?;
         if found.revision(mailbox.link_id) != command.revision {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
@@ -651,7 +774,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
-        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await? != found {
+        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin, None)
+            .await
+            .map_err(db)?
+            != found
+        {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
 

@@ -273,13 +273,76 @@ describe('command menu search ranking', () => {
     expect(ids(items, 'email')).toEqual(['open', 'go', 'create']);
   });
 
-  it('ranks a command whose word starts with a partial query among names starting with it', () => {
+  it.each([
+    {
+      query: 'setting',
+      label: 'Go to Settings',
+      names: ['Setting up CI', 'Settings page crashes'],
+    },
+    {
+      query: 'sett',
+      label: 'Go to Settings',
+      names: ['Setting up CI', 'Settings page crashes'],
+    },
+    { query: 'to sett', label: 'Go to Settings', names: ['To settle'] },
+    {
+      query: 'emai',
+      label: 'Go to Email',
+      names: ['Email digest', 'Email campaigns'],
+    },
+  ])(
+    'ranks an unused command whose last word starts with $query above recent names that start with it',
+    ({ query, label, names }) => {
+      const notes = names.map((name, index) =>
+        note(`note-${index}`, name, NOW - index * DAY)
+      );
+      const items = [...notes, command('command', label, 0)];
+      const expected = ['command', ...notes.map((item) => item.id)];
+      expect(ids(items, query)).toEqual(expected);
+      expect(ids([...items].reverse(), query)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    { query: 'set', label: 'Go to Settings', name: 'Settings page crashes' },
+    { query: 'se', label: 'Go to Settings', name: 'Settings page crashes' },
+    { query: 'ema', label: 'Go to Email', name: 'Email digest' },
+  ])(
+    'ranks a command whose last word starts with the short query $query among names starting with it',
+    ({ query, label, name }) => {
+      const items = [
+        note('contains', 'Make Settings into Modal'),
+        command('command', label, 0),
+        note('starts', name, NOW - DAY),
+      ];
+      expect(ids(items, query).slice(0, 2)).toEqual(['starts', 'command']);
+    }
+  );
+
+  it('ranks a command whose earlier word starts with a partial query among names starting with it', () => {
     const items = [
       note('contains', 'Make Settings into Modal'),
-      command('go', 'Go to Settings', 0),
+      command('tab', 'Go to settings tab 1', 0),
       note('starts', 'Settings page crashes', NOW - DAY),
     ];
-    expect(ids(items, 'sett')).toEqual(['starts', 'go', 'contains']);
+    expect(ids(items, 'sett')).toEqual(['starts', 'tab', 'contains']);
+  });
+
+  it('lifts a command whose last word starts with a partial query that an earlier word starts too', () => {
+    const items = [
+      command('command', 'Open note in notebook', 0),
+      note('starts', 'Notes review', NOW - DAY),
+    ];
+    expect(ids(items, 'note')).toEqual(['command', 'starts']);
+  });
+
+  it('keeps an old exact entity name ahead of a command a partial query names', () => {
+    const items = [
+      note('starts', 'Settings page crashes'),
+      command('go', 'Go to Settings', NOW),
+      note('exact', 'Setting', NOW - 60 * DAY),
+    ];
+    expect(ids(items, 'setting')).toEqual(['exact', 'go', 'starts']);
   });
 
   it('ranks an exact project name above a recently viewed channel that starts with it', () => {
@@ -1122,5 +1185,114 @@ describe('sameRankInput', () => {
 
     expect(sameRankInput([open], [open])).toBe(true);
     expect(sameRankInput([open], [command('open', 'Open', NOW)])).toBe(false);
+  });
+});
+
+describe('command keywords', () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+
+  function withKeywords(item: CommandMenuItem, keywords: string[]) {
+    if (item.kind !== 'command') throw new Error('expected a command');
+    return {
+      ...item,
+      searchText: `${keywords.join(' ')} ${item.searchText}`,
+      data: { ...item.data, keywords },
+    };
+  }
+
+  const logout = withKeywords(command('logout', 'Logout', 0), [
+    'sign out',
+    'log out',
+  ]);
+
+  it.each(['sign out', 'log out', 'Sign Out'])(
+    'ranks an unused command whose keyword is %s above recent names with its words',
+    (query) => {
+      const items = [
+        note('signed', 'User signed out unexpectedly'),
+        note('logging', 'Logging out loses drafts', NOW - DAY),
+        logout,
+      ];
+      expect(ids(items, query)[0]).toBe('logout');
+      expect(ids([...items].reverse(), query)[0]).toBe('logout');
+    }
+  );
+
+  it('lifts a command only for a keyword typed in full', () => {
+    const items = [note('signed', 'User signed out unexpectedly'), logout];
+    expect(ids(items, 'sign ou')).toEqual(['signed', 'logout']);
+  });
+
+  it.each([
+    { query: 'make', name: 'How we make decisions' },
+    { query: 'note', name: 'Team meeting notes' },
+    { query: 'add', name: 'Please add tests' },
+  ])(
+    'keeps a command whose one-word keyword is $query below $name',
+    ({ query, name }) => {
+      const create = withKeywords(command('create', 'Create task', 0), [
+        'new',
+        'make',
+        'add',
+        'note',
+      ]);
+      const items = [create, note('named', name)];
+      expect(ids(items, query)).toEqual(['named', 'create']);
+    }
+  );
+});
+
+describe('command verb keywords', () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+
+  function create(id: string, label: string, keywords: string[]) {
+    const item = command(id, label, 0);
+    if (item.kind !== 'command') throw new Error('expected a command');
+    return {
+      ...item,
+      searchText: `${keywords.join(' ')} ${label}`,
+      data: { ...item.data, keywords },
+    };
+  }
+
+  const createTask = create('task', 'Create task', ['new', 'make', 'add']);
+
+  it.each(['new task', 'add task', 'Make Task'])(
+    'ranks an unused command that %s names by a keyword and its last word above recent names starting with it',
+    (query) => {
+      const items = [
+        note('starts', `${query} backlog`),
+        note('contains', `Test ${query}`, NOW - DAY),
+        createTask,
+      ];
+      const expected = ['task', 'starts', 'contains'];
+      expect(ids(items, query)).toEqual(expected);
+      expect(ids([...items].reverse(), query)).toEqual(expected);
+    }
+  );
+
+  it('keeps an entity named exactly the query ahead of the command it names', () => {
+    const items = [createTask, note('exact', 'New Task', NOW - 60 * DAY)];
+    expect(ids(items, 'new task')).toEqual(['exact', 'task']);
+  });
+
+  it('keeps a name starting with a query whose first word is a noun keyword ahead', () => {
+    const form = create('form', 'Create form', ['new', 'survey', 'form']);
+    const items = [form, note('responses', 'Survey form responses')];
+    expect(ids(items, 'survey form')).toEqual(['responses', 'form']);
+  });
+
+  it('ranks a command a create verb and a partial word name with names starting with the query', () => {
+    const items = [createTask, note('starts', 'New tab layout', NOW)];
+    expect(ids(items, 'new ta')).toEqual(['starts', 'task']);
+  });
+
+  it('names a command by its label, not by another keyword', () => {
+    const items = [
+      create('folder', 'Create folder', ['new', 'make', 'add', 'project']),
+      create('project', 'Create project', ['new', 'make', 'add', 'project']),
+    ];
+    expect(ids(items, 'new project')[0]).toBe('project');
+    expect(ids([...items].reverse(), 'new project')[0]).toBe('project');
   });
 });

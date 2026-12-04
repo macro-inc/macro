@@ -87,6 +87,14 @@ events to the `macro.properties` Kafka topic.
   internal callers too; a new value mutator calls it as well. Deleting all of
   an entity's properties (`delete_entity_properties`) still removes it.
 
+- A Start Date never lands after the Due Date (`service_impl/start_and_due.rs`).
+  Given the writer's zone, which only GraphQL `setEntityProperty.timeZone`
+  sends (carried as `SetPropertyValue::Date.time_zone`, `serde(skip)`, so
+  REST neither takes nor documents it), a whole day on either side compares
+  by the calendar day it names there (`DateValue::day_in`): a start at 15:00
+  on a whole day's due date is kept. Two times, and writes without a zone,
+  compare by instant.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md` · Docs: `README.md`

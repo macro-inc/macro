@@ -37,6 +37,7 @@ import {
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useCrmContext } from '../context/crm-context';
+import { linkedinLinkLabel } from '../core/contact';
 import {
   chooseKept,
   keptChoices,
@@ -1313,7 +1314,11 @@ function ReviewSections(props: {
           </ul>
         </Section>
       </Show>
-      <Show when={props.review.conflicts.length > 0}>
+      <Show
+        when={
+          props.review.conflicts.length > 0 || props.review.linkedinConflict
+        }
+      >
         <Section title={t('crm.mergeConflicts')}>
           <div
             class="max-h-64 divide-y divide-edge-divider overflow-y-auto rounded-lg border border-edge-divider text-sm"
@@ -1348,6 +1353,30 @@ function ReviewSections(props: {
                 </div>
               )}
             </For>
+            <Show when={props.review.linkedinConflict}>
+              {(conflict) => (
+                <div class="grid grid-cols-[6rem_1fr_1fr] gap-3 px-3 py-2">
+                  <span class="min-w-0 truncate text-ink-muted">
+                    {t('crm.linkedin')}
+                  </span>
+                  <span class="min-w-0 wrap-break-word text-ink">
+                    {linkedinLinkLabel(conflict().kept)}
+                  </span>
+                  <span class="min-w-0 text-ink-muted">
+                    <For each={conflict().dropped}>
+                      {(dropped) => (
+                        <span class="block wrap-break-word">
+                          <s>{linkedinLinkLabel(dropped.url)}</s>{' '}
+                          <span class="text-xs text-ink-extra-muted touch:block">
+                            {sourceName(dropped.recordId)}
+                          </span>
+                        </span>
+                      )}
+                    </For>
+                  </span>
+                </div>
+              )}
+            </Show>
           </div>
         </Section>
       </Show>

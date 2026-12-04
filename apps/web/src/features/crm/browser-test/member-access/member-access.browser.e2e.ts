@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 test.beforeEach(async ({ context }) => {
   await context.route('https://**', (route) => route.abort());
@@ -76,10 +76,12 @@ test('revokes real workspace records, retains a shared pipeline, and restores ac
     await current
       .getByRole('button', { name: 'Check access', exact: true })
       .click();
-    await expect(
-      current.getByText("You don't have access to CRM").first()
-    ).toBeVisible();
   }
+  // Customers' default tab opens the shared pipeline instead of the denied screen.
+  await expect(page.getByTestId('shared-pipeline')).toBeVisible();
+  await expect(
+    pipeline.getByText("You don't have access to CRM").first()
+  ).toBeVisible();
   await expect(page.getByText('Private record content')).toHaveCount(0);
   await expect(pipeline.getByText('Private record detail')).toHaveCount(0);
   await expect(pipeline.getByTestId('record-disposals')).toHaveText('1');
@@ -105,18 +107,18 @@ test('revokes real workspace records, retains a shared pipeline, and restores ac
     await expect(current.getByTestId('shared-pipeline')).toBeVisible();
   }
   await page.getByRole('button', { name: 'Open records route' }).click();
-  await expect(
-    page.getByText("You don't have access to CRM").first()
-  ).toBeVisible();
-  // The real workspace receives the pipeline editor's record action and rejects it.
+  await expect(page.getByTestId('shared-pipeline')).toBeVisible();
+  await expect(page.getByText("You don't have access to CRM")).toHaveCount(0);
+  // The pipeline editor's record action opens the record's own access-denied state.
   await pipeline
     .getByRole('button', { name: 'Open referenced record' })
     .click();
-  await expect(pipeline.getByTestId('shared-pipeline')).toBeVisible();
+  await expect(
+    pipeline.getByText("You don't have access to CRM").first()
+  ).toBeVisible();
   await expect(pipeline.getByTestId('record-mounts')).toHaveText('1');
-  await expect(pipeline.getByText("You don't have access to CRM")).toHaveCount(
-    0
-  );
+  await pipeline.getByRole('button', { name: 'Open shared pipeline' }).click();
+  await expect(pipeline.getByTestId('shared-pipeline')).toBeVisible();
 
   allowed = true;
   for (const current of [page, pipeline]) {
@@ -124,6 +126,7 @@ test('revokes real workspace records, retains a shared pipeline, and restores ac
       .getByRole('button', { name: 'Check access', exact: true })
       .click();
   }
+  await page.getByRole('button', { name: 'Open records route' }).click();
   await expect(page.getByText('Private record content')).toBeVisible();
   await pipeline
     .getByRole('button', { name: 'Open referenced record' })
@@ -137,6 +140,40 @@ test('revokes real workspace records, retains a shared pipeline, and restores ac
     ).toBe(true);
   }
 });
+
+for (const shared of [true, false]) {
+  test(`Customers opens for a denied member ${shared ? 'on their shared pipeline' : 'on the denied screen without one'}`, async ({
+    page,
+  }, info) => {
+    await page.route('**/fixture-authority', (route) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          'x-macro-crm-access': '00000000-0000-7000-8000-000000000001:denied',
+        },
+        body: '{}',
+      })
+    );
+    await openFixture(page, shared ? '/' : '/?no-pipelines');
+    if (shared) {
+      await expect(page.getByTestId('shared-pipeline')).toBeVisible();
+      await expect(page.getByText("You don't have access to CRM")).toHaveCount(
+        0
+      );
+    } else {
+      await expect(
+        page.getByText("You don't have access to CRM").first()
+      ).toBeVisible();
+    }
+    await expect(page.getByText('Private record content')).toHaveCount(0);
+    const directory = process.env.CRM_ACCESS_SCREENSHOTS;
+    if (directory)
+      await page.screenshot({
+        path: `${directory}/${shared ? 'landing-pipeline' : 'no-shared-pipeline'}-${info.project.name}.png`,
+        fullPage: true,
+      });
+  });
+}
 
 test('the denied real workspace can reopen collapsed navigation and return to a shared pipeline', async ({
   page,
@@ -269,4 +306,62 @@ test('another list clears the selection made in the one left', async ({
     .getByRole('button', { name: 'Companies', exact: true })
     .click();
   await expect(page.getByText('2 selected')).toHaveCount(0);
+});
+
+test('Enter on a Customers control does what a click does, not open the highlighted row', async ({
+  context,
+  page,
+}, info) => {
+  // A touch device runs no list keys.
+  test.skip(info.project.name === 'phone');
+  await context.route('**/fixture-authority', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'x-macro-crm-access': '00000000-0000-7000-8000-000000000001:allowed',
+      },
+      body: '{}',
+    })
+  );
+  await openFixture(page, '/?keys&admin');
+  await expect(page.getByText('Private record content')).toBeVisible();
+  const opened = page.getByTestId('opened-row');
+  const sidebar = page.locator('aside[data-view-sidebar]');
+  const press = async (control: Locator) => {
+    await control.focus();
+    await page.keyboard.press('Enter');
+  };
+
+  const records = sidebar.getByRole('button', { name: 'Records', exact: true });
+  await press(records);
+  await expect(records).toHaveAttribute('aria-expanded', 'false');
+  await press(records);
+  await expect(records).toHaveAttribute('aria-expanded', 'true');
+
+  const people = sidebar.getByRole('button', { name: 'People', exact: true });
+  await press(people);
+  await expect(people).toHaveAttribute('aria-current', 'page');
+
+  for (const name of ['Create CRM record', 'Visibility']) {
+    await press(page.getByRole('button', { name, exact: true }).last());
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+
+  await press(sidebar.getByRole('button', { name: 'CRM settings' }));
+  await expect(page.getByText('In-workspace CRM settings')).toBeVisible();
+  await press(page.getByRole('button', { name: 'Close settings' }));
+  await expect(page.getByText('In-workspace CRM settings')).toHaveCount(0);
+  await expect(opened).toBeEmpty();
+
+  // A view picked with the mouse gives Enter back to the highlighted row.
+  await page.getByRole('button', { name: 'Open records route' }).click();
+  await sidebar.getByRole('button', { name: 'Companies', exact: true }).click();
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('company-a');
+
+  await page.getByRole('button', { name: 'Select two companies' }).click();
+  await press(page.getByRole('button', { name: 'Merge', exact: true }));
+  await expect(page.getByTestId('merge-open')).toHaveText('true');
 });

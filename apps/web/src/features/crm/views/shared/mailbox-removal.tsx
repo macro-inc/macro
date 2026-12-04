@@ -3,7 +3,15 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
-import { type JSX, Match, onCleanup, Show, Switch } from 'solid-js';
+import {
+  type Accessor,
+  type JSX,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  untrack,
+} from 'solid-js';
 import { TeamMemberRow } from '../../../settings/components/team-member-row';
 import {
   SettingsCard,
@@ -11,14 +19,11 @@ import {
   SettingsRow,
   SettingsSection,
 } from '../../../settings/primitives';
-import {
-  removalRecords,
-  restoreMessage,
-  trashDate,
-} from '../../components/mailbox-removal';
+import { restoreMessage, trashDate } from '../../components/mailbox-removal';
 import type { CrmQuery } from '../../context/crm-sources';
 import {
   type RemovalRefusal,
+  removalRecords,
   type SharedMailbox,
   type TrashCompany,
   type TrashContact,
@@ -122,7 +127,10 @@ export function SharedMailboxesSection(props: {
   userId: string | undefined;
   /** A person's display name, empty when it isn't known. */
   nameOf: (userId: string) => string;
-  menu: (mailbox: SharedMailbox, name: string) => JSX.Element;
+  menu: (
+    mailbox: Accessor<SharedMailbox>,
+    name: Accessor<string>
+  ) => JSX.Element;
 }) {
   const mailboxes = () => settled(props.query) ?? [];
   return (
@@ -150,6 +158,9 @@ export function SharedMailboxesSection(props: {
                 {(mailbox) => {
                   const name = () =>
                     props.nameOf(mailbox().userId) || mailbox().email;
+                  // Once per mailbox: when a removal changes the row, its ⋯
+                  // stays the element the prompt returns focus to.
+                  const menu = untrack(() => props.menu(mailbox, name));
                   return (
                     <TeamMemberRow
                       userId={mailbox().userId}
@@ -164,7 +175,7 @@ export function SharedMailboxesSection(props: {
                           ? t('crm.sharedMailboxSharing')
                           : t('crm.sharedMailboxStopped')
                       }
-                      menu={props.menu(mailbox(), name())}
+                      menu={menu}
                     />
                   );
                 }}

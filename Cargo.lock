@@ -467,6 +467,7 @@ dependencies = [
  "macro_uuid",
  "mcp_toolset",
  "model_owner",
+ "nom 8.0.0",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rmcp",
@@ -476,6 +477,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "sse-stream",
+ "subtle",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -720,7 +722,6 @@ dependencies = [
  "cursor_api_key",
  "cursor_cloud_agents",
  "database_env_vars",
- "database_syncs",
  "databases",
  "databases_sql",
  "document_storage_service_client",
@@ -1109,7 +1110,6 @@ dependencies = [
  "entity_registry",
  "entity_registry_db_utils",
  "feature_flags",
- "futures",
  "genai_telemetry",
  "harness_id",
  "jev",
@@ -5840,7 +5840,7 @@ dependencies = [
  "macro_aws_config",
  "macro_config",
  "macro_cors",
- "macro_db_client",
+ "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
@@ -5848,6 +5848,7 @@ dependencies = [
  "macro_queues",
  "macro_uuid",
  "model",
+ "model_owner",
  "nix 0.29.0",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -5862,11 +5863,13 @@ dependencies = [
  "sqs_worker",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tower-http",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "url",
  "utoipa",
  "utoipa-swagger-ui",
  "workspace-hack",
@@ -6071,6 +6074,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "unfurl",
+ "url",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -6614,45 +6618,6 @@ dependencies = [
  "utoipa",
  "uuid",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "database_syncs"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "call",
- "chrono",
- "databases",
- "entity_access",
- "granola_sync",
- "hex",
- "import_notion",
- "macro_authorization",
- "macro_db_migrator",
- "macro_event_broker",
- "macro_user_id",
- "macro_uuid",
- "model-error-response",
- "models_databases",
- "opentelemetry",
- "rootcause",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sqlx",
- "strum 0.27.2",
- "teams",
- "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "utoipa",
- "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -8207,6 +8172,7 @@ dependencies = [
  "notification",
  "rootcause",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "tracing",
  "workspace-hack",
@@ -8822,9 +8788,9 @@ dependencies = [
  "image",
  "macro_authorization",
  "macro_user_id",
+ "media_shape",
  "model-entity",
  "models_permissions",
- "nom 8.0.0",
  "opentelemetry",
  "rootcause",
  "serde",
@@ -9809,6 +9775,7 @@ dependencies = [
  "macro_event_broker",
  "macro_event_topics",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "mockall",
@@ -10161,6 +10128,7 @@ dependencies = [
 name = "graphql_email"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "async-graphql",
  "chrono",
  "email",
@@ -10314,6 +10282,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "futures",
  "graphql_common",
@@ -10334,20 +10303,10 @@ dependencies = [
 name = "graphql_registered_work"
 version = "0.1.0"
 dependencies = [
- "agent_session",
  "async-graphql",
- "async-stream",
- "attention_feed",
- "chrono",
  "futures",
  "graphql_common",
  "graphql_soup",
- "macro_user_id",
- "model-entity",
- "soup_realtime",
- "tokio",
- "tracing",
- "uuid",
  "workspace-hack",
 ]
 
@@ -10380,6 +10339,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
+ "chrono-tz",
  "email",
  "entity_access",
  "filter_ast",
@@ -12248,6 +12208,7 @@ dependencies = [
  "askama",
  "macro_env",
  "macro_user_id",
+ "mention_utils",
  "model-entity",
  "notification",
  "rootcause",
@@ -12326,6 +12287,7 @@ dependencies = [
  "document_sub_type",
  "filter_ast",
  "item_filters",
+ "model_owner",
  "predicate-index",
  "system_properties",
  "thiserror 2.0.18",
@@ -14012,6 +13974,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
+name = "media_shape"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "nom 8.0.0",
+ "workspace-hack",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14118,6 +14089,7 @@ dependencies = [
  "connection_gateway_client",
  "entity_access",
  "futures",
+ "image",
  "initiative",
  "ip_extractor",
  "macro_authorization",
@@ -14126,6 +14098,7 @@ dependencies = [
  "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
+ "media_shape",
  "mention_utils",
  "mockall",
  "model",
@@ -14144,12 +14117,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "static_file_service_client",
  "system_properties",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -14574,6 +14549,7 @@ name = "models_grouping"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "serde",
  "utoipa",
  "uuid",
@@ -14632,6 +14608,7 @@ name = "models_properties"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "schemars 1.2.1",
  "serde",
@@ -17240,6 +17217,7 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "entity_access",
  "entity_access_db_utils",
@@ -18533,7 +18511,7 @@ dependencies = [
 [[package]]
 name = "rs-libreoffice-bindings"
 version = "0.0.7"
-source = "git+https://github.com/macro-inc/rs-libreoffice-bindings?rev=056a40ddfac1d9650be30b9f0b4b934e9266c7dc#056a40ddfac1d9650be30b9f0b4b934e9266c7dc"
+source = "git+https://github.com/macro-inc/rs-libreoffice-bindings?rev=814a7638279aa1d5112d0e3f3d54b7732f47410f#814a7638279aa1d5112d0e3f3d54b7732f47410f"
 dependencies = [
  "bindgen",
  "cc",
@@ -20355,6 +20333,7 @@ dependencies = [
  "call",
  "channels",
  "chrono",
+ "chrono-tz",
  "cool_asserts",
  "cowlike",
  "crm",
@@ -21001,7 +20980,9 @@ dependencies = [
  "bytes",
  "macro_aws_config",
  "macro_service_urls",
+ "macro_tower_layers",
  "models_sfs",
+ "nom 8.0.0",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
@@ -21864,22 +21845,21 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_mailbox",
- "aws-sdk-kms",
  "chrono",
  "clap",
- "database_env_vars",
  "feature_flags",
- "macro_aws_config",
+ "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
+ "reqwest 0.13.4",
  "rootcause",
+ "serde",
  "sqlx",
  "team_agents",
- "thiserror 2.0.18",
  "tokio",
  "tracing",
- "uuid",
  "workspace-hack",
  "zeroize",
 ]

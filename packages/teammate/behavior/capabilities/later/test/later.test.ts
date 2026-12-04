@@ -134,6 +134,9 @@ const area = (
   let taskIds = 0;
   /** Each task's priority as Macro has it: set by the job, or by its owner in a test. */
   const taskPriorities = new Map<string, TaskPriority>();
+  /** The teammate's timer starts and stops, and the task it runs on now. */
+  const timerCalls: string[] = [];
+  const timer: { on?: string } = {};
   const tasks: JobTasks = {
     create: async (name) => {
       taskCalls.push(`create ${name}`);
@@ -148,6 +151,18 @@ const area = (
     priority: async (taskId) => taskPriorities.get(taskId),
     comment: async (taskId, text) =>
       void taskCalls.push(`${taskId} comment ${text}`),
+    // One timer, as Macro keeps one per person: starting stops the last.
+    startTimer: async (taskId) => {
+      timerCalls.push(`start ${taskId}`);
+      timer.on = taskId;
+    },
+    stopTimer: async (taskId) => {
+      if (timer.on === undefined) return 'none';
+      if (taskId !== undefined && timer.on !== taskId) return 'other';
+      timerCalls.push(`stop ${timer.on}`);
+      timer.on = undefined;
+      return 'stopped';
+    },
   };
   const work = later({
     jobs,
@@ -180,7 +195,9 @@ const area = (
     tasks,
     taskCalls,
     taskPriorities,
+    timerCalls,
     synced: new Map<string, Synced>(),
+    timing: new Map<string, string>(),
     join,
     state: { run: (owner: string) => `run/${owner}` },
     log: {
@@ -590,6 +607,53 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
     context.spans.recorded.find(({ name }) => name === 'agent.job.resume')
       ?.attributes['agent.job.resume.match']
   ).toBe('thread');
+});
+
+test('a message about something else resumes a blocked job, whose blocker said again word for word is not posted twice', async () => {
+  const context = area({
+    wake: async () => {
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: 'Google wants a phone number to finish my account.',
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // A new ask at the top of the DM: the only job blocked there resumes.
+  context.clock.advance(60_000);
+  const resumedJob = await resumeOn(context, {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      root: null,
+      thread: null,
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: '2026-01-05T11:00:00Z',
+      text: 'Sign up for Notion.',
+    },
+  });
+  expect(resumedJob?.status).toBe('queued');
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.woken[1]).toContain('report it again word for word');
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    'Google wants a phone number to finish my account.',
+  ]);
+  const waiting = await digestOf(context, 'j1');
+  expect(waiting.status).toBe('blocked');
+  expect(waiting.blocker?.messageId).toBe('p2');
+  expect(waiting.run?.fallback).toBeUndefined();
 });
 
 test('with two jobs blocked in one conversation, the reply run resumes the one it names', async () => {
@@ -1321,4 +1385,43 @@ test('the daily cap’s refusal still ends the run as before', async () => {
   await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
   await runAll(context);
   expect((await digestOf(context, 'j1')).status).toBe('failed');
+});
+
+test("a run is timed on its job's Macro task, as a person's timer, from start to end however it ends", async () => {
+  const context = area({
+    wake: async (text) =>
+      text.includes('credits') ? outOfCredits : { kind: 'done', reply: 'ok' },
+  });
+  await context.work.start({
+    task: 'Sign up.',
+    label: 'sign up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  // Nobody asked: no task, so no timer.
+  await context.work.start({ task: 'tidy', label: 'tidy' });
+  await context.work.start({
+    task: 'out of credits',
+    label: 'pay',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  expect(context.timerCalls).toEqual([
+    'start t1',
+    'stop t1',
+    // Paused for credits: its time so far is logged too.
+    'start t2',
+    'stop t2',
+  ]);
+  expect(context.timing.size).toBe(0);
+});
+
+test('a timer a cut-off run left running is stopped when the agent boots', async () => {
+  const context = area({});
+  await context.tasks.startTimer('t9');
+  const booting = { ...context, startup: { pending: { bootId: 'boot-2' } } };
+  await startUp(booting);
+  expect(context.timerCalls).toEqual(['start t9', 'stop t9']);
+  expect(context.logged).toContainEqual({ timer_dangling: 'stopped' });
 });

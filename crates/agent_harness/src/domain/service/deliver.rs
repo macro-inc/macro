@@ -2,6 +2,7 @@
 //! channel, compose it with channel context, and prompt the runtime.
 
 use super::*;
+use crate::domain::model::SandboxEgress;
 
 /// How long a session goes without user-visible activity before a runtime's
 /// dial stops restoring it.
@@ -106,6 +107,24 @@ where
             // replica was gone.
             self.restore_queue(session_id).await?;
         } else {
+            // Ask a live runtime for its running agent's credential before
+            // `bind` claims the session slot (and possibly the connection's
+            // handshake, which would otherwise wait on `attach_session` below).
+            // When no runtime is connected this returns `None` without waking
+            // a computer or touching the stored hash; `bind` still decides
+            // whether the session can attach.
+            let presented = match &session.acp_session_id {
+                Some(acp) => {
+                    self.runtimes
+                        .session_credential(session.bot_id, acp)
+                        .instrument(tracing::info_span!(
+                            "agent.session.credential_ask",
+                            agent.session.id = %session.id
+                        ))
+                        .await
+                }
+                None => None,
+            };
             // An external runtime is not ours to start - only its
             // operator can dial - but a bot whose runtime is already
             // connected just has not had this session bound to it
@@ -122,24 +141,82 @@ where
             if session.harness == harness_id::MACROD_HARNESS_SLUG {
                 attachment = attachment.initial_model(session.model.clone());
             }
-            let egress = self
-                .egress
-                .provision(session_id, session.owner_user()?, &session.mcp_servers)
-                .await?;
-            self.sessions
-                .set_egress_token_hash(session_id, &egress.session_token_hash)
-                .await?;
+            let egress = self.external_egress(&session, presented).await?;
             self.sessions
                 .attach_session(
                     session_id,
                     attachment
                         .permission_policy(permission_policy)
-                        .mcp_servers(self.egress.external_mcp_servers(&egress.sandbox)),
+                        .mcp_servers(self.egress.external_mcp_servers(&egress)),
                 )
                 .await?;
             self.restore_queue(session_id).await?;
         }
         Ok(session)
+    }
+
+    /// The egress environment an external session binds with.
+    ///
+    /// The runtime's agent may still be running from an earlier bind, holding
+    /// the token it was launched with; it cannot be handed a new one without
+    /// a relaunch. So the caller asks a live runtime for that token before
+    /// binding, and when it is the session's current one (its hash is the
+    /// stored hash) it is restored, as a container's is: nothing is minted or
+    /// stored, and the servers are listed fresh. Otherwise a new token is
+    /// minted and stored, and any stale-credential mark left from an earlier
+    /// agent is cleared: the runtime reports again after this load. The token
+    /// is never recorded, only whether one was presented and matched.
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(
+            agent.session.id = %session.id,
+            agent.session.credential_presented = tracing::field::Empty,
+            agent.session.credential_matched = tracing::field::Empty,
+            agent.session.credential = tracing::field::Empty,
+        )
+    )]
+    async fn external_egress(
+        &self,
+        session: &AgentSession,
+        presented: Option<agent_runtime_protocol::domain::credential::PresentedCredential>,
+    ) -> Result<SandboxEgress> {
+        let span = tracing::Span::current();
+        let owner = session.owner_user()?;
+        span.record("agent.session.credential_presented", presented.is_some());
+        if let Some(presented) = presented {
+            let token = agent_egress::domain::model::SessionToken::new(presented.expose());
+            let matched = self
+                .sessions
+                .egress_token_hash(session.id)
+                .await?
+                .is_some_and(|stored| token.matches_hash(&stored));
+            span.record("agent.session.credential_matched", matched);
+            if matched {
+                span.record("agent.session.credential", "restored");
+                return self
+                    .egress
+                    .restore(owner, token.as_str().to_owned(), &session.mcp_servers)
+                    .await;
+            }
+            tracing::warn!(
+                "the runtime's agent holds a credential that is no longer the session's"
+            );
+        }
+        let egress = self
+            .egress
+            .provision(session.id, owner, &session.mcp_servers)
+            .await?;
+        self.sessions
+            .set_egress_token_hash(session.id, &egress.session_token_hash)
+            .await?;
+        if session.runtime_credential_stale {
+            self.sessions
+                .set_runtime_credential_stale(session.id, false)
+                .await?;
+        }
+        span.record("agent.session.credential", "provisioned");
+        Ok(egress.sandbox)
     }
 
     /// Load a live external session onto its runtime's new connection.

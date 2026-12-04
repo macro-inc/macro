@@ -161,9 +161,14 @@ function verticalScrollParent(element: Element): HTMLElement | undefined {
   return styled;
 }
 
+const hasBox = (rect: DOMRect) => rect.width > 0 || rect.height > 0;
+
 /**
  * Anchors on `element` when any of it is on screen in the nearest container
- * that scrolls it vertically.
+ * that scrolls it vertically. The element can lose its box as the container
+ * narrows (a button label a container query hides), and a box-less element
+ * measures at the viewport's top: the anchor then follows the nearest
+ * ancestor that still has a box, at the offset it had when captured.
  */
 export function captureElementScrollAnchor(
   element: Element | undefined
@@ -176,15 +181,32 @@ export function captureElementScrollAnchor(
   const { top, bottom } = element.getBoundingClientRect();
   if (bottom < view.top || top > view.bottom) return undefined;
 
+  const ancestors: { node: Element; offset: number }[] = [];
+  for (
+    let node = element.parentElement;
+    node && node !== scroller;
+    node = node.parentElement
+  ) {
+    const rect = node.getBoundingClientRect();
+    if (hasBox(rect)) ancestors.push({ node, offset: top - rect.top });
+  }
+
   return {
     scroller,
-    anchor: relativeTo(scroller, view, top, () =>
-      element.isConnected ? element.getBoundingClientRect().top : undefined
-    ),
+    anchor: relativeTo(scroller, view, top, () => {
+      if (!element.isConnected) return undefined;
+      const rect = element.getBoundingClientRect();
+      if (hasBox(rect)) return rect.top;
+      for (const { node, offset } of ancestors) {
+        const ancestorRect = node.getBoundingClientRect();
+        if (hasBox(ancestorRect)) return ancestorRect.top + offset;
+      }
+      return undefined;
+    }),
   };
 }
 
-const SCROLL_HOLD_MS = 1000;
+export const SCROLL_HOLD_MS = 1000;
 const USER_SCROLL_EVENTS = [
   'wheel',
   'touchstart',
@@ -200,8 +222,13 @@ const activeHolds = new WeakMap<HTMLElement, () => void>();
  * one restore is not enough. Native scroll anchoring is off meanwhile so it
  * cannot shift the page towards a different anchor, and user scroll input
  * ends the hold. A new hold on the same scroller replaces the previous one.
+ * Returns a function that ends the hold early; it does nothing once the hold
+ * has ended.
  */
-export function holdScrollAnchor(scroller: HTMLElement, anchor: ScrollAnchor) {
+export function holdScrollAnchor(
+  scroller: HTMLElement,
+  anchor: ScrollAnchor
+): () => void {
   activeHolds.get(scroller)?.();
   const restore = () => restoreScrollAnchor(scroller, anchor);
   const overflowAnchor = scroller.style.overflowAnchor;
@@ -212,6 +239,7 @@ export function holdScrollAnchor(scroller: HTMLElement, anchor: ScrollAnchor) {
   for (const child of scroller.children) observer.observe(child);
 
   const release = () => {
+    if (activeHolds.get(scroller) !== release) return;
     activeHolds.delete(scroller);
     clearTimeout(timeout);
     observer.disconnect();
@@ -227,6 +255,7 @@ export function holdScrollAnchor(scroller: HTMLElement, anchor: ScrollAnchor) {
   activeHolds.set(scroller, release);
 
   restore();
+  return release;
 }
 
 /**

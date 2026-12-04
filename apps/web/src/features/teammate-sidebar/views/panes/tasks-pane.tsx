@@ -6,7 +6,9 @@ import {
 } from '@app/features/tasks-view/tasks-view-context';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { TagSetsQueryProvider } from '@property/tags/tag-sets-context';
+import { useTeamAgentTasksChanged } from '@queries/team-agents/activity';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Show } from 'solid-js';
 import { PaneError, PaneLoading, PaneMessage } from './pane-states';
@@ -44,7 +46,7 @@ export function TasksPane(props: { agent: TeamAgent }) {
               useTasksDataSource(state, options)
             }
           >
-            <TasksPaneList name={props.agent.name} />
+            <TasksPaneList agent={props.agent} />
           </TasksViewProvider>
         </TagSetsQueryProvider>
       )}
@@ -52,8 +54,14 @@ export function TasksPane(props: { agent: TeamAgent }) {
   );
 }
 
-function TasksPaneList(props: { name: string }) {
+function TasksPaneList(props: { agent: TeamAgent }) {
   const { source } = useTasksView();
+  // The gateway says when a task assigned to the teammate is created,
+  // changed or deleted; the list is read again with the viewer's access.
+  useTeamAgentTasksChanged(
+    () => props.agent.userId,
+    () => fireAndForget(source.refresh(), 'teammate-sidebar.tasks.refresh')
+  );
 
   return (
     <div data-teammate-tasks class="flex min-h-0 flex-1 flex-col">
@@ -69,7 +77,7 @@ function TasksPaneList(props: { name: string }) {
           <PaneMessage
             title={t('teammateSidebar.tasksEmpty')}
             description={t('teammateSidebar.tasksEmptyDescription', {
-              name: props.name,
+              name: props.agent.name,
             })}
           />
         }

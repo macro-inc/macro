@@ -17,7 +17,8 @@ agent_harness_service serves with the proxy pool. Both build
 hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
-placeholder `@agents.macro.invalid` address, no sign-in) →
+placeholder `@agents.macro.invalid` address, no sign-in; never shown: the
+name reads serve its mailbox address as `email`, or none) →
 `TeamService::add_team_agent` (included seat, no Stripe change) → workspace
 repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
 per-computer purchase with the computer linked to the agent
@@ -76,7 +77,13 @@ and pictures read finds the agent (DM title, mentions, member list). A picture
 change publishes `user.picture_changed` (the `AgentPictureEvents` port,
 authentication_service's `outbound/agent_picture_events.rs`), so contacts'
 clients refresh it live as for a person; a name change has no event, so other
-clients show it when they next read names. Then a name or job change is
+clients show it when they next read names. A generated face is drawn by
+the client; the look it was drawn from (`portrait`: a colour and a
+background) rides with `avatarUrl` at invite and on edit, is kept in
+`persona_seed.portrait` (only the list reads it, as `TeamAgent.portrait`, so
+the editor reopens on it), and is replaced whenever the picture changes: a
+picture without one (an upload, or `null`) clears it, and a `portrait`
+without `avatarUrl` is a 400. Then a name or job change is
 committed to the agent's repo through agent_git (`agent.json`'s `name`,
 `config/persona.json`'s `jobDescription`, every other key kept), which the
 agent picks up as it does a voice change; a repo not created yet is skipped,
@@ -101,6 +108,10 @@ The browser network routes (`/team_agents/me/browser_network`, `.../renew`,
 `.../failed`) take only the computer's browser network key
 (`x-macro-browser-network-key`, `domain/browser_network/key.rs`), never the
 agent's own Macro key (403), so the agent can't read a proxy's sign-in.
+The one other reader is agent_harness's CAPTCHA gateway, in its own process:
+`BrowserProxyService::exit_of` gives the proxy an agent's browser runs
+through now (none while it has no lease, or keeps one but fell back to
+direct), read-only, so an Enterprise reCAPTCHA is solved from that same exit.
 Each enrollment mints one beside the agent's key (`MACRO_BROWSER_NETWORK_KEY`
 in its environment, which the guest's `macro-agent-apply` moves into the
 browser network's own root-only credential; agent_harness sends it only to a
@@ -128,7 +139,7 @@ again or moved keeps it. It ends when renewals stop (`LEASE_STALE_AFTER`,
 past the grace window never keeps it: the lease ends and the agent gets in
 line, even before the sweep), when the
 agent moves to a free proxy in its preferred country, or when its proxy goes
-bad (three failed checks in a row, or one failed check after the computer
+bad (two failed checks in a row, or one failed check after the computer
 reports it failing for its current generation while it still holds it,
 `POST /me/browser_network/failed` with `probeFailed` or `forwarderExited`)
 or passes its provider's expiry. A check whose tunnel fails while Macro's
@@ -171,7 +182,11 @@ started. agent_harness_service runs `round` every minute: lapse, stale leases,
 checks, serving the line and gauges are separate steps, and one that fails
 is logged with its step (`agent browser proxy round step failed`) while the
 rest run. Imports (`teammates_admin proxies import`, see
-`tooling/teammates_admin/AGENTS.md`) lowercase hosts, refuse a list
+`tooling/teammates_admin/AGENTS.md`) go through agent_harness_service's
+internal `POST /internal/browser-proxies/import`
+(`inbound::browser_proxies_router`, with `GET .../status` and
+`POST .../drain`; internal key only, counts-only answers, a refused list
+named by line number), lowercase hosts, refuse a list
 giving one `host:port` two sign-ins, and report `added`, `rotated`,
 `revived` (a bad proxy listed again unchanged is healthy again) and
 `unchanged` from what the store actually wrote.
@@ -188,7 +203,7 @@ runs direct` with its `reason` and the counter `agent_browser_proxy.direct`
 by reason), which team admins and owners page newest first with
 `GET /team_agents/{agent_user_id}/browser_network/events` (cursor
 `beforeAt` + `beforeId`). Spans: `team_agents.browser_network`
-(`.renew`, `.failed`, `.events`), `team_agents.browser_proxies.round`,
+(`.renew`, `.failed`, `.events`, `.exit`), `team_agents.browser_proxies.round`,
 `.import`, `.drain` and `.probe`, recording proxy ids, generations and
 counts, never hosts or sign-ins. The probe passes on any answer from
 Macro's gateway; to an `http://` gateway (local stacks) the proxy's own
@@ -196,14 +211,18 @@ Macro's gateway; to an `http://` gateway (local stacks) the proxy's own
 `proxy_status`; otherwise `timeout`, `connect`, `builder` or `request`;
 `verdict` is `passed`, `failed` or `inconclusive`). Gauges
 `agent_browser_proxy.{usable,leased,free,bad,lapsed,waiting,waiting_asking}`
-and the counter `agent_browser_proxy.rounds`; the log lines `agent browser
-proxy pool exhausted` (error: waiters whose computers are asking browse
-directly and none is free), `agent browser proxy pool running low` (warn: `LOW_WATER` of the
-pool leased, or none free with nobody waiting) and `agent browser proxy
-marked bad` (warn) are what
-`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on; `agent
-browser proxy line not served` (error: asking waiters while proxies are free,
-so serving the line failed) has no monitor yet.
+and the counter `agent_browser_proxy.rounds`; the round span records the
+pool's state (`pool_state`: `healthy`, `running_low`, `exhausted`,
+`line_not_served`, from `PoolState::of`) with `free` and `waiting_asking`.
+An empty or exhausted pool is expected (its agents browse directly), so each
+replica logs the state only when it changes: `agent browser proxy pool
+exhausted` (warn: waiters whose computers are asking browse directly and
+none is free), `agent browser proxy pool running low` (warn: `LOW_WATER` of
+the pool leased, or none free with nobody waiting), `agent browser proxy
+pool has proxies to spare` (info) and `agent browser proxy line not served`
+(error: asking waiters while proxies are free, so serving the line failed;
+no monitor yet). Those and `agent browser proxy marked bad` (warn) are what
+`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on.
 
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
@@ -273,6 +292,21 @@ fails the read. The notification carries the report's `traceparent`; the
 listener opens `team_agent_activity.relay` per change under it and hands its
 own context on in `ActivityChange.traceparent`, so a screen's re-send joins
 the report's trace.
+
+The teammate sidebar's Tasks pane is kept live the same way
+(`domain/tasks_changed.rs`): `TasksChangedPushes::changed` takes a
+`TaskChange` (a task id, plus the assignees before and after an Assignees
+change, so an agent taken off a task hears it too), asks `TaskTeammates`
+which agent teammates it concerns, and pushes `team_agent_tasks_changed`
+(`{team_agent_id, channel_id}`, no task content) to the viewers of each
+one's 1:1 DMs through `TasksAudience`. Both audiences share
+`DirectMessageViewers` (DMs and their viewers, the agent left out, eight
+lookups at once). Pushes are coalesced per agent on each replica
+(`PushThrottle`): one at once, then at most one more per `PUSH_INTERVAL`
+(1 s), which every change inside the interval rides on. agent_harness_service
+feeds it from Kafka (`src/teammate_tasks.rs`). Span
+`team_agent.tasks_changed.push`: the agent's telemetry id, team id, counts
+and outcome.
 
 ## Start here
 

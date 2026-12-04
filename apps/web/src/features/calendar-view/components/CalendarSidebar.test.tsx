@@ -150,15 +150,13 @@ vi.mock('@core/user', () => ({
       : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`,
   tryMacroId: (id: string) => id,
   macroIdToEmail: (id: string) => id.slice('macro|'.length),
+  getShownEmailFor: (id: string) => id.slice('macro|'.length),
   useAugmentUserWithDmActivity:
     () => (user: { id: string; email: string; name?: string }) =>
       user,
 }));
 vi.mock('@core/component/UserIcon', () => ({
   UserIcon: () => <span />,
-}));
-vi.mock('@app/features/scheduling/calendar-actions', () => ({
-  CalendarSchedulingActions: () => null,
 }));
 
 // Keep the real people picker and ordering; replace only unrelated directory sources.
