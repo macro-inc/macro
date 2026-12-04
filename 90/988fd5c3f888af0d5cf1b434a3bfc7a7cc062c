@@ -1,0 +1,39 @@
+apps/web/src/features/notification-sounds/primitives/sound-player.ts
+  s_96756c75b44eac::t_b3a3e8faecb2fa 30-37,67,69-70,144-146,214
+apps/web/src/features/notification-sounds/browser-test/notification-sounds.browser.e2e.ts
+  s_96756c75b44eac::t_db70c206f12fca 8-9,21-26,308-345,349-362
+  s_96756c75b44eac::t_29ee5fb1419bb9 346-348
+  s_96756c75b44eac::t_5ed527e6a0ad13 363
+apps/web/src/features/notification-sounds/primitives/sound-player.test.ts
+  s_96756c75b44eac::t_4ec7c73396c780 6-32,57,61,70,76-78,121-122,220-223,225-228,231,236-252
+  s_96756c75b44eac::t_1204d29c36b065 219,224,229-230,232-235
+  s_89f96a40917feb::t_04654fc4b21d1c 253
+apps/web/src/features/notification-sounds/browser-test/fixture.tsx
+  s_96756c75b44eac::t_db70c206f12fca 24,43,45-50
+docs/agent-guide/calls.md
+  s_96756c75b44eac::t_97775a88ecdc8f 129-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "90988fd5c3f888af0d5cf1b434a3bfc7a7cc062c",
+  "prompts": {},
+  "sessions": {
+    "s_89f96a40917feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56e5e406-c54f-4688-89fb-d4da00d4df13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_96756c75b44eac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6933d79-f47c-4c3e-be91-fdc60019cc7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
