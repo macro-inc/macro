@@ -25,8 +25,8 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 // tells them apart, two changes to a property with a long name, four picks
 // that leave a multi-select with four long options, and one option added to
 // another. Below it, the property changes as the full Activity screen lists
-// them, on a wider line that names the person, with a merge into a company
-// that names the company, then the same screen in a narrow split, then as an
+// them, on a wider line that names the person, with two changes to a
+// property since deleted and a merge into a company that names the company, then the same screen in a narrow split, then as an
 // AI tool card lists them, without the actor. The records come in as the
 // service sends them, so the screen names them only if it reads their types.
 applyTheme('Macro Light');
@@ -74,7 +74,12 @@ const companyMerge: ActivityEvent = {
   },
 };
 
-const pointsChange = (id: string, value: number, ago: number) =>
+const pointsChange = (
+  id: string,
+  value: number,
+  ago: number,
+  property = 'expected-points'
+) =>
   ({
     id,
     actorId: 'user-a',
@@ -83,7 +88,7 @@ const pointsChange = (id: string, value: number, ago: number) =>
     occurredAt: new Date(Date.now() - ago).toISOString(),
     action: {
       kind: 'property-changed',
-      property: 'expected-points',
+      property,
       from: undefined,
       to: { type: 'Number', value },
     },
@@ -216,6 +221,8 @@ const screenEntries = () =>
     pointsChange('event-points-2', 3, 120_000),
     pointsChange('event-points-1', 2, 180_000),
     companyMerge,
+    pointsChange('event-deleted-2', 5, 300_000, 'deleted-property'),
+    pointsChange('event-deleted-1', 4, 360_000, 'deleted-property'),
   ]);
 
 function ScreenFeed(props: { label: string; class: string }) {

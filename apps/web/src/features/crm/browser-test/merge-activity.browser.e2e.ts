@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 // A cold Vite server compiles the app's shared modules for the first page.
 test.setTimeout(120_000);
@@ -23,6 +23,16 @@ function shownOf(element: Element) {
     clipped: element.scrollWidth > element.clientWidth,
     inside: own.right <= visibleRight + 0.5,
   };
+}
+
+// A row fits its record to the line on the frame after the line resizes.
+function nextFrame(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
 }
 
 // The line keeps the person's whole icon and at least `letters` px of the name.
@@ -467,6 +477,107 @@ for (const device of DEVICES) {
             ).toEqual([]);
           }
         }
+      }
+    });
+
+    test('a cut record name on a narrow Activity screen ends in an ellipsis', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      await expect(
+        page.locator('[data-activity-action="property-changed"]').first()
+      ).toBeVisible({ timeout: 30_000 });
+      const widths: Record<string, number[]> = {
+        // Narrower, the actor, verb, count and time leave no room for the
+        // record's icon and ellipsis.
+        'Activity screen in a narrow split': [400, 390, 375, 360],
+      };
+      for (const [name, steps] of Object.entries(widths)) {
+        const feed = page.getByRole('region', { name, exact: true });
+        for (const width of steps) {
+          await feed.evaluate((element, px) => {
+            (element as HTMLElement).style.width = `${px}px`;
+          }, width);
+          await expect
+            .poll(() => feed.evaluate((element) => element.clientWidth))
+            .toBeLessThanOrEqual(width);
+          await nextFrame(page);
+          const rows = feed
+            .locator('[data-activity-action="property-changed"]')
+            .filter({ hasText: 'Sam Rivera' });
+          expect(await rows.count()).toBeGreaterThan(0);
+          for (const row of await rows.all()) {
+            const label = `${name} at ${width}px, ${await row.innerText()}: `;
+            const shown = await row.getByText('Sam Rivera').evaluate(shownOf);
+            expect(
+              shown.inside,
+              `${label}the person's name, or its ellipsis when cut, ends inside the line`
+            ).toBe(true);
+            expect(
+              shown.width,
+              `${label}the person's name has room for its ellipsis`
+            ).toBeGreaterThanOrEqual(10);
+            await expectPersonShown(row, 0, label);
+          }
+        }
+      }
+      await page.screenshot({
+        path: test.info().outputPath('cut-record-names.png'),
+      });
+    });
+
+    test("a change to a deleted property keeps 'a property' whole until the person is down to its icon", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const feed = page.getByRole('region', {
+        name: 'Activity screen',
+        exact: true,
+      });
+      const row = feed
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'a property' });
+      await expect(row).toContainText('2 changes', { timeout: 30_000 });
+      for (const [width, whole] of [
+        [420, true],
+        [390, false],
+        [360, false],
+      ] as const) {
+        await feed.evaluate((element, px) => {
+          (element as HTMLElement).style.width = `${px}px`;
+        }, width);
+        await expect
+          .poll(() => feed.evaluate((element) => element.clientWidth))
+          .toBe(width);
+        await nextFrame(page);
+        const phrase = await row
+          .getByText('a property', { exact: true })
+          .evaluate(shownOf);
+        const person = await row.getByText('Sam Rivera').evaluate(shownOf);
+        await expectPersonShown(row, 0, `${width}px: `);
+        expect(
+          person.inside,
+          `${width}px: the person's name, or its ellipsis, ends inside the line`
+        ).toBe(true);
+        expect(
+          person.width,
+          `${width}px: the person's name has room for its ellipsis`
+        ).toBeGreaterThanOrEqual(10);
+        expect(person.clipped, `${width}px: the person gives way first`).toBe(
+          true
+        );
+        expect(
+          phrase.clipped,
+          whole
+            ? `${width}px: 'a property' keeps its words`
+            : `${width}px: 'a property' shortens once the person is down to its icon`
+        ).toBe(!whole);
       }
     });
 
