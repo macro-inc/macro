@@ -1,0 +1,27 @@
+services/mcp_auth_proxy_service/src/inbound/axum_router/test.rs
+  s_73a509057e88e5::t_3fd44a00505c52 690-691
+services/mcp_auth_proxy_service/src/outbound/fusionauth.rs
+  s_73a509057e88e5::t_8104ed6b1dc8ba 121-130
+services/mcp_auth_proxy_service/src/outbound/fusionauth/test.rs
+  s_73a509057e88e5::t_ee2fd44c344248 117-180
+services/mcp_auth_proxy_service/templates/broker_page.css
+  s_73a509057e88e5::t_b49602e5ea7acd 10,27,243-244
+services/mcp_auth_proxy_service/templates/sign_in_choice.html
+  s_73a509057e88e5::t_652b9c36696f5a 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6e448ac7ae19cd4b5d4914aa7ffb04aed84f096d",
+  "prompts": {},
+  "sessions": {
+    "s_73a509057e88e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f4f699e-9764-48f0-a57f-31f85c26c1ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
