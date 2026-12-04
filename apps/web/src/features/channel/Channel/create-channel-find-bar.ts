@@ -41,7 +41,7 @@ type CreateChannelFindBarOptions = {
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
-  /** Takes focus when the bar closes and what had it before is gone. */
+  /** Takes focus when the bar closes with nowhere to give it back to. */
   focusMessageList: () => void;
 };
 

@@ -49,8 +49,8 @@ between opening the bar and the field taking it. Every close path
 (Escape, the close button, `Cmd+F` while the field has the focus) gives the
 focus back there; an editor takes it through its own `focus()`, which keeps
 its caret, since the browser's alone puts the caret at the editor's start.
-When that element is gone or hidden, as the menu item the bar was opened from
-is, the surface's fallback takes it; the channel passes its message list, as
+When nothing had the focus, as when the channel's menu opens the bar, or that
+element is gone or hidden, the surface's fallback takes it; the channel passes its message list, as
 the composer's own Escape does.
 
 ## How it was found

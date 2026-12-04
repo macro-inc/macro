@@ -61,8 +61,9 @@ type FindBarControllerOptions = {
    */
   onBeforeSubmit?: () => void;
   /**
-   * Takes focus when the bar closes and the element focused before it opened
-   * is gone, as a menu item the bar was opened from is.
+   * Takes focus when the bar closes with nowhere to give it back to: nothing
+   * had it when the bar opened, as when a menu opens it, or that is gone or
+   * hidden.
    */
   fallbackFocus?: () => void;
 };
