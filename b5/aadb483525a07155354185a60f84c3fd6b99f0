@@ -44,12 +44,15 @@ packages/sdk/generated/notification/types.gen.ts
   s_931fae5e9af16d::t_1afb5ed57ab096 1606-1612,1958-1981
 packages/sdk/generated/scheduled-action/sdk.gen.ts
   s_931fae5e9af16d::t_13bdd43df9f642 283-308
+  s_375f0ee26f032e::t_b65d48db556824 5
 packages/sdk/generated/scheduled-action/types.gen.ts
   s_931fae5e9af16d::t_9732fe3e84b8a3 19-32,966-975,1748-1781,3505-3604
 packages/sdk/specs/notification.json
   s_931fae5e9af16d::t_182fd32d4f450f 4088-4102,4566-4590
 packages/sdk/specs/scheduled-action.json
   s_931fae5e9af16d::t_67eec8fee9a4df 1990-2219,3617-3633,5315-5327,6456,6505-6558
+packages/sdk/generated/scheduled-action/index.ts
+  s_375f0ee26f032e::t_b65d48db556824 4
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -57,6 +60,14 @@ packages/sdk/specs/scheduled-action.json
   "base_commit_sha": "b5aadb483525a07155354185a60f84c3fd6b99f0",
   "prompts": {},
   "sessions": {
+    "s_375f0ee26f032e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d0d537c-cb3f-4afe-b8bc-eb30c999a195",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
     "s_544dc3384d6509": {
       "agent_id": {
         "tool": "claude",
