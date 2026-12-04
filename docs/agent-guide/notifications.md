@@ -204,8 +204,9 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place (a company's or contact's Discussion row at its message, as the
-desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place, at its comment or message as the desktop preview does (a
+task's Discussion sheet, a document's Discussion or anchored thread, a project's,
+company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
