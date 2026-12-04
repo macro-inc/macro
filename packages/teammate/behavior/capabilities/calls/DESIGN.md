@@ -38,8 +38,12 @@ it nor its brain's tools can read the enrollment's secrets.
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
   call fetches the remote's main and reads the file there
-  (`voice-file.ts`), so a new voice is used on the next call without a pull
-  or restart; the checkout's copy is the fallback. A file that names no
+  (`readVoiceFile` in `voice-file.ts`, which settings and About read
+  without the fetch), so a new voice is used on the next call without a
+  pull or restart. A failed fetch reads the remote's main as last fetched,
+  and an unreadable one the checkout's copy, each on a failed
+  `agent.voice_read` span (`fetch_failed`, `remote_unread`) and a line on
+  the join's stderr. A file that names no
   Aura-2 voice fails the join. The agent lists and changes it as its
   `voice` setting (`mySettings`, `setMySetting`), which goes through
   `setVoice`.

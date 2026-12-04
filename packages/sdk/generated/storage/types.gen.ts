@@ -17059,6 +17059,16 @@ export type OtherCompanyPerson = {
 };
 
 /**
+ * The people outside the caller's team who can open an entity.
+ */
+export type OutsideTeamPeopleResponse = {
+    /**
+     * Their user ids, the people it is shared with by name first.
+     */
+    user_ids: Array<MacroUserIdStr>;
+};
+
+/**
  * A pending pairing, as shown to the approving user.
  */
 export type PairingDetails = {
@@ -36463,6 +36473,43 @@ export type AccessRequestsSetDirectErrors = {
 export type AccessRequestsSetDirectResponses = {
     200: unknown;
 };
+
+export type GetOutsideTeamPeopleData = {
+    body?: never;
+    path: {
+        /**
+         * Entity type (document or initiative)
+         */
+        entity_type: string;
+        /**
+         * Entity ID
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/entity/{entity_type}/{entity_id}/outside_team_people';
+};
+
+export type GetOutsideTeamPeopleErrors = {
+    /**
+     * Not a document or project
+     */
+    400: unknown;
+    /**
+     * The caller cannot edit the entity
+     */
+    401: unknown;
+    /**
+     * Entity not found
+     */
+    404: unknown;
+};
+
+export type GetOutsideTeamPeopleResponses = {
+    200: OutsideTeamPeopleResponse;
+};
+
+export type GetOutsideTeamPeopleResponse = GetOutsideTeamPeopleResponses[keyof GetOutsideTeamPeopleResponses];
 
 export type GetEntityPermissionData = {
     body?: never;
