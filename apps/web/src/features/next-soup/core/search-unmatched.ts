@@ -17,6 +17,7 @@ import {
   joinKnownNames,
   MAX_PERSON_NAMES,
   reachesEmail,
+  readerTerm,
   readSearchOperators,
   type SearchOperatorBinding,
   type SearchOperatorGroup,
@@ -179,7 +180,7 @@ function readQueryTokens(
     bindings
   );
   const read = readSearchOperators(
-    tokens.map(({ term }) => term),
+    tokens.map(({ token, term }) => readerTerm(token, term)),
     true,
     bindings
   );

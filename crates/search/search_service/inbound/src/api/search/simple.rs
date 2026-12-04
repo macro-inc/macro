@@ -23,7 +23,7 @@ pub mod simple_unified;
 
 pub(in crate::api) mod sources;
 #[cfg(test)]
-mod test_support;
+pub(in crate::api::search) mod test_support;
 
 pub fn router<
     Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,

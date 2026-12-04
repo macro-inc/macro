@@ -1,8 +1,5 @@
 use super::*;
-use crate::api::search::simple::test_support::UnreachableChannelNames;
-use channels_core::channel_names::{
-    ChannelNameMatch, ChannelNamePattern, ChannelNameSearch, ChannelNames, ChannelNamesFuture,
-};
+use crate::api::search::simple::test_support::{RecordingChannelNames, UnreachableChannelNames};
 use search_cursor_types::SearchCursorOption;
 
 /// Organization channels no longer exist, so an `org_id` filter matches no
@@ -63,43 +60,6 @@ async fn the_name_search_span_leaves_out_the_words_and_the_searcher() {
     assert!(span.values().all(|value| {
         !value.contains("severance") && !value.contains("redundancy") && !value.contains('@')
     }));
-}
-
-/// Records the name searches it is asked for and matches nothing.
-#[derive(Default)]
-struct RecordingChannelNames(std::sync::Mutex<Vec<Vec<ChannelNamePattern>>>);
-
-impl ChannelNames for RecordingChannelNames {
-    type Err = sqlx::Error;
-
-    fn batch_resolve_channel_names<'a>(
-        &'a self,
-        _: &'a [sqlx::types::Uuid],
-        _: macro_user_id::user_id::MacroUserIdStr<'a>,
-    ) -> ChannelNamesFuture<'a, std::collections::HashMap<sqlx::types::Uuid, String>, Self::Err>
-    {
-        Box::pin(async { Ok(std::collections::HashMap::new()) })
-    }
-
-    fn resolve_channel_name_for_viewers<'a>(
-        &'a self,
-        _: sqlx::types::Uuid,
-        _: &'a [macro_user_id::user_id::MacroUserIdStr<'a>],
-    ) -> ChannelNamesFuture<
-        'a,
-        std::collections::HashMap<macro_user_id::user_id::MacroUserIdStr<'static>, String>,
-        Self::Err,
-    > {
-        Box::pin(async { Ok(std::collections::HashMap::new()) })
-    }
-
-    fn match_channel_names<'a>(
-        &'a self,
-        search: ChannelNameSearch<'a>,
-    ) -> ChannelNamesFuture<'a, Vec<ChannelNameMatch>, Self::Err> {
-        self.0.lock().unwrap().push(search.patterns.to_vec());
-        Box::pin(async { Ok(Vec::new()) })
-    }
 }
 
 /// The Search field sends a quoted query as typed, quotes and all, with exact

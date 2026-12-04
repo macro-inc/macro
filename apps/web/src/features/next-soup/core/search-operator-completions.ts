@@ -24,6 +24,7 @@ import {
   type SearchOperatorType,
   searchOperatorTypeNamed,
   searchOperatorTypeNames,
+  splitOperatorTerms,
   splitSearchTerms,
 } from './search-operators';
 
@@ -278,7 +279,7 @@ function textBeforeToken(text: string): string {
 /** The `type:` operators written before the token being typed. */
 function typeGroupsBefore(text: string) {
   return readSearchOperators(
-    splitSearchTerms(textBeforeToken(text))
+    splitOperatorTerms(textBeforeToken(text))
   ).groups.filter((group) => group.name === 'type');
 }
 

@@ -4,6 +4,8 @@
 //! double-quoted phrases, in straight or curly quotes, so callers can build
 //! AND-of-terms queries where each quoted span counts as a single phrase term.
 //! Used by both the unified dispatch and the channel-only endpoint.
+//! [`split_operator_terms`] splits them for the operator reader, keeping an
+//! `OR` typed in quotes a word, and [`typed_terms`] keeps each as typed too.
 //! [`drop_wordless_terms`] then removes the terms no indexed text can match,
 //! [`take_left_out_terms`] reads the words a minus leaves out, and
 //! `search_service_core::term_matching` decides how the remaining terms
@@ -12,6 +14,7 @@
 use opensearch_types::search::documents::DocumentTermMatching;
 use search_types::{MatchType, TermMatching};
 
+use crate::api::search::search_operators::is_or;
 use crate::api::search::simple::SearchError;
 
 /// Whether `c` opens or closes a phrase: a straight double quote or a curly
@@ -38,34 +41,116 @@ pub(in crate::api::search) fn trimmed_query(query: &str) -> Result<&str, SearchE
     Ok(query)
 }
 
+/// A search term as typed, phrase quotes and all, and as it is searched.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::api::search) struct TypedTerm {
+    pub typed: String,
+    pub text: String,
+}
+
+impl TypedTerm {
+    /// Whether the term is the `OR` that joins two words or operators: typed
+    /// without quotes, since a quoted `"OR"` is the word.
+    pub(in crate::api::search) fn is_or(&self) -> bool {
+        is_or(&self.typed)
+    }
+
+    /// Whether the term is the word `OR`, typed in quotes.
+    pub(in crate::api::search) fn is_quoted_or(&self) -> bool {
+        is_or(&self.text) && !self.is_or()
+    }
+}
+
+/// Splits search terms by whitespace outside double-quoted phrases, keeping
+/// each as typed and without its quotes.
+pub(in crate::api::search) fn typed_terms(terms: &[String]) -> Vec<TypedTerm> {
+    let joined = terms.join(" ");
+    let mut result = Vec::new();
+    let mut typed = String::new();
+    let mut text = String::new();
+    let mut in_quotes = false;
+    for c in joined.chars() {
+        if c.is_whitespace() && !in_quotes {
+            push_term(&mut result, &mut typed, &mut text);
+            continue;
+        }
+        typed.push(c);
+        if is_phrase_quote(c) {
+            in_quotes = !in_quotes;
+        } else {
+            text.push(c);
+        }
+    }
+    push_term(&mut result, &mut typed, &mut text);
+    result
+}
+
+fn push_term(result: &mut Vec<TypedTerm>, typed: &mut String, text: &mut String) {
+    let term = text.trim();
+    if !term.is_empty() {
+        result.push(TypedTerm {
+            typed: typed.trim().to_string(),
+            text: term.to_string(),
+        });
+    }
+    typed.clear();
+    text.clear();
+}
+
 /// Splits search terms by whitespace, preserving double-quoted phrases.
 /// e.g. `["hello world"]` → `["hello", "world"]`
 /// e.g. `[r#""hello world" test"#]` → `["hello world", "test"]`
 /// e.g. `["“hello world” test"]` → `["hello world", "test"]`
 pub(in crate::api::search) fn split_search_terms(terms: &[String]) -> Vec<String> {
-    let joined = terms.join(" ");
-    let mut result = Vec::new();
-    // Regex-free parser: iterate chars, track quoted state
-    let mut current = String::new();
-    let mut in_quotes = false;
-    for c in joined.chars() {
-        match c {
-            c if is_phrase_quote(c) => in_quotes = !in_quotes,
-            c if c.is_whitespace() && !in_quotes => {
-                let trimmed = current.trim().to_string();
-                if !trimmed.is_empty() {
-                    result.push(trimmed);
-                }
-                current.clear();
+    typed_terms(terms)
+        .into_iter()
+        .map(|term| term.text)
+        .collect()
+}
+
+/// The terms the operator reader reads: [`split_search_terms`]'s, except that
+/// an `OR` typed in quotes keeps them (`"OR"`), so the reader takes it for the
+/// word to find rather than the `OR` that joins.
+pub(in crate::api::search) fn split_operator_terms(terms: &[String]) -> Vec<String> {
+    typed_terms(terms)
+        .into_iter()
+        .map(|term| {
+            if term.is_quoted_or() {
+                format!("\"{}\"", term.text)
+            } else {
+                term.text
             }
-            _ => current.push(c),
-        }
+        })
+        .collect()
+}
+
+/// `term` as it is searched: an `OR` [`split_operator_terms`] kept in quotes
+/// without them.
+pub(in crate::api::search) fn as_searched(term: String) -> String {
+    match term
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .filter(|word| is_or(word))
+    {
+        Some(word) => word.to_string(),
+        None => term,
     }
-    let trimmed = current.trim().to_string();
-    if !trimmed.is_empty() {
-        result.push(trimmed);
-    }
-    result
+}
+
+/// The words a channel's name is matched with, from the name term as typed:
+/// without the `OR` that joins them, unless no other word with a letter or
+/// digit is left, since a channel's name is matched word by word and that
+/// `OR` is no word to find. A quoted `OR`, alone or in a phrase, stays.
+pub(in crate::api::search) fn channel_name_search_term(terms: &[TypedTerm]) -> String {
+    let finds_a_word =
+        |term: &TypedTerm| !term.is_or() && term.text.chars().any(char::is_alphanumeric);
+    let keeps_ors = !terms.iter().any(finds_a_word);
+    terms
+        .iter()
+        .filter(|term| keeps_ors || !term.is_or())
+        .map(|term| term.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Drops the terms the index can never match. The indexed text fields use the

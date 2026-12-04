@@ -334,7 +334,8 @@ typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
 them, a short Command K keeping each highlighted **Search for** suggestion
-in view, and Cmd+K listing the search service's names while the cache doesn't
+in view (a very short one too, where three rows fit the list but not the
+card), and Cmd+K listing the search service's names while the cache doesn't
 answer, with the fixture's `stalled-cache`; `GLOBAL_SEARCH_SCREENSHOT_DIR`
 saves those cases' screenshots) has a
 backend-free regression:
@@ -918,8 +919,12 @@ language's messages arrive switches once they load:
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
-states, and the controls that show the rest of a long list and hide it again,
-by mouse and keyboard, in the same suite. Agenda's rows, the phone Month
+states, the controls that show the rest of a long list and hide it again,
+by mouse and keyboard, and how a series repeats, worded on the reader's
+days (a Tokyo Thursday morning repeats on Wednesdays in New York; a rule no
+wording says there names Tokyo's zone), in the same suite. Event details and
+forwarded invitations, not translated yet, say how a series repeats in
+English (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
 real components), while the composer, not translated yet, keeps its All day toggle
 in English beside its other labels (`composer.browser.e2e.ts`).

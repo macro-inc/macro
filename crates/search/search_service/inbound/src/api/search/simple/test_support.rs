@@ -1,3 +1,4 @@
+use channels_core::channel_names::ChannelNamePattern;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::types::Uuid;
 use std::{collections::HashMap, time::Duration};
@@ -43,5 +44,44 @@ impl ChannelNames for UnreachableChannelNames {
         _: ChannelNameSearch<'a>,
     ) -> ChannelNamesFuture<'a, Vec<ChannelNameMatch>, Self::Err> {
         Box::pin(self.read())
+    }
+}
+
+/// Records the name searches it is asked for and matches nothing.
+#[derive(Default)]
+pub(in crate::api::search) struct RecordingChannelNames(
+    pub(in crate::api::search) std::sync::Mutex<Vec<Vec<ChannelNamePattern>>>,
+);
+
+impl ChannelNames for RecordingChannelNames {
+    type Err = sqlx::Error;
+
+    fn batch_resolve_channel_names<'a>(
+        &'a self,
+        _: &'a [sqlx::types::Uuid],
+        _: macro_user_id::user_id::MacroUserIdStr<'a>,
+    ) -> ChannelNamesFuture<'a, std::collections::HashMap<sqlx::types::Uuid, String>, Self::Err>
+    {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+
+    fn resolve_channel_name_for_viewers<'a>(
+        &'a self,
+        _: sqlx::types::Uuid,
+        _: &'a [macro_user_id::user_id::MacroUserIdStr<'a>],
+    ) -> ChannelNamesFuture<
+        'a,
+        std::collections::HashMap<macro_user_id::user_id::MacroUserIdStr<'static>, String>,
+        Self::Err,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+
+    fn match_channel_names<'a>(
+        &'a self,
+        search: ChannelNameSearch<'a>,
+    ) -> ChannelNamesFuture<'a, Vec<ChannelNameMatch>, Self::Err> {
+        self.0.lock().unwrap().push(search.patterns.to_vec());
+        Box::pin(async { Ok(Vec::new()) })
     }
 }

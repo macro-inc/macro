@@ -157,6 +157,9 @@ pub struct UnifiedSearch<Inputs> {
     pub search_on: SearchOn,
     /// The text names read outside the index are matched with.
     pub query: String,
+    /// The text channel names are matched with: [`Self::query`]'s words
+    /// without the `OR` that joins them, as the caller read them.
+    pub channel_query: String,
     /// The query's terms, matched against the index.
     pub terms: Vec<String>,
     /// The words and phrases a minus left out, for every kind searched.
@@ -256,6 +259,7 @@ where
             draws_allowance,
             search_on,
             query,
+            channel_query,
             terms: search_terms,
             excluded_terms,
             match_type,
@@ -609,9 +613,8 @@ where
             term: &query,
             excluded_terms: &excluded_terms,
         };
-        let channel_term = channel_name_search_term(&query);
         let channel_matching = NameMatch {
-            term: &channel_term,
+            term: &channel_query,
             excluded_terms: &excluded_terms,
         };
         let (chat_results, channel_results, content_results, crm_results) = tokio::join!(
@@ -688,23 +691,4 @@ where
             crm_access,
         })
     }
-}
-
-/// `name_term` without its `OR` words, unless no other word with a letter or
-/// digit is left: a channel's name is matched word by word, and `OR` is no
-/// word to find.
-pub fn channel_name_search_term(name_term: &str) -> String {
-    let is_or = |word: &str| word.eq_ignore_ascii_case("OR");
-    let words: Vec<&str> = name_term.split_whitespace().collect();
-    if !words
-        .iter()
-        .any(|word| !is_or(word) && word.chars().any(char::is_alphanumeric))
-    {
-        return name_term.to_string();
-    }
-    words
-        .into_iter()
-        .filter(|word| !is_or(word))
-        .collect::<Vec<_>>()
-        .join(" ")
 }

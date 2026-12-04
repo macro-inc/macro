@@ -308,6 +308,8 @@ const TOGGLE_WORDINGS = [
     twoDays: 'Jan 7 – 8',
     empty: 'No shared time off in the next 90 days',
     failed: "Couldn't load time off",
+    weekly: 'Weekly on Wednesday',
+    monthly: 'Monthly on the first Thursday (Japan Standard Time)',
   },
   {
     locale: 'de-DE',
@@ -317,6 +319,8 @@ const TOGGLE_WORDINGS = [
     twoDays: '7.–8. Jan.',
     empty: 'Keine geteilten Abwesenheiten in den nächsten 90 Tagen',
     failed: 'Abwesenheiten konnten nicht geladen werden',
+    weekly: 'Wöchentlich am Mittwoch',
+    monthly: 'Monatlich am ersten Donnerstag (Japanische Normalzeit)',
   },
   {
     locale: 'ja-JP',
@@ -326,8 +330,36 @@ const TOGGLE_WORDINGS = [
     twoDays: '01/07～01/08',
     empty: '今後90日間に共有された不在はありません',
     failed: '不在情報を読み込めませんでした',
+    weekly: '毎週 水曜日',
+    monthly: '毎月 第1木曜日（日本標準時）',
   },
 ];
+
+/**
+ * A teammate's series in Tokyo, from 08:00 to 17:00 there on the given
+ * Thursdays: Wednesday evening in the suite's New York.
+ */
+const tokyoSeries = (
+  eventId: string,
+  ownerId: string,
+  rule: string,
+  thursdays: string[]
+) =>
+  thursdays.map((thursday) => {
+    const startsAt = new Date(`${thursday}T08:00:00+09:00`).toISOString();
+    return {
+      eventId,
+      occurrenceKey: startsAt,
+      ownerId,
+      time: {
+        kind: 'timed',
+        startsAt,
+        endsAt: new Date(`${thursday}T17:00:00+09:00`).toISOString(),
+        timeZone: 'Asia/Tokyo',
+      },
+      recurrenceLines: [`RRULE:${rule}`],
+    };
+  });
 
 /** The date a time-off row shows, its spaces made plain. */
 async function rowDate(page: Page, title: string) {
@@ -376,6 +408,41 @@ for (const wording of TOGGLE_WORDINGS) {
       await page.keyboard.press('Enter');
       await expect(trips).toHaveCount(10);
       await expect(more).toBeFocused();
+    });
+
+    // Class web-cal-interface-language: when this fails, a series row says
+    // how it repeats in English whatever the interface language, or names
+    // the day it repeats on in the teammate's time zone beside a date in the
+    // reader's ("Wed, Jan 2 · Weekly on Thursday").
+    test('says how a series repeats in the interface language, on the reader’s days', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      const items = [
+        ...tokyoSeries('event-weekly', BUSY_ONLY, 'FREQ=WEEKLY;BYDAY=TH', [
+          '2030-01-03',
+          '2030-01-10',
+        ]),
+        // A first Thursday in Tokyo is not always a first Wednesday in New
+        // York, so this one keeps Tokyo's days and says so.
+        ...tokyoSeries(
+          'event-monthly',
+          SHARES_DETAILS,
+          'FREQ=MONTHLY;BYDAY=1TH',
+          ['2030-01-03', '2030-02-07']
+        ),
+      ].sort((a, b) => a.time.startsAt.localeCompare(b.time.startsAt));
+      await page.route(OOO_ROUTE, (route) =>
+        route.fulfill({ json: { hasMore: false, items } })
+      );
+      await openFixture(page, '/team-ooo.html');
+
+      await expect(
+        page.getByRole('button', { name: /Blake Busy/ })
+      ).toContainText(wording.weekly);
+      await expect(
+        page.getByRole('button', { name: /Olive Open/ })
+      ).toContainText(wording.monthly);
     });
 
     // Class web-cal-interface-language: when this fails, a teammate list

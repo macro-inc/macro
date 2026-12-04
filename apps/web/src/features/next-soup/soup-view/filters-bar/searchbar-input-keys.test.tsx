@@ -15,7 +15,7 @@ import {
   type TextNode,
 } from 'lexical';
 import { type ComponentProps, createSignal, type JSX } from 'solid-js';
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { CHANNEL_FIND_SCOPE } from '../../../channel/Channel/channel-find-query';
 import { SearchbarInput } from './soup-view-search-bar';
 
@@ -110,6 +110,10 @@ function HotkeyRoot(props: { children: JSX.Element }) {
     </div>
   );
 }
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 afterEach(() => setActiveScope('global'));
 

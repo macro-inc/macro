@@ -232,6 +232,7 @@ fn search(crm: bool) -> UnifiedSearch<Resolved> {
         draws_allowance: false,
         search_on: SearchOn::Content,
         query: "plan".to_string(),
+        channel_query: "plan".to_string(),
         terms: vec!["plan".to_string()],
         excluded_terms: Vec::new(),
         match_type: "partial".to_string(),

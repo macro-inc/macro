@@ -1052,3 +1052,44 @@ fn a_channel_search_needs_a_word_unless_it_names_a_sender() {
         vec!["budget".to_string(), "plan".to_string()]
     );
 }
+
+/// An agent's channel search drops the `OR` between words, as channel names
+/// in `/search` do, and keeps one typed in quotes as a word to find.
+#[tokio::test]
+async fn the_channel_name_search_drops_the_or_between_words() {
+    let viewer = MacroUserId::parse_from_str("macro|viewer@example.com")
+        .unwrap()
+        .lowercase();
+    let words = |query: &'static str| {
+        let viewer = viewer.clone();
+        async move {
+            let names = crate::api::search::simple::test_support::RecordingChannelNames::default();
+            search_names_for(
+                &names,
+                &viewer,
+                query,
+                MatchType::Partial,
+                20,
+                SearchCursorOption::NotDone(None),
+            )
+            .await
+            .unwrap();
+            let searches = names.0.lock().unwrap();
+            let [patterns] = searches.as_slice() else {
+                panic!("one name search, got {searches:?}");
+            };
+            patterns
+                .iter()
+                .map(|pattern| {
+                    pattern
+                        .name
+                        .trim_matches(|c: char| !c.is_alphanumeric())
+                        .to_lowercase()
+                })
+                .collect::<Vec<_>>()
+        }
+    };
+
+    assert_eq!(words("launch or plan").await, ["launch", "plan"]);
+    assert_eq!(words(r#"launch "or" plan"#).await, ["launch", "or", "plan"]);
+}

@@ -14,7 +14,7 @@ use super::{
     own_organizer_calendars, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
-use crate::api::search::terms::split_search_terms;
+use crate::api::search::terms::split_operator_terms;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use rootcause::Report;
 use search_service_core::email_search::TagOption;
@@ -25,7 +25,7 @@ use search_service_core::operator_names::{
 const VIEWER: &str = "macro|viewer@example.com";
 
 fn terms(query: &str) -> Vec<String> {
-    split_search_terms(&[query.to_string()])
+    split_operator_terms(&[query.to_string()])
 }
 
 /// What a search of every kind sends, agent sessions included.
