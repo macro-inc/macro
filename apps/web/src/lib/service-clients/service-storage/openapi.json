@@ -70332,6 +70332,11 @@
                 "format": "date-time",
                 "description": "Creation timestamp."
               },
+              "folderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Backing Drive folder id (`\"Project\".id`), when provisioned."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -70344,6 +70349,11 @@
               "ownerId": {
                 "type": "string",
                 "description": "Initiative owner."
+              },
+              "parentFolderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Immediate parent Drive folder id (`\"Project\".parentId`), when nested."
               },
               "updatedAt": {
                 "type": "string",
@@ -70800,6 +70810,17 @@
             "type": "object",
             "required": ["id", "name", "ownerId", "createdAt", "updatedAt"],
             "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides (populated from the linked initiative for backing folders)."
+                  }
+                ]
+              },
               "createdAt": {
                 "type": "string",
                 "format": "date-time",
@@ -70814,6 +70835,11 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The id of the project"
+              },
+              "initiativeId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Linked initiative (user-facing Project) id when this folder backs a Project."
               },
               "name": {
                 "type": "string",
