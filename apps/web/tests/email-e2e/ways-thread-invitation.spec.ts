@@ -19,7 +19,8 @@ for (const provider of PROVIDERS) {
     // a failure, a link in the event's description opens nothing, the
     // original email or the other occurrences of the series cannot be
     // shown, or Connect calendar does not start a connection that asks for
-    // calendar access.
+    // calendar access: the Gmail inbox's own, for calendar alone; for an
+    // Outlook inbox, a Google account's, for mail and calendar.
     test('Retry calendar, a description link, the disclosures and Connect calendar', async ({
       page,
       context,
@@ -123,13 +124,24 @@ for (const provider of PROVIDERS) {
       const scopes = await page
         .locator('label:has(input[type="checkbox"])')
         .allInnerTexts();
-      expect(scopes.map((scope) => scope.trim()).sort()).toEqual([
-        CALENDAR_SCOPE,
-        MAIL_SCOPE,
-      ]);
-      expect(auth.starts.map(({ scopes }) => scopes)).toEqual([
-        'gmail_and_calendar',
-      ]);
+      const starts = auth.starts.map(({ scopes, reconnectLinkId }) => ({
+        scopes,
+        reconnectLinkId,
+      }));
+      if (provider === 'GMAIL') {
+        expect(scopes.map((scope) => scope.trim())).toEqual([CALENDAR_SCOPE]);
+        expect(starts).toEqual([
+          { scopes: 'calendar', reconnectLinkId: mailbox.inbox.linkId },
+        ]);
+      } else {
+        expect(scopes.map((scope) => scope.trim()).sort()).toEqual([
+          CALENDAR_SCOPE,
+          MAIL_SCOPE,
+        ]);
+        expect(starts).toEqual([
+          { scopes: 'gmail_and_calendar', reconnectLinkId: null },
+        ]);
+      }
     });
   });
 }

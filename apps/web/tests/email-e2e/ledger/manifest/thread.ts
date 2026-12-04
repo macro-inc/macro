@@ -713,7 +713,7 @@ export const thread = {
       surface: 'SL-40',
       fn: ['F-157'],
       action:
-        'Connect calendar (starts the add-inbox flow with calendar scope)',
+        "Connect calendar (asks the inbox's own consent for calendar access, or connects a Google account with mail and calendar)",
       trigger: 'card "Connect calendar" button when no calendar is connected',
       source: [CARD, INVITATION],
     },
