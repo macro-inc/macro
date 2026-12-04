@@ -370,8 +370,7 @@ function ProjectCreateDialog(props: {
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
     if (spec.blockName === 'pptx')
       return (
-        isFeatureEnabled(enablePptxCreate) &&
-        isFeatureEnabled(enablePptxEditor)
+        isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
       );
     return true;
   };
@@ -431,8 +430,7 @@ function MenuContent(props: { projectId: string; name: string }) {
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
     if (spec.blockName === 'pptx')
       return (
-        isFeatureEnabled(enablePptxCreate) &&
-        isFeatureEnabled(enablePptxEditor)
+        isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
       );
     return true;
   };
