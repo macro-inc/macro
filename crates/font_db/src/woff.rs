@@ -17,7 +17,7 @@ const HEAD: u32 = u32::from_be_bytes(*b"head");
 
 /// The font as `sfnt` bytes: unpacked when `bytes` is WOFF or WOFF2,
 /// borrowed otherwise. `None` for a damaged container.
-pub(crate) fn to_sfnt(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
+pub fn to_sfnt(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
     match be32(bytes, 0)? {
         WOFF => woff1(bytes).map(Cow::Owned),
         WOFF2 => woff2(bytes).map(Cow::Owned),

@@ -3,7 +3,7 @@
 //! style name, with variable fonts set to the style's weight, slant, width,
 //! and optical size.
 
-use super::woff;
+use font_db::woff;
 use crate::document::Document;
 use crate::geometry;
 use serde::Serialize;
