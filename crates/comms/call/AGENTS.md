@@ -39,7 +39,7 @@ in-call chat.
   join the live one, start a call, or resume the meeting's ended call in a new
   room (`MeetingCallAllocation`).
   call recording/summarization.
-- `src/domain/service/recording.rs`: the owner's recording settings, the gate
+- `core/src/service/recording.rs`: the owner's recording settings, the gate
   on the recorder and transcription agent, what each join response says
   about the recording (`recording_enabled`, and `consent_required`, which is
   never set for the owner), and the owner stopping and resuming a live call's

@@ -44,9 +44,9 @@ sqlx 0.9.1 or later, if upstream by then handles a refused SAVEPOINT too: the
 first test below fails if it does not. The tests that guard this copy are
 `a_refused_savepoint_leaves_its_transaction_to_roll_back`,
 `a_begin_dropped_mid_flight_leaves_the_connection_clean`
-(`crates/search/soup/src/outbound/pg_soup_repo/expanded/dynamic/test.rs`),
+(`crates/search/soup/outbound/src/pg_soup_repo/expanded/dynamic/test.rs`),
 `a_dropped_read_of_known_items_leaves_no_transaction_open`
-(`crates/search/soup/src/outbound/pg_soup_repo/attention/test.rs`),
+(`crates/search/soup/outbound/src/pg_soup_repo/attention/test.rs`),
 `a_hard_close_over_tls_does_not_wait_for_the_server` and
 `a_webhook_cancelled_during_its_lock_wait_gives_its_connection_back`
 (`crates/email/email/outbound/src/mailbox_pg/test/lock_timeouts.rs`).

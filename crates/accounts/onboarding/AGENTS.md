@@ -9,7 +9,7 @@ onboarding does not start an import.
 
 ## Start here
 
-- `src/lib.rs`: crate doc comment.
+- `core/src/lib.rs`: core modules.
 - `core/src/service.rs` + `core/src/ports.rs`: flow state transitions and
   the ports they need.
 - `outbound/src/pg_onboarding_repo.rs`: the single Postgres adapter.

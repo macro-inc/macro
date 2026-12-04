@@ -33,8 +33,8 @@ with `agent_loop::PassthroughUsage` and prices it with `agent_loop::price_call`.
   `BrainCallers` (`agent_harness_service::brain_gateways`, over
   `anthropic_gateway::brain::BrainAccess`); notice storage and framing →
   `computer_screen` and `anthropic_gateway/screen_notices.rs`; usage
-  parsing and pricing → `crates/ai/agent_loop` (`src/model/metering_http/passthrough.rs`,
-  `src/model/metering/per_call.rs`).
+  parsing and pricing → `crates/ai/agent_loop` (`crates/ai/agent_loop/src/model/metering_http/passthrough.rs`,
+  `crates/ai/agent_loop/src/model/metering/per_call.rs`).
 
 ## Recipes
 

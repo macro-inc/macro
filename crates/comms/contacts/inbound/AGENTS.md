@@ -22,7 +22,7 @@ Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature
 ## Recipes
 
 - Change what triggers a contact update: `src/worker.rs` (SQS message
-  parsing) → `contacts_core`'s `src/service.rs`.
+  parsing) → `contacts_core`'s `../core/src/service.rs`.
 
 ## Checks
 

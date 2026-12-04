@@ -55,7 +55,7 @@ routes: `/internal/repos/{id}/migrations` and
 
 ## Boundaries
 
-- Used by: `services/agent_harness_service` (composition root, `src/agent_git.rs`,
+- Used by: `services/agent_harness_service` (composition root, `services/agent_harness_service/src/agent_git.rs`,
   under `/agent-git`); agent
   provisioning through `client::AgentGitClient` (`default-features = false,
   features = ["client"]`), so callers need no storage volume.

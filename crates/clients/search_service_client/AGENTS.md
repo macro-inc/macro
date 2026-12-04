@@ -27,8 +27,8 @@ authenticating with the internal API key header instead of a user JWT.
 
 ## Recipes
 
-- Add an endpoint: define the route + types in `search_service` (`src/api.rs`,
-  `src/openapi.rs`) → new `src/<endpoint>.rs` here using `SearchServiceClient`.
+- Add an endpoint: define the route + types in `search_service` (`crates/search/search_service/inbound/src/api.rs`,
+  `crates/search/search_service/inbound/src/bin/openapi.rs`) → new `src/<endpoint>.rs` here using `SearchServiceClient`.
 
 ## Checks
 

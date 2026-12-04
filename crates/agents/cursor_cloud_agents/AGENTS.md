@@ -9,8 +9,7 @@ notifications as it arrives.
 
 ## Start here
 
-- `src/lib.rs`: the hexagonal layout (`domain`/`api`/`inbound`/`outbound`) —
-  read this doc comment first, it's the map.
+- `core/src/lib.rs`, `inbound/src/lib.rs` and `outbound/src/lib.rs`: module maps for the three packages.
 - `core/src/translate.rs`: the Cursor→ACP event translation state machine
   (`TranslateMachine`), mirroring `agent_fold`'s `FoldMachine`.
 - `core/src/service.rs`: ties a prompt to a run.
@@ -22,7 +21,7 @@ notifications as it arrives.
 - `outbound/src/postgres_journal.rs`: the hosted session journal (Postgres);
   `core/src/memory_journal.rs` for standalone/tests.
 - `REPLAY.md`: the native journal, recovery, and migration-rollout contract —
-  read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
+  read before touching `core/src/journal.rs` or `outbound/src/postgres_journal.rs`.
 
 ## Scope
 
@@ -75,7 +74,7 @@ or image bytes. Images are journaled as ACP image blocks for live display and re
   (`TURN_START_RETRY_BACKOFF`), so cancel and archive fail fast.
 - `#![deny(missing_docs)]` applies to every public item.
 - Translation is a pure state machine fed one event at a time — keep new
-  logic in `domain/translate.rs`, not in `api.rs` or `inbound/acp.rs`.
+  logic in `core/src/translate.rs`, not in `api.rs` or `inbound/src/acp.rs`.
 
 ## Related
 

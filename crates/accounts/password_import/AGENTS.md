@@ -87,4 +87,4 @@ Checked 2026-11-13; re-check these when an exporter changes.
 
 ## Related
 
-- Rules: `.agents/rules/rust/code.md` · Vault writes: `crates/accounts/passwords/src/domain/models.rs`
+- Rules: `.agents/rules/rust/code.md` · Vault writes: `crates/accounts/passwords/core/src/models.rs`

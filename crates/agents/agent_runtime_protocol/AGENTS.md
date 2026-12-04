@@ -45,7 +45,7 @@ payloads.
   (conformance test) → `core/src/bin/export_types.rs` if the frontend needs the
   generated type.
 
-`domain/notification.rs` owns typed system events and their ACP metadata/XML.
+`core/src/notification.rs` owns typed system events and their ACP metadata/XML.
 Notification-only invocations use `AgentAction::notification`; public control must
 reject caller-supplied notification metadata. Import settlements carry confirmed
 partial database rows, exact failure totals and a truncation flag for sampled

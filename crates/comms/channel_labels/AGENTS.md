@@ -8,7 +8,7 @@ Chat sidebar, following the standard hexagonal crate layout.
 ## Start here
 
 - `core/src/service.rs` + `core/src/models.rs`: label CRUD, smart-tag
-  matching, and ordering policy — read the module doc comment in `src/lib.rs`
+  matching, and ordering policy — read the module doc comment in `core/src/lib.rs`
   first for the sharing/visibility rules.
 - `outbound/src/pg_channel_labels_repo.rs`: Postgres repository.
 - `inbound/src/axum_router.rs`: HTTP routes.

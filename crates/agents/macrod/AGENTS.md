@@ -177,7 +177,7 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   `~/.macrod/logs/update.log` (`src/update/log.rs`; 0600, rotated at 1 MB to
   `update.log.1`); the Logs tab shows the path. Versions and outcomes only.
 - `src/handoff.rs`: the Unix hot handoff. `harness.rs` is macrod's own line
-  relay (`outbound/acp_process/running.rs`), so it can stop at a line
+  relay (`src/outbound/acp_process/running.rs`), so it can stop at a line
   boundary and pass the live agent (pid, pipes, unread bytes, running
   prompts) to the next image through a versioned state file named by
   `MACROD_HANDOFF_FD`. State the new image cannot read kills the agent and
@@ -264,7 +264,7 @@ external chat replies depend on it. Direct session controls still mint IDs.
   `dashboard_client`). It uses the system resolver (`no_hickory_dns`), because
   hickory reads DNS servers once at build and would miss a VPN or network change.
 - Every herdr call goes through the `HerdrCli` facade; add a capability to both
-  `cli/legacy.rs` and `cli/hc.rs`. herdr-core has no agent registry or
+  `src/herdr/cli/legacy.rs` and `src/herdr/cli/hc.rs`. herdr-core has no agent registry or
   worktrees, and status comes only from OSC 7501 (README.md, "Herdr versions").
 - macrod never pulls into the operator's working branch — new session
   worktrees start from a fresh fetch of `origin/main` (see README.md).

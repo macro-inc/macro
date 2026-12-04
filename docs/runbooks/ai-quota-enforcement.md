@@ -333,7 +333,7 @@ selection, and tool calls still have their own gates.
 
 Links below identify the actual boundary, production injection/recorder constructor,
 and local regression suite. They are not evidence of live-provider, browser, or
-deployed coverage. Shared factory [R](../../crates/billing/ai_usage/src/lib.rs) means
+deployed coverage. Shared factory [R](../../crates/billing/ai_usage/outbound/src/composition.rs) means
 `pg_recorder_with_enforcement`: configured analytics plus separate `pg_tracking`.
 Shared tools [T](../../crates/ai/agent_tools/src/build_context.rs) construct configured
 admission and take the host's recorder (R, or

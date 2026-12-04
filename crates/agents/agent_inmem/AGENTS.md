@@ -103,7 +103,7 @@ A background session (`AgentSession::is_background`) whose opener gave it
 instructions (`PrepareRoutineSession::instructions`), such as a routine draft,
 runs on `ReplyDelivery::Unseen` (the harness's `reply_delivery`); an accepted
 suggestion's run, opened without any, still streams. An unseen turn reads
-`outbound/rig_engine/unseen.md` as its shared prompt, followed by those
+`inbound/src/rig_engine/unseen.md` as its shared prompt, followed by those
 instructions, so every session of its kind reads them back from the prompt
 cache. It gets no picked documentation (`routes_documentation`), opener,
 skills or `<agent_session>` block, runs at low effort where its model takes
@@ -124,7 +124,7 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 
 ## Gotchas
 
-- The fast model's opening line (`outbound/rig_engine/opener.rs`) races only
+- The fast model's opening line (`inbound/src/rig_engine/opener.rs`) races only
   streamed, Macro-funded, non-Gemini-4 turns of sessions without instructions
   (`opens_replies`). It never reads a session's instructions, so a persona
   would contradict it; such a session, like one read whole, is told none is
@@ -146,8 +146,8 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 - Gemini 4 Neon and Carbon appear in the paid catalog only when the
   runtime has a dedicated client.
 - Every Gemini turn, Auto's included, replays the session's private
-  signature state (`domain/gemini_replay.rs`, stored by
-  `outbound/gemini_replay.rs` for 7 days and at most
+  signature state (`core/src/gemini_replay.rs`, stored by
+  `outbound/src/gemini_replay.rs` for 7 days and at most
   `MAX_GEMINI_SESSION_REPLAY_BYTES` per session). Turns without valid state
   (older, expired, compacted, another model's, or opened by the opener's line)
   replay unsigned; nothing refuses a turn for replay.

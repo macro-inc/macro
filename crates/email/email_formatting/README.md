@@ -9,12 +9,12 @@ use presentation tables so the emails do not depend on web fonts or modern CSS.
 
 - `templates/digest.html`: notification digest (Askama).
 - `../invite_email/templates/`: personal, channel, and team invitations (Askama).
-- `../ses_client/templates/invite_user.html`: organization invitation (Rust replacements).
-- `../../services/authentication_service/src/api/email/_verify_email_template.html`:
+- `../../aws/ses_client/templates/invite_user.html`: organization invitation (Rust replacements).
+- `../../../services/authentication_service/src/api/email/_verify_email_template.html`:
   email verification (Rust replacements).
-- `../../services/authentication_service/src/api/merge/_merge_request_template.html`:
+- `../../../services/authentication_service/src/api/merge/_merge_request_template.html`:
   account merge code (Rust replacements).
-- `../../infra/stacks/fusionauth-instance/templates/`: login code and email
+- `../../../infra/stacks/fusionauth-instance/templates/`: login code and email
   verification (FusionAuth FreeMarker, with the auth service URL supplied by Pulumi).
 
 Mobile welcome/nurture emails are owned by Loops and are not defined here.

@@ -49,11 +49,10 @@ for bot mutations that channel bots, agent triggers, and memory build on.
 
 ## Checks
 
-- Run the Postgres-backed bot router tests with
+- Run the Postgres-backed bot router tests in
+  `crates/testing/backend_integration_tests/tests/bots/axum_router.rs` with
   `cargo test -p backend_integration_tests --test bots_axum_router`.
 - `cargo test -p bots_core -p bots_inbound -p bots_outbound --features realtime` (`SQLX_OFFLINE` unset).
-  `inbound/tests/axum_router.rs` covers the management routes over HTTP, including
-  cases wired to Postgres and entity access.
 
 ## Gotchas
 

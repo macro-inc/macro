@@ -67,7 +67,7 @@ scheduler's spec.
 - A reply suggestion carries `waitingSince` and `from` (the sender's name,
   never an address): its email thread's newest message, or its channel
   message, unless the person sent it, read when a session writes it
-  (`ReplyWaits`, `outbound/reply_waits.rs`, wired in the harness; kept as it
+  (`ReplyWaits`, `outbound/src/reply_waits.rs`, wired in the harness; kept as it
   was when the item can't be read) and cleared when it is answered or resolved. Its draft
   carries `preview`, the first 300 characters of its plain text, read when it
   is attached.
@@ -109,14 +109,14 @@ scheduler's spec.
   cited items: its last programs call `macro.ai.structuredCompletion` (tool
   free) on the model `SuggestionService::with_checker_model` names, which sees only
   the suggestion and the items' text and lists what the items don't state; the
-  session rewrites those suggestions. This lives in the brief (`domain/prompt.md`),
+  session rewrites those suggestions. This lives in the brief (`core/src/prompt.md`),
   not in code. The calls are the hidden session's, recorded non-billable.
-- Code only validates (`domain/check.rs`), stores and logs. Ranking, wording and
+- Code only validates (`core/src/check.rs`), stores and logs. Ranking, wording and
   when a suggestion stops mattering are the session's call; a refused write answers
   `{ ok: false, problems }` the session can act on. Keep it that way: no
   reconciliation, auto-retire or scoring code here.
-- The one exception is resolution by events (`domain/resolution.rs`, consumed
-  by `inbound/kafka_consumer.rs`, group `suggestions-resolution`, run by the
+- The one exception is resolution by events (`core/src/resolution.rs`, consumed
+  by `inbound/src/kafka_consumer.rs`, group `suggestions-resolution`, run by the
   harness): the owner's own reply (`email.message_sent` on the thread, sent
   from the app or the suggestion's draft included, or `message.posted` in the
   item or in the suggestion's thread part, after the suggestion was created)
@@ -164,7 +164,7 @@ scheduler's spec.
 - Also: the vocabulary every generation's tools share (`GenerationTrigger`,
   `SessionKind`, `GenerationSession`) and the `GenerationSessions` and
   `SuggestionAudience` ports, which `crates/agents/suggestion_generation` implements;
-  the suggestions session's brief (`domain/prompt.md`, with a line per trigger:
+  the suggestions session's brief (`core/src/prompt.md`, with a line per trigger:
   only onboarding's asks for speed), and `SuggestionApi::feed_changes`, what
   a suggestions session changed in the feed.
 - Not here: generation runs and their sessions → `crates/agents/suggestion_generation`;
@@ -211,7 +211,7 @@ scheduler's spec.
   credential (`RunScopes`, read from that snapshot): every service refuses its
   sends and posts. While a run is unsettled, a rewrite of the suggestion's
   `prompt` or `sends` is refused (`{ ok: false }`, `Written::RunGoing`).
-- Runs move only through the run state machine (`domain/run.rs`, one table of
+- Runs move only through the run state machine (`core/src/run.rs`, one table of
   `(state, event) → (state, effect)`): `starting` → `running` ⇄ `waiting` →
   `finished` or `failed`, plus `stopping` (over its time: stop it, delete it
   after a 5 minute grace, end `failed`) and `cancelling` (its suggestion
@@ -239,7 +239,7 @@ scheduler's spec.
   at most 120 characters, no personal details; `{ ok: false, problems }`
   otherwise), stored on `suggestion_run.report`, a later one replacing it, and
   served as the feed's `run.report`. A run that never reports has none.
-- Runs move from their sessions' lifecycle events (`inbound/run_consumer.rs`,
+- Runs move from their sessions' lifecycle events (`inbound/src/run_consumer.rs`,
   group `suggestions-runs`, `macro.agent_session_lifecycle`: settled, waiting
   for input, command rejected, stopped, deleted) and from a reconcile sweep
   every 5 minutes in the harness (`SuggestionRuns::reconcile_runs`, at most 200
@@ -263,7 +263,7 @@ scheduler's spec.
   routine suggestion makes it done (`done` in the feed); accepting a done
   suggestion again changes nothing.
 - Every state write follows the suggestion lifecycle table
-  (`domain/lifecycle.rs`): the service asks it where an event moves a
+  (`core/src/lifecycle.rs`): the service asks it where an event moves a
   suggestion, and each SQL guard allows exactly its sources
   (`pg_suggestion_repo/test/lifecycle.rs` tries every write from every state
   against it). A routine suggestion is the exception: it moves with its

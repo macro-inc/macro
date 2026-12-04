@@ -599,7 +599,7 @@ no decision model. Each source reads its own inventory and converts it into
 the neutral `CrmInventory` (`hubspot_workspace/plan.rs`,
 `attio_workspace/plan.rs`: ledger keys, record URLs, source-only losses);
 planning, writing and the report are shared in
-`domain/service/crm_workspace.rs` + `plan`, parameterized by the source's
+`core/src/service/crm_workspace.rs` + `plan`, parameterized by the source's
 `CrmKinds`. The host registers an
 `import_hubspot_core::HubspotConnections` reader with `with_hubspot`, an
 `import_attio_core::AttioConnections` reader with `with_attio`, and the
@@ -689,7 +689,7 @@ create failed is a failure instead, and one imported without its own
 which keeps its company) is withdrawn. A contact still parked on a teammate's
 claim is still counted (a known overcount). Every CRM create (pipeline,
 company, contact, deal entry) carries a `CrmCreateRequest`: the team and
-`UUIDv5(team, "<source>:<ledger key>")` (pinned in `domain/ports/test.rs`;
+`UUIDv5(team, "<source>:<ledger key>")` (pinned in `core/src/ports/test.rs`;
 changing the source spelling, key format or derivation strands every receipt).
 `write_crm_object` (span `import.crm.write_object`, with `request_id` and
 `outcome`: created, replayed, resumed, matched, journaled, linked, waiting,
@@ -751,7 +751,7 @@ renews a teammate's CRM copy.
 ## Google Drive imports
 
 `ImportFromGoogleDrive` uses the same reviewed lifecycle with no decision
-model (`domain/service/drive_workspace.rs`, with `plan.rs`, `write.rs` and
+model (`core/src/service/drive_workspace.rs`, with `plan.rs`, `write.rs` and
 `report.rs` beside it). The host registers an
 `import_drive::domain::DriveConnections` reader and a `DriveImportWriter`
 (`agent_tools::DriveDocumentWriter`) with `with_drive`; hosts without them answer

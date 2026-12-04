@@ -16,7 +16,7 @@ service with Axum, agent-tool and Postgres adapters.
   facts to trusted backend hosts, independently of viewer permissions.
 - `core/src/models.rs`: `Database`, `DatabaseStorage`, typed ops/results.
 - `set_appearance` updates `database_entities` presentation under Edit access, preserving content dates and committing history-only activity in the same transaction.
-- `src/domain/service/references.rs`: `DatabaseReferenceReads::rows_referencing`,
+- `core/src/service/references.rs`: `DatabaseReferenceReads::rows_referencing`,
   the rows of live databases the viewer holds a grant on whose cells (in a
   column of their table) reference an entity, for a project's Referenced by.
   It starts from the references (`pg_databases_repo/references.rs`, through

@@ -146,7 +146,7 @@ last job is the same `Tell Macro Alerts` job, so what follows holds for it
 too, with the nightly run in place of the sweep.
 
 The connectors suite (`connectors_e2e.yml`,
-[its guide](../../crates/connectors_e2e/AGENTS.md)) drives dev as two real test
+[its guide](../../crates/testing/connectors_e2e/AGENTS.md)) drives dev as two real test
 accounts, so it runs only nightly at 05:00 UTC and by hand
 (`gh workflow run connectors_e2e.yml --ref <branch>`): never on pull requests
 or pushes. Its last job, `Tell the connectors channel`, is the same job posting

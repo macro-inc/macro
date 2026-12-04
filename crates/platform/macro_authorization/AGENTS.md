@@ -10,7 +10,7 @@ by policy.
 
 ## Start here
 
-- `src/lib.rs`: doc comment has the full extractor/policy table (which
+- `inbound/src/axum/policy.rs`: extractor and policy definitions (which
   principals each `AuthorizationPolicy` admits, and its narrowed output type)
   — read this before adding or choosing an extractor.
 - `core/src/service.rs`: `MacroAuthorizationServiceImpl` — the composed

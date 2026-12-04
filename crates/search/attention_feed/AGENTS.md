@@ -71,7 +71,7 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
   from the primary, so entries read from a lagging replica would write the
   state before the change back into their caches; and done or seen on a row
   a recompute showed would find nothing to mark on a replica that does not
-  have it yet. `outbound/soup/test.rs`
+  have it yet. `outbound/src/soup/test.rs`
   pins the routing with a store per read (`AttentionPages`, `ViewerInboxes`).
 - Revision, cursor and undo token JSON is a wire format clients hold across
   deploys; `models/test.rs` pins it.

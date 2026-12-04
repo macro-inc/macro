@@ -41,7 +41,7 @@ for the web app through `crates/graphql/graphql_time_tracking`.
 
 - Owns: `time_entry`, `time_timer`, `time_planned_session`, the reports over
   entries, the `macro.time_entries` events, the `time_logged` activity
-  mapping (`domain/activity.rs`), the `time_tracking_changed` gateway hint,
+  mapping (`core/src/activity.rs`), the `time_tracking_changed` gateway hint,
   and the only writes of the Time logged system property (`0x16`).
 - Not here: the property's storage → `crates/databases/system_properties`
   (`time_logged`); the guard refusing other writes of it → `crates/databases/properties`.
@@ -74,7 +74,7 @@ for the web app through `crates/graphql/graphql_time_tracking`.
   timer row the domain read, so no timer advisory lock is needed.
 - The day of an entry is chosen by the client (a timer's: its start in the
   stopping device's zone, UTC when none). Never derive it on read.
-- Writes need `enable-time-tracking` for the caller (`outbound/rollout.rs`);
+- Writes need `enable-time-tracking` for the caller (`outbound/src/rollout.rs`);
   a failed flag load is off. `document_storage_service` and `ai_tools` pick
   `LocalTimeTracking` (always on) for the local environment only, and
   `ai_tools` picks `TimeTrackingOff` on a host without a flag client.

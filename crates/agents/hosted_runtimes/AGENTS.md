@@ -59,7 +59,7 @@ read it before changing behaviour.
 - `core/src/usage.rs`: the CPU and memory graphs in Settings. The
   overcommit pass keeps one reading per running computer per minute
   (`operator/relief.rs` `record_usage`, from the same host answer; it never
-  fails the pass) in `hosted_runtime_usage_sample` (`outbound/pg/usage.rs`,
+  fails the pass) in `hosted_runtime_usage_sample` (`outbound/src/pg/usage.rs`,
   port `ports/usage.rs`), pruned after 25 hours; `history` turns readings
   into the 96 15-minute points `GET /team/computers/usage` answers. Readings
   hold the cgroup's CPU counter, so CPU is its growth between two readings
@@ -69,7 +69,7 @@ read it before changing behaviour.
 - `core/src/moves.rs` + `core/src/operator/moves.rs`: moving a computer to
   another host (seed rounds while it runs, cutover, flip, verify, rollback),
   advanced by the move pass. The agents copy the ZFS dataset between
-  themselves; `flip` (`outbound/pg/moves.rs`) points `host_id` at the new host
+  themselves; `flip` (`outbound/src/pg/moves.rs`) points `host_id` at the new host
   and applies `Event::Moved` in one transaction. While a cutover or rollback
   holds a computer, reconcile skips it and its fleet effects wait; an open
   move counts the computer on both hosts in the held-capacity CTEs.
@@ -98,7 +98,7 @@ read it before changing behaviour.
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.
-  The controller (`outbound/configured_fleet/runtime_update.rs`) reads the
+  The controller (`outbound/src/configured_fleet/runtime_update.rs`) reads the
   updater's stdout as it streams: each `macro-agent-runtime-phase=` line
   opens or closes a `computer.runtime_update.<phase>` span under
   `computer.runtime_update.guest`, and the drain and restart starts reach
@@ -169,7 +169,7 @@ read it before changing behaviour.
   (`ComputerError::is_storage_unavailable`): passes skip the tick and effects
   keep their attempts. Never count it as an effect failure.
 - Rollout from billed computers: replicas of the billed code read rows this
-  code writes, so `outbound/pg/rollout.rs` writes every computer as comped
+  code writes, so `outbound/src/pg/rollout.rs` writes every computer as comped
   (`comp_reason = 'free'`, a `billing` and `billing_changed_at` in the state
   JSON) and `due_timers` skips the timer kinds only billed code schedules.
   New code ignores those fields. Remove the shim with the follow-up drop
@@ -178,7 +178,7 @@ read it before changing behaviour.
   alerts key on it.
 - `NotifySetup` tells the buyer how first setup ended through the
   `ports::SetupNotices` port (adapter: team_agents
-  `outbound/setup_notices.rs`): `Ready` on the first macrod connection,
+  `crates/agents/team_agents/outbound/src/setup_notices.rs`): `Ready` on the first macrod connection,
   `Failed` on each give-up before it (keyed by `failed_at`, so a retried
   attempt notifies again). It never fails the computer when it cannot be sent.
   `SetupNotice.agent` names the agent teammate an agent computer runs

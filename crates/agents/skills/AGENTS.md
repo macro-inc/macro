@@ -8,7 +8,7 @@ instructions an agent follows when the skill is referenced in its input.
 
 ## Start here
 
-- `src/lib.rs` module doc: the crate's architecture summary (domain/inbound/outbound).
+- `core/src/lib.rs`, `inbound/src/lib.rs` and `outbound/src/lib.rs`: module maps.
 - `core/src/ports.rs` + `core/src/service.rs`: `SkillService` and its
   default implementation.
 - `inbound/src/toolset.rs`: the three AI tools — `search_skills.rs`,

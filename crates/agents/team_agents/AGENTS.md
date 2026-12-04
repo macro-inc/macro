@@ -7,7 +7,7 @@ Macro computer and workspace repository, behind the `enable-agent-teammates`
 PostHog flag. Served at `/team_agents` in authentication_service, except the
 browser network routes (`inbound::browser_network_router`), which
 agent_harness_service serves with the proxy pool. Both build
-`outbound/agent_addresses.rs`, the computer-facing addresses
+`outbound/src/agent_addresses.rs`, the computer-facing addresses
 (`EnrollmentEnvironment`) that enrollments carry and the browser bypasses.
 
 ## How it works
@@ -58,7 +58,7 @@ addresses, and that replica sends them down macrod's socket
 installs `/var/lib/macrod/agent.env` and starts the agent.
 An operator's redelivery to a running agent (`teammates_admin computers
 redeliver`) calls `.../{generation}/redeliver`: `redeliver_enrollment`
-(`domain/service/enrollment.rs`) is the same issue, except that the new
+(`core/src/service/enrollment.rs`) is the same issue, except that the new
 API key is minted beside the agent's current one (`AgentApiKeys::mint_alongside`),
 which keeps working until the agent's online report presents the new key;
 the report then revokes the agent's `Brain` keys minted before the one it
@@ -76,7 +76,7 @@ agent_harness_service implements its `VoiceProvider` and mounts it at
 `/voices`.
 
 `PATCH /team_agents/{agent_user_id}` (team admin, flag, as the voice routes;
-`domain/service/profile.rs`) changes any of `name`, `avatarUrl` (`null`
+`core/src/service/profile.rs`) changes any of `name`, `avatarUrl` (`null`
 removes the picture), `jobDescription` and `voice`, at least one, each
 checked as at invite (`AgentName`, the profile length, `https://`, an
 Aura-2 `VoiceModel`), and answers with the agent as the list shows it.
@@ -90,7 +90,7 @@ authorization (`apply_profile_change`). One transaction updates the seat's
 `macro_user_info.profile_picture` for the picture, which is where every names
 and pictures read finds the agent (DM title, mentions, member list). A picture
 change publishes `user.picture_changed` (the `AgentPictureEvents` port,
-authentication_service's `outbound/agent_picture_events.rs`), so contacts'
+`services/authentication_service/src/outbound/agent_picture_events.rs`), so contacts'
 clients refresh it live as for a person; a name change has no event, so other
 clients show it when they next read names. A generated face is drawn by
 the client; the look it was drawn from (`portrait`: a colour and a
@@ -121,11 +121,11 @@ is free. `team_agents.browser_proxy_country` is the country an admin prefers
 the United States by default). Each proxy is one static exit IP Macro bought,
 leased to one agent at a time (`lease_agent_id`, unique; removing the
 teammate ends its lease by the foreign key). Its sign-in is KMS ciphertext
-bound to the proxy's id (`outbound/kms_proxy_credentials.rs`).
+bound to the proxy's id (`outbound/src/kms_proxy_credentials.rs`).
 
 The browser network routes (`/team_agents/me/browser_network`, `.../renew`,
 `.../failed`) take only the computer's browser network key
-(`x-macro-browser-network-key`, `domain/browser_network/key.rs`), never the
+(`x-macro-browser-network-key`, `core/src/browser_network/key.rs`), never the
 agent's own Macro key (403), so the agent can't read a proxy's sign-in.
 The one other reader is agent_harness's CAPTCHA gateway, in its own process:
 `BrowserProxyService::exit_of` gives the proxy an agent's browser runs
@@ -168,7 +168,7 @@ healthy again at a new generation. These routes answer only an agent with a
 computer.
 
 The decisions are pure, synchronous functions of what the store read, in
-`domain/browser_proxies/lease.rs` (tested with plain values in its
+`core/src/browser_proxies/lease.rs` (tested with plain values in its
 `test.rs`): `serve_line` (who gets which free proxy), `settle` (keep, move
 to the preferred country, or wait), `renewal`, `judge_check` (strikes),
 `round` (lapses and stale leases), `stale_action` (the grace window),
@@ -254,7 +254,7 @@ purchase still confirming doesn't count). It returns the responsible human, a
 typed `NotAdmitted` reason, or `Unavailable` when any dependency fails (fail
 closed). `resolve(agent)` admits an account to its own team, for the vault's
 `AgentDirectory`, whose adapter is document_storage_service's
-`outbound/agent_directory.rs`.
+`services/document_storage_service/src/outbound/agent_directory.rs`.
 
 An agent's status comes from its computer (`provisioning`, `paused`,
 `unhealthy`, `failed`, `released`), except that an up computer is `starting`
@@ -271,7 +271,7 @@ records its setup complete, so a computer that missed the first report catches
 up on the next. The first
 report sends the inviter the computer's `computer_setup`
 ready notice (same notification id as the operator's, so an older operator's
-send dedupes). `outbound/setup_notices.rs` (`IngressSetupNotices`) builds that
+send dedupes). `outbound/src/setup_notices.rs` (`IngressSetupNotices`) builds that
 notification for both senders: the auth service's `AgentReadyNotices` and the
 computer operator's `SetupNotices` in agent_harness_service, which sends nothing
 on macrod connect for an agent's computer unless the agent already counts as
@@ -284,7 +284,7 @@ the agent's team (anyone else's agent is a 404):
 `GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
 (`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
 mailbox through email_service's internal routes (the `AgentMailboxReader`
-port, implemented by `outbound/email_service_mail.rs`); reading never makes
+port, implemented by `outbound/src/email_service_mail.rs`); reading never makes
 a mailbox, so `address` is `null` until the agent first uses email. One
 message carries its HTML body sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
 which the web app renders only through its email renderer with remote images
@@ -303,13 +303,13 @@ with `sendState`, `sendAt` and the injection risk) instead of the provider.
 DSS serves them, with `mail_message` for a message's HTML, over GraphQL
 (`crates/graphql/graphql_team_agent_mail`) behind the same admin receipt.
 
-An agent's live status line (`domain/activity.rs`) is one
+An agent's live status line (`core/src/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
 written only when its line, kind or `listening_until` (the end of the
 listening session the agent runs, which every viewer shows until then)
 changed, each write `pg_notify`ing
 `team_agent_activity_changed` with the change in JSON
-(`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
+(`outbound/src/pg_activity.rs`, which also holds the `LISTEN` side: it uses
 `try_recv` and sends `ActivityEvent::Resync` after each reconnect, since
 changes sent while it was down are lost).
 `ActivityReports::report` (served by agent_harness_service at
@@ -324,7 +324,7 @@ own context on in `ActivityChange.traceparent`, so a screen's re-send joins
 the report's trace.
 
 The teammate sidebar's Tasks pane is kept live the same way
-(`domain/tasks_changed.rs`): `TasksChangedPushes::changed` takes a
+(`core/src/tasks_changed.rs`): `TasksChangedPushes::changed` takes a
 `TaskChange` (a task id, plus the assignees before and after an Assignees
 change, so an agent taken off a task hears it too), asks `TaskTeammates`
 which agent teammates it concerns, and pushes `team_agent_tasks_changed`
@@ -334,7 +334,7 @@ one's 1:1 DMs through `TasksAudience`. Both audiences share
 lookups at once). Pushes are coalesced per agent on each replica
 (`PushThrottle`): one at once, then at most one more per `PUSH_INTERVAL`
 (1 s), which every change inside the interval rides on. agent_harness_service
-feeds it from Kafka (`src/teammate_tasks.rs`). Span
+feeds it from Kafka (`services/agent_harness_service/src/teammate_tasks.rs`). Span
 `team_agent.tasks_changed.push`: the agent's telemetry id, team id, counts
 and outcome.
 
@@ -353,9 +353,9 @@ and outcome.
 - `core/src/admission.rs`: agent admission for the vault.
 - `core/src/oversight.rs` + `inbound/src/oversight_router.rs`: team
   admins' read-only mail and costs.
-- `src/domain/browser_network.rs`: the browser network the computer runs.
-- `src/domain/browser_proxies.rs`: the proxy pool, its leases and ports;
-  `src/outbound/pg_browser_proxies.rs` stores it.
+- `core/src/browser_network.rs`: the browser network the computer runs.
+- `core/src/browser_proxies.rs`: the proxy pool, its leases and ports;
+  `outbound/src/pg_browser_proxies.rs` stores it.
 
 ## Scope
 

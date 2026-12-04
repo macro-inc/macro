@@ -25,7 +25,7 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
   `stripe_customer_listing`, `stripe_audit_run`, `stripe_audit_mismatch`.
 - Not here: what an event means for a domain. Consumers implement
   `EventConsumers` in the host (`services/authentication_service`
-  `outbound/src/stripe_consumers.rs`).
+  `services/authentication_service/src/outbound/stripe_consumers.rs`).
 
 ## Boundaries
 

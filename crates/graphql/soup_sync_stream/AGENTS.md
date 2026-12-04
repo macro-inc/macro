@@ -54,7 +54,7 @@ whose pages took the least time first.
   filters are built from (`LaneInput`); no schema or database.
   Tests validate the catalog with `apollo-compiler` against
   `static_assets/schema.graphql`.
-- Used by: `services/document_storage_service` (`src/api/graphql_soup/stream.rs`),
+- Used by: `services/document_storage_service` (`services/document_storage_service/src/api/graphql_soup/stream.rs`),
   which supplies auth, the open-stream limits (one per user, a cap per task),
   the budget, and the schema executor.
 

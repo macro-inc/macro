@@ -38,5 +38,5 @@ and projects. Document/page templates are a separate feature.
 
 ## Related
 
-- [Task templates](../../docs/guides/task-templates.md).
-- [Project templates](../../docs/guides/project-templates.md).
+- [Task templates](../../../docs/guides/task-templates.md).
+- [Project templates](../../../docs/guides/project-templates.md).

@@ -25,7 +25,7 @@ messages (`attachment`), and the teammate-DM Kafka consumer
 ## Tool contracts
 
 - `ShareWithChannel` exposes agent sessions and omits legacy chat targets; the domain retains historical entity support.
-  `POST /channels/{channel_id}/shares` is its HTTP twin (the SDK's `CalendarEvent.shareWithChannel`); both take `ChannelShareEntityType` from `domain/models.rs`.
+  `POST /channels/{channel_id}/shares` is its HTTP twin (the SDK's `CalendarEvent.shareWithChannel`); both take `ChannelShareEntityType` from `../core/src/models.rs`.
 - The channel read tools return `senderName` beside `senderId`: the name the app shows (imported author, bot, call guest, or the person's profile name from `get_user_display_names`). One lookup per call; a failed lookup omits names instead of failing the read.
 
 ## Checks

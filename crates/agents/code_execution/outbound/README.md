@@ -38,7 +38,7 @@ checker ports.
 
 An attended program (agent session or public MCP `ExecuteCode`) is checked
 with `deno check` before it waits for a process slot, against the SDK's
-declarations, Handlebars' and `CodeContext` (`src/domain/context.rs`), the type
+declarations, Handlebars' and `CodeContext` (`../core/src/context.rs`), the type
 of `main`'s argument: `session` and `execution` are declared only when the run
 has them. Checking is strict, so `main`'s argument and any parameter TypeScript
 can't infer need types.

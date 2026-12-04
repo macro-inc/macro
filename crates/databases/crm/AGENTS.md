@@ -198,7 +198,7 @@ tools/HTTP/GraphQL surfaces over them.
 
 ## Gotchas
 
-- Selected-email policy types live in `domain/email_rules.rs`; their validation
+- Selected-email policy types live in `core/src/email_rules.rs`; their validation
   checks format/resource bounds only. Target authorization and activation are
   separate operations. Selected storage keeps legacy `enabled` false;
   recognize `enabled OR selected_enabled` for compatible grant readers without
@@ -210,8 +210,8 @@ tools/HTTP/GraphQL surfaces over them.
   Private rule controls use the membership boundary of `/crm/email-privacy`,
   including after CRM viewing denial; resolving CRM details still needs record access.
 
-- `domain/email_rule_discovery` owns bounded live-source discovery and work
-  accounting; `outbound/email_rule_discovery.rs` supplies factual PostgreSQL
+- `core/src/email_rule_discovery` owns bounded live-source discovery and work
+  accounting; `outbound/src/email_rule_discovery.rs` supplies factual PostgreSQL
   reads on the caller's transaction. Reuse the same core for policy validation,
   replacement admission and Team reads. Resolve each shared source once,
   retain member visibility, and return a complete result or a named limit error.
@@ -225,8 +225,8 @@ tools/HTTP/GraphQL surfaces over them.
   the remaining allowance plus one sentinel, including duplicate and foreign-team
   values.
 
-- Private policy storage lives in `domain/email_policy.rs` and
-  `outbound/companies_repo/email_policy/`. Inspection must never initialize consent or move historical work. The first
+- Private policy storage lives in `core/src/email_policy.rs` and
+  `outbound/src/companies_repo/email_policy/`. Inspection must never initialize consent or move historical work. The first
   policy mutation compares the legacy observation under locks, initializes
   identity and transfers history atomically. `Existing` never creates a row.
   `email_policy_api.rs` owns opaque CAS, direct activation and trusted actor audit.
@@ -246,7 +246,7 @@ tools/HTTP/GraphQL surfaces over them.
   path, then one fresh team-reference probe/coarse event; referenced deletes
   return IDs and recheck references in a new statement. Activation locks and
   revalidates live targets. Never add a team privacy lock around bulk teardown.
-  `domain/email_policy_work.rs` and its service own generation-bound history:
+  `core/src/email_policy_work.rs` and its service own generation-bound history:
   raw contact pages of 100, sent-first passes, effect reauthorization and exact
   cursor completion. Source reconciliation uses stable retry receipts and system
   audit entries; matching edit hooks live in `email_policy/source_changes.rs`.
@@ -257,7 +257,7 @@ tools/HTTP/GraphQL surfaces over them.
   edit hooks invalidate preview metadata; no mailbox index is added for counts.
   No worker initializes consent or activates selected contribution.
 
-- Merges (`domain/record_merge`, `outbound/record_merge.rs`,
+- Merges (`core/src/record_merge`, `outbound/src/record_merge.rs`,
   `companies_repo/merge.rs`, behind the `merge` feature and the default-off
   `enable-crm-merge` flag) are one use case for every record type: review
   (`POST /crm/merges/preview`, read-only, one snapshot), then commit with the
@@ -400,7 +400,7 @@ tools/HTTP/GraphQL surfaces over them.
   creation rules to capture/consent; see `docs/design/crm-contact-creation.md`.
 - Contacts created before that rule are filed only by an operator:
   `POST /internal/crm/teams/{team_id}/file-unfiled-contacts`
-  (`domain/contact_filing.rs`, internal credentials, mounted by storage) files
+  (`core/src/contact_filing.rs`, internal credentials, mounted by storage) files
   one batch of a team's `manually_created` contacts without a company (a
   contact sync left without one, or an archived one, is counted and skipped;
   sync never creates a company for an archived contact) by the
@@ -422,12 +422,12 @@ tools/HTTP/GraphQL surfaces over them.
   address the contact holds. Preserve ID, archive and sources.
 - A person's LinkedIn profile is `crm_contacts.linkedin_url`, set and cleared
   by `PUT`/`DELETE /crm/contacts/{id}/linkedin` (`CrmService::set_contact_linkedin`,
-  the receipt and visibility rules of a rename). `domain/contact_linkedin.rs`
+  the receipt and visibility rules of a rename). `core/src/contact_linkedin.rs`
   stores only `https://www.linkedin.com/in/<slug>` and refuses anything else
   (`CrmError::InvalidRequest`, 400) before any write. A people merge folds it with
   `plan::plan_linkedin`: the survivor's, else the first source's by id; the
   review shows the others as `linkedinConflict` and binds them in its revision.
-- Company domain setters (`domain/company_domains.rs`, `PUT`/`DELETE
+- Company domain setters (`core/src/company_domains.rs`, `PUT`/`DELETE
   /crm/companies/{id}/domains`, the `AddCompanyDomain` and
   `RemoveCompanyDomain` tools) add or remove one of a company's
   `crm_domains`, validated under the exclusive team privacy lock, the
@@ -528,7 +528,7 @@ tools/HTTP/GraphQL surfaces over them.
   preserves records and prior interaction dates, like personal blocked domains.
 - Domain exclusions affect contribution and CRM email reads, never record
   visibility. Preserve archive state on block/unblock and consent withdrawal.
-  Apply `domain/email_privacy/mailbox_domains` before every new exclusion:
+  Apply `core/src/email_privacy/mailbox_domains` before every new exclusion:
   team blocks (including company sync-off/archive) protect all members' connected
   primary mailboxes; personal blocks protect the caller's. The adapter gathers
   and locks mailbox facts before domain/entity locks and invokes domain policy
@@ -583,7 +583,7 @@ tools/HTTP/GraphQL surfaces over them.
   a 20k-company team, 15-22 ms for a common term, 5-23 ms on a 1k team, and the
   unsearched list unchanged. Keep the predicate text identical in both files.
   Before the repository, the service narrows a website address to its host
-  (`domain/company_search.rs`): it drops a scheme and a leading `www.`, and a
+  (`core/src/company_search.rs`): it drops a scheme and a leading `www.`, and a
   path or query from text that reads as an address, so web, SDK and agent
   searches all match a pasted URL. The `ListCompanies` tool filters its own
   fetched page with the same function (`retain_search`).
@@ -631,7 +631,7 @@ tools/HTTP/GraphQL surfaces over them.
   the email service's cleanup gate, not in `interactions.sql`; keep the three
   in step, as a Gmail deletion removes the row.
 - The stages new pipelines start with are the team's
-  `team_crm_settings.default_stages` (`domain/stages.rs`, `GET`/`PUT`/`DELETE
+  `team_crm_settings.default_stages` (`core/src/stages.rs`, `GET`/`PUT`/`DELETE
   /crm/stages`; NULL is Macro's seven). They are only a template: editing or
   resetting them changes no pipeline and no company. Customized teams'
   companies still hold their own Stage on the team "Deal Stage" definition,
@@ -647,7 +647,7 @@ tools/HTTP/GraphQL surfaces over them.
 - The pipeline `edit` route refuses `sharing` from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field
   joins that check.
-- Mailbox removal (`domain/mailbox_removal`, `inbound/mailbox_removal.rs`,
+- Mailbox removal (`core/src/mailbox_removal`, `inbound/src/mailbox_removal.rs`,
   `companies_repo/mailbox_removal.rs`) removes what one mailbox alone added:
   preview (`POST /crm/mailbox-removals/preview`, read-only) and remove with
   its revision and a request key (`POST /crm/mailbox-removals`), the Trash

@@ -33,7 +33,8 @@ a log.
 
 - Owns: GraphQL types, the viewer reads and the live updates.
 - Not here: admission and the mailbox reads → `crates/agents/team_agents`
-  (`domain/oversight.rs`, `outbound/email_service_mail.rs`); the index and
+  (`crates/agents/team_agents/core/src/oversight.rs`,
+  `crates/agents/team_agents/outbound/src/email_service_mail.rs`); the index and
   the provider → `crates/agents/agent_mailbox`.
 
 ## Boundaries

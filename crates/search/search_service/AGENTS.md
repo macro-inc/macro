@@ -194,7 +194,7 @@ per-entity-type search plus a unified search across them — mounted into
 
 - Typed Mail search operators are read out of the query by the service, so
   Mail's search field, the API, the SDK and the AI tools search the same way
-  (`api/search/email_operators.rs`, after `split_search_terms`): `subject:`,
+  (`inbound/src/api/search/email_operators.rs`, after `split_search_terms`): `subject:`,
   `from:` (`from:me` is `EmailQuery::from_me`: mail from any address of the
   caller's own inboxes, resolved in `core/src/access.rs` (`mail_senders`) and
   matched as whole addresses through `EmailSenderCondition`, never the word
@@ -221,13 +221,13 @@ per-entity-type search plus a unified search across them — mounted into
   page, and the response's `query_filters` reports what the operators became.
   `-in:signal` and `-in:noise` stay a word left out: each view is two
   conditions, so leaving it out is an OR across the index and Postgres.
-  `email_operators/typed_operators.json` lists typed terms and whether each
+  `inbound/src/api/search/email_operators/typed_operators.json` lists typed terms and whether each
   is an operator; these tests and Mail's search field
   (`apps/web/src/features/email-view/search/email-search-operators.ts`, which
   draws and completes operators) both check it, so change it with the parser.
 - Typed search operators that choose kinds and narrow them are read out of
   the query before the email operators, for every caller of the unified
-  search (`api/search/search_operators.rs`): `type:doc|task|email|channel|
+  search (`inbound/src/api/search/search_operators.rs`): `type:doc|task|email|channel|
   call|folder|agent|calendar` (plurals, the Search view's names and
   `event(s)`/`meeting(s)` for calendar too,
   `Kinds::named`) names the kinds (`doc` leaves tasks out through
@@ -346,7 +346,7 @@ per-entity-type search plus a unified search across them — mounted into
   need a letter or digit, since text is matched by its words. Tag and
   channel names match with their phrase
   quotes left out (`core/src/operator_names.rs` `as_typed`, and
-  `outbound/operator_names.rs` for channels), since a typed term drops them. `search_operators/typed_operators.json` lists typed queries
+  `outbound/src/operator_names.rs` for channels), since a typed term drops them. `inbound/src/api/search/search_operators/typed_operators.json` lists typed queries
   and how many operators each holds; change it with the parser.
 - A minus before `from:`, `author:` or `assignee:` (`-from:me`, `Group::exclude`)
   reads where the operator without it reads, narrows the kinds as it does,
@@ -435,7 +435,7 @@ per-entity-type search plus a unified search across them — mounted into
   service purges its rows. Threads someone else shared from such an inbox
   are not excluded.
 - Email filters mean what the Email list query means by them, applied before
-  pagination (`domain/email_search.rs`). Shared threads are resolved from
+  pagination (`core/src/email_search.rs`). Shared threads are resolved from
   `entity_access` grants to the caller's sources, leaving out their own
   inboxes, and searched by id (at most `MAX_SHARED_THREADS`); `email_thread_ids`
   narrow by id. Calendar only and `view` (Sent, Drafts) are `ThreadSet`

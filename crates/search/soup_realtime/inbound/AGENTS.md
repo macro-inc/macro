@@ -26,7 +26,7 @@ crate: a mapping edit rebuilds only this crate and DSS.
 ## Recipes
 
 - Add a new source event: `src/kafka_consumer.rs` (map to `Patch`) →
-  `soup_realtime_core`'s `src/service.rs` if access expansion differs → its
+  `soup_realtime_core`'s `../core/src/service.rs` if access expansion differs → its
   test in `src/kafka_consumer/test/`; add the domain crate to this
   `Cargo.toml`.
 

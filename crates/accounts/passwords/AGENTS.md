@@ -90,13 +90,13 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
 - `PasswordService::list_page` pages visible metadata for live views: by
   lower-cased name, or with a search by the vault ranking (contains, then
   resemblance, then closeness, then newest), with kind, folder subtree, favorites
-  and managed filters (`outbound/postgres/page.rs`). The opaque `ItemCursor`
+  and managed filters (`outbound/src/postgres/page.rs`). The opaque `ItemCursor`
   carries the last row's sort key (rank and id), not just its id, so a page
   resumes in place after that item changes; a cursor from another search is
   `Invalid`. `vault_item` and pages return each item's `creator_id` and its
   human `grants` (from the record already loaded; show them only when
   `view.can_manage`).
-- `crates/graphql_passwords` is the GraphQL consumer of these metadata reads
+- `crates/graphql/graphql_passwords` is the GraphQL consumer of these metadata reads
   for the web's normalized cache. It calls only this service: `list_page`,
   `vault_item`, `vault_member` (admission alone: rollout, a human account,
   membership), `folders`, the folder and sharing writes, and `move_item`,
@@ -130,7 +130,7 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   response bodies in Debug, Display, error sources or tracing.
 - Team namespace is `team-{uuid}`, KV mount `passwords`, TOTP mount `totp`;
   JWT role `macro/passwords-service` binds issuer, audience, subject and team ID.
-- Value calls reuse a team's service token (`outbound/openbao/token_cache.rs`): one
+- Value calls reuse a team's service token (`outbound/src/openbao/token_cache.rs`): one
   login per team per lease (clamped to 60 s), single-flight (waiters get the
   failed login's error), refreshed 20 s before the lease ends. Idle slots are LRU-evicted past
   1024 teams; a slot with a caller is never evicted. A 401/403 on a cached token
@@ -141,7 +141,7 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   purge) logins are never cached.
 - A missing namespace at team login (and only there) is `Error::NotProvisioned`,
   authenticate span `outcome=not_provisioned`. `reconcile`, every write's first
-  provider call, hands it to `domain/service/vault_setup.rs` behind the
+  provider call, hands it to `core/src/service/vault_setup.rs` behind the
   `VaultSetup` port; DSS is the provisioner's only caller.
   - DSS composes `OpenBaoVaultSetup` whenever OpenBao is configured, and
     `NoVaultSetup` otherwise: then it stays 409 `vault_not_provisioned` and
@@ -233,7 +233,7 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   own read); writes are authorized when staged and are not retroactive. Body
   errors surface only after admission.
 - The directory is `team_agents` admission, composed in document_storage_service
-  (`outbound/agent_directory.rs`): an admitted agent teammate is enabled with a
+  (`services/document_storage_service/src/outbound/agent_directory.rs`): an admitted agent teammate is enabled with a
   live computer, on its own team, owned by its creator or, once the creator's
   account is deleted, its team's owner (as the teammates rollout); a failed
   read is `Unavailable` (`503`), never admission.

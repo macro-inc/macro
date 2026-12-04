@@ -4,10 +4,10 @@ Read-only intent classification and editable field extraction for Command K, and
 the due date read from an email thread for Focus.
 
 - `core/src/lib.rs` owns admission, draft bounds, verbatim note preservation,
-  and event timestamp validation/defaults. `domain/temporal` resolves typed, source-backed
+  and event timestamp validation/defaults. `core/src/temporal` resolves typed, source-backed
   temporal expressions against the request clock and timezone. Providers interpret natural language;
-  domain validation must not re-parse it with regexes. `domain/fallback.rs` owns provider failover policy.
-  `domain/search.rs` selects search type before extracting its supported facets.
+  domain validation must not re-parse it with regexes. `core/src/fallback.rs` owns provider failover policy.
+  `core/src/search.rs` selects search type before extracting its supported facets.
   Extraction schemas and field names derive from the typed search response models;
   every model field requires guidance, enforced by tests. Providers share the
   per-type query prompts (`core/prompts/extract_search_query_prompt.txt`, the
@@ -18,12 +18,12 @@ the due date read from an email thread for Focus.
 - `core/prompts/` holds classification questions and all extraction instructions, including typed field guidance
   and temporal task/output instructions; see `core/prompts/README.md` for the file map.
 - `outbound/src/lib.rs` implements the field-extraction port through the shared
-  model router; `outbound/clairic.rs` implements Cloudflare typed content extraction,
+  model router; `outbound/src/clairic.rs` implements Cloudflare typed content extraction,
   rejects search field claims that reuse source occurrences, and
-  `outbound/temporal.rs` extracts temporal facts with Nemotron.
+  `outbound/src/temporal.rs` extracts temporal facts with Nemotron.
 - `inbound/src/axum_router.rs` owns authenticated HTTP routes. The harness root
   composes providers and mounts the router under `/universal_input`.
-- `domain/temporal/thread_due_date.rs` and `outbound/thread_due_date.rs` read a
+- `core/src/temporal/thread_due_date.rs` and `outbound/src/thread_due_date.rs` read a
   thread's due date, and the day of the meeting it is about (`event_on`), for
   `email_focus_worker`, which has no model credentials: the model states
   deadline, closure and event facts per message in one call; Rust resolves each

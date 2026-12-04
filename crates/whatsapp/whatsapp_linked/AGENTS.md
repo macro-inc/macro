@@ -71,7 +71,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   own groups (`observed_bindings_in`).
 - `outbound/src/pg/lookups.rs`: phone-number lookups (`whatsapp_lookup`,
   `POST`/`GET /whatsapp/lookups`): DSS records one (E.164 `PhoneNumber` in
-  `domain/jid.rs`, human sessions only, `LOOKUP_LIMIT` per
+  `core/src/jid.rs`, human sessions only, `LOOKUP_LIMIT` per
   `LOOKUP_WINDOW_MINUTES`, a pending one of the same number is reused) and
   signals `whatsapp_lookup_requested`; the session records the answer, and a
   found number joins the chat list so `adopt` accepts it unchanged. Pending
@@ -125,7 +125,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 - Depends on: `external_chat` (models, ports, generic table helpers),
   `entity_access_db_utils` (the adopter's owner grant),
   `entity_registry_db_utils`, and `share_permission_db_utils`.
-- Used by: DSS (`src/external_chat.rs` composition), the session service.
+- Used by: DSS (`services/document_storage_service/src/external_chat.rs` composition), the session service.
 
 ## Checks
 
@@ -136,7 +136,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 
 ## Gotchas
 
-- `POST /whatsapp/connect`, `GET /whatsapp/pairing/{id}` and `POST /whatsapp/pairing/{id}/passkey` refuse an agent's program (`refuse_programs` in `inbound/router.rs`, 403): the QR code or passkey is all a phone needs to link a lasting device. A person pairs in Settings.
+- `POST /whatsapp/connect`, `GET /whatsapp/pairing/{id}` and `POST /whatsapp/pairing/{id}/passkey` refuse an agent's program (`refuse_programs` in `inbound/src/router.rs`, 403): the QR code or passkey is all a phone needs to link a lasting device. A person pairs in Settings.
 - Pairing reads and account controls require a human session (the
   authority rules, send budget and `SendRateLimiter` are `external_chat`'s).
 - Lock accounts before groups, then child rows; lock every group in a batch in UUID order. Pairing expiry locks affected accounts before pairing rows. Media completion takes the group lock before attachment/message writes.

@@ -9,7 +9,7 @@ MCP app, a custom server, or a GitHub installation token) on each request.
 
 ## Start here
 
-- `src/lib.rs` doc comment: the full request flow (session token → grant →
+- `core/src/lib.rs` doc comment: the full request flow (session token → grant →
   credential port → forward).
 - `core/src/service/actor.rs`: per-call requester/owner selection and cross-account approval policy.
 - `outbound/src/actor_mcp.rs`: independent authenticated MCP sessions for tool listing/calls; credentials never share upstream session state.
@@ -123,7 +123,7 @@ scope, `dry_run` for a routine's dry run).
 
 - Every upstream MCP exchange, sandbox or in-process, is one
   `connected_app.mcp_exchange` client span (`traced_exchange` in
-  `domain/service/actor.rs`): `server.address`, `app.kind` / `app.key` (the
+  `core/src/service/actor.rs`): `server.address`, `app.kind` / `app.key` (the
   connected-app slug or custom-server key), `mcp.method`,
   `mcp.request_bytes` / `mcp.response_bytes` (JSON lengths) and `mcp.outcome`
   (`ok`, `tool_error`, `rate_limited`, `upstream_error`). Never arguments or

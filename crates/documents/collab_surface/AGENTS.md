@@ -9,7 +9,7 @@ table.
 
 ## Start here
 
-- `src/lib.rs`: module doc — the hexagonal layout and why a surface has no
+- `core/src/lib.rs`: domain modules and why a surface has no
   owner (authorization derives from the parent entity).
 - `core/src/ports.rs`: `CollabSurfaceRepo` (outbound) and the service traits
   consumers depend on.

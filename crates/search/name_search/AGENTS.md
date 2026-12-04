@@ -29,7 +29,7 @@ highlighting.
 - Owns: name-search patterns, cursors and highlighting for channels/chats; the
   chat name SQL.
 - Not here: the channel naming rule and its SQL → `channels_outbound`
-  (`src/channel_name.rs`); content/full-text search →
+  (`src/channel.rs`); content/full-text search →
   `search_types`, `search_service`; the OpenSearch-indexed entity types →
   `opensearch_types`.
 

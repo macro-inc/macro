@@ -53,7 +53,7 @@ Clients key cache records by `__typename:id`. Consequences:
   `GraphqlSoupEmailThread.pagePreview(page:)` does: the cache stores it per
   argument inside the thread, so lists never overwrite each other's value.
 - `id` fields must be exactly `ID!` (non-null, non-list); the cache build
-  (`crates/clients/cache_core/build.rs`) fails otherwise, and fails if
+  (`crates/clients/cache_wasm/build.rs`) fails otherwise, and fails if
   the query root exposes an `id`.
 
 Review checklist when adding/changing a type:

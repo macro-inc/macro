@@ -15,7 +15,7 @@ LLM.
   embedding, vector-db, and judge ports.
 - `outbound/src/{cohere,connection_gateway,judge,postgres}.rs`: concrete
   adapters for each port.
-- `src/eval/corpus.rs`: labeled-corpus loading for the semantic eval.
+- `core/src/eval/corpus.rs`: labeled-corpus loading for the semantic eval.
 
 ## Scope
 

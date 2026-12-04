@@ -8,8 +8,7 @@ word docs, Illustrator/Photoshop files).
 
 ## Start here
 
-- `src/lib.rs`: the hexagonal layout (`domain`/`inbound`/`outbound`) and which
-  Cargo features gate each module.
+- `core/src/lib.rs`, `inbound/src/lib.rs` and `outbound/src/lib.rs`: module maps.
 - `core/src/service.rs` + `core/src/ports.rs`: orchestration and the ports
   adapters implement.
 - `core/src/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
@@ -76,7 +75,7 @@ word docs, Illustrator/Photoshop files).
   as token actor). `edits` answers 409 `revision_conflict` and 422
   `edit_rejected` when nothing committed, 502 `edit_failed` when it may have;
   `render` stores the PNG through the `CanvasImageStore` port (DSS adapter:
-  `outbound/src/canvas_images.rs`).
+  `services/document_storage_service/src/outbound/canvas_images.rs`).
 - `inbound/src/axum_router/spreadsheet.rs`: SDK spreadsheets over the
   spreadsheet tools' `SpreadsheetService`: `POST /create_spreadsheet` and
   `POST /{id}/spreadsheet/read|calculate|edits`. Their tokens name the

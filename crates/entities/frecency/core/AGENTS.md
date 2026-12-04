@@ -32,7 +32,7 @@ and read the top entities. The Postgres storage is
 ## Recipes
 
 - Add a new signal to the score: `src/models.rs` → `src/services.rs` →
-  `frecency_outbound`'s `src/postgres.rs`.
+  `frecency_outbound`'s `../outbound/src/postgres.rs`.
 
 ## Checks
 

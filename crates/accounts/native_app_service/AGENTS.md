@@ -7,8 +7,8 @@ updating them: update checks and version negotiation.
 
 ## Start here
 
-- `src/lib.rs`: module map — `domain` (business logic), `inbound` (axum
-  handlers), `outbound` (port implementations).
+- `core/src/lib.rs`, `inbound/src/lib.rs` and `outbound/src/lib.rs`:
+  module maps for business logic, HTTP handlers and port implementations.
 - `core/src/service.rs` + `core/src/ports.rs`: update-check policy and
   the ports it depends on.
 - `inbound/tests/native_app.rs`: service-level tests across the three layers.

@@ -97,7 +97,7 @@ through the same service.
 - Add a new delivery channel: a port in `core/src/ports.rs` → an adapter
   in `notification_outbound` → wire it in the service in `core/src/service.rs`.
 - Add a new notification trigger: `notification_inbound`'s
-  `src/notification_events_listener.rs` (or the relevant inbound adapter) →
+  `inbound/src/notification_events_listener.rs` (or the relevant inbound adapter) →
   `core/src/models.rs` for the event shape → `core/src/service.rs`.
 
 ## Checks

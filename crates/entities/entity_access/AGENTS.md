@@ -42,7 +42,7 @@ depended-on crates in the backend.
 
 - Add an entity kind's access check: `core/src/ports.rs`
   (`AccessRepository` method) → `core/src/service.rs` →
-  `entity_access_outbound`'s `src/pg_access_repo.rs`.
+  `entity_access_outbound`'s `outbound/src/pg_access_repo.rs`.
   If its users are exactly its `entity_access` grants, also list it in
   `GRANT_AUDIENCE_KINDS` (`core/src/service.rs`) so bulk lookups group it; otherwise
   it falls back to one lookup per entity.

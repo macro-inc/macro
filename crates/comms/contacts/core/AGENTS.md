@@ -54,7 +54,7 @@ adapters are `crates/comms/contacts/outbound`.
 ## Recipes
 
 - Add an HTTP endpoint: `src/ports.rs` (port method) → `src/service.rs` →
-  `contacts_inbound`'s `src/http.rs` (handler + router + swagger).
+  `contacts_inbound`'s `../inbound/src/http.rs` (handler + router + swagger).
 
 ## Checks
 

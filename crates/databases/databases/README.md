@@ -163,7 +163,7 @@ through `apply_ops`.
 | Saved queries, sharing, imports, starter data | Corresponding modules under `core/src/` |
 | Duplicates | `core/src/duplicate.rs`, `core/src/service/duplicate.rs`, `outbound/src/pg_cell_store/duplicate.rs` |
 | HTTP transport | `inbound/src/axum_router.rs`, `starter_router.rs` |
-| Service construction and notifications | `outbound/src/build.rs`, `gateway_event_publisher.rs` |
+| Service construction and notifications | `services/document_storage_service/src/server.rs`, `outbound/src/gateway_event_publisher.rs` |
 
 Authorization and business policy live in domain services. HTTP adapters obtain
 typed access receipts and pass requests inward. Persistence adapters implement

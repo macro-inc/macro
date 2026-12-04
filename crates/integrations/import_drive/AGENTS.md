@@ -3,7 +3,8 @@
 ## What it is
 
 Read-only Google Drive inventory (My Drive tree), Docs/Sheets/Slides exports
-and file downloads, used by the reviewed workspace importer in `crates/import`.
+and file downloads, used by the reviewed workspace importer in
+`crates/integrations/import`.
 
 ## Start here
 

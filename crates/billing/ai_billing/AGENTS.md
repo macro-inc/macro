@@ -8,7 +8,7 @@ provider cost (plus markup for overage).
 
 ## Start here
 
-- `src/lib.rs` doc comment: the pricing model (free/premium/max allowances,
+- `core/src/lib.rs` doc comment: the pricing model (free/premium/max allowances,
   overage markup) and the cost-cents vs. customer-cents unit split — read
   before touching any number.
 - `core/src/pricing.rs` + `outbound/src/config.rs`: `AiPricing`, built once at

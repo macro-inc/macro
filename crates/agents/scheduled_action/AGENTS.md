@@ -9,7 +9,7 @@ each run.
 
 ## Start here
 
-- `src/lib.rs`: module map — `domain`, `inbound`, `outbound`, `swagger`.
+- `core/src/lib.rs`, `inbound/src/lib.rs` and `outbound/src/lib.rs`: module maps.
 - `core/src/service.rs` + `core/src/ports.rs`: the orchestration service
   and the ports its adapters implement.
 - `core/src/event_trigger.rs` + `core/src/target_runner.rs`: how an event
@@ -217,7 +217,7 @@ each run.
   as stale blocking drafts after `STALE_DRAFT`.
 - `core/src/knob_entities.rs`: the items code steps' entity knobs name,
   checked as the owner through the `KnobEntities` port
-  (`outbound/knob_entities.rs` over entity access, and people through
+  (`outbound/src/knob_entities.rs` over entity access, and people through
   `KnownPeople`, and trashed documents, tasks, folders and chats through
   `LiveItems`, both of which the harness composes, since an owner keeps their
   grant on what they trashed): `TargetValidation` refuses an unpicked item or one the
@@ -489,7 +489,7 @@ each run.
   pointing back and the published appearance snapshot. Filling variables happens
   in the client.
 - Event triggers follow the owner's `enable-event-routines` PostHog flag
-  (`domain/event_rollout.rs`): saving one needs it, and dispatch cancels runs
+  (`core/src/event_rollout.rs`): saving one needs it, and dispatch cancels runs
   (`NotEnabled`) for owners without it. Pausing an event routine never needs
   it. Without PostHog configured, no one has it and the host starts no event
   intake. An `email.labeled` trigger also needs `enable-email-labeled-trigger`
@@ -525,12 +525,12 @@ each run.
 - Change dispatch behavior: `outbound/src/pg_polling_dispatcher.rs` /
   `outbound/src/tokio_dispatcher.rs` → `core/src/execution.rs`.
 
-- Active routines are capped by the owner's plan (`domain/routine_limit.rs`):
+- Active routines are capped by the owner's plan (`core/src/routine_limit.rs`):
   Free 10, Pro 1,000, Business 3,000, Max 10,000, enterprise teams as Max.
   Active means `ScheduledAction::is_active`: enabled, and watching events or
   holding a next run. Only a write that makes a routine active is checked
   (create, enable, or rescheduling a finished one-off), through the
-  `RoutinePlans` port (`outbound/routine_plans.rs` calls
+  `RoutinePlans` port (`outbound/src/routine_plans.rs` calls
   `EntitlementSource::user_plan`, so it does a single-row team-seat check
   without loading a team's roster; defaults to `FreePlans` so an unwired host
   fails closed). `PgScheduledActionRepo` takes a transaction-scoped advisory
@@ -592,7 +592,7 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   dates are never kept, so those properties only support any-change filters.
 - PostgreSQL text and `jsonb` can't hold U+0000. Saving and a sub-routine
   key refuse a routine holding one with a 400 `NulCharacter`, and checking
-  reports the same problem (`domain/nul_characters.rs`); that covers the
+  reports the same problem (`core/src/nul_characters.rs`); that covers the
   sub-routine definitions a task holds and a spawn's input values, which
   are saved as the spawned routine's task (outcome `refused_nul`). The
   answer names the place by structure (step number, a valid knob or input
@@ -605,7 +605,7 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   reason has any NUL replaced; a shared template's description and variables
   refuse one. What a run recorded (`action_execution_record.result`) is kept
   with each NUL replaced by U+FFFD, a key that then collides renamed `key#2`
-  (`outbound/stored_json.rs`); any other new `jsonb` write of run or agent
+  (`outbound/src/stored_json.rs`); any other new `jsonb` write of run or agent
   output needs the same. A draft's kept check still can't hold a routine
   with one (its check reports the problem to the session).
 - Enabling a GitHub trigger needs the owner's GitHub link
@@ -644,8 +644,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
 - `POST /scheduled-actions/{id}/stop` (owner only) stops the routine's run in
   progress, found by its claim (`running_run`); with none running it changes
   nothing. Any instance can serve it, so the stop goes to every instance
-  through Postgres `NOTIFY` (`outbound/pg_run_stops.rs`, the `StopRelay`
-  port) and `RunStops` (`domain/run_stops.rs`) hands it to the executor,
+  through Postgres `NOTIFY` (`outbound/src/pg_run_stops.rs`, the `StopRelay`
+  port) and `RunStops` (`core/src/run_stops.rs`) hands it to the executor,
   which ends that run as `RunEnd::Stopped`: its runner is cancelled, its
   claim released and its record kept with `stopped` set and error "Stopped".
   A stopped event run is `Interrupted`, for good. No notification is sent

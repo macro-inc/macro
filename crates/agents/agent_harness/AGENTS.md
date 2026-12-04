@@ -55,21 +55,21 @@ between the sandbox and the rest of the product.
   `core/src/trigger_router.rs` → `inbound/src/kafka.rs`.
 
 External runtimes receive the session's configured MCP selection when binding.
-`outbound/egress.rs` lists it from `connectors::McpConnectionsService`
+`outbound/src/egress.rs` lists it from `connectors::McpConnectionsService`
 (`connections(owner).scoped(selection).destinations()`): under
 `OwnerConnections` every app and custom server the owner can use (a native
 server several overlaid apps share once, under the first), under
 `Selected` exactly the selected apps, connected or not, so an unconnected one
 answers with a connect prompt. Every app, overlaid ones included, is
 advertised by its app slug. The `app.connected` resume check
-(`outbound/connected_apps.rs`) reads the same service's `status`. Never
+(`outbound/src/connected_apps.rs`) reads the same service's `status`. Never
 filter connections by source, flag or `enabled` here. A wake made only of
 `app.connected` events continues the owner's own work when the turn before it
 acted for the owner and each app's `<m-connect-app>` button was offered by it
 or by an earlier turn with only turns prompted for the owner since (the owner
 may ask something else before clicking the card; `recorded_turns` reads them):
 `stage_notifications` opens it as a `Program` turn for
-them (`domain/app_connections.rs` `continues_for_owner`), so their own calls
+them (`core/src/app_connections.rs` `continues_for_owner`), so their own calls
 are not held as a bot's. Any other wake, one after someone else's turn, or one
 whose button came before someone else's or a system turn, acts for nobody.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
@@ -90,7 +90,7 @@ clears `agent_session.runtime_credential_stale`
 `HarnessCommand::RuntimeCredential` on the session's worker, which sets that
 column (shown in the session and macrod's Sessions tab).
 
-External chat replies use `domain/service/external_replies.rs` and the
+External chat replies use `core/src/service/external_replies.rs` and the
 `agent_external_replies` journal. Macrod sends the triggering message ID as the
 control action ID; the harness joins that completion to its authorized reply
 origin, regardless of arrival order. Recovery reads terminal results from the
@@ -160,11 +160,11 @@ action (`TriggerOrigin::caused_by_action`: a mention, a task assignment, a
 project's inherited assignment, or a dispatch) whose chain root
 (`TriggerOrigin::chain_root`) is a teammate's account (a `team_agents` row)
 runs a turn only while that teammate holds fewer than `MAX_LIVE_FANOUT` (3)
-such sessions running (`domain/fanout.rs`, `service/fanout.rs`). Sessions in a
+such sessions running (`core/src/fanout.rs`, `core/src/service/fanout.rs`). Sessions in a
 chain a person or a routine started, and sessions anyone asks for directly
 (the composer, the create API, a conversation), never claim a slot; that
 includes a teammate's own coding workers, which its runtime caps.
-`dispatch_next` claims a slot from `FanoutSlots` (`outbound/fanout_slots.rs`,
+`dispatch_next` claims a slot from `FanoutSlots` (`outbound/src/fanout_slots.rs`,
 `agent_session_fanout_slot`, keyed by the teammate) before it takes the next
 queued action; a session that gets none keeps its queue, durable and visible,
 and waits in line behind older waiters. A claimed slot counts until its
@@ -221,7 +221,7 @@ warm sessions never get a worker, so they stay warm until
 span's `outcome` names where a release stopped.
 
 Durable system events use the `agent_session` outbox, distinct from the user
-push notifications planned in `domain/notifications.rs`. The serialized session
+push notifications planned in `core/src/notifications.rs`. The serialized session
 worker drains waking batches after a turn; quiet batches join a real prompt.
 Recovery reconciles the original action before rebinding/retrying, preserves
 prompter authority, and waits for a running invocation instead of re-prompting.
@@ -241,7 +241,7 @@ local live connection, returning `None` when another replica owns it. The
 service composition owns cross-replica carriage and request deadlines.
 
 Each dial costs a replica a handshake, `session/list` and a reattach, so
-`inbound/runtime_gateway.rs` gives every authenticated harness a per-replica,
+`inbound/src/runtime_gateway.rs` gives every authenticated harness a per-replica,
 in-memory `DialBudget` (6 dials a minute, as a burst or one every 10 s) and
 refuses the rest before the upgrade with `429` and `Retry-After`. Refusals warn
 and set `agent.runtime.dial_outcome:rate_limited` on the `agent.runtime.dial`
@@ -273,7 +273,7 @@ first connect), the registry sends the runtime `ToRuntimeMessage::AgentsChanged`
 and macrod re-reads its agents and reopens its trigger stream at once instead
 of at its next poll. It goes only to a runtime that listed `agents-changed` in
 the `x-macro-runtime-accepts` dial header (`RuntimeAccepts`, read by
-`inbound/runtime_gateway.rs`), so older runtimes never see it. Presence
+`inbound/src/runtime_gateway.rs`), so older runtimes never see it. Presence
 gets the `RuntimeAccepts` too: a Macro computer's macrod that doesn't list
 `apply-agent` can't take `ToRuntimeMessage::ApplyAgent`, so an agent
 teammate's computer fails its start at once (hosted_runtimes

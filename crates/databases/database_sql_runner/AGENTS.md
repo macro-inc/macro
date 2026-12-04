@@ -10,7 +10,7 @@ through `databases`' typed ops.
 ## Start here
 
 - `inbound/src/axum_router.rs`: `POST /databases/query`, delegating to the same SQL service.
-- `src/lib.rs`: module list and public re-exports (`DatabasesSql`, `SqlRequest`,
+- `core/src/lib.rs`: module list and public re-exports (`DatabasesSql`, `SqlRequest`,
   `SqlOutcome`).
 - `core/src/service.rs`: the entry point — runs a parsed statement's engine
   `Request`s against `row_source`/`ops_sink` and returns a `SqlOutcome`.

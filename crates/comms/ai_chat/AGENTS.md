@@ -33,7 +33,7 @@ adapters, and lifecycle events. See `README.md` for the Kafka event schema.
 ## Recipes
 
 - Add a chat/message field or mutation: `core/src/lib.rs` → `outbound/src/postgres.rs`
-  → `inbound/src/mod.rs` (router) → emit/update the matching event in
+  → `inbound/src/http/router.rs` (router) → emit/update the matching event in
   `core/src/events.rs`.
 
 ## Checks

@@ -44,11 +44,11 @@ DMs, and the shared message store other domains discuss things on.
 ## Recipes
 
 - Add a message field or mutation: `core/src/models.rs` → `core/src/service.rs`
-  → `channels_outbound`'s `src/pg_channels_repo.rs` → `channels_inbound`'s
-  `src/axum_router.rs`.
+  → `channels_outbound`'s `outbound/src/pg_channels_repo.rs` → `channels_inbound`'s
+  `inbound/src/axum_router.rs`.
 - Change realtime delivery: `core/src/message_delivery.rs` →
-  `channels_outbound`'s `src/connection_gateway_realtime.rs`.
-- Add a channel-message AI tool: `channels_inbound`'s `src/toolset.rs` (feature
+  `channels_outbound`'s `outbound/src/connection_gateway_realtime.rs`.
+- Add a channel-message AI tool: `channels_inbound`'s `inbound/src/toolset.rs` (feature
   `agent_tools`).
 
 ## Tool contracts

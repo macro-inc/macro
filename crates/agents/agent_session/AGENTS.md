@@ -24,12 +24,12 @@ consumer talks to.
   listing to the SDK, the `/internal/coding-agents` commands serve tools.
 - `core/src/updates.rs`: owner-scoped blocked and stalled coding-session updates,
   capped to 25 sessions before folding their logs. Served to the caller by
-  `GET /agent-sessions/updates` (`inbound/axum_router/updates.rs`) and to the
+  `GET /agent-sessions/updates` (`inbound/src/axum_router/updates.rs`) and to the
   `ListAgentUpdates` tool by `/internal/coding-agents/updates`. In code mode,
   `macro.agentSessions.updates()` reads the route and an `agentUpdates` view
   draws the cards, only for sessions the viewer owns.
 - `core/src/session_task.rs`: a session's task. The `link_task` MCP tool and
-  `PUT /agent-sessions/{id}/task` (`inbound/axum_router/task.rs`, owner only)
+  `PUT /agent-sessions/{id}/task` (`inbound/src/axum_router/task.rs`, owner only)
   share `SessionTasks::link_task`. Linking the session's pull request to its
   task (`TaskPullRequestLinker`, given the session owner) also stores the pull
   request's record, in `github`'s `PullRequestTaskLinkService`.
@@ -87,8 +87,8 @@ effective history served to transcript readers: replayed prompts lose action IDs
 A prompt sent again after a disconnect reads as running; only a disconnect
 after its latest send makes it interrupted.
 
-`domain/notifications.rs` owns durable typed system-event production and the
-transaction-aware producer port. `outbound/notifications.rs` owns the outbox
+`core/src/notifications.rs` owns durable typed system-event production and the
+transaction-aware producer port. `outbound/src/notifications.rs` owns the outbox
 queries and leased batches. Retain unreadable payloads for a delayed retry; a
 previously bound action stays whole and returns its identity for runtime
 reconciliation, even when this consumer cannot decode its input.
@@ -140,8 +140,8 @@ Archive state lives on `agent_session`: `archived_by`
 `user`; restoring clears both. `is_archived` remains only while older replicas
 roll out; a trigger mirrors it, and no code may read or write it.
 
-Auto-archive (`domain/auto_archive.rs`, `outbound/postgres/auto_archive.rs`,
-`inbound/axum_router/auto_archive.rs`): opt-in triggers (pull requests merged,
+Auto-archive (`core/src/auto_archive.rs`, `outbound/src/postgres/auto_archive.rs`,
+`inbound/src/axum_router/auto_archive.rs`): opt-in triggers (pull requests merged,
 runtime deliberately closed). User defaults are columns on
 `user_agent_coding_preferences`; per-session overrides are nullable
 `agent_session.auto_archive_on_*` columns (NULL follows the owner).
@@ -179,23 +179,23 @@ do runtime-forwarded triggers, system and bot turns. Following never grants
 access.
 
 Session names: the first prompt names a session (`set_name_if_default`), and
-after each turn that ends with a reply, `domain/retitle.rs` hands the
+after each turn that ends with a reply, `core/src/retitle.rs` hands the
 conversation digest to the namer. `name_generation::ClassifiedRetitle` asks Jev
 whether the name stopped fitting (threshold 0.8) before Haiku proposes a new
 one. Only names with `agent_session.name_is_generated` are retitled; a rename
 through `set_name` clears it, so a name a person chose is never replaced.
 
-Activity: `domain/lifecycle_activity.rs` maps lifecycle events for DSS's activity
+Activity: `core/src/lifecycle_activity.rs` maps lifecycle events for DSS's activity
 consumer. `opened` for a person-started session is their Created activity,
 which places it in Home's own work as soon as its row commits; `deleted` purges
 it. The harness publishes `opened` before provisioning the sandbox, so keep it
 there.
 
-Activity summaries: `domain/activity_summary.rs` is a turn observer the
+Activity summaries: `core/src/activity_summary.rs` is a turn observer the
 harness binds next to the queue. For each running turn it keeps one task that
 summarizes the newest activity rows of `TurnSignal::Progressed` (labels and
 details already shown to readers, never tool input or output) with
-`outbound/activity_summarizer.rs` (Nemotron), resting 4s for the first 10 lines
+`outbound/src/activity_summarizer.rs` (Nemotron), resting 4s for the first 10 lines
 and 15s after, at most 120 per turn; calls made while it rests coalesce. Lines go
 to viewers only, through `AgentSessionRealtime::publish_activity_summarized`
 (`agent_session_activity`), and a `null` line clears it when the turn ends.
@@ -226,7 +226,7 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - Persist `AcpReady` through the fenced session log before opening or restoring
   a session on an already-initialized shared runtime; MCP and model-gateway
   credentials remain revoked while the durable status is disconnected.
-- The scheduler's routine-session operations (`domain/routines.rs`,
+- The scheduler's routine-session operations (`core/src/routines.rs`,
   `/internal/routine-sessions/*`) also serve routine drafts: `delete` removes
   a session the scheduler opened for its owner, a routine's run (source
   `routine`) or a draft's background session, and refuses any other;
@@ -240,7 +240,7 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 - What opened a session is an `agent_session_source` row, referenced by
   `agent_session.source_id` and written in the transaction that writes the session
-  (`outbound/postgres/source.rs`). It holds references only, as
+  (`outbound/src/postgres/source.rs`). It holds references only, as
   `trigger_context::TriggerOrigin`. Null means unknown: a session older than this,
   an unclaimed warm session, or an older runtime. It describes a session; `source`
   and `visibility` decide what happens to it (only `is_background` and the
@@ -256,7 +256,7 @@ skips the turn before any model call; unset or unreadable, summaries run.
   opened for it, is one deeper. The insert reads it from the acting session's
   own row, so it cannot disagree with the chain. Only `agent_trigger`'s
   teammate depth limit acts on it.
-  `SessionLineageRepo` (`domain/lineage.rs`) reads the other way:
+  `SessionLineageRepo` (`core/src/lineage.rs`) reads the other way:
   `acting_session` gives a session's depth and its chain's root (from its own
   origin, `TriggerOrigin::chain_root`, else its owner), so `agent_trigger` can
   name it in `Lineage::Session`; `is_teammate` says whether an account is an

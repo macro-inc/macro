@@ -37,7 +37,7 @@ entity kind generically.
 ## Recipes
 
 - Add a capability: a trait in `core/src/capability.rs` (with an associated
-  `Receipt: RequiredPermission`) → export it from `src/lib.rs` → implement it
+  `Receipt: RequiredPermission`) → export it from `core/src/lib.rs` → implement it
   in each entity domain crate that supports it.
 
 ## Checks

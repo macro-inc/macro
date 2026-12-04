@@ -9,7 +9,7 @@ flexible admin query API.
 
 ## Start here
 
-- `src/lib.rs` doc comment: the layering (`domain`/`outbound`/`inbound`)
+- `core/src/lib.rs` doc comment: the usage boundary
   and the split between best-effort analytics tracking and the awaited,
   fail-closed `FinancialUsage` capability for billable traffic.
 - `core/src/financial.rs` + `core/src/financial_service.rs`: immutable

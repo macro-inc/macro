@@ -29,7 +29,7 @@ they need.
   adapters.
 - `outbound/src/connection_gateway.rs`, `notification_sender.rs`, `broker.rs`:
   realtime/notification delivery adapters (feature `broker`).
-- `src/outbound/static_media_sizes.rs`: `StaticFileMediaSizes`, the
+- `outbound/src/static_media_sizes.rs`: `StaticFileMediaSizes`, the
   `StaticMediaSizes` port over the static file client (feature
   `static_media`); it reads an image's first bytes and a video's movie box by
   byte range, through `crates/comms/media_shape`.

@@ -131,7 +131,7 @@ session projection carries that state to list rows without loading transcripts.
 
 ## Gotchas
 
-- Serializing a `Message` applies `redact_stored_frame` (`domain/log.rs`): only
+- Serializing a `Message` applies `redact_stored_frame` (`core/src/log.rs`): only
   allowlisted server-to-runtime methods keep their params, and session-opening
   requests keep an empty `mcpServers`. Deserialize raw frames for runtime use as
   `ToRuntimeMessage`, never through `Message`.

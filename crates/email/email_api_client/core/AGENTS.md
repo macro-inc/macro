@@ -37,7 +37,7 @@ adapters are `crates/email/email_api_client/outbound`.
 
 - Add a provider capability: a trait method on `src/ports.rs` → a submodule
   under `src/service.rs` → implement it in the outbound crate's
-  `src/gmail.rs` / `src/outlook.rs` → tests alongside in
+  `../outbound/src/gmail.rs` / `../outbound/src/outlook.rs` → tests alongside in
   `src/service/test.rs` / `test_support.rs`.
 
 ## Checks

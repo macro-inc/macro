@@ -38,7 +38,7 @@ this feature does not add one.
 
 ## Starting point before this change
 
-- [`saved_views`](../../crates/databases/saved_views/src/lib.rs) already stores `id`,
+- [`saved_views`](../../crates/databases/saved_views/AGENTS.md) already stores `id`,
   `user_id`, `name`, arbitrary JSON `config`, and timestamps in `saved_view`.
   Configuration is explicitly consumer-owned.
 - [Its PostgreSQL adapter](../../crates/databases/saved_views/outbound/src/pgsql.rs) previously

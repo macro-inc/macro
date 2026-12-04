@@ -8,7 +8,7 @@ plus the owner-grant policy for what access that owner implies.
 
 ## Start here
 
-- `src/lib.rs`: crate-level doc comment explains the split with
+- `core/src/lib.rs`: domain exports and the split with
   `entity_registry_db_utils` and `shared_entity_registry` — read it first.
 - `core/src/service.rs` + `core/src/ports.rs`: `EntityRegistryService` /
   `EntityRegistryRepository` (reads).

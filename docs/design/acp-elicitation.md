@@ -169,7 +169,7 @@ web (block-agent)
 Agents that check capabilities (they must) will never send
 `elicitation/create` to us.
 
-We speak `ProtocolVersion::V1` (`crates/agents/agent_session/src/lib.rs`).
+We speak `ProtocolVersion::V1` (`crates/agents/agent_session/core/src/lib.rs`).
 Elicitation is in the stable schema; it does not require a version bump.
 
 ### Incoming agent requests

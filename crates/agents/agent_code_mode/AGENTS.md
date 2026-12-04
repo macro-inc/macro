@@ -49,7 +49,7 @@ stacks. Process isolation belongs to
   (`decode`, location-only errors); value constraints are nutype newtypes.
   Submit refuses incomplete drafts (no recipients, no title, ends before it
   starts) before claiming the batch.
-  `decide_for_session` (the `DecideReview` tool, `inbound/reviews.rs`) is the
+  `decide_for_session` (the `DecideReview` tool, `inbound/src/reviews.rs`) is the
   agent deciding on the account holder's word in chat: a turn they prompted
   (`PrompterKind::User`), never a System turn or a Program turn (a program
   prompted it, or rewrote the queued prompt, or a routine step ran it; per

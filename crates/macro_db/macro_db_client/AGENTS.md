@@ -75,7 +75,7 @@ The partial `idx_foreign_entity_github_source_key_record` uses one source/key ar
 
 `release_channel` (one row per teammate runtime release channel) and
 `hosted_runtime.runtime_channel` / `runtime_version` belong to
-`hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
+`hosted_runtimes` (`crates/agents/hosted_runtimes/core/src/release_channel.rs`). Rows are environment data
 written by its `release-channel` CLI; migrations never seed them. Deleting
 a channel returns its computers to the default channel.
 
@@ -84,7 +84,7 @@ repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
 migrations), rewritten from the repo after every push. No row means not
 answered. Rows cascade with their `agent_repos` row; nothing else writes them.
 
-`call_record_sessions` (owned by `crates/call`) holds the second and later RTC
+`call_record_sessions` (owned by `crates/comms/call`) holds the second and later RTC
 sessions of a resumed scheduled meeting, keyed by room name; the record's own
 columns stay the first session's, so a record that was never resumed has no
 rows and needed no backfill. Rows cascade with their `call_records` row. A
@@ -129,7 +129,7 @@ deletion cascades its rows.
 `agent_session_fanout_slot` holds the running slots and waiting lines of the
 agent teammates' fan-out cap, one row per held session, keyed by the teammate
 (`user_id`); its queries and policy belong to `agent_harness`
-(`outbound/fanout_slots.rs`). They read `agent_session`'s `turn_state` and
+(`crates/agents/agent_harness/outbound/src/fanout_slots.rs`). They read `agent_session`'s `turn_state` and
 `archived_by` to count held slots and skip archived waiters, and
 `team_agents` to tell a teammate's account; they write only this table. Rows
 cascade with their session and with the teammate's account.

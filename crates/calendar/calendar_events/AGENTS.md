@@ -528,7 +528,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   availability reports the zone missing). The warning `ignoring an Outlook
   mailbox time zone Macro cannot map` and the span carry `unmapped_time_zone`.
 - An Outlook calendar counts for team reads once certified
-  (`snapshot_normalization_version`, [team sharing](../../docs/design/calendar-team-sharing.md#outlook-calendars)):
+  (`snapshot_normalization_version`, [team sharing](../../../docs/design/calendar-team-sharing.md#outlook-calendars)):
   `checkpoint_outlook_calendar`'s finish certifies a full scan and keeps a
   delta round's certificate, unless a listed event has no stored copy
   (`has_unreadable_events`), and the sync and an edit's echo

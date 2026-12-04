@@ -22,7 +22,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
   relay's `send_due`, cancel and the caps.
 - `core/src/ports.rs`: `MailProvider` (one server-side key),
   `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
-  agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
+  agent's creator's `enable-agent-teammates`, `outbound/src/rollout.rs`; off
   answers `not_an_agent`, release is never gated).
 - `inbound/src/axum_router.rs`: agent routes (`/email/agent-mailbox`; a send
   answers `200 sent` or `202 queued`, `DELETE /queued/{id}`, `GET /caps`) and
@@ -33,7 +33,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `core/src/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
 - `inbound/src/webhook.rs`: the provider's signed webhook
-- `MailChanges` (`core/src/ports.rs`, adapter `outbound/broker.rs`): after
+- `MailChanges` (`core/src/ports.rs`, adapter `outbound/src/broker.rs`): after
   every index change a team admin sees (a send, a queued send claimed, sent,
   put off, failed or cancelled, a received message of any disposition, a
   walk's page, a body fetched on first open), the services publish a
@@ -52,7 +52,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
   (failed attempts to make a mailbox, and their retry), `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
   the provider adapter.
 - Not here: when an agent is removed → `crates/agents/team_agents` (calls release
-  through authentication_service's `outbound/agent_mailboxes.rs`); the fake
+  through `services/authentication_service/src/outbound/agent_mailboxes.rs`); the fake
   provider → `crates/testing/agent_mailbox_fake_vendor`.
 
 ## Boundaries
@@ -65,8 +65,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
   authentication_service serves over REST and DSS over GraphQL.
 - authentication_service's name reads (`/user/get_names*`, `/user/name`)
   show an agent teammate's ready mailbox address as its `email` through the
-  `MailboxAddresses` port (`outbound/pg/addresses.rs`, one primary-key batch),
-  never its `.invalid` placeholder (`core/src/shown_emails.rs` there).
+  `MailboxAddresses` port (`outbound/src/pg/addresses.rs`, one primary-key batch),
+  never its `.invalid` placeholder (`services/authentication_service/src/domain/shown_emails.rs`).
 
 ## Checks
 

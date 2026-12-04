@@ -33,7 +33,7 @@ remembers a dismissal by that id.
 
 - Depends on: `macro_authorization` (axum), `connection_gateway_client`.
 - Used by: `services/authentication_service`, which mounts the router at
-  `/system-status` and lists it in `src/api/swagger.rs`.
+  `/system-status` and lists it in `services/authentication_service/src/api/swagger.rs`.
 
 ## Checks
 
