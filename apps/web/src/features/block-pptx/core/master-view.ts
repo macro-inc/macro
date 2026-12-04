@@ -77,7 +77,7 @@ export function pageSlideIds(page: MasterPage): number[] {
 }
 
 /**
- * The tooltip PowerPoint shows on a page in Slide Master view: "Title Only
+ * What PowerPoint says of a page in Slide Master view: "Title Only
  * Layout: used by slide(s) 3-8", "Office Theme Slide Master: used by no
  * slides".
  */

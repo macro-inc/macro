@@ -169,7 +169,6 @@ export function FindReplace(props: {
         </span>
         <Button
           aria-label="Previous"
-          tooltip="Previous"
           size="icon-xs"
           variant="ghost"
           onClick={() => step(-1)}
@@ -178,7 +177,6 @@ export function FindReplace(props: {
         </Button>
         <Button
           aria-label="Next"
-          tooltip="Next"
           size="icon-xs"
           variant="ghost"
           onClick={() => step(1)}
@@ -187,7 +185,6 @@ export function FindReplace(props: {
         </Button>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-xs"
           variant="ghost"
           onClick={props.onClose}

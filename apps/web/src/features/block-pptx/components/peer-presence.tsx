@@ -101,7 +101,8 @@ export function Collaborators(props: {
         {(peer) => (
           <span
             data-testid="pptx-collaborator"
-            title={peer.name}
+            role="img"
+            aria-label={peer.name}
             class="flex size-6 items-center justify-center rounded-full font-medium text-[10px] text-surface ring-2 ring-surface"
             style={{ 'background-color': tint(peer.color) }}
           >
@@ -126,7 +127,8 @@ export function SlidePeers(props: { peers: PresentationPeer[] }) {
         <For each={props.peers}>
           {(peer) => (
             <span
-              title={peer.name}
+              role="img"
+              aria-label={peer.name}
               class="size-2.5 rounded-full ring-1 ring-surface"
               style={{ 'background-color': tint(peer.color) }}
             />

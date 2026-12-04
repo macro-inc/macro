@@ -25,7 +25,7 @@ function SlideCommentsBadge(props: { slide: SlideOutline }) {
   return (
     <Show when={count() > 0}>
       <span
-        title={count() === 1 ? '1 comment' : `${count()} comments`}
+        role="img"
         aria-label={count() === 1 ? '1 comment' : `${count()} comments`}
         data-testid="pptx-thumbnail-comments"
       >
@@ -289,7 +289,10 @@ export function SlideRail(props: SlideRailProps) {
                         slide.transition && slide.transition.kind !== 'none'
                       }
                     >
-                      <span title={`Transition: ${slide.transition?.kind}`}>
+                      <span
+                        role="img"
+                        aria-label={`Transition: ${slide.transition?.kind}`}
+                      >
                         ★
                       </span>
                     </Show>
@@ -301,7 +304,6 @@ export function SlideRail(props: SlideRailProps) {
                       aria-label="Duplicate slide"
                       size="icon-xs"
                       variant="ghost"
-                      tooltip="Duplicate slide"
                       onClick={() => props.onDuplicate(slide.id)}
                     >
                       <CopyIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
@@ -310,7 +312,6 @@ export function SlideRail(props: SlideRailProps) {
                       aria-label={slide.hidden ? 'Show slide' : 'Hide slide'}
                       size="icon-xs"
                       variant="ghost"
-                      tooltip={slide.hidden ? 'Show slide' : 'Hide slide'}
                       onClick={() => props.onToggleHidden(slide)}
                     >
                       {slide.hidden ? (
@@ -324,7 +325,6 @@ export function SlideRail(props: SlideRailProps) {
                         aria-label="Delete slide"
                         size="icon-xs"
                         variant="ghost"
-                        tooltip="Delete slide"
                         onClick={() => props.onDelete([slide.id])}
                       >
                         <TrashIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
@@ -354,7 +354,6 @@ export function SlideRail(props: SlideRailProps) {
         <div class="border-edge-muted border-t p-2">
           <Button
             aria-label="New slide"
-            tooltip="New slide"
             size="sm"
             variant="secondary"
             class="w-full"

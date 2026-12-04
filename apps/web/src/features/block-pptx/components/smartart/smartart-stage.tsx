@@ -233,7 +233,6 @@ export function SmartArtStage(props: {
             aria-label={
               s().pane.open() ? 'Hide the Text Pane' : 'Show the Text Pane'
             }
-            title="Text Pane"
             data-testid="pptx-smartart-pane-toggle"
             class="absolute z-10 flex h-8 w-3.5 items-center justify-center rounded-l-sm border border-edge bg-menu text-ink-muted shadow-sm hover:text-ink"
             style={{

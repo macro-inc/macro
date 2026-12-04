@@ -319,7 +319,6 @@ export function FormatPane(props: {
         <span class="font-semibold text-ink text-sm">{title()}</span>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-xs"
           variant="ghost"
           onClick={props.onClose}

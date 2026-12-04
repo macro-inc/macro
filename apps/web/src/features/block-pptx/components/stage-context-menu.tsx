@@ -414,7 +414,6 @@ function ColorSub(props: {
               class="size-5 rounded-sm border border-edge-muted outline-none data-[highlighted]:ring-2 data-[highlighted]:ring-accent"
               style={{ background: s.css }}
               aria-label={s.label}
-              title={s.label}
               onSelect={() => props.onPick(s.value)}
             />
           )}

@@ -165,7 +165,6 @@ export function SelectionPane(props: {
               <span
                 class="min-w-0 flex-1 truncate text-ink"
                 classList={{ 'text-ink-muted italic': s().hidden }}
-                title={s().name}
               >
                 {s().name}
               </span>
@@ -229,7 +228,6 @@ export function SelectionPane(props: {
         <span class="font-semibold text-ink text-sm">Selection</span>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           onClick={props.onClose}
@@ -261,7 +259,6 @@ export function SelectionPane(props: {
           aria-label="Bring forward"
           size="icon-sm"
           variant="ghost"
-          tooltip="Bring Forward"
           data-testid="pptx-selection-forward"
           disabled={
             ro() ||
@@ -279,7 +276,6 @@ export function SelectionPane(props: {
           aria-label="Send backward"
           size="icon-sm"
           variant="ghost"
-          tooltip="Send Backward"
           data-testid="pptx-selection-backward"
           disabled={ro() || !position() || position()!.index === 0}
           onClick={() => {

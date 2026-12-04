@@ -125,12 +125,11 @@ export function MasterRail(props: MasterRailProps) {
                     data-testid="pptx-master-thumbnail"
                     data-kind={isLayout() ? 'layout' : 'master'}
                     data-page-id={outline.id}
-                    aria-label={outline.layout}
-                    aria-current={i() === props.current ? 'true' : undefined}
-                    title={(() => {
+                    aria-label={(() => {
                       const p = page();
                       return p ? pageTooltip(props.deck, p) : outline.layout;
                     })()}
+                    aria-current={i() === props.current ? 'true' : undefined}
                     class="relative min-w-0 overflow-hidden rounded-sm border-2 bg-page outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
                     classList={{
                       'ml-4 flex-1': isLayout(),

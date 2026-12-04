@@ -72,7 +72,6 @@ export function CommentMarkers(props: {
                 width: `${SIZE}px`,
                 height: `${SIZE}px`,
               }}
-              title={`${thread.author}: ${thread.text}`}
               aria-label={`Comment by ${thread.author}`}
               aria-pressed={active()}
               data-testid="pptx-comment-marker"

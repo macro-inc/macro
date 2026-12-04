@@ -421,7 +421,6 @@ export function ChartDataEditor(props: {
           </h2>
           <Button
             aria-label="Close"
-            tooltip="Close"
             size="icon-sm"
             variant="ghost"
             onClick={props.onClose}
