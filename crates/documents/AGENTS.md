@@ -103,6 +103,10 @@ word docs, Illustrator/Photoshop files).
   (`ai_toolset::transient_media`); `POST /{id}/presentation/render` returns
   only the ids, and `GET /{id}/presentation/renders/{file_id}` serves a render
   of that deck with view access (the web tool rows' thumbnails).
+- New decks: `POST /create_presentation` (`{documentName, projectId?}` →
+  `{documentId}`) and CreateDocument with `fileExtension: "pptx"` and empty
+  content store `presentation::blank_deck()` through `create_file`, like an
+  uploaded `.pptx`; clients open it as any presentation.
 - `src/domain/markdown_body.rs`: `GET`/`PUT /{id}/markdown`, the SDK's
   `contentWithRevision`/`setContent`. The worker's `POST /markdown` reads the
   body with sync-service's revision and commits a write only at the revision
