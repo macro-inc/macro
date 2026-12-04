@@ -7,8 +7,9 @@ use graphql_common::require_authenticated_user;
 use graphql_soup::{GraphqlSoupDocument, GraphqlSoupEntity, SoupEntityEdges, resolve_soup_entity};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
-use time_tracking::domain::models::{
-    RunningTimer, TimeEntry, TimeEntrySource, TimerState, may_change_entry,
+use time_tracking::domain::{
+    models::{RunningTimer, TimeEntry, TimeEntrySource, TimerState, may_change_entry},
+    planned::ReplacedSession,
 };
 
 /// How a time entry was made.
@@ -293,7 +294,29 @@ pub struct StartTimerPayload<E> {
     pub(crate) time_tracking: GraphqlTimeTracking<E>,
     pub(crate) stopped_entry: Option<GraphqlTimeEntry>,
     pub(crate) stopped_task_id: Option<String>,
-    pub(crate) stopped_replaced_session_id: Option<ID>,
+    pub(crate) stopped_replaced_session: Option<ReplacedSession>,
+}
+
+/// A planned session a stopped timer's entry replaced, as it stood. A value,
+/// not the session: it has no `id`, so caches don't take it for one.
+pub struct GraphqlReplacedSession(pub(crate) ReplacedSession);
+
+#[Object(name = "ReplacedPlannedSession")]
+impl GraphqlReplacedSession {
+    /// The id the session had.
+    async fn session_id(&self) -> ID {
+        ID(self.0.id.to_string())
+    }
+
+    /// When it was planned to start, RFC 3339.
+    async fn starts_at(&self) -> String {
+        self.0.starts_at.to_rfc3339()
+    }
+
+    /// When it was planned to end, RFC 3339.
+    async fn ends_at(&self) -> String {
+        self.0.ends_at.to_rfc3339()
+    }
 }
 
 /// The reply to `startTimer`.
@@ -310,10 +333,11 @@ impl<E: SoupEntityEdges> StartTimerPayload<E> {
         self.stopped_entry.as_ref()
     }
 
-    /// The planned session the stopped timer's entry replaced, which no longer
-    /// exists; null when that timer was not started from one.
-    async fn stopped_replaced_session_id(&self) -> Option<&ID> {
-        self.stopped_replaced_session_id.as_ref()
+    /// The planned session the stopped timer's entry replaced, as it stood;
+    /// it no longer exists. Undo on this switch sends it back as
+    /// `restoreSession`. Null when that timer was not started from one.
+    async fn stopped_replaced_session(&self) -> Option<GraphqlReplacedSession> {
+        self.stopped_replaced_session.map(GraphqlReplacedSession)
     }
 
     /// The stopped timer's task with its new Time logged.
