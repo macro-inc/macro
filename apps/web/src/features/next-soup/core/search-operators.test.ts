@@ -386,6 +386,14 @@ describe('a term typed in quotes', () => {
       expect(parts.read.operators, text).toBe(0);
       expect(parts.serviceText, text).toBe(text);
     }
+    expect(searchOperatorSpans('"plan" plan')).toEqual([]);
+    expect(searchOperatorSpans('type:doc "is:unread" is:unread')).toEqual([
+      { start: 0, end: 8 },
+    ]);
+    expect(
+      searchQueryParts('launch status:in "progress"').serviceText,
+      'a quoted word continues no status'
+    ).toBe('launch "progress"');
     expect(searchQueryParts('"type:doc" launch').read.terms).toEqual([
       'type:doc',
       'launch',

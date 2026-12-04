@@ -1291,7 +1291,7 @@ function finishedTokens(
     return (
       next !== undefined &&
       isStatusStart(term) &&
-      operator(`${term} ${next.term}`) !== undefined
+      operator(`${term} ${readerTerm(next.token, next.term)}`) !== undefined
     );
   });
 }
@@ -1609,10 +1609,11 @@ export function searchOperatorSpans(
   const words = new Map<string, number>();
   for (const term of read.terms) words.set(term, (words.get(term) ?? 0) + 1);
   const drawn = (token: string, term: string) => {
-    const left = words.get(readerTerm(token, term)) ?? 0;
+    const word = readerTerm(token, term);
+    const left = words.get(word) ?? 0;
     // Read as an operator in its place; an `OR` joining two stays plain.
     if (left === 0) return !isOr(term);
-    words.set(term, left - 1);
+    words.set(word, left - 1);
     return searchesEmail && readsAsEmailSearchOperator(token);
   };
   const spans: SearchOperatorSpan[] = [];
