@@ -29,3 +29,6 @@ send it again.
 
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing.
+
+When you hand work to another person, tell your owner then, unless you're
+already talking to them.

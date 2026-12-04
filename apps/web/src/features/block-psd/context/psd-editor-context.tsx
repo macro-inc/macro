@@ -58,7 +58,7 @@ export interface PsdEditorContext {
   fileName: () => string;
   download: (blob: Blob, name: string) => void;
   notifyError: (message: string) => void;
-  notifyInfo: (message: string) => void;
+  notifyHint: (message: string) => void;
   /** Whether the person may edit the document. */
   canEdit: () => boolean;
   /** Stores the edited `.psd` as a new version; absent where nothing is stored. */

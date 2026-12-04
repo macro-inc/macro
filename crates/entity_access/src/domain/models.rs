@@ -780,6 +780,38 @@ pub struct CallChannelInfo {
     pub channel_id: Option<Uuid>,
     /// The share permission ID for this call.
     pub share_permission_id: String,
+    /// Whether the call was imported from another provider (Granola and
+    /// others) rather than held in Macro.
+    pub imported: bool,
+}
+
+impl CallChannelInfo {
+    /// Which grants list this call.
+    pub fn list_reach(&self) -> CallListReach {
+        CallListReach::new(self.channel_id.is_some() || self.imported)
+    }
+}
+
+/// Which grants put a call in a viewer's call list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallListReach {
+    /// A standalone Macro call: only the viewer's own user grant lists it.
+    OwnGrant,
+    /// A channel or imported call: any grant the viewer holds lists it,
+    /// directly or through a team or channel.
+    AnyGrant,
+}
+
+impl CallListReach {
+    /// [`Self::AnyGrant`] for a call its owner may share beyond its own
+    /// grants (a channel or imported call), else [`Self::OwnGrant`].
+    pub fn new(shareable: bool) -> Self {
+        if shareable {
+            Self::AnyGrant
+        } else {
+            Self::OwnGrant
+        }
+    }
 }
 
 /// Maximum number of entities accepted by one batched share-provenance lookup.

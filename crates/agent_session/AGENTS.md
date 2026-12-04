@@ -92,10 +92,11 @@ before the next real prompt attempts to attach quiet events.
 Discovery uses bounded cursor pages so callers can
 advance past unavailable sessions. Quiet batches bind to the actual prompt action ID;
 notification-only turns record `PrompterKind::System` and no human authority,
-except a batch of only `app.connected` events whose connect buttons the
-owner's turns offered, with no one else's turn and no system turn since,
-which the harness records as `Program` for the owner (see `agent_harness`'s
-`continues_for_owner`).
+except a batch the owner's own clicks caused that answers what a turn acting
+for the owner raised, which the harness records as `Program` for the owner
+(see `agent_harness`'s `owner_wakes`). `recorded_turns` gives each turn's
+logged actor, whether it was a system turn, the events attached to its prompt,
+and its last prose.
 A prompt from a program (`ControlPrincipal::Program`, including a session
 created with a first prompt) or a routine's agent step, and a queued prompt a
 program rewrote, record `PrompterKind::Program`: the user's access, never the

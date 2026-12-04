@@ -348,17 +348,17 @@ const report = async (
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own
  * (posted, unless it repeats the last line word for word before anyone
- * answered), or "milestone" for progress worth knowing (posted at most
- * every ten minutes; one sooner is kept and not posted). When you need a
- * person's answer to go on, report the blocker and end the run without
- * finishTask: the task waits, and starts again with their answer when they
- * reply. When the message that started this run was about something else,
- * not your blocker, report the blocker with `stillWaiting: true` as the
- * first thing you report: the blocker the task was waiting on stands in its
- * own words, nothing is posted, and the task waits on it again. Anything
- * else (an answer that didn't get you past it, a new blocker) is news:
- * report it without `stillWaiting`; after another report the flag is
- * ignored. `delivery` says whether it reached them.
+ * answered), or "milestone" for a big step worth knowing, never routine
+ * progress (posted at most every ten minutes; one sooner is kept and not
+ * posted). When you need a person's answer to go on, report the blocker and
+ * end the run without finishTask: the task waits, and starts again with
+ * their answer when they reply. When the message that started this run was
+ * about something else, not your blocker, report the blocker with
+ * `stillWaiting: true` as the first thing you report: the blocker the task
+ * was waiting on stands in its own words, nothing is posted, and the task
+ * waits on it again. Anything else (an answer that didn't get you past it, a
+ * new blocker) is news: report it without `stillWaiting`; after another
+ * report the flag is ignored. `delivery` says whether it reached them.
  */
 export const reportProgress = (
   context: Pick<LaterContext, 'jobs' | 'post' | 'clock'>,
@@ -378,7 +378,8 @@ export const reportProgress = (
 
 /**
  * Ends a task you're doing with your final word to whoever asked: the
- * result, or why it couldn't be done. Exactly once per task. `delivery`
+ * result, or why it couldn't be done, in two sentences at most. Exactly
+ * once per task. `delivery`
  * says whether it reached them; if it is "failed", say so in your notes.
  */
 export const finishTask = (
