@@ -287,7 +287,7 @@ pub const RUNTIME_BUCKET_URL: &str = "/var/lib/macrod/runtime-bucket-url";
 /// the deployed bucket). Not a secret.
 fn write_runtime_bucket_url(
     path: &Path,
-    url: Option<&macro_service_urls::Url>,
+    url: Option<&service_urls::Url>,
 ) -> rootcause::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let Some(url) = url else {
