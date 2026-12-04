@@ -245,8 +245,8 @@ update's own `applied` (the updater saw the new runtime start and its chat
 answer) is what passes a batch. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
 `hosted_runtime.runtime_version` records the release last applied to it.
-A new agent computer installs the default channel's target before its agent
-first starts, so its first wake runs that release; the rollout then finds it
+A new agent computer installs the desired runtime before its agent first
+starts, so its first wake runs that release; the rollout then finds it
 already on it.
 No migration seeds a channel: until an environment creates one, nothing
 rolls. The harness's release rollout pass rolls each channel out (below);

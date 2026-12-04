@@ -32,8 +32,8 @@ channels, the release rollout and runtime updates.
   `COMPUTERS_AGENT_EFFECTS=true`.
 - Both fleets run the runtime updater as root (`exec_as_root`,
   `docker exec -u 0`), and only it.
-- `Effect::DeliverAgent` first installs the default channel's target
-  (`DesiredFirstRuntime`, `Fleet::install_first_runtime`, the updater's
+- `Effect::DeliverAgent` first installs the desired runtime
+  (`desired_release` via `DesiredFirstRuntime`, `Fleet::install_first_runtime`, the updater's
   `submit-install`; span `computer.agent.first_runtime`), so a new agent's
   first wake runs it. It never fails the hand-off and writes no
   `runtime_version`: the rollout's later update of it finds it already ready.
