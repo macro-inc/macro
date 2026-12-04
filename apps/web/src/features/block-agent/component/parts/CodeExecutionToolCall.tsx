@@ -1,3 +1,5 @@
+import { WhatWillRun } from '@app/features/agent-permissions';
+import { t } from '@app/lib/i18n';
 import type {
   ExecutionActivity,
   ExecutionRecord,
@@ -12,13 +14,16 @@ import type { ToolCallCommon, ToolCallContext } from './shared';
 /**
  * A program's steps, as rows of the tool group it belongs to: each observed
  * operation, historical calls with their registered Macro result components,
- * or one failed row when it ended without any. The program itself is never
- * shown.
+ * or one failed row when it ended without any. A TypeScript program itself is
+ * never shown; a permissions program (an analyzed `sdk` and maybe a `module`)
+ * opens from a Program row, since its code is what was approved.
  */
 export function CodeExecutionToolCall(props: {
   common: ToolCallCommon;
   context: ToolCallContext;
   record?: ExecutionRecord;
+  /** The sdk program and module a permissions call sent. */
+  program?: { sdk: string; module?: string };
   error?: string | null;
   loading: boolean;
   unavailable: boolean;
@@ -37,6 +42,22 @@ export function CodeExecutionToolCall(props: {
       class="flex min-w-0 flex-col"
       data-code-execution={props.record?.executionId}
     >
+      <Show when={props.program}>
+        {(program) => (
+          <div class="min-h-8 shrink-0" data-code-execution-program>
+            <ToolCard
+              title={t('agentPermissionsChat.program')}
+              status="completed"
+            >
+              <WhatWillRun
+                methods={[]}
+                sdk={program().sdk}
+                module={program().module}
+              />
+            </ToolCard>
+          </div>
+        )}
+      </Show>
       <Show when={activity().length === 0 && calls().length === 0 && ended()}>
         <ToolCard
           title="Workspace activity"
