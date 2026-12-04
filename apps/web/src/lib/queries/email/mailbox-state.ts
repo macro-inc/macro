@@ -649,8 +649,10 @@ async function withinBudget<T>(
  * confirmed after the Trash began. The cache's queue drops a prediction
  * stamped with any generation but its own, so the Trash's prediction would
  * keep the thread out of the cache's lists until the restore is answered.
- * Once confirmed, the generation changes only in a session transition,
- * which pauses the cache and retires the session's content. */
+ * Once confirmed, the generation changes only in a session transition (a
+ * new account, or a change of CRM access). One that lands between Undo
+ * showing a thread and its Trash being queued, a cache read at most, still
+ * drops the thread from the lists until the restore is answered. */
 function predictableThreads(
   restorePoint: EmailTrashRestorePoint
 ): RestorePredictions {
