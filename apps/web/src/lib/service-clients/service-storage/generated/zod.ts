@@ -33124,7 +33124,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -35539,7 +35539,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -37024,7 +37024,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -39439,7 +39439,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
