@@ -522,8 +522,10 @@ types a prompt into the session itself, and, from the moment it opens, the
 owner of a session a task assignment opened (an agent added to a task's
 Assignees, by a person or by an agent acting for them, or a task taking a
 Project's agents when it joins the Project; the owner is the person behind
-that change). A session started by mentioning an agent in a thread stays
-hidden until someone prompts it directly; its replies land in the thread.
+that change), or a session started by mentioning the owner's own agent in a
+thread. A session started by mentioning a shared agent (Macro, a team agent)
+or someone else's agent in a thread stays hidden until someone prompts it
+directly; its replies land in the thread.
 Verify by assigning an agent to a task: without prompting the session, it is
 in your Agents list, its turn end reaches your inbox under your notification
 settings, and the agent can ping you about it.

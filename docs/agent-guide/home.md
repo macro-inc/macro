@@ -179,9 +179,10 @@ them back. The DM remains in Channels/DMs; authorized direct session links and
 explicitly saved favorites still open their context. Verify this alongside an
 ordinary standalone session, which remains listed.
 
-A session started by a mention in a channel, document or call thread stays
-out of Home, Recent and the Agents sidebar for everyone, owner included,
-whichever agent runs it; the thread is where it is reached. Follow-up mentions
+A session started by a mention in a channel, document or call thread of a
+shared agent (Macro, a team agent) or of someone else's agent stays out of
+Home, Recent and the Agents sidebar for everyone, owner included; the thread is
+where it is reached. Follow-up mentions
 in that thread list it for nobody either. A person who prompts the session
 from the session view itself (after **Open session**) follows it: from then on
 it lists for them in Home, Recent and Agents while they can still open it, and
@@ -196,6 +197,14 @@ behind the assignment, follows it from the start: it lists for them in Home,
 Recent and Agents without a prompt, and for nobody else until they prompt it.
 Verify by assigning an agent to a task and checking the session appears in
 your Agents list before you open it.
+
+A session started by mentioning your own agent (one you own, such as a coding
+agent on your computer) in a thread is likewise hidden but followed by you from
+the start: it lists in your Home, Recent and Agents without a prompt, so you
+can find and prompt it there, and for nobody else until they prompt it. Verify
+by mentioning your own agent in a channel thread and checking the session
+appears in your Agents list, then mentioning Macro in another thread and
+checking that session does not.
 
 The Agents workspace uses a single left dot for activity and unread state in
 place of the sparkle. Clicking a session row in Home or the Agents sidebar
