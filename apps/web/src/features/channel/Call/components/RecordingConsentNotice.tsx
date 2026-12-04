@@ -19,6 +19,7 @@ export function RecordingConsentNotice(props: {
       open={props.open}
       dismissible={false}
       pending={props.disconnecting}
+      pendingAction="cancel"
       onOpenChange={() => undefined}
       onConfirm={props.onJoin}
       onCancel={props.onDisconnect}
