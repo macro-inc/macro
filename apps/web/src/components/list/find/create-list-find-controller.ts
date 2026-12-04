@@ -33,6 +33,9 @@ import {
   textMatchesTerm,
 } from './list-find-matches';
 
+/** The list's next page in its own order, for a jump past its loaded rows. */
+const NEXT_PAGE: ListFindHit = { key: '' };
+
 /** How long typing settles before the background read starts. */
 const READ_DELAY_MS = 120;
 
@@ -41,7 +44,10 @@ const READ_DELAY_MS = 120;
  * it as scrolling would: appended, nothing above it changed or read again.
  */
 export type ListFindPaging = {
-  /** Whether a page can still bring `hit` into the loaded rows. */
+  /**
+   * Whether a page can still bring `hit` into the loaded rows. A hit with no
+   * group asks for the list's next page in its own order.
+   */
   hasMore: (hit: ListFindHit) => boolean;
   loadMore: (hit: ListFindHit) => Promise<void>;
 };
@@ -288,6 +294,37 @@ export function createListFindController<TRow>(
           fireAndForget(loadPage(), 'list-find.page');
         });
       }),
+      // Past the last loaded match of a find over the loaded rows only: load
+      // the list's next page until a new match shows, or wrap to the first
+      // match once the list has no more.
+      extending: solidScope((state, dispatch) => {
+        let live = true;
+        let paging = false;
+        onCleanup(() => {
+          live = false;
+        });
+
+        const loadPage = async () => {
+          await options.paging?.loadMore(NEXT_PAGE);
+          if (live) dispatch({ t: 'paged' });
+        };
+
+        createEffect(() => {
+          const found = matches();
+          if (found.length > state.from) {
+            untrack(() => jumpTo(state.from));
+            return;
+          }
+          if (paging) return;
+          if (!untrack(() => options.paging?.hasMore(NEXT_PAGE))) {
+            dispatch({ t: 'done' });
+            if (found.length > 0) untrack(() => jumpTo(0));
+            return;
+          }
+          paging = true;
+          fireAndForget(loadPage(), 'list-find.page');
+        });
+      }),
     },
   });
 
@@ -310,10 +347,19 @@ export function createListFindController<TRow>(
     jumpMachine.dispatch({ t: 'jump', hit });
   };
 
+  // A find over the loaded rows only can still reach matches in the pages
+  // below them, as scrolling would load them.
+  const canExtend = () =>
+    inLoadedRowsOnly() && (options.paging?.hasMore(NEXT_PAGE) ?? false);
+
   const next = () => {
     const count = matches().length;
-    if (count === 0) return;
     const current = activeIndex();
+    if ((count === 0 || current === count) && canExtend()) {
+      jumpMachine.dispatch({ t: 'extend', from: count });
+      return;
+    }
+    if (count === 0) return;
     if (current === 0) jumpTo(firstJumpIndex());
     else jumpTo(current % count);
   };
@@ -390,7 +436,7 @@ export function createListFindController<TRow>(
     hasUnsubmittedChanges: () => false,
     isPending: () => readMachine.state().t === 'reading',
     resultsCount: () => matches().length,
-    canNext: () => matches().length > 0,
+    canNext: () => matches().length > 0 || canExtend(),
     canPrevious: () => matches().length > 0,
     open,
     close,

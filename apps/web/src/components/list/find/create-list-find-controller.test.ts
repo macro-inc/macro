@@ -12,8 +12,10 @@ type Row = { id: string; title: string; header?: boolean };
  */
 function createHarness(options: {
   rows: Row[];
-  hasMore?: boolean;
+  hasMore?: () => boolean;
+  /** Undefined reads nothing beyond the loaded rows. */
   read?: (term: string, signal: AbortSignal) => Promise<ListFindHydration>;
+  noReader?: boolean;
 }) {
   return createRoot((dispose) => {
     const [rows, setRows] = createSignal<readonly Row[]>(options.rows);
@@ -41,10 +43,12 @@ function createHarness(options: {
       root: () => undefined,
       scrollToIndex: list.scrollToIndex,
       paging: {
-        hasMore: () => options.hasMore ?? false,
+        hasMore: () => options.hasMore?.() ?? false,
         loadMore: list.loadMore,
       },
-      reader: { listKey: () => 'list-query', read },
+      reader: options.noReader
+        ? undefined
+        : { listKey: () => 'list-query', read },
     });
     return { find, list, read, dispose };
   });
@@ -95,7 +99,7 @@ describe('createListFindController', () => {
   afterEach(() => vi.useRealTimers());
 
   it('typing finds without refreshing, paging or scrolling the list', async () => {
-    const harness = createHarness({ rows: ROWS, hasMore: true });
+    const harness = createHarness({ rows: ROWS, hasMore: () => true });
     harness.find.open();
 
     for (const value of ['p', 'pl', 'pla', 'plan']) {
@@ -135,7 +139,7 @@ describe('createListFindController', () => {
   it('counts matches below the loaded rows and pages forward to reach them', async () => {
     const harness = createHarness({
       rows: ROWS,
-      hasMore: true,
+      hasMore: () => true,
       read: async () => ({
         hits: [{ key: 'b' }, { key: 'c' }, { key: 'd' }],
         source: 'server',
@@ -189,6 +193,37 @@ describe('createListFindController', () => {
 
     expect(harness.find.matchCount()).toBe(2);
     expect(harness.find.inLoadedRowsOnly()).toBe(true);
+    harness.dispose();
+  });
+
+  it('pages past the last loaded match of a find with no full read', async () => {
+    let more = true;
+    const harness = createHarness({
+      rows: ROWS,
+      hasMore: () => more,
+      noReader: true,
+    });
+    harness.find.open();
+    harness.find.setQuery('budget');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(harness.find.inLoadedRowsOnly()).toBe(true);
+
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(1);
+    expect(harness.list.loadMore).not.toHaveBeenCalled();
+
+    // Enter on the last match loads the next page and lands on its match.
+    harness.find.next();
+    expect(harness.list.loadMore).toHaveBeenCalledTimes(1);
+    more = false;
+    harness.list.setRows([...ROWS, { id: 'e', title: 'Budget 2027' }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.activeIndex()).toBe(2);
+    expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(4);
+
+    // With no more pages, Enter wraps to the first match.
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(1);
     harness.dispose();
   });
 

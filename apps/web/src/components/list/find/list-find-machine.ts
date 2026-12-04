@@ -116,7 +116,9 @@ export const FIND_READ_MACHINE: MachineDef<FindReadState, FindReadEvent> = {
 
 /**
  * A jump to a match, as a state machine: reveal it when its row is loaded, or
- * load the list's next page and look again, a bounded number of times.
+ * load the list's next page and look again, a bounded number of times. A
+ * find over the loaded rows only (no full read) extends past its last match
+ * the same way: it loads pages until a new match shows, or the list ends.
  */
 export type FindJumpState =
   | { readonly t: 'idle' }
@@ -125,10 +127,18 @@ export type FindJumpState =
       readonly hit: ListFindHit;
       /** Pages loaded for this jump so far. */
       readonly pages: number;
+    }
+  | {
+      readonly t: 'extending';
+      /** How many matches there were when Enter passed the last one. */
+      readonly from: number;
+      readonly pages: number;
     };
 
 export type FindJumpEvent =
   | { readonly t: 'jump'; readonly hit: ListFindHit }
+  /** Enter passed the last loaded match: look in the pages below. */
+  | { readonly t: 'extend'; readonly from: number }
   /** A page loaded; look for the row again. */
   | { readonly t: 'paged' }
   /** The row was revealed, or can't be reached. */
@@ -138,25 +148,42 @@ export type FindJumpEvent =
 /** Pages one jump may load before it gives up on a match. */
 export const MAX_JUMP_PAGES = 40;
 
+const onJumpOrExtend = (
+  event: FindJumpEvent
+): { state: FindJumpState } | undefined => {
+  if (event.t === 'jump') {
+    return { state: { t: 'seeking', hit: event.hit, pages: 0 } };
+  }
+  if (event.t === 'extend') {
+    return { state: { t: 'extending', from: event.from, pages: 0 } };
+  }
+  return undefined;
+};
+
+/** The next page of a jump, or the end of it at the page cap. */
+const nextPage = <S extends { pages: number }>(state: S) => {
+  const pages = state.pages + 1;
+  return pages >= MAX_JUMP_PAGES ? undefined : { ...state, pages };
+};
+
 export const FIND_JUMP_MACHINE: MachineDef<FindJumpState, FindJumpEvent> = {
-  idle: {
-    on: (_state, event) =>
-      event.t === 'jump'
-        ? { state: { t: 'seeking', hit: event.hit, pages: 0 } }
-        : undefined,
-  },
+  idle: { on: (_state, event) => onJumpOrExtend(event) },
   seeking: {
     on: (state, event) => {
-      if (event.t === 'jump') {
-        return { state: { t: 'seeking', hit: event.hit, pages: 0 } };
-      }
       if (event.t === 'paged') {
-        const pages = state.pages + 1;
-        return pages >= MAX_JUMP_PAGES
-          ? { state: { t: 'idle' } }
-          : { state: { t: 'seeking', hit: state.hit, pages } };
+        const next = nextPage(state);
+        return { state: next ?? { t: 'idle' } };
       }
-      return { state: { t: 'idle' } };
+      return onJumpOrExtend(event) ?? { state: { t: 'idle' } };
+    },
+  },
+  extending: {
+    on: (state, event) => {
+      if (event.t === 'paged') {
+        const next = nextPage(state);
+        return { state: next ?? { t: 'idle' } };
+      }
+      return onJumpOrExtend(event) ?? { state: { t: 'idle' } };
     },
   },
 };
