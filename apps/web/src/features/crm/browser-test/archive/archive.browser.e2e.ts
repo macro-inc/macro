@@ -790,12 +790,12 @@ test('a person archived from Record details can be restored while the lists refr
   });
   await expect(archived).toBeFocused();
   await page.evaluate(() => window.archiveFixture.release());
-  await expect
-    .poll(() => page.evaluate(() => window.archiveFixture.said().sort()))
-    .toEqual(['Person archived', 'Person restored']);
+  await expect(archived).toBeEnabled();
   const saved = await page.evaluate(() => window.archiveFixture.snapshot());
   expect(saved.contacts[0].hidden).toBe(false);
   await expect(archived).toBeFocused();
+  // The control confirms both presses; neither raised a notice.
+  expect(await page.evaluate(() => window.archiveFixture.said())).toEqual([]);
 });
 
 test('a person archived with their company sends Restore in Record details to the company', async ({

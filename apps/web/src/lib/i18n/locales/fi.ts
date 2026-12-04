@@ -527,16 +527,7 @@ export default {
     toastRestoredFromTrash: 'Palautettu roskakorista',
     toastRestoreFromTrashFailed: 'Palautus roskakorista epäonnistui',
     toastMoveToTrashFailed: 'Siirto roskakoriin epäonnistui',
-    toastDeleted: 'Poistettu',
-    toastDeletedCount: {
-      one: '{{count}} kohde poistettu',
-      other: '{{count}} kohdetta poistettu',
-    },
     toastDeleteFailed: 'Poisto epäonnistui',
-    toastPropertySet: {
-      one: '{{property}} asetettu',
-      other: '{{property}} asetettu {{count}} kohteelle',
-    },
     toastAddedToFavorites: 'Lisätty suosikkeihin',
     toastAddedCountToFavorites: {
       one: '{{count}} kohde lisätty suosikkeihin',
@@ -558,22 +549,12 @@ export default {
         '{{succeeded}}/{{count}} kohdetta poistettu suosikeista; {{failed}} epäonnistui',
     },
     toastFavoritesUpdateFailed: 'Suosikkien päivitys epäonnistui',
-    toastMuted: 'Ilmoitukset mykistetty',
-    toastMutedCount: {
-      one: 'Ilmoitukset mykistetty {{count}} kohteelta',
-      other: 'Ilmoitukset mykistetty {{count}} kohteelta',
-    },
     toastMutedSome: {
       one: '{{succeeded}}/{{count}} kohde mykistetty; {{failed}} epäonnistui',
       other:
         '{{succeeded}}/{{count}} kohdetta mykistetty; {{failed}} epäonnistui',
     },
     toastMuteFailed: 'Ilmoitusten mykistys epäonnistui',
-    toastUnmuted: 'Ilmoitusten mykistys poistettu',
-    toastUnmutedCount: {
-      one: 'Ilmoitusten mykistys poistettu {{count}} kohteelta',
-      other: 'Ilmoitusten mykistys poistettu {{count}} kohteelta',
-    },
     toastUnmutedSome: {
       one: 'Mykistys poistettu {{succeeded}}/{{count}} kohteelta; {{failed}} epäonnistui',
       other:
@@ -614,17 +595,7 @@ export default {
     },
     toastNotificationsNotRestored: 'Joitakin ilmoituksia ei voitu palauttaa.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Merkitty luetuksi',
-    toastMarkedReadCount: {
-      one: '{{count}} kohde merkitty luetuksi',
-      other: '{{count}} kohdetta merkitty luetuiksi',
-    },
     toastMarkReadFailed: 'Luetuksi merkitseminen epäonnistui',
-    toastMarkedUnread: 'Merkitty lukemattomaksi',
-    toastMarkedUnreadCount: {
-      one: '{{count}} kohde merkitty lukemattomaksi',
-      other: '{{count}} kohdetta merkitty lukemattomiksi',
-    },
     toastMarkUnreadFailed: 'Lukemattomaksi merkitseminen epäonnistui',
     toastMovedToFolder: 'Siirretty kansioon',
     toastMovedCount: {
@@ -632,16 +603,7 @@ export default {
       other: '{{count}} kohdetta siirretty',
     },
     toastMoveToFolderFailed: 'Siirto kansioon epäonnistui',
-    toastRemovedFromFolder: 'Poistettu kansiosta',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} kohde poistettu kansiosta',
-      other: '{{count}} kohdetta poistettu kansiosta',
-    },
     toastRenamed: 'Nimetty uudelleen',
-    toastRenamedCount: {
-      one: '{{count}} kohde nimetty uudelleen',
-      other: '{{count}} kohdetta nimetty uudelleen',
-    },
     toastRenameFailed: 'Uudelleennimeäminen epäonnistui',
     toastFolderUpdateFailed: 'Kansion päivitys epäonnistui',
   },
@@ -1165,7 +1127,6 @@ export default {
       'Kalenteri poistetaan käytöstä ja synkronoidut tapahtumat poistetaan…',
     turnOffConfirm: 'Poista käytöstä',
     turnOffConfirming: 'Poistetaan käytöstä…',
-    turnOffDone: 'Kalenteri poistettu käytöstä',
     turnOffFailed:
       'Kalenterin poistaminen käytöstä epäonnistui. Yritä uudelleen.',
     promotionHeadline: 'Yhdistä lisää kalentereita',
