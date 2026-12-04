@@ -95,8 +95,14 @@ impl AgentMailRealtime {
                 .context(format!(
                     "failed to receive an agent mail hint after {MAX_RECEIVE_ATTEMPTS} attempts"
                 ))?;
-            let delivered = self.distribute(hint);
-            tracing::trace!(delivered, "distributed agent mail hint");
+            let span = tracing::info_span!(
+                "agent_mail.hint.distribute",
+                agent_id = %agent_credentials::telemetry_id(hint.agent.as_ref()),
+                hint_ids = hint.message_ids.len(),
+                delivered = tracing::field::Empty,
+            );
+            let delivered = span.in_scope(|| self.distribute(hint));
+            span.record("delivered", delivered);
         }
     }
 

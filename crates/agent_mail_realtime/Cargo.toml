@@ -10,6 +10,7 @@ default = ["kafka"]
 kafka = ["dep:kafka_util", "dep:macro_event_broker", "dep:rdkafka"]
 
 [dependencies]
+agent_credentials = { path = "../agent_credentials" }
 agent_mail_events = { path = "../agent_mail_events" }
 broadcast = { path = "../broadcast" }
 kafka_util = { path = "../kafka_util", optional = true }

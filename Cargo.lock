@@ -957,6 +957,7 @@ dependencies = [
 name = "agent_mail_realtime"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "agent_mail_events",
  "broadcast",
  "kafka_util",

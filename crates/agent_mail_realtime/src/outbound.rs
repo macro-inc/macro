@@ -67,8 +67,10 @@ impl MailHintConsumer for AgentMailTopicConsumer {
                 }
                 Err(error) => {
                     let kafka_message = message.inner();
+                    // Display only: the error's Debug form can quote the
+                    // payload, which names the agent's address.
                     tracing::warn!(
-                        error = ?error,
+                        error = %error,
                         partition = kafka_message.partition(),
                         offset = kafka_message.offset(),
                         "skipping an agent mail record that does not decode"
