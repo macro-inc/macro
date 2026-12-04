@@ -154,13 +154,17 @@ export function createGroupedSoupLiveQuery(
       const requestScope = continuationScope();
       const evidence = createGroupedPageEvidence(continuationScope);
       const [activated, setActivated] = createSignal(false);
-      const continuationInput = (cursor: string): GroupedSoupInput => ({
-        continuation: {
-          cursor,
-          groupKey: key,
-          groupBy: (initial.initial ?? initial.continuation).groupBy,
-        },
-      });
+      const continuationInput = (cursor: string): GroupedSoupInput => {
+        const { groupBy, timeZone } = initial.initial ?? initial.continuation;
+        return {
+          continuation: {
+            cursor,
+            groupKey: key,
+            groupBy,
+            ...(timeZone && { timeZone }),
+          },
+        };
+      };
       let settle = () => {};
       const settled = new Promise<void>((resolve) => {
         settle = resolve;

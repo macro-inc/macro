@@ -40,7 +40,7 @@ import { PipelineNamespace } from './pipelines';
  *
  * A company has no deal fields of its own: setting its old Stage, Owner or Revenue properties is refused. A deal's stage, owner and revenue live on its pipeline entry.
  *
- * Companies and contacts both take the team's custom properties, such as a phone number or a LinkedIn link: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`.
+ * Companies and contacts both take the team's custom properties, such as a phone number: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`. A person's LinkedIn profile is the contact's own field, not a property: read it with `contact.linkedinUrl()` and set it with `contact.setLinkedinUrl(url)`.
  */
 export class CrmNamespace {
   /** Your email contribution. */

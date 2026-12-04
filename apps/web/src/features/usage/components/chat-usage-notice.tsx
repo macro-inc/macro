@@ -14,7 +14,8 @@ type NoticeFit = 'full' | 'short' | 'short-alone';
  * View usage don't fit on one line it says `Low usage` / `Out of usage`, and
  * where even that doesn't fit beside View usage it drops the link (Settings ›
  * Usage stays one press away on the ring). It measures copies of both forms,
- * so the choice follows the width it has and the language it is in.
+ * so the choice follows the width it has and the language it is in. Its
+ * parent must give it its width (it stretches), not size to its content.
  */
 export function ChatUsageNotice(props: {
   usage: ChatUsage;
@@ -38,8 +39,10 @@ export function ChatUsageNotice(props: {
     props.usage.level === 'out' ? t('aiUsage.outShort') : t('aiUsage.lowShort');
   const fit = (): NoticeFit => {
     // Before the first measurement, show the sentence rather than flicker.
-    if (width() === 0 || fullWidth() <= width()) return 'full';
-    if (shortWidth() <= width()) return 'short';
+    // A pixel of slack: the observer reports only whole-pixel changes, so a
+    // stored width can be up to half a pixel out of date.
+    if (width() === 0 || fullWidth() + 1 <= width()) return 'full';
+    if (shortWidth() + 1 <= width()) return 'short';
     return 'short-alone';
   };
   const link = (probe?: boolean) => (
@@ -69,16 +72,19 @@ export function ChatUsageNotice(props: {
     <Show when={props.usage.level !== 'ok'}>
       <div
         ref={setRoot}
-        role="status"
         data-testid="chat-usage-notice"
         data-fit={fit()}
-        class="relative flex min-w-0 items-center overflow-hidden whitespace-nowrap px-1 pb-2 text-xs"
+        class="relative flex w-full min-w-0 items-center overflow-hidden whitespace-nowrap px-1 pb-2 text-xs"
         classList={{
           'text-warning-ink': props.usage.level === 'low',
           'text-failure-ink': props.usage.level === 'out',
         }}
       >
-        <span class="min-w-0 truncate">
+        {/* Screen readers hear the sentence once, not each width change. */}
+        <span role="status" class="sr-only">
+          {text()}
+        </span>
+        <span aria-hidden="true" class="min-w-0 truncate">
           {fit() === 'full' ? text() : shortText()}
         </span>
         <Show when={fit() !== 'short-alone'}>

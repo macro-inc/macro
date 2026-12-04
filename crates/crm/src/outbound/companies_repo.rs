@@ -723,6 +723,7 @@ impl CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -2573,6 +2574,43 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
+    async fn set_contact_linkedin(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
+        include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        // The scope and hidden guard are set_contact_name's.
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE crm_contacts ct
+            SET linkedin_url = $3, manually_created = TRUE
+            WHERE ct.id = $1
+              AND ct.team_id = $2
+              AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (
+                  SELECT 1 FROM crm_companies co
+                  WHERE co.id = ct.company_id AND co.hidden
+              )))
+            RETURNING ct.id
+            "#,
+            contact_id,
+            team_id,
+            linkedin_url,
+            include_hidden,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if updated.is_none() {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
+
+        Ok(())
+    }
+
     async fn update_contact(
         &self,
         team_id: &uuid::Uuid,
@@ -2885,6 +2923,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -2950,6 +2989,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 company_id: row.company_id,
                 email: row.email,
                 name: row.name,
+                linkedin_url: row.linkedin_url,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -2979,6 +3019,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -3027,6 +3068,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 company_id: row.company_id,
                 email: row.email,
                 name: row.name,
+                linkedin_url: row.linkedin_url,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3054,6 +3096,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -3102,6 +3145,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             company_id: row.company_id,
             email: row.email,
             name: row.name,
+            linkedin_url: row.linkedin_url,
             hidden: row.hidden,
             first_interaction: row.first_interaction,
             last_interaction: row.last_interaction,

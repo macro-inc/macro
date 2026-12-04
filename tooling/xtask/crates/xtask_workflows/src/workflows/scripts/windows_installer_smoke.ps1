@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 # checks what it registered. With LAUNCH=true it then checks the Start menu
 # shortcut carries the AppUserModelID Macro's notifications use (APP_ID),
 # launches Macro, checks that it and WebView2 start and stay up for 30 seconds,
-# and uninstalls. With DEVTOOLS_PORT set (the unsigned pull request build, which
+# and uninstalls. With DEVTOOLS_PORT set (the unsigned smoke build, which
 # opens WebView2's DevTools port) it also checks the page loaded and that a
 # notification's launch URI opens that notification, whether Macro was closed
 # or running; without it, a build that may be released, WebView2 must have
@@ -88,7 +88,7 @@ if ("$activator".Trim('{}') -ne $env:TOAST_ACTIVATOR_CLSID.Trim('{}')) { throw "
 Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
 
 # A click on a notification opens the toast's launch URI through the macro://
-# handler above. The pull request build therefore starts the way a click starts
+# handler above. The smoke build therefore starts the way a click starts
 # a closed Macro: with the URI as its one argument, the handler's command line,
 # run directly so its log is kept. Once its page loads it is opened again, the
 # way a click reaches a running Macro (below).
@@ -196,7 +196,7 @@ try {
   Write-Output "WebView2 started: $($browser.CommandLine)"
 
   if (-not $devtools) {
-    if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the pull request build may' }
+    if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the smoke build may' }
   } else {
     $port = [int]$env:DEVTOOLS_PORT
     if ($browser.CommandLine -notmatch "--remote-debugging-port=$port\b") { throw "WebView2 did not get --remote-debugging-port=$port" }

@@ -125,7 +125,9 @@ keeps the meeting link last. Start an empty form by adding a section, then its q
 - **Preview** opens a new tab with the respondent experience after pending
   question and form settings edits are saved, including edits started before
   switching tabs. Fill it, try the gates, and return to the builder. Preview
-  creates no response rows, file uploads or bookings.
+  creates no response rows, file uploads or bookings. **Start over**, under
+  its booking step and on Preview complete, clears the answers and returns to
+  the first section.
   On touch devices, Preview, Publish (or Open form), and Share are in the
   floating header above the editor.
 - **Add meeting link** selects an existing booking link from the

@@ -9,7 +9,6 @@ Not built yet:
   team-scoped bot token has no acting user.
 - Approved starts. Every program is refused a call token (`is_program_run`);
   approval through `execution.reviews` is not wired.
-- Reading other participants' registered work: it has no REST route.
 
 Screen share has not been run end to end.
 
@@ -178,7 +177,6 @@ Status: **Exists** in the SDK; **Wrap**, the route exists; **New**, needs backen
 | Get a link | `call.meeting()`, `meeting.webUrl()` | Exists |
 | Invite teammates to a standalone call | `meeting.inviteUsers()` | Exists |
 | List and revoke links | `macro.meetings.list()`, `meeting.cancel()` | Exists |
-| Register work, see others' work | `session.registerAsWork()`; add a read of others' work (GraphQL in the app) | Exists, New |
 | Read the transcript and summary | `call.transcript`, `call.summary` | Exists |
 | Download the recording | `call.recording.bytes()`, since code mode cannot reach the presigned URL | New |
 

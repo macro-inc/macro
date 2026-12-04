@@ -16,8 +16,9 @@ pub mod meetings;
 /// The caller's call recording settings.
 pub mod recording_settings;
 
-/// The owner stopping a live call's recording.
+/// The owner resuming a live call's stopped recording.
 pub mod resume_recording;
+/// The owner stopping a live call's recording.
 pub mod stop_recording;
 
 use std::borrow::Cow;

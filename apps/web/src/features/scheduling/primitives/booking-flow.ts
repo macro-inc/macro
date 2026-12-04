@@ -44,6 +44,9 @@ const RESEND_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 15000];
 /** Unanswered resends before the visitor is told it is taking longer. */
 const SLOW_AFTER_RESENDS = 4;
 
+/** What went wrong with a booking, for the page to say. */
+export type BookingFlowError = 'rejected';
+
 export function createBookingFlow(source: BookingSource, profileId: string) {
   const [times, setTimes] = createSignal<DayTimes>({ status: 'none' });
   const [submitting, setSubmitting] = createSignal(false);
@@ -57,7 +60,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
   onCleanup(() => {
     disposed = true;
   });
-  const [error, setError] = createSignal('');
+  const [error, setError] = createSignal<BookingFlowError>();
   const [selected, setSelected] = createSignal<string>();
   const [receipt, setReceipt] = createSignal<BookingReceipt>();
   let generation = 0;
@@ -70,7 +73,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     if (submitting() || finishing()) return;
     const current = ++generation;
     setSelected(undefined);
-    setError('');
+    setError(undefined);
     setTimes({ status: 'loading' });
     requestId = crypto.randomUUID();
     try {
@@ -97,7 +100,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     } catch (error) {
       if (!(error instanceof BookingRejectedError)) return 'unanswered';
       if (automatic) return 'held';
-      setError(error.message);
+      setError('rejected');
     }
     pending = undefined;
     setFinishState(undefined);
@@ -126,7 +129,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     const held = pending;
     if (finishing()) setFinishState('resending');
     setSubmitting(true);
-    setError('');
+    setError(undefined);
     const answer = await send(held, false);
     setSubmitting(false);
     if (answer === 'unanswered') await finish(held);
@@ -138,7 +141,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
       setTimes({ status: 'none' });
       setSelected(undefined);
       setReceipt(undefined);
-      setError('');
+      setError(undefined);
       requestId = crypto.randomUUID();
     },
     slots: (): Slot[] => {
