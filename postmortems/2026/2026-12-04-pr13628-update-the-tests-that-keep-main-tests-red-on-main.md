@@ -14,6 +14,7 @@ paths:
   - "apps/web/scripts/desktop-signing.test.ts"
   - "apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts"
   - "apps/web/src/lib/core/component/PreviewPendingPanel.test.tsx"
+  - "apps/web/src/lib/queries/mutation-coverage.test.ts"
   - "crates/call/src/domain/service/test/scheduled_meeting_sessions.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
@@ -51,6 +52,9 @@ merged with their tests stale:
 - #13555 added the time entity's planned-session declarations to the SDK;
   the routine drafting test still listed the tasks area without them (from
   Dec 4, 03:02 UTC, hidden behind the failures above).
+- #13518 added four planned session mutations, each with its own optimistic
+  updates, without declaring their strategy in the mutation coverage test
+  (from Dec 4, 04:16 UTC, while this fix was in review).
 
 The workflow hid the extent: the nextest `ci` profile kept fail-fast, so each
 failing run stopped after about 2,000 of 31,921 tests; the Deno and
