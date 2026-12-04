@@ -2079,6 +2079,33 @@ fn a_quoted_or_is_a_word_to_find_in_names_too() {
 }
 
 #[test]
+fn a_quoted_or_after_a_joining_or_stays_in_channel_names() {
+    let mut filters = every_kind_and_sessions();
+    let typed = "type:channel tea OR \"OR\" coffee";
+    let joined = read(&mut filters, typed).unwrap();
+
+    assert_eq!(joined.terms, ["tea", "OR", "coffee"]);
+    assert_eq!(joined.channel_name_search_term(typed), "tea OR coffee");
+
+    let mut filters = every_kind_and_sessions();
+    let typed = "tea OR \"OR\" -draft";
+    let minus = read(&mut filters, typed).unwrap();
+
+    assert_eq!(minus.channel_name_search_term(typed), "tea OR");
+
+    let mut filters = every_kind_and_sessions();
+    let long = "a".repeat(MAX_TERM_CHARS + 5);
+    let typed = format!("type:channel \"OR\" {long}");
+    let cut = read(&mut filters, &typed).unwrap();
+
+    assert_eq!(
+        cut.channel_name_search_term(&typed),
+        format!("OR {}", "a".repeat(MAX_TERM_CHARS)),
+        "a word cut to length can't be found as typed, and the quoted OR stays"
+    );
+}
+
+#[test]
 fn a_phrase_keeps_its_or_in_channel_names() {
     let mut filters = every_kind_and_sessions();
 

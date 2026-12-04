@@ -57,6 +57,11 @@ impl TypedTerm {
     pub(in crate::api::search) fn is_or(&self) -> bool {
         is_or(&self.typed)
     }
+
+    /// Whether the term is the word `OR`, typed in quotes.
+    pub(in crate::api::search) fn is_quoted_or(&self) -> bool {
+        is_or(&self.text) && !self.is_or()
+    }
 }
 
 /// Splits search terms by whitespace outside double-quoted phrases, keeping
@@ -113,7 +118,7 @@ pub(in crate::api::search) fn split_operator_terms(terms: &[String]) -> Vec<Stri
     typed_terms(terms)
         .into_iter()
         .map(|term| {
-            if is_or(&term.text) && !term.is_or() {
+            if term.is_quoted_or() {
                 format!("\"{}\"", term.text)
             } else {
                 term.text

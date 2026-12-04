@@ -471,14 +471,18 @@ impl ReadQuery {
 /// `terms`, the words read from `typed` in its order, with each `OR` that
 /// stood between two of them put back, past any term without a letter or
 /// digit, which the reader drops; `terms` alone when they can't be
-/// found in `typed` in that order (cut to length).
+/// found in `typed` in that order (cut to length). Once an `OR` is typed in
+/// quotes, the reader has dropped every `OR` typed without them, so an `OR`
+/// in `terms` is the quoted one.
 fn with_ors_between(typed: &[TypedTerm], terms: &[String]) -> Vec<TypedTerm> {
+    let quotes_an_or = typed.iter().any(TypedTerm::is_quoted_or);
     let mut words = Vec::with_capacity(terms.len());
     let mut ors = Vec::new();
     let mut next = terms.iter().peekable();
     let mut after_word = false;
     for token in typed {
-        if next.next_if(|term| **term == token.text).is_some() {
+        let may_be_a_term = !(quotes_an_or && token.is_or());
+        if may_be_a_term && next.next_if(|term| **term == token.text).is_some() {
             if after_word {
                 words.append(&mut ors);
             }
@@ -494,9 +498,15 @@ fn with_ors_between(typed: &[TypedTerm], terms: &[String]) -> Vec<TypedTerm> {
     if next.peek().is_some() {
         return terms
             .iter()
-            .map(|term| TypedTerm {
-                typed: term.clone(),
-                text: term.clone(),
+            .map(|term| {
+                let mut word = TypedTerm {
+                    typed: term.clone(),
+                    text: term.clone(),
+                };
+                if quotes_an_or && word.is_or() {
+                    word.typed = format!("\"{term}\"");
+                }
+                word
             })
             .collect();
     }
