@@ -184,6 +184,7 @@ export function PhoneMonthBars(props: {
     const interaction = beginInteraction('calendar.month.create');
     try {
       openComposer({
+        useConferencePreference: true,
         initialValues: calendarSelectionToEditorInitialValues(
           { start: date, end: addDays(date, 1), allDay: true },
           true

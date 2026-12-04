@@ -6,6 +6,7 @@ import {
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
+import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
@@ -230,6 +231,16 @@ function WorkspaceContent(props: {
   const panel = useSplitPanelOrThrow();
   const composerHost = useCalendarComposerHost();
   const composerPinned = () => composerHost?.leftPanelPinned() ?? false;
+  const navigation = useCalendarNavigation();
+  createEffect(() => {
+    const preview = composerHost?.preview();
+    const range = navigation.displayRange();
+    if (!preview || !range) return;
+    const date = new Date(
+      preview.start.length === 10 ? `${preview.start}T00:00` : preview.start
+    );
+    if (date < range.start || date >= range.end) navigation.gotoDate(date);
+  });
 
   // An inline preview keeps its host's name.
   useSplitDisplayName(() => (panel.isInlinePreview ? undefined : 'Calendar'));

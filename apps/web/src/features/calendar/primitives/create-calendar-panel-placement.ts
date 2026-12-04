@@ -4,7 +4,13 @@ import {
 } from '@app/observability/ui-operation';
 import { createEventListener } from '@solid-primitives/event-listener';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { type Accessor, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import type { ComposerDragOutcome } from './create-composer-header-drag';
 import { createComposerHeaderDrag } from './create-composer-header-drag';
 
@@ -15,6 +21,7 @@ export function createCalendarPanelPlacement(options: {
   dock: Accessor<HTMLElement | undefined>;
   surface: Accessor<HTMLElement | undefined>;
   anchor: Accessor<DOMRectReadOnly | undefined>;
+  anchorVersion?: Accessor<unknown>;
   pinned: Accessor<boolean>;
   canPin?: Accessor<boolean>;
   disabled: Accessor<boolean>;
@@ -43,6 +50,7 @@ export function createCalendarPanelPlacement(options: {
       setVersion((value) => value + 1);
     });
   };
+  createEffect(on(() => options.anchorVersion?.(), measure));
   const drag = createComposerHeaderDrag({
     boundary: () => options.boundary()?.getBoundingClientRect(),
     surface: () => options.surface()?.getBoundingClientRect(),

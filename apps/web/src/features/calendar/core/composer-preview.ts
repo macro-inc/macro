@@ -1,0 +1,54 @@
+import {
+  type CalendarEvent,
+  DEFAULT_CALENDAR_SOURCE,
+  DEFAULT_GUEST_POLICY,
+  NO_VIEWER_CAPABILITIES,
+} from '../types';
+
+export const COMPOSER_PREVIEW_ID = 'calendar-composer-preview';
+
+export interface CalendarComposerPreview {
+  start: string;
+  end: string;
+  allDay: boolean;
+  title: string;
+  calendarId?: string;
+  color: string;
+}
+
+/** An unsaved projection replaces only the edited occurrence, never its cached source. */
+export function projectComposerPreview(
+  events: CalendarEvent[],
+  preview: CalendarComposerPreview | undefined,
+  original: CalendarEvent | undefined
+): CalendarEvent[] {
+  if (!preview) return events;
+  const event: CalendarEvent = {
+    id: COMPOSER_PREVIEW_ID,
+    eventId: COMPOSER_PREVIEW_ID,
+    occurrenceKey: preview.start,
+    isCancelled: false,
+    isReadOnly: true,
+    attendees: [],
+    guestPolicy: DEFAULT_GUEST_POLICY,
+    viewerCan: NO_VIEWER_CAPABILITIES,
+    sourceCalendarIds: [],
+    recurrenceLines: [],
+    visibleCalendars: [],
+    ...original,
+    start: preview.start,
+    end: preview.end,
+    allDay: preview.allDay,
+    title: preview.title,
+    calendarId: preview.calendarId ?? original?.calendarId,
+    calendar: {
+      ...(original?.calendar ?? DEFAULT_CALENDAR_SOURCE),
+      id:
+        preview.calendarId ??
+        original?.calendar.id ??
+        DEFAULT_CALENDAR_SOURCE.id,
+      color: preview.color,
+    },
+  };
+  return [...events.filter((item) => item.id !== original?.id), event];
+}

@@ -136,6 +136,8 @@ export interface CreateCalendarEventFormControllerOptions {
   /** See `CreateEventEditorStateOptions.clockTimeZone`. */
   clockTimeZone?: Accessor<string | undefined>;
   onChange?: (value: EventEditorInitialValues) => void;
+  /** Only automatically generated creation defaults can be reconciled with late capabilities. */
+  conferenceIsDefault?: boolean;
 }
 
 function cloneValue(value: EventEditorInitialValues): EventEditorInitialValues {
@@ -178,6 +180,8 @@ export function createCalendarEventFormController(
     cloneValue(options.initialValue)
   );
   const [state, setState] = createSignal(cloneValue(options.initialValue));
+  let acceptsConferenceDefault =
+    options.conferenceIsDefault === true && options.isEdit !== true;
   // Invalidate per-edit picker intent when loaded details replace the draft.
   const [detailsRevision, setDetailsRevision] = createSignal(0);
 
@@ -410,6 +414,7 @@ export function createCalendarEventFormController(
     field: Key,
     next: EventEditorInitialValues[Key]
   ) => {
+    if (field === 'conference') acceptsConferenceDefault = false;
     const current = state();
     const value = { ...current, [field]: next };
     if (field === 'calendarId') {
@@ -664,6 +669,29 @@ export function createCalendarEventFormController(
     });
   };
 
+  const seedConferenceDefault = (
+    preferred: Exclude<EventEditorConferenceChoice, 'existing'>,
+    provider: NonNullable<
+      EventEditorCalendarOption['capabilities']
+    >['conferenceProvider']
+  ) => {
+    if (!acceptsConferenceDefault) return;
+    const unavailable =
+      (preferred === 'google_meet' || preferred === 'microsoft_teams') &&
+      preferred !== provider;
+    const conference = unavailable ? 'macro' : preferred;
+    if (
+      state().conference === conference &&
+      initialValue().conference === conference
+    )
+      return;
+    batch(() => {
+      setInitialValue((current) => ({ ...current, conference }));
+      setState((current) => ({ ...current, conference }));
+    });
+    notifyChange();
+  };
+
   return {
     state,
     initialValue,
@@ -712,6 +740,7 @@ export function createCalendarEventFormController(
     submitValues,
     resetDetails,
     replaceFromExternal,
+    seedConferenceDefault,
   };
 }
 

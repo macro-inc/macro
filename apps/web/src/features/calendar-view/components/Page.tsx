@@ -12,6 +12,11 @@ import {
   useCalendarView,
 } from '@app/features/calendar/components/CalendarViewContext';
 import { calendarSelectionToEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
+import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
+import {
+  COMPOSER_PREVIEW_ID,
+  projectComposerPreview,
+} from '@app/features/calendar/core/composer-preview';
 import type { DayDraftRangeBinding } from '@app/features/calendar/core/day-draft';
 import { phoneSlotRange } from '@app/features/calendar/core/phone-slot';
 import {
@@ -240,6 +245,7 @@ export function Page(props: {
   const pager = useCalendarPager();
   const calendarFocus = useCalendarFocus();
   const calendarView = useCalendarView();
+  const composerHost = useCalendarComposerHost();
   const [loadingDecorationBlocking, setLoadingDecorationBlocking] =
     createSignal(false);
   const openEventComposer = useOpenEventComposer();
@@ -345,8 +351,18 @@ export function Page(props: {
   });
   const sessionsEnabled = useCalendarSessionsFlag();
   const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
-  const visibleEvents = createMemo(() =>
+  const sourceEvents = createMemo(() =>
     mergeCalendarOverlays(data.visibleEvents(), teamOoo.events())
+  );
+  const sourceEventsById = createMemo(
+    () => new Map(sourceEvents().map((event) => [event.id, event]))
+  );
+  const visibleEvents = createMemo(() =>
+    projectComposerPreview(
+      sourceEvents(),
+      dayDraft()?.range() ? undefined : composerHost?.preview(),
+      composerHost?.previewEvent()
+    )
   );
   const eventsById = createMemo(
     () => new Map(visibleEvents().map((event) => [event.id, event]))
@@ -359,6 +375,23 @@ export function Page(props: {
     if (!selected) return undefined;
     return (selectionOnPage(selected, eventsById()) ?? selected).id;
   });
+  createEffect(
+    on(
+      () => composerHost?.preview(),
+      (preview) => {
+        if (!preview || !isActive()) return;
+        // Replace the original native selection; only the current draft paints.
+        grid.api()?.unselect();
+        const frame = requestAnimationFrame(() => {
+          const element = grid.eventElements.get(
+            composerHost?.previewEvent()?.id ?? COMPOSER_PREVIEW_ID
+          );
+          if (element) scrollEventChipIntoView(grid.element(), element);
+        });
+        onCleanup(() => cancelAnimationFrame(frame));
+      }
+    )
+  );
   const updateEventTime = useUpdateCalendarEventMutation();
   let selectionCleanup: (() => void) | undefined;
   const claimSelectionCleanup = (clear: () => void) => {
@@ -398,6 +431,7 @@ export function Page(props: {
       });
       setSelectionColor(calendarColor(calendar?.id));
       const handle = openEventComposer({
+        useConferencePreference: true,
         initialDrawerHeight: 42,
         dayDraftRange: draft,
         initialValues: {
@@ -438,6 +472,7 @@ export function Page(props: {
     );
     setSelectionColor(calendarColor(calendar?.id));
     openEventComposer({
+      useConferencePreference: true,
       anchorRect: () => {
         if (!isActive() || !gridElement?.isConnected) return undefined;
         return gridElement
@@ -506,6 +541,12 @@ export function Page(props: {
     get dayDraft() {
       return dayDraft();
     },
+    get composerPreviewId() {
+      if (!composerHost?.preview()) return undefined;
+      return dayDraft()?.range()
+        ? undefined
+        : (composerHost.previewEvent()?.id ?? COMPOSER_PREVIEW_ID);
+    },
     taskDues: taskFlags.grid,
     get taskSessions() {
       return sessions()?.binding;
@@ -544,6 +585,11 @@ export function Page(props: {
         calendarView.selectEvent(event, element);
       },
       onSelectedEventMount: (event: CalendarEvent, element: HTMLElement) => {
+        if (
+          composerHost?.preview() &&
+          event.id === composerHost.previewEvent()?.id
+        )
+          return;
         if (isInteractive()) calendarView.reanchorSelectedEvent(event, element);
       },
     },
@@ -626,7 +672,7 @@ export function Page(props: {
         id={props.id}
         data={data}
         teamEvents={teamOoo.events}
-        eventsById={eventsById}
+        eventsById={sourceEventsById}
         grid={grid}
         onLoadingBlockingChange={setLoadingDecorationBlocking}
         scrollIndicators={!isMobile()}
