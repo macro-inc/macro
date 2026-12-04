@@ -1,7 +1,6 @@
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
-import { emailDeletionConfirmedAfterRestore } from '@service-storage/email-restore-deletions';
+import { emailDeletionPredatesRestore } from '@service-storage/email-restore-deletions';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
-import { restoredEmailKeys } from '../../email/trash-visibility';
 import { dropSearchEntitiesNowAndWhenLoaded } from '../normalized-cache';
 import { soupEntityKey } from './entity-input';
 
@@ -19,19 +18,18 @@ type SearchResultMatch = (
  * removes it, matched by type as well as id.
  */
 export function dropDeletedSearchResults(patches: readonly SoupPatch[]): void {
-  const restored = restoredEmailKeys();
   const keys = new Set<string>();
   const ids = new Set<string>();
   for (const patch of patches) {
     if (patch.__typename !== 'GraphqlCacheDeletion') continue;
-    const key = `${patch.graphqlTypeName}:${patch.entityId}`;
-    // While a restore holds a thread, a deletion that reached the socket
-    // before the restore began can still come out of a slow cache's queue,
-    // after the thread was put back in the searches. With the cache, one that
-    // arrived during the restore was checked against the primary first.
-    if (restored.has(key) && !emailDeletionConfirmedAfterRestore(patch))
+    // A slow cache can hand on a Trash's deletion after the thread's Undo put
+    // it back in the searches.
+    if (
+      patch.graphqlTypeName === 'GraphqlSoupEmailThread' &&
+      emailDeletionPredatesRestore(patch, patch.entityId)
+    )
       continue;
-    keys.add(key);
+    keys.add(`${patch.graphqlTypeName}:${patch.entityId}`);
     ids.add(patch.entityId);
   }
   if (ids.size === 0) return;

@@ -20,13 +20,13 @@ import {
 /** The read waits behind the cache's queue for its own write. */
 const RECHECK_TIMEOUT_MS = 15_000;
 
-/** Takes a realtime deletion of a thread off the socket when a restore holds
- * the thread: true when it does, and then `recheck` runs once that restore
- * is answered. */
-export type EmailThreadDeletionDeferral = (
-  threadId: string,
-  recheck: () => void
-) => boolean;
+/** A restore's hold on realtime deletions: a thread's deletion that arrives
+ * while `holds` says the restore holds the thread is taken off the socket,
+ * and `defer` is handed the recheck to run once that restore is answered. */
+export type EmailThreadDeletionDeferral = {
+  holds: (threadId: string) => boolean;
+  defer: (recheck: () => void) => void;
+};
 
 /** Each restore's registration order: a later restore of a thread takes
  * over a deletion an earlier one rechecked. */
@@ -162,9 +162,10 @@ function deferDeletion(
   after: number,
   recheck: (claimant: number) => void
 ): boolean {
-  for (const [defer, registered] of deferrals) {
-    if (registered > after && defer(threadId, () => recheck(registered)))
-      return true;
+  for (const [{ holds, defer }, order] of deferrals) {
+    if (order <= after || !holds(threadId)) continue;
+    defer(() => recheck(order));
+    return true;
   }
   return false;
 }
@@ -200,12 +201,21 @@ export function withoutDeferredEmailDeletions(
 
 const OUTCOME = 'email.deletion_recheck.outcome';
 
-const confirmedPatches = new WeakSet<object>();
+/** Each patch passed on once its restore was answered and the primary
+ * showed the thread gone or out of Mail, by the restores registered then. */
+const confirmedPatches = new WeakMap<object, number>();
 
-/** A patch passed on once its restore was answered and the primary showed
- * the thread gone or out of Mail, while the restore may still hold it. */
-export function emailDeletionConfirmedAfterRestore(patch: object): boolean {
-  return confirmedPatches.has(patch);
+/** Whether a restore that began after a thread's deletion passed this
+ * exchange, or after it was confirmed, holds the thread: a cache that hands
+ * the deletion on late would take back the thread that restore brings back. */
+export function emailDeletionPredatesRestore(
+  patch: object,
+  threadId: string
+): boolean {
+  const confirmedAt = confirmedPatches.get(patch) ?? 0;
+  for (const [{ holds }, order] of deferrals)
+    if (order > confirmedAt && holds(threadId)) return true;
+  return false;
 }
 
 /**
@@ -290,7 +300,7 @@ export function createEmailRestoreDeletionExchange(): Exchange {
           }
           span.setAttr(OUTCOME, 'deleted');
           if (typeof deletion === 'object' && deletion !== null)
-            confirmedPatches.add(deletion);
+            confirmedPatches.set(deletion, registrations);
           if (isCurrent())
             confirmed.next(
               makeResult(frame.operation, {

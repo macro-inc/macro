@@ -573,8 +573,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
       expect(searchedThreads()).toEqual([]);
     });
 
-    it('drops it when its deletion arrives during the restore and the primary no longer has it', async () => {
-      const restore = searchWithRestore();
+    /** What the restore deletion exchange passes on for a deletion of 'one'
+     * that arrives during `restore`, once the restore is answered and the
+     * primary no longer has the thread: held back, as a slow cache holds it. */
+    async function confirmedDeletion(
+      restore: ReturnType<typeof holdEmailRestore>
+    ) {
       const frames = makeSubject<{ data: { soupUpdates: unknown[] } }>();
       const transport: Exchange = () => (operations$) => {
         const operations = pipe(operations$, share);
@@ -604,13 +608,40 @@ describe('GraphQL Soup subscription lifecycle', () => {
         url: 'http://localhost/graphql',
         exchanges: [createEmailRestoreDeletionExchange(), transport],
       });
-      connect(restoreExchangeClient.subscription(SoupUpdatesDocument, {}));
-
+      const passedOn: unknown[] = [];
+      const { unsubscribe } = pipe(
+        restoreExchangeClient.subscription(SoupUpdatesDocument, {}),
+        subscribe((result) => passedOn.push(result))
+      );
+      onTestFinished(unsubscribe);
       frames.next({ data: { soupUpdates: [threadDeletion('one')] } });
-      expect(searchedThreads()).toEqual(['one', 'two']);
-
       restore.settle(['one']);
-      await vi.waitFor(() => expect(searchedThreads()).toEqual(['two']));
+      await vi.waitFor(() => expect(passedOn).toHaveLength(2));
+      return passedOn[1];
+    }
+
+    it('drops it when its deletion arrives during the restore and the primary no longer has it', async () => {
+      const restore = searchWithRestore();
+      const socket = makeSubject<unknown>();
+      connect(socket.source);
+      const deletion = await confirmedDeletion(restore);
+
+      socket.next(deletion);
+      expect(searchedThreads()).toEqual(['two']);
+    });
+
+    it('keeps it when a later Undo brought it back before that deletion reached the searches', async () => {
+      const restore = searchWithRestore();
+      const socket = makeSubject<unknown>();
+      connect(socket.source);
+      const deletion = await confirmedDeletion(restore);
+      // Trashed again, then brought back again.
+      restore.release();
+      const later = holdEmailRestore(emailFolderWrite(), ['one']);
+      onTestFinished(later.release);
+
+      socket.next(deletion);
+      expect(searchedThreads()).toEqual(['one', 'two']);
     });
   });
 
