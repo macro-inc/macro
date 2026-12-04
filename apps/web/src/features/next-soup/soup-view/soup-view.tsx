@@ -391,6 +391,15 @@ export const SoupView = (props: SoupViewProps) => {
     return component() === listView;
   };
 
+  const showsAgentInput = () =>
+    !isTouchDevice() &&
+    ENABLE_UNIFIED_LIST_AI_INPUT &&
+    !isHomeView() &&
+    !isComponentListView('search') &&
+    !isComponentListView('calls');
+  const [agentInput, setAgentInput] = createSignal<HTMLDivElement>();
+  const agentInputSize = createElementSize(agentInput);
+
   const activeListView = createMemo<ListView | undefined>(() => {
     const id = component();
     return id && isListViewID(id) ? id : undefined;
@@ -578,20 +587,20 @@ export const SoupView = (props: SoupViewProps) => {
           <SoupViewList
             listStart={props.listStart}
             onOpenEntity={props.onOpenEntity}
+            bottomInset={
+              showsAgentInput()
+                ? (agentInputSize.height ?? undefined)
+                : undefined
+            }
           />
         </Suspense>
       </div>
       <Suspense>
-        <Show
-          when={
-            !isTouchDevice() &&
-            ENABLE_UNIFIED_LIST_AI_INPUT &&
-            !isHomeView() &&
-            !isComponentListView('search') &&
-            !isComponentListView('calls')
-          }
-        >
-          <div class="absolute bottom-0 inset-x-px pb-2.5 px-2 flex justify-center pointer-events-none">
+        <Show when={showsAgentInput()}>
+          <div
+            ref={setAgentInput}
+            class="absolute bottom-0 inset-x-px pb-2.5 px-2 flex justify-center pointer-events-none"
+          >
             <div class="pointer-events-auto w-full min-w-0 max-w-3xl">
               <MobileAgentComposer />
             </div>
@@ -630,6 +639,8 @@ interface SoupViewListProps {
   uploadProjectId?: string;
   customScrollbarHidden?: boolean;
   scopeId?: string;
+  /** Height of chrome pinned to the view's bottom edge (its agent input), which the selection bar sits above. */
+  bottomInset?: number;
 }
 
 /**
@@ -654,6 +665,7 @@ export const SoupViewList = (props: SoupViewListProps) => (
       loadingContent={props.loadingContent}
       errorContent={props.errorContent}
       emptyContent={props.emptyContent}
+      bottomInset={props.bottomInset}
     />
   </SoupRowMetadataProvider>
 );
@@ -1784,6 +1796,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
             onClose={soup.selection.clear}
             onClear={soup.selection.clear}
             list={soupViewRef}
+            bottomInset={props.bottomInset}
           />
         </Show>
       </div>
