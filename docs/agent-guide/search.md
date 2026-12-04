@@ -370,7 +370,11 @@ Tag, Date, Unread** sit in a horizontal pill row at the top, below the
 status-bar safe area; the query input stays in the bottom dock. A starter writes
 its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
-picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
+picked date, and Unread toggles `is:unread`. A hardware keyboard on a phone or
+tablet walks those rows, then Date's spans, from the field as on desktop: ArrowUp with none highlighted takes the last row and the caret stays,
+ArrowUp on the first goes back to none, and Enter or Tab takes the highlighted
+row (Mail's `moveSuggestionHighlight`); with none highlighted, Enter still runs
+the search, as the keyboard's Search key does. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
 it. Types the search joins as alternatives (`type:task OR type:meeting`) are
 each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
