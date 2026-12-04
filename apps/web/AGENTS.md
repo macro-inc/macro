@@ -963,8 +963,8 @@ its last day, a time zone already in tomorrow moves the Tab stop to its today,
 and the keyboard follows a chosen time to the details heading and back.
 In a touch phone context (`hasTouch`, `isMobile`; the fixture sets
 `data-touch-device` as the app's boot does, so `touch:` styles apply) the
-times, fields and buttons are at least 44 px tall, and on desktop they stay
-compact.
+times, fields and buttons are at least 44 px tall and, on a 360 px phone, the
+days 44 px square; on desktop the times, fields and buttons stay compact.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
@@ -998,12 +998,13 @@ its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh 
 
 A form's Preview has a backend-free browser regression
 (`/src/features/block-form/browser-test/index.html`: the real respond view over
-the mock form context; `?form=plain` has no booking step; `?form=live` is a
+the mock form context, framed with no padding of its own as the app frames it;
+`?form=plain` has no booking step; `?form=live` is a
 respondent's form whose host refuses every booking): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
-page. On a touch phone the booking step's times, fields and buttons are at
-least 44 px tall. A refused booking on a live form's booking step returns the
+page. On a touch phone the booking step's times, fields and buttons, and both
+Start overs, are at least 44 px tall and, at 360 px, its days 44 px square. A refused booking on a live form's booking step returns the
 keyboard to the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
