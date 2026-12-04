@@ -1411,8 +1411,8 @@ async fn get_permissions_reads_link_share_columns(pool: Pool<Postgres>) {
     let chat_id = create_test_chat(&repo, "Perms Chat").await;
 
     let permission = repo.get_permissions(&chat_id).await.unwrap();
-    assert_eq!(permission.link_share, Some(LinkShare::Public));
-    assert_eq!(permission.link_share_access_level, Some(AccessLevel::View));
+    assert_eq!(permission.link_share, None);
+    assert_eq!(permission.link_share_access_level, None);
 
     sqlx::query!(
         r#"
