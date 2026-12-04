@@ -46,6 +46,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   Show,
   Switch,
@@ -73,6 +74,7 @@ import {
   driveShareProvenanceKey,
 } from '../core/drive-share-provenance';
 import type { DriveTrashItem } from '../core/drive-trash';
+import { driveLocationKey } from '../core/location-label';
 import type { DriveState } from '../core/types';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
 import { createDriveList } from '../primitives/drive-list';
@@ -91,6 +93,26 @@ import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
 
 const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
+declare global {
+  interface Window {
+    /**
+     * Fails the next inline rename or folder create, as a refused write does;
+     * `'held'` fails it only once `releaseDriveInlineCommit` is called.
+     */
+    failNextDriveInlineCommit?: boolean | 'held';
+    releaseDriveInlineCommit?: () => void;
+  }
+}
+const shouldFailInlineCommit = async () => {
+  const fail = window.failNextDriveInlineCommit;
+  if (fail === undefined || fail === false) return false;
+  window.failNextDriveInlineCommit = false;
+  if (fail === 'held')
+    await new Promise<void>((resolve) => {
+      window.releaseDriveInlineCommit = resolve;
+    });
+  return true;
+};
 if (isMobileFixture) {
   document.documentElement.dataset.touchDevice = 'true';
   document.documentElement.dataset.platform = 'ios';
@@ -542,7 +564,12 @@ function DriveRedesignFixture() {
   };
 
   const preferences = createDriveViewPreferences();
-  const inlineEdit = createDriveInlineEdit();
+  const locationKey = createMemo(() =>
+    driveLocationKey(state.value().location)
+  );
+  const inlineEdit = createDriveInlineEdit({
+    visit: createMemo(on(locationKey, () => ({}))),
+  });
   const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
     []
   );
@@ -679,6 +706,7 @@ function DriveRedesignFixture() {
   let createdSeq = 1;
   const host: DriveRedesignHostActions = {
     createFolderInline: async (name, parentId) => {
+      if (await shouldFailInlineCommit()) return undefined;
       const id = `folder-created-${createdSeq++}`;
       setFolders((prev) => [
         ...prev,
@@ -695,6 +723,7 @@ function DriveRedesignFixture() {
     },
     openCreateFolderWithFiles: () => {},
     renameEntityInline: async (entity, nextName) => {
+      if (await shouldFailInlineCommit()) return false;
       const previousName = entity.name;
       if (entity.type === 'project') {
         setFolders((prev) =>

@@ -17,7 +17,7 @@ import type { Bucket } from '../../context/state.ts';
 import { limits, owner, paths, settings } from './config.ts';
 import type { Entry, Rule, Tree } from './prune.ts';
 import { remoteHandler, routeName, scriptGit } from './remote.ts';
-import { type Git, gitCommand, type Held } from './repository.ts';
+import { agentGit, type Git, type Held } from './repository.ts';
 import type { StuckCheck } from './stuck.ts';
 
 /** What other areas hand the heartbeat when the behavior is composed. */
@@ -109,20 +109,7 @@ const tree: Tree = {
  * credentials the remote takes.
  */
 export const gitOf = (base: Base): Git => {
-  const { config } = base;
-  // TypeScript 7.1.0-beta drops the contextual type of a destructured
-  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
-  const local: Git = async (args, { cwd, env }: Parameters<Git>[1] = {}) =>
-    base.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
-      env: {
-        ...(await base.environment()),
-        ...env,
-        GIT_AUTHOR_NAME: config.identity.name,
-        GIT_AUTHOR_EMAIL: config.identity.email,
-        GIT_COMMITTER_NAME: config.identity.name,
-        GIT_COMMITTER_EMAIL: config.identity.email,
-      },
-    });
+  const local = agentGit(base);
   const side = base.side;
   if (side.kind === 'script')
     return scriptGit({
