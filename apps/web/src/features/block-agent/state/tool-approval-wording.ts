@@ -20,6 +20,8 @@ const MACRO_TOOLS: Record<MacroToolName, Wording | null> = {
   BulkSetEntityPropertyOptions: (whose) =>
     `change property options in ${whose} workspace`,
   CalculateSpreadsheet: (whose) => `calculate in ${whose} spreadsheets`,
+  // The agent's own permissions: no one's data, never held.
+  ChangePermissions: null,
   ChangeBooking: (whose) => `change a booking on ${whose} calendar`,
   Comment: (whose) => `comment on ${whose} items`,
   CommentOnText: (whose) => `comment on ${whose} documents`,
@@ -186,6 +188,7 @@ const MACRO_TOOLS: Record<MacroToolName, Wording | null> = {
   SaveDatabaseView: (whose) => `save a view in ${whose} databases`,
   SearchSkills: (whose) => `search ${whose} skills`,
   SearchTools: null,
+  ShowPermissions: null,
   SelfKnowledge: null,
   SendChannelMessage: (whose) => `post a message from ${whose} account`,
   SendConfirmedEmail: (whose) => `send email from ${whose} account`,
