@@ -2,6 +2,7 @@
 //! the IMAP reader and the PostgreSQL index against the docker/imap-lab Dovecot.
 //! Each run seeds a new unique mailbox and never deletes mailbox data.
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use crate::domain::service::{Engine, VerificationScopeKey};
 use crate::domain::sync_core::{MailboxStatus, ServerCaps};
 use crate::outbound::postgres::PgRepository;
@@ -296,19 +297,11 @@ async fn pass(
     let mut rounds = 0;
     loop {
         rounds += 1;
-        match engine
-            .execute(
-                binding,
-                Operation::Sync {
-                    scope: SyncScope::All,
-                },
-            )
-            .await
-        {
+        match engine.sync_now(binding, SyncScope::All).await {
             // A yielded pass (`false`) is rerun at once, as the actor does.
-            Ok(serde_json::Value::Bool(false)) if rounds < MAX_ROUNDS => {}
-            Ok(serde_json::Value::Bool(true)) => break,
-            Ok(other) => panic!("pass {label} round {rounds} answered {other:?}"),
+            Ok(false) if rounds < MAX_ROUNDS => {}
+            Ok(true) => break,
+            Ok(false) => panic!("pass {label} still yielding after {MAX_ROUNDS} rounds"),
             Err(error) if rounds < MAX_ROUNDS => {
                 eprintln!("imap_scale {label} round {rounds} ended early: {error:?}")
             }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::{ImapDrafts, ImapMailbox};
 
 #[tokio::test(start_paused = true)]
 async fn submission_admission_wait_is_bounded_without_marking_or_sending() {
@@ -48,15 +49,14 @@ async fn submission_admission_wait_is_bounded_without_marking_or_sending() {
     let started = tokio::time::Instant::now();
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(61),
-        engine.execute(
+        engine.submit_untracked(
             Binding {
                 link_id: Uuid::now_v7(),
                 sync_generation: 1,
                 grant_generation: 1,
             },
-            Operation::Submit {
-                id: "missing".into(),
-            },
+            OperationClass::Interactive,
+            "missing",
         ),
     )
     .await
@@ -119,28 +119,34 @@ async fn smtp_receives_the_original_deadline_after_waiting_for_admission() {
         sync_generation: 1,
         grant_generation: 1,
     };
-    let draft: Draft = serde_json::from_value(
-        engine.execute(binding, Operation::CreateDraft { input: DraftInput {
-            correlation: Uuid::now_v7(),
-            revision: 1,
-            reply_to: None,
-            content: serde_json::json!({
-                "message_id": "admission-budget@example.net",
-                "message": {
-                    "link_id": binding.link_id,
-                    "subject": "synthetic",
-                    "to": [{"email": "recipient@example.net", "name": null, "photo_url": null}],
-                    "body_text": "synthetic payload"
-                },
-                "from": {"email": "owner@example.net", "name": null, "photo_url": null},
-                "parent_message_id": null,
-                "references": null
-            }),
-        }}).await.unwrap()
-    ).unwrap();
+    let draft: Draft = engine
+        .create_draft(
+            binding,
+            OperationClass::Interactive,
+            DraftInput {
+                correlation: Uuid::now_v7(),
+                revision: 1,
+                reply_to: None,
+                content: serde_json::json!({
+                    "message_id": "admission-budget@example.net",
+                    "message": {
+                        "link_id": binding.link_id,
+                        "subject": "synthetic",
+                        "to": [{"email": "recipient@example.net", "name": null, "photo_url": null}],
+                        "body_text": "synthetic payload"
+                    },
+                    "from": {"email": "owner@example.net", "name": null, "photo_url": null},
+                    "parent_message_id": null,
+                    "references": null
+                }),
+            },
+        )
+        .await
+        .unwrap();
     let held = engine.operation_capacity.acquire_many(16).await.unwrap();
     let started = tokio::time::Instant::now();
-    let mut submission = Box::pin(engine.execute(binding, Operation::Submit { id: draft.id }));
+    let mut submission =
+        Box::pin(engine.submit_untracked(binding, OperationClass::Interactive, &draft.id));
     // Enter the real semaphore wait once, before advancing the paused clock.
     assert!(futures::poll!(submission.as_mut()).is_pending());
     tokio::time::advance(std::time::Duration::from_secs(40)).await;
@@ -212,28 +218,18 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
         .unwrap();
     let mut queued_syncs = Vec::new();
     for _ in 0..16 {
-        let mut queued = Box::pin(engine.execute(
-            binding,
-            Operation::Sync {
-                scope: SyncScope::All,
-            },
-        ));
+        let mut queued = Box::pin(engine.sync_now(binding, SyncScope::All));
         assert!(futures::poll!(queued.as_mut()).is_pending());
         queued_syncs.push(queued);
     }
     assert_eq!(engine.operation_capacity.available_permits(), 16);
     assert_eq!(engine.synchronization_waiting.load(Ordering::Relaxed), 16);
-    let mut lookup = Box::pin(engine.execute(
-        binding,
-        Operation::Message {
-            id: "missing".into(),
-        },
-    ));
+    let mut lookup = Box::pin(engine.message(binding, OperationClass::Interactive, "missing"));
     let message = match futures::poll!(lookup.as_mut()) {
         std::task::Poll::Ready(result) => result.unwrap(),
         std::task::Poll::Pending => panic!("interactive reads must not wait for sync admission"),
     };
-    assert!(message.is_null());
+    assert!(message.is_none());
     drop(queued_syncs);
     drop(active_syncs);
     assert_eq!(engine.synchronization_waiting.load(Ordering::Relaxed), 0);
@@ -304,42 +300,26 @@ async fn ingestion_burst_does_not_queue_a_user_message_read() {
         };
         let mut ingestion = Vec::new();
         for _ in 0..16 {
-            let mut read = Box::pin(engine.execute_in_class(
-                binding,
-                Operation::Message {
-                    id: message_id.clone(),
-                },
-                class,
-            ));
+            let mut read = Box::pin(engine.message(binding, class, &message_id));
             assert!(futures::poll!(read.as_mut()).is_pending());
             ingestion.push(read);
         }
         // At least one ingestion reached provider IO and remains blocked there.
         assert_eq!(observed.try_recv().unwrap(), binding.link_id);
-        let mut user_read = Box::pin(engine.execute(
-            binding,
-            Operation::Message {
-                id: "missing".into(),
-            },
-        ));
+        let mut user_read =
+            Box::pin(engine.message(binding, OperationClass::Interactive, "missing"));
         let result = match futures::poll!(user_read.as_mut()) {
             std::task::Poll::Ready(result) => result.unwrap(),
             std::task::Poll::Pending => panic!("user reads must not queue behind ingestion"),
         };
-        assert!(result.is_null());
+        assert!(result.is_none());
         assert_eq!(engine.operation_capacity.available_permits(), 16);
         if matches!(class, OperationClass::Import) {
             let live_read = engine
-                .execute_in_class(
-                    binding,
-                    Operation::Message {
-                        id: "missing".into(),
-                    },
-                    OperationClass::Ingestion,
-                )
+                .message(binding, OperationClass::Ingestion, "missing")
                 .await
                 .unwrap();
-            assert!(live_read.is_null());
+            assert!(live_read.is_none());
         }
         drop(ingestion);
         assert_eq!(engine.ingestion_capacity.available_permits(), 4);
@@ -411,12 +391,7 @@ async fn queued_accounts_rotate_after_stalled_and_cancelled_sync_rounds() {
     let mut rounds = Vec::new();
     let began = tokio::time::Instant::now();
     for binding in &bindings {
-        let mut round = Box::pin(engine.execute(
-            *binding,
-            Operation::Sync {
-                scope: SyncScope::All,
-            },
-        ));
+        let mut round = Box::pin(engine.sync_now(*binding, SyncScope::All));
         assert!(futures::poll!(round.as_mut()).is_pending());
         rounds.push(Some(round));
     }
@@ -524,18 +499,8 @@ async fn configured_sync_capacity_bounds_started_rounds_without_limiting_binding
         link_id: Uuid::now_v7(),
         ..first
     };
-    let mut active = Box::pin(engine.execute(
-        first,
-        Operation::Sync {
-            scope: SyncScope::All,
-        },
-    ));
-    let mut queued = Box::pin(engine.execute(
-        second,
-        Operation::Sync {
-            scope: SyncScope::All,
-        },
-    ));
+    let mut active = Box::pin(engine.sync_now(first, SyncScope::All));
+    let mut queued = Box::pin(engine.sync_now(second, SyncScope::All));
     assert!(futures::poll!(active.as_mut()).is_pending());
     assert!(futures::poll!(queued.as_mut()).is_pending());
     assert_eq!(observed.try_recv().unwrap(), first.link_id);
@@ -597,12 +562,7 @@ async fn sync_state_loading_counts_toward_the_round_work_budget() {
         sync_generation: 1,
         grant_generation: 1,
     };
-    let mut round = Box::pin(engine.execute(
-        binding,
-        Operation::Sync {
-            scope: SyncScope::All,
-        },
-    ));
+    let mut round = Box::pin(engine.sync_now(binding, SyncScope::All));
     assert!(futures::poll!(round.as_mut()).is_pending());
     tokio::time::advance(SYNC_ROUND_BUDGET).await;
     match futures::poll!(round.as_mut()) {
@@ -693,12 +653,7 @@ async fn saturation_is_exportable_while_the_admission_wait_is_still_pending() {
         grant_generation: 1,
     };
     async {
-        let mut queued = Box::pin(engine.execute(
-            binding,
-            Operation::Sync {
-                scope: SyncScope::All,
-            },
-        ));
+        let mut queued = Box::pin(engine.sync_now(binding, SyncScope::All));
         assert!(futures::poll!(queued.as_mut()).is_pending());
         engine.report_admission_saturation();
         assert_eq!(capture.closed.load(Ordering::Relaxed), 1);
@@ -710,4 +665,19 @@ async fn saturation_is_exportable_while_the_admission_wait_is_still_pending() {
     .with_subscriber(subscriber)
     .await;
     drop(held);
+}
+
+#[test]
+fn provider_limits_keep_a_minute_floor_while_local_account_contention_retries_in_seconds() {
+    assert_eq!(Error::Throttled.retry_after_seconds(), Some(60));
+    assert_eq!(Error::AccountBusy.retry_after_seconds(), Some(5));
+    assert_eq!(Error::ShuttingDown.retry_after_seconds(), Some(5));
+    assert_eq!(
+        Error::RateLimited {
+            retry_after_seconds: 0
+        }
+        .retry_after_seconds(),
+        Some(1)
+    );
+    assert_eq!(Error::MessageTooLarge.retry_after_seconds(), None);
 }

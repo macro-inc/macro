@@ -1,13 +1,18 @@
 //! Fingerprint lookups during a pass: only for new UIDs, in bounded batches,
 //! and a failed lookup never invents a second identity.
 use super::fake_server::FakeMessage;
-use super::sync_cost::{SYNC, fixture, inbox};
+use super::sync_cost::{fixture, inbox};
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 
 #[tokio::test]
 async fn fingerprint_lookup_failure_cannot_create_a_second_identity() {
     let fixture = fixture(inbox(1));
-    fixture.engine.execute(fixture.binding, SYNC).await.unwrap();
+    fixture
+        .engine
+        .sync_now(fixture.binding, SyncScope::All)
+        .await
+        .unwrap();
     fixture.server.with(|s| {
         let message = s.expunge("INBOX", 1);
         s.append("INBOX", message);
@@ -18,7 +23,10 @@ async fn fingerprint_lookup_failure_cannot_create_a_second_identity() {
         .fingerprint_failure
         .store(true, Ordering::Release);
     assert!(matches!(
-        fixture.engine.execute(fixture.binding, SYNC).await,
+        fixture
+            .engine
+            .sync_now(fixture.binding, SyncScope::All)
+            .await,
         Err(Error::ConnectionUnavailable)
     ));
     assert_eq!(
@@ -30,7 +38,11 @@ async fn fingerprint_lookup_failure_cannot_create_a_second_identity() {
 #[tokio::test]
 async fn fingerprint_lookups_are_batched_and_keep_live_copies_separate() {
     let fixture = fixture(inbox(1));
-    fixture.engine.execute(fixture.binding, SYNC).await.unwrap();
+    fixture
+        .engine
+        .sync_now(fixture.binding, SyncScope::All)
+        .await
+        .unwrap();
     let original = fixture.repository.state.lock().unwrap().locations[0]
         .message_id
         .clone();
@@ -43,7 +55,11 @@ async fn fingerprint_lookups_are_batched_and_keep_live_copies_separate() {
         }
     });
     fixture.repository.fingerprint_calls.lock().unwrap().clear();
-    fixture.engine.execute(fixture.binding, SYNC).await.unwrap();
+    fixture
+        .engine
+        .sync_now(fixture.binding, SyncScope::All)
+        .await
+        .unwrap();
     let calls = fixture.repository.fingerprint_calls.lock().unwrap().clone();
     assert!(calls.iter().all(|batch| *batch <= 500), "{calls:?}");
     {
@@ -61,7 +77,11 @@ async fn fingerprint_lookups_are_batched_and_keep_live_copies_separate() {
         let copy = s.folders["INBOX"].messages.values().next().unwrap().clone();
         s.append("INBOX", copy);
     });
-    fixture.engine.execute(fixture.binding, SYNC).await.unwrap();
+    fixture
+        .engine
+        .sync_now(fixture.binding, SyncScope::All)
+        .await
+        .unwrap();
     let state = fixture.repository.state.lock().unwrap();
     let live = state
         .locations
@@ -75,13 +95,21 @@ async fn fingerprint_lookups_are_batched_and_keep_live_copies_separate() {
 #[tokio::test]
 async fn unchanged_uids_do_not_hash_or_lookup_old_messages_again() {
     let fixture = fixture(inbox(3));
-    fixture.engine.execute(fixture.binding, SYNC).await.unwrap();
+    fixture
+        .engine
+        .sync_now(fixture.binding, SyncScope::All)
+        .await
+        .unwrap();
     assert_eq!(
         *fixture.repository.fingerprint_calls.lock().unwrap(),
         vec![3]
     );
     fixture.repository.fingerprint_calls.lock().unwrap().clear();
-    fixture.engine.execute(fixture.binding, SYNC).await.unwrap();
+    fixture
+        .engine
+        .sync_now(fixture.binding, SyncScope::All)
+        .await
+        .unwrap();
     assert!(
         fixture
             .repository

@@ -6,6 +6,7 @@ mod send_lifetime;
 mod sync_cost;
 mod verification;
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use chrono::{Duration, Utc};
 
 #[sqlx::test(migrations = false)]
@@ -116,17 +117,12 @@ async fn two_replicas_serialize_commands_and_reject_stale_or_other_provider_bind
         tokio_util::task::TaskTracker::new(),
         tokio_util::sync::CancellationToken::new(),
     );
-    assert_eq!(
+    assert!(
         reader
-            .execute(
-                binding,
-                Operation::Organization {
-                    id: "absent".into()
-                }
-            )
+            .organization(binding, OperationClass::Interactive, "absent")
             .await
-            .unwrap(),
-        serde_json::Value::Null
+            .unwrap()
+            .is_none()
     );
     first.renew(&command).await.unwrap();
     command.state.sends_today = 7;

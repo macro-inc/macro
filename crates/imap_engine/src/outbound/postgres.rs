@@ -1,5 +1,7 @@
 //! Compile-time checked, fenced persistence for the IMAP engine's own tables.
 mod acquisition;
+mod configuration_feed;
+pub use configuration_feed::PgConfigurationFeed;
 mod folder_index;
 mod reads;
 mod settings;

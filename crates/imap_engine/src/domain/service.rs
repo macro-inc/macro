@@ -41,9 +41,12 @@ pub struct RuntimePorts {
     pub notifier: Arc<dyn Notifier>,
     /// Password-free discovery.
     pub discovery: Arc<dyn super::discovery::DiscoveryProvider>,
+    /// Host-side configuration changes that wake running accounts.
+    pub configuration: Arc<dyn ConfigurationFeed>,
 }
 
-/// Engine orchestrator. Authorization and state transitions live here, not in HTTP handlers.
+/// Engine orchestrator: binding checks, state transitions and admission. Hosts
+/// reach it through the inbound ports in [`super::inbound`].
 pub struct Engine {
     verification_key: VerificationScopeKey,
     submission_tasks: TaskTracker,
@@ -54,6 +57,7 @@ pub struct Engine {
     settings: Option<Arc<dyn super::account_settings::SettingsRepository>>,
     notifier: Option<Arc<dyn Notifier>>,
     discovery: Option<Arc<dyn super::discovery::DiscoveryProvider>>,
+    configuration: Option<Arc<dyn ConfigurationFeed>>,
     idle_policy: std::sync::Mutex<super::adaptive_idle::IdlePolicy>,
     operation_capacity: tokio::sync::Semaphore,
     operation_waiting: std::sync::atomic::AtomicUsize,
@@ -88,6 +92,7 @@ impl Engine {
         engine.settings = Some(ports.settings);
         engine.notifier = Some(ports.notifier);
         engine.discovery = Some(ports.discovery);
+        engine.configuration = Some(ports.configuration);
         engine
     }
 
@@ -133,6 +138,7 @@ impl Engine {
             notifier: None,
             settings: None,
             discovery: None,
+            configuration: None,
             operation_capacity: tokio::sync::Semaphore::new(16),
             operation_waiting: Default::default(),
             ingestion_capacity: tokio::sync::Semaphore::new(4),
@@ -151,32 +157,32 @@ impl Engine {
         }
     }
 
-    /// Keep an admitted submission alive when its request stops waiting.
-    /// Other operations retain their caller's cancellation semantics.
-    pub async fn execute_tracked(
+    /// Keep an admitted submission alive when its caller stops waiting: it
+    /// runs on the engine's task tracker, which shutdown drains.
+    pub(crate) async fn submit_tracked(
         self: Arc<Self>,
         binding: Binding,
-        operation: Operation,
         class: OperationClass,
-    ) -> Result<Value, Error> {
-        if matches!(&operation, Operation::Submit { .. }) {
-            let engine = self.clone();
-            self.submission_tasks
-                .spawn(
-                    async move { engine.execute_in_class(binding, operation, class).await }
-                        .in_current_span(),
-                )
-                .await
-                .map_err(|error| {
-                    tracing::error!(
-                        is_panic = error.is_panic(),
-                        "tracked SMTP task ended unexpectedly"
-                    );
-                    Error::ConnectionUnavailable
-                })?
-        } else {
-            self.execute_in_class(binding, operation, class).await
-        }
+        id: String,
+    ) -> Result<Reply, Error> {
+        let engine = self.clone();
+        self.submission_tasks
+            .spawn(
+                async move {
+                    engine
+                        .perform(binding, Operation::Submit { id }, class)
+                        .await
+                }
+                .in_current_span(),
+            )
+            .await
+            .map_err(|error| {
+                tracing::error!(
+                    is_panic = error.is_panic(),
+                    "tracked SMTP task ended unexpectedly"
+                );
+                Error::ConnectionUnavailable
+            })?
     }
 
     /// Set the bounded sync concurrency at composition, without reducing account coverage.
@@ -186,7 +192,7 @@ impl Engine {
     }
 
     /// Read sanitized setup and routing preferences for this exact live binding.
-    pub async fn account_mail_settings(
+    pub(crate) async fn account_mail_settings(
         &self,
         binding: Binding,
     ) -> Result<super::account_settings::AccountMailSettings, Error> {
@@ -201,7 +207,7 @@ impl Engine {
         super::account_settings::AccountMailSettings::new(&credentials, folders, &preferences)
     }
     /// Conditionally change only roles/watches belonging to this mailbox catalog.
-    pub async fn update_mail_settings(
+    pub(crate) async fn update_mail_settings(
         &self,
         binding: Binding,
         input: super::account_settings::UpdateFolderSettings,
@@ -235,7 +241,10 @@ impl Engine {
         super::discovery::discover(email)
     }
     /// Password-free discovery through catalog, MX, ISPDB and guarded advertisements.
-    pub async fn discover_remote(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
+    pub(crate) async fn discover_remote(
+        &self,
+        email: &Email<ArcCowStr<'_>>,
+    ) -> Result<Discovery, Error> {
         match &self.discovery {
             Some(discovery) => discovery.discover(email).await,
             None => Self::discover(email),
@@ -243,7 +252,7 @@ impl Engine {
     }
     /// Probe and encrypt credentials, bound to an authenticated owner and expiry.
     #[tracing::instrument(skip_all, err)]
-    pub async fn verify(&self, input: VerifyRequest) -> Result<Verification, Error> {
+    pub(crate) async fn verify(&self, input: VerifyRequest) -> Result<Verification, Error> {
         if input.user_id.is_empty()
             || input.imap.password.0.len() > 1024
             || input.smtp.password.0.len() > 1024
@@ -286,7 +295,11 @@ impl Engine {
     }
     /// Promote only the original owner's verification and re-encrypt under the permanent link context.
     #[tracing::instrument(skip_all, fields(link_id = %link), err)]
-    pub async fn connect(&self, link: Uuid, input: ConnectRequest) -> Result<Binding, Error> {
+    pub(crate) async fn connect(
+        &self,
+        link: Uuid,
+        input: ConnectRequest,
+    ) -> Result<Binding, Error> {
         let v = self.repository.verification(input.verification_id).await?;
         if v.user_id != input.owner_user_id
             || (v.verification.expires_at <= Utc::now() && v.consumed_by != Some(link))
@@ -317,12 +330,12 @@ impl Engine {
         Ok(binding)
     }
     /// Disconnect only this exact credential generation. Stored secrets are deleted, not revoked upstream.
-    pub async fn delete(&self, binding: Binding) -> Result<(), Error> {
+    pub(crate) async fn delete(&self, binding: Binding) -> Result<(), Error> {
         self.transport.disconnect(binding).await?;
         self.repository.delete(binding).await
     }
     /// Current scheduler work, already filtered to active links.
-    pub async fn bindings(&self, retained_links: &[Uuid]) -> Result<Vec<Binding>, Error> {
+    pub(crate) async fn bindings(&self, retained_links: &[Uuid]) -> Result<Vec<Binding>, Error> {
         self.report_admission_saturation();
         self.transport.maintenance().await;
         let limit = AccountCapacity::DEFAULT.binding_limit(retained_links.len())?;
@@ -332,7 +345,11 @@ impl Engine {
     // Shutdown can refuse a new attempt, but must not turn an earlier durable
     // Unknown into proof of non-delivery. This uses the existing scoped read;
     // it neither acquires a command lease nor opens a provider connection.
-    async fn submission_during_shutdown(&self, binding: Binding, id: &str) -> Result<Value, Error> {
+    async fn submission_during_shutdown(
+        &self,
+        binding: Binding,
+        id: &str,
+    ) -> Result<SubmissionOutcome, Error> {
         let account = self
             .repository
             .read_scoped(
@@ -350,21 +367,24 @@ impl Engine {
             .get(id)
             .and_then(|draft| draft.submission.as_ref())
         {
-            Some(outcome) => value(outcome),
+            Some(outcome) => Ok(outcome.clone()),
             None => Err(Error::ShuttingDown),
         }
     }
 
-    /// Execute an operation using the trusted caller's workload class.
+    /// Perform an operation using the trusted caller's workload class.
     #[tracing::instrument(skip_all, fields(operation.busy_retry_count = tracing::field::Empty), err)]
-    pub async fn execute_in_class(
+    pub(crate) async fn perform(
         &self,
         binding: Binding,
         operation: Operation,
         class: OperationClass,
-    ) -> Result<Value, Error> {
+    ) -> Result<Reply, Error> {
         if let Operation::RecentInbox { limit } = operation {
-            return self.recent_inbox(binding, limit, class).await;
+            return self
+                .read_recent_inbox(binding, limit, class)
+                .await
+                .map(Reply::Messages);
         }
         let retryable = operation.access() == OperationAccess::Read
             || matches!(&operation, Operation::Apply { .. });
@@ -400,19 +420,18 @@ impl Engine {
         stopped: &tokio_util::sync::CancellationToken,
         scope: SyncScope,
     ) -> Result<folder_sync::PassOutcome, Error> {
-        let complete = self
+        match self
             .execute_with_owner(
                 binding,
                 Operation::Sync { scope },
                 OperationClass::Interactive,
                 Some((owner, stopped.clone())),
             )
-            .await?;
-        Ok(if complete == Value::Bool(false) {
-            folder_sync::PassOutcome::Yielded
-        } else {
-            folder_sync::PassOutcome::Complete
-        })
+            .await?
+        {
+            Reply::Synced(outcome) => Ok(outcome),
+            other => Err(other.unexpected()),
+        }
     }
 
     #[tracing::instrument(skip_all, name = "execute", fields(link_id = %binding.link_id), err)]
@@ -422,7 +441,7 @@ impl Engine {
         operation: Operation,
         class: OperationClass,
         owner: Option<(Uuid, tokio_util::sync::CancellationToken)>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Reply, Error> {
         let synchronizing = matches!(operation, Operation::Sync { .. });
         let submitting = matches!(operation, Operation::Submit { .. });
         let reading = operation.access() == OperationAccess::Read;
@@ -434,7 +453,12 @@ impl Engine {
         let capacity = if let Operation::Submit { id } = &operation {
             tokio::select! {
                 biased;
-                _ = self.shutdown.cancelled() => return self.submission_during_shutdown(binding, id).await,
+                _ = self.shutdown.cancelled() => {
+                    return self
+                        .submission_during_shutdown(binding, id)
+                        .await
+                        .map(Reply::Submission);
+                }
                 capacity = self.admit_capacity(&operation, class, submission_deadline) => capacity?,
             }
         } else {
@@ -527,10 +551,21 @@ impl Engine {
         }
     }
 
-    /// Execute user work, or the actor's separately admitted synchronization.
-    pub async fn execute(&self, binding: Binding, operation: Operation) -> Result<Value, Error> {
-        self.execute_in_class(binding, operation, OperationClass::Interactive)
-            .await
+    /// Submit on the caller's task, for tests whose engine is not shared.
+    #[cfg(test)]
+    pub(crate) async fn submit_untracked(
+        &self,
+        binding: Binding,
+        class: OperationClass,
+        id: &str,
+    ) -> Result<SubmissionOutcome, Error> {
+        match self
+            .perform(binding, Operation::Submit { id: id.to_owned() }, class)
+            .await?
+        {
+            Reply::Submission(outcome) => Ok(outcome),
+            other => Err(other.unexpected()),
+        }
     }
     /// Run one pass under an already admitted lease at a chosen time (tests drive timers).
     #[cfg(test)]
@@ -622,32 +657,33 @@ impl Engine {
         a: &mut Account,
         op: Operation,
         submission_deadline: tokio::time::Instant,
-    ) -> Result<Value, Error> {
+    ) -> Result<Reply, Error> {
         match op {
             Operation::Folders => {
                 if a.state.folders.is_empty() {
                     return Err(Error::ConnectionUnavailable);
                 }
-                value(
-                    a.state
-                        .folders
-                        .values()
-                        .map(|f| f.folder.clone())
-                        .collect::<Vec<_>>(),
-                )
+                Ok(Reply::Folders(
+                    a.state.folders.values().map(|f| f.folder.clone()).collect(),
+                ))
             }
-            // `true` when the pass finished its scope; `false` when it yielded work.
-            Operation::Sync { scope } => Ok(Value::Bool(
-                self.sync_pass(a, &scope, Utc::now()).await? == folder_sync::PassOutcome::Complete,
-            )),
-            Operation::Changes { folder, position } => {
-                value(changes(&a.state, &folder, position.as_deref())?)
+            Operation::Sync { scope } => {
+                Ok(Reply::Synced(self.sync_pass(a, &scope, Utc::now()).await?))
             }
-            Operation::Message { id } => value(self.read_message(a, &id).await?),
-            Operation::Organization { id } => value(a.state.messages.get(&id)),
-            Operation::LiveOrganization { id } => value(self.read_organization(a, &id).await?),
+            Operation::Changes { folder, position } => Ok(Reply::Changes(changes(
+                &a.state,
+                &folder,
+                position.as_deref(),
+            )?)),
+            Operation::Message { id } => Ok(Reply::Message(self.read_message(a, &id).await?)),
+            Operation::Organization { id } => {
+                Ok(Reply::Message(a.state.messages.get(&id).cloned()))
+            }
+            Operation::LiveOrganization { id } => {
+                Ok(Reply::Message(self.read_organization(a, &id).await?))
+            }
             // Batch contention retries retain completed bodies outside the
-            // global slot; execute_in_class dispatches this separate use case.
+            // global slot; perform dispatches this separate use case.
             Operation::RecentInbox { .. } => Err(Error::Invalid),
             Operation::Attachment { id, part } => {
                 let m = self.read_message(a, &id).await?.ok_or(Error::NotFound)?;
@@ -672,9 +708,12 @@ impl Engine {
                         .get(index.checked_sub(1).ok_or(Error::Invalid)?)
                         .ok_or(Error::NotFound)?;
                 }
-                value(p.get_body_raw().map_err(|_| Error::Invalid)?)
+                Ok(Reply::Bytes(p.get_body_raw().map_err(|_| Error::Invalid)?))
             }
-            Operation::Apply { id, request } => self.apply_organization(a, id, request).await,
+            Operation::Apply { id, request } => self
+                .apply_organization(a, id, request)
+                .await
+                .map(Reply::Receipt),
             Operation::GetDraft { id } => {
                 if a.state
                     .drafts
@@ -687,23 +726,25 @@ impl Engine {
                         .await?;
                     self.reconcile_submission(a, &credentials, &id).await?;
                 }
-                value(a.state.drafts.get(&id).map(|d| &d.draft))
+                Ok(Reply::MaybeDraft(
+                    a.state.drafts.get(&id).map(|d| d.draft.clone()),
+                ))
             }
-            Operation::FindDrafts { correlation } => value(
+            Operation::FindDrafts { correlation } => Ok(Reply::Drafts(
                 a.state
                     .drafts
                     .values()
                     .filter(|d| d.input.correlation == correlation)
-                    .map(|d| &d.draft)
-                    .collect::<Vec<_>>(),
-            ),
+                    .map(|d| d.draft.clone())
+                    .collect(),
+            )),
             Operation::CreateDraft { input } => {
                 let id = format!("m:{}", input.correlation);
                 if let Some(existing) = a.state.drafts.get(&id) {
-                    return value(&existing.draft);
+                    return Ok(Reply::Draft(existing.draft.clone()));
                 }
                 let draft = new_draft(&a.state, id.clone(), input)?;
-                let output = value(&draft.draft)?;
+                let output = Reply::Draft(draft.draft.clone());
                 a.state.drafts.insert(id, draft);
                 self.repository.save(a).await?;
                 Ok(output)
@@ -721,7 +762,7 @@ impl Engine {
                 let attachments = existing.attachments.clone();
                 let mut draft = new_draft(&a.state, id.clone(), input)?;
                 draft.attachments = attachments;
-                let output = value(&draft.draft)?;
+                let output = Reply::Draft(draft.draft.clone());
                 a.state.drafts.insert(id, draft);
                 self.repository.save(a).await?;
                 Ok(output)
@@ -735,17 +776,17 @@ impl Engine {
                 a.state.drafts.remove(&id);
                 a.state.uploads.retain(|_, u| u.draft_id != id);
                 self.repository.save(a).await?;
-                Ok(Value::Null)
+                Ok(Reply::Done)
             }
             Operation::Attachments { id } => {
                 let draft = a.state.drafts.get(&id).ok_or(Error::NotFound)?;
-                value(
+                Ok(Reply::Attachments(
                     draft
                         .attachments
                         .values()
                         .map(attachment_metadata)
                         .collect::<Result<Vec<_>, _>>()?,
-                )
+                ))
             }
             Operation::AddAttachment { id, input } => {
                 let metadata = attachment_metadata(&input)?;
@@ -757,12 +798,12 @@ impl Engine {
                 }
                 draft.attachments.insert(input.content_id.clone(), input);
                 self.repository.save(a).await?;
-                value(metadata)
+                Ok(Reply::Attachment(metadata))
             }
             Operation::DeleteAttachment { id, attachment } => {
                 editable(&mut a.state, &id)?.attachments.remove(&attachment);
                 self.repository.save(a).await?;
-                Ok(Value::Null)
+                Ok(Reply::Done)
             }
             Operation::CreateUpload { id, input } => {
                 editable(&mut a.state, &id)?;
@@ -783,22 +824,21 @@ impl Engine {
                     },
                 );
                 self.repository.save(a).await?;
-                value(session)
+                Ok(Reply::Upload(session))
             }
             Operation::InspectUpload { id } => {
                 let upload = a.state.uploads.get(&id).ok_or(Error::NotFound)?;
                 if upload.session.expires_at <= Utc::now() {
                     return Err(Error::NotFound);
                 }
-                value(&upload.session)
+                Ok(Reply::Upload(upload.session.clone()))
             }
             Operation::UploadRange {
                 id,
                 offset,
                 total,
-                bytes,
+                bytes: data,
             } => {
-                let data = STANDARD.decode(bytes).map_err(|_| Error::Invalid)?;
                 if total > u64::try_from(MAX_ATTACHMENT).map_err(|_| Error::Invalid)? {
                     return Err(Error::Invalid);
                 }
@@ -834,15 +874,49 @@ impl Engine {
                         .insert(input.content_id.clone(), input);
                 }
                 self.repository.save(a).await?;
-                value(result)
+                Ok(Reply::Upload(result))
             }
-            Operation::Submit { id } => self.submit(a, &id, submission_deadline).await,
+            Operation::Submit { id } => self
+                .submit_leased(a, &id, submission_deadline)
+                .await
+                .map(Reply::Submission),
         }
     }
 }
 
-fn value(v: impl Serialize) -> Result<Value, Error> {
-    serde_json::to_value(v).map_err(|_| Error::Invalid)
+/// What one operation produced, before the inbound port narrows it.
+#[derive(strum::AsRefStr)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a reply lives only until its inbound port unwraps it"
+)]
+pub(crate) enum Reply {
+    Folders(Vec<Folder>),
+    Synced(folder_sync::PassOutcome),
+    Changes(ChangePage),
+    Message(Option<Message>),
+    Messages(Vec<Message>),
+    Bytes(Vec<u8>),
+    Receipt(WriteReceipt),
+    Draft(Draft),
+    MaybeDraft(Option<Draft>),
+    Drafts(Vec<Draft>),
+    Attachments(Vec<DraftAttachment>),
+    Attachment(DraftAttachment),
+    Upload(UploadSession),
+    Submission(SubmissionOutcome),
+    Done,
+}
+impl Reply {
+    /// Every operation has exactly one reply shape; anything else is a bug
+    /// reported as a closed error rather than a panic.
+    pub(crate) fn unexpected(self) -> Error {
+        tracing::error!(
+            reply = self.as_ref(),
+            "IMAP operation produced an unexpected reply"
+        );
+        Error::Invalid
+    }
 }
 fn editable<'a>(state: &'a mut AccountState, id: &str) -> Result<&'a mut DraftState, Error> {
     let d = state.drafts.get_mut(id).ok_or(Error::NotFound)?;
@@ -926,7 +1000,9 @@ fn new_draft(state: &AccountState, id: String, input: DraftInput) -> Result<Draf
 mod actor;
 mod admission;
 pub(crate) mod folder_sync;
+mod inbound;
 mod organization;
+mod scheduler;
 mod send;
 mod sync;
 pub(crate) mod verification;

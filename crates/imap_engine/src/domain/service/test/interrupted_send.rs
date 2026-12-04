@@ -3,6 +3,7 @@
 //! is attempted only when APPEND is the next command.
 use super::fakes::AppendScript;
 use super::*;
+use crate::domain::inbound::ImapDrafts;
 use std::sync::atomic::AtomicU32;
 
 struct Fixture {
@@ -67,12 +68,7 @@ impl Fixture {
             grant_generation: 1,
         };
         let engine = Self::engine(&repository, &transport, CancellationToken::new());
-        let draft = serde_json::from_value(
-            engine
-                .execute(
-                    binding,
-                    Operation::CreateDraft {
-                        input: DraftInput {
+        let draft = engine.create_draft(binding, OperationClass::Interactive, DraftInput {
                             correlation: Uuid::now_v7(),
                             revision: 1,
                             reply_to: None,
@@ -88,13 +84,9 @@ impl Fixture {
                                 "parent_message_id": null,
                                 "references": null
                             }),
-                        },
-                    },
-                )
+                        })
                 .await
-                .unwrap(),
-        )
-        .unwrap();
+                .unwrap();
         Self {
             repository,
             transport,
@@ -122,11 +114,19 @@ impl Fixture {
         ))
     }
 
-    fn submit(&self, engine: &Arc<Engine>) -> tokio::task::JoinHandle<Result<Value, Error>> {
+    fn submit(
+        &self,
+        engine: &Arc<Engine>,
+    ) -> tokio::task::JoinHandle<Result<SubmissionOutcome, Error>> {
         let engine = engine.clone();
         let binding = self.binding;
         let id = self.draft.id.clone();
-        tokio::spawn(async move { engine.execute(binding, Operation::Submit { id }).await })
+        // Untracked, so aborting the task stands in for the process dying.
+        tokio::spawn(async move {
+            engine
+                .submit_untracked(binding, OperationClass::Interactive, &id)
+                .await
+        })
     }
 
     fn stored_draft(&self) -> DraftState {
@@ -174,16 +174,14 @@ async fn a_send_killed_before_its_terminator_is_replayed_once_with_the_same_mess
         CancellationToken::new(),
     );
     fixture.body.released.add_permits(1);
-    let outcome: SubmissionOutcome =
-        serde_json::from_value(fixture.submit(&replacement).await.unwrap().unwrap()).unwrap();
+    let outcome: SubmissionOutcome = fixture.submit(&replacement).await.unwrap().unwrap();
     assert_eq!(outcome, SubmissionOutcome::Accepted);
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 2);
     assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
     assert_eq!(fixture.frozen_message_id().as_deref(), Some(MESSAGE_ID));
 
     // Another replay returns the committed outcome without SMTP.
-    let again: SubmissionOutcome =
-        serde_json::from_value(fixture.submit(&replacement).await.unwrap().unwrap()).unwrap();
+    let again: SubmissionOutcome = fixture.submit(&replacement).await.unwrap().unwrap();
     assert_eq!(again, SubmissionOutcome::Accepted);
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 2);
 }
@@ -207,8 +205,7 @@ async fn a_stopping_engine_abandons_the_terminator_and_another_instance_sends_it
         CancellationToken::new(),
     );
     fixture.body.released.add_permits(1);
-    let outcome: SubmissionOutcome =
-        serde_json::from_value(fixture.submit(&successor).await.unwrap().unwrap()).unwrap();
+    let outcome: SubmissionOutcome = fixture.submit(&successor).await.unwrap().unwrap();
     assert_eq!(outcome, SubmissionOutcome::Accepted);
     assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
 }
@@ -224,8 +221,7 @@ async fn a_send_killed_after_250_keeps_its_acceptance_and_replays_the_projection
     fixture.body.released.add_permits(1);
     // The fake transport asserts that acceptance is stored, alone, before it
     // returns; here the projection is then lost with the process.
-    let outcome: SubmissionOutcome =
-        serde_json::from_value(fixture.submit(&engine).await.unwrap().unwrap()).unwrap();
+    let outcome: SubmissionOutcome = fixture.submit(&engine).await.unwrap().unwrap();
     assert_eq!(outcome, SubmissionOutcome::Accepted);
     {
         let mut state = fixture.repository.state.lock().unwrap();
@@ -263,8 +259,7 @@ async fn a_final_save_failing_after_250_keeps_the_acceptance_and_its_sent_copy_o
         .fail_projected_saves
         .store(true, Ordering::Release);
     fixture.body.released.add_permits(1);
-    let outcome: SubmissionOutcome =
-        serde_json::from_value(fixture.submit(&engine).await.unwrap().unwrap()).unwrap();
+    let outcome: SubmissionOutcome = fixture.submit(&engine).await.unwrap().unwrap();
     assert_eq!(outcome, SubmissionOutcome::Accepted);
     let draft = fixture.stored_draft();
     assert_eq!(draft.submission, Some(SubmissionOutcome::Accepted));

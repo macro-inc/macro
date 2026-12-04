@@ -1,7 +1,8 @@
 //! Gmail: All Mail, Spam and Trash are scanned; label feeds are derived from labels.
 use super::fake_server::{FakeMessage, FakeServer};
-use super::sync_cost::{SYNC, fixture};
+use super::sync_cost::fixture;
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use crate::domain::service::sync::{gmail_projection, remote_organization_version};
 use crate::domain::sync_core::ServerCaps;
 
@@ -66,7 +67,7 @@ async fn native_label_feeds_share_identity_and_inbox_removal_has_a_real_delta() 
     ]));
     f.server
         .with(|s| s.append(ALL_MAIL, message(&["\\Inbox", "Project"])));
-    f.engine.execute(f.binding, SYNC).await.unwrap();
+    f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
     assert_eq!(state.messages.len(), 1);
     assert_eq!(state.messages["g:2a"].folder_id, "inbox");
@@ -74,7 +75,7 @@ async fn native_label_feeds_share_identity_and_inbox_removal_has_a_real_delta() 
     assert_eq!(live(&state).len(), 3);
     let checkpoint = changes(&state, "inbox", None).unwrap().position;
     f.server.with(|s| s.set_labels(ALL_MAIL, 1, &["Project"]));
-    f.engine.execute(f.binding, SYNC).await.unwrap();
+    f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
     assert_eq!(state.messages.len(), 1);
     assert_eq!(state.messages["g:2a"].folder_id, "all");
@@ -94,7 +95,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
     ]));
     f.server
         .with(|s| s.append(ALL_MAIL, message(&["\\Inbox", "Project"])));
-    f.engine.execute(f.binding, SYNC).await.unwrap();
+    f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let mut state = f.repository.state.lock().unwrap().clone();
     let old = state.messages["g:2a"].version.clone();
     let mut receipt = state
@@ -158,13 +159,13 @@ async fn excluding_all_mail_and_a_custom_feed_cannot_freeze_inbox_receive_or_arc
     ]));
     f.server
         .with(|s| s.append(ALL_MAIL, message(&["\\Inbox", "Project"])));
-    f.engine.execute(f.binding, SYNC).await.unwrap();
+    f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
     assert_eq!(state.messages["g:2a"].folder_id, "inbox");
     assert!(!state.folders["all"].folder.sync_enabled);
     let checkpoint = changes(&state, "inbox", None).unwrap().position;
     f.server.with(|s| s.set_labels(ALL_MAIL, 1, &["Project"]));
-    f.engine.execute(f.binding, SYNC).await.unwrap();
+    f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
     assert_eq!(state.messages["g:2a"].folder_id, "all");
     assert_eq!(

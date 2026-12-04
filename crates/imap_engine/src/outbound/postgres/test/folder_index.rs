@@ -2,10 +2,10 @@
 //! writes, pending vanishes, expiry and identity across passes.
 use super::*;
 use crate::domain::fingerprint::MessageFingerprint;
+use crate::domain::inbound::{ImapCommands, ImapMailbox};
 use crate::domain::service::test::{
     TestCipher,
     fake_server::{FakeMessage, FakeServer},
-    sync_cost::SYNC,
 };
 use crate::domain::service::{Engine, VerificationScopeKey};
 use crate::domain::sync_core::{ServerCaps, UidRange, identity::Locator};
@@ -76,18 +76,12 @@ async fn reservations(pool: &PgPool, link: Uuid) -> Vec<(String, String)> {
     .collect()
 }
 
-fn move_to(id: &str, folder: &str) -> Operation {
-    Operation::Apply {
-        id: id.to_owned(),
-        request: ActionRequest {
-            action: serde_json::to_value(
-                email_api_client::domain::models::MessageAction::MoveToFolder(
-                    email_api_client::domain::models::ProviderId::new(folder).unwrap(),
-                ),
-            )
-            .unwrap(),
-            expected_version: None,
-        },
+fn move_to(folder: &str) -> ActionRequest {
+    ActionRequest {
+        action: email_api_client::domain::models::MessageAction::MoveToFolder(
+            email_api_client::domain::models::ProviderId::new(folder).unwrap(),
+        ),
+        expected_version: None,
     }
 }
 
@@ -98,11 +92,11 @@ async fn a_move_keeps_its_id_through_the_indexed_fingerprint_lookup(pool: PgPool
     let server = two_folders(ServerCaps::default());
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let before = live_locations(&pool, binding.link_id).await;
     assert_eq!(before.len(), 1);
     server.with(|s| s.move_message("INBOX", 1, "Archive"));
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let after = live_locations(&pool, binding.link_id).await;
     assert_eq!(after, [("archive".into(), 1, before[0].2.clone())]);
     let pending = sqlx::query_scalar!(
@@ -150,11 +144,11 @@ async fn the_same_digest_never_crosses_links(pool: PgPool) {
     let server_b = two_folders(ServerCaps::default());
     let repository = Arc::new(PgRepository::new(pool.clone()));
     engine(repository.clone(), &server_a)
-        .execute(a, SYNC)
+        .sync_now(a, SyncScope::All)
         .await
         .unwrap();
     engine(repository.clone(), &server_b)
-        .execute(b, SYNC)
+        .sync_now(b, SyncScope::All)
         .await
         .unwrap();
     let foreign = live_locations(&pool, b.link_id).await;
@@ -164,7 +158,7 @@ async fn the_same_digest_never_crosses_links(pool: PgPool) {
         s.expunge("INBOX", 1);
     });
     engine(repository.clone(), &server_b)
-        .execute(b, SYNC)
+        .sync_now(b, SyncScope::All)
         .await
         .unwrap();
     server_a.with(|s| {
@@ -172,7 +166,7 @@ async fn the_same_digest_never_crosses_links(pool: PgPool) {
         s.append("Archive", copy);
     });
     engine(repository.clone(), &server_a)
-        .execute(a, SYNC)
+        .sync_now(a, SyncScope::All)
         .await
         .unwrap();
     let after = live_locations(&pool, a.link_id).await;
@@ -189,10 +183,10 @@ async fn a_uidvalidity_change_keeps_identity_through_pending_vanishes(pool: PgPo
     let server = two_folders(ServerCaps::default());
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let before = live_locations(&pool, binding.link_id).await;
     server.with(|s| s.recreate("INBOX"));
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let epoch = sqlx::query_scalar!(
         "SELECT uid_validity FROM imap_folder_state WHERE link_id = $1 AND folder_id = 'inbox'",
         binding.link_id
@@ -211,22 +205,18 @@ async fn a_move_without_copyuid_resolves_its_placeholder(pool: PgPool) {
     let server = two_folders(ServerCaps::default());
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let id = live_locations(&pool, binding.link_id).await[0].2.clone();
     engine
-        .execute(
+        .apply(
             binding,
-            Operation::Apply {
-                id: id.clone(),
-                request: ActionRequest {
-                    action: serde_json::to_value(
-                        email_api_client::domain::models::MessageAction::MoveToFolder(
-                            email_api_client::domain::models::ProviderId::new("archive").unwrap(),
-                        ),
-                    )
-                    .unwrap(),
-                    expected_version: None,
-                },
+            OperationClass::Interactive,
+            &id,
+            ActionRequest {
+                action: email_api_client::domain::models::MessageAction::MoveToFolder(
+                    email_api_client::domain::models::ProviderId::new("archive").unwrap(),
+                ),
+                expected_version: None,
             },
         )
         .await
@@ -241,7 +231,7 @@ async fn a_move_without_copyuid_resolves_its_placeholder(pool: PgPool) {
         reservations(&pool, binding.link_id).await,
         [("archive".to_owned(), id.clone())]
     );
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     assert_eq!(
         live_locations(&pool, binding.link_id).await,
         [("archive".into(), 1, id)]
@@ -261,7 +251,7 @@ async fn range_reads_window_ends_writes_and_expiry(pool: PgPool) {
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     engine(repository.clone(), &server)
-        .execute(binding, SYNC)
+        .sync_now(binding, SyncScope::All)
         .await
         .unwrap();
     let mut account = repository
@@ -425,15 +415,25 @@ async fn two_moves_without_copyuid_to_one_folder_keep_both_reservations(pool: Pg
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let live = live_locations(&pool, binding.link_id).await;
     let (first, second) = (live[0].2.clone(), live[1].2.clone());
     engine
-        .execute(binding, move_to(&first, "archive"))
+        .apply(
+            binding,
+            OperationClass::Interactive,
+            &first,
+            move_to("archive"),
+        )
         .await
         .unwrap();
     engine
-        .execute(binding, move_to(&second, "archive"))
+        .apply(
+            binding,
+            OperationClass::Interactive,
+            &second,
+            move_to("archive"),
+        )
         .await
         .unwrap();
     let mut expected = vec![
@@ -480,7 +480,7 @@ async fn two_uids_sharing_an_emailid_commit_in_one_page(pool: PgPool) {
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     engine(repository.clone(), &server)
-        .execute(binding, SYNC)
+        .sync_now(binding, SyncScope::All)
         .await
         .unwrap();
     assert_eq!(
@@ -512,13 +512,13 @@ async fn expiry_is_fenced_even_when_it_only_deletes_locations(pool: PgPool) {
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     // A copy sharing its EMAILID keeps the message live while the inbox location is pending.
     server.with(|s| {
         let copy = s.folders["INBOX"].messages[&1].clone();
         s.append("Archive", copy);
     });
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let mut account = repository
         .acquire_scoped(binding, StateSelection::Sync)
         .await
@@ -578,7 +578,7 @@ async fn expiry_keeps_live_younger_and_fallback_messages_and_runs_in_batches(poo
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     engine(repository.clone(), &server)
-        .execute(binding, SYNC)
+        .sync_now(binding, SyncScope::All)
         .await
         .unwrap();
     let mut account = repository
@@ -652,7 +652,7 @@ async fn a_uidvalidity_reset_retires_old_rows_in_bounded_fenced_rounds(pool: PgP
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     engine(repository.clone(), &server)
-        .execute(binding, SYNC)
+        .sync_now(binding, SyncScope::All)
         .await
         .unwrap();
     let mut account = repository
@@ -706,7 +706,7 @@ async fn a_flag_change_neither_reads_nor_rewrites_stored_headers(pool: PgPool) {
     });
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let header = || {
         sqlx::query_scalar!(
             r#"SELECT body FROM imap_state_entries WHERE link_id = $1 AND kind = 'message'"#,
@@ -730,7 +730,7 @@ async fn a_flag_change_neither_reads_nor_rewrites_stored_headers(pool: PgPool) {
     );
     repository.release(&account).await.unwrap();
     server.with(|s| s.set_flags("INBOX", 1, &["\\Seen"]));
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     assert_eq!(header().await.unwrap(), Some(before));
     let read = repository
         .read_scoped(binding, StateSelection::Message(id.clone()))
@@ -915,7 +915,7 @@ pub(super) mod audit2 {
 
     /// One pass; true when it completed.
     pub(super) async fn pass(engine: &Engine, binding: Binding) -> bool {
-        engine.execute(binding, SYNC).await.unwrap() == serde_json::Value::Bool(true)
+        engine.sync_now(binding, SyncScope::All).await.unwrap() == serde_json::Value::Bool(true)
     }
 
     /// Passes until one completes; a pass that never completes fails the test
@@ -935,19 +935,15 @@ pub(super) mod audit2 {
         folder: &str,
         position: Option<String>,
     ) -> ChangePage {
-        serde_json::from_value(
-            engine
-                .execute(
-                    binding,
-                    Operation::Changes {
-                        folder: folder.into(),
-                        position,
-                    },
-                )
-                .await
-                .unwrap(),
-        )
-        .unwrap()
+        engine
+            .changes(
+                binding,
+                OperationClass::Interactive,
+                folder,
+                (position).as_deref(),
+            )
+            .await
+            .unwrap()
     }
 
     /// Every id an initial Changes listing of `folder` returns, across pages.
@@ -1029,7 +1025,7 @@ pub(super) mod audit2 {
         // Fail the rebuild right after its reset, before any new window commits and
         // before maintenance retires the old rows.
         server.with(|s| s.failures.push("UID FETCH".into()));
-        assert!(engine.execute(binding, SYNC).await.is_err());
+        assert!(engine.sync_now(binding, SyncScope::All).await.is_err());
         let state = sqlx::query!(
             "SELECT uid_validity, scan_after FROM imap_folder_state WHERE link_id = $1 AND folder_id = 'inbox'",
             binding.link_id
@@ -1078,10 +1074,15 @@ pub(super) mod audit2 {
         let server = two_folders(ServerCaps::default()).folder("other", "Other", FolderRole::Other);
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let id = live_locations(&pool, binding.link_id).await[0].2.clone();
         engine
-            .execute(binding, move_to(&id, "archive"))
+            .apply(
+                binding,
+                OperationClass::Interactive,
+                &id,
+                move_to("archive"),
+            )
             .await
             .unwrap();
         server.with(|s| {
@@ -1103,7 +1104,7 @@ pub(super) mod audit2 {
             .find(|(folder, _, _)| folder == "other")
             .unwrap();
         assert_ne!(other.2, id, "the identical delivery takes its own id");
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let archive = live_locations(&pool, binding.link_id)
             .await
             .into_iter()
@@ -1119,10 +1120,15 @@ pub(super) mod audit2 {
         let server = two_folders(ServerCaps::default());
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let id = live_locations(&pool, binding.link_id).await[0].2.clone();
         engine
-            .execute(binding, move_to(&id, "archive"))
+            .apply(
+                binding,
+                OperationClass::Interactive,
+                &id,
+                move_to("archive"),
+            )
             .await
             .unwrap();
         // The moved copy never appears: the destination expunged it at once.
@@ -1130,7 +1136,7 @@ pub(super) mod audit2 {
             let uid = *s.folders["Archive"].messages.keys().last().unwrap();
             s.expunge("Archive", uid);
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let mut account = repository
             .acquire_scoped(binding, StateSelection::Sync)
             .await
@@ -1205,14 +1211,14 @@ pub(super) mod audit2 {
         });
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let mut inbox = listing(&engine, binding, "inbox").await;
         inbox.sort();
         assert_eq!(inbox, ["g:a1", "g:a2"]);
         let cursor = changes(&engine, binding, "inbox", None).await.position;
         // A read change on All Mail is journaled in the Inbox feed that keeps it.
         server.with(|s| s.set_flags("[Gmail]/All Mail", 1, &["\\Seen"]));
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let delta = changes(&engine, binding, "inbox", Some(cursor)).await;
         assert_eq!(delta.changed, ["g:a1"]);
         // Disable the feed, expunge a member while it is off, then re-enable it.
@@ -1224,12 +1230,12 @@ pub(super) mod audit2 {
                 .folder
                 .sync_enabled = false;
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         server.with(|s| {
             s.expunge("[Gmail]/All Mail", 2);
         });
         // All Mail's departure runs while the feed is off, so it leaves the feed row.
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         server.with(|s| {
             s.folders
                 .get_mut("feed:inbox")
@@ -1238,7 +1244,7 @@ pub(super) mod audit2 {
                 .folder
                 .sync_enabled = true;
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         assert_eq!(listing(&engine, binding, "inbox").await, ["g:a1"]);
         let rows = sqlx::query_scalar!(
             r#"SELECT message_id AS "message_id!" FROM imap_message_locations
@@ -1259,7 +1265,7 @@ pub(super) mod audit2 {
         server.with(|s| s.set_labels("[Gmail]/All Mail", 1, &["\\Inbox", "Work"]));
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         assert_eq!(listing(&engine, binding, "work").await, ["g:a1"]);
         let cursor = changes(&engine, binding, "work", None).await.position;
         server.with(|s| {
@@ -1269,18 +1275,12 @@ pub(super) mod audit2 {
                 .catalog
                 .virtual_label = Some("Later".into());
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         assert!(listing(&engine, binding, "work").await.is_empty());
         // A remap restarts the projection's journal: the old cursor is outdated and
         // the client lists the feed again.
         let outdated = engine
-            .execute(
-                binding,
-                Operation::Changes {
-                    folder: "work".into(),
-                    position: Some(cursor),
-                },
-            )
+            .changes(binding, OperationClass::Interactive, "work", Some(&cursor))
             .await;
         assert!(
             matches!(outdated, Err(Error::CursorOutdated)),
@@ -1353,7 +1353,7 @@ pub(super) mod audit2 {
         });
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let cursor = changes(&engine, binding, "inbox", None).await.position;
         // A flag change on the 65th UID: past any per-message fanout cap.
         server.with(|s| s.set_flags("INBOX", 65, &["\\Flagged"]));
@@ -1379,7 +1379,7 @@ pub(super) mod audit2 {
                 s.expunge("INBOX", uid);
             }
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let delta = changes(&engine, binding, "inbox", Some(cursor)).await;
         assert!(delta.removed.is_empty(), "{delta:?}");
         assert_eq!(listing(&engine, binding, "inbox").await, ["o:shared"]);
@@ -1397,7 +1397,7 @@ pub(super) mod audit2 {
         });
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let mut account = repository
             .acquire_scoped(binding, StateSelection::Sync)
             .await
@@ -1442,7 +1442,7 @@ pub(super) mod audit2 {
         let server = inbox_with(1);
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         sqlx::query!(
             "UPDATE imap_message_locations SET vanished_at = now() - interval '1 hour' WHERE link_id = $1",
             binding.link_id
@@ -1451,7 +1451,7 @@ pub(super) mod audit2 {
         .await
         .unwrap();
         server.with(|s| s.failures.push("LIST".into()));
-        assert!(engine.execute(binding, SYNC).await.is_err());
+        assert!(engine.sync_now(binding, SyncScope::All).await.is_err());
         let left = sqlx::query_scalar!(
             "SELECT count(*) FROM imap_message_locations WHERE link_id = $1",
             binding.link_id
@@ -1601,7 +1601,7 @@ pub(super) mod audit2 {
         // waiting for retirement.
         server.with(|s| s.failures.push("UID FETCH 1001,".into()));
         server.transcript();
-        let result = engine.execute(binding, SYNC).await;
+        let result = engine.sync_now(binding, SyncScope::All).await;
         assert!(result.is_err(), "{result:?} {:?}", server.transcript());
         let old_live = sqlx::query_scalar!(
             "SELECT count(*) FROM imap_message_locations WHERE link_id = $1 AND uid_validity = 1 AND vanished_at IS NULL",
@@ -1640,14 +1640,14 @@ mod audit3 {
         });
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         server.with(|s| {
             for uid in 1..=1_200 {
                 s.set_flags("INBOX", uid, &["\\Seen"]);
             }
             s.fail_stream_read = true;
         });
-        assert!(engine.execute(binding, SYNC).await.is_err());
+        assert!(engine.sync_now(binding, SyncScope::All).await.is_err());
         let stored = sqlx::query!(
             "SELECT scan_kind, scan_after FROM imap_folder_state WHERE link_id = $1 AND folder_id = 'inbox'",
             binding.link_id
@@ -1657,7 +1657,7 @@ mod audit3 {
         .unwrap();
         assert_eq!(stored.scan_kind.as_deref(), Some("changed_since"));
         server.transcript();
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let transcript = server.transcript();
         let sweeps = transcript
             .iter()
@@ -1755,7 +1755,7 @@ mod audit3 {
         });
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let before = live_locations(&pool, binding.link_id)
             .await
             .into_iter()
@@ -1770,7 +1770,7 @@ mod audit3 {
                 s.append("New", FakeMessage::numbered(n));
             }
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let after = live_locations(&pool, binding.link_id)
             .await
             .into_iter()
@@ -1790,7 +1790,7 @@ mod audit3 {
         let server = inbox_with(2_500);
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let mut account = repository
             .acquire_scoped(binding, StateSelection::Sync)
             .await
@@ -2002,7 +2002,7 @@ mod audit3 {
         });
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         // The later copies make Alpha canonical, and their 64 rows sort ahead of
         // the survivor's.
         server.with(|s| {
@@ -2012,7 +2012,7 @@ mod audit3 {
                 s.append("Alpha", copy);
             }
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let read = repository
             .read_scoped(binding, StateSelection::Message("o:shared".into()))
             .await
@@ -2023,7 +2023,7 @@ mod audit3 {
                 s.expunge("Alpha", uid);
             }
         });
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let read = repository
             .read_scoped(binding, StateSelection::Message("o:shared".into()))
             .await
@@ -2044,10 +2044,15 @@ mod audit3 {
         let server = two_folders(ServerCaps::default()).folder("other", "Other", FolderRole::Other);
         let repository = Arc::new(PgRepository::new(pool.clone()));
         let engine = engine(repository.clone(), &server);
-        engine.execute(binding, SYNC).await.unwrap();
+        engine.sync_now(binding, SyncScope::All).await.unwrap();
         let id = live_locations(&pool, binding.link_id).await[0].2.clone();
         engine
-            .execute(binding, move_to(&id, "archive"))
+            .apply(
+                binding,
+                OperationClass::Interactive,
+                &id,
+                move_to("archive"),
+            )
             .await
             .unwrap();
         let fingerprint = sqlx::query_scalar!(

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::ImapDrafts;
 use std::sync::atomic::AtomicU32;
 
 pub(crate) struct PendingSubmission {
@@ -70,19 +71,26 @@ impl PendingSubmission {
             sync_generation: 1,
             grant_generation: 1,
         };
-        let draft = serde_json::from_value(engine.execute(binding, Operation::CreateDraft {
-            input: DraftInput {
-                correlation: Uuid::now_v7(), revision: 1, reply_to: None,
-                content: serde_json::json!({
-                    "message_id": "bounded-submission@example.net",
-                    "message": {"link_id":binding.link_id,"subject":"synthetic",
-                        "to":[{"email":"recipient@example.net","name":null,"photo_url":null}],
-                        "body_text":"synthetic payload"},
-                    "from":{"email":"owner@example.net","name":null,"photo_url":null},
-                    "parent_message_id":null,"references":null
-                }),
-            },
-        }).await.unwrap()).unwrap();
+        let draft = engine
+            .create_draft(
+                binding,
+                OperationClass::Interactive,
+                DraftInput {
+                    correlation: Uuid::now_v7(),
+                    revision: 1,
+                    reply_to: None,
+                    content: serde_json::json!({
+                        "message_id": "bounded-submission@example.net",
+                        "message": {"link_id":binding.link_id,"subject":"synthetic",
+                            "to":[{"email":"recipient@example.net","name":null,"photo_url":null}],
+                            "body_text":"synthetic payload"},
+                        "from":{"email":"owner@example.net","name":null,"photo_url":null},
+                        "parent_message_id":null,"references":null
+                    }),
+                },
+            )
+            .await
+            .unwrap();
         Self {
             repository,
             transport,
@@ -106,8 +114,12 @@ async fn submission_starts_without_an_immediate_renew_and_survives_renewal_error
     let engine = fixture.engine.clone();
     let binding = fixture.binding;
     let id = fixture.draft.id.clone();
-    let mut submission =
-        tokio::spawn(async move { engine.execute(binding, Operation::Submit { id }).await });
+    let mut submission = tokio::spawn(async move {
+        engine
+            .clone()
+            .submit(binding, OperationClass::Interactive, &id)
+            .await
+    });
     tokio::select! {
         started = fixture.started.recv() => assert_eq!(started, Some(binding.link_id)),
         result = &mut submission => panic!("submission ended before provider release: {result:?}"),
@@ -120,24 +132,16 @@ async fn submission_starts_without_an_immediate_renew_and_survives_renewal_error
         assert!(!submission.is_finished());
     }
     fixture.control.released.add_permits(1);
-    let outcome: SubmissionOutcome =
-        serde_json::from_value(submission.await.unwrap().unwrap()).unwrap();
+    let outcome: SubmissionOutcome = submission.await.unwrap().unwrap();
     assert_eq!(outcome, SubmissionOutcome::Unknown);
     // A repeated submission consults the durable Unknown record, never SMTP.
     let result = fixture
         .engine
-        .execute(
-            binding,
-            Operation::Submit {
-                id: fixture.draft.id,
-            },
-        )
+        .clone()
+        .submit(binding, OperationClass::Interactive, &fixture.draft.id)
         .await
         .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(result).unwrap(),
-        SubmissionOutcome::Unknown
-    );
+    assert_eq!(result, SubmissionOutcome::Unknown);
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 1);
 }
 
@@ -150,11 +154,7 @@ async fn the_shutdown_drain_boundary_keeps_the_submission_unknown() {
     let binding = fixture.binding;
     let request = tokio::spawn(async move {
         engine
-            .execute_tracked(
-                binding,
-                Operation::Submit { id },
-                OperationClass::Interactive,
-            )
+            .submit(binding, OperationClass::Interactive, &id)
             .await
     });
     assert_eq!(fixture.started.recv().await, Some(binding.link_id));
@@ -187,8 +187,12 @@ async fn a_hanging_lease_renewal_cannot_stop_the_submission_deadline() {
     let binding = fixture.binding;
     let id = fixture.draft.id.clone();
     let before = tokio::time::Instant::now();
-    let submission =
-        tokio::spawn(async move { engine.execute(binding, Operation::Submit { id }).await });
+    let submission = tokio::spawn(async move {
+        engine
+            .clone()
+            .submit(binding, OperationClass::Interactive, &id)
+            .await
+    });
     assert_eq!(fixture.started.recv().await, Some(binding.link_id));
     tokio::time::advance(std::time::Duration::from_secs(60)).await;
     fixture.repository.renewal.attempted.notified().await;
@@ -198,10 +202,7 @@ async fn a_hanging_lease_renewal_cannot_stop_the_submission_deadline() {
         .expect("a pending renewal must not stop SMTP's deadline")
         .unwrap()
         .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(result).unwrap(),
-        SubmissionOutcome::Unknown
-    );
+    assert_eq!(result, SubmissionOutcome::Unknown);
     assert_eq!(before.elapsed(), std::time::Duration::from_secs(360));
     assert!(
         fixture
@@ -220,12 +221,10 @@ async fn shutdown_refuses_an_unadmitted_send_without_marking_unknown() {
     fixture.engine.shutdown.cancel();
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(1),
-        fixture.engine.clone().execute_tracked(
+        fixture.engine.clone().submit(
             fixture.binding,
-            Operation::Submit {
-                id: fixture.draft.id.clone(),
-            },
             OperationClass::Interactive,
+            &fixture.draft.id,
         ),
     )
     .await
@@ -251,19 +250,14 @@ async fn shutdown_preserves_a_prior_unknown_instead_of_claiming_non_delivery() {
     let result = fixture
         .engine
         .clone()
-        .execute_tracked(
+        .submit(
             fixture.binding,
-            Operation::Submit {
-                id: fixture.draft.id,
-            },
             OperationClass::Interactive,
+            &fixture.draft.id,
         )
         .await
         .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(result).unwrap(),
-        SubmissionOutcome::Unknown
-    );
+    assert_eq!(result, SubmissionOutcome::Unknown);
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 0);
 }
 
@@ -276,11 +270,10 @@ async fn shutdown_releases_a_queued_submission_before_it_saves_unknown() {
         .acquire_many(16)
         .await
         .unwrap();
-    let request = fixture.engine.execute(
+    let request = fixture.engine.submit_untracked(
         fixture.binding,
-        Operation::Submit {
-            id: fixture.draft.id.clone(),
-        },
+        OperationClass::Interactive,
+        &fixture.draft.id,
     );
     tokio::pin!(request);
     assert!(futures::poll!(request.as_mut()).is_pending());
@@ -300,20 +293,43 @@ async fn shutdown_does_not_cancel_smtp_that_was_already_admitted() {
     let id = fixture.draft.id.clone();
     let request = tokio::spawn(async move {
         engine
-            .execute_tracked(
-                binding,
-                Operation::Submit { id },
-                OperationClass::Interactive,
-            )
+            .submit(binding, OperationClass::Interactive, &id)
             .await
     });
     assert_eq!(fixture.started.recv().await, Some(binding.link_id));
     fixture.engine.shutdown.cancel();
     fixture.control.released.add_permits(1);
     let result = request.await.unwrap().unwrap();
+    assert_eq!(result, SubmissionOutcome::Unknown);
+    assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_the_callers_future_does_not_cancel_an_admitted_submission() {
+    let mut fixture = PendingSubmission::new().await;
+    let link = fixture.binding.link_id;
+    let engine = fixture.engine.clone();
+    let binding = fixture.binding;
+    let id = fixture.draft.id.clone();
+    // Abort the caller after SMTP has started, as a cancelled email worker would.
+    let caller = tokio::spawn(async move {
+        engine
+            .submit(binding, OperationClass::Interactive, &id)
+            .await
+    });
+    assert_eq!(fixture.started.recv().await, Some(link));
+    caller.abort();
+    assert!(matches!(caller.await, Err(error) if error.is_cancelled()));
+    assert!(fixture.repository.saved_unknown.load(Ordering::Acquire));
+    fixture.control.released.add_permits(1);
+    // The controlled provider reports both entry and completion. Cancellation
+    // must not consume the completion with a dropped provider future.
     assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(result).unwrap(),
-        SubmissionOutcome::Unknown
+        tokio::time::timeout(std::time::Duration::from_secs(1), fixture.started.recv())
+            .await
+            .unwrap(),
+        Some(link)
     );
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 1);
+    assert_eq!(fixture.repository.releases.load(Ordering::Acquire), 2);
 }

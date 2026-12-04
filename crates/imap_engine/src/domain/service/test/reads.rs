@@ -1,5 +1,6 @@
 use super::fakes::OrganizationWorkControl;
 use super::*;
+use crate::domain::inbound::{ImapCommands, ImapMailbox};
 
 struct ReadFixture {
     engine: Engine,
@@ -97,7 +98,8 @@ async fn remote_message_results_recheck_access_after_io() {
             BTreeMap::new(),
             None,
         );
-        let mut reading = Box::pin(engine.execute(binding, Operation::Message { id: message_id }));
+        let mut reading =
+            Box::pin(engine.message(binding, OperationClass::Interactive, &message_id));
         assert!(futures::poll!(reading.as_mut()).is_pending());
         assert_eq!(observed.try_recv().unwrap(), binding.link_id);
         repository
@@ -111,7 +113,7 @@ async fn remote_message_results_recheck_access_after_io() {
         } else if needs_reauth {
             assert!(matches!(result, Err(Error::CredentialsRejected)));
         } else {
-            let message: Message = serde_json::from_value(result.unwrap()).unwrap();
+            let message: Message = result.unwrap().unwrap();
             assert!(message.source_complete);
             assert!(
                 String::from_utf8(STANDARD.decode(message.mime_base64).unwrap())
@@ -143,7 +145,7 @@ async fn oversized_sources_are_not_fetched_or_retried_when_the_size_is_known() {
         .size = 26 * 1024 * 1024;
     control.released.add_permits(2);
     let result = engine
-        .execute(binding, Operation::Message { id: message_id })
+        .message(binding, OperationClass::Interactive, &message_id)
         .await;
     assert!(matches!(result, Err(Error::MessageTooLarge)));
     assert!(
@@ -188,13 +190,10 @@ async fn recent_inbox_defers_one_busy_body_without_restarting_the_batch() {
         }
     }
     control.released.add_permits(8);
-    let messages: Vec<Message> = serde_json::from_value(
-        engine
-            .execute(binding, Operation::RecentInbox { limit: 3 })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let messages: Vec<Message> = engine
+        .recent_inbox(binding, OperationClass::Interactive, 3)
+        .await
+        .unwrap();
     assert_eq!(
         messages
             .iter()
@@ -235,13 +234,10 @@ async fn recent_inbox_stops_before_fetching_a_body_past_its_response_budget() {
     }
     control.released.add_permits(2);
 
-    let messages: Vec<Message> = serde_json::from_value(
-        engine
-            .execute(binding, Operation::RecentInbox { limit: 2 })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let messages: Vec<Message> = engine
+        .recent_inbox(binding, OperationClass::Interactive, 2)
+        .await
+        .unwrap();
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].id, message_id);
     assert_eq!(observed.try_recv().unwrap(), binding.link_id);
@@ -263,14 +259,13 @@ async fn a_busy_followup_after_a_provider_write_never_replays_the_action() {
         ..
     } = read_fixture(Vec::new(), BTreeMap::new(), Some(organization.clone()));
     let result = engine
-        .execute(
+        .apply(
             binding,
-            Operation::Apply {
-                id: message_id,
-                request: ActionRequest {
-                    action: serde_json::json!({"action":"set_read","value":true}),
-                    expected_version: None,
-                },
+            OperationClass::Interactive,
+            &message_id,
+            ActionRequest {
+                action: email_api_client::domain::models::MessageAction::SetRead(true),
+                expected_version: None,
             },
         )
         .await;
@@ -290,7 +285,7 @@ async fn an_underreported_oversized_source_is_fetched_once_and_never_retried() {
     } = read_fixture(vec![b'x'; 26 * 1024 * 1024], BTreeMap::new(), None);
     control.released.add_permits(2);
     let result = engine
-        .execute(binding, Operation::Message { id: message_id })
+        .message(binding, OperationClass::Interactive, &message_id)
         .await;
     assert!(matches!(result, Err(Error::MessageTooLarge)));
     assert_eq!(observed.try_recv().unwrap(), binding.link_id);
@@ -312,7 +307,7 @@ async fn an_all_busy_recent_batch_retries_only_deferred_items_and_reports_busy()
     );
     control.released.add_permits(2);
     let result = engine
-        .execute(binding, Operation::RecentInbox { limit: 3 })
+        .recent_inbox(binding, OperationClass::Interactive, 3)
         .await;
     assert!(matches!(result, Err(Error::AccountBusy)));
     assert_eq!(std::iter::from_fn(|| observed.try_recv().ok()).count(), 2);
@@ -339,32 +334,16 @@ async fn organization_reads_live_version_before_a_conditional_write() {
     );
     let stale = repository.state.lock().unwrap().messages[&message_id].clone();
     assert!(!stale.flags.iter().any(|flag| flag == "\\Seen"));
-    let cached: Option<Message> = serde_json::from_value(
-        engine
-            .execute(
-                binding,
-                Operation::Organization {
-                    id: message_id.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let cached: Option<Message> = engine
+        .organization(binding, OperationClass::Interactive, &message_id)
+        .await
+        .unwrap();
     assert_eq!(cached.unwrap().version, stale.version);
     assert_eq!(organization.reads.load(Ordering::SeqCst), 0);
-    let current: Option<Message> = serde_json::from_value(
-        engine
-            .execute(
-                binding,
-                Operation::LiveOrganization {
-                    id: message_id.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let current: Option<Message> = engine
+        .live_organization(binding, OperationClass::Interactive, &message_id)
+        .await
+        .unwrap();
     let current = current.unwrap();
     assert!(current.flags.iter().any(|flag| flag == "\\Seen"));
     assert_ne!(current.version, stale.version);
@@ -375,14 +354,13 @@ async fn organization_reads_live_version_before_a_conditional_write() {
         "fresh organization reads must not publish an unfenced snapshot"
     );
     engine
-        .execute(
+        .apply(
             binding,
-            Operation::Apply {
-                id: message_id,
-                request: ActionRequest {
-                    action: serde_json::to_value(MessageAction::SetRead(false)).unwrap(),
-                    expected_version: Some(current.version),
-                },
+            OperationClass::Interactive,
+            &message_id,
+            ActionRequest {
+                action: MessageAction::SetRead(false),
+                expected_version: Some(current.version),
             },
         )
         .await

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::{ImapDrafts, ImapMailbox};
 use chrono::TimeZone;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -31,7 +32,7 @@ async fn equal_message_id_with_different_content_never_deduplicates_or_crosses_a
             s.append("INBOX", message);
         });
         let f = sync_cost::fixture(server);
-        f.engine.execute(f.binding, sync_cost::SYNC).await.unwrap();
+        f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
         states.push(f.repository.state.lock().unwrap().clone());
     }
     let (first, second) = (&states[0], &states[1]);
@@ -183,25 +184,14 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         }
         ),
     };
-    let created: Draft = serde_json::from_value(
-        engine
-            .execute(binding, Operation::CreateDraft { input })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    let first: SubmissionOutcome = serde_json::from_value(
-        engine
-            .execute(
-                binding,
-                Operation::Submit {
-                    id: created.id.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let created: Draft = engine
+        .create_draft(binding, OperationClass::Interactive, input)
+        .await
+        .unwrap();
+    let first: SubmissionOutcome = engine
+        .submit_untracked(binding, OperationClass::Interactive, &created.id)
+        .await
+        .unwrap();
     assert_eq!(first, SubmissionOutcome::Unknown);
     let restarted = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -211,18 +201,10 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         tokio_util::task::TaskTracker::new(),
         tokio_util::sync::CancellationToken::new(),
     );
-    let second: SubmissionOutcome = serde_json::from_value(
-        restarted
-            .execute(
-                binding,
-                Operation::Submit {
-                    id: created.id.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let second: SubmissionOutcome = restarted
+        .submit_untracked(binding, OperationClass::Interactive, &created.id)
+        .await
+        .unwrap();
     assert_eq!(second, SubmissionOutcome::Unknown);
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
     {
@@ -235,31 +217,20 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         unrelated.frozen_content = Some(serde_json::to_value(send).unwrap());
         state.drafts.insert("a-unprovable".into(), unrelated);
     }
-    let pending: Option<Draft> = serde_json::from_value(
-        restarted
-            .execute(
-                binding,
-                Operation::GetDraft {
-                    id: created.id.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let pending: Option<Draft> = restarted
+        .draft(binding, OperationClass::Interactive, &created.id)
+        .await
+        .unwrap();
     assert!(pending.unwrap().is_draft);
     transport
         .sent_found
         .lock()
         .unwrap()
         .insert("send-once@example.net".into());
-    let confirmed: Option<Draft> = serde_json::from_value(
-        restarted
-            .execute(binding, Operation::GetDraft { id: created.id })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let confirmed: Option<Draft> = restarted
+        .draft(binding, OperationClass::Interactive, &created.id)
+        .await
+        .unwrap();
     assert!(!confirmed.unwrap().is_draft);
     assert_eq!(
         transport.repository.state.lock().unwrap().drafts["a-unprovable"].submission,
@@ -350,43 +321,33 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
             ),
         };
         engine
-            .execute(binding, Operation::CreateDraft { input })
+            .create_draft(binding, OperationClass::Interactive, input)
             .await
             .unwrap();
     }
     let first_id = format!("m:{first}");
     assert_eq!(
         engine
-            .execute(
-                binding,
-                Operation::Submit {
-                    id: first_id.clone()
-                }
-            )
+            .submit_untracked(binding, OperationClass::Interactive, &first_id)
             .await
             .unwrap(),
-        serde_json::json!("unknown")
+        SubmissionOutcome::Unknown
     );
     let until = repository.state.lock().unwrap().send_penalty_until.unwrap();
     assert!(until > Utc::now() + Duration::minutes(9));
     assert_eq!(
         engine
-            .execute(
-                binding,
-                Operation::Submit {
-                    id: format!("m:{second}")
-                }
-            )
+            .submit_untracked(binding, OperationClass::Interactive, &format!("m:{second}"))
             .await
             .unwrap_err(),
         Error::ConnectionUnavailable
     );
     assert_eq!(
         engine
-            .execute(binding, Operation::Submit { id: first_id })
+            .submit_untracked(binding, OperationClass::Interactive, &first_id)
             .await
             .unwrap(),
-        serde_json::json!("unknown")
+        SubmissionOutcome::Unknown
     );
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
 }
@@ -536,13 +497,10 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
     assert!(!account.state.drafts[&id].sent_copy_pending);
     assert!(account.state.drafts[&id].frozen_content.is_none());
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
-    let readable: Option<Message> = serde_json::from_value(
-        restarted
-            .execute(binding, Operation::Message { id })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let readable: Option<Message> = restarted
+        .message(binding, OperationClass::Interactive, &id)
+        .await
+        .unwrap();
     assert!(readable.unwrap().source_complete);
 }
 
@@ -688,26 +646,15 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
         }
         ),
     };
-    let created: Draft = serde_json::from_value(
-        engine
-            .execute(binding, Operation::CreateDraft { input })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let created: Draft = engine
+        .create_draft(binding, OperationClass::Interactive, input)
+        .await
+        .unwrap();
 
-    let outcome: SubmissionOutcome = serde_json::from_value(
-        engine
-            .execute(
-                binding,
-                Operation::Submit {
-                    id: created.id.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let outcome: SubmissionOutcome = engine
+        .submit_untracked(binding, OperationClass::Interactive, &created.id)
+        .await
+        .unwrap();
     assert!(matches!(
         outcome,
         SubmissionOutcome::Rejected {

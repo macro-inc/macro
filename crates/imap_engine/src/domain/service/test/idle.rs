@@ -1,6 +1,7 @@
 //! Planned IDLE renewals stay healthy and never enter reconnect backoff.
 use super::fakes::IdleWorkControl;
 use super::*;
+use crate::domain::inbound::ImapDrafts;
 use std::time::Duration;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::prelude::*;
@@ -278,20 +279,14 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
             "parent_message_id": null, "references": null,
         }),
     };
-    let draft: Draft = serde_json::from_value(
-        engine
-            .execute(binding, Operation::CreateDraft { input })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    let submission: SubmissionOutcome = serde_json::from_value(
-        engine
-            .execute(binding, Operation::Submit { id: draft.id })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let draft: Draft = engine
+        .create_draft(binding, OperationClass::Interactive, input)
+        .await
+        .unwrap();
+    let submission: SubmissionOutcome = engine
+        .submit_untracked(binding, OperationClass::Interactive, &draft.id)
+        .await
+        .unwrap();
     // The provider stub is deliberately uncertain. Reaching it once proves
     // command admission was available while the actor retained only ownership.
     assert_eq!(submission, SubmissionOutcome::Unknown);

@@ -1,5 +1,6 @@
 //! Synthetic TLS IMAP peers exercise real command-session admission and reuse.
 use super::*;
+use crate::domain::inbound::{ImapCommands, ImapMailbox};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -361,7 +362,7 @@ async fn one_stalled_mailbox_cannot_fill_global_interactive_slots_with_waiters()
         let entered = entered.clone();
         reads.spawn(async move {
             let mut reading =
-                Box::pin(engine.execute(binding, Operation::Message { id: "m:one".into() }));
+                Box::pin(engine.message(binding, OperationClass::Interactive, "m:one"));
             let initial = futures::poll!(reading.as_mut());
             entered.send(()).unwrap();
             match initial {
@@ -380,14 +381,9 @@ async fn one_stalled_mailbox_cannot_fill_global_interactive_slots_with_waiters()
         link_id: uuid::Uuid::now_v7(),
         ..binding
     };
-    let mut lookup = Box::pin(engine.execute(
-        other,
-        Operation::Organization {
-            id: "missing".into(),
-        },
-    ));
+    let mut lookup = Box::pin(engine.organization(other, OperationClass::Interactive, "missing"));
     assert!(
-        matches!(futures::poll!(lookup.as_mut()), std::task::Poll::Ready(Ok(value)) if value.is_null()),
+        matches!(futures::poll!(lookup.as_mut()), std::task::Poll::Ready(Ok(value)) if value.is_none()),
         "another account must not wait behind the stalled mailbox"
     );
     // Keep the provider blocked until all quota waiters have exhausted their
@@ -480,14 +476,14 @@ async fn a_fourth_user_read_retries_after_capacity_returns_without_holding_a_glo
         let engine = engine.clone();
         reads.spawn(async move {
             engine
-                .execute(binding, Operation::Message { id: "m:one".into() })
+                .message(binding, OperationClass::Interactive, "m:one")
                 .await
         });
     }
     for _ in 0..3 {
         fetches.recv().await.unwrap();
     }
-    let mut fourth = Box::pin(engine.execute(binding, Operation::Message { id: "m:one".into() }));
+    let mut fourth = Box::pin(engine.message(binding, OperationClass::Interactive, "m:one"));
     assert!(
         futures::poll!(fourth.as_mut()).is_pending(),
         "a brief busy read gets a bounded retry before a user error"
@@ -496,20 +492,15 @@ async fn a_fourth_user_read_retries_after_capacity_returns_without_holding_a_glo
         link_id: uuid::Uuid::now_v7(),
         ..binding
     };
-    let mut lookup = Box::pin(engine.execute(
-        other,
-        Operation::Organization {
-            id: "missing".into(),
-        },
-    ));
+    let mut lookup = Box::pin(engine.organization(other, OperationClass::Interactive, "missing"));
     assert!(
-        matches!(futures::poll!(lookup.as_mut()), std::task::Poll::Ready(Ok(value)) if value.is_null())
+        matches!(futures::poll!(lookup.as_mut()), std::task::Poll::Ready(Ok(value)) if value.is_none())
     );
     release.add_permits(4);
     while let Some(result) = reads.join_next().await {
         assert!(result.unwrap().is_ok());
     }
-    let message: Message = serde_json::from_value(fourth.await.unwrap()).unwrap();
+    let message: Message = fourth.await.unwrap().unwrap();
     assert!(message.source_complete);
     server.abort();
     let _ = server.await;
@@ -536,21 +527,20 @@ async fn marking_read_after_opening_a_thread_retries_before_any_provider_write()
         let engine = engine.clone();
         reads.spawn(async move {
             engine
-                .execute(binding, Operation::Message { id: "m:one".into() })
+                .message(binding, OperationClass::Interactive, "m:one")
                 .await
         });
     }
     for _ in 0..3 {
         fetches.recv().await.unwrap();
     }
-    let mut marking = Box::pin(engine.execute(
+    let mut marking = Box::pin(engine.apply(
         binding,
-        Operation::Apply {
-            id: "m:one".into(),
-            request: ActionRequest {
-                action: serde_json::json!({"action":"set_read","value":true}),
-                expected_version: None,
-            },
+        OperationClass::Interactive,
+        "m:one",
+        ActionRequest {
+            action: email_api_client::domain::models::MessageAction::SetRead(true),
+            expected_version: None,
         },
     ));
     assert!(
@@ -562,16 +552,14 @@ async fn marking_read_after_opening_a_thread_retries_before_any_provider_write()
     while let Some(result) = reads.join_next().await {
         assert!(result.unwrap().is_ok());
     }
-    let receipt: WriteReceipt = serde_json::from_value(marking.await.unwrap()).unwrap();
+    let receipt: WriteReceipt = marking.await.unwrap();
     assert_eq!(receipt.id, "m:one");
     assert_eq!(stores.load(Ordering::SeqCst), 1);
-    let message: Message = serde_json::from_value(
-        engine
-            .execute(binding, Operation::Organization { id: "m:one".into() })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let message: Message = engine
+        .organization(binding, OperationClass::Interactive, "m:one")
+        .await
+        .unwrap()
+        .unwrap();
     assert!(message.flags.iter().any(|flag| flag == "\\Seen"));
     server.abort();
     let _ = server.await;

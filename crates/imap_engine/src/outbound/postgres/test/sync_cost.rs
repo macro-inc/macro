@@ -1,10 +1,8 @@
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use crate::domain::service::{
     Engine,
-    test::{
-        RecordingNotifier, TestCipher,
-        sync_cost::{SYNC, inbox},
-    },
+    test::{RecordingNotifier, TestCipher, sync_cost::inbox},
 };
 use std::sync::Arc;
 
@@ -36,14 +34,14 @@ async fn unchanged_ten_thousand_message_sync_preserves_the_committed_revision(po
         tokio_util::sync::CancellationToken::new(),
     )
     .with_notifier(notifier.clone());
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let before = repository
         .acquire_scoped(binding, StateSelection::Sync)
         .await
         .unwrap();
     assert_eq!(indexed(&pool, binding.link_id).await, Some(10_000));
     repository.release(&before).await.unwrap();
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let after = repository
         .acquire_scoped(binding, StateSelection::Sync)
         .await

@@ -63,7 +63,7 @@ pub(crate) const SUBMISSION_PRE_BODY_BUDGET: std::time::Duration =
 pub(crate) const SUBMISSION_DATA_BUDGET: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// Exact mailbox credential binding, authorized by the email domain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Binding {
     /// Mailbox link.
@@ -85,7 +85,7 @@ impl std::fmt::Debug for Secret {
 }
 
 /// Required TLS mode. There is deliberately no plaintext variant.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TlsMode {
     /// TLS starts before the greeting.
@@ -120,13 +120,12 @@ pub struct Login {
 }
 
 /// Both endpoints required to create an account.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VerifyRequest {
     /// Authenticated owner, supplied by email_service.
     pub user_id: String,
     /// Address already verified by Macro sign-in or a mailbox challenge.
-    #[schema(value_type = String, format = Email)]
     pub email: EmailStr<'static>,
     /// IMAP login.
     pub imap: Login,
@@ -137,7 +136,7 @@ pub struct VerifyRequest {
 }
 
 /// Short-lived owner-bound credential verification.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Verification {
     /// Promotion token, never usable for a different owner.
@@ -147,7 +146,7 @@ pub struct Verification {
 }
 
 /// Promote verified credentials into a persisted account.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectRequest {
     /// Verification to consume.
@@ -181,7 +180,7 @@ pub enum FolderRole {
 }
 
 /// A physical IMAP folder, with an opaque stable identity.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Folder {
     /// Catalog entries remain available for filing even when their change stream is disabled.
@@ -202,7 +201,7 @@ pub struct Folder {
 }
 
 /// Readable message representation; MIME is decoded by the provider adapter.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     /// Move-stable link-scoped message id.
@@ -234,7 +233,7 @@ pub struct Message {
 }
 
 /// One bounded journal page.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangePage {
     /// Ids to reconcile.
@@ -250,17 +249,17 @@ pub struct ChangePage {
 }
 
 /// Conditional desired-state message action.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionRequest {
-    /// Provider-neutral MessageAction, using its existing serde format.
-    pub action: serde_json::Value,
+    /// Provider-neutral action.
+    pub action: email_api_client::domain::models::MessageAction,
     /// Observed organization version.
     pub expected_version: Option<String>,
 }
 
 /// Acknowledged write identity and version.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteReceipt {
     /// Identity, unchanged after a move.
@@ -270,7 +269,7 @@ pub struct WriteReceipt {
 }
 
 /// Durable editable draft content.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftInput {
     /// Stable Macro message identity.
@@ -284,7 +283,7 @@ pub struct DraftInput {
 }
 
 /// Versioned draft metadata consumed by the existing coordinator.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
     /// Move-stable id shared by the eventual Sent copy.
@@ -302,7 +301,7 @@ pub struct Draft {
 }
 
 /// Metadata and bytes for an app attachment.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentInput {
     /// Display filename.
@@ -318,7 +317,7 @@ pub struct AttachmentInput {
 }
 
 /// Provider attachment metadata.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftAttachment {
     /// Opaque id.
@@ -334,7 +333,7 @@ pub struct DraftAttachment {
 }
 
 /// Link-scoped resumable upload checkpoint.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadSession {
     /// Opaque upload id, never a caller-chosen HTTP target.
@@ -352,7 +351,7 @@ pub use models_email::service::message::{
 };
 
 /// Submission acknowledgment. Unknown must never be retried automatically.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SubmissionOutcome {
     /// Provider accepted the transaction.
@@ -367,7 +366,7 @@ pub enum SubmissionOutcome {
 }
 
 /// Only closed, non-sensitive failure classes cross the HTTP boundary.
-#[derive(Debug, Clone, Copy, thiserror::Error, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, thiserror::Error, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Error {
     /// Invalid request or unsafe endpoint.
@@ -825,9 +824,10 @@ impl SyncConcurrency {
     Clone,
     Copy,
     Default,
+    PartialEq,
+    Eq,
     Serialize,
     Deserialize,
-    ToSchema,
     strum::EnumString,
     strum::AsRefStr,
     strum::Display,
@@ -844,10 +844,11 @@ pub enum OperationClass {
     Import,
 }
 
-/// Typed account operation. The service validates every referenced id inside the link.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "operation", rename_all = "snake_case")]
-pub enum Operation {
+/// One account operation, as the inbound ports dispatch it through admission,
+/// leasing and state selection. The service validates every referenced id
+/// inside the link.
+#[derive(Debug, Clone)]
+pub(crate) enum Operation {
     /// Refresh and enumerate folders.
     Folders,
     /// Consume one durable page.
@@ -961,8 +962,8 @@ pub enum Operation {
         offset: u64,
         /// Final length.
         total: u64,
-        /// Base64 payload.
-        bytes: String,
+        /// Range payload.
+        bytes: Vec<u8>,
     },
     /// Submit once; uncertain admission is sticky across crashes.
     Submit {
@@ -972,15 +973,12 @@ pub enum Operation {
     /// Synchronize folders now.
     Sync {
         /// Which folders; all of them unless an IDLE or watch names one.
-        #[serde(default)]
         scope: SyncScope,
     },
 }
 
 /// The folders one synchronization pass checks.
-#[derive(
-    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, strum::AsRefStr,
-)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, strum::AsRefStr)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum SyncScope {
@@ -1038,7 +1036,7 @@ impl Operation {
 }
 
 /// Fenced wakeup or credential-health update for the email domain.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Notification {
     /// Exact mailbox binding that produced the change.

@@ -2,10 +2,13 @@
 
 ## What it is
 
-The internal IMAP/SMTP engine. `domain` owns binding checks, credential promotion,
-message identity, sync journals, draft versions and durable submission admission.
-`inbound/http` is a thin authenticated axum adapter. `outbound` owns Postgres,
-KMS and the pinned TLS mail transport.
+The IMAP/SMTP engine, a library that `email_service` and its `pubsub_workers`
+run in process. `domain` owns binding checks, credential promotion, message
+identity, sync journals, draft versions and durable submission admission; its
+typed inbound ports (`domain/inbound.rs`) are the only way in. `domain/service/inbound.rs`
+narrows each port to one `Operation` dispatched through admission and leasing.
+`outbound` owns Postgres (including the `imap_config_changed` LISTEN feed), KMS
+and the pinned TLS mail transport.
 
 [Upstream provenance and license](PROVENANCE.md) record the port source.
 
@@ -13,8 +16,10 @@ KMS and the pinned TLS mail transport.
 
 Every operation is scoped by the link and both generations. Passwords remain
 KMS ciphertext outside an immediate provider connection. The email domain owns
-user authorization and verified sender identity; the internal engine never
-accepts bearer access to a remote mail server.
+user authorization and verified sender identity; the engine never accepts
+bearer access to a remote mail server. Keep the inbound ports typed: no JSON
+erasure, and the closed `Error` passes to the host unchanged. `ToSchema` stays
+only on the models the public email API exposes (discovery, settings, refusals).
 
 ## Checks
 
@@ -146,6 +151,9 @@ accepts bearer access to a remote mail server.
 - Preserve owner and command lease fences through admission, reads and shutdown.
   Deliver durable host callbacks after releasing the command lease and acknowledge
   only the observed notification revision.
-- Pass the service task tracker, shutdown token and verification scope key explicitly.
+- Pass the host's task tracker, shutdown token and verification scope key explicitly.
+  `ImapDrafts::submit` spawns an admitted send on that tracker, so a dropped
+  caller never abandons it; tests that simulate a killed process use
+  `Engine::submit_untracked`.
   See the [engine architecture](../../docs/architecture/imap-engine.md) for
   admission, response budgets, credential recovery and verification quotas.

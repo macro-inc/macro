@@ -1,6 +1,7 @@
 //! Driver tests over the fake server and the in-memory index.
 use super::fake_server::{FakeMessage, FakeServer};
 use super::*;
+use crate::domain::inbound::ImapCommands;
 use crate::domain::sync_core::{FETCH_BATCH_SIZE, ServerCaps, VANISHED_WINDOW};
 
 /// More passes than any test needs to complete a sync.
@@ -432,17 +433,15 @@ mod moves {
         rig.pass().await;
         let id = rig.id_at("inbox", 1).unwrap();
         rig.engine
-            .execute(
+            .apply(
                 rig.binding,
-                Operation::Apply {
-                    id: id.clone(),
-                    request: ActionRequest {
-                        action: serde_json::to_value(MessageAction::MoveToFolder(
-                            email_api_client::domain::models::ProviderId::new("archive").unwrap(),
-                        ))
-                        .unwrap(),
-                        expected_version: None,
-                    },
+                OperationClass::Interactive,
+                &id,
+                ActionRequest {
+                    action: email_api_client::domain::models::MessageAction::MoveToFolder(
+                        email_api_client::domain::models::ProviderId::new("archive").unwrap(),
+                    ),
+                    expected_version: None,
                 },
             )
             .await

@@ -1,5 +1,6 @@
 mod authentication;
 use super::*;
+use crate::domain::inbound::ImapDrafts;
 use crate::outbound::network::LocalEndpoints;
 use std::collections::BTreeMap;
 
@@ -660,24 +661,16 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
         }
         ),
     };
-    let draft: Draft = serde_json::from_value(
-        engine
-            .execute(binding, Operation::CreateDraft { input })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let draft: Draft = engine
+        .create_draft(binding, OperationClass::Interactive, input)
+        .await
+        .unwrap();
     assert_eq!(
         engine
-            .execute(
-                binding,
-                Operation::Submit {
-                    id: draft.id.clone()
-                }
-            )
+            .submit_untracked(binding, OperationClass::Interactive, &draft.id)
             .await
             .unwrap(),
-        serde_json::json!("unknown")
+        SubmissionOutcome::Unknown
     );
     assert_eq!(proxy.accepted.load(Ordering::Acquire), 1);
     let restarted = Engine::new_for_test(
@@ -690,10 +683,10 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
     );
     assert_eq!(
         restarted
-            .execute(binding, Operation::Submit { id: draft.id })
+            .submit_untracked(binding, OperationClass::Interactive, &draft.id)
             .await
             .unwrap(),
-        serde_json::json!("unknown")
+        SubmissionOutcome::Unknown
     );
     assert_eq!(proxy.connections.load(Ordering::Acquire), 1);
     proxy.close().await;

@@ -62,7 +62,7 @@ struct AccountWatchers {
 
 impl Engine {
     /// Wake an owned account after a fenced configuration or provider notification.
-    pub fn wake_account(&self, link: Uuid) {
+    pub(crate) fn wake_account(&self, link: Uuid) {
         if let Ok(wakeups) = self.wakeups.lock()
             && let Some((_, wake)) = wakeups.get(&link)
         {
@@ -70,7 +70,7 @@ impl Engine {
         }
     }
     /// Own a primary and optional watcher until shutdown or permanent credential refusal.
-    pub async fn run_account(
+    pub(crate) async fn run_account(
         &self,
         binding: Binding,
         cancellation: CancellationToken,

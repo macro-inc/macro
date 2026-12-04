@@ -1,6 +1,8 @@
 # IMAP and SMTP engine
 
-The private `imap_service` connects existing user-owned mailboxes to Macro.
+The `imap_engine` library connects existing user-owned mailboxes to Macro. It
+runs in process inside `email_service` and its `pubsub_workers`, with its own
+PostgreSQL tables and connection pool; there is no separate IMAP service.
 `email_service` remains the public API and owns account authorization, verified
 sender identity, entitlements, connection reservations, mailbox projections and
 commands. See [email backend](email-backend.md) for the shared mailbox workers.
@@ -9,10 +11,16 @@ commands. See [email backend](email-backend.md) for the shared mailbox workers.
 
 `imap_engine::domain` owns the closed operations, identity and journal rules,
 credential binding, draft versions and submission admission. Its ports describe
-persistence, credential encryption, provider transport, discovery, settings and
-notifications. Axum handlers authenticate an internal key and decode a link with
-both sync and grant generations. PostgreSQL, KMS, DNS and mail sockets live in
-outbound adapters. `imap_service` composes the adapters and scheduler.
+persistence, credential encryption, provider transport, discovery, settings,
+host notifications and configuration changes. Its inbound ports are typed
+traits in `domain/inbound.rs`: `ImapAccounts`, `ImapMailbox`, `ImapCommands`,
+`ImapDrafts` and `ImapRuntime`. Every account call takes the exact binding (link
+and both generations) and its admission class; errors are the engine's closed
+`Error`, passed to the email gateway as is. PostgreSQL, KMS, DNS and mail
+sockets live in outbound adapters. `email_service::composition::imap` builds one
+engine per process; `pubsub_workers` runs its scheduler, account actors and
+IDLE on the workers' task tracker and shutdown token, and the API builds the
+engine without running it.
 
 The public connect route requires a personal session cookie or the signed-in
 app's personal access token. The email domain
@@ -32,15 +40,15 @@ Engine promotion retains the separate durable SMTP submission outcome.
 
 Passwords are encrypted with a dedicated KMS key and encryption context bound to
 the owner, link and credential purpose. They are absent from ordinary email link
-models, settings responses and logs. The service client reuses redacting source
-models in its generated API. Disconnect removes credentials and provider state;
+models, settings responses and logs. Disconnect removes credentials and provider state;
 old notifications and receipts cannot revive the link.
 
 Verification admission retains three limits per fifteen-minute window: ten
 per owner, one thousand per host and ten per host/login across owners. Owner
 and login pseudonyms use separate HMAC-SHA256 purpose labels. The login input
 is an unambiguous tuple of lower-case host and exact username. At startup, HMAC-SHA256 derives its subkey
-from INTERNAL_AUTH_KEY with the context `macro/imap/verification-scope/v1`;
+from email_service's `INTERNAL_API_KEY` with the context
+`macro/imap/verification-scope/v1`;
 Engine retains only the zeroized, redacted subkey. No new secret is configured.
 The first keyed rollout and any auth-key rotation reset owner and login buckets
 once, while host buckets remain unchanged. Earlier rows are left to the
@@ -88,7 +96,7 @@ SMTP size limit. The owner settings view exposes these facts without server
 banners or credentials. An older record gains these fields on reconnect.
 
 Connection ownership is a renewable database lease, separate from the bounded
-operation lease. This lets separate HTTP replicas serialize changes without
+operation lease. This lets separate replicas serialize changes without
 waiting for a long-lived IDLE connection to finish. Every repository operation
 checks the link and both generations. Folder/message identifiers and associations
 are account-scoped. A durable per-folder journal feeds Macro's existing stream
@@ -114,8 +122,10 @@ failure before the terminator gets one fresh-connection retry using the same fro
 and send identity. Admission, connection setup and envelope commands share one 60-second
 deadline; a retry needs at least 30 seconds remaining. The DATA body and the
 final reply share the absolute six-minute deadline from admission; expiry
-before the fence is a definite non-submission and after it remains uncertain. Submit is tracked independently of the HTTP
-request. The composition root supplies its tracker and shutdown token explicitly;
+before the fence is a definite non-submission and after it remains uncertain. An
+admitted Submit runs on the engine's task tracker, so a caller that stops
+waiting (a cancelled worker unit) never abandons it. The composition root
+supplies its tracker and shutdown token explicitly;
 shutdown refuses unadmitted sends with the typed `ShuttingDown` error, and a
 fence reached during shutdown abandons the terminator the same way, while
 preserving any prior sticky outcome. The email worker replays both.
@@ -140,12 +150,12 @@ The engine stores frozen submission content and complete fallback Sent source in
 separate rows. Synchronization loads their metadata, while a point read loads the
 one source it needs. A confirmed provider Sent copy retires the frozen payload
 and supersedes any local fallback. The draft retains its exact Message-ID.
-HTTP and tracked-work shutdown
-share 105 seconds of the 120-second ECS stop timeout; a process cut-off after
-the fence retains Unknown. Exhausted pre-body connection failures return the closed
+In `pubsub_workers` the engine's tracked work shares the workers' drain: the
+draft loop finishes its current unit within 90 seconds and the ECS stop timeout
+is 120 seconds; a process cut-off after the fence retains Unknown. Exhausted pre-body connection failures return the closed
 `SendUnavailable` category: the email coordinator fails that attempt visibly,
-clears its submitting marker, and releases later work on the same link. A generic
-HTTP 503 or timeout does not carry this certainty: the delivery stays
+clears its submitting marker, and releases later work on the same link. A
+transient engine error does not carry this certainty: the delivery stays
 Submitting and the next claim replays the idempotent Submit.
 The durable code remains `send_rejected`; an optional `send_rejection_reason`
 checkpoint field carries the shared closed reason and is persisted before terminal
@@ -207,8 +217,7 @@ account's opaque folder identifier cannot be used as a routing destination.
 
 The web enrollment and settings dialogs propagate the user interaction's trace
 through discovery, verification and folder configuration requests. Span
-attributes use the opaque link ID when available. The transport records the HTTP
-method, path and status. Server names, addresses, bodies and credentials stay
+attributes use the opaque link ID when available. Server names, addresses, bodies and credentials stay
 out of these spans.
 
 ## Configuration and operation
@@ -218,24 +227,39 @@ out of these spans.
 - Established synchronization and authorized sends, moves and deletes run
   independently of PostHog. Ownership, active/reauth state, generations,
   leases and explicit pause/disconnect/delete controls remain authoritative.
-- `INTERNAL_AUTH_KEY` authenticates private engine HTTP calls. Bootstrap it to
-  the same value as email_service's `EmailInternalApiKey`: the shared key
-  authenticates both host-to-engine calls and engine-to-host callbacks.
-- `IMAP_CREDENTIAL_KMS_KEY_ID` selects the dedicated credential key.
+- `IMAP_CREDENTIAL_KMS_KEY_ID` (email-service Doppler config) names the
+  credential key, `alias/imap-credentials-<stack>`, which the email-service
+  Pulumi stack creates and grants only to the email service's task role (the
+  API, pubsub workers and focus worker share it). It is required: email_service
+  does not start without it, so the key must exist and its alias be in Doppler
+  (`dev` and `prd`) before email_service is deployed. Local stacks get
+  `alias/macro-local-imap-credentials` from `xtask_local`.
 - `IMAP_TEST_ENDPOINT_MAP` and `IMAP_TEST_TRUST_ROOT_PEM` support local verified
   TLS fixtures and are rejected outside `Environment::Local`.
 
-The internal service uses private discovery, dedicated mail egress subnets and a
-least-privilege credential key policy. Its deployment registration remains
-`bootstrap_pending` until the private network and environment configuration are
-provisioned. Building this change does not provision or enable production.
+Mail traffic leaves through the email service's own security groups, which
+already allow all outbound traffic (993, 143, 465 and 587 included);
+`egress_guard` still refuses private and metadata addresses at connect time.
+The engine uses its own pool of at most ten lazily opened connections
+(`application_name` `imap_engine`, 30-second statement timeout), separate from
+the email service's pool, in each process that builds it. Building this change
+does not provision or enable production.
+
+| Process | Engine role | Engine pool | Shutdown |
+| --- | --- | --- | --- |
+| `email_service` API | verification, connect, settings and interactive reads and commands; no actors | up to 10 | background tracker, drained after the listener stops |
+| `pubsub_workers` | scheduler, account actors, IDLE, ingestion and import reads, drafts and Submit | up to 10, one held by LISTEN once it serves an account | workers' tracker: draft unit drain 90 s, ECS stop timeout 120 s |
+
+Each pubsub worker task owns at most `AccountCapacity` accounts (150), each
+with one sync connection and an optional IDLE watch, as the separate service
+did; the API holds no account connections.
 
 [The protocol lab](../../docker/imap-lab/AGENTS.md) supplies independent Dovecot,
 SMTP capture and optional Stalwart fixtures. The Rust engine tests exercise
 protocol behavior; `email_e2e` exercises public authorization, durable workers,
-projection and submission. The browser IMAP profile exercises the existing Email
-and settings UI against the local engine. Generated internal API contracts are
-updated with `bash crates/imap_service_client/regen.sh`; `--check` detects drift.
+projection and submission, with the engine in the email processes. The browser
+IMAP profile exercises the existing Email and settings UI against the local
+engine.
 
 Mailbox projection refreshes mounted readers independently of notification
 policy, before slower contact and indexing effects. Import completion is queued
@@ -266,11 +290,10 @@ full address-bearing discovery remains an explicit setup action.
 
 Admission reserves independent FIFO pools for user operations (16), live ingestion
 (4), older-mail import (2) and synchronization (default 2). Worker composition
-classifies stream providers, background settings scans and maintenance jobs
-through the optional internal `x-imap-work-class` header. API settings, user
-commands, draft materialization and sends retain their interactive client.
-Authentication, ownership and both generation fences apply to every class;
-absent headers retain interactive behavior for old callers.
+classifies stream providers, background settings scans and maintenance jobs by
+the `OperationClass` its gateway passes on every call. API settings, user
+commands, draft materialization and sends use the interactive class. Ownership
+and both generation fences apply to every class.
 
 Each account actor awaits one round before enqueuing another. Existing account
 ownership/coverage remains unchanged. `SyncConcurrency` validates 1–16 at
@@ -423,10 +446,10 @@ Only AccountBusy permits the bounded one-second retry outside global admission.
 Other throttles and unsupported content never enter that retry. Apply can retry
 only before its first provider mutation; any busy follow-up after that point
 returns unavailability for reconciliation, without replaying the action. Submit
-is excluded. The private edge returns 429 with Retry-After for AccountBusy; the
-email gateway preserves it as a local refusal without provider cooldown.
+is excluded. The email gateway maps AccountBusy to a local refusal with a
+five-second retry, without provider cooldown.
 
-MessageTooLarge is a separate permanent content failure (private HTTP413),
+MessageTooLarge is a separate permanent content failure,
 matching the existing 25 MiB full-source limit. Known oversized sources are
 rejected from indexed RFC822.SIZE before any download; actual response length
 is checked too. RecentInbox budgets the aggregate base64 bodies to the
@@ -631,12 +654,13 @@ transition costs and the preserved preview's migration-history limitation.
 ## Host catch-up after restart
 
 A committed pass persists a pending host hint before delivery. A separate
-account task retries one bounded callback at a time with five-second exponential
-backoff capped at sixty seconds, independently of provider scans and IDLE. It
-retains no command lease or database connection during HTTP. An ACK clears the
+account task retries one bounded delivery at a time with five-second exponential
+backoff capped at sixty seconds, independently of provider scans and IDLE. The
+in-process notifier commits the hint through the email domain's
+`ImapNotificationService`; delivery retains no command lease. An ACK clears the
 pending bit only under the original binding and observed state revision; a newer
 snapshot keeps its hint. A successful ACK is remembered while local contention
-prevents its fenced clear, avoiding repeated HTTP callbacks for that revision.
+prevents its fenced clear, avoiding repeated deliveries for that revision.
 The earliest pending time persists in the small account JSON state, so a new actor
 does not reset the alert age. Legacy rows without it use the current actor's age
 until the next durable change. Routine ownership loss stops delivery cleanly.

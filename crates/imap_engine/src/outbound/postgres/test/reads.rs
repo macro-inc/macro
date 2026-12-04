@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 
 #[sqlx::test(migrations = false)]
 async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool: PgPool) {
@@ -206,7 +207,7 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
     );
     let reading = tokio::spawn(async move {
         engine
-            .execute(binding, Operation::Message { id: "m:one".into() })
+            .message(binding, OperationClass::Interactive, "m:one")
             .await
     });
     assert_eq!(observed.recv().await.unwrap(), link);
@@ -216,7 +217,7 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
         .unwrap();
     drop(available);
     control.released.add_permits(1);
-    let message: Message = serde_json::from_value(reading.await.unwrap().unwrap()).unwrap();
+    let message: Message = reading.await.unwrap().unwrap().unwrap();
     assert!(message.source_complete);
     one.close().await;
     writer.state.needs_reauth = true;

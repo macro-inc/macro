@@ -5,6 +5,7 @@ pub mod bounce;
 pub mod discovery;
 pub mod fingerprint;
 pub mod folder_health;
+pub mod inbound;
 pub mod models;
 pub mod ports;
 pub mod server_features;

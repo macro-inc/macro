@@ -11,6 +11,7 @@
 //! A second run puts Work past one FETCH window, so transitions land while its scan
 //! checkpoint is partway.
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use crate::domain::service::folder_sync::SyncLimits;
 use crate::domain::service::test::fake_server::FakeFolder;
 use base64::engine::general_purpose::STANDARD;
@@ -197,16 +198,14 @@ async fn listed(rig: &Rig, folder: &str) -> Option<Vec<String>> {
     loop {
         let page = rig
             .engine
-            .execute(
+            .changes(
                 rig.binding,
-                Operation::Changes {
-                    folder: folder.into(),
-                    position,
-                },
+                OperationClass::Interactive,
+                folder,
+                position.as_deref(),
             )
             .await
             .ok()?;
-        let page: ChangePage = serde_json::from_value(page).unwrap();
         ids.extend(page.changed);
         if !page.has_more {
             ids.sort();
@@ -256,10 +255,10 @@ async fn reads(rig: &Rig, folder: &str, ids: &[String], exact: bool, history: &[
     for id in sample {
         let read = rig
             .engine
-            .execute(rig.binding, Operation::Message { id: id.clone() })
+            .message(rig.binding, OperationClass::Interactive, id)
             .await;
         let message = match read {
-            Ok(value) => serde_json::from_value::<Option<Message>>(value).unwrap(),
+            Ok(message) => message,
             Err(error) => {
                 assert!(
                     !exact,

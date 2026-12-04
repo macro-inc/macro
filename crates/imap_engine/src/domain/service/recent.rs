@@ -7,12 +7,12 @@ const RECENT_MIME_BYTES: usize = (MAX_MESSAGE_SOURCE_BYTES as usize).div_ceil(3)
 
 impl Engine {
     #[tracing::instrument(skip_all, name = "imap.recent_inbox", fields(read.deferred_count = tracing::field::Empty, read.oversized_count = tracing::field::Empty, read.budget_omitted_count = tracing::field::Empty, read.unreadable_count = tracing::field::Empty), err)]
-    pub(super) async fn recent_inbox(
+    pub(super) async fn read_recent_inbox(
         &self,
         binding: Binding,
         limit: u32,
         class: OperationClass,
-    ) -> Result<Value, Error> {
+    ) -> Result<Vec<Message>, Error> {
         let limit = limit.min(100);
         let capacity = self
             .admit_capacity(
@@ -92,18 +92,16 @@ impl Engine {
                     .execute_with_owner(binding, Operation::Message { id }, class, None)
                     .await
                 {
-                    Ok(value) => {
-                        if let Some(message) = serde_json::from_value::<Option<Message>>(value)
-                            .map_err(|_| Error::Invalid)?
-                        {
-                            if message.mime_base64.len() <= remaining {
-                                remaining -= message.mime_base64.len();
-                                messages.push(message);
-                            } else {
-                                budget_omitted += 1;
-                            }
+                    Ok(Reply::Message(Some(message))) => {
+                        if message.mime_base64.len() <= remaining {
+                            remaining -= message.mime_base64.len();
+                            messages.push(message);
+                        } else {
+                            budget_omitted += 1;
                         }
                     }
+                    Ok(Reply::Message(None)) => {}
+                    Ok(other) => return Err(other.unexpected()),
                     Err(Error::AccountBusy) => deferred += 1,
                     Err(Error::MessageTooLarge) => oversized += 1,
                     Err(Error::ConnectionUnavailable) => unavailable += 1,
@@ -125,6 +123,6 @@ impl Engine {
             return Err(Error::ConnectionUnavailable);
         }
         messages.sort_by_key(|message| std::cmp::Reverse(message.received_at));
-        value(messages)
+        Ok(messages)
     }
 }

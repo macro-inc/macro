@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use std::sync::atomic::AtomicU32;
 use tokio_util::sync::CancellationToken;
 
@@ -218,12 +219,12 @@ async fn parked_credentials_keep_their_distinct_reason_on_later_reads() {
             Some(models_email::service::link::MailboxIssue::CredentialsUnreadable);
     }
     assert!(matches!(
-        engine.execute(binding, Operation::Folders).await,
+        engine.folders(binding, OperationClass::Interactive).await,
         Err(Error::CredentialsUnreadable)
     ));
     assert!(matches!(
         engine
-            .execute(binding, Operation::RecentInbox { limit: 1 })
+            .recent_inbox(binding, OperationClass::Interactive, 1)
             .await,
         Err(Error::CredentialsUnreadable)
     ));

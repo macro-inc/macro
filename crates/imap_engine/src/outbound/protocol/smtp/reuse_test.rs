@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::ImapDrafts;
 use crate::outbound::network::LocalEndpoints;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -415,31 +416,27 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
         )
         .with_settings(repository.clone()),
     );
-    let draft: Draft = serde_json::from_value(
-        engine
-            .execute(
-                old,
-                Operation::CreateDraft {
-                    input: DraftInput {
-                        correlation: uuid::Uuid::now_v7(),
-                        revision: 1,
-                        reply_to: None,
-                        content: serde_json::json!({
-                            "message_id": "reconnect@example.net",
-                            "message": {
-                                "link_id": old.link_id, "subject": "Synthetic reconnect",
-                                "to": [{"email": "recipient@example.net"}],
-                                "body_text": "Synthetic body",
-                            },
-                            "from": {"email": "owner@example.net"},
-                        }),
+    let draft: Draft = engine
+        .create_draft(
+            old,
+            OperationClass::Interactive,
+            DraftInput {
+                correlation: uuid::Uuid::now_v7(),
+                revision: 1,
+                reply_to: None,
+                content: serde_json::json!({
+                    "message_id": "reconnect@example.net",
+                    "message": {
+                        "link_id": old.link_id, "subject": "Synthetic reconnect",
+                        "to": [{"email": "recipient@example.net"}],
+                        "body_text": "Synthetic body",
                     },
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+                    "from": {"email": "owner@example.net"},
+                }),
+            },
+        )
+        .await
+        .unwrap();
 
     let (data_received, data) = tokio::sync::oneshot::channel();
     let (finish, finish_data) = tokio::sync::oneshot::channel();
@@ -480,7 +477,12 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
     let initial = tokio::spawn({
         let engine = engine.clone();
         let id = draft.id.clone();
-        async move { engine.execute(old, Operation::Submit { id }).await }
+        async move {
+            engine
+                .clone()
+                .submit(old, OperationClass::Interactive, &id)
+                .await
+        }
     });
     timeout(Duration::from_secs(10), data)
         .await
@@ -534,17 +536,11 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
         .unwrap()
         .unwrap()
         .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(response).unwrap(),
-        expected
-    );
+    assert_eq!(response, expected);
 
-    let retry = engine.execute(
-        current,
-        Operation::Submit {
-            id: draft.id.clone(),
-        },
-    );
+    let retry = engine
+        .clone()
+        .submit(current, OperationClass::Interactive, &draft.id);
     let reply = timeout(Duration::from_secs(10), async {
         tokio::select! {
             biased;
@@ -555,10 +551,7 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
     .await
     .unwrap()
     .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(reply).unwrap(),
-        expected,
-    );
+    assert_eq!(reply, expected,);
     let stored = repository
         .read_scoped(
             current,

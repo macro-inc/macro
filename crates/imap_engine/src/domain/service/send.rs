@@ -233,15 +233,15 @@ impl Engine {
         Ok(())
     }
     #[tracing::instrument(skip_all, name = "imap.submit", fields(smtp.renew_failures = tracing::field::Empty, smtp.penalty_applied = tracing::field::Empty), err)]
-    pub(super) async fn submit(
+    pub(super) async fn submit_leased(
         &self,
         a: &mut Account,
         id: &str,
         submission_deadline: tokio::time::Instant,
-    ) -> Result<Value, Error> {
+    ) -> Result<SubmissionOutcome, Error> {
         let draft = a.state.drafts.get(id).ok_or(Error::NotFound)?;
         if let Some(outcome) = &draft.submission {
-            return value(outcome);
+            return Ok(outcome.clone());
         }
         if self.shutdown.is_cancelled() {
             return self.submission_during_shutdown(a.binding, id).await;
@@ -368,7 +368,7 @@ impl Engine {
         if matches!(outcome, SubmissionOutcome::Rejected { .. }) {
             // Rejection is returned to the caller, never persisted as a new
             // submission vocabulary: older binaries must still read this draft.
-            return value(outcome);
+            return Ok(outcome);
         }
         if recorded == Recorded::Nothing {
             // The transport must pass the fence before reporting an outcome.
@@ -396,7 +396,7 @@ impl Engine {
                 // SMTP has accepted the message or may have done so. A failed
                 // final save cannot undo delivery or clear the committed fence.
                 tracing::warn!(?error, "IMAP submission outcome requires confirmation");
-                return value(SubmissionOutcome::Unknown);
+                return Ok(SubmissionOutcome::Unknown);
             }
         }
         if deadline_exceeded {
@@ -405,7 +405,7 @@ impl Engine {
         if outcome == SubmissionOutcome::Accepted {
             self.wake_account(a.binding.link_id);
         }
-        value(outcome)
+        Ok(outcome)
     }
 }
 
@@ -592,7 +592,7 @@ async fn renew_during_submission(
     loop {
         heartbeat.tick().await;
         match tokio::time::timeout(std::time::Duration::from_secs(10), async {
-            repository.renew(&*account.lock().await).await
+            repository.renew(*account.lock().await).await
         })
         .await
         {

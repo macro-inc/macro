@@ -1,6 +1,7 @@
 //! Audit 4: feed rebuilds, deadlines and exact accounting over PostgreSQL.
 use super::audit2::*;
 use super::*;
+use crate::domain::inbound::{ImapDrafts, ImapMailbox};
 use crate::domain::service::folder_sync::SyncLimits;
 use crate::domain::service::test::folder_sync::gmail_server;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -14,13 +15,10 @@ const ONE_BATCH_A_PASS: SyncLimits = SyncLimits {
 };
 
 async fn read_message(engine: &Engine, binding: Binding, id: &str) -> Message {
-    let read: Option<Message> = serde_json::from_value(
-        engine
-            .execute(binding, Operation::Message { id: id.into() })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let read: Option<Message> = engine
+        .message(binding, OperationClass::Interactive, id)
+        .await
+        .unwrap();
     read.unwrap()
 }
 
@@ -89,22 +87,21 @@ async fn a_source_change_with_the_same_epoch_never_serves_the_old_identity(pool:
     // Stopped mid-rebuild, read through a fresh load: the old identity at UID 2 is
     // never answered with the new source's message.
     let old = engine
-        .execute(binding, Operation::Message { id: "g:a2".into() })
+        .message(binding, OperationClass::Interactive, "g:a2")
         .await;
     let other = source(&replacement[1]);
     assert!(
-        !matches!(&old, Ok(value) if value.to_string().contains(&other)),
+        !matches!(&old, Ok(Some(message)) if message.mime_base64.contains(&other)),
         "{old:?}"
     );
     // Both cursor kinds from the old projection are outdated.
     for position in [before.position.clone(), initial_cursor(&before.position)] {
         let outdated = engine
-            .execute(
+            .changes(
                 binding,
-                Operation::Changes {
-                    folder: "inbox".into(),
-                    position: Some(position),
-                },
+                OperationClass::Interactive,
+                "inbox",
+                Some(&position),
             )
             .await;
         assert!(
@@ -121,13 +118,10 @@ async fn a_source_change_with_the_same_epoch_never_serves_the_old_identity(pool:
     seen.sort();
     seen.dedup();
     assert_eq!(seen, ["g:b1", "g:b2", "g:b3", "g:b4", "g:b5"]);
-    let read: Option<Message> = serde_json::from_value(
-        engine
-            .execute(binding, Operation::Message { id: "g:b2".into() })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let read: Option<Message> = engine
+        .message(binding, OperationClass::Interactive, "g:b2")
+        .await
+        .unwrap();
     assert_eq!(read.unwrap().mime_base64, other);
 }
 
@@ -148,7 +142,7 @@ async fn a_slow_first_changedsince_chunk_is_cut_and_resumes_as_windows_after_a_r
         }
     });
     engine(Arc::new(PgRepository::new(pool.clone())), &server)
-        .execute(binding, SYNC)
+        .sync_now(binding, SyncScope::All)
         .await
         .unwrap();
     server.with(|s| {
@@ -186,7 +180,7 @@ async fn a_slow_first_changedsince_chunk_is_cut_and_resumes_as_windows_after_a_r
     assert_eq!(stored.scan_kind.as_deref(), Some("changed_since"));
     // After a reload the sweep continues in bounded windows, not the stream.
     let reloaded = engine(Arc::new(PgRepository::new(pool.clone())), &server);
-    reloaded.execute(binding, SYNC).await.unwrap();
+    reloaded.sync_now(binding, SyncScope::All).await.unwrap();
     let sweeps = server
         .transcript()
         .into_iter()
@@ -309,7 +303,7 @@ async fn a_narrowed_window_end_is_stored_before_the_narrowed_fetch_fails(pool: P
     overflowing(&server);
     server.with(|s| s.failures.push(retry.clone()));
     let engine = engine(Arc::new(PgRepository::new(pool.clone())), &server);
-    let _ = engine.execute(binding, SYNC).await;
+    let _ = engine.sync_now(binding, SyncScope::All).await;
     assert!(
         server.transcript().contains(&format!("{retry} FAILED")),
         "the narrowed fetch failed"
@@ -338,33 +332,29 @@ async fn two_sent_copies_of_one_submission_in_a_page_take_its_id_once(pool: PgPo
         .folder("sent", "Sent", FolderRole::Sent);
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let engine = engine(repository.clone(), &server);
-    engine.execute(binding, SYNC).await.unwrap();
-    let draft: crate::domain::models::Draft = serde_json::from_value(
-        engine
-            .execute(
-                binding,
-                Operation::CreateDraft {
-                    input: crate::domain::models::DraftInput {
-                        correlation: Uuid::now_v7(),
-                        revision: 1,
-                        reply_to: None,
-                        content: serde_json::json!({
-                            "message_id": "synthetic-copy@example.net",
-                            "message": {
-                                "link_id": binding.link_id,
-                                "subject": "Synthetic message",
-                                "to": [{"email": "recipient@example.net"}],
-                                "body_text": "Synthetic body",
-                            },
-                            "from": {"email": "owner@example.net"},
-                        }),
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
+    let draft: crate::domain::models::Draft = engine
+        .create_draft(
+            binding,
+            OperationClass::Interactive,
+            crate::domain::models::DraftInput {
+                correlation: Uuid::now_v7(),
+                revision: 1,
+                reply_to: None,
+                content: serde_json::json!({
+                    "message_id": "synthetic-copy@example.net",
+                    "message": {
+                        "link_id": binding.link_id,
+                        "subject": "Synthetic message",
+                        "to": [{"email": "recipient@example.net"}],
+                        "body_text": "Synthetic body",
                     },
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+                    "from": {"email": "owner@example.net"},
+                }),
+            },
+        )
+        .await
+        .unwrap();
     // Submitted and waiting for its Sent copy.
     sqlx::query!(
         r#"UPDATE imap_state_entries
@@ -387,7 +377,7 @@ async fn two_sent_copies_of_one_submission_in_a_page_take_its_id_once(pool: PgPo
             s.append("Sent", copy);
         }
     });
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let sent = live_locations(&pool, binding.link_id)
         .await
         .into_iter()
@@ -417,7 +407,7 @@ async fn two_sent_copies_of_one_submission_in_a_page_take_its_id_once(pool: PgPo
     server.with(|s| {
         s.expunge("Sent", 1);
     });
-    engine.execute(binding, SYNC).await.unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let delta = changes(&engine, binding, "sent", Some(after)).await;
     assert!(!delta.removed.contains(&draft.id), "{delta:?}");
 }
@@ -473,7 +463,7 @@ async fn a_round_cancelled_inside_the_first_changedsince_chunk_resumes_as_window
         }
     });
     let first = engine(Arc::new(PgRepository::new(pool.clone())), &server);
-    first.execute(binding, SYNC).await.unwrap();
+    first.sync_now(binding, SyncScope::All).await.unwrap();
     server.with(|s| {
         for uid in 1..=1_200 {
             s.set_flags("INBOX", uid, &["\\Seen"]);
@@ -483,7 +473,7 @@ async fn a_round_cancelled_inside_the_first_changedsince_chunk_resumes_as_window
     // The round is cancelled from outside while the first chunk is still arriving.
     let cancelled = tokio::time::timeout(
         std::time::Duration::from_secs(2),
-        first.execute(binding, SYNC),
+        first.sync_now(binding, SyncScope::All),
     )
     .await;
     assert!(cancelled.is_err());
@@ -508,7 +498,7 @@ async fn a_round_cancelled_inside_the_first_changedsince_chunk_resumes_as_window
     );
     server.transcript();
     let reloaded = engine(Arc::new(PgRepository::new(pool.clone())), &server);
-    reloaded.execute(binding, SYNC).await.unwrap();
+    reloaded.sync_now(binding, SyncScope::All).await.unwrap();
     let sweeps = server
         .transcript()
         .into_iter()
@@ -608,7 +598,7 @@ async fn a_rebuild_interrupted_after_its_reset_resumes_after_a_reload(pool: PgPo
     .execute(&pool)
     .await
     .unwrap();
-    assert!(first.execute(binding, SYNC).await.is_err());
+    assert!(first.sync_now(binding, SyncScope::All).await.is_err());
     sqlx::raw_sql(
         "DROP TRIGGER a5_fail_second_write ON imap_state_entries; DROP FUNCTION a5_fail_second_write();",
     )
@@ -672,21 +662,20 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
         s.folders.insert("INBOX".into(), inbox);
         s.append("INBOX", other);
     });
-    let never_wrong = |read: &Result<serde_json::Value, Error>| !matches!(read, Ok(value) if value.to_string().contains(&wrong));
+    let never_wrong = |read: &Result<Option<Message>, Error>| !matches!(read, Ok(Some(message)) if message.mime_base64.contains(&wrong));
     pass(&engine, binding).await;
     // Right after the catalog change, through a fresh load: the old id and cursor.
     let fresh = super::engine(Arc::new(PgRepository::new(pool.clone())), &server);
     let old = fresh
-        .execute(binding, Operation::Message { id: "g:a1".into() })
+        .message(binding, OperationClass::Interactive, "g:a1")
         .await;
     assert!(never_wrong(&old), "{old:?}");
     let outdated = fresh
-        .execute(
+        .changes(
             binding,
-            Operation::Changes {
-                folder: "inbox".into(),
-                position: Some(before.position.clone()),
-            },
+            OperationClass::Interactive,
+            "inbox",
+            Some(&before.position),
         )
         .await;
     assert!(
@@ -695,7 +684,7 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
     );
     settle(&engine, binding).await;
     let old = engine
-        .execute(binding, Operation::Message { id: "g:a1".into() })
+        .message(binding, OperationClass::Interactive, "g:a1")
         .await;
     assert!(never_wrong(&old), "{old:?}");
     let listed = listing(&engine, binding, "inbox").await;
@@ -812,15 +801,10 @@ async fn a_scan_paused_before_inbox_became_a_feed_and_back_reindexes_its_prefix(
     pass(&projecting, binding).await;
     let fresh = super::engine(Arc::new(PgRepository::new(pool.clone())), &server);
     let read = fresh
-        .execute(
-            binding,
-            Operation::Message {
-                id: scanned.clone(),
-            },
-        )
+        .message(binding, OperationClass::Interactive, &scanned)
         .await;
     assert!(
-        !matches!(&read, Ok(value) if value.to_string().contains(&wrong)),
+        !matches!(&read, Ok(Some(message)) if message.mime_base64.contains(&wrong)),
         "{read:?}"
     );
     let engine = engine(Arc::new(PgRepository::new(pool.clone())), &server);
@@ -928,10 +912,10 @@ async fn an_excluded_scanned_folder_included_again_as_a_feed_never_reads_all_mai
     pass(&projecting, binding).await;
     let fresh = super::engine(Arc::new(PgRepository::new(pool.clone())), &server);
     let read = fresh
-        .execute(binding, Operation::Message { id: "g:w5".into() })
+        .message(binding, OperationClass::Interactive, "g:w5")
         .await;
     assert!(
-        !matches!(&read, Ok(value) if value.to_string().contains(&wrong)),
+        !matches!(&read, Ok(Some(message)) if message.mime_base64.contains(&wrong)),
         "{read:?}"
     );
     settle(&engine, binding).await;

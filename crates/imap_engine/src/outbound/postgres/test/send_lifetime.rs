@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::inbound::ImapDrafts;
 use crate::domain::service::{
     Engine,
     test::{TestCipher, UncertainTransport, send_lifetime::PendingSubmission},
@@ -36,18 +37,10 @@ async fn an_expired_submit_lease_allows_other_mail_but_never_resends_the_unknown
     let input = fixture.repository.state.lock().unwrap().drafts[&fixture.draft.id]
         .input
         .clone();
-    let draft: Draft = serde_json::from_value(
-        first
-            .execute(
-                binding,
-                Operation::CreateDraft {
-                    input: input.clone(),
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let draft: Draft = first
+        .create_draft(binding, OperationClass::Interactive, input.clone())
+        .await
+        .unwrap();
     // The fake transport's assertion is supplementary: the real PG read below
     // proves the durable Unknown fence was saved before the provider barrier.
     fixture
@@ -55,8 +48,12 @@ async fn an_expired_submit_lease_allows_other_mail_but_never_resends_the_unknown
         .saved_unknown
         .store(true, Ordering::Release);
     let id = draft.id.clone();
-    let sending =
-        tokio::spawn(async move { first.execute(binding, Operation::Submit { id }).await });
+    let sending = tokio::spawn(async move {
+        first
+            .clone()
+            .submit(binding, OperationClass::Interactive, &id)
+            .await
+    });
     assert_eq!(fixture.started.recv().await, Some(binding.link_id));
     let saved = first_repository
         .read_scoped(
@@ -106,50 +103,31 @@ async fn an_expired_submit_lease_allows_other_mail_but_never_resends_the_unknown
         tokio_util::sync::CancellationToken::new(),
     );
     let repeated = second
-        .execute(
-            binding,
-            Operation::Submit {
-                id: draft.id.clone(),
-            },
-        )
+        .submit_untracked(binding, OperationClass::Interactive, &draft.id)
         .await
         .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(repeated).unwrap(),
-        SubmissionOutcome::Unknown
-    );
+    assert_eq!(repeated, SubmissionOutcome::Unknown);
     assert_eq!(second_transport.submissions.load(Ordering::Acquire), 0);
 
     let mut other_input = input;
     other_input.correlation = Uuid::now_v7();
     other_input.content["message_id"] = serde_json::json!("different-queued-message@example.net");
-    let other: Draft = serde_json::from_value(
-        second
-            .execute(binding, Operation::CreateDraft { input: other_input })
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    let outcome = second
-        .execute(
-            binding,
-            Operation::Submit {
-                id: other.id.clone(),
-            },
-        )
+    let other: Draft = second
+        .create_draft(binding, OperationClass::Interactive, other_input)
         .await
         .unwrap();
-    assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(outcome).unwrap(),
-        SubmissionOutcome::Unknown
-    );
+    let outcome = second
+        .submit_untracked(binding, OperationClass::Interactive, &other.id)
+        .await
+        .unwrap();
+    assert_eq!(outcome, SubmissionOutcome::Unknown);
     assert_eq!(second_transport.submissions.load(Ordering::Acquire), 1);
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 1);
 
     fixture.control.released.add_permits(1);
     let expired_outcome = sending.await.unwrap().unwrap();
     assert_eq!(
-        serde_json::from_value::<SubmissionOutcome>(expired_outcome).unwrap(),
+        expired_outcome,
         SubmissionOutcome::Unknown,
         "the expired first lease must leave the send available for confirmation only"
     );

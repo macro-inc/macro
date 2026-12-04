@@ -1,6 +1,7 @@
 //! What a pass writes and announces: saves, revisions, notifications and journal.
 use super::fake_server::{FakeMessage, FakeServer};
 use super::*;
+use crate::domain::inbound::{ImapDrafts, ImapMailbox};
 use crate::domain::sync_core::ServerCaps;
 
 /// A plain server with an INBOX of `count` numbered messages.
@@ -73,10 +74,6 @@ pub(crate) fn indexed_inbox(header: &[u8], size: u32) -> AccountState {
     state
 }
 
-pub(crate) const SYNC: Operation = Operation::Sync {
-    scope: SyncScope::All,
-};
-
 pub(super) struct Fixture {
     pub(super) engine: Engine,
     pub(super) repository: Arc<MemoryRepository>,
@@ -111,7 +108,10 @@ pub(super) fn fixture(server: Arc<FakeServer>) -> Fixture {
 
 impl Fixture {
     async fn sync(&self) {
-        self.engine.execute(self.binding, SYNC).await.unwrap();
+        self.engine
+            .sync_now(self.binding, SyncScope::All)
+            .await
+            .unwrap();
     }
     fn revision(&self) -> i64 {
         self.repository.revision.load(Ordering::Acquire)
@@ -205,32 +205,29 @@ async fn the_sent_copy_of_a_macro_send_takes_the_draft_id() {
 }
 
 async fn accepted_pending_copy(f: &Fixture, correlation: Uuid, corrupt: bool) -> String {
-    let draft: Draft = serde_json::from_value(
-        f.engine
-            .execute(
-                f.binding,
-                Operation::CreateDraft {
-                    input: DraftInput {
-                        correlation,
-                        revision: 1,
-                        reply_to: None,
-                        content: serde_json::json!({
-                            "message_id": "synthetic-copy@example.net",
-                            "message": {
-                                "link_id": f.binding.link_id,
-                                "subject": "Synthetic message",
-                                "to": [{"email": "recipient@example.net"}],
-                                "body_text": "Synthetic body",
-                            },
-                            "from": {"email": "owner@example.net"},
-                        }),
+    let draft: Draft = f
+        .engine
+        .create_draft(
+            f.binding,
+            OperationClass::Interactive,
+            DraftInput {
+                correlation,
+                revision: 1,
+                reply_to: None,
+                content: serde_json::json!({
+                    "message_id": "synthetic-copy@example.net",
+                    "message": {
+                        "link_id": f.binding.link_id,
+                        "subject": "Synthetic message",
+                        "to": [{"email": "recipient@example.net"}],
+                        "body_text": "Synthetic body",
                     },
-                },
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+                    "from": {"email": "owner@example.net"},
+                }),
+            },
+        )
+        .await
+        .unwrap();
     let mut state = f.repository.state.lock().unwrap();
     let pending = state.drafts.get_mut(&draft.id).unwrap();
     pending.draft.is_draft = false;

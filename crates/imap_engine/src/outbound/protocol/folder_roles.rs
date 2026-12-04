@@ -64,7 +64,7 @@ pub(super) fn wire_path(display: &str) -> String {
             return;
         }
         out.push('&');
-        out.push_str(&STANDARD_NO_PAD.encode(&*bytes).replace('/', ","));
+        out.push_str(&STANDARD_NO_PAD.encode(&bytes).replace('/', ","));
         out.push('-');
         bytes.clear();
     }

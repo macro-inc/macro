@@ -1,5 +1,6 @@
 //! Real TLS peers place mail in both windows before an IDLE wait is armed.
 use super::*;
+use crate::domain::inbound::ImapMailbox;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -455,15 +456,7 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
         tokio_util::task::TaskTracker::new(),
         tokio_util::sync::CancellationToken::new(),
     );
-    engine
-        .execute(
-            binding,
-            Operation::Sync {
-                scope: SyncScope::All,
-            },
-        )
-        .await
-        .unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     let committed = repository.state.lock().unwrap().clone();
     assert!(committed.messages.is_empty());
     assert!(
@@ -487,15 +480,7 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
     .expect("mail already in SELECT must not wait for IDLE")
     .unwrap();
     assert_eq!(outcome, WaitOutcome::Changed);
-    engine
-        .execute(
-            binding,
-            Operation::Sync {
-                scope: SyncScope::All,
-            },
-        )
-        .await
-        .unwrap();
+    engine.sync_now(binding, SyncScope::All).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(repository.state.lock().unwrap().messages.len(), 1);
     assert_eq!(repository.state.lock().unwrap().locations.len(), 1);

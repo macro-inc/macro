@@ -433,6 +433,18 @@ pub trait Notifier: Send + Sync {
     async fn notify(&self, notification: Notification) -> Result<(), Error>;
 }
 
+/// Host-side configuration changes (enrollment, settings, reconnects) that
+/// should wake a running account before its next poll.
+#[async_trait::async_trait]
+pub trait ConfigurationFeed: Send + Sync {
+    /// Pass every changed link to `wake` until `stopped`, reconnecting as needed.
+    async fn follow(
+        &self,
+        wake: &(dyn Fn(uuid::Uuid) + Send + Sync),
+        stopped: tokio_util::sync::CancellationToken,
+    );
+}
+
 /// A folder as LIST, role detection and the owner's preferences describe it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogFolder {

@@ -55,7 +55,7 @@ impl Engine {
         a: &mut Account,
         id: String,
         request: ActionRequest,
-    ) -> Result<Value, Error> {
+    ) -> Result<WriteReceipt, Error> {
         let previous = a.state.messages.get(&id).cloned().ok_or(Error::NotFound)?;
         let location = a
             .state
@@ -92,8 +92,7 @@ impl Engine {
         {
             return Err(Error::Conflict);
         }
-        let action: MessageAction =
-            serde_json::from_value(request.action).map_err(|_| Error::Invalid)?;
+        let action = request.action;
         let destination = match &action {
             MessageAction::MoveToFolder(target) => Some(
                 a.state
@@ -151,7 +150,7 @@ impl Engine {
                 let version = a.state.messages.get(&id).map(|m| m.version.clone());
                 a.state.mark_notification_pending();
                 self.repository.save(a).await?;
-                return value(WriteReceipt { id, version });
+                return Ok(WriteReceipt { id, version });
             }
             let mut message = previous;
             let mut observed_version = None;
@@ -216,7 +215,7 @@ impl Engine {
                         let version = a.state.messages.get(&id).map(|m| m.version.clone());
                         a.state.mark_notification_pending();
                         self.repository.save(a).await?;
-                        return value(WriteReceipt { id, version });
+                        return Ok(WriteReceipt { id, version });
                     }
                     observed_version = Some(message.version.clone());
                 } else {
@@ -268,7 +267,7 @@ impl Engine {
             a.state.messages.insert(id.clone(), message);
             a.state.mark_notification_pending();
             self.repository.save(a).await?;
-            value(WriteReceipt {
+            Ok(WriteReceipt {
                 id,
                 version: observed_version,
             })
