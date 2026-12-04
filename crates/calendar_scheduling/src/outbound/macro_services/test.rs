@@ -7,15 +7,18 @@ use calendar_events::domain::{
         AttendeeResponseStatus, CalendarAttendee, CalendarCapabilities, CalendarEventPatch,
         CalendarEventSourceContent, CalendarFreshness, CalendarMentionPreview,
         CalendarMentionRequestItem, CalendarOccurrence, CalendarOccurrenceCursor, CalendarProvider,
-        CalendarSyncFailure, CalendarSyncHealth, CalendarSyncStatus, EventReminders, EventStatus,
-        EventType, EventVisibility, GuestPolicy, MeetingCopy, OccurrenceException,
+        CalendarSyncFailure, CalendarSyncHealth, CalendarSyncStatus, EventDetails, EventReminders,
+        EventStatus, EventType, EventVisibility, GuestPolicy, MeetingCopy, OccurrenceException,
         OccurrenceListing, TeamOutOfOffice, ViewerCapabilities, VisibleCalendar,
     },
     ports::{CalendarMutationError, CalendarRsvpScope, CalendarUpdateScope},
 };
 use chrono::TimeZone;
 use rootcause::Report;
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 const URL: &str = "https://macro.com/app/meet/join/0123456789abcdef0123456789abcdef";
 const HOST: &str = "macro|host@example.com";
@@ -177,9 +180,6 @@ struct FakeOccurrences {
     listings: Vec<OccurrenceListing>,
     status: CalendarSyncStatus,
     health: CalendarSyncHealth,
-    /// What reading a booking's event resolves to; `None` fails a test that
-    /// reads one.
-    previews: Option<Vec<CalendarMentionPreview>>,
 }
 
 impl CalendarSyncHealthReader for FakeOccurrences {
@@ -218,10 +218,7 @@ impl CalendarOccurrenceService for FakeOccurrences {
         _requester_id: &str,
         _items: Vec<CalendarMentionRequestItem>,
     ) -> Result<Vec<CalendarMentionPreview>, Report> {
-        Ok(self
-            .previews
-            .clone()
-            .expect("busy time resolves no mentions"))
+        unreachable!("busy time resolves no mentions")
     }
 
     async fn list_team_out_of_office(
@@ -260,12 +257,16 @@ impl CalendarOccurrenceService for FakeOccurrences {
 /// The calendar service's listing, which only booking creation and form
 /// attachment read: busy time must never read it (see `busy`), so `None`
 /// fails a test that does. The events a booking creates and the changes it
-/// writes to them are kept in `created` and `updated`.
+/// writes to them are kept in `created` and `updated`; `stored` is the
+/// description a read of the booking's event finds, `None` for an event the
+/// host's calendar no longer has, and `reads` counts those reads.
 #[derive(Default)]
 struct FakeMutations {
     calendars: Option<Vec<VisibleCalendar>>,
     created: Mutex<Vec<CalendarEventDraft>>,
     updated: Mutex<Vec<CalendarEventPatch>>,
+    stored: Option<String>,
+    reads: AtomicUsize,
 }
 
 impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
@@ -371,6 +372,28 @@ impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
     }
 }
 
+impl CalendarEventDetailsReader for FakeMutations {
+    async fn details_for_update(
+        &self,
+        _requester_id: &str,
+        _event_id: Uuid,
+        _calendar_id: Option<Uuid>,
+        _scope: &CalendarUpdateScope,
+    ) -> Result<EventDetails, CalendarMutationError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let description = self.stored.clone().ok_or(CalendarMutationError::NotFound)?;
+        Ok(EventDetails {
+            title: "Intro — Guest".to_owned(),
+            description: Some(description),
+            location: None,
+            visibility: EventVisibility::Default,
+            time: None,
+            recurrence_lines: Vec::new(),
+            has_conference: false,
+        })
+    }
+}
+
 impl CalendarCreationRecoveryService for FakeMutations {
     async fn delete_created_event(
         &self,
@@ -397,7 +420,6 @@ async fn busy_with(coworker_counts: bool, listing: OccurrenceListing) -> Vec<Bus
                 calendars: vec![synced(PRIMARY, None), synced(COWORKER, None)],
                 unlisted_inboxes: Vec::new(),
             },
-            previews: None,
         }),
         Arc::new(FakeMutations::default()),
         None,
@@ -546,7 +568,6 @@ fn host(
             listings: vec![listing(COWORKER)],
             status,
             health,
-            previews: None,
         }),
         Arc::new(FakeMutations {
             calendars: Some(calendars),

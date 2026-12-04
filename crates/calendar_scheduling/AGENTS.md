@@ -63,9 +63,10 @@ MacroDB migrations.
   to zero rather than reconstructing unknown history.
 - The calendar event's "Manage this booking" line follows the record's
   `language` (`macro_services/manage_link.rs`, one label per interface
-  language). A reschedule reads the host's copy of the event and patches the
-  relabeled description with the new time in one update; a second update
-  would send the guest a second updated invitation.
+  language). A reschedule reads the event's stored details
+  (`CalendarEventDetailsReader`) and patches the relabeled description with
+  the new time in one update; a second update would send the guest a second
+  updated invitation.
 - Availability, reschedule slots, the agent's booking tools, forms bookings and
   form attachment all gate on `macro_services/sync_health.rs`: only calendars
   with Busy on count, a transient failure serves stored events for

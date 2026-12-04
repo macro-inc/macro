@@ -1,9 +1,7 @@
 use super::*;
-use calendar_events::domain::models::CalendarMentionEvent;
 use model_user::Language;
 
 const ORIGIN: &str = "https://macro.com";
-const EVENT: Uuid = Uuid::from_u128(0x20);
 
 fn record(language: Option<Language>) -> BookingRecord {
     let start = starts_at();
@@ -21,7 +19,7 @@ fn record(language: Option<Language>) -> BookingRecord {
         profile_id: Uuid::new_v4(),
         token: Uuid::new_v4(),
         request_id: Uuid::new_v4(),
-        calendar_event_id: Some(EVENT),
+        calendar_event_id: Some(Uuid::from_u128(0x20)),
         calendar_id: Some(PRIMARY),
         operation: None,
         busy_start: start,
@@ -56,40 +54,18 @@ fn url(record: &BookingRecord) -> String {
     )
 }
 
-/// The host's own copy of the booking's event, or a copy someone shared
-/// into a channel when `viewer_event_id` is `None`.
-fn event_with(description: &str, viewer_event_id: Option<Uuid>) -> CalendarMentionPreview {
-    CalendarMentionPreview::Accessible(Box::new(CalendarMentionEvent {
-        viewer_event_id,
-        viewer_copy: None,
-        viewer_calendar_ids: vec![PRIMARY],
-        title: "Intro — Guest".into(),
-        description: Some(description.into()),
-        time: EventTime::Timed {
-            starts_at: starts_at(),
-            ends_at: starts_at() + Duration::minutes(30),
-            time_zone: None,
-        },
-        occurrence_key: None,
-        is_recurring: false,
-        location: None,
-        organizer_email: Some(HOST_EMAIL.into()),
-        organizer_name: None,
-        attendee_count: 2,
-        updated_at: starts_at(),
-        can_request_to_join: false,
-        join_request_status: None,
-    }))
-}
-
-/// The booking's calendar, holding its event as `previews` resolve it.
+/// The booking's calendar, whose event holds `stored` as its description,
+/// or is gone when it is `None`.
 fn calendars(
-    previews: Option<Vec<CalendarMentionPreview>>,
+    stored: Option<&str>,
 ) -> (
     MacroCalendars<FakeOccurrences, FakeMutations>,
     Arc<FakeMutations>,
 ) {
-    let mutations = Arc::new(FakeMutations::default());
+    let mutations = Arc::new(FakeMutations {
+        stored: stored.map(str::to_owned),
+        ..Default::default()
+    });
     let calendars = MacroCalendars::new(
         Arc::new(FakeOccurrences {
             calendars: vec![],
@@ -99,7 +75,6 @@ fn calendars(
                 calendars: vec![],
                 unlisted_inboxes: Vec::new(),
             },
-            previews,
         }),
         mutations.clone(),
         Some(ORIGIN.into()),
@@ -109,11 +84,8 @@ fn calendars(
 
 /// What moving `record` writes to the event's description, after checking
 /// the move is one update that carries the new time.
-async fn moved_description(
-    record: &BookingRecord,
-    previews: Option<Vec<CalendarMentionPreview>>,
-) -> Option<String> {
-    let (calendars, mutations) = calendars(previews);
+async fn moved_description(record: &BookingRecord, stored: Option<&str>) -> Option<String> {
+    let (calendars, mutations) = calendars(stored);
     calendars.reschedule(record).await.unwrap();
     let mut updated = mutations.updated.lock().unwrap();
     assert_eq!(updated.len(), 1, "the guest gets one updated invitation");
@@ -154,7 +126,7 @@ async fn moving_a_booking_relabels_its_line_in_the_same_update_as_the_time() {
         url(&moved)
     );
     assert_eq!(
-        moved_description(&moved, Some(vec![event_with(&held, Some(EVENT))])).await,
+        moved_description(&moved, Some(&held)).await,
         Some(format!(
             "Bring the contract.\n\nGérer cette réservation : {}\n\nParking is at the back.",
             url(&moved)
@@ -167,34 +139,28 @@ async fn moving_a_booking_leaves_a_description_with_nothing_to_relabel_alone() {
     let german = record(Some(Language::German));
     let already = format!("Diese Buchung verwalten: {}", url(&german));
     assert_eq!(
-        moved_description(&german, Some(vec![event_with(&already, Some(EVENT))])).await,
+        moved_description(&german, Some(&already)).await,
         None,
         "the line is already in the guest's language"
     );
     assert_eq!(
-        moved_description(
-            &german,
-            Some(vec![event_with("The host removed the line.", Some(EVENT))])
-        )
-        .await,
+        moved_description(&german, Some("The host removed the line.")).await,
         None
     );
-    let shared = format!("Manage this booking: {}", url(&german));
     assert_eq!(
-        moved_description(&german, Some(vec![event_with(&shared, None)])).await,
+        moved_description(&german, None).await,
         None,
-        "a channel's copy is not the event the host's calendar holds"
+        "the event can't be read, and the booking still moves"
     );
-    assert_eq!(
-        moved_description(&german, Some(vec![])).await,
-        None,
-        "the event is gone from the host's calendar"
-    );
-    assert_eq!(
-        moved_description(&record(None), None).await,
-        None,
-        "a booking from before languages were kept never reads its event"
-    );
+}
+
+#[tokio::test]
+async fn a_booking_without_a_language_moves_without_reading_its_event() {
+    let legacy = record(None);
+    let (calendars, mutations) = calendars(Some("Manage this booking: elsewhere"));
+    calendars.reschedule(&legacy).await.unwrap();
+    assert_eq!(mutations.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(mutations.updated.lock().unwrap()[0].description, None);
 }
 
 #[test]

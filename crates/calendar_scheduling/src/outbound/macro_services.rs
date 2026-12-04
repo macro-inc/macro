@@ -8,14 +8,13 @@ use calendar_events::domain::{
     labels::{CalendarLabels, attends_meeting},
     meeting_links::{MacroCallEventError, create_event_with_macro_call, first_macro_call_url},
     models::{
-        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, CalendarMentionPreview,
-        CalendarMentionRequestItem, ConferenceChange, EventTime, EventTransparency,
-        OccurrenceRange, VisibleCalendar,
+        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, ConferenceChange, EventTime,
+        EventTransparency, OccurrenceRange, VisibleCalendar,
     },
     ports::{
-        CalendarCreationRecoveryService, CalendarDeletionScope, CalendarMutationError,
-        CalendarOccurrenceService, CalendarSyncHealthReader, MeetingLinkProvider,
-        UnavailableMeetingLinks,
+        CalendarCreationRecoveryService, CalendarDeletionScope, CalendarEventDetailsReader,
+        CalendarMutationError, CalendarOccurrenceService, CalendarSyncHealthReader,
+        CalendarUpdateScope, MeetingLinkProvider, UnavailableMeetingLinks,
     },
 };
 use chrono::{DateTime, Duration, Utc};
@@ -148,6 +147,8 @@ where
         .unwrap_or_default();
         Ok((created.event.id, url))
     }
+}
+impl<O, M: CalendarEventDetailsReader, L> MacroCalendars<O, M, L> {
     /// The event's description with its management line relabeled in the
     /// booking's language, or `None` to leave the description as it is. The
     /// line only helps the guest, so a failed read moves the booking without
@@ -164,34 +165,21 @@ where
             record.booking.id,
             record.token,
         );
-        let previews = self
-            .occurrences
-            .mention_previews(
-                host,
-                vec![CalendarMentionRequestItem {
-                    event_id,
-                    occurrence_key: None,
-                }],
-            )
+        let stored = self
+            .mutations
+            .details_for_update(host, event_id, None, &CalendarUpdateScope::All)
             .await
             .inspect_err(|error| {
                 tracing::warn!(error = ?error, "failed to read a booking's calendar event description");
             })
             .ok()?;
-        match previews.into_iter().next()? {
-            CalendarMentionPreview::Accessible(event)
-                if event.viewer_event_id == Some(event_id) =>
-            {
-                relabel(event.description.as_deref()?, &url, language)
-            }
-            _ => None,
-        }
+        relabel(stored.description.as_deref()?, &url, language)
     }
 }
 impl<O, M, L> Calendars for MacroCalendars<O, M, L>
 where
     O: CalendarOccurrenceService + CalendarSyncHealthReader,
-    M: CalendarCreationRecoveryService,
+    M: CalendarCreationRecoveryService + CalendarEventDetailsReader,
     L: MeetingLinkProvider,
 {
     #[tracing::instrument(
@@ -501,7 +489,7 @@ where
                         description,
                         ..Default::default()
                     },
-                    calendar_events::domain::ports::CalendarUpdateScope::All,
+                    CalendarUpdateScope::All,
                 )
                 .await
                 .map_err(|error| calendar_failure(&error))?;
