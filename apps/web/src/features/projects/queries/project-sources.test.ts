@@ -205,7 +205,9 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
   dispose();
 });
 
-function pageDelete() {
+function pageDelete(
+  deleteRecords: (keys: string[]) => Promise<unknown> = async () => ({})
+) {
   const cache = new QueryClient();
   return createRoot((dispose) => ({
     remove: createProjectSources(
@@ -213,13 +215,51 @@ function pageDelete() {
         delete: async (id: string) =>
           id === 'refused' ? err([{ code: 'denied' }]) : ok(undefined),
       } as never,
-      { client: () => ({}) as never, cacheHost: () => undefined },
+      {
+        client: () => ({}) as never,
+        cacheHost: () => ({ deleteRecords }) as never,
+      },
       cache,
       () => 'viewer'
     ).createCommands().delete,
     dispose,
   }));
 }
+
+it('drops a project its page deleted from the cache before answering', async () => {
+  let drop = () => {};
+  const deleteRecords = vi.fn(
+    () =>
+      new Promise<unknown>((resolve) => {
+        drop = () => resolve({});
+      })
+  );
+  const { remove, dispose } = pageDelete(deleteRecords);
+
+  let answered = false;
+  const removal = (async () => {
+    await remove('launch');
+    answered = true;
+  })();
+  await vi.waitFor(() =>
+    expect(deleteRecords).toHaveBeenCalledWith(['GraphqlSoupInitiative:launch'])
+  );
+  expect(answered).toBe(false);
+
+  drop();
+  await removal;
+  expect(answered).toBe(true);
+  dispose();
+});
+
+it("answers a project page's delete when the cache cannot drop it", async () => {
+  const { remove, dispose } = pageDelete(async () => {
+    throw new Error('cache unavailable');
+  });
+
+  await expect(remove('launch')).resolves.toBeUndefined();
+  dispose();
+});
 
 it("answers a project page's own delete before its refresh lands", async () => {
   let land = () => {};
@@ -255,11 +295,13 @@ it("answers a project page's own delete before its refresh lands", async () => {
 });
 
 it("rejects a project page's refused delete without reading again", async () => {
-  const { remove, dispose } = pageDelete();
+  const deleteRecords = vi.fn(async () => ({}));
+  const { remove, dispose } = pageDelete(deleteRecords);
 
   await expect(remove('refused')).rejects.toThrow();
   expect(revalidateActivityQueries).not.toHaveBeenCalled();
   expect(removeSearchEntities).not.toHaveBeenCalled();
+  expect(deleteRecords).not.toHaveBeenCalled();
   dispose();
 });
 

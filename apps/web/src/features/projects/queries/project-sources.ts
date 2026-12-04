@@ -2,6 +2,7 @@ import { createTaskWithProperties } from '@block-md/util/taskComposerProperties'
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import {
@@ -208,13 +209,23 @@ export function createProjectSources(
       );
       // A project's page answers its own delete when the server does, as a
       // document's page does, so it toasts and leaves without waiting for the
-      // refresh, which can take seconds; Search drops the project at once too.
+      // refresh, which can take seconds. Search and the cache drop the project
+      // at once too: the server's cache deletion reaches this tab after the
+      // page has left, and the Projects list it leaves to would show the
+      // project from its cached page until its own read lands.
       const removeOne = useMutation(
         () => ({
           mutationFn: (id: string) => throwOnErr(() => client.delete(id)),
-          onSuccess: (_result, id) => {
+          onSuccess: async (_result, id) => {
             dropFromSearch(new Set([id]));
             fireAndForget(settleDeletes([id], new Set([id])), 'projects');
+            try {
+              await soup
+                .cacheHost?.()
+                ?.deleteRecords([`GraphqlSoupInitiative:${id}`]);
+            } catch (error) {
+              Telemetry.error(error);
+            }
           },
         }),
         () => cache
