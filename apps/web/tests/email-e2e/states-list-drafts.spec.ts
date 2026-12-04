@@ -83,8 +83,9 @@ for (const provider of PROVIDERS) {
       saw('STL-029');
       const queued = page.getByLabel('Queued email sends');
       await expect(queued).toContainText('Plan C');
+      // The attempt found no server, so the send waits for a connection.
       await expect(queued.getByRole('status')).toHaveText(
-        'Checking server acceptance'
+        'Waiting for a connection.'
       );
       await expect(
         queued.getByRole('button', { name: 'Cancel', exact: true })
