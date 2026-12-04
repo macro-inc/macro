@@ -165,7 +165,9 @@ regression over a stand-in transport (desktop split at 600 and 380 px, phone,
 light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
 before the agent's name truncates, the status line on each layout and as the
-DM header chip (`?activity=` and `?agent=` in the fixtures), and an agent's chat reply whose screen
+DM header chip after the tabs, cut before the title as the header narrows
+(`?activity=` and `?agent=` in the fixtures; `?teammate` adds the teammate
+sidebar's toggle, its own button right of Call), and an agent's chat reply whose screen
 links read as chips (`chat.html`): `just test-agent-screen-browser` from
 `apps/web`; `AGENT_SCREEN_SHOTS_DIR=<dir>` keeps a PNG of each state. The Browser
 Tests job of `Main Tests` runs it after a merge that changes the viewer, that

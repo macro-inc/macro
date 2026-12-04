@@ -125,7 +125,10 @@ function Fixture() {
                             <CallFullscreenProvider
                               callId={() => 'fixture-call'}
                             >
-                              <RecordingConsentHost call={useCallContext()} />
+                              <RecordingConsentHost />
+                              <Show when={!useCallContext().isInCall()}>
+                                <p class="p-4 text-ink">You left the call</p>
+                              </Show>
                               <main
                                 class="h-screen bg-page text-ink"
                                 data-call-pin={activePin() ? 'pinned' : 'auto'}

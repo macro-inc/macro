@@ -13,6 +13,7 @@ import {
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyApiValues } from '@property/types';
 import type { DateField } from '@property/utils/start-due';
+import { readStoredDate } from '@property/utils/whole-day';
 import {
   moveTaskAssignees,
   type TaskBoardColumn,
@@ -250,7 +251,10 @@ function taskDateValue(entity: TaskEntityWithProperties, definitionId: string) {
     (property) => property.definition.id === definitionId
   )?.value;
   return value?.type === 'Date' && value.value
-    ? { at: Date.parse(value.value), hasTime: value.has_time === true }
+    ? {
+        at: readStoredDate(value.value, value.has_time).getTime(),
+        hasTime: value.has_time === true,
+      }
     : undefined;
 }
 

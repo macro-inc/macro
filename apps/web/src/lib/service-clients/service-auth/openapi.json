@@ -3388,7 +3388,8 @@
     "/logout": {
       "post": {
         "tags": ["logout"],
-        "summary": "Signs this device out and tries to end the user's single sign-on sessions",
+        "summary": "Signs this device out and tries to end the user's single sign-on sessions.",
+        "description": "It needs no valid access token. A client usually signs out after its access\ntoken expired, and requiring one left both cookies, with a refresh token\nthat still worked, on the device. The cookies are always cleared. The SSO\nsessions end only for the FusionAuth user an access token FusionAuth issued\nfor this application names, expired or not: anyone can send a cookie, but\nonly FusionAuth can sign one. A browser request from a page outside\nMacro's origins is refused.",
         "operationId": "logout",
         "responses": {
           "200": {
@@ -3400,6 +3401,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A browser request from an origin outside Macro's"
           }
         }
       }

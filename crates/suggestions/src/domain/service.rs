@@ -1587,7 +1587,8 @@ where
         match &draft {
             None => problems.push(
                 "`emailDraftId` names no unsent draft in the user's own inboxes; write the reply \
-                 with `macro.email.createDraft` first, and never send it"
+                 with `macro.email.createDraft` first, only in an inbox whose `isOwn()` is true, \
+                 and never send it"
                     .to_owned(),
             ),
             Some(draft) if !check::draft_is_about(draft, &existing.about) => problems.push(
