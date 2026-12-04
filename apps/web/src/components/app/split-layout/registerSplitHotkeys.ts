@@ -24,28 +24,32 @@ function focusOwnsArrowKeys(event: KeyboardEvent | undefined) {
 }
 
 /**
- * Back or Forward's keys: in the desktop app, Meta+Arrow ('cmd' on the Mac,
- * the Windows or Super key elsewhere) first, so tooltips show it, then the
- * Option key. The web app leaves Meta+Arrow to the browser.
+ * Back or Forward's keys. The desktop app adds Meta+Arrow: Cmd on the Mac,
+ * listed first so tooltips show it, and the Windows or Super key elsewhere,
+ * listed after Alt because Windows, GNOME and KDE snap windows with it by
+ * default and the app never sees the key. The web leaves it to the browser.
  */
 function historyHotkeys(
   arrow: 'arrowleft' | 'arrowright',
   optionKey: ValidHotkey
 ): ValidHotkey[] {
   if (!isDesktopPlatform()) return [optionKey];
+  if (IS_MAC) return [`cmd+${arrow}`, optionKey];
 
-  const metaArrow: ValidHotkey = IS_MAC ? `cmd+${arrow}` : `super+${arrow}`;
-  return [metaArrow, optionKey];
+  return [optionKey, `super+${arrow}`];
 }
 
 /**
  * Meta+Arrow in a text field or editor moves the caret to the start or end
- * of the line, and a control that owns arrow keys keeps them too.
+ * of the line. A control that owns arrow keys keeps them too, and so does
+ * one marked `data-owns-meta-arrow-keys` (a PDF turns pages with them).
  */
 function focusKeepsMetaArrow(event: KeyboardEvent | undefined) {
   if (!event?.key.startsWith('Arrow')) return false;
+  if (isEditableInput(document.activeElement)) return true;
+  if (focusOwnsArrowKeys(event)) return true;
 
-  return isEditableInput(document.activeElement) || focusOwnsArrowKeys(event);
+  return !!document.activeElement?.closest('[data-owns-meta-arrow-keys]');
 }
 
 export function registerSplitHotkeys(args: {

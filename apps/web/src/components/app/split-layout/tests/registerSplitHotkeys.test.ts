@@ -75,7 +75,8 @@ describe('registerSplitHotkeys', () => {
   it('leaves Shift+Arrow to a focused control that owns arrow keys', () => {
     register();
     document.body.innerHTML =
-      '<div data-owns-arrow-keys><button id="cell"></button></div>';
+      '<div data-owns-arrow-keys><button id="cell"></button></div>' +
+      '<div data-owns-meta-arrow-keys tabindex="0" id="pdf"></div>';
     document.getElementById('cell')!.focus();
 
     const shiftDown = new KeyboardEvent('keydown', {
@@ -117,7 +118,7 @@ describe('registerSplitHotkeys', () => {
     expect(focusAdjacentSplit).toHaveBeenCalledWith('down');
   });
 
-  it('leaves Meta+Arrow to a focused text field, editor or grid', () => {
+  it('leaves Meta+Arrow to a focused text field, editor, grid or PDF', () => {
     const goBack = vi.fn();
     registerSplitHotkeys({
       splitHotkeyScope: 'split=test',
@@ -135,13 +136,14 @@ describe('registerSplitHotkeys', () => {
     });
     document.body.innerHTML =
       '<input id="field" /><div id="editor" contenteditable="true"></div>' +
-      '<div data-owns-arrow-keys><button id="cell"></button></div>';
+      '<div data-owns-arrow-keys><button id="cell"></button></div>' +
+      '<div data-owns-meta-arrow-keys tabindex="0" id="pdf"></div>';
     const metaLeft = new KeyboardEvent('keydown', {
       key: 'ArrowLeft',
       metaKey: true,
     });
 
-    for (const id of ['field', 'editor', 'cell']) {
+    for (const id of ['field', 'editor', 'cell', 'pdf']) {
       document.getElementById(id)!.focus();
       expect(goBackHandler()?.(metaLeft)).toBe(false);
     }
