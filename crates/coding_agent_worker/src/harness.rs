@@ -378,8 +378,6 @@ async fn hand_off(
     }
 }
 
-/// Relay one agent line, letting `self_knowledge` learn which session a
-/// `session/new` answer created.
 #[cfg(unix)]
 fn apply_agent(
     environment: &std::collections::BTreeMap<String, String>,
@@ -410,6 +408,10 @@ fn apply_agent(
     ))
 }
 
+/// Relay one agent line, letting `self_knowledge` learn which session a
+/// `session/new` answer created, `legacy_models` offer a legacy model
+/// catalog as the `model` option, and `codex_policy` explain a sandbox
+/// refusal.
 fn forward_to_service(
     line: &str,
     to_service: &tokio::sync::mpsc::UnboundedSender<ToServerMessage>,

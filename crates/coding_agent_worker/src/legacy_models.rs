@@ -12,6 +12,7 @@
 //! untouched.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use agent_client_protocol::schema::v1::{
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOption,
@@ -19,14 +20,17 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 #[cfg(test)]
 mod test;
 
-/// The unstable `models` field of a `session/new`, `session/load`,
-/// `session/resume` or `session/fork` answer. The ACP schema this crate
-/// builds against no longer carries it.
+const CONFIG_OPTIONS: &str = "configOptions";
+const CURRENT_VALUE: &str = "currentValue";
+
+/// The unstable `models` field of a `session/new`, `session/load` or
+/// `session/resume` answer. The ACP schema this crate builds against no
+/// longer carries it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ModelCatalog {
@@ -42,55 +46,76 @@ struct CatalogModel {
     description: Option<String>,
 }
 
+/// What a session's opening answer says about its models.
+enum Advertised {
+    /// A `model` config option of the agent's own.
+    Own,
+    /// Only a legacy catalog, as the `model` select built from it.
+    Legacy(Value),
+    /// Neither.
+    Nothing,
+}
+
+fn advertised(result: &Value) -> Advertised {
+    let options = result.get(CONFIG_OPTIONS).and_then(Value::as_array);
+    if options.is_some_and(|options| options.iter().any(is_model_option)) {
+        return Advertised::Own;
+    }
+    match result.get("models").and_then(catalog_option) {
+        Some(option) => Advertised::Legacy(option),
+        None => Advertised::Nothing,
+    }
+}
+
 /// Add a `model` config option, built from the legacy `models` catalog, to a
 /// session's opening answer that advertises no such option itself. Whether
 /// it added one.
 pub(crate) fn add_model_option(result: &mut Value) -> bool {
-    let Some(answer) = result.as_object_mut() else {
-        return false;
-    };
-    let Some(option) = answer.get("models").and_then(catalog_option) else {
-        return false;
-    };
-
-    let options = answer
-        .entry("configOptions")
-        .or_insert_with(|| Value::Array(Vec::new()));
-    if options.is_null() {
-        *options = Value::Array(Vec::new());
+    match advertised(result) {
+        Advertised::Legacy(option) => push_option(result, option),
+        Advertised::Own | Advertised::Nothing => false,
     }
-    let Some(options) = options.as_array_mut() else {
-        return false;
-    };
-    if options.iter().any(is_model_option) {
-        return false;
-    }
-    options.push(option);
-    true
 }
 
-/// The `model` select for a catalog: its current model, or the first when it
-/// names none it lists. `None` for an empty or malformed catalog.
+/// The `model` select for a catalog, its current model selected (offered
+/// first when the catalog does not list it), or the first model when it names
+/// none. `None` for an empty or malformed catalog.
 fn catalog_option(models: &Value) -> Option<Value> {
     let catalog = ModelCatalog::deserialize(models).ok()?;
     let first = catalog.available_models.first()?.model_id.clone();
-    let current = catalog
-        .current_model_id
-        .filter(|current| {
-            catalog
-                .available_models
-                .iter()
-                .any(|model| model.model_id == *current)
-        })
-        .unwrap_or(first);
-    let choices: Vec<SessionConfigSelectOption> = catalog
+    let mut choices: Vec<SessionConfigSelectOption> = catalog
         .available_models
-        .into_iter()
+        .iter()
         .map(|model| {
-            SessionConfigSelectOption::new(SessionConfigValueId::new(model.model_id), model.name)
-                .description(model.description)
+            SessionConfigSelectOption::new(
+                SessionConfigValueId::new(model.model_id.clone()),
+                model.name.clone(),
+            )
+            .description(model.description.clone())
         })
         .collect();
+    let current = match catalog
+        .current_model_id
+        .filter(|current| !current.is_empty())
+    {
+        Some(current) => {
+            if !catalog
+                .available_models
+                .iter()
+                .any(|model| model.model_id == current)
+            {
+                choices.insert(
+                    0,
+                    SessionConfigSelectOption::new(
+                        SessionConfigValueId::new(current.clone()),
+                        current.clone(),
+                    ),
+                );
+            }
+            current
+        }
+        None => first,
+    };
     let option = SessionConfigOption::select(
         MODEL_CONFIG_ID,
         "Model",
@@ -105,6 +130,25 @@ fn is_model_option(option: &Value) -> bool {
     option.get("id").and_then(Value::as_str) == Some(MODEL_CONFIG_ID)
 }
 
+/// Append `option` to `holder`'s config options, starting the list when it
+/// is missing or null. Whether it did.
+fn push_option(holder: &mut Value, option: Value) -> bool {
+    let Some(holder) = holder.as_object_mut() else {
+        return false;
+    };
+    let options = holder
+        .entry(CONFIG_OPTIONS)
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if options.is_null() {
+        *options = Value::Array(Vec::new());
+    }
+    let Some(options) = options.as_array_mut() else {
+        return false;
+    };
+    options.push(option);
+    true
+}
+
 /// Translates model selection for the sessions of one agent process, whose
 /// messages are followed by request id until the agent answers them.
 #[derive(Debug, Default)]
@@ -112,11 +156,39 @@ pub(crate) struct LegacyModels {
     /// Requests that open a session, by request id, with the session they
     /// name (`session/load` and `session/resume` answers carry no id).
     opening: HashMap<String, Option<String>>,
-    /// The config options Macro was last told, by ACP session id, for each
-    /// session whose `model` option the bridge added.
-    sessions: HashMap<String, Vec<Value>>,
+    /// Each session whose `model` option the bridge added, by ACP session id.
+    sessions: HashMap<String, LegacySession>,
     /// Config option changes on those sessions, by request id.
     changing: HashMap<String, Change>,
+    /// The catalog last seen, shared by the sessions that list the same
+    /// models: an agent can list hundreds, and its sessions never close.
+    last_catalog: Option<Arc<Value>>,
+}
+
+#[derive(Debug)]
+struct LegacySession {
+    /// The `model` select built from the agent's catalog.
+    catalog: Arc<Value>,
+    /// The model Macro was last told is selected.
+    current: String,
+    /// The agent's own options, as it last listed them.
+    others: Vec<Value>,
+}
+
+impl LegacySession {
+    fn model_option(&self) -> Value {
+        let mut option = Value::clone(&self.catalog);
+        if let Some(option) = option.as_object_mut() {
+            option.insert(CURRENT_VALUE.to_owned(), Value::from(self.current.clone()));
+        }
+        option
+    }
+
+    fn options(&self) -> Vec<Value> {
+        let mut options = self.others.clone();
+        options.push(self.model_option());
+        options
+    }
 }
 
 #[derive(Debug)]
@@ -141,7 +213,7 @@ impl LegacyModels {
             .map(str::to_owned);
 
         match method {
-            Some("session/new" | "session/load" | "session/resume" | "session/fork") => {
+            Some("session/new" | "session/load" | "session/resume") => {
                 self.opening.insert(id, session);
             }
             Some("session/set_config_option") => {
@@ -158,13 +230,18 @@ impl LegacyModels {
                     self.changing.insert(id, Change::Other { session });
                     return;
                 };
+                let Some(request) = message.as_object_mut() else {
+                    return;
+                };
 
-                let mut params = serde_json::json!({"sessionId": session, "modelId": model});
-                if let Some(meta) = message.pointer("/params/_meta") {
-                    params["_meta"] = meta.clone();
+                let mut params = Map::new();
+                params.insert("sessionId".to_owned(), Value::from(session.clone()));
+                params.insert("modelId".to_owned(), Value::from(model.clone()));
+                if let Some(meta) = request.get("params").and_then(|params| params.get("_meta")) {
+                    params.insert("_meta".to_owned(), meta.clone());
                 }
-                message["method"] = Value::from("session/set_model");
-                message["params"] = params;
+                request.insert("method".to_owned(), Value::from("session/set_model"));
+                request.insert("params".to_owned(), Value::Object(params));
                 self.changing.insert(id, Change::Model { session, model });
             }
             _ => {}
@@ -191,45 +268,105 @@ impl LegacyModels {
         };
 
         if let Some(named) = self.opening.remove(&id) {
-            let Some(result) = message.get_mut("result") else {
-                return false;
-            };
-            let session = result
-                .get("sessionId")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or(named);
-            let Some(session) = session else {
-                return false;
-            };
-            if !add_model_option(result) {
-                self.sessions.remove(&session);
-                return false;
-            }
-            self.sessions.insert(session, config_options(result));
-            return true;
+            return self.opened(message, named);
         }
-
         let Some(change) = self.changing.remove(&id) else {
             return false;
         };
-        // A refusal goes to Macro as the agent sent it.
-        let Some(result) = message.get_mut("result") else {
+        // A refusal, or an agent that did not find the session (`null`),
+        // goes to Macro as the agent sent it.
+        let Some(result) = message
+            .get_mut("result")
+            .filter(|result| result.is_object())
+        else {
+            if let Change::Model { .. } = change {
+                let code = message.pointer("/error/code").and_then(Value::as_i64);
+                tracing::warn!(
+                    code = ?code,
+                    "the agent refused a model change sent as session/set_model"
+                );
+            }
             return false;
         };
         match change {
             Change::Model { session, model } => {
-                let Some(options) = self.sessions.get_mut(&session) else {
+                let Some(state) = self.sessions.get_mut(&session) else {
                     return false;
                 };
-                if let Some(option) = options.iter_mut().find(|option| is_model_option(option)) {
-                    option["currentValue"] = Value::from(model);
-                }
-                *result = serde_json::json!({"configOptions": options.clone()});
+                state.current = model;
+                let mut answer = Map::new();
+                answer.insert(CONFIG_OPTIONS.to_owned(), Value::Array(state.options()));
+                *result = Value::Object(answer);
                 true
             }
             Change::Other { session } => self.keep_model_option(&session, result),
         }
+    }
+
+    /// Follow a session through the answer that opened it: start (or renew)
+    /// translating for a legacy catalog, stop for an agent's own `model`
+    /// option, and keep the added option when a reopening lists neither.
+    fn opened(&mut self, message: &mut Value, named: Option<String>) -> bool {
+        let Some(result) = message
+            .get_mut("result")
+            .filter(|result| result.is_object())
+        else {
+            return false;
+        };
+        let session = result
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or(named);
+        let Some(session) = session else {
+            return false;
+        };
+
+        match advertised(result) {
+            Advertised::Legacy(option) => {
+                let current = option
+                    .get(CURRENT_VALUE)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let models = option
+                    .get("options")
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len);
+                let state = LegacySession {
+                    catalog: self.share(option),
+                    current,
+                    others: config_options(result),
+                };
+                if !push_option(result, state.model_option()) {
+                    return false;
+                }
+                tracing::info!(
+                    acp_session = %session,
+                    models,
+                    "the agent lists its models the legacy way; offering them as the model option"
+                );
+                self.sessions.insert(session, state);
+                true
+            }
+            Advertised::Own => {
+                self.sessions.remove(&session);
+                false
+            }
+            Advertised::Nothing => self.keep_model_option(&session, result),
+        }
+    }
+
+    /// The shared copy of `option`'s catalog.
+    fn share(&mut self, option: Value) -> Arc<Value> {
+        if let Some(last) = &self.last_catalog
+            && last.get("options") == option.get("options")
+        {
+            return Arc::clone(last);
+        }
+        let catalog = Arc::new(option);
+        self.last_catalog = Some(Arc::clone(&catalog));
+        catalog
     }
 
     /// A `config_option_update` lists every option, so it must keep the added
@@ -261,29 +398,22 @@ impl LegacyModels {
         self.keep_model_option(&session, update)
     }
 
-    /// Put the session's added `model` option back into `holder`'s
-    /// `configOptions` when the agent left it out, and remember the result.
-    /// Whether it put it back.
+    /// Put the session's added `model` option into the options `holder`
+    /// lists, and remember the agent's own. An agent that now lists a `model`
+    /// option itself is no longer translated. Whether it changed `holder`.
     fn keep_model_option(&mut self, session: &str, holder: &mut Value) -> bool {
-        let Some(known) = self.sessions.get_mut(session) else {
+        let Some(options) = holder.get(CONFIG_OPTIONS).and_then(Value::as_array) else {
             return false;
         };
-        let Some(options) = holder
-            .get_mut("configOptions")
-            .and_then(Value::as_array_mut)
-        else {
+        if options.iter().any(is_model_option) {
+            self.sessions.remove(session);
             return false;
-        };
-
-        let mut added = false;
-        if !options.iter().any(is_model_option)
-            && let Some(model) = known.iter().find(|option| is_model_option(option))
-        {
-            options.push(model.clone());
-            added = true;
         }
-        *known = options.clone();
-        added
+        let Some(state) = self.sessions.get_mut(session) else {
+            return false;
+        };
+        state.others = options.clone();
+        push_option(holder, state.model_option())
     }
 }
 
@@ -298,7 +428,7 @@ fn request_id(message: &Value) -> Option<String> {
 
 fn config_options(result: &Value) -> Vec<Value> {
     result
-        .get("configOptions")
+        .get(CONFIG_OPTIONS)
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default()

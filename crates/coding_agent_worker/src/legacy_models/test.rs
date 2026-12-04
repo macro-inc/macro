@@ -36,7 +36,7 @@ fn a_legacy_catalog_becomes_the_model_option() {
 }
 
 #[test]
-fn a_catalog_whose_current_model_is_not_listed_selects_the_first() {
+fn an_unlisted_current_model_is_offered_first() {
     let mut result = json!({
         "sessionId": "acp-1",
         "configOptions": null,
@@ -48,7 +48,15 @@ fn a_catalog_whose_current_model_is_not_listed_selects_the_first() {
 
     assert!(add_model_option(&mut result));
 
-    assert_eq!(result["configOptions"][0]["currentValue"], "custom:fast");
+    let option = &result["configOptions"][0];
+    assert_eq!(option["currentValue"], "custom:retired");
+    assert_eq!(
+        option["options"],
+        json!([
+            {"value": "custom:retired", "name": "custom:retired"},
+            {"value": "custom:fast", "name": "Fast"}
+        ])
+    );
 }
 
 #[test]
@@ -271,4 +279,138 @@ fn a_config_option_update_keeps_the_added_model_option() {
     let mut passed = chunk.clone();
     assert!(!legacy_models.inbound(&mut passed));
     assert_eq!(passed, chunk);
+}
+
+/// A legacy session `acp-1`, opened through `models` by request 1.
+fn opened_legacy_session() -> LegacyModels {
+    let mut legacy_models = LegacyModels::default();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 1, "method": "session/new",
+        "params": {"cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    let mut opened = json!({"jsonrpc": "2.0", "id": 1, "result": {
+        "sessionId": "acp-1",
+        "models": {
+            "availableModels": [
+                {"modelId": "custom:fast", "name": "Fast"},
+                {"modelId": "custom:good", "name": "Good"}
+            ],
+            "currentModelId": "custom:fast"
+        }
+    }});
+    assert!(legacy_models.inbound(&mut opened));
+    legacy_models
+}
+
+#[test]
+fn a_model_change_on_a_session_the_agent_lost_is_not_confirmed() {
+    let mut legacy_models = opened_legacy_session();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": "set-2", "method": "session/set_config_option",
+        "params": {"sessionId": "acp-1", "configId": "model", "value": "custom:good"}
+    }));
+    // The agent answers `null` for a session it does not know.
+    let lost = json!({"jsonrpc": "2.0", "id": "set-2", "result": null});
+    let mut answer = lost.clone();
+
+    assert!(!legacy_models.inbound(&mut answer));
+    assert_eq!(answer, lost);
+}
+
+#[test]
+fn a_reopened_session_without_a_catalog_keeps_its_model_option() {
+    let mut legacy_models = opened_legacy_session();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 2, "method": "session/set_config_option",
+        "params": {"sessionId": "acp-1", "configId": "model", "value": "custom:good"}
+    }));
+    legacy_models.inbound(&mut json!({"jsonrpc": "2.0", "id": 2, "result": {}}));
+    // Macro resumes the live session, and this time the agent lists no models.
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 3, "method": "session/resume",
+        "params": {"sessionId": "acp-1", "cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    let mut resumed = json!({"jsonrpc": "2.0", "id": 3, "result": {"configOptions": []}});
+
+    assert!(legacy_models.inbound(&mut resumed));
+    assert_eq!(
+        resumed["result"]["configOptions"][0]["currentValue"],
+        "custom:good"
+    );
+
+    let mut change = json!({
+        "jsonrpc": "2.0", "id": 4, "method": "session/set_config_option",
+        "params": {"sessionId": "acp-1", "configId": "model", "value": "custom:fast"}
+    });
+    legacy_models.outbound(&mut change);
+    assert_eq!(change["method"], "session/set_model");
+}
+
+#[test]
+fn an_agent_that_starts_listing_its_own_model_option_is_left_alone() {
+    let mut legacy_models = opened_legacy_session();
+    let own = json!([{
+        "id": "model", "name": "Model", "type": "select",
+        "currentValue": "custom:fast", "options": [{"value": "custom:fast", "name": "Fast"}]
+    }]);
+    let mut update = json!({"jsonrpc": "2.0", "method": "session/update", "params": {
+        "sessionId": "acp-1",
+        "update": {"sessionUpdate": "config_option_update", "configOptions": own.clone()}
+    }});
+
+    assert!(!legacy_models.inbound(&mut update));
+    assert_eq!(update["params"]["update"]["configOptions"], own);
+
+    let change = json!({
+        "jsonrpc": "2.0", "id": 2, "method": "session/set_config_option",
+        "params": {"sessionId": "acp-1", "configId": "model", "value": "custom:fast"}
+    });
+    let mut sent = change.clone();
+    legacy_models.outbound(&mut sent);
+    assert_eq!(sent, change);
+}
+
+#[test]
+fn sessions_with_the_same_catalog_share_it() {
+    let mut legacy_models = opened_legacy_session();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": "open-2", "method": "session/new",
+        "params": {"cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    assert!(
+        legacy_models.inbound(&mut json!({"jsonrpc": "2.0", "id": "open-2", "result": {
+            "sessionId": "acp-2",
+            "models": {
+                "availableModels": [
+                    {"modelId": "custom:fast", "name": "Fast"},
+                    {"modelId": "custom:good", "name": "Good"}
+                ],
+                "currentModelId": "custom:good"
+            }
+        }}))
+    );
+
+    let first = &legacy_models.sessions["acp-1"];
+    let second = &legacy_models.sessions["acp-2"];
+    assert!(Arc::ptr_eq(&first.catalog, &second.catalog));
+    assert_eq!(first.model_option()["currentValue"], "custom:fast");
+    assert_eq!(second.model_option()["currentValue"], "custom:good");
+}
+
+#[test]
+fn ids_of_another_type_are_other_requests() {
+    let mut legacy_models = LegacyModels::default();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 1, "method": "session/new",
+        "params": {"cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    // `"1"` is not the request `1`.
+    let other = json!({"jsonrpc": "2.0", "id": "1", "result": {
+        "sessionId": "acp-1",
+        "models": {"availableModels": [{"modelId": "custom:fast", "name": "Fast"}]}
+    }});
+    let mut answer = other.clone();
+
+    assert!(!legacy_models.inbound(&mut answer));
+    assert_eq!(answer, other);
 }

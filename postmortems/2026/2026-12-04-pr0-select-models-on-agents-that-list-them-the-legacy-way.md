@@ -58,8 +58,8 @@ in its Docker image: the probe answered an empty option list, and
 
 ## Prevention
 
-`legacy_models/test.rs` covers the catalog translation, refusals, loads and
-other options; `acp_probe/test.rs` probes an agent with only a legacy
+`legacy_models/test.rs` covers the catalog translation, refusals, lost and
+reopened sessions, and other options; `acp_probe/test.rs` probes an agent with only a legacy
 catalog; `harness/test.rs` runs a bridge against a shell agent that takes
 models only through `session/set_model`, and fails without the rewrite.
 
