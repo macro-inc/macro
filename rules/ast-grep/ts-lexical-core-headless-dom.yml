@@ -1,0 +1,26 @@
+id: ts-lexical-core-headless-dom
+language: typescript
+severity: error
+message: Test DOM values with Lexical's `isHTMLElement`/`isDOMNode` (or `nodeName`), not `instanceof` a DOM class. These node hooks also run headless, where DOM classes are not globals.
+note: |-
+  The lexical service exports email HTML from these nodes under Bun with only
+  linkedom's `window`, `document`, `DOMParser` and `MutationObserver`
+  installed. `instanceof HTMLElement` in `TaskListNode.exportDOM` threw
+  "HTMLElement is not defined" there, so every agent email with a list failed
+  to send.
+files:
+  - packages/lexical-core/**
+ignores:
+  - '**/*.test.ts'
+  - '**/tests/**'
+rule:
+  pattern: $VALUE instanceof $CLASS
+  inside:
+    stopBy: end
+    kind: method_definition
+    has:
+      field: name
+      regex: ^(createDOM|exportDOM|importDOM)$
+constraints:
+  CLASS:
+    regex: ^(HTML[A-Za-z]*Element|SVG[A-Za-z]*Element|Element|Node|Text|DocumentFragment|Window)$
