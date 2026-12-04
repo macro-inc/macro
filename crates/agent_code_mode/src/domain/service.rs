@@ -13,7 +13,7 @@ use super::*;
 
 /// Session-bound execution and reads. Inbound adapters supply authenticated facts.
 #[async_trait]
-pub trait SessionCodeMode: Send + Sync + 'static {
+pub trait SessionCodeMode: CodeModeKinds {
     /// Execute as the selected account, bound to the originating prompt's turn.
     async fn execute(
         &self,
@@ -39,6 +39,13 @@ struct Inner {
     turns: Arc<dyn ExecutionTurns>,
     images: Arc<dyn ModelImages>,
     admission: Arc<Semaphore>,
+    /// The owner's `enable-agent-permissions` flag.
+    rollout: Arc<dyn OwnerRollout>,
+    /// The permission gate; absent until its parts are wired, when a
+    /// permissions turn's programs are refused.
+    gate: Option<Arc<PermissionGate>>,
+    /// Each recent turn's code-mode kind, as it was first resolved.
+    kinds: std::sync::Mutex<super::kinds::TurnKinds>,
 }
 
 /// Code-mode policy over interchangeable execution, credential, and storage capabilities.
@@ -62,7 +69,40 @@ impl CodeModeService {
             turns,
             images,
             admission: Arc::new(Semaphore::new(limits.max_running + limits.max_queued)),
+            rollout: Arc::new(RolloutOff),
+            gate: None,
+            kinds: std::sync::Mutex::default(),
         }))
+    }
+
+    /// Resolve each turn's kind from `rollout` (the owner's
+    /// `enable-agent-permissions` flag) and check permissions programs with
+    /// `gate`. Without this every turn is TypeScript; with the flag on and no
+    /// gate, a permissions turn's programs are refused and nothing runs.
+    #[must_use]
+    pub fn with_permissions(
+        self,
+        rollout: Arc<dyn OwnerRollout>,
+        gate: Option<Arc<PermissionGate>>,
+    ) -> Self {
+        Self(Arc::new(Inner {
+            executor: self.0.executor.clone(),
+            credentials: Arc::clone(&self.0.credentials),
+            store: Arc::clone(&self.0.store),
+            turns: Arc::clone(&self.0.turns),
+            images: Arc::clone(&self.0.images),
+            admission: Arc::clone(&self.0.admission),
+            rollout,
+            gate,
+            kinds: std::sync::Mutex::default(),
+        }))
+    }
+
+    fn turn_kinds(&self) -> std::sync::MutexGuard<'_, super::kinds::TurnKinds> {
+        self.0
+            .kinds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Load the images a successful result returned, so the model sees them.
@@ -109,6 +149,7 @@ impl CodeModeService {
     ) -> Result<String, CodeModeError> {
         match program {
             Program::Source(source) => Ok(source),
+            Program::Sdk(program) => Ok(program.sdk),
             Program::Revision(revision) => {
                 let earlier = match self.0.store.get(session, revision.execution_id).await {
                     Ok(record) => record,
@@ -129,14 +170,16 @@ impl CodeModeService {
         &self,
         mut identity: ExecutionIdentity,
         execution: ExecutionId,
-        request: ExecuteRequest,
+        planned: Planned,
         cancel: CancellationToken,
     ) -> Result<(ExecutionReceipt, Option<MacroUserIdStr<'static>>), CodeModeError> {
         let mut record = ExecutionRecord {
             execution_id: execution,
             acting_as: Some(identity.acting_as),
             turn_id: Some(identity.turn),
-            source: request.source.clone(),
+            source: planned.source().to_owned(),
+            module: planned.module().cloned(),
+            permission: None,
             status: ExecutionStatus::Running,
             result: None,
             error: None,
@@ -149,7 +192,8 @@ impl CodeModeService {
             Err(CodeModeError::Duplicate) => {
                 match self.0.store.get(identity.session, execution).await {
                     Ok(existing)
-                        if existing.source == request.source
+                        if existing.source == record.source
+                            && existing.module == record.module
                             && existing.acting_as == Some(identity.acting_as)
                             && existing.turn_id == Some(identity.turn) =>
                     {
@@ -182,15 +226,87 @@ impl CodeModeService {
             return Ok((receipt(&record), None));
         }
         let executor = self.0.executor.as_ref().ok_or(CodeModeError::Unavailable)?;
-        // A program with type errors stops here, before the owner is asked
-        // to approve it or a credential is minted for it.
-        if let Err(outcome) = executor
-            .check_program(&request, SESSION_PROGRAM, cancel.clone())
+        // The permission gate's span: one per permissions program, never
+        // with its code.
+        let gate_span = match &planned {
+            Planned::TypeScript(_) => tracing::Span::none(),
+            Planned::Permissions { .. } => tracing::info_span!(
+                "agent_permissions.gate",
+                execution_id = %identity.execution,
+                methods = tracing::field::Empty,
+                outcome = tracing::field::Empty,
+                approval_id = tracing::field::Empty,
+            ),
+        };
+        // A program with type errors, or one the permission gate refuses,
+        // stops here, before the owner is asked to approve it or a
+        // credential is minted for it.
+        let mut asked = Vec::new();
+        match &planned {
+            Planned::TypeScript(request) => {
+                if let Err(outcome) = executor
+                    .check_program(request, SESSION_PROGRAM, cancel.clone())
+                    .await
+                {
+                    (record.status, record.result, record.error) =
+                        settle_unrun(outcome, Reviews::Allowed);
+                    self.0.store.save(identity.session, &record).await?;
+                    return Ok((receipt(&record), None));
+                }
+            }
+            Planned::Permissions { program, gate, .. } => {
+                match gate
+                    .admit(&identity, program)
+                    .instrument(gate_span.clone())
+                    .await
+                {
+                    Ok(admitted) => {
+                        gate_span.record("methods", admitted.methods);
+                        asked = admitted.asked;
+                    }
+                    Err(stop) => return self.stop(&identity, record, &gate_span, stop).await,
+                }
+            }
+        }
+        let actor = match self
+            .0
+            .credentials
+            .approve(&identity, &record.source, cancel.clone())
             .await
         {
-            (record.status, record.result, record.error) = settle_unrun(outcome, Reviews::Allowed);
-            self.0.store.save(identity.session, &record).await?;
-            return Ok((receipt(&record), None));
+            Ok(actor) => actor,
+            Err(error) => {
+                record.status = ExecutionStatus::Failed;
+                record.error = Some(error.to_string());
+                self.0.store.save(identity.session, &record).await?;
+                return Err(error);
+            }
+        };
+        if let Planned::Permissions { program, gate, .. } = &planned {
+            if !asked.is_empty() {
+                match gate
+                    .hold(&identity, program, &asked, &cancel)
+                    .instrument(gate_span.clone())
+                    .await
+                {
+                    Ok((permission, approval_id)) => {
+                        if let Some(id) = approval_id {
+                            gate_span.record("approval_id", id.as_str());
+                        }
+                        record.permission = Some(permission);
+                    }
+                    Err(stop) => return self.stop(&identity, record, &gate_span, stop).await,
+                }
+                // The turn it was asked in ended while it waited.
+                if !active_turn(&self.0, &identity).await {
+                    let stop = super::gate::turn_ended(identity.owner.email_str(), &asked);
+                    return self.stop(&identity, record, &gate_span, Ok(stop)).await;
+                }
+            }
+            gate_span.record(
+                "outcome",
+                if asked.is_empty() { "allowed" } else { "asked" },
+            );
         }
         let IssuedRun {
             environment,
@@ -198,7 +314,7 @@ impl CodeModeService {
         } = match self
             .0
             .credentials
-            .issue(&identity, &request.source, cancel.clone())
+            .issue(&identity, actor, cancel.clone())
             .await
         {
             Ok(issued) => issued,
@@ -216,9 +332,27 @@ impl CodeModeService {
             return Ok((receipt(&record), None));
         }
         let (progress, mut updates) = tokio::sync::mpsc::channel(512);
-        let execution =
-            executor.execute_program_with_progress(request, environment, cancel.clone(), progress);
-        tokio::pin!(execution);
+        let mut execution: std::pin::Pin<Box<dyn Future<Output = Outcome> + Send + '_>> =
+            match planned {
+                Planned::TypeScript(request) => executor.execute_program_with_progress(
+                    request,
+                    environment,
+                    cancel.clone(),
+                    progress,
+                ),
+                Planned::Permissions {
+                    program,
+                    timeout_ms,
+                    gate,
+                } => {
+                    let cancel = cancel.clone();
+                    Box::pin(async move {
+                        gate.runner
+                            .run(&program, timeout_ms, environment, cancel, progress)
+                            .await
+                    })
+                }
+            };
         // Stateless MCP requests can outlive their HTTP caller. Check shared
         // turn state so Stop also cancels work handled by another replica.
         let watch_turn = async {
@@ -273,6 +407,63 @@ impl CodeModeService {
         record.error = error;
         self.0.store.save(identity.session, &record).await?;
         Ok((receipt(&record), Some(acting_user)))
+    }
+
+    /// Settle a program the gate stopped: a refusal is recorded as failed
+    /// with the gate's error and permission; a failure to check is recorded
+    /// and returned.
+    async fn stop(
+        &self,
+        identity: &ExecutionIdentity,
+        mut record: ExecutionRecord,
+        span: &tracing::Span,
+        stop: Result<super::gate::GateStop, CodeModeError>,
+    ) -> Result<(ExecutionReceipt, Option<MacroUserIdStr<'static>>), CodeModeError> {
+        record.status = ExecutionStatus::Failed;
+        match stop {
+            Ok(stop) => {
+                span.record("outcome", stop.outcome);
+                record.error = Some(stop.error);
+                record.permission = stop.permission;
+                self.0.store.save(identity.session, &record).await?;
+                Ok((receipt(&record), None))
+            }
+            Err(error) => {
+                span.record("outcome", "unavailable");
+                record.error = Some(error.to_string());
+                self.0.store.save(identity.session, &record).await?;
+                Err(error)
+            }
+        }
+    }
+}
+
+/// What an admitted execution runs.
+enum Planned {
+    /// A type-checked TypeScript module.
+    TypeScript(ExecuteRequest),
+    /// A permissions program and the gate that checks it.
+    Permissions {
+        program: SdkProgram,
+        timeout_ms: u64,
+        gate: Arc<PermissionGate>,
+    },
+}
+
+impl Planned {
+    /// What the record keeps as its source: the module, or the `sdk`.
+    fn source(&self) -> &str {
+        match self {
+            Self::TypeScript(request) => &request.source,
+            Self::Permissions { program, .. } => &program.sdk,
+        }
+    }
+
+    fn module(&self) -> Option<&String> {
+        match self {
+            Self::TypeScript(_) => None,
+            Self::Permissions { program, .. } => program.module.as_ref(),
+        }
     }
 }
 
@@ -532,15 +723,36 @@ impl SessionCodeMode for CodeModeService {
             .owner_user()
             .map_err(|_| CodeModeError::Forbidden)?
             .clone();
+        let kind = session_code_mode_kind(self, session).await;
+        refuse_other_kind(kind, &request.program)?;
         let revision_of = match &request.program {
-            Program::Source(_) => None,
+            Program::Source(_) | Program::Sdk(_) => None,
             Program::Revision(revision) => Some(revision.execution_id),
         };
-        let request = ExecuteRequest {
-            source: self.module(session.id, request.program).await?,
-            timeout_ms: request.timeout_ms,
+        let planned = match request.program {
+            Program::Sdk(program) => {
+                // Fail closed: with no gate wired, nothing unchecked runs.
+                let gate = self
+                    .0
+                    .gate
+                    .clone()
+                    .ok_or_else(|| CodeModeError::Invalid(PERMISSIONS_UNAVAILABLE.into()))?;
+                validate_sdk(&program, request.timeout_ms)?;
+                Planned::Permissions {
+                    program,
+                    timeout_ms: request.timeout_ms,
+                    gate,
+                }
+            }
+            program => {
+                let request = ExecuteRequest {
+                    source: self.module(session.id, program).await?,
+                    timeout_ms: request.timeout_ms,
+                };
+                validate_request(&request)?;
+                Planned::TypeScript(request)
+            }
         };
-        validate_request(&request)?;
         let permit = Arc::clone(&self.0.admission)
             .try_acquire_owned()
             .map_err(|_| CodeModeError::Busy)?;
@@ -561,7 +773,7 @@ impl SessionCodeMode for CodeModeService {
             execution_id = %execution,
             assigned_execution_id = tracing::field::Empty,
             revision_of = revision_of.map(tracing::field::display),
-            source_bytes = request.source.len(),
+            source_bytes = planned.source().len(),
             status = tracing::field::Empty,
             activity = tracing::field::Empty,
             result_bytes = tracing::field::Empty,
@@ -576,7 +788,7 @@ impl SessionCodeMode for CodeModeService {
             withheld,
             async move {
                 let _permit = permit;
-                let mut result = service.run(identity, execution, request, cancel).await;
+                let mut result = service.run(identity, execution, planned, cancel).await;
                 // Image reads stay inside the admission budget, and show only
                 // files the account the execution acted as owns.
                 if let Ok((receipt, acting_user)) = &mut result {
@@ -740,6 +952,67 @@ pub(super) fn settle_unrun(
     }
 }
 
+/// Reject a permissions program the runner would refuse, before anything
+/// is recorded: the same limits as a TypeScript module, for each piece.
+fn validate_sdk(program: &SdkProgram, timeout_ms: u64) -> Result<(), CodeModeError> {
+    let max = Limits::default().max_source_bytes;
+    if program.sdk.trim().is_empty()
+        || program.sdk.len() > max
+        || program
+            .module
+            .as_ref()
+            .is_some_and(|module| module.len() > max)
+        || timeout_ms == 0
+        || timeout_ms > 30_000
+    {
+        return Err(CodeModeError::Invalid("Provide a nonempty sdk program and an optional module, each at most 64 KiB, and timeout_ms between 1 and 30000.".into()));
+    }
+    Ok(())
+}
+
+/// Refuse a program of the other kind than the turn's, before anything is
+/// recorded: a tool list the agent read before the kind changed can't run
+/// the other mode.
+fn refuse_other_kind(kind: CodeModeKind, program: &Program) -> Result<(), CodeModeError> {
+    match (kind, program) {
+        (CodeModeKind::TypeScript, Program::Source(_) | Program::Revision(_))
+        | (CodeModeKind::Permissions, Program::Sdk(_)) => Ok(()),
+        (CodeModeKind::TypeScript, Program::Sdk(_)) => {
+            Err(CodeModeError::Invalid(TYPESCRIPT_ONLY_PROGRAM.into()))
+        }
+        (CodeModeKind::Permissions, Program::Source(_) | Program::Revision(_)) => {
+            Err(CodeModeError::Invalid(PERMISSIONS_ONLY_PROGRAM.into()))
+        }
+    }
+}
+
+#[async_trait]
+impl CodeModeKinds for CodeModeService {
+    async fn code_mode_kind(
+        &self,
+        session: AgentSessionId,
+        owner: &MacroUserIdStr<'static>,
+    ) -> CodeModeKind {
+        // A turn that cannot be read resolves afresh: it can run nothing, as
+        // `execute` reads the same turn and refuses.
+        let turn = self.0.turns.active(session).await.ok().flatten();
+        if let Some(turn) = turn
+            && let Some(kind) = self.turn_kinds().get(session, turn)
+        {
+            return kind;
+        }
+        let kind = if self.0.rollout.enabled(owner).await {
+            CodeModeKind::Permissions
+        } else {
+            CodeModeKind::TypeScript
+        };
+        match turn {
+            Some(turn) => self.turn_kinds().settle(session, turn, kind),
+            None => kind,
+        }
+    }
+}
+
 /// Reject requests the runner would refuse, before minting a credential.
 pub(super) fn validate_request(request: &ExecuteRequest) -> Result<(), CodeModeError> {
     if request.source.trim().is_empty()
@@ -760,6 +1033,7 @@ fn receipt(record: &ExecutionRecord) -> ExecutionReceipt {
         result: record.result.clone(),
         error: execution_error(record),
         model_media: Vec::new(),
+        permission: record.permission.clone(),
     }
 }
 
