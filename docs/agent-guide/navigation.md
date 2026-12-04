@@ -1894,7 +1894,12 @@ any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leav
 `MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
 selected one too, leaves focus in the field, so typing goes on there (arrow
 keys on a focused category still move between categories); the menu opens on All again,
-except that a category shortcut opens it on its category. Enter and Shift+Enter
+except that a category shortcut opens it on its category. Esc, a click outside
+and Cmd+K again (`CommandState.dismiss`) keep what was typed, with the
+composer's draft (Search for included); the next opening on All shows it again
+with its text selected (`restoringDraft`), so typing replaces it. Choosing a
+row or finishing in the composer (`close`) uses it up; a category shortcut,
+entity actions and a command scope open without it and leave it for later. Enter and Shift+Enter
 never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
 

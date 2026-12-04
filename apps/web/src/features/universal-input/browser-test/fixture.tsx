@@ -800,7 +800,7 @@ export function UniversalInputFixture(
     },
     onSubmitted: () => (props.command ? props.command.onComplete() : focus?.()),
     initialDraft: props.command
-      ? { ...emptyDraft(), text: props.command.text }
+      ? (props.command.draft ?? { ...emptyDraft(), text: props.command.text })
       : undefined,
   });
   createEffect(
@@ -814,6 +814,7 @@ export function UniversalInputFixture(
   );
   createEffect(() => props.command?.onSendingChange?.(state.sending()));
   onCleanup(() => props.command?.onSendingChange?.(false));
+  createEffect(() => props.command?.onDraftChange?.(state.draft()));
   return (
     <QueryClientProvider client={queryClient}>
       <UserContextProvider>

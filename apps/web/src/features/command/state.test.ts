@@ -27,6 +27,81 @@ describe('command menu query', () => {
   });
 });
 
+/** One opening of the menu, as `CommandMenu` runs its hooks around it. */
+function opening(setUp?: () => void) {
+  setUp?.();
+  CommandState.open();
+  CommandState.onMenuOpen();
+}
+
+function dismissing() {
+  CommandState.dismiss();
+  CommandState.onMenuClose();
+}
+
+describe('command menu kept draft', () => {
+  afterEach(() => {
+    // An opening that shows a kept draft and is emptied forgets it.
+    opening();
+    CommandState.setQuery('');
+    dismissing();
+  });
+
+  it('brings a dismissed search back, then drops it once acted on', () => {
+    opening();
+    CommandState.setQuery('launch plan');
+    dismissing();
+
+    opening();
+    expect(CommandState.query()).toBe('launch plan');
+    expect(CommandState.restoringDraft()?.query).toBe('launch plan');
+
+    CommandState.close();
+    CommandState.onMenuClose();
+    opening();
+    expect(CommandState.query()).toBe('');
+  });
+
+  it('keeps a dismissed search through an opening on another category', () => {
+    opening();
+    CommandState.setQuery('launch plan');
+    dismissing();
+
+    opening(() => {
+      CommandState.setCategoryFilter('people');
+      CommandState.setQuery('');
+    });
+    expect(CommandState.query()).toBe('');
+    CommandState.close();
+    CommandState.onMenuClose();
+
+    opening();
+    expect(CommandState.query()).toBe('launch plan');
+  });
+
+  it('forgets a kept search emptied by hand', () => {
+    opening();
+    CommandState.setQuery('launch plan');
+    dismissing();
+    opening();
+    CommandState.setQuery('');
+    dismissing();
+
+    opening();
+    expect(CommandState.query()).toBe('');
+  });
+
+  it('keeps what a toggle closed, as Escape does', () => {
+    opening();
+    CommandState.setQuery('launch plan');
+    CommandState.toggle();
+    CommandState.onMenuClose();
+
+    opening();
+    expect(CommandState.query()).toBe('launch plan');
+  });
+});
+
 describe('command menu category', () => {
   it('opens on All again after another category was chosen', () => {
     CommandState.onMenuOpen();

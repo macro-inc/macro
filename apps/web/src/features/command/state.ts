@@ -1,7 +1,8 @@
 import type { CommandWithInfo } from '@core/hotkey/getCommands';
 import { createControlledOpenSignal } from '@core/util/createControlledOpenSignal';
 import type { EntityData } from '@entity';
-import { type Accessor, createSignal, type Setter } from 'solid-js';
+import { type Accessor, createSignal, type Setter, untrack } from 'solid-js';
+import type { Draft } from '../universal-input/core/input';
 import type { CategoryFilter } from './types';
 
 /**
@@ -17,14 +18,33 @@ export interface CommandMenuHint {
   run: () => void;
 }
 
+/**
+ * What the menu held when it was dismissed (Escape, a click outside), given
+ * back with its text selected the next time it opens on its own.
+ */
+export interface KeptCommandDraft {
+  query: string;
+  /** The composer's draft, when the menu was showing the composer. */
+  composer?: Draft;
+}
+
 interface ICommandState {
   /** visibility */
   isOpen: Accessor<boolean>;
   setIsOpen: Setter<boolean>;
   toggle: () => void;
   open: () => void;
-  /** `returnFocus: false` leaves focus where the selected result put it. */
+  /**
+   * Closes after acting on what was typed, which the next opening drops.
+   * `returnFocus: false` leaves focus where the selected result put it.
+   */
   close: (options?: { returnFocus?: boolean }) => void;
+  /** Closes without acting, keeping what was typed for the next opening. */
+  dismiss: () => void;
+  /** The kept draft this opening shows, if it shows one. */
+  restoringDraft: () => KeptCommandDraft | undefined;
+  /** The composer's current draft, for `dismiss` to keep. */
+  setComposerDraft: (draft: Draft | undefined) => void;
   /** Let a selected destination claim focus when the menu closes. */
   focusDestinationOnClose: Accessor<boolean>;
   setFocusDestinationOnClose: Setter<boolean>;
@@ -104,6 +124,9 @@ function createCommandState(): ICommandState {
   ) => setActivePlaceholder(() => placeholder);
 
   const [hint, setHint] = createSignal<CommandMenuHint>();
+  const [kept, setKept] = createSignal<KeptCommandDraft>();
+  let composerDraft: Draft | undefined;
+  let restored = false;
 
   function registerCommandScopePlaceholder(
     scopeId: string,
@@ -120,7 +143,8 @@ function createCommandState(): ICommandState {
   }
 
   function toggle() {
-    setIsOpen((prev) => !prev);
+    if (isOpen()) dismiss();
+    else setIsOpen(true);
   }
 
   function open() {
@@ -128,7 +152,43 @@ function createCommandState(): ICommandState {
   }
 
   function close(options?: { returnFocus?: boolean }) {
+    // Acting on a kept draft uses it up; an opening for something else
+    // leaves it for the next one.
+    if (restored) setKept(undefined);
     setIsOpen(false, options?.returnFocus ?? true);
+  }
+
+  function dismiss() {
+    const text = query();
+    if (text.trim() && !isInCommandScope() && !isEntityActionMode()) {
+      setKept({
+        query: text,
+        composer: composerDraft && {
+          ...composerDraft,
+          submissionId: undefined,
+        },
+      });
+    } else if (restored) {
+      // The kept draft was emptied by hand. An opening for actions or a
+      // command that never showed it leaves it for the next one.
+      setKept(undefined);
+    }
+    setIsOpen(false, true);
+  }
+
+  // The menu mounts before `onMenuOpen` runs, reading the query the close
+  // left, so an opening of its own (All, no command scope or entity actions)
+  // shows the kept draft from its first frame.
+  function restoringDraft() {
+    const draft = kept();
+    if (!draft || query() !== draft.query) return undefined;
+    if (isInCommandScope() || isEntityActionMode()) return undefined;
+    if (categoryFilter() !== 'all') return undefined;
+    return draft;
+  }
+
+  function setComposerDraft(draft: Draft | undefined) {
+    composerDraft = draft;
   }
 
   function clearQuery() {
@@ -162,14 +222,18 @@ function createCommandState(): ICommandState {
 
   function openForEntityAction(entities: EntityData[]) {
     setEntityActionEntities(entities);
+    clearQuery();
     setIsOpen(true);
   }
 
   function onMenuClose() {
     setHint(undefined);
     // Opening clears the query too late for a menu that mounts reading it, and
-    // the previous search's results would briefly reappear.
-    clearQuery();
+    // the previous search's results would briefly reappear. A dismissed
+    // draft stays in it instead, for the next opening to show.
+    setQuery(untrack(kept)?.query ?? '');
+    composerDraft = undefined;
+    restored = false;
     // Each opening starts on All, as Raycast, Linear and Slack do; a category
     // shortcut sets its category after this, just before it opens the menu.
     resetCategoryFilter();
@@ -178,7 +242,9 @@ function createCommandState(): ICommandState {
   }
 
   function onMenuOpen() {
-    clearQuery();
+    // Runs in the menu's open effect, which must not follow the query.
+    restored = untrack(restoringDraft) !== undefined;
+    if (!restored) clearQuery();
     resetSelectedIndex();
   }
 
@@ -188,6 +254,9 @@ function createCommandState(): ICommandState {
     toggle,
     open,
     close,
+    dismiss,
+    restoringDraft,
+    setComposerDraft,
     focusDestinationOnClose,
     setFocusDestinationOnClose,
 

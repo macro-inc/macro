@@ -67,3 +67,87 @@ test('keeps the typed words in Search for when extraction fails', async ({
     '"query":"find the frogs doc that teo shared with me last week"'
   );
 });
+
+/** Opens Command K again from the page, as Cmd+K would. */
+async function reopen(page: Page) {
+  await page
+    .getByRole('button', { name: 'Open Command K', exact: true })
+    .click();
+  return page.getByRole('dialog');
+}
+
+test('brings a search closed with Escape back, selected, when Command K opens again', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('Scope');
+  await search.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await reopen(page);
+  const again = page.getByPlaceholder('Search...', { exact: true });
+  await expect(again).toBeFocused();
+  await expect(again).toHaveValue('Scope');
+  expect(
+    await again.evaluate((element: HTMLTextAreaElement) => [
+      element.selectionStart,
+      element.selectionEnd,
+    ])
+  ).toEqual([0, 'Scope'.length]);
+
+  // Typing replaces it.
+  await page.keyboard.type('Atlas');
+  await expect(again).toHaveValue('Atlas');
+});
+
+test('brings an edited Search for back after Escape closes its suggestions, then Command K', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  const text = 'search messages from julia about budget';
+  await search.fill(text);
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel budget from:');
+  const rows = dialog.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const input = again.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveText(text);
+  await expect(
+    again.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel budget from:');
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+    text
+  );
+});
+
+test('opens empty after a search was acted on', async ({ page }) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('Scope');
+  await search.press('Escape');
+  await reopen(page);
+  const again = page.getByPlaceholder('Search...', { exact: true });
+  await expect(again).toHaveValue('Scope');
+  await again.press('Enter');
+  await expect(dialog).toBeHidden();
+
+  await reopen(page);
+  await expect(page.getByPlaceholder('Search...', { exact: true })).toHaveValue(
+    ''
+  );
+});

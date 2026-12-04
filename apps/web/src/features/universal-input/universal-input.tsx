@@ -73,7 +73,7 @@ function InputContent(props: {
   onCleanup(inference.dispose);
   const controller = createUniversalInput({
     ...inference,
-    initialDraft: { ...emptyDraft(), text: session.text },
+    initialDraft: session.draft ?? { ...emptyDraft(), text: session.text },
     ...actions,
     observe: telemetry.observe,
     submit: (input) => telemetry.run(() => actions.submit(input)),
@@ -89,6 +89,7 @@ function InputContent(props: {
   createEffect(controller.observeReady);
   createEffect(() => session.onSendingChange?.(controller.sending()));
   onCleanup(() => session.onSendingChange?.(false));
+  createEffect(() => session.onDraftChange?.(controller.draft()));
   createEffect(
     on(
       () => session.text,
