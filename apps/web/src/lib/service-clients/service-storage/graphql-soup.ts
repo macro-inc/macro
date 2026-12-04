@@ -979,6 +979,12 @@ export function getGraphqlSoupClient(): Client {
     let unregisterHost: () => void = () => undefined;
     const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
       suspendOnPagehide: !native,
+      // Called from a timer, once `refetchQueries` below is bound. Offline,
+      // the socket drops and its next reconnect asks again, under the
+      // lifecycle's close and visibility guards.
+      onUpdatesMissed: () => {
+        if (navigator.onLine !== false) refetchQueries();
+      },
     });
     setCacheUpdates(subscriptionsLifecycle);
     const lifetime = new AbortController();

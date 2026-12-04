@@ -122,6 +122,7 @@ const mocks = vi.hoisted(() => {
     },
     queueDepth: () => queuedMutationCount,
     recordSubscriptionDisposal: () => cleanupOrder.push('subscriptions'),
+    recordSubscriptionsOptions: vi.fn((_options: unknown) => ({})),
     cleanupOrder: () => [...cleanupOrder],
     failInitialization: (
       error = new Error('injected initialization failure')
@@ -368,7 +369,8 @@ vi.mock('./graphql-soup-websocket', () => ({
     pong: vi.fn(),
     closed: vi.fn(),
   }),
-  createGraphqlSoupSubscriptionsLifecycle: () => ({
+  createGraphqlSoupSubscriptionsLifecycle: (options: unknown) => ({
+    ...mocks.recordSubscriptionsOptions(options),
     replace: mocks.replaceSubscriptions,
     connected: mocks.subscriptionsConnected,
     socketConnected: mocks.socketConnected,
@@ -1984,6 +1986,20 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(refetch).toHaveBeenCalledTimes(2);
       window.dispatchEvent(new Event('online'));
       expect(refetch).toHaveBeenCalledTimes(2);
+
+      // A socket break the subscriptions caught up on reads the same way.
+      const lifecycleOptions = mocks.recordSubscriptionsOptions.mock.calls.at(
+        -1
+      )?.[0] as { onUpdatesMissed?: () => void } | undefined;
+      lifecycleOptions?.onUpdatesMissed?.();
+      expect(refetch).toHaveBeenCalledTimes(3);
+      // Offline it reads nothing, then or later: the next reconnect asks.
+      const offline = vi.spyOn(navigator, 'onLine', 'get');
+      offline.mockReturnValue(false);
+      lifecycleOptions?.onUpdatesMissed?.();
+      offline.mockRestore();
+      window.dispatchEvent(new Event('online'));
+      expect(refetch).toHaveBeenCalledTimes(3);
       unbind?.();
     } finally {
       pause(false);

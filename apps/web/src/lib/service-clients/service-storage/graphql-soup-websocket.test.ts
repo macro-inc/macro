@@ -113,6 +113,7 @@ import {
   MAIL_CATCH_UP_DEADLINE_MS,
   MAIL_CATCH_UP_RETRY_MS,
   MAIL_CATCH_UP_SPREAD_MS,
+  MISSED_UPDATES_SPREAD_MS,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   SUBSCRIBE_REGISTRATION_MS,
@@ -1024,6 +1025,197 @@ describe('GraphQL Soup subscription lifecycle', () => {
     setVisibility('visible');
     await vi.advanceTimersByTimeAsync(0);
     expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('reads every mounted query again once the server listens after a reconnect, never on the first connection', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    lifecycle.connected();
+    await vi.advanceTimersByTimeAsync(
+      SUBSCRIBE_REGISTRATION_MS + MISSED_UPDATES_SPREAD_MS
+    );
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS - 1);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+
+    // Updates flowing again read nothing more.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('waits for a subscription set reattached during the wait before reading', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
+
+    // A subscription ends on the open socket and the set reattaches.
+    receive[1]?.({ hasNext: false });
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS - 1);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('reads after a set reattached while a read waited for a hidden tab, and after any reattach', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+
+    // Still hidden, a subscription ends and coming online reattaches it.
+    receive[1]?.({ hasNext: false });
+    dispatchEvent(new Event('online'));
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS - 1);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+
+    // A reattach with no break before it reads what the ended set missed.
+    receive.at(-1)?.({ hasNext: false });
+    dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('reads after the set that showing the tab reattaches, not before it', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    receive[1]?.({ hasNext: false });
+
+    // Showing the tab both releases the held read and reattaches the set.
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('spreads the read over the window after the server listens', async () => {
+    vi.useFakeTimers();
+    spreadAt(0.5);
+    const { client } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(
+      SUBSCRIBE_REGISTRATION_MS + MISSED_UPDATES_SPREAD_MS / 2 - 1
+    );
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('reads once after the last of several breaks that end close together', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    for (let flap = 0; flap < 3; flap += 1) {
+      reconnect(lifecycle);
+      await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
+    }
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('reads nothing for a break the socket closes again during, or after disposal', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    reconnect(lifecycle);
+    // Down again before the server listened: its own reconnect reads.
+    lifecycle.socketClosed();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS * 3);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+
+    lifecycle.socketConnected();
+    lifecycle.dispose();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS * 3);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+  });
+
+  it('waits for a hidden tab to show before reading what it missed', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
     lifecycle.dispose();
   });
 

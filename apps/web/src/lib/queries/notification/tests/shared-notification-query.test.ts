@@ -223,7 +223,14 @@ describe('live notification query', () => {
     expect(mocks.refetch).toHaveBeenCalledOnce();
   });
 
-  it('reads again when the websocket reconnects', () => {
+  it('leaves a websocket reconnect to the cache, which reads every mounted query again', () => {
+    setup();
+    for (const listener of mocks.reconnectListeners) listener();
+    expect(mocks.refetch).not.toHaveBeenCalled();
+  });
+
+  it('without the cache, reads again when the websocket reconnects', () => {
+    mocks.cacheHost.mockReturnValue(false);
     setup();
     for (const listener of mocks.reconnectListeners) listener();
     expect(mocks.refetch).toHaveBeenCalledOnce();
