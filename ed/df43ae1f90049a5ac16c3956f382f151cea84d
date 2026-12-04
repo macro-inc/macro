@@ -1,0 +1,29 @@
+apps/web/src/features/email-view/components/EmailList.tsx
+  s_fc1d1bd83ebfbd::t_439817448e7261 13-15,40,53,147-150,154,748-777,794-796,973
+apps/web/src/features/email-view/AGENTS.md
+  s_0a899b04421f3d::t_06a66132271f93 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eddf43ae1f90049a5ac16c3956f382f151cea84d",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fc1d1bd83ebfbd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d462d07-b852-4cf6-9752-713529b4451e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

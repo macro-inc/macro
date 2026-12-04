@@ -1,0 +1,21 @@
+apps/web/src/components/list/README.md
+  s_0a899b04421f3d::t_77d431719cca1f 117-131
+docs/agent-guide/navigation.md
+  s_0a899b04421f3d::t_dccee300d1304b 2221-2233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ebb0e4e38501dcca9510c8a3f8811ace04f292b3",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
