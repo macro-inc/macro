@@ -139,7 +139,10 @@ export function SimpleSearch() {
 
   return (
     <Show when={isOpen()}>
-      <FindBar controller={controller} />
+      <FindBar
+        class="absolute top-4 right-4 z-simple-search max-w-[calc(100%-2rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)] touch:right-3 touch:w-80 touch:max-w-[calc(100%-1.5rem)]"
+        controller={controller}
+      />
     </Show>
   );
 }

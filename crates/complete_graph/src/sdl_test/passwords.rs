@@ -1,5 +1,6 @@
 //! The Passwords GraphQL surface carries metadata only. Every type reachable
-//! from `GraphqlUser.passwordVault` and the vault mutations is pinned to an
+//! from `GraphqlUser.passwordVault`, the vault mutations and
+//! `passwordVaultUpdates` is pinned to an
 //! exact field list, so a new field fails here until someone reviews it, and
 //! no `Password*` type may have a field named like a secret.
 
@@ -148,6 +149,15 @@ fn expected() -> BTreeMap<&'static str, Vec<&'static str>> {
             "PasswordAgentRevokeScope",
             vec!["APPROVAL", "GRANT_AND_APPROVAL"],
         ),
+        (
+            "PasswordVaultUpdate",
+            vec![
+                "GraphqlCacheDeletion",
+                "PasswordAgentAccessRequest",
+                "PasswordFolder",
+                "PasswordItem",
+            ],
+        ),
     ])
 }
 
@@ -242,6 +252,32 @@ fn the_vault_surface_is_exactly_the_reviewed_metadata_fields() {
         }
     }
     mutation_signatures.sort();
+    let subscription_root = schema
+        .schema_definition
+        .subscription
+        .as_ref()
+        .expect("subscription root")
+        .to_string();
+    let ExtendedType::Object(subscriptions) = schema
+        .types
+        .get(subscription_root.as_str())
+        .expect("subscriptions")
+    else {
+        panic!("the subscription root must be an object");
+    };
+    let vault_updates = subscriptions
+        .fields
+        .get("passwordVaultUpdates")
+        .expect("passwordVaultUpdates subscription");
+    assert_eq!(
+        vault_updates
+            .arguments
+            .iter()
+            .map(|argument| format!("{}: {}", argument.name, argument.ty))
+            .collect::<Vec<_>>(),
+        ["vaultId: ID!"]
+    );
+    pending.push(vault_updates.ty.inner_named_type().to_string());
     assert_eq!(
         mutation_signatures,
         [

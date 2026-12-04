@@ -85,7 +85,6 @@ export default {
     one: 'Cleared {{count}} notification so far; still clearing',
     other: 'Cleared {{count}} notifications so far; still clearing',
   },
-  clearedNothing: 'Nothing to clear',
   clearFailed: 'Couldn’t clear notifications',
 
   // List states
@@ -139,4 +138,14 @@ export default {
   categoryCalendar: 'Calendar',
   categoryAccess: 'Access requests',
   categoryAgents: 'Agents',
+
+  // Asking to turn on desktop notifications
+  promptTitle: 'Enable notifications',
+  promptContent:
+    'Get notified about new messages, mentions, comments, and emails.',
+  promptAction: 'Enable',
+  promptNotNow: 'Not now',
+  blocked: 'Allow notification permissions, then try again.',
+  blockedMac:
+    'Open System Settings → Notifications → Macro and turn on Allow notifications.',
 };

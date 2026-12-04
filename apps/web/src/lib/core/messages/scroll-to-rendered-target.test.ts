@@ -223,6 +223,69 @@ describe('scrollToRenderedTarget', () => {
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 
+  it('keeps a held target in view when it grows past the bottom of its view', () => {
+    const { discussion, layout, top, render } = setupDocument(3000);
+    render();
+    scrollToRenderedTarget(discussion, 'm1');
+    expect(top()).toBe(150);
+
+    // A task link in the comment fills in its details after the jump.
+    layout.height = 300;
+    notifyResize();
+    expect(top()).toBe(100);
+  });
+
+  it('holds a target that grows within its view where it landed', () => {
+    const { discussion, layout, top, render } = setupDocument(3000);
+    render();
+    scrollToRenderedTarget(discussion, 'm1');
+
+    layout.height = 200;
+    notifyResize();
+    expect(top()).toBe(150);
+  });
+
+  it('holds a target that does not grow where it landed while its view shrinks', () => {
+    const { viewport, discussion, top, render } = setupDocument(3000);
+    render();
+    scrollToRenderedTarget(discussion, 'm1');
+
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 600, 200);
+    notifyResize();
+    expect(top()).toBe(150);
+  });
+
+  it('holds a target that shrinks where it landed', () => {
+    const { discussion, layout, top, render } = setupDocument(3000);
+    render();
+    scrollToRenderedTarget(discussion, 'm1');
+
+    layout.height = 60;
+    notifyResize();
+    expect(top()).toBe(150);
+  });
+
+  it('raises a grown target by no more than it grew', () => {
+    const { viewport, discussion, layout, top, render } = setupDocument(3000);
+    render();
+    scrollToRenderedTarget(discussion, 'm1');
+
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 600, 220);
+    layout.height = 110;
+    notifyResize();
+    expect(top()).toBe(140);
+  });
+
+  it('holds a target that grows taller than its view where it landed', () => {
+    const { discussion, layout, top, render } = setupDocument(3000);
+    render();
+    scrollToRenderedTarget(discussion, 'm1');
+
+    layout.height = 500;
+    notifyResize();
+    expect(top()).toBe(150);
+  });
+
   it('stops holding the target after a second', () => {
     const { discussion, layout, top, render } = setupDocument(3000);
     render();

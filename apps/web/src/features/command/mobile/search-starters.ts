@@ -14,7 +14,6 @@ import {
   searchOperatorSpans,
   searchOperatorTypeNamed,
   splitOperatorTerms,
-  splitSearchTerms,
 } from '@app/features/next-soup/core/search-operators';
 import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
 
@@ -73,7 +72,7 @@ function isOperatorToken(
   token: string,
   bindings: readonly SearchOperatorBinding[]
 ): boolean {
-  const term = splitSearchTerms(token)[0] ?? token;
+  const term = splitOperatorTerms(token)[0] ?? token;
   return (
     searchBindingsIn(token, bindings).length > 0 ||
     readsAsSearchOperator(token) ||

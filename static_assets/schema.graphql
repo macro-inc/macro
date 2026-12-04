@@ -925,6 +925,16 @@ type CompleteSubscriptionRoot {
 	behind.
 	"""
 	teamAgentMailUpdates(agentId: ID!): [TeamAgentMailUpdate!]!
+	"""
+	Changes to the vault `vaultId` as the authenticated person sees them,
+	metadata only: each payload is the items, folders and agent requests
+	that changed, re-read as them, or deletions of those they can no longer
+	see. The first payload is empty and says the subscription is
+	listening: changes made before it are not replayed, so read the vault
+	after it, and again after every resubscribe. The stream ends with an
+	error when the person loses the vault or falls behind.
+	"""
+	passwordVaultUpdates(vaultId: ID!): [PasswordVaultUpdate!]!
 }
 
 """
@@ -15238,6 +15248,12 @@ type PasswordVault {
 	"""
 	agentAccess(agentAccountId: ID!, limit: Int! = 100, cursor: String): PasswordAgentAccessStatePage!
 }
+
+"""
+One change in a vault: an entity as the subscriber now sees it, or a
+deletion of one they can no longer see.
+"""
+union PasswordVaultUpdate = PasswordItem | PasswordFolder | PasswordAgentAccessRequest | GraphqlCacheDeletion
 
 """
 An unresolved send owned by the authenticated actor, possibly from another device.

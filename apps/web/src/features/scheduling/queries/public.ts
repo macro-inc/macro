@@ -26,6 +26,7 @@ import {
   BookingRejectedError,
   type LinkFailure,
   RescheduleRefusedError,
+  TimeTakenError,
 } from '../core/booking-error';
 import type {
   Booking,
@@ -50,6 +51,19 @@ function validateReceipt(receipt: BookingReceipt): BookingReceipt {
     );
   }
   return receipt;
+}
+
+/**
+ * The service answers a booking 409 when the chosen time is no longer free:
+ * taken by someone else, or its day full. A reschedule 409 can also mean the
+ * booking changed elsewhere, which the receipt read back after it shows.
+ */
+function timeTaken(error: unknown) {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.length > 0 &&
+    error.errors.every((e) => e.code === 'CONFLICT')
+  );
 }
 
 function slotsQueryOptions(
@@ -238,6 +252,7 @@ export function createPublicBookingSource() {
           )
         );
       } catch (error) {
+        if (timeTaken(error)) throw new TimeTakenError();
         if (
           error instanceof ThrownResultError &&
           error.errors.length > 0 &&
@@ -305,6 +320,7 @@ export function createBookingReceiptSource(
           )
         );
       } catch (error) {
+        if (timeTaken(error)) throw new TimeTakenError();
         if (
           error instanceof ThrownResultError &&
           error.errors.some(

@@ -134,8 +134,13 @@ function showDetails(selected: CalendarEvent) {
   const [selection, setSelection] = createSignal<CalendarEvent | undefined>(
     selected
   );
+  const [choice, setChoice] = createSignal<number | undefined>(1);
   anchor.textContent = 'Open event details';
-  anchor.onclick = () => setSelection(selected);
+  anchor.onclick = () =>
+    batch(() => {
+      setSelection(selected);
+      setChoice((previous) => (previous ?? 0) + 1);
+    });
   document.body.append(boundary, anchor);
   render(() => (
     <>
@@ -143,8 +148,14 @@ function showDetails(selected: CalendarEvent) {
         boundary={boundary}
         anchor={() => anchor}
         event={selection}
+        selection={choice}
         timeFormat={() => '12-hour'}
-        onClose={() => setSelection(undefined)}
+        onClose={() =>
+          batch(() => {
+            setSelection(undefined);
+            setChoice(undefined);
+          })
+        }
       />
       <ImperativeDialogHost />
     </>
@@ -179,17 +190,20 @@ function showDetailsOnChip(selected: CalendarEvent) {
     selected
   );
   const [chip, setChip] = createSignal<HTMLElement | undefined>(firstChip);
+  const [choice, setChoice] = createSignal<number | undefined>(1);
   render(() => (
     <>
       <SelectedEventDetails
         boundary={boundary}
         anchor={chip}
         event={selection}
+        selection={choice}
         timeFormat={() => '12-hour'}
         onClose={() =>
           batch(() => {
             setSelection(undefined);
             setChip(undefined);
+            setChoice(undefined);
           })
         }
       />

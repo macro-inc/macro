@@ -4,8 +4,9 @@
 //! double-quoted phrases, in straight or curly quotes, so callers can build
 //! AND-of-terms queries where each quoted span counts as a single phrase term.
 //! Used by both the unified dispatch and the channel-only endpoint.
-//! [`split_operator_terms`] splits them for the operator reader, keeping an
-//! `OR` typed in quotes a word, and [`typed_terms`] keeps each as typed too.
+//! [`split_operator_terms`] splits them for the operator readers, keeping a
+//! term typed in quotes (`"from:me"`, `"-draft"`, `"OR"`) quoted, so they
+//! take it for text to find, and [`typed_terms`] keeps each as typed too.
 //! [`drop_wordless_terms`] then removes the terms no indexed text can match,
 //! [`take_left_out_terms`] reads the words a minus leaves out, and
 //! [`resolve_document_term_matching`] decides how the remaining terms combine
@@ -62,6 +63,15 @@ impl TypedTerm {
     pub(in crate::api::search) fn is_quoted_or(&self) -> bool {
         is_or(&self.text) && !self.is_or()
     }
+
+    /// Whether the term is text to find whatever it holds: typed in quotes
+    /// from its start (`"from:me"`, `"-draft"`), or the word `OR` in quotes.
+    /// A quote after an operator's name (`tag:"team offsite"`) or a minus
+    /// (`-"team lunch"`) holds that operator's value or the phrase it leaves
+    /// out instead.
+    pub(in crate::api::search) fn is_quoted(&self) -> bool {
+        self.typed.starts_with(is_phrase_quote) || self.is_quoted_or()
+    }
 }
 
 /// Splits search terms by whitespace outside double-quoted phrases, keeping
@@ -111,14 +121,16 @@ pub(in crate::api::search) fn split_search_terms(terms: &[String]) -> Vec<String
         .collect()
 }
 
-/// The terms the operator reader reads: [`split_search_terms`]'s, except that
-/// an `OR` typed in quotes keeps them (`"OR"`), so the reader takes it for the
-/// word to find rather than the `OR` that joins.
+/// The terms the operator readers read: [`split_search_terms`]'s, except that
+/// a term typed in quotes ([`TypedTerm::is_quoted`]) keeps them, in straight
+/// quotes (`"from:me"`, `"-draft"`, `"OR"`), so no reader takes it for an
+/// operator, a word a minus leaves out or the `OR` that joins. The search
+/// takes them off once every reader is done ([`as_searched`]).
 pub(in crate::api::search) fn split_operator_terms(terms: &[String]) -> Vec<String> {
     typed_terms(terms)
         .into_iter()
         .map(|term| {
-            if term.is_quoted_or() {
+            if term.is_quoted() {
                 format!("\"{}\"", term.text)
             } else {
                 term.text
@@ -127,15 +139,14 @@ pub(in crate::api::search) fn split_operator_terms(terms: &[String]) -> Vec<Stri
         .collect()
 }
 
-/// `term` as it is searched: an `OR` [`split_operator_terms`] kept in quotes
-/// without them.
+/// `term` as it is searched: without the quotes [`split_operator_terms`]
+/// kept, which are the only straight quotes a split term holds.
 pub(in crate::api::search) fn as_searched(term: String) -> String {
     match term
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
-        .filter(|word| is_or(word))
     {
-        Some(word) => word.to_string(),
+        Some(text) => text.to_string(),
         None => term,
     }
 }

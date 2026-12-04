@@ -85,7 +85,12 @@ vi.mock('../CallContext', () => ({
 }));
 
 vi.mock('../CallControls/CallControls', () => ({
-  CallControls: (props: { children?: JSX.Element }) => props.children,
+  CallControls: (props: { leading?: JSX.Element; children?: JSX.Element }) => (
+    <>
+      {props.leading}
+      {props.children}
+    </>
+  ),
 }));
 
 const discussionSlot = {
@@ -236,6 +241,9 @@ function setUpCallState(
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** The desktop recording pill's menu or the phone island's sharing control. */
+const SHARING_CONTROL = /^(Call sharing|Recording):/;
+
 beforeEach(() => {
   mocks.mobile = false;
   localStorage.removeItem('call.layout');
@@ -311,13 +319,13 @@ describe('CallOverlay muted microphone badges', () => {
     const controls = setUpCallState();
     controls.setChannelId(null);
     render(() => <CallOverlay onLeave={() => undefined} showTeamSharing />);
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
     controls.setChannelId('channel-1');
     expect(
-      screen.getByRole('button', { name: 'Call sharing: Private' })
+      screen.getByRole('button', { name: 'Recording: Keep private' })
     ).toBeTruthy();
     controls.setChannelId(null);
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
   });
 
   it('uses the guest name from the media session and hides team sharing for guests', () => {
@@ -334,7 +342,7 @@ describe('CallOverlay muted microphone badges', () => {
     expect(
       screen.getByRole('status', { name: 'Taylor Guest is muted' })
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
   });
 
   it('avoids account profile pictures in the guest participant list', () => {
@@ -408,7 +416,7 @@ describe('CallOverlay muted microphone badges', () => {
       await screen.findByRole('textbox', { name: 'Message this call' })
     ).toBeTruthy();
     expect(screen.getByText('call-id')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
   });
 
   it('renders no chat when the host supplies no discussion', () => {

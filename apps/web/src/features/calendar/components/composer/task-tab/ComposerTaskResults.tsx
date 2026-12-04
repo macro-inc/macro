@@ -39,7 +39,7 @@ export function ComposerTaskResults<T extends CalendarTask>(props: {
             class="size-4 shrink-0"
           />
           <span class="min-w-0 flex-1 truncate">
-            {task.title || t('calendar.untitledTask')}
+            {task.title || t('calendar.composerUntitledTask')}
           </span>
           <Show when={task.due}>
             {(due) => (

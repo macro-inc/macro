@@ -40,6 +40,8 @@ export function DocumentBlockContainer(
     loadingFallback?: JSX.Element;
     /** What a file the viewer couldn't read is called, e.g. "PDF". */
     fileLabel?: string;
+    /** Whether that file offers its stored upload for download. */
+    offersDownload?: boolean;
   }>
 ) {
   const documentId = useBlockId();
@@ -55,6 +57,7 @@ export function DocumentBlockContainer(
     'usesCenterBar',
     'loadingFallback',
     'fileLabel',
+    'offersDownload',
   ]);
 
   const isLoading = () => !hasBlockData() && !blockError();
@@ -126,6 +129,9 @@ export function DocumentBlockContainer(
               >
                 <FileDisplayFailedPanel
                   label={local.fileLabel ?? 'file'}
+                  downloadDocumentId={
+                    local.offersDownload ? documentId : undefined
+                  }
                   onRetry={retryLoad}
                 />
               </PreviewUnavailable>

@@ -50,7 +50,11 @@ drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
 keep it inside the phrase they match (`more or less`). Typed in quotes
 (`"OR"`, `“or”`) it is a word to find, joins nothing, and channel names keep
-it (`split_operator_terms`, `splitOperatorTerms`). `type:` also takes plurals, the Search view's names
+it (`split_operator_terms`, `splitOperatorTerms`). So is any term typed in
+quotes from its start: `"from:me"`, `“type:doc”` and `"-plan"` are searched
+as text, never drawn, read as an operator or left out, in Search, Mail and a
+channel's find bar; a quote after an operator's name or a minus
+(`tag:"team offsite"`, `-"team lunch"`) still holds its value or phrase. `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,
@@ -116,8 +120,8 @@ field also opens them unhighlighted, but leaves rows hidden with Escape
 hidden. In the Search view Escape never clears: it closes open rows (or the
 @ people menu), then leaves the field for the results with what is typed
 kept (`leaveToResults`, which focuses the split's panel without moving its
-highlighted row). The clear button (tooltip **Clear**) and, on a Mac,
-Cmd+Backspace clear the whole field as one edit that Cmd+Z in the field
+highlighted row). The clear button (tooltip **Clear**, with ⌘⌫ on a Mac) and,
+on a Mac, Cmd+Backspace clear the whole field as one edit that Cmd+Z in the field
 undoes (`clearCommand`, a hotkey on a scope of the field's box with
 `TOKENS.soup.clearSearch`, which Command K lists as **Clear search** on every
 system; elsewhere Ctrl+Backspace keeps deleting a word). The key clears only

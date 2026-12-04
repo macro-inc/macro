@@ -320,6 +320,7 @@ fn insert_graphql_context_data(
     ));
     data.insert(state.graphql_time_tracking_context.clone());
     data.insert(state.graphql_passwords_context.clone());
+    data.insert(state.graphql_password_vault_hints.clone());
     data.insert(state.graphql_time_report_context.clone());
     data.insert(state.graphql_team_agent_mail_context.clone());
     data.insert(state.graphql_team_agent_mail_hints.clone());

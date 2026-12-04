@@ -48,6 +48,15 @@ export const guides: readonly Guide[] = [
     origin: 'macro',
     license: 'AGPL-3.0',
   },
+  {
+    name: 'home-manager',
+    useWhen:
+      'Use when a tool you want is not on your computer, when you want one set up your way, or to see, undo or clean up what you installed: your environment is yours, in home/ with Home Manager.',
+    never:
+      'Never for your brain’s own JavaScript packages (package.json and bun.lock come with your computer image).',
+    origin: 'macro',
+    license: 'AGPL-3.0',
+  },
 ];
 
 /** The file a guide's instructions are in. */

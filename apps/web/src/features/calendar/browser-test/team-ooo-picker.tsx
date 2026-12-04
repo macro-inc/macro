@@ -26,6 +26,20 @@ const ROUTER = {
   navigate: async () => ({ status: 'committed' }),
 } as unknown as SplitRouter;
 
+// One synced calendar for the phone sidebar's Calendars section: a
+// subscription whose sync failed, so its row shows both of its marks.
+const CALENDARS = [
+  {
+    id: 'calendar-work',
+    name: 'Work',
+    color: '#5c8aee',
+    emailAddress: 'viewer@example.com',
+    emailLinkId: 'link-viewer',
+    isSubscription: true,
+    syncError: 'HTTP 404',
+  },
+];
+
 /**
  * The Configure teammate picker over the real member choice and its saved
  * preference: the sidebar's popover content on desktop, and on a phone the
@@ -39,6 +53,7 @@ function Picker() {
     teamOooDefaultMemberIds: choice.defaultMemberIds,
     setTeamOooMembers: choice.setMembers,
     resetTeamOooMembers: choice.resetMembers,
+    sources: () => CALENDARS,
   });
   const [open, setOpen] = createSignal(false);
   return (

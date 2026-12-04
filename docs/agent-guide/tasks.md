@@ -478,8 +478,8 @@ this date the next full hour on its day; a due date on the day of a start with a
 time gets the hour after the start, as an event's end does. The other date keeps
 its own time, or stays a whole day. A date with a time opens to its clock times
 instead (**Set start time…** / **Set due time…**; typed times such as `3p`
-work); due times on a timed start's day show the length each gives (`1h`,
-`1h 30min`). A new start time moves a timed due date with it, keeping the
+work); due times on a timed start's day show the length each gives in the
+interface language (`1h`, `1h 30min` in English). A new start time moves a timed due date with it, keeping the
 length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
 moves the date to another day at the same time, **Remove time** makes it a whole
 day again, and **Clear date** clears it. A due date without a time on a timed
@@ -633,10 +633,13 @@ day and earliest first, each with a ⋯
 menu (**Log it** once it has started, for whoever can edit the task, and
 **Remove**). The pill reads `1h 40m · Fri
 10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
-with only plans, and stays exactly `Time` with neither. On touch the Time sheet
+with only plans, and stays exactly `Time` with neither; an open panel keeps the
+place it opened at when the pill's width changes, and moves with the pill when
+the row's width changes (a resized window). On touch the Time sheet
 adds a **Plan time…** row that opens a page in place (Back, the typed line and
 its readings, Day, Start and Length fields, which show what the line reads as
-until one is changed by hand, Cancel and Plan); planned rows have the same ⋯
+until one is changed by hand, Cancel and Plan, off while the line can't be
+planned until it reads again or a field changes); planned rows have the same ⋯
 menu and swipe left to remove and right to log. A server that cannot answer the
 planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
@@ -1622,7 +1625,10 @@ groups, and scroll position. Project URLs retain identity and section:
 in the project title and Projects row menus, copy `/app/initiative/<project-id>`,
 which opens the project in Tasks; pasting it, or an older
 `/app/component/initiative-view~<project-id>~overview` link, into a markdown
-editor inserts a project mention. A link to a project discussion stays a link.
+editor inserts a project mention. A link to a comment in a project's discussion
+(a comment's Copy link, `initiative-view~<project-id>~overview~<message-id>`,
+or a Tasks project URL with `s<n>.project.discussionId`) inserts a project
+mention carrying `comment_id`, which opens the project at that comment.
 Project properties live in the shared floating information panel and honor
 project access. People who can use CRM (the task panel's audience) also see
 empty **Companies** and **Contacts** rows there, desktop and phone, as on a
@@ -1630,7 +1636,15 @@ task: **Add** opens the company or contact picker, the first pick saves, and
 the panel's **Add property** doesn't offer them; the record's **Projects** tab
 then lists the project (see the CRM guide). Everyone else sees neither row,
 set or not, as on a task. Editors can rename the project; its owner can delete it.
-Deleting a project leaves its tasks in the workspace.
+Deleting a project leaves its tasks in the workspace. Deleted from its own
+title menu, the page keeps showing the project, with the dialog's Delete
+pending, until the server answers; then, with no toast, its pane goes back
+at once to what was open before the project (the Projects list when
+nothing was, which no longer lists it), and neither the app's Back and Forward
+nor, on the web, the browser's reach it again in any split, after a reload
+too, except a browser entry the pane's own Back had already left behind, which
+a reload lets through. In the desktop and mobile apps a webview's own Back
+(such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

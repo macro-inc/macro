@@ -261,7 +261,7 @@ fn next_content_cursor(
 }
 
 use crate::api::search::terms::{
-    TypedTerm, channel_name_search_term, drop_wordless_terms, record_term_counts,
+    TypedTerm, as_searched, channel_name_search_term, drop_wordless_terms, record_term_counts,
     resolve_document_term_matching, split_operator_terms, take_left_out_terms,
     term_matching_for_cursor, trimmed_query, typed_terms,
 };
@@ -301,7 +301,9 @@ struct LimitedTerms {
 }
 
 /// Reads a search's email operators, then the words a minus leaves out of
-/// what the operators leave ([`take_left_out_terms`]), and holds them to
+/// what the operators leave ([`take_left_out_terms`]), takes the quotes off
+/// the terms typed in them, which no reader took for anything but text
+/// ([`as_searched`]), and holds them to
 /// [`MAX_SEARCH_TERMS`] and [`MAX_TERM_CHARS`]. Operators are read before
 /// anything is cut to length, so a long label name is matched whole; the
 /// words left, those left out and every text condition the search applies
@@ -320,6 +322,7 @@ fn limited_terms(
     let (terms, mut email_query) =
         apply_email_operators(filters, include_crm, terms, match_type, clock);
     let (terms, excluded_terms) = take_left_out_terms(terms, match_type);
+    let terms: Vec<String> = terms.into_iter().map(as_searched).collect();
     let text_matches = filters.email_filters.text_matches.len();
     if terms.len() + excluded_terms.len() + text_matches > MAX_SEARCH_TERMS {
         return Err(SearchError::TooManyTerms);

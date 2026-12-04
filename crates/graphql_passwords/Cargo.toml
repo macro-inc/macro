@@ -6,12 +6,18 @@ publish = false
 
 [dependencies]
 async-graphql = { workspace = true, features = ["chrono"] }
+async-stream = { workspace = true }
+broadcast = { path = "../broadcast" }
 chrono = { workspace = true }
+futures = { workspace = true }
 graphql_common = { path = "../graphql_common" }
 macro_user_id = { path = "../macro_user_id" }
+password_events = { path = "../password_events" }
+password_realtime = { path = "../password_realtime", default-features = false }
 passwords = { path = "../passwords" }
 tokio = { workspace = true, features = ["sync"] }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 

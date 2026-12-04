@@ -25,7 +25,6 @@ import {
   searchOperatorTypeNamed,
   searchOperatorTypeNames,
   splitOperatorTerms,
-  splitSearchTerms,
 } from './search-operators';
 
 /**
@@ -297,7 +296,7 @@ function operatorTerm(term: string): string | undefined {
  */
 function operatorTermsBefore(text: string): ReadonlySet<string> {
   return new Set(
-    splitSearchTerms(textBeforeToken(text)).flatMap((term) => {
+    splitOperatorTerms(textBeforeToken(text)).flatMap((term) => {
       const read = operatorTerm(term);
       return read ? [read] : [];
     })

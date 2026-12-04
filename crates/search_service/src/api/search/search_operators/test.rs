@@ -11,7 +11,7 @@ use super::{
     own_organizer_calendars, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
-use crate::api::search::terms::split_operator_terms;
+use crate::api::search::terms::{as_searched, split_operator_terms};
 use crate::domain::operator_names::{NamedIds, OwnOrganizers, TypedNames};
 
 const VIEWER: &str = "macro|viewer@example.com";
@@ -96,7 +96,8 @@ fn kind_names(kinds: Kinds) -> Vec<String> {
 }
 
 /// Typed queries and how many operators each holds: each is read as the
-/// operators listed, and the rest of its terms stay words.
+/// operators listed, and the rest of its terms stay words, searched without
+/// the quotes they were typed in.
 #[test]
 fn typed_queries_read_exactly_the_operators_listed() {
     let cases: Vec<TypedQuery> = serde_json::from_str(include_str!("typed_operators.json"))
@@ -105,7 +106,8 @@ fn typed_queries_read_exactly_the_operators_listed() {
     let wrong: Vec<String> = cases
         .iter()
         .filter_map(|case| {
-            let read = read_search_operators(terms(&case.typed), Kinds::ALL);
+            let mut read = read_search_operators(terms(&case.typed), Kinds::ALL);
+            read.terms = read.terms.into_iter().map(as_searched).collect();
             let kinds = kind_names(read.kinds());
             let wrong_kinds = case.kinds.as_ref().is_some_and(|want| *want != kinds);
             let wrong_terms = case.terms.as_ref().is_some_and(|want| *want != read.terms);

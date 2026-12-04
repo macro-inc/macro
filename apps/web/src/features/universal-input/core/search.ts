@@ -11,7 +11,6 @@ import {
   searchOperatorsApart,
   searchQueryParts,
   splitOperatorTerms,
-  splitSearchTerms,
 } from '../../next-soup/core/search-operators';
 import type { InputFields } from './input';
 import {
@@ -163,7 +162,7 @@ export function parseSearchHeld(value: string): string[] {
 
 /** The held operators `text` still holds, word for word. */
 export function searchHeldIn(text: string, held: readonly string[]): string[] {
-  const terms = new Set(splitSearchTerms(text));
+  const terms = new Set(splitOperatorTerms(text));
   return held.filter((term) => terms.has(term));
 }
 
