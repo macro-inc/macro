@@ -23,12 +23,9 @@ It is the model because it is the full shape for a real service:
 - proto, private generated code, conversions, a service trait and a server adapter;
 - a client that implements the same trait;
 - a bidirectional stream (Exec);
-- a contract test that exercises the real service over gRPC;
-- a rollout that runs gRPC beside REST.
+- a contract test that exercises the real service over gRPC.
 
-Don't copy its `rest.rs` / `either.rs` (`rest` feature) or
-`hosted_runtimes`' `firecracker_fleet/transport.rs`. They exist only while the
-REST API is being retired, and a new service has no REST API to retire.
+It replaced the host's REST API in one cutover, with no REST fallback.
 
 ## Today vs. new calls
 
@@ -43,7 +40,8 @@ REST API is being retired, and a new service has no REST API to retire.
 - **New Rust-to-Rust request/response or stream:** use an `<name>_rpc` crate
   on `macro_rpc`. Don't add a new `/internal/*` route or `reqwest` client.
   When you touch an existing `/internal/*` caller, migrate it the way #12888
-  did: gRPC beside the old route, a logged switch, then delete the old route.
+  did: replace the route with gRPC in one change and delete the old client.
+  The server must be deployed before its callers.
 - **Not RPC:**
   - Fire-and-forget work and commands go on a queue
     ([pattern-queues](../pattern-queues/SKILL.md)).
