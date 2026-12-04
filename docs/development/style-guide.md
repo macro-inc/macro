@@ -35,7 +35,7 @@ ID; deletions leave gaps and new rules take the next free number. A rule line re
 | [`web/data.md`](../../.agents/rules/web/data.md) | FE | `apps/web`, `packages` |
 | [`web/solid.md`](../../.agents/rules/web/solid.md) | FE | `apps/web`, `packages` |
 | [`web/architecture.md`](../../.agents/rules/web/architecture.md) | FE | `apps/web`, `packages` |
-| [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46 | `apps/web`, `packages` |
+| [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46, 79 | `apps/web`, `packages` |
 | [`web/ui.md`](../../.agents/rules/web/ui.md) | FE | `.tsx` |
 | [`web/testing.md`](../../.agents/rules/web/testing.md) | FE 55, 76–78 | `apps/web` and `packages` `.test.ts` / `.test.tsx` |
 | [`web/design-system.md`](../../.agents/rules/web/design-system.md) | FE 60–68 | `apps/web` `.tsx`: control roles, header layout, selected state, overlay surfaces, loading skeletons |

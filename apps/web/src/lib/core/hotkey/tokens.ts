@@ -9,6 +9,7 @@ export const TOKENS = {
     sort: 'soup.sort',
     filter: 'soup.filter',
     dismiss: 'soup.dismiss',
+    clearSearch: 'soup.clearSearch',
   },
 
   // unified list
