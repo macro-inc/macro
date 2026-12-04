@@ -1,0 +1,36 @@
+apps/web/src/features/tasks-view/components/task-list/TaskList.tsx
+  s_0a899b04421f3d::t_61e123b1eee31e 42
+  s_0a899b04421f3d::t_38dcb02ed65c36 2-4,6,29-30,110-113,384-421,538-543,649
+apps/web/src/features/next-soup/soup-view/soup-view-context.tsx
+  s_0a899b04421f3d::t_6e68ca2d3406cb 115-116,282,2022
+apps/web/src/features/next-soup/soup-view/soup-view-find.ts
+  s_0a899b04421f3d::t_349f4fbfba9f15 4,22-46,94
+  s_0a899b04421f3d::t_6e68ca2d3406cb 13,57
+  s_0a899b04421f3d::t_2821846aa66942 21
+apps/web/src/lib/queries/soup/find.ts
+  s_0a899b04421f3d::t_6e68ca2d3406cb 238-244
+apps/web/src/components/list/ListViewport.tsx
+  s_0a899b04421f3d::t_349f4fbfba9f15 5,24-25,72-76
+apps/web/src/features/tasks-view/queries/use-tasks-query.ts
+  s_0a899b04421f3d::t_197399b17faec7 27,108-112,541-556,559
+apps/web/src/lib/core/hotkey/hotkeys.ts
+  s_0a899b04421f3d::t_c04c99be0a167a 8
+  s_0a899b04421f3d::t_b65aefc0a1cdd4 615-638
+  s_0a899b04421f3d::t_bdf75b44d37039 614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f3888b049438c621089e0a6af21278dd3e1d6570",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
