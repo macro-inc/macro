@@ -175,6 +175,18 @@ where
 }
 
 impl RpcServer {
+    /// Report `service` (its full name) to `grpc.health.v1` as serving or
+    /// not, e.g. while it cannot take work; it starts serving at
+    /// [`ServerBuilder::build`] and stops at shutdown.
+    pub async fn set_serving(&self, service: &str, serving: bool) {
+        let status = if serving {
+            tonic_health::ServingStatus::Serving
+        } else {
+            tonic_health::ServingStatus::NotServing
+        };
+        self.health.set_service_status(service, status).await;
+    }
+
     /// Accept mTLS connections (`tls`, e.g. from `pinned_tls`; it must
     /// offer ALPN `h2`) on `listener` until `shutdown`, each handshake and
     /// connection a task on `tasks`. Then every service turns

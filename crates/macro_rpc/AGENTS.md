@@ -25,7 +25,9 @@ code see only the trait. This crate is everything else.
 - `src/deadline.rs`: `grpc-timeout`, the server's deadline layer, `bounded`
   for a stream's whole-call deadline.
 - `src/server.rs`: `ServerBuilder` → `RpcServer::serve_tls` (accept loop
-  on the caller's `TaskTracker`) or `serve_connection` (tests).
+  on the caller's `TaskTracker`) or `serve_connection` (tests);
+  `RpcServer::set_serving` reports a service's readiness on
+  `grpc.health.v1`.
 - `src/client.rs`: `channel` (pinned mTLS), `unary`, `bidirectional`.
 - `src/telemetry.rs`: `rpc.server` / `rpc.client` spans, `traceparent`.
 
