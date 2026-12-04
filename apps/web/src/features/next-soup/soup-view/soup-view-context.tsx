@@ -112,7 +112,11 @@ import type {
   GroupMeta as ApiGroupMeta,
   GroupByField,
 } from '@queries/soup/grouped/types';
-import { useSoupItemsQuery } from '@queries/soup/items';
+import {
+  type SoupEntityFilter,
+  type SoupItemsInput,
+  useSoupItemsQuery,
+} from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
 import { searchWantsAWord } from '@queries/soup/search-refusal';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -273,7 +277,19 @@ export interface SoupViewContextValues {
   isFetchingGroupPage: (groupKey: string) => boolean;
   hasNextGroupPage: (groupKey: string) => boolean;
   groupPageError: (groupKey: string) => unknown;
+  /**
+   * What Cmd+F reads beyond the loaded rows: the list's own Soup input and
+   * its client membership test. Undefined while a search's results replace
+   * the list, or while the list has no input it can read.
+   */
+  findQuery: Accessor<SoupViewFindQuery | undefined>;
 }
+
+/** A Soup list's own query, as Cmd+F reads it (`readSoupFindMatches`). */
+export type SoupViewFindQuery = {
+  input: SoupItemsInput;
+  shows: SoupEntityFilter;
+};
 
 const SoupViewContext = createContext<SoupViewContextValues>();
 
@@ -2012,6 +2028,15 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     isFetchingGroupPage,
     hasNextGroupPage,
     groupPageError,
+    findQuery: (): SoupViewFindQuery | undefined => {
+      if (!enabled() || search.isSearching()) return undefined;
+      try {
+        return { input: itemsInput(), shows: groupEntityFilter() };
+      } catch {
+        // The list reports a filter it can't read, and has no query to find in.
+        return undefined;
+      }
+    },
   };
 
   return { context, rows: builtRows };

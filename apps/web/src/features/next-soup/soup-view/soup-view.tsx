@@ -59,6 +59,8 @@ import {
   MaybeSoupEntityActionDrawerManager,
   SoupEntityContextMenu,
 } from '@app/features/soup';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { listFindEnabled } from '@app/components/list/find/use-list-find-hotkeys';
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
@@ -134,6 +136,7 @@ import type { CacheSnapshot } from 'virtua/unstable_core';
 import { makeMarkNotDoneAction } from '../actions/make-mark-not-done-action';
 import { SOUP_TOUR } from '../tour';
 import { createFirstRowFocus } from './first-row-focus';
+import { createSoupViewFind, soupRowFindKey } from './soup-view-find';
 import { SearchAskAiButton } from './search-ask-ai-button';
 import { SearchFurther } from './search-further';
 import { SearchMoreChats } from './search-more-chats';
@@ -413,19 +416,38 @@ export const SoupView = (props: SoupViewProps) => {
   const [filterOpen, setFilterOpen] = createSignal(false);
   let focusSearch: (() => void) | undefined;
 
+  const focusListSearch = () => {
+    // The Search view's own field owns the shortcut.
+    if (isTouchDevice() || isComponentListView('search')) return false;
+    focusSearch?.();
+    return true;
+  };
   registerHotkey({
     hotkey: 'cmd+f',
     hotkeyToken: TOKENS.soup.openSearch,
     scopeId: panel.splitHotkeyScope,
     registrationType: 'add',
     description: 'Search',
-    keyDownHandler: () => {
-      // The Search view's own field owns the shortcut.
-      if (isTouchDevice() || isComponentListView('search')) return false;
-      focusSearch?.();
-      return true;
-    },
+    keyDownHandler: focusListSearch,
   });
+  // With find in lists, Cmd+F finds in the list (`createSoupViewFind`) and the
+  // search box moves here.
+  registerHotkey({
+    hotkey: 'shift+cmd+f',
+    hotkeyToken: TOKENS.soup.searchList,
+    scopeId: panel.splitHotkeyScope,
+    registrationType: 'add',
+    description: 'Search',
+    condition: listFindEnabled,
+    runWithInputFocused: true,
+    keyDownHandler: focusListSearch,
+  });
+  // "Search in <list>" takes the find's text into the list's search box.
+  const searchInList = (text: string) => {
+    soupView.setSearchText(text);
+    if (isComponentListView('search')) soupView.focusSearchField();
+    else focusSearch?.();
+  };
 
   const [suggestionsHost, setSuggestionsHost] = createSignal<HTMLElement>();
   const content = () => (
@@ -591,6 +613,8 @@ export const SoupView = (props: SoupViewProps) => {
       <div class="relative grow min-h-1 flex max-sm:flex-col flex-row size-full">
         <Suspense>
           <SoupViewList
+            findLabel={props.viewName}
+            searchInList={searchInList}
             listStart={props.listStart}
             onOpenEntity={props.onOpenEntity}
             bottomInset={
@@ -647,6 +671,13 @@ interface SoupViewListProps {
   scopeId?: string;
   /** Height of chrome pinned to the view's bottom edge (its agent input), which the selection bar sits above. */
   bottomInset?: number;
+  /** The list's name in its find bar; defaults to the split's name. */
+  findLabel?: string;
+  /**
+   * Takes Cmd+F's text into the list's own search box, for the find bar's
+   * "Search in <list>"; a list with no search box leaves it out.
+   */
+  searchInList?: (text: string) => void;
 }
 
 /**
@@ -672,6 +703,8 @@ export const SoupViewList = (props: SoupViewListProps) => (
       errorContent={props.errorContent}
       emptyContent={props.emptyContent}
       bottomInset={props.bottomInset}
+      findLabel={props.findLabel}
+      searchInList={props.searchInList}
     />
   </SoupRowMetadataProvider>
 );
@@ -700,6 +733,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     fetchNextGroupPage,
     isFetchingGroupPage,
     groupPageError,
+    hasNextGroupPage,
+    findQuery,
   } = useSoupView();
   usePending('list.items', source.isLoading);
   usePending('list.search.remote', isSearchServiceLoading);
@@ -933,6 +968,23 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     isKeptRow: isKeptSearchRow,
     rows: () => localEntityListRef(),
     bringKeyboardIn,
+  });
+
+  const find = createSoupViewFind({
+    viewKind: () => `soup.${currentView() ?? 'list'}`,
+    scopeId: scopeId(),
+    soup,
+    rows,
+    findQuery,
+    // Declared further down, read once the list mounts.
+    root: () => listScrollerRef(),
+    virtualizer: virtualizerHandle,
+    hasNextPage: source.hasNextPage,
+    fetchNextPage: source.fetchNextPage,
+    hasNextGroupPage,
+    fetchNextGroupPage,
+    searchInList: props.searchInList,
+    fallbackFocus: () => panel.panelRef()?.focus({ preventScroll: true }),
   });
 
   // Create markDone action for swipe/click handlers
@@ -1367,6 +1419,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       >
         <SoupViewFileDropzone projectId={props.uploadProjectId}>
           <div class="@container/u-list size-full unified-list-root flex flex-col relative no-select-children">
+            <Show when={find.isOpen()}>
+              <ListFindBar
+                controller={find}
+                listName={props.findLabel ?? panel.handle.displayName()}
+              />
+            </Show>
             <Show
               when={
                 isTouchDevice() && source.isPlaceholderData() && !source.error()
@@ -1930,7 +1988,11 @@ const SoupList = (props: SoupListProps) => {
           }
           onScroll={handleScroll}
         >
-          {(row, i) => props.children(row, i)}
+          {(row, i) => (
+            <div class="contents" data-list-find-key={soupRowFindKey(row)}>
+              {props.children(row, i)}
+            </div>
+          )}
         </StickyVirtualizer>
         <Show when={isTouchDevice()}>
           <div aria-hidden class="h-(--mobile-content-inset-bottom)" />

@@ -5,6 +5,10 @@ export const TOKENS = {
   // soup
   soup: {
     openSearch: 'soup.openSearch',
+    /** Cmd+F in a list: find within the list on screen. */
+    find: 'soup.find',
+    /** Cmd+Shift+F in a list: its own search box (Cmd+F's old job). */
+    searchList: 'soup.searchList',
     askAi: 'soup.askAi',
     sort: 'soup.sort',
     filter: 'soup.filter',
