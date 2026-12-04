@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13801
 title: "fix(calls): stop an iPhone ringing after the ring window, not for the whole call"
 date: 2026-12-04
 area: "calls"
@@ -22,7 +22,7 @@ source: written
 
 # fix(calls): stop an iPhone ringing after the ring window, not for the whole call
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13801](https://github.com/macro-inc/macro/pull/13801), merged 2026-12-04.
 
 ## Symptom
 
