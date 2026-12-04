@@ -4,8 +4,8 @@ use super::*;
 use cache_core::channel_timeline::{TIMELINE_HEAD, TIMELINE_START};
 
 #[path = "../support/channels.rs"]
-#[expect(dead_code, reason = "the sync tests use only part of the channel support")]
-mod channels;
+#[expect(dead_code, reason = "the sync tests use part of the channel support")]
+mod support;
 
 const FIELDS: &str = "__typename id channelId sortKey threadId deletedAt content";
 
@@ -19,7 +19,7 @@ fn message_lane_query() -> String {
 
 /// A lane page that carries message `m1` as read at `seq`.
 fn message_page(seq: &str, content: &str) -> Json {
-    let message = channels::saying(channels::message("c1", "m1", "10", None), content);
+    let message = support::saying(support::message("c1", "m1", "10", None), content);
     json!({
         "type": "page",
         "lane": "messages",
@@ -38,13 +38,13 @@ fn message_page(seq: &str, content: &str) -> Json {
 fn a_sync_page_never_replaces_newer_channel_content() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
-        let whole = channels::page(
+        let whole = support::page(
             "c1",
             "12",
-            vec![channels::coverage(None, TIMELINE_START, TIMELINE_HEAD)],
+            vec![support::coverage(None, TIMELINE_START, TIMELINE_HEAD)],
         );
-        let held = channels::saying(channels::message("c1", "m1", "10", None), "edited");
-        channels::write_page(&mut engine, "c1", "12", &[held], Some(&whole))
+        let held = support::saying(support::message("c1", "m1", "10", None), "edited");
+        support::write_page(&mut engine, "c1", "12", &[held], Some(&whole))
             .await
             .unwrap();
 
@@ -65,7 +65,7 @@ fn a_sync_page_never_replaces_newer_channel_content() {
         .await
         .unwrap();
         assert_eq!(
-            channels::content(&mut engine, "m1").await.as_deref(),
+            support::content(&mut engine, "m1").await.as_deref(),
             Some("edited")
         );
 
@@ -78,7 +78,7 @@ fn a_sync_page_never_replaces_newer_channel_content() {
         .await
         .unwrap();
         assert_eq!(
-            channels::content(&mut engine, "m1").await.as_deref(),
+            support::content(&mut engine, "m1").await.as_deref(),
             Some("edited again")
         );
     });
