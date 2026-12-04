@@ -392,11 +392,13 @@ export function useTasksDataSource(
     if (!search.isSearching()) return baseTasks();
 
     const facts = searchDependencies.states();
-    const results = transformEntities(search.data()).map((task) => {
+    const enriched = search.data().map((entity) => {
+      if (!isTaskEntity(entity)) return entity;
+      const task: TaskEntityWithProperties = entity;
       const dependency = searchDependencies.error()
         ? undefined
-        : facts.get(task.id);
-      if (!dependency) return task;
+        : facts.get(entity.id);
+      if (!dependency) return entity;
       const updated = mapGraphqlProperties(dependency.properties);
       const replaced = new Set<string>([
         SYSTEM_PROPERTY_IDS.STATUS,
@@ -412,19 +414,19 @@ export function useTasksDataSource(
       const status = dependency.properties.find(
         (property) =>
           property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
-      )?.value;
+      );
       const completed =
-        status?.__typename === 'GraphqlSelectOptionPropertyValue'
-          ? status.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED)
-          : task.subType.is_completed;
+        status?.value?.__typename === 'GraphqlSelectOptionPropertyValue' &&
+        status.value.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
       return {
-        ...task,
+        ...entity,
         properties,
-        subType: { ...task.subType, is_completed: completed },
+        subType: { ...entity.subType, is_completed: completed },
         isBlocked: dependency.isBlocked,
         openBlockerIds: dependency.openBlockerIds,
       };
     });
+    const results = transformEntities(enriched);
     if (
       results.length === 0 &&
       previous.length > 0 &&
@@ -547,6 +549,7 @@ export function useTasksDataSource(
   const refresh = async () => {
     if (usesServiceSearch()) {
       await search.refetch();
+      await searchDependencies.refresh();
       return;
     }
     await query.refresh();

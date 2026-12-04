@@ -31,6 +31,7 @@ vi.mock('@property/queries/task-dependencies', () => ({
       states: () => new Map(),
       pending: () => false,
       error: () => undefined,
+      refresh: async () => {},
     },
 }));
 vi.mock('@queries/properties/definitions', () => ({
@@ -715,6 +716,7 @@ it.each([
   'recovery',
   'primary failure',
   'cleared',
+  'removed',
 ])(
   'keeps search rows and canonical assignments correct during %s',
   (scenario) => {
@@ -772,7 +774,10 @@ it.each([
       id: 'search-first',
       name: 'Zebra',
       ownerId: 'viewer',
-      subType: { type: 'task', is_completed: false },
+      subType: {
+        type: 'task',
+        is_completed: scenario === 'cleared' || scenario === 'removed',
+      },
       properties: stale,
     };
     const second: TaskEntityWithProperties = {
@@ -794,6 +799,7 @@ it.each([
           });
         return undefined;
       },
+      refresh: async () => {},
     };
     fixture.search = {
       isSearching: () => true,
@@ -839,8 +845,13 @@ it.each([
               [
                 first.id,
                 scenario === 'cleared'
-                  ? { ...canonical, properties: [] }
-                  : canonical,
+                  ? {
+                      ...canonical,
+                      properties: [{ ...canonical.properties[0], value: null }],
+                    }
+                  : scenario === 'removed'
+                    ? { ...canonical, properties: [] }
+                    : canonical,
               ],
             ])
           );
@@ -865,13 +876,16 @@ it.each([
         if (
           scenario === 'merge' ||
           scenario === 'recovery' ||
-          scenario === 'cleared'
+          scenario === 'cleared' ||
+          scenario === 'removed'
         ) {
           expect(rows()[0].isBlocked).toBe(true);
           expect(rows()[0].openBlockerIds).toEqual(['blocker']);
-          expect(rows()[0].subType?.is_completed).toBe(scenario !== 'cleared');
+          expect(rows()[0].subType?.is_completed).toBe(
+            scenario !== 'cleared' && scenario !== 'removed'
+          );
           expect(rows()[0].properties?.map((property) => property.id)).toEqual(
-            scenario === 'cleared'
+            scenario === 'removed'
               ? ['priority', 'custom']
               : ['priority', 'custom', 'canonical-status']
           );
@@ -929,6 +943,109 @@ it('sends the whole-day zone the host gives with the list input, and none withou
       expect(input()).not.toHaveProperty('timeZone');
     } finally {
       dispose();
+    }
+  });
+});
+
+it('applies view facets to canonical search properties without reordering survivors', () => {
+  type DependencySource = ReturnType<typeof createTaskDependencyStatesSource>;
+  type Facts = ReturnType<DependencySource['states']>;
+  const status = (id: string, optionIds: string[]) => ({
+    __typename: 'GraphqlTaskDependencyState' as const,
+    id,
+    isBlocked: false,
+    openBlockerIds: [],
+    visibleBlockerIds: [],
+    properties: [
+      {
+        id: `status-${id}`,
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+        displayName: 'Status',
+        dataType: 'SELECT_STRING' as const,
+        isMultiSelect: false,
+        specificEntityType: null,
+        isSystem: true,
+        isMetadata: false,
+        value: {
+          __typename: 'GraphqlSelectOptionPropertyValue' as const,
+          optionIds,
+        },
+      },
+    ],
+  });
+  const staleStatus = mapGraphqlProperties(
+    status('first', [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]).properties
+  );
+  const first: TaskEntityWithProperties = {
+    type: 'document',
+    fileType: 'md',
+    id: 'first',
+    name: 'Zebra',
+    ownerId: 'viewer',
+    subType: { type: 'task', is_completed: false },
+    properties: staleStatus,
+  };
+  const second: TaskEntityWithProperties = {
+    ...first,
+    id: 'second',
+    name: 'Alpha',
+    properties: [],
+  };
+  const [facts, setFacts] = createSignal<Facts>(new Map());
+  fixture.dependencies = {
+    states: facts,
+    pending: () => false,
+    error: () => undefined,
+    refresh: async () => {},
+  };
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [first, second],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  fixture.query = { isLoading: false, data: { entities: [] } };
+  createRoot((dispose) => {
+    try {
+      const source = useTasksDataSource(
+        {
+          tab: 'team-tasks',
+          search: 'task',
+          facets: { status: ['in-progress'] },
+          groupBy: 'none',
+          sort: [{ id: 'title' }],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+        }
+      );
+      const ids = () =>
+        source
+          .items()
+          .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []));
+      expect(ids()).toEqual(['first']);
+      setFacts(
+        new Map([
+          ['first', status('first', [PROPERTY_OPTION_IDS.STATUS.COMPLETED])],
+          [
+            'second',
+            status('second', [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]),
+          ],
+        ])
+      );
+      expect(ids()).toEqual(['second']);
+    } finally {
+      dispose();
+      fixture.search = undefined;
+      fixture.dependencies = undefined;
     }
   });
 });

@@ -1,6 +1,11 @@
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { EntityProperty } from '@property/types';
-import { createClient, type Exchange } from '@urql/core';
+import {
+  CombinedError,
+  createClient,
+  type Exchange,
+  type OperationResult,
+} from '@urql/core';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { filter, fromPromise, map, mergeMap, pipe } from 'wonka';
@@ -80,7 +85,7 @@ it.each([
                 taskDependencyStates: ids.map((id) => ({
                   __typename: 'GraphqlTaskDependencyState',
                   id,
-                  isBlocked: false,
+                  isBlocked: requests.length > batches.length,
                   openBlockerIds: [],
                   visibleBlockerIds: [],
                   properties: [],
@@ -111,6 +116,14 @@ it.each([
     await submitted.promise;
     expect(requests.map((request) => request.length)).toEqual(batches);
     expect(source.states().size).toBe(total);
+    await source.refresh();
+    expect(requests.map((request) => request.length)).toEqual([
+      ...batches,
+      ...batches,
+    ]);
+    expect(
+      [...source.states().values()].every((state) => state.isBlocked)
+    ).toBe(true);
     setSelected([]);
     expect(source.states().size).toBe(0);
   }
@@ -180,6 +193,83 @@ it('keeps sealed arrival-order batches when later pages append smaller IDs', asy
   await appendedReady.promise;
   expect(requests).toEqual([initial, appended]);
   expect(source.states().size).toBe(510);
+});
+
+it('retries a failed batch with unchanged IDs and awaits its replacement', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const failed = Promise.withResolvers<void>();
+  const retrySent = Promise.withResolvers<void>();
+  const retryResponse = Promise.withResolvers<void>();
+  let requests = 0;
+  const exchange: Exchange = () => (operations) =>
+    pipe(
+      operations,
+      filter((operation) => operation.kind === 'query'),
+      mergeMap((operation) => {
+        requests++;
+        if (requests === 1) {
+          return fromPromise(
+            Promise.resolve<OperationResult>({
+              operation,
+              stale: false,
+              hasNext: false,
+              error: new CombinedError({ networkError: new Error('offline') }),
+            })
+          );
+        }
+        retrySent.resolve();
+        return fromPromise(
+          retryResponse.promise.then(() => ({
+            operation,
+            stale: false,
+            hasNext: false,
+            data: {
+              user: {
+                id: 'viewer',
+                taskDependencyStates: [
+                  {
+                    __typename: 'GraphqlTaskDependencyState',
+                    id,
+                    isBlocked: true,
+                    openBlockerIds: [],
+                    visibleBlockerIds: [],
+                    properties: [],
+                  },
+                ],
+              },
+            },
+          }))
+        );
+      })
+    );
+  fixture.client = createClient({
+    url: 'https://example.test/graphql',
+    exchanges: [exchange],
+  });
+  const source = createRoot((dispose) => {
+    onTestFinished(dispose);
+    const source = createTaskDependencyStatesSource(() => [id]);
+    createEffect(() => {
+      if (source.error()) failed.resolve();
+    });
+    return source;
+  });
+  await failed.promise;
+  expect(source.states().size).toBe(0);
+  expect(source.error()).toBeDefined();
+  let refreshFinished = false;
+  const refresh = (async () => {
+    await source.refresh();
+    refreshFinished = true;
+  })();
+  await retrySent.promise;
+  expect(refreshFinished).toBe(false);
+  retryResponse.resolve();
+  await refresh;
+  expect(refreshFinished).toBe(true);
+  expect(requests).toBe(2);
+  expect(source.error()).toBeUndefined();
+  expect(source.states().get(id)?.isBlocked).toBe(true);
 });
 
 it('tracks pending batch status without reading suspending data', async () => {

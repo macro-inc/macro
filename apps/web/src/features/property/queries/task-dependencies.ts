@@ -86,6 +86,9 @@ export function createTaskDependencyStatesSource(
     states,
     pending: () => queries().some((query) => query.isLoading),
     error: () => queries().find((query) => query.error)?.error,
+    refresh: async () => {
+      await Promise.all(queries().map((query) => query.refetch()));
+    },
   };
 }
 /** One normalized primary record and bounded, authorized related-state batches. */
