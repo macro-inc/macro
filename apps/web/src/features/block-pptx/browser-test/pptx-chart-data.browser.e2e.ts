@@ -97,7 +97,9 @@ test('keeps the deck shortcuts out of the grid', async ({ page }) => {
   await page.locator('[data-address="B2"]').click();
   await page.keyboard.press('Delete');
   await expect
-    .poll(async () => (await outline(page)).slides[0].shapes.some((s) => s.id === shape.id))
+    .poll(async () =>
+      (await outline(page)).slides[0].shapes.some((s) => s.id === shape.id)
+    )
     .toBe(true);
   await expect(page.getByRole('grid')).toBeFocused();
 });

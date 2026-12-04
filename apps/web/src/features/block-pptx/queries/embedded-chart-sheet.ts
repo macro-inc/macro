@@ -1,5 +1,4 @@
 import type { ChartDataSource } from '@core/pptx-engine/types';
-import { importWorkbookFile } from '../../block-spreadsheet/primitives/workbook-file-client';
 import type {
   ChartSheetEdit,
   ChartSheetSource,
@@ -18,7 +17,11 @@ export function embeddedChartSheet(options: {
 }): ChartSheetSource {
   return {
     load: async (signal) => {
-      const bytes = await options.embeddedBytes(options.data.workbook);
+      // The xlsx reader loads with the grid, not with the editor.
+      const [bytes, { importWorkbookFile }] = await Promise.all([
+        options.embeddedBytes(options.data.workbook),
+        import('../../block-spreadsheet/primitives/workbook-file-client'),
+      ]);
       const workbook = await importWorkbookFile(bytes, signal);
       return {
         workbook,

@@ -323,7 +323,11 @@ export function ChartDataEditor(props: {
         cat,
         ...c.series.map((s) => {
           const v = s.values[i];
-          return v === null || v === undefined ? '' : String(v);
+          // Excel shows 15 significant digits, which hides binary float
+          // noise such as 6.478000000000002.
+          return v === null || v === undefined
+            ? ''
+            : String(Number(v.toPrecision(15)));
         }),
       ]),
     ];
@@ -393,7 +397,13 @@ export function ChartDataEditor(props: {
           );
           return;
         }
-        values.push(v);
+        // An untouched value keeps its exact digits, not the shown ones.
+        const original = chart()?.series[c - 1]?.values[r - 1];
+        values.push(
+          typeof original === 'number' && v === Number(original.toPrecision(15))
+            ? original
+            : v
+        );
       }
       series.push({ name: g[0][c] || `Series ${c}`, values });
     }

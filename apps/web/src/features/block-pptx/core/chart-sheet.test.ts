@@ -63,9 +63,7 @@ describe('chart ranges', () => {
       name: 'A4',
       values: 'B4:E4',
     });
-    expect(growRanges(COLUMNS, { row: 4, column: 0 }).categories).toBe(
-      'A2:A5'
-    );
+    expect(growRanges(COLUMNS, { row: 4, column: 0 }).categories).toBe('A2:A5');
     expect(growRanges(COLUMNS, { row: 2, column: 3 }).series[2]).toEqual({
       name: 'D1',
       values: 'D2:D4',

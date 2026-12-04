@@ -19,8 +19,8 @@ import {
   Show,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { HeaderAction } from '../../block-spreadsheet/components/SpreadsheetHeaderMenu';
 import { SpreadsheetGrid } from '../../block-spreadsheet/components/SpreadsheetGrid';
+import type { HeaderAction } from '../../block-spreadsheet/components/SpreadsheetHeaderMenu';
 import { SpreadsheetSkeleton } from '../../block-spreadsheet/components/SpreadsheetSkeleton';
 import { selectionBounds } from '../../block-spreadsheet/core/grid-selection';
 import { createCalculation } from '../../block-spreadsheet/primitives/create-calculation';
@@ -34,6 +34,11 @@ import type {
 } from '../context/chart-sheet-source';
 import { chartRangeRoles, type SheetCell } from '../core/chart-sheet';
 import { createChartSheetSync } from '../primitives/create-chart-sheet-sync';
+
+/** The panel's first height, in pixels. */
+const DEFAULT_HEIGHT = 288;
+/** The panel's smallest height: its header and a few rows. */
+const MIN_HEIGHT = 128;
 
 const ROLE_COLORS = {
   categories: 'var(--color-purple)',
@@ -79,20 +84,48 @@ export default function ChartDataPanel(props: ChartDataPanelProps) {
   };
   onMount(() => fireAndForget(load(), 'pptx-chart-data'));
 
+  // The panel's height, dragged from its top edge; CSS keeps the slide at
+  // least half the editor.
+  const [height, setHeight] = createSignal(DEFAULT_HEIGHT);
+  const resize = (e: PointerEvent) => {
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const startY = e.clientY;
+    const startHeight =
+      handle.parentElement?.getBoundingClientRect().height ?? height();
+    handle.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) =>
+      setHeight(Math.max(MIN_HEIGHT, startHeight + startY - m.clientY));
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+
   return (
     <section
-      class="flex h-72 shrink-0 flex-col border-edge-muted border-t bg-panel touch:h-[45dvh]"
+      class="relative flex max-h-[50%] min-h-32 shrink-0 flex-col border-edge-muted border-t bg-panel"
+      style={{ height: `${height()}px` }}
       aria-label="Chart data"
       data-testid="pptx-chart-data"
       // The deck's shortcuts (Delete, arrows, Ctrl+Z) belong to the grid here.
       data-owns-keyboard
     >
+      <div
+        class="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize touch-none"
+        aria-hidden="true"
+        onPointerDown={resize}
+      />
       <header class="flex h-9 shrink-0 items-center gap-2 border-edge-muted border-b px-3">
-        <h2 class="truncate font-medium text-ink text-xs">
+        <h2 class="min-w-0 flex-1 truncate font-medium text-ink text-xs">
           Chart data
           <span class="ml-2 font-normal text-ink-muted">{props.title}</span>
         </h2>
-        <span class="ml-auto flex items-center gap-3 text-ink-muted text-xs">
+        <span class="ml-auto flex items-center gap-3 text-ink-muted text-xs max-sm:hidden">
           <RangeKey color={ROLE_COLORS.name} label="Series names" />
           <RangeKey color={ROLE_COLORS.categories} label="Categories" />
           <RangeKey color={ROLE_COLORS.values} label="Values" />

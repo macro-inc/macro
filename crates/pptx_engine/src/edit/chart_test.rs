@@ -925,7 +925,12 @@ fn set_chart_cells_writes_values_and_formula_results() {
                         result: ChartCellResult::Number { value: 6.288 },
                     },
                 ),
-                cell("A3", ChartCellValue::Text { text: "Rest".into() }),
+                cell(
+                    "A3",
+                    ChartCellValue::Text {
+                        text: "Rest".into(),
+                    },
+                ),
             ],
             ranges: None,
         }],
@@ -958,7 +963,12 @@ fn set_chart_cells_moves_the_data_to_new_ranges() {
             shape,
             cells: vec![
                 cell("F1", ChartCellValue::Number { value: 2013.0 }),
-                cell("A5", ChartCellValue::Text { text: "Target".into() }),
+                cell(
+                    "A5",
+                    ChartCellValue::Text {
+                        text: "Target".into(),
+                    },
+                ),
                 cell("B5", ChartCellValue::Number { value: 1.0 }),
                 cell("F5", ChartCellValue::Number { value: 5.0 }),
             ],
@@ -973,8 +983,14 @@ fn set_chart_cells_moves_the_data_to_new_ranges() {
         }],
     );
     let c = chart(&mut pres, 0, shape);
-    assert_eq!(c.categories, ["2009", "2010", "2011", "2012 (Proj)", "2013"]);
-    assert_eq!(names(&c), ["Graph information", "Graph information", "Target"]);
+    assert_eq!(
+        c.categories,
+        ["2009", "2010", "2011", "2012 (Proj)", "2013"]
+    );
+    assert_eq!(
+        names(&c),
+        ["Graph information", "Graph information", "Target"]
+    );
     assert_eq!(c.series[2].values, [Some(1.0), None, None, None, Some(5.0)]);
     assert!(text_of(&pres, &part).contains("<c:f>Sheet1!$B$5:$F$5</c:f>"));
     assert!(c.series[2].color.is_some(), "a new series gets a color");

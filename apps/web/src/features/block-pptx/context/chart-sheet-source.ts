@@ -6,10 +6,7 @@
  * spreadsheet would be another source behind the same contract.
  */
 
-import type {
-  ChartCellEdit,
-  ChartDataRanges,
-} from '@core/pptx-engine/types';
+import type { ChartCellEdit, ChartDataRanges } from '@core/pptx-engine/types';
 import type { WorkbookFileData } from '../../block-spreadsheet/core/workbook-file-types';
 
 /** A chart's workbook as the grid opens it. */

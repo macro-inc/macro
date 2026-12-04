@@ -353,10 +353,10 @@ async function serve(
     })
     .with({ kind: 'embeddedBytes' }, ({ docKey, part }) => {
       const bytes = documentFor(docKey).embeddedBytes(part);
-      return [{ id, ok: true, kind: 'embeddedBytes', bytes }, [bytes.buffer]] as [
-        PptxResponse,
-        Transferable[],
-      ];
+      return [
+        { id, ok: true, kind: 'embeddedBytes', bytes },
+        [bytes.buffer],
+      ] as [PptxResponse, Transferable[]];
     })
     .with({ kind: 'geometryPaths' }, ({ docKey, index, shape }) => {
       const geometry = JSON.parse(

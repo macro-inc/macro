@@ -59,13 +59,11 @@ pub use ops::{
     FillSpec, LinePatch, NewShape, ParaPatch, RunPatch, TextPos, ZOrder,
 };
 pub use ops::{BorderEdges, BorderLine, CellBorders, PlaceholderKind, SlideScale, ThemeColor};
+pub use ops::{ChartCellEdit, ChartCellResult, ChartCellValue, ChartDataRanges, ChartSeriesRange};
 pub use ops::{
     CropMode, EffectSpec, GlowOptions, ReflectionOptions, ShadowOptions, SoftEdgeOptions,
 };
 pub use ops::{GeometryPath, MergeMode, PathCommand, PathFillMode};
-pub use ops::{
-    ChartCellEdit, ChartCellResult, ChartCellValue, ChartDataRanges, ChartSeriesRange,
-};
 pub use ops::{GuideOrient, GuideSpec, TextDirection};
 pub use ops::{SmartArtEdit, SmartArtItem, SmartArtPosition, SmartArtTarget};
 pub use slides::{LayoutInfo, layouts};

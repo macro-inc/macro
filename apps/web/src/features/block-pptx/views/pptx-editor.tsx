@@ -15,8 +15,8 @@ import type {
   ShapeOutline,
   SlideOutline,
 } from '@core/pptx-engine/types';
-import { lazy } from '@core/util/lazy';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
@@ -125,7 +125,6 @@ import {
   StageMenuItems,
 } from '../components/stage-context-menu';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
-import { embeddedChartSheet } from '../queries/embedded-chart-sheet';
 import { caretSegment, positionAt, selectionQuads } from '../core/caret';
 import {
   equationAt,
@@ -192,6 +191,7 @@ import { createSpellingPane } from '../primitives/create-spelling-pane';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
+import { embeddedChartSheet } from '../queries/embedded-chart-sheet';
 
 const STAGE_MARGIN = 32;
 
@@ -236,7 +236,6 @@ type TableGesture =
 const PAINT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M2 2v15l4-4 3 6 2-1-3-6h5z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/><g transform="translate(12 10) scale(0.06)"><path d="M232,32a8,8,0,0,0-8-8c-44.08,0-89.31,49.71-114.43,82.63A60,60,0,0,0,32,164c0,30.88-19.54,44.73-20.47,45.37A8,8,0,0,0,16,224H92a60,60,0,0,0,57.37-77.57C182.3,121.31,232,76.08,232,32Z" fill="#fff" stroke="#000" stroke-width="18"/></g></svg>'
 )}") 2 2, copy`;
-
 
 /** The Edit Data grid, loaded (with the spreadsheet grid and its
  * calculation engine) only when a chart's data opens. */

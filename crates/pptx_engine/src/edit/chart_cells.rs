@@ -10,10 +10,10 @@
 //! stay as they are.
 
 use super::chart::{self, SER_ORDER, import_chart_fragment, xml_text};
+use super::chart_data::{MAX_CATEGORIES, MAX_SERIES};
 use super::chart_data::{
     cache_of, clone_series, format_code, next_series_index, number_text, trim_points,
 };
-use super::chart_data::{MAX_CATEGORIES, MAX_SERIES};
 use super::chart_sheet::{
     CellRef, CellValue, Sheet, SheetRange, formula, parse_cells, parse_range,
 };

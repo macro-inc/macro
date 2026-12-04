@@ -68,8 +68,7 @@ export function chartAxis(ranges: ChartDataRanges): ChartAxis {
 export function chartRangeRoles(
   ranges: ChartDataRanges
 ): { bounds: Bounds; role: 'categories' | 'name' | 'values' }[] {
-  const out: { bounds: Bounds; role: 'categories' | 'name' | 'values' }[] =
-    [];
+  const out: { bounds: Bounds; role: 'categories' | 'name' | 'values' }[] = [];
   const categories = ranges.categories && rangeBounds(ranges.categories);
   if (categories) out.push({ bounds: categories, role: 'categories' });
   for (const series of ranges.series) {
@@ -108,54 +107,79 @@ export function growRanges(
 ): ChartDataRanges {
   const axis = chartAxis(ranges);
   const count = categoryCount(ranges, axis);
-  const categories = ranges.categories
-    ? rangeBounds(ranges.categories)
-    : undefined;
   const values = ranges.series
     .map((s) => rangeBounds(s.values))
     .filter((b): b is Bounds => !!b);
   const firstValues = values[0];
   if (!firstValues || count === 0) return ranges;
-  // Along the categories: the cell right after the line's end.
-  const nextAlong = axis === 'rows' ? firstValues.right + 1 : firstValues.bottom + 1;
   const along = axis === 'rows' ? cell.column : cell.row;
   const lane = axis === 'rows' ? cell.row : cell.column;
   const lanes = values.map((b) => (axis === 'rows' ? b.top : b.left));
+  const grid: GrowFrame = { ranges, axis, count, firstValues, lanes };
+  return (
+    growAlong(grid, along, lane) ?? growAcross(grid, along, lane) ?? ranges
+  );
+}
+
+/** What growing the chart's ranges works from. */
+interface GrowFrame {
+  ranges: ChartDataRanges;
+  axis: ChartAxis;
+  count: number;
+  firstValues: Bounds;
+  /** The row (series in rows) or column of each series. */
+  lanes: number[];
+}
+
+/** One more category: a cell right after the line's end, in a series' lane
+ * or the categories'. */
+function growAlong(
+  { ranges, axis, count, firstValues, lanes }: GrowFrame,
+  along: number,
+  lane: number
+): ChartDataRanges | undefined {
+  const categories = ranges.categories
+    ? rangeBounds(ranges.categories)
+    : undefined;
+  const nextAlong =
+    axis === 'rows' ? firstValues.right + 1 : firstValues.bottom + 1;
   const categoryLane =
     categories && (axis === 'rows' ? categories.top : categories.left);
-  if (
-    along === nextAlong &&
-    (lanes.includes(lane) || lane === categoryLane)
-  ) {
-    return {
-      categories:
-        categories && boundsA1(resizeLine(categories, axis, count + 1)),
-      series: ranges.series.map((s) => {
-        const b = rangeBounds(s.values);
-        return b ? { ...s, values: boundsA1(resizeLine(b, axis, count + 1)) } : s;
-      }),
-    };
-  }
-  // Across: the lane just after the last series, within the data's span.
-  const lastLane = Math.max(...lanes);
+  if (along !== nextAlong || !(lanes.includes(lane) || lane === categoryLane))
+    return;
+  return {
+    categories: categories && boundsA1(resizeLine(categories, axis, count + 1)),
+    series: ranges.series.map((s) => {
+      const b = rangeBounds(s.values);
+      return b ? { ...s, values: boundsA1(resizeLine(b, axis, count + 1)) } : s;
+    }),
+  };
+}
+
+/** One more series: the lane just after the last one, within the data's
+ * span (or at the last name's place). */
+function growAcross(
+  { ranges, axis, count, firstValues, lanes }: GrowFrame,
+  along: number,
+  lane: number
+): ChartDataRanges | undefined {
   const start = axis === 'rows' ? firstValues.left : firstValues.top;
-  const end = start + count - 1;
   const last = ranges.series[ranges.series.length - 1];
   const lastName = last?.name ? rangeBounds(last.name) : undefined;
-  const nameAlong = lastName && (axis === 'rows' ? lastName.left : lastName.top);
-  const inSpan = (along >= start && along <= end) || along === nameAlong;
-  if (lane === lastLane + 1 && inSpan) {
-    const place = (b: Bounds): Bounds =>
-      axis === 'rows'
-        ? { ...b, top: lane, bottom: lane }
-        : { ...b, left: lane, right: lane };
-    const series: ChartSeriesRange = {
-      ...(lastName ? { name: boundsA1(place(lastName)) } : {}),
-      values: boundsA1(place(resizeLine(firstValues, axis, count))),
-    };
-    return { ...ranges, series: [...ranges.series, series] };
-  }
-  return ranges;
+  const nameAlong =
+    lastName && (axis === 'rows' ? lastName.left : lastName.top);
+  const inSpan =
+    (along >= start && along <= start + count - 1) || along === nameAlong;
+  if (lane !== Math.max(...lanes) + 1 || !inSpan) return;
+  const place = (b: Bounds): Bounds =>
+    axis === 'rows'
+      ? { ...b, top: lane, bottom: lane }
+      : { ...b, left: lane, right: lane };
+  const series: ChartSeriesRange = {
+    ...(lastName ? { name: boundsA1(place(lastName)) } : {}),
+    values: boundsA1(place(resizeLine(firstValues, axis, count))),
+  };
+  return { ...ranges, series: [...ranges.series, series] };
 }
 
 /** A row or column inserted into or deleted from the sheet. */

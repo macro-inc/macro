@@ -679,15 +679,22 @@ impl Sheet {
     }
 
     /// Writes a formula with its calculated result.
-    pub(crate) fn set_formula(&mut self, at: CellRef, formula: &str, result: &CellValue) -> Result<()> {
+    pub(crate) fn set_formula(
+        &mut self,
+        at: CellRef,
+        formula: &str,
+        result: &CellValue,
+    ) -> Result<()> {
         let f = format!("<f>{}</f>", xml_text(formula.trim_start_matches('=')));
         match result {
             CellValue::Empty => self.put(at, None, &f),
             CellValue::Number(v) => self.put(at, None, &format!("{f}<v>{}</v>", number_text(*v))),
             CellValue::Text(t) => self.put(at, Some("str"), &format!("{f}<v>{}</v>", xml_text(t))),
-            CellValue::Bool(b) => {
-                self.put(at, Some("b"), &format!("{f}<v>{}</v>", if *b { 1 } else { 0 }))
-            }
+            CellValue::Bool(b) => self.put(
+                at,
+                Some("b"),
+                &format!("{f}<v>{}</v>", if *b { 1 } else { 0 }),
+            ),
             CellValue::Error(e) => self.put(at, Some("e"), &format!("{f}<v>{}</v>", xml_text(e))),
         }
     }
