@@ -164,10 +164,10 @@ export function BookingPicker(props: {
     <section class="@container overflow-hidden rounded-2xl border border-edge-muted bg-surface-1 text-ink">
       <div class="grid @3xl:grid-cols-[260px_minmax(0,1fr)]">
         <aside class="border-b border-edge-muted bg-surface-0 p-5 @md:p-7 @3xl:border-r @3xl:border-b-0">
-          <p class="text-sm text-ink-muted">{props.profile.name}</p>
-          <h2 class="mt-2 text-2xl font-semibold tracking-tight">
-            {event().title}
-          </h2>
+          <Show when={props.profile.name}>
+            <p class="mb-2 text-sm text-ink-muted">{props.profile.name}</p>
+          </Show>
+          <h2 class="text-2xl font-semibold tracking-tight">{event().title}</h2>
           <div class="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-muted @3xl:flex-col">
             <p>
               {t('bookingPage.minutes', { count: event().durationMinutes })}
