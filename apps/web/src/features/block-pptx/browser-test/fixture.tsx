@@ -27,12 +27,10 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
+import { createPanesAsSheets } from '../primitives/create-panes-as-sheets';
 import { openWorkerPresentation } from '../queries/presentation-engine';
 import { PhoneEditorLayout } from '../views/mobile/editor-layout';
-import {
-  createPanesAsSheets,
-  SheetPaneFrame,
-} from '../views/mobile/pane-sheet';
+import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { CollabFixture } from './collab-fixture';
 

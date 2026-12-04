@@ -46,6 +46,7 @@ import {
   type PresentationEngine,
 } from './context/pptx-editor-context';
 import type { PptxData } from './definition';
+import { createPanesAsSheets } from './primitives/create-panes-as-sheets';
 import { createPresentationCollabSession } from './queries/presentation-collab';
 import {
   buildPresentationSeed,
@@ -63,7 +64,7 @@ import {
   presentationSyncExists,
 } from './queries/presentation-sync';
 import { PhoneEditorLayout } from './views/mobile/editor-layout';
-import { createPanesAsSheets, SheetPaneFrame } from './views/mobile/pane-sheet';
+import { SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
