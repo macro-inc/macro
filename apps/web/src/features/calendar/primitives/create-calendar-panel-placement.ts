@@ -50,7 +50,6 @@ export function createCalendarPanelPlacement(options: {
       setVersion((value) => value + 1);
     });
   };
-  createEffect(on(() => options.anchorVersion?.(), measure));
   const drag = createComposerHeaderDrag({
     boundary: () => options.boundary()?.getBoundingClientRect(),
     surface: () => options.surface()?.getBoundingClientRect(),
@@ -78,6 +77,26 @@ export function createCalendarPanelPlacement(options: {
       operation = undefined;
     },
   });
+  createEffect(
+    on(
+      () => options.anchorVersion?.(),
+      (next, previous) => {
+        // The composer supplies [previewRange, anchorRevision]; only a changed
+        // preview range moves a settled card back to its preview chip.
+        const range = Array.isArray(next) ? next[0] : undefined;
+        const previousRange = Array.isArray(previous) ? previous[0] : undefined;
+        if (
+          options.kind === 'composer' &&
+          typeof range === 'string' &&
+          typeof previousRange === 'string' &&
+          range !== previousRange &&
+          !drag.state.active
+        )
+          drag.reset();
+        measure();
+      }
+    )
+  );
   createEventListener(() => window, 'scroll', measure, { capture: true });
   createEventListener(() => window, 'resize', measure);
   createResizeObserver(
