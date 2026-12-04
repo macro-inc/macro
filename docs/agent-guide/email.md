@@ -1575,10 +1575,18 @@ without navigating; Undo before then leaves it in the inbox. A delivered send
 keeps the thread done. If the send fails after it was queued, or is cancelled or
 restored, the thread returns to Inbox; verify this for Gmail and Outlook.
 Sending a message shows it in the open thread immediately, while delivery is
-still pending. It stays visible until the thread refresh confirms it, with no
-duplicate message. Failed delivery removes that message and restores the reply
+still pending. It stays visible, with its sent time, until a thread read shows
+the server's copy delivered: the copy the server holds through the undo window
+has no date, so it replaces the one shown only once it reports a problem with
+the send (Delivery could not be confirmed, a rejected send). A read can show that held copy
+before the send's answer names its id; the thread then keeps one card, taking
+the held copy that is new since Send, from the send's inbox and replying to the
+same message, as the send's own until the answer arrives, when the card moves to
+the server's id in place. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
-thread display uses the existing REST delivery path.
+thread display uses the existing REST delivery path. A scheduled reply (Send
+later) never shows this way: the thread shows the server's copy, a draft until
+its time, even beside a reply sending to the same message.
 Until it is delivered, a sent message sorts at the time it goes out, the end of
 its undo window; before the server accepts it, it sorts after everything the
 thread shows. Send two replies a few seconds apart: they stay in send order
@@ -1589,7 +1597,14 @@ focus belongs to the sent message card in the same thread pane, even while
 the thread refresh is still pending, unless the reader opened another reply
 box since Send: the card above the sent reply folds and closes the first
 composer, and the box opened since keeps the keyboard. Replying again requires clicking Reply
-or using a reply shortcut.
+or using a reply shortcut. While a reply is sending (from Send until its box
+closes), its box can't be typed in, so on desktop Send moves the keyboard to the
+card of the message it answers, and back to the box if the send is refused. A
+reply shortcut or a Reply, Reply all or Forward pressed on that message then
+answers the reply being sent: once the send is accepted, a box of that kind
+opens under the sent reply and takes the keyboard. The block-email browser
+suite's `sent-reply.browser.e2e.ts` presses R during the send, sent by the
+button and from the keyboard.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste
