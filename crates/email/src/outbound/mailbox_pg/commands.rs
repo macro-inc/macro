@@ -184,6 +184,10 @@ struct CommandClaim {
     provider: crate::domain::models::UserProvider,
 }
 
+/// Targets of one command whose predecessors a claim checks at a time. Every
+/// modern command fits one page; a wide legacy command takes several claims.
+const PREDECESSOR_PAGE: i64 = 1000;
+
 impl MutationAcquirer for CommandClaim {
     type Lease = CommandLease;
     const WORK: &'static str = "commands";
@@ -227,7 +231,8 @@ impl MutationAcquirer for CommandClaim {
             id,
             remaining,
             first,
-            max_targets
+            max_targets,
+            PREDECESSOR_PAGE
         )
         .fetch_optional(&mut **tx)
         .await

@@ -126,8 +126,13 @@ Commit is
 awaited separately so the evaluation timer cannot report a committed lease
 as an evaluation timeout; transport failures at commit can still be ambiguous. A 65-row count
 prefix identifies wide old-format commands, an explicit exception to the probe
-budget. They are evaluated alone and either leased or deferred for 60 seconds
-without rewriting orders or targets. Old
+budget. They are evaluated alone, one page of 1,000 targets per claim in
+primary-key order: a cleared page records `predecessor_cursor` and steps
+aside for a second, a blocked one defers for 60 seconds, and the last page leases it.
+Earlier pages stay cleared because a predecessor is accepted before the
+command and can only finish. Orders and targets are never rewritten. A row
+whose own check hits the statement limit is rolled back to its savepoint and
+held for 30 seconds, so the rows behind it still run. Old
 writers and the default-off or failed flag path can still create these commands;
 this is a recurring cost until that enqueue path is retired, not a one-time
 deployment drain.

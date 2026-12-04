@@ -14,10 +14,14 @@ pub(super) const MUTATION_PROBE_BUDGET: i64 = 128;
 // query can keep running until PostgreSQL applies the per-statement limit.
 const MUTATION_CLAIM_TIMEOUT: Duration = Duration::from_secs(2);
 pub(super) const MUTATION_STATEMENT_TIMEOUT: &str = "1s";
+/// PostgreSQL's `query_canceled`, which a statement timeout raises.
+const STATEMENT_TIMEOUT: &str = "57014";
+/// How long a row whose own check timed out waits before its next check.
+const EVALUATION_TIMEOUT_DEFER_SECONDS: i64 = 30;
 
 pub(super) fn database_deadline(error: MailboxError) -> MailboxError {
     match error {
-        MailboxError::Database(DatabaseFailure::Sqlstate(code)) if code == "57014" => {
+        MailboxError::Database(DatabaseFailure::Sqlstate(code)) if code == STATEMENT_TIMEOUT => {
             MailboxError::database(DatabaseFailure::DeadlineExceeded)
         }
         error => error,
@@ -127,6 +131,7 @@ impl PgMailboxSync {
             mailbox.blocked_rows = tracing::field::Empty,
             mailbox.quarantine = tracing::field::Empty,
             mailbox.decode_deferred = tracing::field::Empty,
+            mailbox.evaluation_deferred = tracing::field::Empty,
             mailbox.decode_backlog = tracing::field::Empty,
             mailbox.decode_oldest_seconds = tracing::field::Empty,
             mailbox.legacy_wide = tracing::field::Empty,
@@ -180,6 +185,19 @@ impl PgMailboxSync {
                                 "Mailbox mutation this binary cannot decode deferred");
                             // A decode failure hides the actual probe count.
                             // Commit this row and give the next row a fresh budget.
+                            break;
+                        }
+                        Err(MailboxError::Database(DatabaseFailure::Sqlstate(code)))
+                            if code == STATEMENT_TIMEOUT =>
+                        {
+                            // This row's own check ran past the statement
+                            // limit. Give it back unchanged and hold it
+                            // briefly, so the rows behind it run meanwhile.
+                            row_tx.rollback().await.map_err(db_error)?;
+                            acquirer.defer(&mut tx, id, EVALUATION_TIMEOUT_DEFER_SECONDS).await?;
+                            span.record("mailbox.evaluation_deferred", true);
+                            tracing::warn!(work_id = %id, work = A::WORK,
+                                "Mailbox mutation check exceeded its statement limit; deferred");
                             break;
                         }
                         Err(error) => return Err(error),

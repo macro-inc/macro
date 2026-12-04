@@ -128,26 +128,48 @@ async fn a_spent_target_budget_yields_before_the_next_eligible_command(db: PgPoo
     );
 }
 
+/// Model the second a cleared page steps aside for.
+async fn step_back_in(db: &PgPool, id: Uuid) {
+    sqlx::query!(
+        "UPDATE email_mailbox_commands SET blocked_until=now()-interval '1 second' WHERE id=$1 AND blocked_until<=now()+interval '1 second'",
+        id
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn predecessor_cursor(db: &PgPool, id: Uuid) -> Option<String> {
+    sqlx::query_scalar!(
+        "SELECT predecessor_cursor FROM email_mailbox_commands WHERE id=$1",
+        id
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_blocked_legacy_wide_command_is_skipped_until_its_backstop(db: PgPool) {
+async fn a_wide_legacy_head_checks_one_page_per_claim_and_independent_work_runs_between(
+    db: PgPool,
+) {
     let (sync, _, work, thread) = setup(&db).await;
     let wide = super::action_groups::targets(&db, work.mailbox.link_id, thread, 5000).await;
     let small = super::action_groups::targets(&db, work.mailbox.link_id, thread, 1).await;
     let predecessor = command(&db, work.mailbox.link_id, &wide[4999..], 3600.0).await;
     let legacy = command(&db, work.mailbox.link_id, &wide, -120.0).await;
     let following = command(&db, work.mailbox.link_id, &small, -60.0).await;
+    let page_end = |page: usize| wide[page * 1000 - 1].provider_id.clone();
+
+    // The head checks its first page, records it and yields the turn.
     assert!(matches!(
         sync.claim_command(Uuid::now_v7()).await.unwrap(),
         SyncClaim::Progress
     ));
-    let floor = sqlx::query_scalar!(
-        "SELECT blocked_until FROM email_mailbox_commands WHERE id=$1",
-        legacy
-    )
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    assert!(floor.is_some());
+    assert_eq!(
+        predecessor_cursor(&db, legacy).await,
+        Some(page_end(1).unwrap())
+    );
     assert_eq!(
         sync.claim_command(Uuid::now_v7())
             .await
@@ -157,33 +179,36 @@ async fn a_blocked_legacy_wide_command_is_skipped_until_its_backstop(db: PgPool)
             .id,
         following
     );
-    for _ in 0..3 {
+
+    // Each later claim checks one more page until the predecessor's.
+    for page in 2..=4 {
+        step_back_in(&db, legacy).await;
         assert!(matches!(
             sync.claim_command(Uuid::now_v7()).await.unwrap(),
-            SyncClaim::Idle
+            SyncClaim::Progress
         ));
         assert_eq!(
-            sqlx::query_scalar!(
-                "SELECT blocked_until FROM email_mailbox_commands WHERE id=$1",
-                legacy
-            )
-            .fetch_one(&db)
-            .await
-            .unwrap(),
-            floor
+            predecessor_cursor(&db, legacy).await,
+            Some(page_end(page).unwrap())
         );
     }
-    sqlx::query!(
-        "UPDATE email_mailbox_commands SET blocked_until=now()-interval '1 second' WHERE id=$1",
-        legacy
-    )
-    .execute(&db)
-    .await
-    .unwrap();
+    step_back_in(&db, legacy).await;
     assert!(matches!(
         sync.claim_command(Uuid::now_v7()).await.unwrap(),
         SyncClaim::Progress
     ));
+    assert!(sqlx::query_scalar!(r#"SELECT blocked_until>now()+interval '50 seconds' AS "blocked!" FROM email_mailbox_commands WHERE id=$1"#, legacy)
+        .fetch_one(&db).await.unwrap());
+    assert_eq!(
+        predecessor_cursor(&db, legacy).await,
+        Some(page_end(4).unwrap())
+    );
+    assert!(matches!(
+        sync.claim_command(Uuid::now_v7()).await.unwrap(),
+        SyncClaim::Idle
+    ));
+
+    // Once the predecessor finishes, the remaining pages clear and it runs.
     sqlx::query!(
         "UPDATE email_mailbox_commands SET status='succeeded' WHERE id=$1",
         predecessor
@@ -198,15 +223,21 @@ async fn a_blocked_legacy_wide_command_is_skipped_until_its_backstop(db: PgPool)
     .execute(&db)
     .await
     .unwrap();
-    assert_eq!(
-        sync.claim_command(Uuid::now_v7())
+    let mut leased = None;
+    for _ in 0..3 {
+        step_back_in(&db, legacy).await;
+        if let Some(lease) = sync
+            .claim_command(Uuid::now_v7())
             .await
             .unwrap()
             .into_lease()
-            .unwrap()
-            .id,
-        legacy
-    );
+        {
+            leased = Some(lease.id);
+            break;
+        }
+    }
+    assert_eq!(leased, Some(legacy));
+    assert_eq!(predecessor_cursor(&db, legacy).await, None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

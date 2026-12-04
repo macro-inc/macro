@@ -36,9 +36,31 @@ permitted AS MATERIALIZED (
             OR (c.action_id IS NULL AND c.target_count>$6::bigint AND $5::bool)) AS evaluate
     FROM sized c
 ),
+-- A wide legacy command checks its predecessors one page of targets per claim,
+-- in primary-key order after its cursor; earlier pages stay cleared because a
+-- predecessor is accepted before it and can only finish.
+paged AS MATERIALIZED (
+    SELECT c.*, page.last_target, COALESCE(page.targets, 0) AS page_targets
+    FROM permitted c
+    LEFT JOIN LATERAL (
+        SELECT max(t.provider_id) AS last_target, count(*) AS targets
+        FROM (
+            SELECT t.provider_id FROM email_mailbox_command_targets t
+            WHERE t.command_id=c.id
+                AND (c.predecessor_cursor IS NULL OR t.provider_id>c.predecessor_cursor)
+            ORDER BY t.provider_id LIMIT $7::bigint
+        ) t
+    ) page ON true
+    WHERE c.evaluate
+),
 checked AS MATERIALIZED (
     SELECT c.*,
-        EXISTS (SELECT 1 FROM email_mailbox_command_targets current
+        EXISTS (SELECT 1 FROM (
+            SELECT t.message_id FROM email_mailbox_command_targets t
+            WHERE t.command_id=c.id
+                AND (c.predecessor_cursor IS NULL OR t.provider_id>c.predecessor_cursor)
+                AND t.provider_id<=c.last_target
+        ) current
             CROSS JOIN LATERAL (
                 SELECT earlier.command_id FROM email_mailbox_command_targets earlier
                 CROSS JOIN LATERAL (
@@ -54,7 +76,6 @@ checked AS MATERIALIZED (
                     AND earlier.parent_accepted_order<c.accepted_order
                 ORDER BY earlier.parent_accepted_order,earlier.command_id LIMIT 1
             ) earlier
-            WHERE current.command_id=c.id
         )
         OR EXISTS (SELECT 1 FROM email_mailbox_command_targets t
             JOIN email_mailbox_drafts draft ON draft.message_id=t.message_id
@@ -64,19 +85,28 @@ checked AS MATERIALIZED (
             SELECT 1 FROM email_mailbox_settings_work s
             WHERE s.link_id=c.link_id AND s.kind='create_label'
                 AND s.resource_key=c.intent->'value'->>'name'
-                AND s.completed_revision<s.revision)) AS dependency_blocked
-    FROM permitted c WHERE c.evaluate
+                AND s.completed_revision<s.revision)) AS dependency_blocked,
+        c.page_targets=$7::bigint AS more_pages
+    FROM paged c
 ),
 blocked AS (
     UPDATE email_mailbox_commands c SET blocked_until=now()+interval '60 seconds'
     FROM checked q WHERE c.id=q.id AND q.dependency_blocked
     RETURNING c.id
 ),
+-- A cleared page that may not be the last records the cursor and steps aside
+-- for a second, so independent work behind it runs before its next page.
+advanced AS (
+    UPDATE email_mailbox_commands c
+    SET predecessor_cursor=q.last_target,blocked_until=now()+interval '1 second'
+    FROM checked q WHERE c.id=q.id AND NOT q.dependency_blocked AND q.more_pages
+    RETURNING c.id
+),
 claimed AS (
     UPDATE email_mailbox_commands c
     SET lease_id=$1,lease_until=now()+interval '3 minutes',status='running',
-        attempts=c.attempts+1,updated_at=now()
-    FROM checked q WHERE c.id=q.id AND NOT q.dependency_blocked
+        attempts=c.attempts+1,updated_at=now(),predecessor_cursor=NULL
+    FROM checked q WHERE c.id=q.id AND NOT q.dependency_blocked AND NOT q.more_pages
     RETURNING c.id
 )
 SELECT c.id AS "id!",c.link_id AS "link_id!",c.generation AS "generation!",
@@ -84,5 +114,5 @@ SELECT c.id AS "id!",c.link_id AS "link_id!",c.generation AS "generation!",
     c.target_count AS "target_count!",c.legacy_wide AS "legacy_wide!",
     NOT c.evaluate AS "budget_exhausted!",
     EXISTS(SELECT 1 FROM claimed) AS "leased!",
-    EXISTS(SELECT 1 FROM blocked) AS "blocked!"
+    EXISTS(SELECT 1 FROM blocked) OR EXISTS(SELECT 1 FROM advanced) AS "blocked!"
 FROM permitted c
