@@ -1,5 +1,5 @@
 ---
-pr: NNNN
+pr: 13586
 title: "fix(calendar): show No booking links on phone when a page has none"
 date: 2026-12-04
 area: "calendar"
@@ -13,12 +13,14 @@ paths:
   - "apps/web/src/features/calendar/browser-test/booking-links.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/booking-links.tsx"
   - "apps/web/src/features/calendar/browser-test/stubs/view-shell.tsx"
-  - "postmortems/2026/2026-12-04-prNNNN-show-no-booking-links-on-phone-when-a-page-has-none.md"
+  - "postmortems/2026/2026-12-04-pr13586-show-no-booking-links-on-phone-when-a-page-has-none.md"
 severity: user-facing
 source: written
 ---
 
 # fix(calendar): show No booking links on phone when a page has none
+
+[#13586](https://github.com/macro-inc/macro/pull/13586), merged 2026-12-04.
 
 ## Symptom
 
