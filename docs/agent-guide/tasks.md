@@ -574,7 +574,7 @@ and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
 timer is discarded so the entry stays the one record). Edit and Undo close
-their toast before they act, so it never covers the entry dialog or sheet. A timer past eight
+their toast before they act, so it never covers the entry dialog or sheet. On a phone the Time sheet closes when its Start timer or Stop and log is pressed, as the title menu does, so the toast that follows takes the first tap. A timer past eight
 hours is refused on stop, and on a start that would stop it: the dialog sets
 when you stopped, logs all of it (up to 24 hours) or discards it, and a start
 then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
