@@ -517,7 +517,7 @@ function StagesSection() {
         onOpenChange={setShowResetModal}
         title="Reset default stages"
         tone="danger"
-        confirmLabel="Reset to defaults"
+        confirmLabel="Reset"
         pending={resetMutation.isPending}
         onConfirm={handleReset}
         onCloseAutoFocus={returnFocusTo(() => resetOpener)}
