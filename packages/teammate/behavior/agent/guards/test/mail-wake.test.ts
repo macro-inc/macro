@@ -404,7 +404,11 @@ test('any other run is left alone', () => {
 
 test('a mail event that cannot be read is still a mail run, with nothing open to it', () => {
   const unreadable = { name: mailEvent, payload: 'garbage' };
-  expect(wakingMail(unreadable)).toEqual({ messageId: '', links: [] });
+  expect(wakingMail(unreadable)).toEqual({
+    messageId: '',
+    links: [],
+    expectedDomain: undefined,
+  });
   expect(
     mailWake(
       script(
@@ -498,7 +502,11 @@ test.each<[string, ToolCall, RegExp]>([
   ],
   [
     'paying',
-    fromExpected('browser', 'click', "return click(context, { text: 'Pay now' });"),
+    fromExpected(
+      'browser',
+      'click',
+      "return click(context, { text: 'Pay now' });"
+    ),
     /pays, subscribes/,
   ],
   [
@@ -510,11 +518,7 @@ test.each<[string, ToolCall, RegExp]>([
     ),
     /signs up for nothing/,
   ],
-  [
-    'reading a secret',
-    fromExpected('secrets', 'copySecret', ''),
-    /no secret/,
-  ],
+  ['reading a secret', fromExpected('secrets', 'copySecret', ''), /no secret/],
 ])('mail the agent expected still may not: %s', (_name, made, why) => {
   expect(mailWake(made)).toMatch(why);
 });
@@ -531,7 +535,11 @@ test('the same confirm link in mail nobody expected stays shut', () => {
   ).toMatch(/came in the mail/);
   expect(
     mailWake(
-      from('browser', 'click', "return click(context, { text: 'Complete sign up' });")
+      from(
+        'browser',
+        'click',
+        "return click(context, { text: 'Complete sign up' });"
+      )
     )
   ).toMatch(/pays, subscribes/);
 });

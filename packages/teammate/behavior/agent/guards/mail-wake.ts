@@ -64,7 +64,10 @@ type Waking = {
 };
 
 const bareDomain = (domain: string): string =>
-  domain.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+  domain
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .replace(/\.$/, '');
 
 /** The mail that woke this run, or undefined for any other run. */
 export const wakingMail = (event: ToolCall['event']): Waking | undefined => {
