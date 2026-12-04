@@ -224,6 +224,16 @@ pub trait GithubSyncClient: Send + Sync + 'static {
         number: u64,
     ) -> impl Future<Output = Result<GithubPullRequestDetails, GithubError>> + Send;
 
+    /// Read a complete native stack with the sync operation's installation token.
+    /// A confirmed standalone pull request returns `None`; failures preserve stored data.
+    fn get_pull_request_stack(
+        &self,
+        access_token: &str,
+        review: &github_pull_requests::domain::models::CodeReviewReference,
+    ) -> impl Future<
+        Output = Result<Option<github_pull_requests::domain::models::CodeReviewStack>, GithubError>,
+    > + Send;
+
     /// Lists open pull requests for repositories accessible to a GitHub App installation token.
     fn list_open_pull_requests(
         &self,

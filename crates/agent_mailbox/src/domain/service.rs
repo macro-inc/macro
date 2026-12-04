@@ -414,7 +414,7 @@ where
     }
 
     /// One of the agent's messages.
-    #[tracing::instrument(skip_all, err)]
+    #[tracing::instrument(skip_all, fields(agent_mailbox.text_from_html), err)]
     pub async fn read_message(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -439,7 +439,7 @@ where
             tracing::error!("provider returned a message from another mailbox");
             return Err(AgentMailboxError::NotFound);
         }
-        Ok(found)
+        Ok(found.readable())
     }
 
     /// Send a new message from the agent's mailbox, or queue it when a cap is
@@ -680,7 +680,7 @@ where
     /// indexed without one (a walk lists no bodies) is read from the
     /// provider on its first open and its body stored, so later opens are
     /// local; a provider failure is an error, never a message without a body.
-    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched), err)]
+    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched, agent_mailbox.text_from_html), err)]
     pub async fn indexed_message(
         &self,
         agent: &MacroUserIdStr<'_>,

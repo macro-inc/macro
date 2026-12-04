@@ -5,9 +5,10 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EditAccessLevel, EmailThreadsAccess,
-    EntityAccessReceipt, EntityAudience, EntityPermission, EntityShareProvenance, ImportAccess,
-    RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    CallListReach, ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EditAccessLevel,
+    EmailThreadsAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
+    EntityShareProvenance, ImportAccess, RequiredPermission, TeamRole, UserTeamInfo,
+    ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -939,12 +940,13 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 
     /// Users eligible to see a call in Soup lists before a write changes access.
-    /// Standalone calls require a direct grant. Channel calls also admit their
-    /// team and channel grants. Alternate services may use their entity audience.
+    /// Standalone calls require a direct grant. Channel and imported calls also
+    /// admit their team and channel grants. Alternate services may use their
+    /// entity audience.
     fn get_call_list_viewers(
         &self,
         call_id: &Uuid,
-        _channel_id: Option<Uuid>,
+        _reach: CallListReach,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send {
         async move {
             self.get_users_by_entity(&call_id.to_string(), EntityType::Call)

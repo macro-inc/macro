@@ -369,7 +369,7 @@ export function FigViewer() {
   const copyPng = async (options: { silent?: boolean } = {}) => {
     const id = viewer.selected()[0]?.id;
     if (!id) {
-      context.notifyInfo('Select a layer to copy');
+      context.notifyHint('Select a layer to copy');
       return false;
     }
     try {
@@ -391,7 +391,7 @@ export function FigViewer() {
   > => {
     const id = viewer.selected()[0]?.id;
     if (!id) {
-      context.notifyInfo('Select a layer to export');
+      context.notifyHint('Select a layer to export');
       return undefined;
     }
     const name = info()?.id === id ? info()?.name : undefined;

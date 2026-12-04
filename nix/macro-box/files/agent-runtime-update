@@ -11,8 +11,19 @@ drained=$control/receipts/drained
 git_lock=$workspace/state/run/heartbeat/git.lock
 git_metadata=$control/inspection.git
 image_marker=$bundles/image-system
+# The one origin bundles download from: the runtime bucket this computer's
+# enrollment named (`macrod enroll` records it), or for a computer enrolled
+# before enrollments named one, the deployed bucket (`TeammateRuntimeBucketUrl`
+# in dev and prod). Only a local stack's LocalStack is plain http.
+: "${runtime_bucket_record:=/var/lib/macrod/runtime-bucket-url}"
+deployed_runtime_bucket=https://macro-nix-cache.s3.us-east-1.amazonaws.com
 
 fail() { echo "agent runtime update: $*" >&2; exit 1; }
+# Refusals before the swap that a later attempt can get past: the agent is
+# working, landing or restarting. The rollout retries these later.
+busy() { echo "agent runtime update: $*" >&2; exit 5; }
+# The repository's behavior cannot run on this bundle; retrying cannot help.
+incompatible() { echo "agent runtime update: $*" >&2; exit 6; }
 # The controller opens a trace span per phase from these stdout lines. A phase
 # that never ends (a failure) closes when the next one starts or output ends.
 phase() { printf 'macro-agent-runtime-phase=%s:%s\n' "$1" "$2" || true; }
@@ -211,7 +222,7 @@ case "$mode" in
     exec systemd-run --quiet --pipe --wait --collect \
       --unit=macro-agent-runtime-update.service \
       --property=Type=exec --property=RuntimeMaxSec=800 --property=TimeoutStopSec=10 \
-      --property="SuccessExitStatus=1 2 3" \
+      --property="SuccessExitStatus=1 2 3 5 6" \
       --property="OnFailure=macro-agent-runtime-recover.service" \
       "$self" apply
     ;;
@@ -221,7 +232,7 @@ case "$mode" in
     result=0
     "$self" transact || result=$?
     case "$result" in
-      0|1|2|3) printf 'macro-agent-runtime-result=%s\n' "$result" ;;
+      0|1|2|3|5|6) printf 'macro-agent-runtime-result=%s\n' "$result" ;;
     esac
     exit "$result"
     ;;
@@ -274,13 +285,23 @@ jq -e '
   (.version | test("^[0-9a-f]{40}$")) and
   (.digest | test("^[0-9a-f]{64}$")) and
   (.url | contains("X-Amz-Signature=")) and
-  (.url | test("^https://[a-z0-9.-]+\\.amazonaws\\.com(/[a-z0-9.-]+)?/agent-runtime-bundles/[0-9a-f]{40}/runtime\\.tar\\.zst\\?[^[:space:]]+$"))
+  (.url | test("^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*)?/agent-runtime-bundles/[0-9a-f]{40}/runtime\\.tar\\.zst\\?[^#[:space:]]+$"))
   ' <<<"$request" >/dev/null || fail 'invalid bundle request'
 version=$(jq -r .version <<<"$request")
 digest=$(jq -r .digest <<<"$request")
 url=$(jq -r .url <<<"$request")
-[[ $url == */agent-runtime-bundles/"$version"/runtime.tar.zst\?* ]] ||
-  fail 'URL does not belong to the requested version'
+if [[ -e $runtime_bucket_record ]]; then
+  [[ -f $runtime_bucket_record ]] || fail 'invalid runtime bucket record'
+  read -r runtime_bucket <"$runtime_bucket_record" || fail 'invalid runtime bucket record'
+else
+  runtime_bucket=$deployed_runtime_bucket
+fi
+# A scheme, a host and port, and a path-style bucket: no credentials, query
+# or fragment, so the prefix below fixes where curl connects.
+[[ $runtime_bucket =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9._-]+)*$ ]] ||
+  fail 'invalid runtime bucket record'
+[[ $url == "$runtime_bucket/agent-runtime-bundles/$version/runtime.tar.zst?"* ]] ||
+  fail "URL is not the requested version's bundle in this computer's runtime bucket"
 candidate="$bundles/$version"
 identity="$version:$digest"
 
@@ -294,6 +315,15 @@ boot_revision=$(read_agent "$boot_head") || fail 'invalid boot revision'
 live_behavior "$boot_revision" "$head" || fail 'the live behavior differs from HEAD'
 receipt "$invocation" "$previous_identity" "$boot_revision" ||
   fail 'baseline has no matching chat readiness receipt'
+
+# An image whose runtime is a published release ships its identity: asked
+# for that release, a computer still on its image already runs it, so the
+# rollout records it without a download or restart.
+if [[ $previous == image && -f $image_runtime/identity ]] &&
+  [[ $(cat "$image_runtime/identity") == "$identity" ]]; then
+  echo "runtime $identity is already ready"
+  exit 0
+fi
 
 staging=
 owns_transaction=no
@@ -323,9 +353,10 @@ if [[ -d $candidate ]]; then
 else
   staging=$(mktemp -d "$bundles/.stage.XXXXXXXX")
   phase download start
-  # Only the authenticated control-plane request can specify an HTTPS S3
-  # origin. Never follow redirects or display the presigned query string.
-  curl --fail --silent --proto '=https' --max-time 100 --max-filesize 536870912 \
+  # Only the authenticated control-plane request names the bundle, and only
+  # in the runtime bucket, over the bucket's own scheme. Never follow
+  # redirects or display the presigned query string.
+  curl --fail --silent --proto "=${runtime_bucket%%://*}" --max-time 100 --max-filesize 536870912 \
     --output "$staging/archive" -- "$url" || fail 'bundle download failed'
   phase download end
   phase digest start
@@ -352,7 +383,7 @@ verify_revisions() {
   good=$(read_agent "$last_good") || fail 'invalid last-good revision'
   for revision in "$head" "$good"; do
     if ! verify_revision "$revision" "$candidate" || ! verify_revision "$revision" "$image_runtime"; then
-      fail "behavior revision $revision is incompatible"
+      incompatible "behavior revision $revision is incompatible"
     fi
   done
 }
@@ -374,22 +405,22 @@ chmod 440 "$fence.new"
 mv -Tf "$fence.new" "$fence"
 phase drain_wait start
 
-wait_for "$drain_timeout" drain_receipt "$invocation" "$token" || fail 'active work did not drain'
+wait_for "$drain_timeout" drain_receipt "$invocation" "$token" || busy 'active work did not drain'
 phase drain_wait end
 phase switch start
 exec 8>"$restart_state/lock"
-flock -n 8 || fail 'agent restart is in progress'
+flock -n 8 || busy 'agent restart is in progress'
 # The lock path belongs to the agent. A child takes it as that user and
 # holds it until this shell closes the pipe, including if systemd kills us.
 as_agent mkdir -p -- "$(dirname "$git_lock")"
 coproc LAND_LOCK { as_agent flock -n "$git_lock" bash -c 'echo locked; cat >/dev/null'; }
 land_reply=
 read -r -t 5 -u "${LAND_LOCK[0]}" land_reply && [[ $land_reply == locked ]] ||
-  fail 'a land or commit is in progress'
+  busy 'a land or commit is in progress'
 head=$(head_revision) || fail 'could not resolve the live revision'
 live_behavior "$boot_revision" "$head" || fail 'behavior changed while draining'
 [[ $(as_agent stat -c '%i:%y' "$restart_marker" 2>/dev/null || true) == "$restart_before" ]] ||
-  fail 'agent restart requested while draining'
+  busy 'agent restart requested while draining'
 receipt "$invocation" "$previous_identity" "$boot_revision" || fail 'baseline changed while draining'
 verify_revisions
 record_transaction swapping

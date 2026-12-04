@@ -3,6 +3,7 @@
 use agent_fold::domain::lifecycle::LifecycleFold;
 use agent_fold::domain::model::{StopReason, TurnId, TurnSignal};
 use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol::domain::notification::{Notification, input_from_runtime};
 use agent_runtime_protocol::domain::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
@@ -98,6 +99,9 @@ pub struct RecordedTurn {
     pub actor: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
     /// A system turn: a wake made of events alone, which nobody typed.
     pub system: bool,
+    /// The events the harness attached to the prompt (all of a system
+    /// turn's input); empty when it carried none.
+    pub notifications: Vec<Notification>,
     /// The reply's last prose, once the turn has finished with one.
     pub last_text: Option<String>,
 }
@@ -119,6 +123,7 @@ pub(super) fn recorded_turns(
                 action: prompted,
                 actor: entry.user_id.clone(),
                 system: matches!(entry.content, Message::Notification(_)),
+                notifications: attached_notifications(&entry),
                 last_text: None,
             };
             match turns.iter_mut().find(|turn| turn.action == prompted) {
@@ -166,6 +171,16 @@ fn prompted_action(entry: &AgentSessionLog) -> Option<AgentActionId> {
             AgentActionId::from_request_id(&request.id)
         }
         _ => None,
+    }
+}
+
+/// The events the harness attached to a durable outgoing prompt.
+fn attached_notifications(entry: &AgentSessionLog) -> Vec<Notification> {
+    match &entry.content {
+        Message::ToRuntime(message) | Message::Notification(message) => input_from_runtime(message)
+            .map(|input| input.notifications)
+            .unwrap_or_default(),
+        _ => Vec::new(),
     }
 }
 

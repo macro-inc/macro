@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_runtime_update\n            SET outcome = $3, source_url = NULL, lease_holder = NULL, finished_at = now()\n            WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL\n            RETURNING computer_id, release_version\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "computer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "release_version",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "b9b6ccfaabfaefc050ea576431fbef756197517d674236236c229451d90340e4"
+}
