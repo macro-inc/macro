@@ -5,18 +5,24 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SoupInitiativeSoupPropertiesFieldAllOfTwoAppearance } from './soupInitiativeSoupPropertiesFieldAllOfTwoAppearance';
+import type { SoupInitiativeSoupPropertiesFieldAllOfTwoFolderId } from './soupInitiativeSoupPropertiesFieldAllOfTwoFolderId';
+import type { SoupInitiativeSoupPropertiesFieldAllOfTwoParentFolderId } from './soupInitiativeSoupPropertiesFieldAllOfTwoParentFolderId';
 import type { SoupInitiativeSoupPropertiesFieldAllOfTwoViewedAt } from './soupInitiativeSoupPropertiesFieldAllOfTwoViewedAt';
 
 export type SoupInitiativeSoupPropertiesFieldAllOfTwo = {
   appearance?: SoupInitiativeSoupPropertiesFieldAllOfTwoAppearance;
   /** Creation timestamp. */
   createdAt: string;
+  /** Backing Drive folder id (`"Project".id`), when provisioned. */
+  folderId?: SoupInitiativeSoupPropertiesFieldAllOfTwoFolderId;
   /** Initiative identifier. */
   id: string;
   /** Initiative display name. */
   name: string;
   /** Initiative owner. */
   ownerId: string;
+  /** Immediate parent Drive folder id (`"Project".parentId`), when nested. */
+  parentFolderId?: SoupInitiativeSoupPropertiesFieldAllOfTwoParentFolderId;
   /** Last modification timestamp. */
   updatedAt: string;
   /** Last time the requesting user viewed the initiative. */
