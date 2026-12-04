@@ -7,8 +7,9 @@ fail() {
   exit 1
 }
 
-# Production rollouts need their own approval; this workflow refuses them.
-[ "$ENVIRONMENT" = "dev" ] || fail "environment must be dev, not '$ENVIRONMENT'"
+# Prod is gated by the teammates-prod GitHub environment's reviewers and its
+# main-only rule; anything else is refused here.
+[[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
 
 # Immutable versions only: a name, a date and a letter. Never a branch,
 # 'latest' or 'main'.
@@ -30,17 +31,4 @@ git merge-base --is-ancestor "$SOURCE_SHA" origin/main || fail "source_sha $SOUR
 git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \
   || fail "source_sha $SOURCE_SHA predates $TRACE_WIRING (agent trace wiring)"
 
-uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-[[ "$COMPUTERS" =~ ^$uuid(,$uuid)*$ ]] || fail "computers must be comma-separated computer ids"
-count=$(tr ',' '\n' <<<"$COMPUTERS" | sort -u | wc -l)
-[ "$count" -eq "$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)" ] || fail "a computer is named twice"
-[ "$count" -le 50 ] || fail "at most 50 computers per rollout"
-
-[[ "$BATCH_SIZE" =~ ^[1-5]$ ]] || fail "batch_size must be 1 to 5"
-[[ "$IDLE_WAIT_MINUTES" =~ ^[0-9]+$ ]] && [ "$IDLE_WAIT_MINUTES" -le 1440 ] \
-  || fail "idle_wait_minutes must be 0 to 1440"
-[[ "$RECONNECT_TIMEOUT_MINUTES" =~ ^[0-9]+$ ]] \
-  && [ "$RECONNECT_TIMEOUT_MINUTES" -ge 1 ] && [ "$RECONNECT_TIMEOUT_MINUTES" -le 30 ] \
-  || fail "reconnect_timeout_minutes must be 1 to 30"
-
-echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) onto $count computer(s) in $ENVIRONMENT, $BATCH_SIZE at a time"
+echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) out in $ENVIRONMENT"

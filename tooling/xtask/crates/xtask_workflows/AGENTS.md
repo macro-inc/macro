@@ -33,8 +33,11 @@ to YAML, plus the files derived from them (`checks.lock`,
   with its `INTERNAL_API_KEY` (from Doppler via `DOPPLER_TOKEN`); it has no
   database access. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of
   `CLI_PACKAGE` (with `CLI_FEATURE` when set, and without default features
-  when `CLI_DEFAULT_FEATURES=false`), as the image rollout does for
-  `image-upgrade`.
+  when `CLI_DEFAULT_FEATURES=false`), as the image rollout does.
+- `firecracker_image_rollout.rs` builds an image and makes it both families'
+  desired one through `teammates_admin images` (publish, wait-staged,
+  set-desired) in the `teammates-<env>` GitHub environment, with only its
+  `TEAMMATES_OPERATOR_KEY`; dispatched for dev or prod, and on weekdays for dev.
 - `main_tests.rs` runs the test suites after pushes to `main`: it calls
   `web_app_tests.rs` and `cloud_storage_tests.rs`, which reuse the jobs of the
   PR checks `web_app_check_main.rs` and `code_check_cloud_storage.rs`, over

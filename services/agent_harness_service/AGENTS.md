@@ -422,8 +422,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
-  Firecracker image rollout workflow records with the `image-upgrade` binary
-  or the image convergence pass (every 60 s, same environments,
+  `image-upgrade` binary records or the image convergence pass (every 60 s, same environments,
   `computers::image_convergence`) starts for computers off their family's
   desired image (`teammates_admin images set-desired`), presigning the
   release's files under `firecracker-images/` in `TEAMMATE_RUNTIME_BUCKET`

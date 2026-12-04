@@ -145,16 +145,21 @@ not shared across `zfs send`.
   there. Placement does not look at goldens.
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
-  moves it: the **Firecracker image rollout** workflow (dev only for now;
-  inputs: the immutable version, the `main` commit it is built from, the
-  computer ids, batch size, idle wait and reconnect timeout). It refuses a
+  moves it: the image convergence pass, once the image is its family's
+  desired one. The **Firecracker image rollout** workflow sets it (inputs:
+  `dev` or `prod`, the immutable version, the `main` commit it is built
+  from; on weekdays it also runs for dev on its own, as
+  `macro-box/<UTC date>n` from `main`). It refuses a
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
-  the CLI's checksum and uses it to record the upgrade.
+  cache bucket, and builds `teammates_admin`. Its roll-out job, in the
+  `teammates-<env>` GitHub environment with only its `TEAMMATES_OPERATOR_KEY`,
+  verifies the CLI's checksum, then runs `images publish`, `images
+  wait-staged` and `images set-desired` for both families.
   Subsequent rollouts of the same version and source commit reuse its
-  published manifest. The harness's upgrade pass stages the image on each
+  published manifest. An upgrade of named computers (the `image-upgrade`
+  binary) advances as follows. The harness's upgrade pass stages the image on each
   host of the named computers and on every admitting Firecracker host
   (checked by hash), has each build the image's golden for every shape new
   computers are created in (`new_computer_shapes`) and for the shapes of the

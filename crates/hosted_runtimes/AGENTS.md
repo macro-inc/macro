@@ -81,7 +81,8 @@ read it before changing behaviour.
   `agent_harness_service`). One unfinished upgrade at a time, leased by one
   replica; computers under way are held like a move's. Recorded by the
   `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
-  `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
+  `image-upgrade-cli`), run by hand; the Firecracker image rollout workflow
+  sets desired images through `teammates_admin images` instead.
 - Goldens: staging an upgrade also stages on every admitting Firecracker
   host (`operator/hosts.rs` `admitting_firecracker_hosts`) and has each
   build the image's golden for every shape in

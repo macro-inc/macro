@@ -331,17 +331,17 @@ stages image files on a host. The harness's goldens pass (every 60 s,
 image ready on every **admitting** host, but cannot stage files: a host lacking the image logs `a host lacks an image new computers are
 created from; an image upgrade stages it`.
 
-Today the **Firecracker image rollout** workflow, the `image-upgrade` CLI and
-the harness's image upgrade pass are dev only (`image_upgrades_allowed` in
+The **Firecracker image rollout** workflow takes `prod` (in the
+`teammates-prod` GitHub environment, with its operator key). The
+`image-upgrade` CLI and the harness's image upgrade pass are still dev only
+(`image_upgrades_allowed` in
 `services/agent_harness_service/src/computers.rs`). This section needs the
-change that adds `prod` to all three, deployed to production. That change
+change that adds `prod` to both, deployed to production. That change
 must cover:
 
-- the workflow's `environment` choice, its input check, and its roll-out
-  job, which reads the `macro-db-dev` secret and passes `--environment dev`;
 - the `image-upgrade` CLI's `Environment`, which accepts only `dev`;
-- **a rollout with no computers.** Today the workflow, the CLI and the
-  domain all require 1 to 50 existing computers. A new production fleet has
+- **a rollout with no computers.** Today the CLI and the
+  domain both require 1 to 50 existing computers. A new production fleet has
   none, so it can't stage an image, so it gets no golden, so it can't create
   its first computer. **Blocker** until the change allows an empty list;
 - `image_upgrades_allowed`, which also turns on the runtime update pass, so
