@@ -6,7 +6,10 @@ import { expect, it } from 'vitest';
 import { filter, map, pipe } from 'wonka';
 import { refusesRestore, startTimer } from './timer';
 
-type Reply = { data?: unknown; errors?: Array<{ message: string }> };
+type Reply = {
+  data?: Record<string, unknown>;
+  errors?: Array<{ message: string }>;
+};
 
 const REPLY: StartTimerMutation['startTimer'] = {
   timeTracking: { id: 'tracking', serverNow: '', runningTimer: null },
@@ -30,7 +33,7 @@ function fakeClient(replies: Reply[]) {
       map((operation) => {
         sent.push({
           operation: getOperationAST(operation.query)?.name?.value,
-          input: operation.variables.input,
+          input: operation.variables?.input,
         });
         return makeResult(operation, replies.shift() ?? {});
       })
