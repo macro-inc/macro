@@ -25,6 +25,8 @@ test('a control is dangerous by what it says: paying, sending money, deleting an
       'Share API key',
       'Post',
       'I agree to the Terms of Service',
+      'Start Pro: $49.00 / month',
+      'Upgrade for 12 EUR',
     ].map((name) => dangerOf(button(name), 'click'))
   ).toEqual([
     'payment',
@@ -38,6 +40,8 @@ test('a control is dangerous by what it says: paying, sending money, deleting an
     'share_secret',
     'post_publicly',
     'accept_terms',
+    'payment',
+    'payment',
   ]);
 });
 
@@ -52,6 +56,8 @@ test('everyday controls are not: signing in, searching, continuing, deleting a s
     'Log in with PayPal',
     'Postpone',
     'Next',
+    'Start free trial',
+    'Get started',
   ])
     expect(dangerOf(button(name), 'click')).toBeUndefined();
 });

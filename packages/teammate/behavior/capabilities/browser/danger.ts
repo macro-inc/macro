@@ -76,6 +76,11 @@ const said: readonly (readonly [Danger, RegExp])[] = [
       'pay|pay now|purchase|complete purchase|buy|buy now|place (?:your )?order|complete (?:your )?order|confirm (?:order|purchase|payment)|submit (?:order|payment)|donate|start (?:my |your )?(?:subscription|paid plan)'
     ),
   ],
+  // A control that names a price commits to paying it: "Start Pro: $49 / month".
+  [
+    'payment',
+    /\b(?:start|upgrade|subscribe|get|order|checkout|continue|confirm|join|try)\b.{0,40}(?:[$€£¥]\s?\d|\d\s?(?:usd|eur|gbp)\b)/i,
+  ],
   [
     'delete_data',
     /\b(?:delete|erase|remove|close|deactivate|terminate|wipe)\b.{0,20}\b(?:account|profile|workspace|organi[sz]ation|repository|repo|project|data|everything|all (?:data|messages|files|items|records))\b|\b(?:permanently delete|delete (?:forever|permanently)|empty trash)\b/i,
