@@ -17,8 +17,21 @@ pub struct PasswordService {
     pub availability: Arc<dyn Availability>,
     /// Automatic setup of a team's missing vault.
     pub setup: Arc<dyn VaultSetup>,
+    /// Refresh hints for committed metadata changes.
+    pub changes: Arc<dyn VaultChangeSink>,
 }
 impl PasswordService {
+    /// Hand off `change` once `result` committed; a failure publishes nothing.
+    pub(crate) fn published<T>(
+        &self,
+        result: Result<T, Error>,
+        change: impl FnOnce(&T) -> VaultChange,
+    ) -> Result<T, Error> {
+        if let Ok(value) = &result {
+            self.changes.publish(change(value));
+        }
+        result
+    }
     fn view(mut record: Record, actor: &Actor, admin: bool, favorite: bool) -> ItemView {
         record.metadata.favorite = favorite;
         record.metadata.share_count = record
@@ -312,6 +325,93 @@ impl PasswordService {
         self.metadata(actor, self.access(actor, team, item, false).await?)
             .await
     }
+    /// [`Self::get`] with the item's creator, for metadata views that show it.
+    pub async fn vault_item(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+    ) -> Result<VaultItem, Error> {
+        let record = self.access(actor, team, item, false).await?;
+        let creator_id = record.user_id.clone();
+        Ok(VaultItem {
+            view: self.metadata(actor, record).await?,
+            creator_id,
+        })
+    }
+    /// One page of visible metadata in the query's order, without reading any
+    /// credential values. A folder filter covers its subfolders.
+    #[tracing::instrument(skip_all, err, name = "passwords.list.page", fields(team_id = %team.0, limit = query.limit, searched = !query.search.trim().is_empty(), resumed = query.cursor.is_some(), returned = tracing::field::Empty, more = tracing::field::Empty))]
+    pub async fn list_page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        query: ItemQuery,
+    ) -> Result<ItemPage, Error> {
+        self.membership(actor, team).await?;
+        query.validate()?;
+        let folders = match query.folder {
+            None => None,
+            Some(folder) => Some(Self::folder_subtree(
+                &self.repository.folders(team).await?,
+                folder,
+            )),
+        };
+        let limit = usize::from(query.limit);
+        let mut rows = self
+            .repository
+            .page(
+                actor,
+                team,
+                &PageQuery {
+                    search: query.normalized_search(),
+                    kinds: query.kinds,
+                    folders,
+                    favorites_only: query.favorites_only,
+                    managed_only: query.managed_only,
+                    limit: query.limit + 1,
+                    cursor: query.cursor,
+                },
+            )
+            .await?;
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        let next_cursor = more
+            .then(|| rows.last().map(|row| row.position.clone()))
+            .flatten();
+        let admin = self.repository.is_team_admin(&actor.user_id, team).await?;
+        let records: Vec<_> = rows.into_iter().map(|row| row.record).collect();
+        let creators: std::collections::HashMap<_, _> = records
+            .iter()
+            .map(|record| (record.metadata.id, record.user_id.clone()))
+            .collect();
+        let items: Vec<_> = self
+            .views(actor, team, records, admin)
+            .await?
+            .into_iter()
+            .filter_map(|view| {
+                let creator_id = creators.get(&view.metadata.id)?.clone();
+                Some(VaultItem { view, creator_id })
+            })
+            .collect();
+        tracing::Span::current().record("returned", items.len());
+        tracing::Span::current().record("more", more);
+        Ok(ItemPage { items, next_cursor })
+    }
+    /// The folder and every folder under it; cycles from stale data stop the walk.
+    fn folder_subtree(folders: &[Folder], root: Uuid) -> Vec<Uuid> {
+        let mut subtree = vec![root];
+        let mut index = 0;
+        while let Some(&parent) = subtree.get(index) {
+            for folder in folders {
+                if folder.parent_id == Some(parent) && !subtree.contains(&folder.id) {
+                    subtree.push(folder.id);
+                }
+            }
+            index += 1;
+        }
+        subtree
+    }
     /// Resolve the current account identifier after normal human view authorization.
     #[tracing::instrument(skip_all,err,name="passwords.username",fields(team_id=%team.0,item_id=%item.0,copy,outcome=tracing::field::Empty))]
     pub async fn username(
@@ -371,7 +471,11 @@ impl PasswordService {
             .create_under_lease(actor, team, command, lock.as_ref())
             .await
         {
-            Ok((item, _)) => Ok(item),
+            Ok((item, _)) => {
+                self.changes
+                    .publish(VaultChange::item(team, item.metadata.id));
+                Ok(item)
+            }
             Err(error) => Err(Self::settle(lock, error).await),
         }
     }
@@ -465,51 +569,55 @@ impl PasswordService {
         item: ItemId,
         command: WriteItem,
     ) -> Result<ItemView, Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        self.access(actor, team, item, true).await?;
-        self.reconcile(team, item).await?;
-        let mut record = self.access(actor, team, item, true).await?;
-        command.validate()?;
-        if command.expected_version != Some(record.metadata.version) {
-            if let Some((version, operation)) = self.provider.status(team, item).await?
-                && operation == command.operation_id
-                && version == record.metadata.version
-            {
-                // Never an agent's write. A human intent names no publisher, so a
-                // replay of another human's id keeps the legacy behavior.
-                if let Some(IntentOrigin::Agent { .. }) = self
-                    .repository
-                    .intent_origin(team, item, command.operation_id)
-                    .await?
+        let result: Result<ItemView, Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            self.access(actor, team, item, true).await?;
+            self.reconcile(team, item).await?;
+            let mut record = self.access(actor, team, item, true).await?;
+            command.validate()?;
+            if command.expected_version != Some(record.metadata.version) {
+                if let Some((version, operation)) = self.provider.status(team, item).await?
+                    && operation == command.operation_id
+                    && version == record.metadata.version
                 {
-                    return Err(Error::Conflict);
+                    // Never an agent's write. A human intent names no publisher, so a
+                    // replay of another human's id keeps the legacy behavior.
+                    if let Some(IntentOrigin::Agent { .. }) = self
+                        .repository
+                        .intent_origin(team, item, command.operation_id)
+                        .await?
+                    {
+                        return Err(Error::Conflict);
+                    }
+                    self.repository
+                        .audit(team, item, actor, Action::Update, command.operation_id)
+                        .await?;
+                    return self.metadata(actor, record).await;
                 }
-                self.repository
-                    .audit(team, item, actor, Action::Update, command.operation_id)
-                    .await?;
-                return self.metadata(actor, record).await;
+                return Err(Error::Conflict);
             }
-            return Err(Error::Conflict);
+            self.validate_folder(team, command.folder_id).await?;
+            let expected = record.metadata.version;
+            record.metadata.version = expected.checked_add(1).ok_or(Error::Invalid)?;
+            record.metadata.name = command.name;
+            record.metadata.kind = command.kind;
+            record.metadata.url = command.url;
+            record.metadata.folder_id = command.folder_id;
+            record.metadata.updated_at = Utc::now();
+            self.repository
+                .stage(command.operation_id, &record, &actor.user_id)
+                .await?;
+            self.provider
+                .write(team, item, expected, command.operation_id, &command.values)
+                .await?;
+            self.reconcile(team, item).await?;
+            self.repository
+                .audit(team, item, actor, Action::Update, command.operation_id)
+                .await?;
+            self.metadata(actor, record).await
         }
-        self.validate_folder(team, command.folder_id).await?;
-        let expected = record.metadata.version;
-        record.metadata.version = expected.checked_add(1).ok_or(Error::Invalid)?;
-        record.metadata.name = command.name;
-        record.metadata.kind = command.kind;
-        record.metadata.url = command.url;
-        record.metadata.folder_id = command.folder_id;
-        record.metadata.updated_at = Utc::now();
-        self.repository
-            .stage(command.operation_id, &record, &actor.user_id)
-            .await?;
-        self.provider
-            .write(team, item, expected, command.operation_id, &command.values)
-            .await?;
-        self.reconcile(team, item).await?;
-        self.repository
-            .audit(team, item, actor, Action::Update, command.operation_id)
-            .await?;
-        self.metadata(actor, record).await
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     #[tracing::instrument(skip_all,err,name="passwords.metadata.update",fields(team_id=%team.0,item_id=%item.0))]
     /// Update display fields without resolving or replacing secret values.
@@ -520,63 +628,71 @@ impl PasswordService {
         item: ItemId,
         command: PatchItem,
     ) -> Result<ItemView, Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        let mut record = self.access(actor, team, item, true).await?;
-        if command.expected_version != record.metadata.version {
-            return Err(Error::Conflict);
+        let result: Result<ItemView, Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            let mut record = self.access(actor, team, item, true).await?;
+            if command.expected_version != record.metadata.version {
+                return Err(Error::Conflict);
+            }
+            if command.name.trim().is_empty() || command.name.len() > vault::MAX_NAME_BYTES {
+                return Err(Error::Invalid);
+            }
+            self.validate_folder(team, command.folder_id).await?;
+            record.metadata.name = command.name;
+            record.metadata.kind = command.kind;
+            record.metadata.url = command.url;
+            record.metadata.folder_id = command.folder_id;
+            record.metadata.updated_at = Utc::now();
+            let version = record.metadata.version;
+            self.repository.save(&record, Some(version)).await?;
+            self.repository
+                .audit(team, item, actor, Action::Update, Uuid::now_v7())
+                .await?;
+            self.metadata(actor, record).await
         }
-        if command.name.trim().is_empty() || command.name.len() > vault::MAX_NAME_BYTES {
-            return Err(Error::Invalid);
-        }
-        self.validate_folder(team, command.folder_id).await?;
-        record.metadata.name = command.name;
-        record.metadata.kind = command.kind;
-        record.metadata.url = command.url;
-        record.metadata.folder_id = command.folder_id;
-        record.metadata.updated_at = Utc::now();
-        let version = record.metadata.version;
-        self.repository.save(&record, Some(version)).await?;
-        self.repository
-            .audit(team, item, actor, Action::Update, Uuid::now_v7())
-            .await?;
-        self.metadata(actor, record).await
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     /// Deleted items retain internal tombstones for owner retries and durable provider cleanup.
     #[tracing::instrument(skip_all,err,name="passwords.delete",fields(team_id=%team.0,item_id=%item.0))]
     pub async fn delete(&self, actor: &Actor, team: TeamId, item: ItemId) -> Result<(), Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        let mut record = match self.repository.get(team, item).await {
-            Ok(record) => record,
-            Err(Error::NotFound) => match self.repository.staged(team, item, item.0).await {
-                Ok(record) => {
-                    if record.user_id != actor.user_id
-                        && !self.repository.is_team_admin(&actor.user_id, team).await?
-                    {
-                        return Err(Error::Forbidden);
+        let result: Result<(), Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            let mut record = match self.repository.get(team, item).await {
+                Ok(record) => record,
+                Err(Error::NotFound) => match self.repository.staged(team, item, item.0).await {
+                    Ok(record) => {
+                        if record.user_id != actor.user_id
+                            && !self.repository.is_team_admin(&actor.user_id, team).await?
+                        {
+                            return Err(Error::Forbidden);
+                        }
+                        self.repository.save(&record, None).await?;
+                        self.repository.get(team, item).await?
                     }
-                    self.repository.save(&record, None).await?;
-                    self.repository.get(team, item).await?
-                }
-                Err(Error::NotFound) => return Ok(()),
+                    Err(Error::NotFound) => return Ok(()),
+                    Err(error) => return Err(error),
+                },
                 Err(error) => return Err(error),
-            },
-            Err(error) => return Err(error),
-        };
-        if record.user_id != actor.user_id
-            && !self.repository.is_team_admin(&actor.user_id, team).await?
-        {
-            return Err(Error::Forbidden);
+            };
+            if record.user_id != actor.user_id
+                && !self.repository.is_team_admin(&actor.user_id, team).await?
+            {
+                return Err(Error::Forbidden);
+            }
+            if !record.deleting {
+                record.deleting = true;
+                self.repository
+                    .save(&record, Some(record.metadata.version))
+                    .await?;
+                self.repository
+                    .audit(team, item, actor, Action::Delete, Uuid::now_v7())
+                    .await?;
+            }
+            self.erase_retired_record(team, item).await.map(|_| ())
         }
-        if !record.deleting {
-            record.deleting = true;
-            self.repository
-                .save(&record, Some(record.metadata.version))
-                .await?;
-            self.repository
-                .audit(team, item, actor, Action::Delete, Uuid::now_v7())
-                .await?;
-        }
-        self.erase_retired_record(team, item).await.map(|_| ())
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     /// Copy an authorized version with a distinct audited action.
     #[tracing::instrument(skip_all,err,name="passwords.copy",fields(team_id=%team.0,item_id=%item.0))]
@@ -599,30 +715,34 @@ impl PasswordService {
         version: Option<i32>,
         copy: bool,
     ) -> Result<Revealed, Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        self.access(actor, team, item, false).await?;
-        self.reconcile(team, item).await?;
-        let mut record = self.access(actor, team, item, false).await?;
-        let version = version.unwrap_or(record.metadata.version);
-        if version < 1 || version > record.metadata.version {
-            return Err(Error::Invalid);
+        let result: Result<Revealed, Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            self.access(actor, team, item, false).await?;
+            self.reconcile(team, item).await?;
+            let mut record = self.access(actor, team, item, false).await?;
+            let version = version.unwrap_or(record.metadata.version);
+            if version < 1 || version > record.metadata.version {
+                return Err(Error::Invalid);
+            }
+            self.repository
+                .audit(
+                    team,
+                    item,
+                    actor,
+                    if copy { Action::Copy } else { Action::Reveal },
+                    Uuid::now_v7(),
+                )
+                .await?;
+            record.metadata.last_used_at = Some(Utc::now());
+            self.repository
+                .save(&record, Some(record.metadata.version))
+                .await?;
+            let values = self.provider.read(team, item, version).await?;
+            self.recheck_disclosure(actor, team, item, None).await?;
+            Ok(Revealed { values, version })
         }
-        self.repository
-            .audit(
-                team,
-                item,
-                actor,
-                if copy { Action::Copy } else { Action::Reveal },
-                Uuid::now_v7(),
-            )
-            .await?;
-        record.metadata.last_used_at = Some(Utc::now());
-        self.repository
-            .save(&record, Some(record.metadata.version))
-            .await?;
-        let values = self.provider.read(team, item, version).await?;
-        self.recheck_disclosure(actor, team, item, None).await?;
-        Ok(Revealed { values, version })
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     /// List provider version metadata for an authorized item.
     pub async fn history(
@@ -655,53 +775,61 @@ impl PasswordService {
         item: ItemId,
         mut grants: Vec<Grant>,
     ) -> Result<(), Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        let mut record = self.access(actor, team, item, true).await?;
-        if record.user_id != actor.user_id
-            && !self.repository.is_team_admin(&actor.user_id, team).await?
-        {
-            return Err(Error::Forbidden);
-        }
-        if grants.len() > 100 {
-            return Err(Error::Invalid);
-        }
-        for grant in &mut grants {
-            match grant.kind {
-                GranteeKind::Team if grant.id != team.0.to_string() => return Err(Error::Invalid),
-                GranteeKind::User => {
-                    let recipient = Actor {
-                        user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(&grant.id)
+        let result: Result<(), Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            let mut record = self.access(actor, team, item, true).await?;
+            if record.user_id != actor.user_id
+                && !self.repository.is_team_admin(&actor.user_id, team).await?
+            {
+                return Err(Error::Forbidden);
+            }
+            if grants.len() > 100 {
+                return Err(Error::Invalid);
+            }
+            for grant in &mut grants {
+                match grant.kind {
+                    GranteeKind::Team if grant.id != team.0.to_string() => {
+                        return Err(Error::Invalid);
+                    }
+                    GranteeKind::User => {
+                        let recipient = Actor {
+                            user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(
+                                &grant.id,
+                            )
                             .map(macro_user_id::cowlike::CowLike::into_owned)
                             .map_err(|_| Error::Invalid)?,
-                    };
-                    if !self.repository.is_human(&recipient.user_id).await?
-                        || !self.repository.teams(&recipient).await?.contains(&team)
-                    {
-                        return Err(Error::NotFound);
+                        };
+                        if !self.repository.is_human(&recipient.user_id).await?
+                            || !self.repository.teams(&recipient).await?.contains(&team)
+                        {
+                            return Err(Error::NotFound);
+                        }
+                        grant.id = recipient.user_id.to_string();
                     }
-                    grant.id = recipient.user_id.to_string();
+                    GranteeKind::Team => {}
+                    GranteeKind::Agent => return Err(Error::Invalid),
                 }
-                GranteeKind::Team => {}
-                GranteeKind::Agent => return Err(Error::Invalid),
             }
+            // Agent grants change only through the agent access routes, which keep
+            // their approvals and revisions consistent; human sharing preserves them.
+            grants.extend(
+                record
+                    .grants
+                    .iter()
+                    .filter(|grant| matches!(grant.kind, GranteeKind::Agent))
+                    .cloned(),
+            );
+            record.metadata.shared = Self::human_shared(&grants);
+            record.grants = grants;
+            self.repository
+                .save(&record, Some(record.metadata.version))
+                .await?;
+            self.repository
+                .audit(team, item, actor, Action::Share, Uuid::now_v7())
+                .await
         }
-        // Agent grants change only through the agent access routes, which keep
-        // their approvals and revisions consistent; human sharing preserves them.
-        grants.extend(
-            record
-                .grants
-                .iter()
-                .filter(|grant| matches!(grant.kind, GranteeKind::Agent))
-                .cloned(),
-        );
-        record.metadata.shared = Self::human_shared(&grants);
-        record.grants = grants;
-        self.repository
-            .save(&record, Some(record.metadata.version))
-            .await?;
-        self.repository
-            .audit(team, item, actor, Action::Share, Uuid::now_v7())
-            .await
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     /// Clear the item's pinned agent credential use with normal human edit
     /// access. Agents then refuse to fetch it until one pins a use again.
@@ -712,17 +840,21 @@ impl PasswordService {
         team: TeamId,
         item: ItemId,
     ) -> Result<(), Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        let mut record = self.access(actor, team, item, true).await?;
-        if record.credential_use.take().is_none() {
-            return Ok(());
+        let result: Result<(), Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            let mut record = self.access(actor, team, item, true).await?;
+            if record.credential_use.take().is_none() {
+                return Ok(());
+            }
+            self.repository
+                .save(&record, Some(record.metadata.version))
+                .await?;
+            self.repository
+                .audit(team, item, actor, Action::Update, Uuid::now_v7())
+                .await
         }
-        self.repository
-            .save(&record, Some(record.metadata.version))
-            .await?;
-        self.repository
-            .audit(team, item, actor, Action::Update, Uuid::now_v7())
-            .await
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     /// List grants for the creator and current team administrators to manage sharing.
     pub async fn grants(
@@ -762,29 +894,51 @@ impl PasswordService {
         id: Uuid,
         name: String,
     ) -> Result<Folder, Error> {
-        let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
-        let name = Self::folder_name(name)?;
-        // The repository's own row check decides NotFound; a pre-read could be
-        // stale once the lease is lost.
-        self.repository.rename_folder(team, id, &name).await
+        let result: Result<Folder, Error> = async {
+            let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
+            let name = Self::folder_name(name)?;
+            // The repository's own row check decides NotFound; a pre-read could be
+            // stale once the lease is lost.
+            self.repository.rename_folder(team, id, &name).await
+        }
+        .await;
+        self.published(result, |folder| VaultChange::folder(team, folder.id))
     }
     /// Create an inline folder in the current team vault, optionally inside another.
+    /// A client that mints the UUIDv7 `id` may resend the same create: a team
+    /// folder with that id already there is returned as it now is.
     pub async fn create_folder(
         &self,
         actor: &Actor,
         team: TeamId,
+        id: Option<Uuid>,
         name: String,
         parent_id: Option<Uuid>,
     ) -> Result<Folder, Error> {
-        let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
-        let folder = Folder {
-            id: Uuid::now_v7(),
-            team_id: team,
-            name: Self::folder_name(name)?,
-            parent_id,
-        };
-        self.repository.save_folder(&folder).await?;
-        Ok(folder)
+        let result = async {
+            let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
+            let name = Self::folder_name(name)?;
+            match id {
+                Some(id) if id.get_version_num() != 7 => Err(Error::Invalid),
+                Some(id) => {
+                    self.repository
+                        .ensure_folder(team, id, &name, parent_id)
+                        .await
+                }
+                None => {
+                    let folder = Folder {
+                        id: Uuid::now_v7(),
+                        team_id: team,
+                        name,
+                        parent_id,
+                    };
+                    self.repository.save_folder(&folder).await?;
+                    Ok(folder)
+                }
+            }
+        }
+        .await;
+        self.published(result, |folder| VaultChange::folder(team, folder.id))
     }
     /// Move a folder under another folder of the team, or to the top level.
     pub async fn move_folder(
@@ -794,11 +948,15 @@ impl PasswordService {
         id: Uuid,
         parent_id: Option<Uuid>,
     ) -> Result<Folder, Error> {
-        let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
-        if parent_id == Some(id) {
-            return Err(Error::Invalid);
+        let result: Result<Folder, Error> = async {
+            let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
+            if parent_id == Some(id) {
+                return Err(Error::Invalid);
+            }
+            self.repository.move_folder(team, id, parent_id).await
         }
-        self.repository.move_folder(team, id, parent_id).await
+        .await;
+        self.published(result, |folder| VaultChange::folder(team, folder.id))
     }
     fn folder_name(name: String) -> Result<String, Error> {
         if name.trim().is_empty() || name.len() > vault::MAX_FOLDER_NAME_BYTES {
@@ -807,9 +965,25 @@ impl PasswordService {
         Ok(name)
     }
     /// Delete a folder and its subfolders, moving their items to the unfiled view.
-    pub async fn delete_folder(&self, actor: &Actor, team: TeamId, id: Uuid) -> Result<(), Error> {
+    pub async fn delete_folder(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        id: Uuid,
+    ) -> Result<FolderDeletion, Error> {
         let _lock = self.admit(actor, team, ItemId(Uuid::nil())).await?;
-        self.repository.delete_folder(team, id).await
+        let deletion = self.repository.delete_folder(team, id).await?;
+        self.changes.publish(VaultChange::Folders {
+            team,
+            folders: deletion.folders.clone(),
+        });
+        if !deletion.items.is_empty() {
+            self.changes.publish(VaultChange::Items {
+                team,
+                items: deletion.items.clone(),
+            });
+        }
+        Ok(deletion)
     }
 
     /// Stage a unique enrollment before setup, then atomically select it without overwriting old keys.
@@ -821,9 +995,13 @@ impl PasswordService {
         item: ItemId,
         key: Option<SecretString>,
     ) -> Result<(), Error> {
-        let _lock = self.admit(actor, team, item).await?;
-        self.configure_totp_under_lease(actor, team, item, key, false, _lock.as_ref())
-            .await
+        let result: Result<(), Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            self.configure_totp_under_lease(actor, team, item, key, false, _lock.as_ref())
+                .await
+        }
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     #[tracing::instrument(skip_all,err,name="passwords.totp.configure.commit",fields(team_id=%team.0,item_id=%item.0))]
     async fn configure_totp_under_lease(

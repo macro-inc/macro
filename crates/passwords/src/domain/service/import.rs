@@ -63,8 +63,34 @@ impl PasswordService {
         import_id: Uuid,
         batch: ImportBatch,
     ) -> Result<ImportBatchResult, Error> {
-        self.import_batch_concurrent(actor, team, import_id, batch, IMPORT_CONCURRENCY)
-            .await
+        let result = self
+            .import_batch_concurrent(actor, team, import_id, batch, IMPORT_CONCURRENCY)
+            .await;
+        if let Ok(result) = &result {
+            self.publish_import(team, result);
+        }
+        result
+    }
+
+    /// Hints for what a batch created or ensured; items that failed without an
+    /// id changed nothing.
+    fn publish_import(&self, team: TeamId, result: &ImportBatchResult) {
+        let folders: Vec<_> = result
+            .target_folder_id
+            .into_iter()
+            .chain(result.folders.iter().map(|folder| folder.folder_id))
+            .collect();
+        if !folders.is_empty() {
+            self.changes.publish(VaultChange::Folders { team, folders });
+        }
+        let items: Vec<_> = result
+            .items
+            .iter()
+            .filter_map(|item| item.item_id)
+            .collect();
+        if !items.is_empty() {
+            self.changes.publish(VaultChange::Items { team, items });
+        }
     }
 
     #[cfg(test)]

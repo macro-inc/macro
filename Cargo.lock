@@ -16246,6 +16246,7 @@ dependencies = [
  "agent_wake",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags",
  "futures",

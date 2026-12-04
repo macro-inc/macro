@@ -13,6 +13,7 @@ use super::{
 use crate::domain::{
     models::{
         Grant, GranteeKind, ItemId, ItemKind, ItemMetadata, Permission, Record, TeamId, TotpKeyId,
+        VaultChange,
     },
     ports::IntentOrigin,
     service::PasswordService,
@@ -491,6 +492,7 @@ impl AgentVaultService {
         call: AgentCall,
         body: Result<AgentCreateItem, AgentError>,
     ) -> Result<Written, AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -590,6 +592,12 @@ impl AgentVaultService {
             ))
         })
         .await
+        .inspect(|written| {
+            let (Written::Created(result) | Written::Replayed(result)) = written;
+            self.vault
+                .changes
+                .publish(VaultChange::item(team, result.item.id));
+        })
     }
 
     async fn replayed_create(
@@ -658,6 +666,7 @@ impl AgentVaultService {
         item: ItemId,
         body: Result<AgentPatchItem, AgentError>,
     ) -> Result<AgentWriteResult, AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -771,6 +780,7 @@ impl AgentVaultService {
             .await
         })
         .await
+        .inspect(|_| self.vault.changes.publish(VaultChange::item(team, item)))
     }
 
     /// Enroll a verification-code seed on a login item this agent created.
@@ -785,6 +795,7 @@ impl AgentVaultService {
         item: ItemId,
         body: Result<AgentSetTotp, AgentError>,
     ) -> Result<(), AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -848,6 +859,7 @@ impl AgentVaultService {
             Ok(())
         })
         .await
+        .inspect(|_| self.vault.changes.publish(VaultChange::item(team, item)))
     }
 
     /// Ask authorized humans for access. Deduplicated per item and agent; a
@@ -859,6 +871,7 @@ impl AgentVaultService {
         item: ItemId,
         body: Result<AccessRequestBody, AgentError>,
     ) -> Result<Requested, AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -921,6 +934,15 @@ impl AgentVaultService {
             )))
         })
         .await
+        .inspect(|requested| {
+            if let Requested::Pending(state) = requested {
+                self.vault.changes.publish(VaultChange::AgentAccess {
+                    team,
+                    item,
+                    request: state.request_id,
+                });
+            }
+        })
     }
 
     /// This agent's own request state for the item.

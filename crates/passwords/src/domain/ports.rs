@@ -110,6 +110,14 @@ pub trait Repository: Send + Sync {
     async fn teams(&self, actor: &Actor) -> Result<Vec<TeamId>, Error>;
     /// Search metadata visible to the actor within the team.
     async fn list(&self, actor: &Actor, team: TeamId, search: &str) -> Result<Vec<Record>, Error>;
+    /// One page of metadata visible to the actor, each row with its position
+    /// in the query's order. Reads names and URLs only, never values.
+    async fn page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        query: &PageQuery,
+    ) -> Result<Vec<RankedRecord>, Error>;
     /// Metadata visible to the actor whose lower-cased name is one of `names`
     /// (which callers send trimmed and lower case); at most 500 records.
     async fn matching(
@@ -191,7 +199,22 @@ pub trait Repository: Send + Sync {
         parent: Option<uuid::Uuid>,
     ) -> Result<Folder, Error>;
     /// Remove the folder and its subfolders, unfiling their items without touching values.
-    async fn delete_folder(&self, team: TeamId, id: uuid::Uuid) -> Result<(), Error>;
+    async fn delete_folder(&self, team: TeamId, id: uuid::Uuid) -> Result<FolderDeletion, Error>;
+}
+
+/// Publishes committed vault changes as refresh hints. Object-safe
+/// (`Arc<dyn VaultChangeSink>`) for composition. Delivery is best effort and
+/// never fails the change that committed: a reader that missed a hint re-reads
+/// when it subscribes again.
+pub trait VaultChangeSink: Send + Sync {
+    /// Hand a committed change off for delivery; returns without waiting.
+    fn publish(&self, change: VaultChange);
+}
+
+/// A sink that drops every change, for compositions without live readers.
+pub struct NoVaultChanges;
+impl VaultChangeSink for NoVaultChanges {
+    fn publish(&self, _change: VaultChange) {}
 }
 
 #[async_trait]
