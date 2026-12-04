@@ -20,9 +20,10 @@ The header has **You** and **Team** tabs (view tabs after the title on desktop,
 a pill strip above the list on touch); the choice is stored in the split's URL as
 `sN.activity.scope=team` and survives reloads. You is the user's own feed. Team
 lists teammates' activity, newest first, on items shared with the user directly
-or through a project, team, or channel, on channels the user is in, and on
-threads in the user's own inbox (a link share alone does not count; forms never
-appear), with each row naming the teammate. Team has no heatmap or Most active
+or through a project, team, or channel, on channels the user is in, on
+threads in the user's own inbox, and on CRM people and companies the user can
+open (archived ones only for team admins and owners; a link share alone does not
+count; forms never appear), with each row naming the teammate. Team has no heatmap or Most active
 section. Each server page reads a bounded slice of the team's history, so a page
 can add few rows or none; the list keeps showing `Loading…` and paging on its own
 until rows arrive or the history ends, and only then reads `No activity from your
