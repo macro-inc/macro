@@ -341,7 +341,10 @@ async function readFromServer(
   // A read with unfiltered kinds pages through their rows; it stops at a
   // page cap and says it did.
   let pages = 0;
-  const morePages = () => (pages += 1) < SERVER_PAGE_CAP;
+  const morePages = () => {
+    pages += 1;
+    return pages < SERVER_PAGE_CAP;
+  };
 
   const hits: ListFindHit[] = [];
   const seen = new Set<string>();
