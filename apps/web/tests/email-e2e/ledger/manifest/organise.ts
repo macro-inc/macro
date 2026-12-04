@@ -991,8 +991,7 @@ export const organise = {
       id: 'STL-615',
       surface: 'SL-30',
       fn: ['F-065'],
-      state:
-        'its icon turns to a check / toast "Could not copy link"',
+      state: 'its icon turns to a check / toast "Could not copy link"',
       trigger: 'Copy Share Link',
       source: [
         'src/lib/core/component/TopBar/ShareButton.tsx',
