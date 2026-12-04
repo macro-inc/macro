@@ -32,8 +32,8 @@ fn subscriber(output: &Output) -> impl tracing::Subscriber + Send + Sync + 'stat
 async fn retryable_outcome_emits_one_debug_event_with_error_and_payload_in_its_handler_span() {
     let (service, fake) = make_service(true);
     fake.0.lock().unwrap().fault = Some("link");
-    let GmailOpsDisposition::LeaveForRedelivery { data, error } =
-        service.process(Ok(message(1, true))).await
+    let GmailOpsDisposition::LeaveForRedelivery { data, error, .. } =
+        service.process(Ok(message(1, true)), 1).await
     else {
         panic!("database failure must retain the retry delivery");
     };
@@ -62,7 +62,7 @@ async fn deferred_outcome_emits_one_debug_event_with_error_and_payload_in_its_ha
             message: "provider unavailable".into(),
         }));
     let GmailOpsDisposition::FailureDelete { data, error, log } =
-        service.process(Ok(message(1, true))).await
+        service.process(Ok(message(1, true)), 1).await
     else {
         panic!("primary transient failure must move to the retry queue");
     };
@@ -86,7 +86,7 @@ async fn successful_outcome_emits_one_debug_event_with_the_operation_in_its_proc
     let output = Output::default();
     assert!(matches!(
         service
-            .process(Ok(message(1, true)))
+            .process(Ok(message(1, true)), 1)
             .with_subscriber(subscriber(&output))
             .await,
         GmailOpsDisposition::DoneDelete
@@ -117,7 +117,7 @@ async fn processed_output(
 ) -> String {
     let output = Output::default();
     service
-        .process(Ok(input))
+        .process(Ok(input), 1)
         .with_subscriber(subscriber(&output))
         .await;
     String::from_utf8(output.0.lock().unwrap().clone()).unwrap()
@@ -199,7 +199,7 @@ async fn a_failed_count_still_sends_the_folder_write() {
     let output = Output::default();
     assert!(matches!(
         service
-            .process(Ok(folder_message("TRASH", true)))
+            .process(Ok(folder_message("TRASH", true)), 1)
             .with_subscriber(subscriber(&output))
             .await,
         GmailOpsDisposition::DoneDelete
@@ -235,7 +235,7 @@ async fn each_retry_records_its_reason_on_the_span_and_its_event() {
                 origin: RateLimitOrigin::Local,
             },
             "local_quota",
-            "retried after visibility timeout",
+            "retried after its backoff",
         ),
         (
             false,

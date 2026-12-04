@@ -1,4 +1,4 @@
-import { inEnglish } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { getMeetingShareToken, getMeetingUrl } from '@channel/Call/call-link';
 import { toast } from '@core/component/Toast/Toast';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
@@ -48,8 +48,8 @@ import {
   canForwardInvitation,
   type EventGuestEditing,
   eventGuestEditing,
-  GUEST_EDITS_RESTRICTED,
   guestEditsRestricted,
+  guestEditsRestrictedMessage,
   guestInviteRestrictionMessage,
   guestInvitesRestrictedReason,
   guestListChanged,
@@ -226,7 +226,7 @@ export function useEventEditor(props: UseEventEditorProps) {
           id: calendarId,
           provider: calendar?.provider ?? event.calendar.provider,
           capabilities: calendar?.capabilities ?? event.calendar.capabilities,
-          label: event.calendar.name || 'Calendar',
+          label: event.calendar.name || t('calendar.calendarFallbackName'),
           name: event.calendar.name,
           accountLabel: calendar?.emailAddress,
           // The composer shows this swatch: use the color every other surface
@@ -269,8 +269,7 @@ export function useEventEditor(props: UseEventEditorProps) {
     const canForward =
       (props.invitationForwardEnabled?.() ?? false) &&
       canForwardInvitation(event);
-    // The composer isn't translated yet.
-    return inEnglish(() => guestInviteRestrictionMessage(reason, canForward));
+    return guestInviteRestrictionMessage(reason, canForward);
   };
   // A refusal means the stored guest policy was newer than the event shown,
   // so the details lock without waiting for the refetch.
@@ -291,7 +290,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       if (!locked || wasLocked !== false) return;
       props.onDetailsLocked?.();
       // A refused save already says why.
-      if (!detailEditsRefused()) toast.alert(GUEST_EDITS_RESTRICTED);
+      if (!detailEditsRefused()) toast.alert(guestEditsRestrictedMessage());
     })
   );
 
@@ -508,7 +507,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       values.time.kind === 'timed' &&
       Date.parse(values.time.endsAt) <= Date.parse(values.time.startsAt)
     ) {
-      setSaveError('Give this event a duration before adding a Macro call.');
+      setSaveError(t('calendar.macroCallNeedsDuration'));
       setPending(false);
       return;
     }
@@ -554,7 +553,7 @@ export function useEventEditor(props: UseEventEditorProps) {
             : {}),
           onAccepted: closeAccepted,
           onRefused: (error) =>
-            toast.failure('Failed to create event', {
+            toast.failure(t('calendar.createEventFailed'), {
               subtext: error.message,
             }),
         });
@@ -617,19 +616,19 @@ export function useEventEditor(props: UseEventEditorProps) {
       const subtext = error instanceof Error ? error.message : undefined;
       if (calendarSaved) {
         if (existingMeetingUrl) {
-          toast.alert('Event saved, but call details could not be updated');
+          toast.alert(t('calendar.callDetailsNotUpdated'));
           closeAccepted();
         } else {
-          setSaveError(
-            'Your event is saved, but its call link could not be added. Save again to retry.'
-          );
+          setSaveError(t('calendar.callLinkNotAdded'));
         }
       } else if (event && isGuestEditRefused(error)) {
         setDetailEditsRefused(true);
-        toast.failure(GUEST_EDITS_RESTRICTED);
+        toast.failure(guestEditsRestrictedMessage());
       } else {
         toast.failure(
-          event ? 'Failed to update event' : 'Failed to create event',
+          event
+            ? t('calendar.updateEventFailed')
+            : t('calendar.createEventFailed'),
           { subtext }
         );
       }
@@ -671,7 +670,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       (props.guestInvitesEnabled?.() ?? false) &&
       (props.event()?.viewerCan.setGuestPolicy ?? true),
     detailsReadOnlyReason: () =>
-      detailsLocked() ? GUEST_EDITS_RESTRICTED : undefined,
+      detailsLocked() ? guestEditsRestrictedMessage() : undefined,
     calendarOptions,
     guestOptions,
     showRecurringEditNotice,

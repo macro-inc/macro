@@ -2,6 +2,7 @@ import {
   moveAllDayRange,
   moveTimedRange,
 } from '@app/components/date-time-range/time-range';
+import { t } from '@app/lib/i18n';
 import type { OutOfOfficeProperties } from '@service-calendar/generated/schemas/outOfOfficeProperties';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
@@ -28,7 +29,7 @@ import {
   eventHasEnded,
   guestEmail,
   initialGuestOptions,
-  PAST_EVENT_GUESTS_WARNING,
+  pastEventGuestsWarning,
   type SelectedEventEditorGuest,
   singleLineTitle,
 } from './event-form-model';
@@ -379,7 +380,7 @@ export function createCalendarEventFormController(
   const pastEventWarning = createMemo(() => {
     if (selectedGuests().length === 0) return undefined;
     if (!invitesNewGuests() && !timeChanged()) return undefined;
-    return eventHasEnded(state()) ? PAST_EVENT_GUESTS_WARNING : undefined;
+    return eventHasEnded(state()) ? pastEventGuestsWarning() : undefined;
   });
 
   const notifyChange = () => options.onChange?.(value());
@@ -545,7 +546,7 @@ export function createCalendarEventFormController(
       (requested === 'google_meet' || requested === 'microsoft_teams') &&
       capabilities.conferenceProvider !== requested
     ) {
-      return 'This calendar cannot create the selected meeting link. Choose another calendar or remove the conference.';
+      return t('calendar.conferenceUnsupported');
     }
     return undefined;
   };

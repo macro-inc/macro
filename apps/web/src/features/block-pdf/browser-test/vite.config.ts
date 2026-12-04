@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import tailwind from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
@@ -13,6 +14,7 @@ export default defineConfig({
     solid(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),
+    tailwind(),
   ],
   resolve: { dedupe: ['solid-js'] },
   server: { host: '127.0.0.1', strictPort: true },

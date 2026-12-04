@@ -78,11 +78,11 @@ function CalendarDraftComposerFallback() {
     <Layer depth={2}>
       <div
         role="status"
-        aria-label="Loading calendar editor"
+        aria-label={t('calendar.draftLoadingEditor')}
         aria-busy="true"
         class="flex min-h-64 flex-col gap-6 rounded-xl border border-edge-muted bg-surface p-4 shadow-sm"
       >
-        <span class="sr-only">Loading calendar editor</span>
+        <span class="sr-only">{t('calendar.draftLoadingEditor')}</span>
 
         <div class="flex flex-col gap-4">
           <div class="flex items-center gap-2">
@@ -173,15 +173,15 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     !requestedInbox() &&
     writableCalendars().length === 0 &&
     !agent.model.calendarFirstSync();
-  const unavailableAdvice = () => {
+  const unavailableNotice = () => {
     const canChoose = agent.model.showsCalendarChoice();
     if (requestedNeedsAccess())
       return canChoose
-        ? 'Reconnect it or choose another calendar.'
-        : 'Reconnect it.';
+        ? t('calendar.draftReconnectOrChoose')
+        : t('calendar.draftReconnect');
     return canChoose
-      ? 'Wait for it to sync or choose another calendar.'
-      : 'Wait for it to sync.';
+      ? t('calendar.draftWaitOrChoose')
+      : t('calendar.draftWait');
   };
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
@@ -319,26 +319,25 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             when={!calendarLoadFailed()}
             fallback={
               <>
-                <span>Could not load your calendars.</span>
+                <span>{t('calendar.draftCalendarsFailed')}</span>
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={retryCalendarData}
                 >
-                  Try again
+                  {t('common.tryAgain')}
                 </Button>
               </>
             }
           >
-            <Show when={!loadingCalendars()} fallback="Loading your calendars…">
+            <Show
+              when={!loadingCalendars()}
+              fallback={t('calendar.draftLoadingCalendars')}
+            >
               <span>
-                {noCalendarToChoose() ? (
-                  'Connect a calendar to create this event.'
-                ) : (
-                  <>
-                    The requested calendar is unavailable. {unavailableAdvice()}
-                  </>
-                )}
+                {noCalendarToChoose()
+                  ? t('calendar.draftNoCalendar')
+                  : unavailableNotice()}
               </span>
               <Show when={requestedNeedsAccess() && requestedInbox()}>
                 {(link) => (
@@ -358,7 +357,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                       )
                     }
                   >
-                    Reconnect calendar
+                    {t('calendar.draftReconnectCalendar')}
                   </Button>
                 )}
               </Show>
@@ -368,7 +367,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                   size="sm"
                   onClick={() => fireAndForget(connectCalendar(), 'add-inbox')}
                 >
-                  Connect calendar
+                  {t('calendar.draftConnectCalendar')}
                 </Button>
               </Show>
             </Show>
@@ -423,7 +422,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             <ErrorBoundary
               fallback={
                 <div class="flex h-96 items-center justify-center rounded-xl border border-edge-muted bg-surface p-4 text-center text-xs text-ink-muted shadow-sm">
-                  Calendar preview unavailable.
+                  {t('calendar.previewUnavailable')}
                 </div>
               }
             >
