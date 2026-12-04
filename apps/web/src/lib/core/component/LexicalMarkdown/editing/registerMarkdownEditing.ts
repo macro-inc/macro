@@ -32,6 +32,7 @@ import {
   draggableBlockPlugin,
   dragInsertPlugin,
   filePastePlugin,
+  HighlightShortcut,
   horizontalRulePlugin,
   keyboardShortcutsPlugin,
   listSwipeIndentPlugin,
@@ -211,13 +212,17 @@ export function registerMarkdownEditing(options: MarkdownEditingOptions) {
     .use(
       keyboardShortcutsPlugin({
         shortcuts: [
-          ...DefaultShortcuts,
+          // Documents color text instead of using the Highlight format: its
+          // shortcut toggles the color last applied.
+          ...DefaultShortcuts.filter(
+            (shortcut) => shortcut !== HighlightShortcut
+          ),
           {
-            // Documents color text instead of using the Highlight format:
-            // this runs before its default shortcut and toggles the color
-            // last applied.
             label: `${IS_MAC ? 'meta' : 'ctrl'}+shift+h`,
-            test: (e) => e.code === 'KeyH' && (IS_MAC ? e.metaKey : e.ctrlKey),
+            test: (e) =>
+              e.code === 'KeyH' &&
+              e.shiftKey &&
+              (IS_MAC ? e.metaKey : e.ctrlKey),
             handler: (editor) => {
               const user = userId();
               const choice = lastTextColor(user);
@@ -226,7 +231,7 @@ export function registerMarkdownEditing(options: MarkdownEditingOptions) {
               });
               if (user) rememberTextColor(user, choice);
             },
-            priority: -1,
+            priority: 0,
           },
           {
             label: `${IS_MAC ? 'meta' : 'ctrl'}+shift+o`,

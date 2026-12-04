@@ -338,7 +338,8 @@ in light and dark.
   rows of swatches; each tap colors the selection and leaves the sheet open.
 
 The older Highlight format (accent-colored text, `==text==`) is no longer
-offered in documents but still renders, and **Default background** removes it.
+offered in documents but still renders; applying any color, Default included,
+removes it from that text.
 Channels, comments and email keep Highlight. Colors are saved in the document's
 internal Markdown as `<span color="red" background="yellow">`, so AI edits and
 the SDK keep them. Downloaded or copied Markdown drops them and keeps the text.

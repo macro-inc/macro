@@ -228,6 +228,26 @@ describe('text color Markdown transformers', () => {
     ]);
   });
 
+  it('keeps colors on inline code and leaves colored whitespace plain', () => {
+    const editor = createEditorFromText([
+      { formats: ['code'], style: RED, text: 'npm i' },
+      { formats: [], style: RED, text: ' ' },
+      { formats: ['bold', 'code'], style: RED, text: 'run' },
+    ]);
+    const serialized = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+
+    expect(serialized).toBe(
+      '<span color="red">`npm i`</span> **<span color="red">`run`</span>**'
+    );
+    expect(
+      readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))
+    ).toEqual([
+      { bold: false, style: RED, text: 'npm i', underline: false },
+      { bold: false, style: '', text: ' ', underline: false },
+      { bold: true, style: RED, text: 'run', underline: false },
+    ]);
+  });
+
   it('drops colors from external Markdown and keeps the text', () => {
     const editor = createEditorFromText([
       { formats: ['underline'], style: RED, text: 'red' },

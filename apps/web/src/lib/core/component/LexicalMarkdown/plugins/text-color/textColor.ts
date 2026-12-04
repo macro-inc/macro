@@ -65,9 +65,10 @@ export function $selectedTextColor(
 }
 
 /**
- * Colors the selected text, or the text typed next at a caret. Default
- * background also removes the older Highlight format, which the background
- * colors replace in documents.
+ * Colors the selected text, or the text typed next at a caret. Any color,
+ * Default included, also removes the older Highlight format, which colors
+ * replace in documents: its accent text would hide a text color, and Markdown
+ * cannot nest a color inside `==`.
  */
 export function $applyTextColor(choice: TextColorChoice): boolean {
   const selection = $colorableSelection();
@@ -80,13 +81,11 @@ export function $applyTextColor(choice: TextColorChoice): boolean {
       : null,
   });
 
-  if (kind === 'background' && color === null) {
-    $forEachSelectedTextNode((node) => {
-      if (node.hasFormat('highlight')) node.toggleFormat('highlight');
-    });
-    if ($isRangeSelection(selection) && selection.hasFormat('highlight')) {
-      selection.toggleFormat('highlight');
-    }
+  $forEachSelectedTextNode((node) => {
+    if (node.hasFormat('highlight')) node.toggleFormat('highlight');
+  });
+  if ($isRangeSelection(selection) && selection.hasFormat('highlight')) {
+    selection.toggleFormat('highlight');
   }
   return true;
 }

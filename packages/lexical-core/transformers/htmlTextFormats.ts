@@ -67,6 +67,15 @@ function wrapInsideMarkdownTags(
     inner = inner.slice(0, -boundary.length);
   }
 
+  // Markdown is not parsed inside inline code, so tags there would import as
+  // literal text: when the innermost delimiters are a code span, the tags go
+  // around it instead.
+  if (prefix.endsWith('`') && suffix.startsWith('`')) {
+    prefix = prefix.slice(0, -1);
+    suffix = suffix.slice(1);
+    inner = `\`${inner}\``;
+  }
+
   return `${prefix}${openingTags}${inner}${closingTags}${suffix}`;
 }
 
@@ -189,6 +198,8 @@ export const TEXT_COLOR_TRANSFORMERS: TextMatchTransformer[] = [
     dependencies: [],
     export: (node, _exportChildren, exportFormat) => {
       if (!$isTextNode(node)) return null;
+      // Whitespace alone would export as an empty span that imports as nothing.
+      if (node.getTextContent().trim() === '') return null;
       const colorSpan = colorSpanOf(readTextColors(node.getStyle()));
       if (!colorSpan) return null;
 
