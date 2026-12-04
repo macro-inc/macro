@@ -12,7 +12,10 @@ vi.mock('@solid-primitives/resize-observer', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 function setup(reducedMotion = false) {
-  const [aboveSentReply, setAboveSentReply] = createSignal(false);
+  // Thread reads notify the flag again with the same value.
+  const [aboveSentReply, setAboveSentReply] = createSignal(false, {
+    equals: false,
+  });
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
@@ -122,6 +125,8 @@ it('moves when the reader folds a card the send left open', () => {
   state.setAboveSentReply(true);
   state.nextFrame();
   state.nextFrame();
+  // A thread read in the same update as the reader's fold.
+  state.setAboveSentReply(true);
   resize({ width: 500, height: 40 });
   expect(state.animate).toHaveBeenCalledTimes(2);
   state.dispose();

@@ -1,6 +1,13 @@
 import { createAnimationGroup } from '@app/lib/utils/create-animation-group';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+} from 'solid-js';
 
 /** Keep the card in flow while its message or inline reply changes height. */
 export function createMessageResizeMotion(options: {
@@ -20,9 +27,12 @@ export function createMessageResizeMotion(options: {
     cancelAnimationFrame(sendFoldFrame);
     sendFolding = false;
   };
+  // The flag's sources change on every thread read; only a change of its
+  // value opens the window.
+  const aboveSentReply = createMemo(options.aboveSentReply);
   createEffect(
     on(
-      options.aboveSentReply,
+      aboveSentReply,
       (above) => {
         endSendFold();
         if (!above) return;
