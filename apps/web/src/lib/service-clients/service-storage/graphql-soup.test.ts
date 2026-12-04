@@ -805,6 +805,113 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(mocks.createWorkerCacheHost).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [false, 'Unknown field "setTaskProperty" on type "MutationRoot".', 200],
+    [true, 'Cannot query field "setTaskProperty" on type "MutationRoot".', 400],
+  ] as const)(
+    'replays legacy Status at the shared transport boundary (native=%s)',
+    async (native, message, status) => {
+      mocks.tauri = native;
+      mocks.platformFetch
+        .mockResolvedValueOnce(
+          Response.json({ errors: [{ message }] }, { status })
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            data: { setEntityProperty: { id: 'status-assignment' } },
+          })
+        );
+      const soup = await import('./graphql-soup');
+      const input = {
+        entityType: 'DOCUMENT',
+        entityId: 'task',
+        propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
+        value: { selectOption: 'completed' },
+      };
+      const response = await soup.dssGraphqlFetch('http://dss.test/graphql', {
+        method: 'POST',
+        body: JSON.stringify({
+          operationName: 'SetTaskProperty',
+          query:
+            'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) { property { id } effectsComplete } }',
+          variables: { input },
+        }),
+      });
+      expect(await response.json()).toEqual({
+        data: {
+          setTaskProperty: {
+            property: { id: 'status-assignment' },
+            tasks: [],
+            effectsComplete: false,
+          },
+        },
+      });
+      expect(mocks.platformFetch).toHaveBeenCalledTimes(2);
+      const body = mocks.platformFetch.mock.calls[1]?.[1]?.body;
+      if (typeof body !== 'string') throw new Error('missing legacy request');
+      expect(JSON.parse(body)).toMatchObject({
+        operationName: 'SetEntityProperty',
+        variables: { input },
+      });
+    }
+  );
+
+  it.each([
+    [
+      'dependency',
+      '00000001-0000-0000-0000-000000000007',
+      200,
+      { message: 'Unknown field "setTaskProperty" on type "MutationRoot".' },
+    ],
+    [
+      'runtime',
+      '00000001-0000-0000-0000-000000000002',
+      200,
+      {
+        message: 'Unknown field "setTaskProperty" on type "MutationRoot".',
+        path: ['setTaskProperty'],
+      },
+    ],
+    [
+      'policy',
+      '00000001-0000-0000-0000-000000000002',
+      200,
+      { message: 'Task is blocked', extensions: { code: 'TASK_BLOCKED' } },
+    ],
+    [
+      'server',
+      '00000001-0000-0000-0000-000000000002',
+      500,
+      { message: 'Unknown field "setTaskProperty" on type "MutationRoot".' },
+    ],
+  ] as const)(
+    'does not replay a %s failure through legacy Status',
+    async (_kind, propertyDefinitionId, status, error) => {
+      mocks.platformFetch.mockResolvedValueOnce(
+        Response.json({ errors: [error] }, { status })
+      );
+      const soup = await import('./graphql-soup');
+      const response = await soup.dssGraphqlFetch('http://dss.test/graphql', {
+        method: 'POST',
+        body: JSON.stringify({
+          operationName: 'SetTaskProperty',
+          query:
+            'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) { property { id } } }',
+          variables: {
+            input: {
+              entityType: 'DOCUMENT',
+              entityId: 'task',
+              propertyDefinitionId,
+              value: { selectOption: 'completed' },
+            },
+          },
+        }),
+      });
+      expect(await response.json()).toEqual({ errors: [error] });
+      expect(mocks.platformFetch).toHaveBeenCalledOnce();
+    }
+  );
+
   it('passes caller cancellation through auth refresh and retries a live session', async () => {
     const controller = new AbortController();
     mocks.platformFetch

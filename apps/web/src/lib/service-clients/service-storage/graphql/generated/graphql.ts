@@ -3317,12 +3317,16 @@ export type SetEntityAppearanceInput = {
 
 /** Input for assigning or updating an entity property. */
 export type SetEntityPropertyInput = {
+  /** Task IDs to add without replacing unrelated relationships. */
+  addIds?: Array<string | number> | null | undefined;
   /** Identifier of the entity receiving the property. */
   entityId: string;
   /** Type of entity receiving the property. */
   entityType: GraphqlPropertyTargetEntityType;
   /** Identifier of the property definition to assign. */
   propertyDefinitionId: string | number;
+  /** Task IDs to remove without replacing unrelated relationships. */
+  removeIds?: Array<string | number> | null | undefined;
   /** Omit or pass null to attach the property without a value. */
   value?: GraphqlSetPropertyValue | null | undefined;
 };

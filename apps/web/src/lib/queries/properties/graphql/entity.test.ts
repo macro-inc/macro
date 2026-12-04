@@ -1,8 +1,10 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { optimisticContextOf } from '@graphql-cache/exchange/optimistic';
 import { cacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
 import type { MutationSettlement } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -126,6 +128,92 @@ afterEach(() => {
 const EMPTY_DATA = {
   user: { id: 'user-1', soupEntity: null },
 };
+
+it('keeps consecutive unsent dependency deltas as distinct commands', async () => {
+  const requests: ControlledRequest[] = [];
+  const uuids: string[] = [];
+  const exchange: Exchange = () => (operations) =>
+    pipe(
+      operations,
+      filter((operation) => operation.kind === 'mutation'),
+      mergeMap((operation) => {
+        const uuid = optimisticContextOf(operation)?.uuid;
+        if (!uuid) throw new Error('missing authored mutation identity');
+        uuids.push(uuid);
+        const subject = makeSubject<OperationResult>();
+        requests.push({
+          operation,
+          next: (result = {}) =>
+            subject.next({
+              operation,
+              ...result,
+              stale: false,
+              hasNext: false,
+            }),
+        });
+        const acknowledge = operation.context.normalizedCacheOptimisticEnqueued;
+        if (typeof acknowledge === 'function') acknowledge();
+        return subject.source;
+      })
+    );
+  graphqlClientState.current = createClient({
+    url: 'https://example.test/graphql',
+    exchanges: [exchange],
+  });
+  const save = createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createGraphqlBulkSaveEntityPropertiesMutation();
+  });
+  const b = { entity_id: 'blocker-b', entity_type: 'TASK' as const };
+  const c = { entity_id: 'blocker-c', entity_type: 'TASK' as const };
+  const property = {
+    propertyId: 'assignment',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+    displayName: 'Blocked by',
+    isMultiSelect: true,
+    owner: { scope: 'system' as const },
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    valueType: 'ENTITY' as const,
+    value: [],
+  };
+  const pending = save.mutateAsync({
+    properties: [
+      {
+        entityType: 'TASK',
+        entityId: 'task',
+        property,
+        apiValues: { valueType: 'ENTITY', refs: [b] },
+      },
+      {
+        entityType: 'TASK',
+        entityId: 'task',
+        property: { ...property, value: [b] },
+        apiValues: { valueType: 'ENTITY', refs: [b, c] },
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(requests).toHaveLength(2));
+  expect(new Set(uuids).size).toBe(2);
+  expect(requests[0].operation.variables?.input).toMatchObject({
+    addIds: ['blocker-b'],
+    removeIds: [],
+  });
+  expect(requests[1].operation.variables?.input).toMatchObject({
+    addIds: ['blocker-c'],
+    removeIds: [],
+  });
+  for (const request of requests)
+    request.next({
+      data: {
+        setTaskProperty: {
+          property: { id: 'assignment' },
+          effectsComplete: true,
+        },
+      },
+    });
+  await pending;
+});
 
 describe('buildEntityPropertiesInput', () => {
   it.each([
@@ -952,6 +1040,17 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
         readQuery,
         inspectQuery: inspect,
         inspectQueryVariants: inspect,
+        readRecordsByKeys: vi.fn(async ({ keys }: { keys: string[] }) => ({
+          revision: '0',
+          records: keys.map((recordKey) => ({
+            recordKey,
+            record: {
+              __typename: typename,
+              id: recordKey.slice(recordKey.indexOf(':') + 1),
+              properties: [],
+            },
+          })),
+        })),
       } as unknown as CacheHost;
       const mutation = vi.fn(
         (
@@ -1146,7 +1245,7 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
     }
   );
 
-  it('links an unset task property even when global Soup inspection exceeds its budget', async () => {
+  it('saves an uncached task property without a strict parent patch', async () => {
     makeSettlementHost();
     graphqlClientState.host = {
       ...graphqlClientState.host,
@@ -1214,22 +1313,7 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
                 }),
               }),
             ],
-            linkPatches: [
-              expect.objectContaining({
-                recordRoot: {
-                  fragmentName: 'PropertyAssignmentParent',
-                  entityKey: 'GraphqlSoupDocument:task-1',
-                },
-                path: [{ field: 'properties' }],
-                operation: {
-                  kind: 'upsertByField',
-                  entityKey:
-                    'GraphqlProperty:optimistic-property:DOCUMENT:task-1:priority',
-                  whereField: 'propertyDefinitionId',
-                  equals: 'priority',
-                },
-              }),
-            ],
+            linkPatches: [],
           }),
         })
       );

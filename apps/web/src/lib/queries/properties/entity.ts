@@ -642,25 +642,18 @@ async function reportBulkPropertySaveFailure(
     );
   });
   if (dependency && error instanceof CombinedError) {
-    // Existing servers return uncoded reports for relationship validation and access errors.
-    const messages = error.graphQLErrors.map((error) => error.message);
-    if (
-      messages.some((message) => /A task cannot depend on itself/.test(message))
-    ) {
+    const codes = new Set(
+      error.graphQLErrors.map((error) => error.extensions.code)
+    );
+    if (codes.has('DEPENDENCY_SELF_REFERENCE')) {
       toast.failure(t('entityActions.taskDependencySelfError'));
       return;
     }
-    if (messages.some((message) => /Task dependency cycle/.test(message))) {
+    if (codes.has('DEPENDENCY_CYCLE')) {
       toast.failure(t('entityActions.taskDependencyCycleError'));
       return;
     }
-    if (
-      messages.some((message) =>
-        /Access denied|User does not have access to the requested resource/.test(
-          message
-        )
-      )
-    ) {
+    if (codes.has('DEPENDENCY_FORBIDDEN')) {
       // Release the failed pick now; permission/name enrichment must not hold rollback open.
       fireAndForget(
         flow.task('tasks.dependencies.denial', async (span) => {

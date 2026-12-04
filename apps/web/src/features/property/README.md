@@ -20,19 +20,22 @@ children as a function (`{(property) => ...}`) and render from that
 property, not the prop you passed in. Save handlers keep their own caches
 current, so `Property.Root` editors never refetch properties after a save;
 side-panel collections own their refresh (below).
+Emit strict assignment-link patches only after one explicit cache-record read proves the parent properties field is cached. Cold parents still enqueue the property write and retain a targeted post-commit revalidation; never relax generic missing-parent errors.
 
-Task **Blocked by** (the wire definition remains Depends On) and **Blocking** use the existing multi-task entity editor in both directions. Saves use `setTaskProperty`, whose normalized dependency records update reciprocal assignments and Blocked state in one optimistic layer. `views/task-dependency-pills.tsx` supplies title and panel pills; only the dependency picker switches to a sheet on phones. Primary-task access permits aggregate Blocked state and opaque relationship IDs, not individual completion/deletion facts for inaccessible blockers. Keep optimistic unblocking conservative when unreadable prerequisites prevent proving the result. The shared cache owns rollback; never maintain a second relationship cache in a component.
+Task **Blocked by** and **Blocking** use the existing multi-task entity editor in both directions. The canonical system definition is named Blocked by; its UUID and serialized DependsOn key remain stable. Saves send only the opening draft's added/removed IDs through `setTaskProperty`, preserving concurrent unrelated links. The application replay adapter composes reciprocal assignments and Blocked state through the generic cache replay hook. `views/task-dependency-pills.tsx` supplies title and panel pills; only the dependency picker switches to a sheet on phones. Primary-task access permits aggregate Blocked state and opaque relationship IDs, not individual completion/deletion facts for inaccessible blockers. Keep optimistic unblocking conservative when unreadable prerequisites prevent proving the result. The shared cache owns rollback; never maintain a second relationship cache in a component.
+Give each authored dependency delta a fresh durable mutation UUID; full-set slot coalescing would replace earlier unsent additions. Status assignments retain their existing slot identity.
+Keep legacy Status schema fallback at the shared HTTP transport boundary, before browser/native queue settlement. Retry only an unknown setTaskProperty field with no execution path or partial data; never replay dependency deltas, policy denials, or transport failures through the full-set legacy mutation.
 
-Dependency writes require Edit on the blocked task and View on the blocker.
+Adding blockers requires Edit on the blocked task and View on the blocker;
+removing a Blocked by link needs only Edit on the blocked task.
 Both pickers require Edit on the current task. Blocked by lists viewable
-prerequisites; Blocking filters cached Quick Access tasks to EDIT/OWNER grants
-as rows render. Missing or changed grants immediately remove choices without
-refetching authorization or widening the bounded cached browse window. Cached
-name projections keep viewable tasks even without permission metadata; separate
-bounded cache-only permission reads determine edit eligibility.
-Retain inaccessible unchanged selections as opaque references. Server saves
-still authorize every added or removed endpoint. A rejected save rolls back
-the shared cache layer and Root's pending pick. Name an Edit-required endpoint
+prerequisites. Blocking hides only tasks with known View-only cached grants;
+missing, unknown, and failed permission reads keep rows available for server
+authorization. Selected rows remain removable regardless of their cached grant.
+Only dependency pickers refresh cached document grants, without network-only
+permission paging or wider cached search windows. Retain opaque references.
+Server saves authorize added blockers and changed Blocking dependents.
+A rejected save rolls back the shared cache layer and Root's pending pick. Name an Edit-required endpoint
 only through a failure-only fresh authorized read; hidden or unavailable names
 stay generic. Both pickers exclude the current task and every ID in the
 opposite canonical relationship property, including completed and opaque references; filtered
@@ -49,11 +52,11 @@ Desktop Blocked by and Blocking pickers use a roughly 360px menu, clamped to the
 
 Dependency pills and status badges reuse `extractors/PropertyTooltip.tsx` and its core property layout. Blocked by cards list only blockers; Blocking cards list only proven open dependents. Empty cards stay closed. Badge reads activate at the shared card’s delayed open intent, not pointer entry. Task-reference content shares `component/TaskReference.tsx`: whole-row buttons open authorized tasks through `usePropertyEntityLink` and `useSplitNavigationHandler`, including Shift-click splits; hidden members stay unnamed locks without preview acquisition. Callers own the hover wrapper’s footprint and preserve visual color overrides without duplicating spacing classes across the wrapper and status icon. Disabling a badge releases its reads and requires fresh hover intent. Let the badge paint beyond its slot and preserve the existing menu surface and multi-value header/divider. Constrain pills and every wrapper to their host width and truncate single-task titles.
 
-Optional dependency count displays accept host-provided batched count values and remain disabled by default; rows never start their own count queries. The debug gallery renders the same count component.
+Completed and Canceled prerequisites resolve blockers consistently in server reads, completion admission, and application replay. Shared icon components receive status/blocked facts only; task hosts compose dependency hover cards.
 
 `queries/task-dependencies.ts` owns normalized primary task reads, related-state batches, and the dependency model. Related facts use deduplicated 500-ID arrival-order batches, preserving sealed batch identities as pages append. The existing `lib/queries/properties/graphql/task-dependency-source.test.ts` suite exercises bounded related-state batches and cancellation through real query observers and a controlled transport. Soup lists project dependency properties, completion, aggregate Blocked state, and authorized open blocker IDs through `lib/queries/soup/graphql/soup-entity.ts`; do not restore the retired REST item mapper.
 
-Route every frontend definition label through `utils/transforms.ts`’s `propertyDisplayName`, including Soup conversions, definition pickers, suggestion matching, and column labels. Preserve wire definition names, persisted IDs, and actual SQL identifiers; the canonical dependency i18n key is `taskBlockedBy`.
+Use canonical server definition labels at API conversion boundaries and in views; do not rename Depends On in shared display transforms. Preserve IDs and serialized keys.
 
 Task side-panel actions keep Status, Blocked by, and Blocking attached. Clear relationships through their editor instead of generic Remove from entity so reciprocal optimistic and canonical effects stay together. The existing status menu retains its search, touch behavior, options, icons, ordering, and selected presentation; only the blocker section and owner-policy Completed guard extend it. Removing a blocker is a separate tooltip-labeled button and never activates the task link.
 

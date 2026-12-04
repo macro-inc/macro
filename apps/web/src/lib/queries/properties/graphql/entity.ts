@@ -55,6 +55,7 @@ import { observePropertyMutationSettlements } from './mutation-settlements';
 import {
   isTaskDependencyProperty,
   repairTaskDependencies,
+  taskDependencyDelta,
   taskDependencyRecipe,
 } from './task-dependencies';
 
@@ -185,6 +186,7 @@ type SetEntityPropertyArgs = {
   entityId: string;
   propertyDefinitionId: string;
   value: SetPropertyValue | null;
+  dependencyDelta?: ReturnType<typeof taskDependencyDelta>;
   optimisticProperty?: ReturnType<typeof buildOptimisticSetEntityProperty>;
   optimisticCache?: Awaited<
     ReturnType<typeof buildOptimisticGroupedPropertyUpdates>
@@ -264,6 +266,7 @@ async function prepareMutationArgs(
 
   const entityType = toGraphqlPropertyTargetEntityType(input.entityType);
   const propertyDefinitionId = getPropertyDefinitionId(input.property);
+  const dependencyDelta = taskDependencyDelta(input.property, input.apiValues);
   const optimisticProperty = buildOptimisticSetEntityProperty(
     input.property,
     input.apiValues,
@@ -278,11 +281,11 @@ async function prepareMutationArgs(
   if (host) {
     try {
       if (optimisticProperty) {
-        optimisticCache.updates = buildPropertyAssignmentLinks(
+        optimisticCache.updates = await buildPropertyAssignmentLinks(
           entityType,
           input.entityId,
-          optimisticProperty.id,
-          propertyDefinitionId
+          [optimisticProperty],
+          host
         );
         // Recover a missing/evicted parent after commit (including offline replay)
         // without ever discovering or refetching unrelated cached pages.
@@ -294,7 +297,7 @@ async function prepareMutationArgs(
           optimisticCache.revalidations.push({
             document: EntityPropertiesDocument,
             variables: { input: targetInput },
-            onlyOnLinkFailure: true,
+            onlyOnLinkFailure: optimisticCache.updates.length > 0,
           });
         }
       }
@@ -334,6 +337,7 @@ async function prepareMutationArgs(
     entityType: toGraphqlPropertyTargetEntityType(input.entityType),
     entityId: input.entityId,
     propertyDefinitionId: getPropertyDefinitionId(input.property),
+    dependencyDelta,
     value: propertyValueToApi(input.apiValues, input.property.isMultiSelect),
     optimisticProperty,
     optimisticCache,
@@ -484,6 +488,10 @@ async function sendEntityPropertyMutation(
   hold: AddHold | undefined
 ) {
   const args = await prepareMutationArgs(input, prepareGrouped);
+  // Deltas are independent commands; slot coalescing would discard earlier additions.
+  const mutationUuid = args.dependencyDelta
+    ? crypto.randomUUID()
+    : entityPropertyOptimisticMutationUuid(args);
   // Preparing awaits the cache, and an add can start meanwhile.
   if (hold) await holdForAdds(hold);
 
@@ -492,10 +500,28 @@ async function sendEntityPropertyMutation(
       entityType: args.entityType,
       entityId: args.entityId,
       propertyDefinitionId: args.propertyDefinitionId,
-      value: toGraphqlSetPropertyValue(args.value),
+      value: args.dependencyDelta
+        ? null
+        : toGraphqlSetPropertyValue(args.value),
+      ...args.dependencyDelta,
     },
   };
 
+  const sendLegacy = () =>
+    args.optimisticProperty
+      ? executeOptimisticMutation(
+          client,
+          mutation,
+          variables,
+          { setEntityProperty: args.optimisticProperty },
+          {
+            ...args.optimisticCache,
+            authorizationEpoch,
+            uuid: mutationUuid,
+            onEnqueued,
+          }
+        ).toPromise()
+      : client.mutation(mutation, variables, context).toPromise();
   const taskProperty =
     (input.entityType === 'TASK' || input.entityType === 'DOCUMENT') &&
     isTaskDependencyProperty(args.propertyDefinitionId);
@@ -513,10 +539,11 @@ async function sendEntityPropertyMutation(
         ...args.optimisticCache,
         taskDependencyRecipe: taskDependencyRecipe(
           input.entityId,
-          args.optimisticProperty
+          args.optimisticProperty,
+          args.dependencyDelta
         ),
         authorizationEpoch,
-        uuid: entityPropertyOptimisticMutationUuid(args),
+        uuid: mutationUuid,
         onEnqueued,
       }
     ).toPromise();
@@ -533,20 +560,7 @@ async function sendEntityPropertyMutation(
         : undefined,
     };
   } else {
-    mutationResult = await (args.optimisticProperty
-      ? executeOptimisticMutation(
-          client,
-          mutation,
-          variables,
-          { setEntityProperty: args.optimisticProperty },
-          {
-            ...args.optimisticCache,
-            authorizationEpoch,
-            uuid: entityPropertyOptimisticMutationUuid(args),
-            onEnqueued,
-          }
-        ).toPromise()
-      : client.mutation(mutation, variables, context).toPromise());
+    mutationResult = await sendLegacy();
   }
   const disposition = mutationDisposition(mutationResult);
   if (

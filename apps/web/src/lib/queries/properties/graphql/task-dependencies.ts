@@ -8,6 +8,11 @@ import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import type {
+  Property,
+  PropertyApiValues,
+  PropertyDefinitionDomain,
+} from '@property/types';
 import type { SoupPropertyFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import {
   RepairTaskDependenciesDocument,
@@ -30,6 +35,30 @@ export function isTaskDependencyProperty(definitionId: string): boolean {
   );
 }
 
+/** Snapshot the user's additions/removals before any asynchronous preparation. */
+export function taskDependencyDelta(
+  property: Property | PropertyDefinitionDomain,
+  values: PropertyApiValues
+) {
+  const id =
+    'propertyDefinitionId' in property
+      ? property.propertyDefinitionId
+      : property.id;
+  if ((id !== DEPENDS_ON && id !== BLOCKING) || values.valueType !== 'ENTITY')
+    return;
+  const before = new Set(
+    property.valueType === 'ENTITY' && 'value' in property
+      ? (property.value?.map((reference) => reference.entity_id) ?? [])
+      : []
+  );
+  const after = new Set(
+    values.refs?.map((reference) => reference.entity_id) ?? []
+  );
+  return {
+    addIds: [...after].filter((id) => !before.has(id)),
+    removeIds: [...before].filter((id) => !after.has(id)),
+  };
+}
 function references(
   property: SoupPropertyFieldsFragment | undefined
 ): string[] {
@@ -41,19 +70,24 @@ function references(
 /** Author only the replacement assignment; the engine rebases reciprocal effects. */
 export function taskDependencyRecipe(
   taskId: string,
-  property: SoupPropertyFieldsFragment
+  property: SoupPropertyFieldsFragment,
+  delta?: ReturnType<typeof taskDependencyDelta>
 ): TaskDependencyRecipe {
   const definition = property.propertyDefinitionId;
   if (definition === DEPENDS_ON) {
     return {
       taskId,
-      change: { kind: 'dependsOn', targetIds: references(property) },
+      change: delta
+        ? { kind: 'dependsOnDelta', ...delta }
+        : { kind: 'dependsOn', targetIds: references(property) },
     };
   }
   if (definition === BLOCKING) {
     return {
       taskId,
-      change: { kind: 'blocking', targetIds: references(property) },
+      change: delta
+        ? { kind: 'blockingDelta', ...delta }
+        : { kind: 'blocking', targetIds: references(property) },
     };
   }
   if (definition !== STATUS)

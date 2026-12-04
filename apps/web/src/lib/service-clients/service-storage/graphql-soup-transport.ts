@@ -5,6 +5,7 @@ import { ThrownResultError } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { getMacroApiToken } from '@service-auth/fetch';
 import { type DocumentNode, parse, print, visit } from 'graphql';
+import { retryLegacyTaskStatus } from './graphql-task-status-compatibility';
 import { mailCacheProfile } from './mail-cache-profile';
 
 function mergeHeaders(...headers: Array<HeadersInit | undefined>): Headers {
@@ -221,6 +222,27 @@ export async function sendGraphqlTransportRequest(
     span.setAttr('graphql.response_headers_ms', headersAt - started);
     span.setAttr('http.response.status_code', response.status);
     span.event('response_headers');
+    let legacyStatusHeadersAt = headersAt;
+    const legacyStatus = await retryLegacyTaskStatus(
+      transportInit,
+      response,
+      async (legacyInit) => {
+        const retried = await span.run(() =>
+          authorizedDssGraphqlFetch(input, legacyInit)
+        );
+        legacyStatusHeadersAt = performance.now();
+        return retried;
+      }
+    );
+    if (legacyStatus) {
+      span.setAttr('graphql.legacy_status_retry', true);
+      span.setAttr(
+        'graphql.response_headers_ms',
+        legacyStatusHeadersAt - started
+      );
+      span.setAttr('http.response.status_code', legacyStatus.status);
+      return { response: legacyStatus, headersAt: legacyStatusHeadersAt };
+    }
     if (
       typeof transportInit?.body !== 'string' ||
       !transportInit.body.includes('cacheProjection')

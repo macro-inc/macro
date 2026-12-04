@@ -1,5 +1,8 @@
 import type { Property, PropertyDefinitionDomain } from '@property/types';
-import { EntityPropertiesDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  EntityPropertiesDocument,
+  type PropertyAssignmentParentFragment,
+} from '@service-storage/graphql/generated/graphql';
 import { validate as validateUuid } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +10,7 @@ const executeOptimisticMutationMock = vi.hoisted(() => vi.fn());
 const optimisticMutationDispositionOfMock = vi.hoisted(() => vi.fn());
 const inspectMock = vi.hoisted(() => vi.fn());
 const cacheHostState = vi.hoisted(() => ({ current: {} as unknown }));
+const readParentMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@graphql-cache/index', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@graphql-cache/index')>();
@@ -78,7 +82,20 @@ function optimisticArgs() {
 describe('updateGraphqlEntityPropertyOptions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    cacheHostState.current = {};
+    cacheHostState.current = { readRecordsByKeys: readParentMock };
+    readParentMock.mockResolvedValue({
+      revision: '0',
+      records: [
+        {
+          recordKey: 'GraphqlSoupDocument:doc-1',
+          record: {
+            __typename: 'GraphqlSoupDocument',
+            id: 'doc-1',
+            properties: [],
+          },
+        },
+      ],
+    });
     inspectMock.mockRejectedValue(
       new Error('query inspection variant count 129 exceeds limit 128')
     );
@@ -153,6 +170,84 @@ describe('updateGraphqlEntityPropertyOptions', () => {
     expect(validateUuid(options.uuid)).toBe(true);
     expect(inspectMock).not.toHaveBeenCalled();
   });
+
+  it('queues a cold-parent save without a strict patch and retains targeted repair', async () => {
+    readParentMock.mockResolvedValue({ revision: '0', records: [] });
+    await updateGraphqlEntityPropertyOptions({
+      entityType: 'DOCUMENT',
+      entityId: 'doc-1',
+      properties: [
+        {
+          property: tagProperty,
+          currentOptionIds: [],
+          nextOptionIds: ['spotlight'],
+        },
+      ],
+    });
+    const { options } = optimisticArgs();
+    expect(options.updates).toEqual([]);
+    expect(options.revalidations).toEqual([
+      {
+        document: EntityPropertiesDocument,
+        variables: { input: { entityType: 'DOCUMENT', entityId: 'doc-1' } },
+        onlyOnLinkFailure: false,
+      },
+    ]);
+  });
+  it.each([1000, 2000])(
+    'reads only the edited parent among %i cached records',
+    async (size) => {
+      const records = new Map<string, PropertyAssignmentParentFragment>(
+        Array.from(
+          { length: size },
+          (_, index) =>
+            [
+              `GraphqlSoupDocument:other-${index}`,
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: `other-${index}`,
+                properties: [],
+              },
+            ] as const
+        )
+      );
+      records.set('GraphqlSoupDocument:doc-1', {
+        __typename: 'GraphqlSoupDocument',
+        id: 'doc-1',
+        properties: [],
+      });
+      readParentMock.mockImplementation(
+        async ({ keys }: { keys: string[] }) => ({
+          revision: '0',
+          records: keys.flatMap((recordKey) => {
+            const record = records.get(recordKey);
+            return record ? [{ recordKey, record }] : [];
+          }),
+        })
+      );
+      const input = {
+        entityType: 'DOCUMENT' as const,
+        entityId: 'doc-1',
+        properties: [
+          {
+            property: tagProperty,
+            currentOptionIds: [],
+            nextOptionIds: ['spotlight'],
+          },
+        ],
+      };
+      await updateGraphqlEntityPropertyOptions(input);
+      expect(readParentMock).toHaveBeenCalledOnce();
+      expect(readParentMock.mock.calls[0][0].keys).toEqual([
+        'GraphqlSoupDocument:doc-1',
+      ]);
+      expect(optimisticArgs().options.updates).toHaveLength(1);
+      records.delete('GraphqlSoupDocument:other-0');
+      expect(readParentMock).toHaveBeenCalledOnce();
+      await updateGraphqlEntityPropertyOptions(input);
+      expect(readParentMock).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it('uses a fresh UUID for each non-coalescible delta batch', async () => {
     const input = {
