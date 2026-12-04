@@ -225,6 +225,11 @@ describe('withOrsBetween', () => {
     ],
     [['or', 'tea', 'or'], ['tea'], ['tea']],
     [['launch'], ['launc'], ['launc']],
+    [
+      ['more', '-', 'or', 'less'],
+      ['more', 'less'],
+      ['more', 'or', 'less'],
+    ],
   ])(
     'puts back into %j, read as %j, the ORs between words: %j',
     (typed, terms, words) => {
@@ -242,6 +247,7 @@ describe('searchedWords', () => {
     ['label:travel or label:receipts workers', ['workers']],
     ['or', ['or']],
     ['OR -draft', ['OR']],
+    ['-label:travel OR -label:receipts', []],
     ['workers & pages - notes', ['workers', 'pages', 'notes']],
     ['workers -draft "and pages"', ['workers', 'and pages']],
   ])('reads %s as looking for %j', (query, words) => {

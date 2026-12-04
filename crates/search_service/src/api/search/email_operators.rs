@@ -183,6 +183,12 @@ fn calendar_span(value: &str) -> Option<CalendarSpan> {
     Some(CalendarSpan { count, unit })
 }
 
+/// Whether Mail's reader takes `term`, with a minus or without, as an
+/// operator rather than a word.
+pub(in crate::api::search) fn reads_as_email_operator(term: &str) -> bool {
+    operator(left_out(term).unwrap_or(term)).is_some()
+}
+
 /// The operator `term` names, if it is one with a valid value.
 fn operator(term: &str) -> Option<Operator> {
     let (name, value) = name_and_value(term).ok()?;

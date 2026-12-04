@@ -1978,6 +1978,24 @@ fn names_keep_an_or_between_words_as_their_phrase() {
     assert_eq!(typed.terms, ["postgres", "mysql"]);
     assert_eq!(typed.name_search_term(query), "postgres or mysql");
 
+    let query = "type:agent postgres - or mysql";
+    let mut filters = every_kind_and_sessions();
+    let wordless = read_query(
+        &mut filters,
+        true,
+        drop_wordless_terms(split_search_terms(&[query.to_string()]), MatchType::Partial),
+        MatchType::Partial,
+        clock(),
+        SEARCHER,
+    )
+    .unwrap();
+
+    assert_eq!(
+        wordless.name_search_term(query),
+        "postgres or mysql",
+        "a term without a letter or digit stands between nothing"
+    );
+
     let query = "tea from:me OR from:ana@example.com coffee";
     let mut filters = every_kind_and_sessions();
     let joined = read(&mut filters, query).unwrap();

@@ -294,11 +294,11 @@ per-entity-type search plus a unified search across them — mounted into
   searches both words, so no row marks "or". Chat and company names match
   their words as one phrase, so `name_search_term` puts back an `OR` between
   two words; channel names match word by word and drop it
-  (`channel_name_search_term`). Mail's operators never join: repeated with or
-  without `OR`, each must hold. Repeated without it, each must hold, and kinds that
+  (`channel_name_search_term`). Repeated without it, each must hold, and kinds that
   cannot meet them all are left out, except `type:`, `status:` and
   `priority:` (`takes_one_value`), which an item has one of: their repeated
-  values join the group of their name as alternatives. A value with a
+  values join the group of their name as alternatives. Mail's operators never
+  join: repeated with or without `OR`, each must hold. A value with a
   space is quoted; the Search field quotes a known multi-word tag or
   channel name for the caller. Status and priority need no lookup, nor
   people by `me` or address; tag, inbox, channel and people's names

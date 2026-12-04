@@ -95,6 +95,7 @@
   {"typed": "or", "operators": 0, "terms": ["or"]},
   {"typed": "OR -draft", "operators": 0, "terms": ["OR", "-draft"]},
   {"typed": "tea -draft or", "operators": 0, "terms": ["tea", "-draft"]},
+  {"typed": "-label:travel OR -label:receipts", "operators": 0, "terms": ["-label:travel", "-label:receipts"]},
   {"typed": "label:travel OR label:receipts workers", "operators": 0, "terms": ["label:travel", "label:receipts", "workers"]},
   {"typed": "budget or tag:finance", "operators": 1, "terms": ["budget"]},
   {"typed": "tag:finance OR status:completed", "operators": 2},

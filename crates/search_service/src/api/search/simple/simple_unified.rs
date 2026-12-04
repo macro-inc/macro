@@ -442,7 +442,8 @@ impl ReadQuery {
 }
 
 /// `terms`, the words read from `typed` in its order, with each `OR` that
-/// stood between two of them put back; `terms` alone when they can't be
+/// stood between two of them put back, past any term without a letter or
+/// digit, which the reader drops; `terms` alone when they can't be
 /// found in `typed` in that order (cut to length).
 fn with_ors_between(typed: &[String], terms: &[String]) -> Vec<String> {
     let mut words = Vec::with_capacity(terms.len());
@@ -458,7 +459,7 @@ fn with_ors_between(typed: &[String], terms: &[String]) -> Vec<String> {
             after_word = true;
         } else if after_word && is_or(token) {
             ors.push(token.clone());
-        } else {
+        } else if token.chars().any(char::is_alphanumeric) {
             after_word = false;
             ors.clear();
         }

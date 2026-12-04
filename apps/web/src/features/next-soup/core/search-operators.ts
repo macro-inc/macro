@@ -365,8 +365,9 @@ const hasWord = (text: string) => /[\p{Alphabetic}\p{N}]/u.test(text);
 
 /**
  * `terms`, the words read from `typed` in its order, with each `OR` that
- * stood between two of them put back: the words as a phrase holds them
- * (`more or less`). `terms` alone when they can't be found in `typed` in that
+ * stood between two of them put back, past any term without a letter or
+ * digit, which the reader drops: the words as a phrase holds them (`more or
+ * less`). `terms` alone when they can't be found in `typed` in that
  * order, as the service's `with_ors_between` does.
  */
 export function withOrsBetween(
@@ -386,7 +387,7 @@ export function withOrsBetween(
       afterWord = true;
     } else if (afterWord && isOr(token)) {
       ors.push(token);
-    } else {
+    } else if (hasWord(token)) {
       afterWord = false;
       ors = [];
     }
@@ -814,8 +815,8 @@ export type SearchOperators = {
  * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
- * No `OR` is left among the terms while an operator or another word to find
- * (not one a minus leaves out) is.
+ * No `OR` is left among the terms while an operator, Mail's among them, or
+ * another word to find (not one a minus leaves out) is.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -876,7 +877,8 @@ export function readSearchOperators(
       result.terms.push(...entry.group.terms);
     }
   }
-  const findsAWord = (term: string) => !isOr(term) && !leavesOut(term);
+  const findsAWord = (term: string) =>
+    !isOr(term) && (!leavesOut(term) || readsAsEmailSearchOperator(term));
   if (result.operators > 0 || result.terms.some(findsAWord)) {
     result.terms = result.terms.filter((term) => !isOr(term));
   }
