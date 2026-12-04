@@ -1022,6 +1022,56 @@ describe('removing link previews', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('keeps the cards off through a timeline read started before the removal', async () => {
+    seed();
+    const key = getMessageTimelineQueryKey(parent);
+    const before = testQueryClient.getQueryData<MessageTimelineData>(key)!;
+    const removed: MessageTimelineData = {
+      ...before,
+      pages: before.pages.map((page) => ({
+        ...page,
+        entries: page.entries.map((entry) =>
+          entry.type === 'message'
+            ? { ...entry, message: { ...entry.message, link_previews: [] } }
+            : entry
+        ),
+      })),
+    };
+    // The first read answers late with the message as it was; any later
+    // read sees the server's state after the removal.
+    let reads = 0;
+    let settleFirstRead!: (data: MessageTimelineData) => void;
+    const read = testQueryClient
+      .fetchQuery({
+        queryKey: key,
+        queryFn: () =>
+          ++reads === 1
+            ? new Promise<MessageTimelineData>((resolve) => {
+                settleFirstRead = resolve;
+              })
+            : Promise.resolve(removed),
+      })
+      .catch(() => undefined);
+    let respond!: (message: Message) => void;
+    mocks.removeLinkPreviews.mockReturnValue(
+      new Promise<Message>((resolve) => {
+        respond = resolve;
+      })
+    );
+
+    const removal = mount().mutateAsync({ parent, messageID: 'root' });
+    await waitFor(() => expect(shown()).toEqual([]));
+
+    // The read settles while the removal is still on its way to the server.
+    settleFirstRead(before);
+    await read;
+    expect(shown()).toEqual([]);
+
+    respond({ ...sent, link_previews: [] });
+    await removal;
+    expect(shown()).toEqual([]);
+  });
+
   it('puts the cards back when the server refuses', async () => {
     seed();
     mocks.removeLinkPreviews.mockRejectedValue(new Error('forbidden'));

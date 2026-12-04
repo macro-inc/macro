@@ -4,7 +4,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { getWebOrigin } from '@core/util/webOrigin';
 import type { MessageParent } from '@service-storage/messages';
 import { confirmDialog } from '@ui';
-import type { Accessor } from 'solid-js';
+import { type Accessor, getOwner, type Owner } from 'solid-js';
 import type {
   MessageActionHandler,
   MessageActions,
@@ -80,7 +80,8 @@ export type CreateChannelMessageActionsOptions = {
   effects?: Partial<ChannelMessageActionEffects>;
 };
 
-function createDefaultEffects(): ChannelMessageActionEffects {
+/** `owner` is the channel view's: leaving it closes an open confirmation. */
+function createDefaultEffects(owner: Owner | null): ChannelMessageActionEffects {
   return {
     getLocationHref: () =>
       getWebOrigin() +
@@ -88,13 +89,16 @@ function createDefaultEffects(): ChannelMessageActionEffects {
       window.location.search +
       window.location.hash,
     confirmRemoveLinkPreviews: () =>
-      confirmDialog({
-        title: t('channelLinkPreviews.removeTitle'),
-        body: t('channelLinkPreviews.removeBody'),
-        confirmLabel: t('channelLinkPreviews.removeConfirm'),
-        cancelLabel: t('common.cancel'),
-        tone: 'danger',
-      }),
+      confirmDialog(
+        {
+          title: t('channelLinkPreviews.removeTitle'),
+          body: t('channelLinkPreviews.removeBody'),
+          confirmLabel: t('channelLinkPreviews.removeConfirm'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        },
+        { owner }
+      ),
     copyToClipboard: (text) => navigator.clipboard.writeText(text),
     notifyCopyLinkFailure: (error) => {
       console.error('failed to copy link', error);
@@ -140,7 +144,7 @@ export function createChannelMessageActions(
   const analytics = useAnalytics();
 
   const effects = {
-    ...createDefaultEffects(),
+    ...createDefaultEffects(getOwner()),
     ...options.effects,
   };
 

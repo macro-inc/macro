@@ -636,7 +636,11 @@ export function useRemoveLinkPreviewsMutation() {
     gcTime: 0,
     mutationFn: (vars: RemoveLinkPreviewsParams) =>
       entityMessagesClient.removeLinkPreviews(vars.parent, vars.messageID),
-    onMutate: (vars) => {
+    onMutate: async (vars) => {
+      // A timeline read already under way would settle with the previews.
+      await queryClient.cancelQueries({
+        queryKey: getMessageTimelineQueryKeyPrefix(vars.parent),
+      });
       const target = resolveMessageTarget({
         parent: vars.parent,
         messageId: vars.messageID,
