@@ -45,6 +45,9 @@ pub enum FiringOutcome {
     Corrected,
     /// The handler or a write failed; tried again after [`RETRY_AFTER`].
     Failed,
+    /// The row changed before it fired (a newer date, or another sweep took
+    /// it over once this claim's lease ran out); left to what replaced it.
+    Superseded,
     /// Done with, without firing.
     Dropped(DropReason),
 }
@@ -75,6 +78,7 @@ impl FiringOutcome {
             Self::Rescheduled => "rescheduled",
             Self::Corrected => "corrected",
             Self::Failed => "failed",
+            Self::Superseded => "superseded",
             Self::Dropped(DropReason::Gone) => "dropped_gone",
             Self::Dropped(DropReason::Cleared) => "dropped_cleared",
             Self::Dropped(DropReason::SetAfter) => "dropped_set_after",
@@ -285,9 +289,11 @@ where
 
         // A row the sweep reaches only after its moment fires for a moment
         // it wasn't woken for; keep that moment on the row for a retry.
-        // Lateness already counts from it, the later of the two.
-        if fire_at > firing.wake_at {
-            self.repo.pin(firing, fire_at).await?;
+        // Lateness already counts from it, the later of the two. An earlier
+        // moment (the owner moved east) isn't kept: lateness must keep
+        // counting from the wake.
+        if fire_at > firing.wake_at && !self.repo.pin(firing, fire_at).await? {
+            return Ok(FiringOutcome::Superseded);
         }
         let arrived = TaskDateFiring {
             task_id: firing.task_id,

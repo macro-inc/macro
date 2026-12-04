@@ -238,8 +238,8 @@ impl FiringRepo for PgFiringRepo {
     }
 
     #[tracing::instrument(err, skip_all)]
-    async fn pin(&self, firing: &ClaimedFiring, wake_at: DateTime<Utc>) -> Result<(), Report> {
-        sqlx::query!(
+    async fn pin(&self, firing: &ClaimedFiring, wake_at: DateTime<Utc>) -> Result<bool, Report> {
+        let pinned = sqlx::query!(
             r#"
             UPDATE task_date_firings
             SET wake_at = $5
@@ -256,7 +256,7 @@ impl FiringRepo for PgFiringRepo {
         )
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(pinned.rows_affected() == 1)
     }
 
     #[tracing::instrument(err, skip_all)]

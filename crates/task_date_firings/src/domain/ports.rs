@@ -69,12 +69,13 @@ pub trait FiringRepo: Send + Sync + 'static {
 
     /// Set a claimed row's wake to `wake_at`, the moment it is about to fire
     /// for, keeping the claim, so a retry after a failure fires for that
-    /// moment. Does nothing if the row changed since the claim.
+    /// moment. Returns false, changing nothing, if the row changed since the
+    /// claim.
     fn pin(
         &self,
         firing: &ClaimedFiring,
         wake_at: DateTime<Utc>,
-    ) -> impl Future<Output = Result<(), Report>> + Send;
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
 
     /// Delete a claimed row, done with. Does nothing if the row changed since
     /// the claim: a date moved meanwhile stays scheduled.

@@ -69,9 +69,16 @@ the due-date notification after it.
   moves, but never to a moment already past: turned off, a row planned for
   the date itself still fires then. A retry (`ClaimedFiring::retry`: claimed
   before and not released since) keeps the moment it was woken for, and a
-  row first reached after its moment saves that moment as its wake (`pin`)
-  before the handler runs, so a retry fires under the same
-  `TaskDateFiring::id` whatever the rollout answers by then.
+  row about to fire for a moment later than its wake (first reached after
+  it) saves that moment as its wake (`pin`) before the handler runs, so a
+  retry fires under the same `TaskDateFiring::id` whatever the rollout
+  answers by then. A row whose pin finds the claim gone is left to what
+  replaced it (`Superseded`). Two limits: a row put back after an error
+  before the handler ran, or whose sweep stopped mid-round, is a retry too,
+  so it keeps a moment planned before the rollout changed; and a retry works
+  its moment out from the owner's zone again, so a zone change between
+  attempt and retry can change it (an earlier moment is never pinned, since
+  lateness counts from the wake).
   `latest_fire` allows such a value 22 hours
   (9:00 at UTC-12, plus a daylight saving hour) whatever the flag, since the
   sweep re-checks each row exactly.

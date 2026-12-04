@@ -122,7 +122,9 @@ async fn a_claim_is_taken_over_only_once_its_lease_ran_out(pool: PgPool) {
     assert_eq!(first.len(), 1);
     assert!(held.is_empty());
     assert_eq!(taken.len(), 1);
-    // The first sweep's write is fenced out by the newer claim.
+    assert_eq!((first[0].retry, taken[0].retry), (false, true));
+    // The first sweep's writes are fenced out by the newer claim.
+    assert!(!repo.pin(&first[0], later).await.unwrap());
     repo.finish(&first[0]).await.unwrap();
     assert!(row(&pool, TASK).await.is_some());
     repo.finish(&taken[0]).await.unwrap();
@@ -206,7 +208,7 @@ async fn a_retry_is_claimed_with_the_moment_it_pinned(pool: PgPool) {
     assert!(!claimed[0].retry);
 
     let moment = at("2026-12-05T17:00:00Z");
-    repo.pin(&claimed[0], moment).await.unwrap();
+    assert!(repo.pin(&claimed[0], moment).await.unwrap());
     assert_eq!(row(&pool, TASK).await, Some((date.at(), moment, true)));
     let retry = now + Duration::seconds(30);
     repo.hold(&claimed[0], retry - lease).await.unwrap();
@@ -220,6 +222,18 @@ async fn a_retry_is_claimed_with_the_moment_it_pinned(pool: PgPool) {
         .unwrap();
     let released = repo.claim_due(next, 10, next - lease).await.unwrap();
     assert!(!released[0].retry);
+
+    // A newer date releases the claim too.
+    let later = next + Duration::minutes(1);
+    repo.hold(&released[0], later - lease + Duration::seconds(30))
+        .await
+        .unwrap();
+    let moved = TaskDate::new(at("2026-12-06T00:00:00Z"), false);
+    repo.upsert(&due(TASK, moved, at("2026-12-02T10:00:00Z")))
+        .await
+        .unwrap();
+    let rewritten = repo.claim_due(later, 10, later - lease).await.unwrap();
+    assert_eq!((rewritten[0].date, rewritten[0].retry), (moved, false));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

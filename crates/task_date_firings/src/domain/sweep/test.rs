@@ -651,3 +651,35 @@ async fn a_late_first_firing_keeps_its_moment_for_the_retry() {
     assert_eq!(fired.len(), 1);
     assert_eq!(fired[0].fire_at, on_the_day);
 }
+
+#[tokio::test]
+async fn a_retry_keeps_the_day_before_when_the_rollout_is_turned_on() {
+    use properties::domain::ports::{WholeDayDatesOff, WholeDayDatesOn};
+    use std::sync::Arc;
+
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let day_before = at("2026-11-23T17:00:00Z");
+    let mut fixture = fixture(Some("America/Los_Angeles"));
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOff));
+    fixture.task_due(due, at("2026-11-20T00:00:00Z"));
+    fixture.sweep.round(due.wake_at()).await.unwrap();
+    fixture.handler.fail(true);
+    fixture.sweep.round(day_before).await.unwrap();
+
+    // The attempt may have reached the owner; moving it to 24 November now
+    // would fire it again under another id.
+    fixture.handler.fail(false);
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOn));
+    fixture
+        .sweep
+        .round(day_before + RETRY_AFTER + Duration::seconds(1))
+        .await
+        .unwrap();
+    let fired = fixture.handler.fired();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].fire_at, day_before);
+}

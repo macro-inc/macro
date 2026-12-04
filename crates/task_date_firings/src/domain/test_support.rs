@@ -164,15 +164,16 @@ impl FiringRepo for MemoryRepo {
         Ok(())
     }
 
-    async fn pin(&self, firing: &ClaimedFiring, wake_at: DateTime<Utc>) -> Result<(), Report> {
+    async fn pin(&self, firing: &ClaimedFiring, wake_at: DateTime<Utc>) -> Result<bool, Report> {
         let mut rows = self.rows.lock().unwrap();
         let key = (firing.task_id, firing.kind, firing.minutes_before);
-        if let Some(row) = rows.get_mut(&key)
-            && row.claim.map(|(claim, _)| claim) == Some(firing.claim)
-        {
-            row.wake_at = wake_at;
+        match rows.get_mut(&key) {
+            Some(row) if row.claim.map(|(claim, _)| claim) == Some(firing.claim) => {
+                row.wake_at = wake_at;
+                Ok(true)
+            }
+            _ => Ok(false),
         }
-        Ok(())
     }
 
     async fn finish(&self, firing: &ClaimedFiring) -> Result<(), Report> {
