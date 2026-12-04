@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13779
 title: "fix(calendar): draft events in your time zone and language"
 date: 2026-12-04
 area: "calendar"
@@ -20,7 +20,7 @@ source: written
 
 # fix(calendar): draft events in your time zone and language
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13779](https://github.com/macro-inc/macro/pull/13779), merged 2026-12-04.
 
 ## Symptom
 
