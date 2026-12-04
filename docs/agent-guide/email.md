@@ -375,9 +375,11 @@ Recipient fields turn complete addresses into chips when the typed or pasted
 text ends in a comma or semicolon, so `a@example.com, b@example.com,` adds both.
 A person already in the field still appears among the suggestions, dimmed with
 a check, and picking that row does nothing; the highlight starts on the first
-row that can be picked, so Enter and Tab never remove anyone. Remove a
-recipient with its chip's X or Backspace. `recipient-already-added.app.e2e.ts`
-in the app browser configuration checks this in To, Cc and Bcc, and To on a phone.
+row that can be picked, so Enter and Tab never remove anyone.
+`recipient-already-added.app.e2e.ts` in the app browser configuration checks
+this in To, Cc and Bcc, and To on a phone. Remove a recipient with its chip's
+X or Backspace; the X is a "Remove <name>" button that Tab reaches and Enter or
+Space presses (`recipient-remove.app.e2e.ts`, desktop and phone).
 Enter or a click picks the highlighted suggestion; on a complete typed address,
 Enter or Tab adds that address unless an arrow key picked another row. Type,
 paste, or Tab straight after picking one and check that both recipients stay
