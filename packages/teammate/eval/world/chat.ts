@@ -16,6 +16,7 @@ import type {
   Posted,
 } from '../../behavior/capabilities/chat/macro.ts';
 import { AlreadyAnswered } from '../../behavior/capabilities/chat/receipts.ts';
+import { parseUserId } from '../../behavior/context/user-id.ts';
 import { mirror } from './mirror.ts';
 import { answered, type Message, record, type WorldContext } from './state.ts';
 
@@ -164,10 +165,9 @@ export const dmPerson = async (
     readonly screenshots?: Screenshots;
   }
 ): Promise<Posted> => {
-  if (!userId.startsWith('macro|'))
-    throw new Error('userId: must start with "macro|"');
-  return posted(context, dmChannel(userId), text, {
-    to: userId,
+  const to = parseUserId(userId, 'userId');
+  return posted(context, dmChannel(to), text, {
+    to,
     ...shown(screenshots),
   });
 };
