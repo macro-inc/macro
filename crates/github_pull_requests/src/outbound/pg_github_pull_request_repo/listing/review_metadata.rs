@@ -64,10 +64,14 @@ impl PgGithubPullRequestRepo {
                     AS requested(github_key, repository_id, number)
                 CROSS JOIN LATERAL (
                     SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
-                    FROM github_pull_request
-                    WHERE requested.repository_id > 0
-                      AND repository_id = requested.repository_id AND number = requested.number
-                      AND lower(github_key) = lower(requested.github_key)
+                    FROM (
+                        SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
+                        FROM github_pull_request
+                        WHERE requested.repository_id > 0
+                          AND repository_id = requested.repository_id AND number = requested.number
+                        LIMIT 1
+                    ) AS identity
+                    WHERE lower(github_key) = lower(requested.github_key)
                     UNION ALL
                     SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                     FROM github_pull_request

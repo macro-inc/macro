@@ -438,10 +438,13 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                FROM unnest($1::text[], $2::bigint[]) AS requested(github_key, number)
                CROSS JOIN LATERAL (
                    SELECT github_key, repository_id, code_review_stack
-                   FROM github_pull_request
-                   WHERE repository_id = $3 AND number = requested.number
-                     AND lower(github_key) = requested.github_key
-                   LIMIT 1
+                   FROM (
+                       SELECT github_key, repository_id, code_review_stack
+                       FROM github_pull_request
+                       WHERE repository_id = $3 AND number = requested.number
+                       LIMIT 1
+                   ) AS identity
+                   WHERE lower(github_key) = requested.github_key
                ) AS matched"#,
             &normalized_keys,
             &numbers,
