@@ -847,7 +847,7 @@ test.describe('a German browser', () => {
     await page.goto(fixture);
     await page.getByRole('button', { name: 'Public booking page' }).click();
     await expect(page.getByText('Termin finden')).toBeVisible();
-    await expect(page.getByText('30 Minuten · Macro-Anruf')).toBeVisible();
+    await expect(page.getByText('30 Min. · Macro-Anruf')).toBeVisible();
 
     await page
       .getByRole('button', { name: /30 minute meeting/ })
