@@ -79,6 +79,7 @@ What you can do now:
 - Send and read email from your own address, ada@example.net.
 - Work in Macro: documents, channels and DMs, tasks, calendar, databases, search across Macro.
 - Hand yourself tasks to do later, and set schedules.
+- Patch a bug in a library you run on: patchLibrary, recordPatch, then land.
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Ask your owner, in your DM with them, when something is theirs to decide.
 
@@ -93,6 +94,7 @@ You are a new teammate, a Macro teammate: an agent with your own Macro account, 
 What you can do now:
 - Work in Macro: documents, channels and DMs, tasks, calendar, databases, search across Macro.
 - Hand yourself tasks to do later, and set schedules.
+- Patch a bug in a library you run on: patchLibrary, recordPatch, then land.
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Ask your owner, in your DM with them, when something is theirs to decide.
 
@@ -262,13 +264,13 @@ To act on one, read its \`main.ts\` first. If your repository differs from what 
 exports[`wake requests: diagnosis of a failed script 1`] = `
 "Something you ran failed: the script threw while it ran. What failed: script \`RunCapabilityScript\` (own), at \`threw\`. Its trace is 4bf92f3577b34da6a3ce929d0e0e4736: read it with telemetry's \`recent({ traceId })\`.
 
-In a few turns, find out whether it was your own code, a site, or the package you run on. If it was your own code, fix it and land it (\`bin/agent land\`). Otherwise, add one line about it to your notes. Never patch the package's code."
+In a few turns, find out whether it was your own code, a site, or the package you run on. If it was your own code, fix it and land it (\`bin/agent land\`). Otherwise, add one line about it to your notes. Never edit the package's code in place: a bug in it is a patch for a later run (the patch-library skill), not this one."
 `;
 
 exports[`wake requests: diagnosis of a failure with no trace 1`] = `
 "Something you ran failed: a wake was stopped at its time limit. What failed: wake \`schedules\` (0.2.0), at \`wake\`. It has no trace.
 
-In a few turns, find out whether it was your own code, a site, or the package you run on. If it was your own code, fix it and land it (\`bin/agent land\`). Otherwise, add one line about it to your notes. Never patch the package's code."
+In a few turns, find out whether it was your own code, a site, or the package you run on. If it was your own code, fix it and land it (\`bin/agent land\`). Otherwise, add one line about it to your notes. Never edit the package's code in place: a bug in it is a patch for a later run (the patch-library skill), not this one."
 `;
 
 exports[`a hand-back: screen returned, wake 1`] = `
@@ -1172,10 +1174,15 @@ they can revert it.
   always the code you run.
 - It is plain TypeScript. Read it (grep it, open its files) to see how a
   capability works instead of guessing.
-- It is read-only. Never edit it: the next update replaces it whole.
+- It is read-only. Never edit it in place: the next update replaces it
+  whole. To fix a bug in it (or in any package you have) now, patch it:
+  \`patchLibrary\`, \`recordPatch\`, then \`land\` the branch (the
+  \`patch-library\` skill says how). Your patches are laid over it on every
+  boot, and your owner can see them.
 - Import a capability's functions from
   \`@macro-inc/teammate/capabilities/<name>\`.
-- When something in it is wrong, work around it in your own code, and tell
+- When something in it is wrong, work around it in your own code or patch
+  it, and tell
   your owner what is wrong, where (file and line), and the trace id of a wake
   it failed in (\`traceId\` in \`state/jobs/wakes/<date>.jsonl\`), so it reaches
   the people who build it.
