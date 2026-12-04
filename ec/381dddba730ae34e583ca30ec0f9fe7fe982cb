@@ -1,0 +1,34 @@
+packages/teammate/behavior/capabilities/people/memory.ts
+  s_acf935466ce651::t_0383258af85f99 37-41,44,52
+packages/teammate/behavior/capabilities/people/index.ts
+  s_acf935466ce651::t_81e298136f1b0f 10,130-132,165
+  s_acf935466ce651::t_0383258af85f99 84-87,92-93
+packages/teammate/behavior/capabilities/people/test/people.test.ts
+  s_acf935466ce651::t_0383258af85f99 411
+packages/teammate/behavior/capabilities/people/appraise.ts
+  s_acf935466ce651::t_81e298136f1b0f 16,42-43,227
+packages/teammate/behavior/capabilities/people/test/wiring.test.ts
+  s_acf935466ce651::t_0383258af85f99 237
+  s_acf935466ce651::t_6500e01178adc0 244-251
+  s_acf935466ce651::t_a6d18eea59176b 266
+packages/teammate/behavior/capabilities/people/rules.ts
+  s_acf935466ce651::t_471d9f9a4050c9 187-190,193-194
+packages/teammate/behavior/capabilities/people/store.ts
+  s_acf935466ce651::t_8e9a4103ef980b 27-34,38-39,43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ec381dddba730ae34e583ca30ec0f9fe7fe982cb",
+  "prompts": {},
+  "sessions": {
+    "s_acf935466ce651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "81ea61dc-2f22-4d1f-9915-6447da118216",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
