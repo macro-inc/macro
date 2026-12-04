@@ -335,11 +335,14 @@ export class Page {
   /** Which of `queueResets` a rejoin after `freeze` told: the page cannot
    * know what became of the queue while it was frozen. */
   readonly rejoinResets = new Set<number>();
+  /** When the page was last shown or hidden: `[at, visible]`, oldest first. */
+  private readonly shown: [number, boolean][];
 
   constructor(
     private readonly world: World,
     readonly context: SimContext
   ) {
+    this.shown = [[world.sim.now, context.visibilityState === 'visible']];
     this.recovery = createCacheRecovery(() => this.restartCache(), {
       onStopped: (reason) => {
         this.stops.push(reason);
@@ -591,9 +594,22 @@ export class Page {
     call.moot = this.closing || session !== this.session;
   }
 
+  /** How long the page was visible between `from` and `to`. */
+  visibleMs(from: number, to: number): number {
+    let total = 0;
+    this.shown.forEach(([at, visible], index) => {
+      const until = this.shown[index + 1]?.[0] ?? Number.POSITIVE_INFINITY;
+      const start = Math.max(at, from);
+      const end = Math.min(until, to);
+      if (visible && end > start) total += end - start;
+    });
+    return total;
+  }
+
   setVisibility(state: DocumentVisibilityState): void {
     if (this.context.visibilityState === state) return;
     this.context.visibilityState = state;
+    this.shown.push([this.world.sim.now, state === 'visible']);
     this.world.dispatch(this.context, 'visibilitychange', {});
   }
 
@@ -1234,6 +1250,13 @@ export class World {
     this.steps.push({ kind: 'fault', fault: `send:${id}` });
     const page = this.pages.find((candidate) => candidate.id === id);
     if (page) this.sim.runIn(page.context, () => page.send(serverMs, settle));
+    await this.sim.settle();
+  }
+
+  /** A draft a script has a page make, once its host is ready. */
+  async draft(id: string): Promise<void> {
+    const page = this.pages.find((candidate) => candidate.id === id);
+    if (page) this.sim.runIn(page.context, () => page.draft());
     await this.sim.settle();
   }
 

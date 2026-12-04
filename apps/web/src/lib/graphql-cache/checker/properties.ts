@@ -24,12 +24,18 @@
  * L1 every live page has its cache back: its host answers a read and takes a draft.
  * L2 an engine of the newest build is active while any page is live.
  * L3 every request a live page made has settled.
+ * L4 a read or a draft a live page made settled within its bound of the
+ *    page's visible time, answered or refused: 30 s for a read, 65 s for a
+ *    draft. Hidden time does not count, since a hidden page's cache may be
+ *    parked on purpose. Checked over the whole run, faults included.
  *
  * A frozen page is exempt from the L properties until it thaws; a page that asked
  * to reload for a newer build is exempt from L1, and does not count as live in L2.
  * While a frozen page's engine keeps the database's lock nobody else can open it:
  * L1 and L2 then only need the pages told (paused) and the coordinator trying.
  */
+import { QUEUED_WRITE_TIMEOUT_MS } from '../host/read-availability';
+import { DEFAULT_REQUEST_TIMEOUT_MS } from '../host/worker-host';
 import { getOrCreateCacheScope } from '../scope';
 import { databaseOwnerLockName } from '../worker/coordinator-protocol';
 import type { CallOutcome, Page, World } from './world';
@@ -341,6 +347,31 @@ function unsettledCalls(world: World): Violation[] {
     }));
 }
 
+/** The longest a page waits, in its own visible time, for a read: for the
+ * handshake, then for the answer, whose deadline an owner change may start
+ * again once. */
+const READ_WAIT_MS = 3 * DEFAULT_REQUEST_TIMEOUT_MS;
+/** The longest a page waits, in its own visible time, for a draft: in the
+ * page for the handshake, then queued at the coordinator, and a little for
+ * the engine. */
+const DRAFT_WAIT_MS = 2 * QUEUED_WRITE_TIMEOUT_MS + 5_000;
+
+function longWaits(world: World): Violation[] {
+  return world.calls.flatMap(({ page, kind, issuedAt, settledAt, probe }) => {
+    if (kind === 'send' || probe) return [];
+    const asked = pageOf(world, page);
+    if (!asked || exempt(asked) || !asked.context.alive) return [];
+    const waited = asked.visibleMs(issuedAt, settledAt ?? world.sim.now);
+    if (waited <= (kind === 'read' ? READ_WAIT_MS : DRAFT_WAIT_MS)) return [];
+    return [
+      {
+        symptom: `L4:${kind} waited too long${settledAt === undefined ? ', unsettled' : ''}`,
+        detail: `${page} since ${issuedAt}: ${waited} ms visible`,
+      },
+    ];
+  });
+}
+
 export function check(world: World): Violation[] {
   const live = world.livePages().filter((page) => !exempt(page));
   return [
@@ -365,5 +396,6 @@ export function check(world: World): Violation[] {
     ...cachesNotBack(world, live),
     ...missingEngine(world, live),
     ...unsettledCalls(world),
+    ...longWaits(world),
   ];
 }

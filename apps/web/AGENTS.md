@@ -1989,8 +1989,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Bound foreground resume reads to one second without killing an owner, stealing
   its lock, replaying writes, or treating intentional parking as a failure. Reads
   waiting for an owner otherwise end after ten seconds; a cache-only reader asks
-  again on `onOwnerReady`. A write still queued after 30 s is refused with
-  `write-not-admitted`: return it as the mutation's error, never send it.
+  again on `onOwnerReady`. A write that waits 30 s of visible time for an
+  owner, queued at the coordinator or held by its page for the handshake, is
+  refused with `write-not-admitted`: return it as the mutation's error, never
+  send it. Removals and mutation settlements keep waiting.
 - Snapshot cache generation subscribers before dispatch and skip removed listeners;
   reactive observers may resubscribe during notification and must not extend it.
 - Coalesce broad browser cache-change hints across the coordinator's in-flight
