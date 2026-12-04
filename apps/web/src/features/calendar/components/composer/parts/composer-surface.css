@@ -24,9 +24,16 @@
   --color-input-focus: var(--color-edge-muted);
 }
 
-:is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer])
-  :is(input:not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']):focus-visible:not([aria-invalid='true']) {
+:where(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer])
+  :where(input:not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']):focus-visible:not([aria-invalid='true']) {
   outline: none;
   box-shadow: none;
   background-color: var(--color-active);
+}
+
+/* Guest search can be bare, without the filled editor's outer surface. */
+.calendar-composer-inputs input:focus-visible:not([aria-invalid='true']) {
+  outline: 2px solid var(--color-edge-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
 }
