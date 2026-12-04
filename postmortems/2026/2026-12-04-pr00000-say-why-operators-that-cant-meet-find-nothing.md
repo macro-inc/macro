@@ -14,6 +14,8 @@ paths:
   - "apps/web/src/features/next-soup/core/search-operators.ts"
   - "apps/web/src/features/next-soup/soup-view/empty-states.test.tsx"
   - "apps/web/src/features/next-soup/soup-view/search-empty-reading.ts"
+  - "apps/web/src/features/universal-input/core/search.test.ts"
+  - "apps/web/src/features/universal-input/core/search.ts"
   - "crates/search_service/AGENTS.md"
   - "crates/search_service/src/api/search/search_operators.rs"
   - "crates/search_service/src/api/search/search_operators/test.rs"
@@ -57,8 +59,10 @@ offered a fix that couldn't help.
 they do beside other operators, as long as no email is left for Mail's
 operators: `type:email from:me` stays Mail's. The web reads the same way, and
 when no two operators are apart it names the first one that leaves the others
-none beside those before it. While operators are apart, the empty state asks
-no person's name and names no missing channel, tag or person.
+none beside only the ones before it that leave it none. While operators are
+apart, neither the empty state nor the field's lookup asks a person's name,
+the empty state names no missing channel, tag or person, and Search for in
+`Cmd+K` takes them without asking for a word.
 
 ## How it was found
 
@@ -72,7 +76,8 @@ from:me`, `type:task -from:me launch`, `type:calendar in:launch`, `type:doc
 in:#launch` and two operators three ways apart now read every operator and
 leave no kind. `searchOperatorsApart` tests cover a type and a triple, and the
 empty-state tests check that no name is asked or called missing beside
-operators apart. Each fails on the code before this change.
+operators apart; the person-name and `Cmd+K` tests check the field's lookup
+and Search for beside them. Each fails on the code before this change.
 
 ## Prior art
 
