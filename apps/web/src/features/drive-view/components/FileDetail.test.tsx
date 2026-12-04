@@ -19,6 +19,8 @@ vi.mock('solid-js', async (importOriginal) => {
     ...actual,
     createResource: (...args: Parameters<typeof actual.createResource>) => {
       const [source, fetcher, options] = args;
+      // A lazy component's own resource is a fetcher alone.
+      if (typeof fetcher !== 'function') return actual.createResource(...args);
       return actual.createResource(
         source,
         async (value, info) => {
@@ -90,7 +92,13 @@ vi.mock('@core/component/PreviewPendingPanel', () => ({
   ),
 }));
 
-import { FileDetailLoadGate } from './FileDetail';
+vi.mock('@core/component/PreviewFailedPanel', () => ({
+  PreviewFailedPanel: (props: { documentId: string }) => (
+    <p>{props.documentId} can’t be previewed</p>
+  ),
+}));
+
+import { FileDetailLoadGate, FileDetailUnavailableHeader } from './FileDetail';
 
 let dispose: (() => void) | undefined;
 let disposeTelemetry: (() => void) | undefined;
@@ -614,6 +622,50 @@ it('says a file still being prepared isn’t ready and loads it again on retry',
     expect(container.textContent).toContain('Document content: view')
   );
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+function mountWithHeader(load: () => Promise<Loaded>) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  dispose = render(
+    () => (
+      <FileDetailUnavailableHeader value={() => <h1>Quarterly report</h1>}>
+        <FileDetailLoadGate
+          documentId="private-document"
+          entityType="pdf"
+          label="document"
+          load={load}
+          recover={invalidateBundle}
+        >
+          {(data) => <div>Document content: {data.userAccessLevel}</div>}
+        </FileDetailLoadGate>
+      </FileDetailUnavailableHeader>
+    ),
+    container
+  );
+  return container;
+}
+
+it.each([
+  ['still being prepared', 'PREVIEW_PENDING', 'isn’t ready'],
+  ['that can’t be previewed', 'PREVIEW_FAILED', 'can’t be previewed'],
+  ['that failed to load', 'NETWORK_ERROR', 'couldn’t be displayed'],
+])('shows its host’s header beside a file %s', async (_case, code, panel) => {
+  const container = mountWithHeader(() =>
+    Promise.reject(new ThrownResultError([{ code, message: code }]))
+  );
+  await vi.waitFor(() => expect(container.textContent).toContain(panel));
+  expect(container.querySelector('h1')?.textContent).toBe('Quarterly report');
+});
+
+it('leaves the header to the file once it loads', async () => {
+  const container = mountWithHeader(() =>
+    Promise.resolve({ userAccessLevel: 'view' })
+  );
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('Document content: view')
+  );
+  expect(container.querySelector('h1')).toBeNull();
 });
 
 it('records a render error on telemetry instead of showing it', async () => {

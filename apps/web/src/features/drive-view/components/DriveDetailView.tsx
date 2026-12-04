@@ -25,6 +25,7 @@ import { useDriveDetailNavigation } from '../drive-detail-navigation';
 import { FileDetailBreadcrumbItem } from '../views/FileDetailBreadcrumbItem';
 import { DetailErrorBoundary, MarkdownDetail } from '../views/MarkdownDetail';
 import { DriveBreadcrumbsOutlet } from './DriveBreadcrumbs';
+import { FileDetailUnavailableHeader } from './FileDetail';
 
 function DriveDetailAncestorBreadcrumbs(props: { orderOffset: number }) {
   const navigationStack = useDriveDetailNavigation();
@@ -234,6 +235,8 @@ export function DriveDetailView() {
           drive.sidebar.folders()
         ).length
       : 0;
+  const activeOrder = () =>
+    breadcrumbOrderOffset() + navigationStack.entries().length - 1;
   const activeHasBlockHeader = () => {
     const target = navigationStack.active()?.data;
     return target !== undefined && hasBlockHeader(target);
@@ -256,14 +259,17 @@ export function DriveDetailView() {
                 entityType={entry().data.type}
                 entityId={entry().data.id}
               >
-                <StackEntityDetail
-                  entry={entry()}
-                  order={
-                    breadcrumbOrderOffset() +
-                    navigationStack.entries().length -
-                    1
-                  }
-                />
+                <FileDetailUnavailableHeader
+                  value={() => (
+                    <EntityDetailBreadcrumbItem
+                      entry={entry()}
+                      order={activeOrder()}
+                      setsSplitDisplayName
+                    />
+                  )}
+                >
+                  <StackEntityDetail entry={entry()} order={activeOrder()} />
+                </FileDetailUnavailableHeader>
               </DetailErrorBoundary>
             )}
           </Show>
