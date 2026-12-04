@@ -487,6 +487,7 @@ export {
 export type {
   AgentMailArrival,
   AgentMailCapUse,
+  AgentMailExpectation,
   AgentMailPage,
   AgentMailSendCaps,
   AgentMailSendOptions,

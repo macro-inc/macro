@@ -194,6 +194,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     marked: 'threadSeen',
     copied: 'copyThreadCalendarInvitation',
     cancelled: 'cancelAgentMailboxQueuedSend',
+    registered: 'expectAgentMailboxMail',
   },
   notification: {
     removed: 'removeUnsubscribeItem resetChannelNotificationSettings',
