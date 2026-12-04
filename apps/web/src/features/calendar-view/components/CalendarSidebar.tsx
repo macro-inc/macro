@@ -55,7 +55,16 @@ import {
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { getDaysInMonth } from 'date-fns';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
@@ -305,6 +314,28 @@ export function TeamOooUpcomingList(
     }
     if (shell.aside.isOverlay()) shell.aside.collapse();
   };
+  // Rows by event id, for a request to open one of them.
+  const rows = new Map<string, HTMLElement>();
+  // The grid opens what the overlay shows; only this list shows an absence
+  // the overlay hides, so a request to reopen one opens it on its row.
+  createEffect(() => {
+    const target = calendarFocus.pendingTarget();
+    if (!target) return;
+    const window = windows().find(
+      (window) =>
+        window.eventId === target.eventId &&
+        window.occurrenceKey === target.occurrenceKey
+    );
+    if (
+      !window ||
+      isCalendarEventVisible(window.event, calendarView.isSourceVisible)
+    )
+      return;
+    const row = rows.get(window.event.id);
+    if (!row?.isConnected) return;
+    calendarFocus.consume(target.requestId);
+    calendarView.selectEvent(window.event, row, 'agenda');
+  });
   // The choice outlives count changes: a list that shrinks to the cap and grows
   // again comes back the way the person left it.
   const [expanded, setExpanded] = createSignal(false);
@@ -347,6 +378,13 @@ export function TeamOooUpcomingList(
             <Key each={shownRows()} by={(row) => row.key}>
               {(row) => (
                 <button
+                  ref={(row) => {
+                    const id = window().event.id;
+                    rows.set(id, row);
+                    onCleanup(() => {
+                      if (rows.get(id) === row) rows.delete(id);
+                    });
+                  }}
                   type="button"
                   class={cn(
                     'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs',

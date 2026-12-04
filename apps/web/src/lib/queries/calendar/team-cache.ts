@@ -1,6 +1,11 @@
+import type { TeamOutOfOfficeItem } from '@service-storage/generated/schemas/teamOutOfOfficeItem';
 import type { Query, QueryKey } from '@tanstack/solid-query';
 import { queryClient } from '../client';
-import { AVAILABILITY_CALENDAR_MUTATION_KEY, calendarKeys } from './keys';
+import {
+  AVAILABILITY_CALENDAR_MUTATION_KEY,
+  type CalendarOccurrenceQueryRange,
+  calendarKeys,
+} from './keys';
 import { calendarTeamKeys, calendarTeamMutationKeys } from './team-keys';
 
 /** A missed poll may retain data briefly, but a hung request cannot retain it. */
@@ -18,6 +23,8 @@ function isTeamCalendarKey(key: QueryKey) {
 }
 
 let expiryInstalled = false;
+/** Set while the data lease resets a query, so the reset it notifies is told apart. */
+let leaseExpiring = false;
 
 /** Start with the first team observer, avoiding work in unrelated app views. */
 export function ensureTeamCalendarExpiry() {
@@ -48,7 +55,12 @@ export function ensureTeamCalendarExpiry() {
         expirations.delete(query);
         // Query.reset cancels its retryer before notifying active observers. A
         // late response cannot restore the expired payload or detached selection.
-        query.reset();
+        leaseExpiring = true;
+        try {
+          query.reset();
+        } finally {
+          leaseExpiring = false;
+        }
       },
       Math.max(0, deadline - Date.now())
     );
@@ -107,8 +119,19 @@ export function clearTeamCalendarQueries() {
   queryClient.removeQueries({ queryKey: calendarKeys.teamOutOfOffice._def });
 }
 
+/** A reset of team calendar data, and whether only the data lease ran out. */
+export interface TeamCalendarReset {
+  /**
+   * The lease cleared data no refresh renewed in time, as while the page is
+   * hidden; every other reset is a failure, a pause or a change of access.
+   */
+  expired: boolean;
+}
+
 /** Calendar selections are detached objects, including OOO agenda selections. */
-export function subscribeToTeamCalendarReset(onReset: () => void) {
+export function subscribeToTeamCalendarReset(
+  onReset: (reset: TeamCalendarReset) => void
+) {
   return queryClient.getQueryCache().subscribe((event) => {
     if (!isTeamCalendarKey(event.query.queryKey) || event.type !== 'updated')
       return;
@@ -119,6 +142,40 @@ export function subscribeToTeamCalendarReset(onReset: () => void) {
     const failed =
       event.action.type === 'error' &&
       (!isTeamOutOfOfficeKey(event.query.queryKey) || data === undefined);
-    if (cleared || failed || fetchStatus === 'paused') onReset();
+    if (cleared || failed || fetchStatus === 'paused')
+      onReset({ expired: cleared && leaseExpiring });
+  });
+}
+
+/** One out-of-office answer: the dates it covers and the absences in them. */
+export interface TeamOutOfOfficeAnswer {
+  range: CalendarOccurrenceQueryRange;
+  items: readonly TeamOutOfOfficeItem[];
+}
+
+const isQueryRange = (value: unknown): value is CalendarOccurrenceQueryRange =>
+  typeof value === 'object' &&
+  value !== null &&
+  'start' in value &&
+  typeof value.start === 'string' &&
+  'end' in value &&
+  typeof value.end === 'string' &&
+  'startDate' in value &&
+  typeof value.startDate === 'string' &&
+  'endDate' in value &&
+  typeof value.endDate === 'string';
+
+/** Calls `listener` with each out-of-office answer as it lands. */
+export function subscribeToTeamOutOfOfficeAnswers(
+  listener: (answer: TeamOutOfOfficeAnswer) => void
+) {
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    const key = event.query.queryKey;
+    if (!isTeamOutOfOfficeKey(key)) return;
+    // [scope, name, userId, range, teamId], from calendarKeys.teamOutOfOffice.
+    const range = key[3];
+    const items: unknown = event.action.data;
+    if (isQueryRange(range) && Array.isArray(items)) listener({ range, items });
   });
 }
