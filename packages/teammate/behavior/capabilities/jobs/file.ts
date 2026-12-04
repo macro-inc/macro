@@ -96,6 +96,14 @@ export const JobHeader = z
         message_id: z.string().optional(),
       })
       .optional(),
+    /** The blocker the latest answer resumed it from. */
+    answered_blocker: z
+      .object({
+        text: z.string(),
+        at: z.string(),
+        message_id: z.string().optional(),
+      })
+      .optional(),
     /** When its run was refused for AI credits, while paused. */
     paused_at: z.string().optional(),
     /** Called off: by whom, and when. */
@@ -213,6 +221,14 @@ export const toFile = (digest: Digest): string => {
             text: digest.blocker.text,
             at: digest.blocker.at,
             message_id: digest.blocker.messageId,
+          },
+    answered_blocker:
+      digest.answeredBlocker === undefined
+        ? undefined
+        : {
+            text: digest.answeredBlocker.text,
+            at: digest.answeredBlocker.at,
+            message_id: digest.answeredBlocker.messageId,
           },
     paused_at: digest.pausedAt,
     cancel: digest.cancel,
@@ -362,6 +378,14 @@ export const fromFile = (text: string, id: string): FromFile => {
             text: header.blocker.text,
             at: header.blocker.at,
             messageId: header.blocker.message_id,
+          },
+    answeredBlocker:
+      header.answered_blocker === undefined
+        ? undefined
+        : {
+            text: header.answered_blocker.text,
+            at: header.answered_blocker.at,
+            messageId: header.answered_blocker.message_id,
           },
     pausedAt: header.paused_at,
     cancel: header.cancel,
