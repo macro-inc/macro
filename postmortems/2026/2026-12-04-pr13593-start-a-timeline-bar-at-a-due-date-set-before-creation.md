@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13593
 title: "fix(projects): start a timeline bar at a due date set before creation"
 date: 2026-12-04
 area: "projects"
@@ -13,13 +13,14 @@ paths:
   - "apps/web/src/features/property/utils/start-due.ts"
   - "apps/web/src/features/tasks-view/queries/task-gantt.ts"
   - "docs/agent-guide/tasks.md"
+  - "postmortems/2026/2026-12-04-pr13593-start-a-timeline-bar-at-a-due-date-set-before-creation.md"
 severity: user-facing
 source: written
 ---
 
 # fix(projects): start a timeline bar at a due date set before creation
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13593](https://github.com/macro-inc/macro/pull/13593), merged 2026-12-04.
 
 ## Symptom
 
