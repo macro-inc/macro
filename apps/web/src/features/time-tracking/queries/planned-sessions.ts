@@ -1,3 +1,4 @@
+import { useCurrentDay } from '@core/signal/currentDay';
 import { isTaskEntity, type TaskEntityWithProperties } from '@entity';
 import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import {
@@ -32,21 +33,27 @@ import {
   type SoupItemPreviewFieldsFragment,
   SoupItemPreviewFieldsFragmentDoc,
   TaskPlannedSessionsCacheWriteDocument,
+  type TaskPlannedSessionsCacheWriteQuery,
   TaskPlannedSessionsDocument,
   type TaskPlannedSessionsQuery,
+  TaskPlannedSessionsWithoutFromCacheWriteDocument,
+  TaskPlannedSessionsWithoutFromDocument,
+  type TaskPlannedSessionsWithoutFromQuery,
   type TimeEntryFieldsFragment,
   UpdatePlannedSessionDocument,
   type UpdatePlannedSessionMutation,
 } from '@service-storage/graphql/generated/graphql';
 import {
   type Client,
+  type CombinedError,
   getOperationName,
   stringifyDocument,
   type TypedDocumentNode,
 } from '@urql/core';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createEffect, createSignal } from 'solid-js';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import { localDay } from '../core/entry-days';
+import { listedFrom, taskPlansFrom } from '../core/planned-days';
 import {
   loggedTimeInput,
   plannedSessionsInput,
@@ -165,16 +172,40 @@ export function createLoggedTimeQuery(
   };
 }
 
-/** The viewer's first 50 sessions on a task, earliest first. */
+const FROM_REFUSED =
+  /Unknown argument ["']from["'] on field ["']taskPlannedSessions["']/;
+
+/**
+ * Whether the server is from before a task's sessions were read from a day,
+ * and refused the whole document for passing one, before running it.
+ */
+function refusesFrom(error: CombinedError | null): boolean {
+  return (
+    error?.graphQLErrors.some(({ message }) => FROM_REFUSED.test(message)) ??
+    false
+  );
+}
+
+/**
+ * The viewer's sessions on a task from the start of today, earliest first, 50
+ * at most: the next one is always among them. The read moves on to the new day
+ * at midnight, so it stays the list the writes patch. A server from before
+ * `from` refuses it: the task's sessions are then read without `from`, and
+ * those that ended before today are left out here instead.
+ */
 export function createTaskPlannedSessionsQuery(
   taskId: Accessor<string | undefined>,
   client: Accessor<Client>
 ) {
+  const today = useCurrentDay();
+  const [withoutFrom, setWithoutFrom] = createSignal(false);
   const query = createLiveQuery(
     TaskPlannedSessionsDocument,
     () => {
       const id = taskId();
-      return id ? { taskId: id } : undefined;
+      return id && !withoutFrom()
+        ? taskSessionsVariables(id, today())
+        : undefined;
     },
     () => ({
       client: client(),
@@ -182,14 +213,41 @@ export function createTaskPlannedSessionsQuery(
       select: (data: TaskPlannedSessionsQuery) => data.user.taskPlannedSessions,
     })
   );
+  const earlier = createLiveQuery(
+    TaskPlannedSessionsWithoutFromDocument,
+    () => {
+      const id = taskId();
+      return id && withoutFrom() ? { taskId: id } : undefined;
+    },
+    () => ({
+      client: client(),
+      requestPolicy: 'cache-and-network',
+      select: (data: TaskPlannedSessionsWithoutFromQuery) =>
+        data.user.taskPlannedSessions,
+    })
+  );
+  createEffect(() => {
+    if (refusesFrom(query.error)) setWithoutFrom(true);
+  });
+  const read = () => (withoutFrom() ? earlier : query);
   return {
-    sessions: (): readonly PlannedSession[] =>
-      query.isPending ? [] : serverSnapshot(query.data?.sessions ?? []),
-    nextCursor: (): string | undefined =>
-      query.isPending ? undefined : (query.data?.nextCursor ?? undefined),
-    pending: () => query.isPending,
-    failed: () => query.isError && query.data === undefined,
-    refetch: () => query.refetch({ requestPolicy: 'network-only' }),
+    sessions: (): readonly PlannedSession[] => {
+      const current = read();
+      if (current.isPending) return [];
+      const sessions = serverSnapshot(current.data?.sessions ?? []);
+      if (!withoutFrom()) return sessions;
+      const from = taskPlansFrom(today());
+      return sessions.filter((session) => listedFrom(session, from));
+    },
+    nextCursor: (): string | undefined => {
+      const current = read();
+      return current.isPending
+        ? undefined
+        : (current.data?.nextCursor ?? undefined);
+    },
+    pending: () => read().isPending,
+    failed: () => read().isError && read().data === undefined,
+    refetch: () => read().refetch({ requestPolicy: 'network-only' }),
   };
 }
 
@@ -202,11 +260,26 @@ function windowSessions(window: SessionWindow) {
     .field('sessions');
 }
 
-function taskSessions(taskId: string) {
-  return select(TaskPlannedSessionsDocument, { taskId })
-    .field('user')
-    .field('taskPlannedSessions')
-    .field('sessions');
+function taskSessionsVariables(taskId: string, now: Date) {
+  return { taskId, from: taskPlansFrom(now).toISOString() };
+}
+
+/**
+ * A task's cached lists: the one read from today, and the one read from a
+ * server from before `from`, which the read leaves sessions before today out
+ * of. A write patches both with the same rule.
+ */
+function taskSessionLists(taskId: string, now: Date) {
+  return [
+    select(TaskPlannedSessionsDocument, taskSessionsVariables(taskId, now))
+      .field('user')
+      .field('taskPlannedSessions')
+      .field('sessions'),
+    select(TaskPlannedSessionsWithoutFromDocument, { taskId })
+      .field('user')
+      .field('taskPlannedSessions')
+      .field('sessions'),
+  ];
 }
 
 function loggedWindow(window: SessionWindow) {
@@ -220,34 +293,48 @@ const sessionIdentity = (id: string) =>
 
 /**
  * Patches that list a new session in every cached read it belongs to: the
- * windows its span overlaps and its task's list. A read the cache does not
- * hold is skipped; it reads the session from the server when it mounts.
+ * windows its span overlaps and its task's list, unless it ended before the
+ * list starts. A read the cache does not hold is skipped; it reads the
+ * session from the server when it mounts.
  */
-export function planTimeUpdates(session: {
-  id: string;
-  taskId: string;
-  startsAt: string;
-  endsAt: string;
-}): OptimisticUpdate[] {
+export function planTimeUpdates(
+  session: {
+    id: string;
+    taskId: string;
+    startsAt: string;
+    endsAt: string;
+  },
+  now: Date
+): OptimisticUpdate[] {
   const identity = sessionIdentity(session.id);
   return [
     ...windowsOfSpan(session).map((window) =>
       update(windowSessions(window), prependUnique(identity))
     ),
-    update(taskSessions(session.taskId), prependUnique(identity)),
+    ...(listedFrom(session, taskPlansFrom(now))
+      ? taskSessionLists(session.taskId, now).map((list) =>
+          update(list, prependUnique(identity))
+        )
+      : []),
   ];
 }
 
-/** Patches that move a session between the windows of its old and new spans. */
+/**
+ * Patches that move a session between the windows of its old and new spans,
+ * and onto or off its task's list when the move crosses the list's start.
+ */
 export function moveSessionUpdates(
-  session: { id: string; startsAt: string; endsAt: string },
-  next: { startsAt: string; endsAt: string }
+  session: { id: string; taskId: string; startsAt: string; endsAt: string },
+  next: { startsAt: string; endsAt: string },
+  now: Date
 ): OptimisticUpdate[] {
   const identity = sessionIdentity(session.id);
   const before = windowsOfSpan(session);
   const after = windowsOfSpan(next);
   const outside = (windows: SessionWindow[]) => (window: SessionWindow) =>
     !windows.some((other) => sameWindow(other, window));
+  const from = taskPlansFrom(now);
+  const listedAfter = listedFrom(next, from);
   return [
     ...before
       .filter(outside(after))
@@ -255,22 +342,32 @@ export function moveSessionUpdates(
     ...after
       .filter(outside(before))
       .map((window) => update(windowSessions(window), prependUnique(identity))),
+    ...(listedFrom(session, from) === listedAfter
+      ? []
+      : taskSessionLists(session.taskId, now).map((list) =>
+          update(list, listedAfter ? prependUnique(identity) : remove(identity))
+        )),
   ];
 }
 
 /** Patches that take a session out of every cached read that lists it. */
-export function removeSessionUpdates(session: {
-  id: string;
-  taskId: string;
-  startsAt: string;
-  endsAt: string;
-}): OptimisticUpdate[] {
+export function removeSessionUpdates(
+  session: {
+    id: string;
+    taskId: string;
+    startsAt: string;
+    endsAt: string;
+  },
+  now: Date
+): OptimisticUpdate[] {
   const identity = sessionIdentity(session.id);
   return [
     ...windowsOfSpan(session).map((window) =>
       update(windowSessions(window), remove(identity))
     ),
-    update(taskSessions(session.taskId), remove(identity)),
+    ...taskSessionLists(session.taskId, now).map((list) =>
+      update(list, remove(identity))
+    ),
   ];
 }
 
@@ -282,11 +379,12 @@ export function removeSessionUpdates(session: {
 export function logSessionUpdates(
   session: { id: string; taskId: string; startsAt: string; endsAt: string },
   day: string,
-  taskCached: boolean
+  taskCached: boolean,
+  now: Date
 ): OptimisticUpdate[] {
   const logged = loggedWindow(windowOfDay(day));
   return [
-    ...removeSessionUpdates(session),
+    ...removeSessionUpdates(session, now),
     update(
       logged.field('entries'),
       prependUnique({ __typename: ENTRY_TYPENAME, id: session.id })
@@ -358,7 +456,8 @@ export async function planTime(
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
   const id = args.id ?? uuidv7();
-  const now = (dependencies.now?.() ?? new Date()).toISOString();
+  const clock = dependencies.now?.() ?? new Date();
+  const now = clock.toISOString();
   const startsAt = toMinute(args.startsAt);
   const endsAt = toMinute(args.endsAt);
   const span = {
@@ -387,7 +486,7 @@ export async function planTime(
     PlanTimeDocument,
     { input: span },
     optimisticData,
-    { uuid: id, updates: planTimeUpdates(span) }
+    { uuid: id, updates: planTimeUpdates(span, clock) }
   ).toPromise();
   return timeWriteResult(result);
 }
@@ -399,7 +498,8 @@ export async function movePlannedSession(
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
   const { session } = args;
-  const now = (dependencies.now?.() ?? new Date()).toISOString();
+  const clock = dependencies.now?.() ?? new Date();
+  const now = clock.toISOString();
   const startsAt = toMinute(args.startsAt);
   const endsAt = toMinute(args.endsAt);
   const next = {
@@ -424,7 +524,7 @@ export async function movePlannedSession(
     optimisticData,
     {
       uuid: plannedSessionMoveUuid(session.id),
-      updates: moveSessionUpdates(session, next),
+      updates: moveSessionUpdates(session, next, clock),
     }
   ).toPromise();
   return timeWriteResult(result);
@@ -437,6 +537,7 @@ export async function removePlannedSession(
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
   const { session } = args;
+  const clock = dependencies.now?.() ?? new Date();
   const optimisticData: OptimisticResponse<DeletePlannedSessionMutation> = {
     deletePlannedSession: { deletedSessionId: session.id },
   };
@@ -445,7 +546,10 @@ export async function removePlannedSession(
     DeletePlannedSessionDocument,
     { input: { id: session.id, taskId: session.taskId } },
     optimisticData,
-    { uuid: crypto.randomUUID(), updates: removeSessionUpdates(session) }
+    {
+      uuid: crypto.randomUUID(),
+      updates: removeSessionUpdates(session, clock),
+    }
   ).toPromise();
   return timeWriteResult(result);
 }
@@ -462,7 +566,8 @@ export async function logPlannedSession(
 ): Promise<TimeWriteResult> {
   const { client, host } = dependencies;
   const { session } = args;
-  const now = (dependencies.now?.() ?? new Date()).toISOString();
+  const clock = dependencies.now?.() ?? new Date();
+  const now = clock.toISOString();
   const date = localDay(new Date(session.startsAt));
   const [cached, taskCached] = await Promise.all([
     readCachedTimeTask(host, session.taskId),
@@ -495,7 +600,7 @@ export async function logPlannedSession(
     {
       uuid: plannedSessionLogUuid(session.id),
       updates: [
-        ...logSessionUpdates(session, date, taskCached),
+        ...logSessionUpdates(session, date, taskCached, clock),
         ...logTimeUpdates(cached, session.taskId, { id: session.id, date }),
       ],
     }
@@ -551,6 +656,46 @@ async function editCachedList<
   const data = edit(read.data as TData);
   if (!data) return;
   await host.writeQuery({ generation, query, operationName, variables, data });
+}
+
+type TaskList =
+  TaskPlannedSessionsCacheWriteQuery['user']['taskPlannedSessions'];
+
+/** Edit both of a task's cached lists, as `taskSessionLists` patches them. */
+async function editTaskLists(
+  host: TimerListsHost,
+  generation: string,
+  taskId: string,
+  now: Date,
+  edit: (list: TaskList) => TaskList | undefined
+): Promise<void> {
+  const edited = <T extends { user: { taskPlannedSessions: TaskList } }>(
+    data: T
+  ): T | undefined => {
+    const taskPlannedSessions = edit(data.user.taskPlannedSessions);
+    return (
+      taskPlannedSessions && {
+        ...data,
+        user: { ...data.user, taskPlannedSessions },
+      }
+    );
+  };
+  await Promise.all([
+    editCachedList(
+      host,
+      generation,
+      TaskPlannedSessionsCacheWriteDocument,
+      taskSessionsVariables(taskId, now),
+      edited
+    ),
+    editCachedList(
+      host,
+      generation,
+      TaskPlannedSessionsWithoutFromCacheWriteDocument,
+      { taskId },
+      edited
+    ),
+  ]);
 }
 
 function withSession<T extends { sessions: { id: string }[] }>(
@@ -619,7 +764,8 @@ async function listLoggedEntry(
 async function unlistSession(
   host: TimerListsHost,
   generation: string,
-  id: string
+  id: string,
+  now: Date
 ): Promise<void> {
   const { records } = await readRecordsByKeys<PlannedSession>(
     host,
@@ -642,20 +788,8 @@ async function unlistSession(
         }
       )
     ),
-    editCachedList(
-      host,
-      generation,
-      TaskPlannedSessionsCacheWriteDocument,
-      { taskId: session.taskId },
-      (data) => {
-        const taskPlannedSessions = withoutSession(
-          data.user.taskPlannedSessions,
-          id
-        );
-        return (
-          taskPlannedSessions && { user: { ...data.user, taskPlannedSessions } }
-        );
-      }
+    editTaskLists(host, generation, session.taskId, now, (list) =>
+      withoutSession(list, id)
     ),
   ]);
 }
@@ -671,7 +805,8 @@ const sameInstant = (a: string, b: string) => Date.parse(a) === Date.parse(b);
 async function relistSession(
   host: TimerListsHost,
   generation: string,
-  session: PlannedSessionSpan
+  session: PlannedSessionSpan,
+  now: Date
 ): Promise<void> {
   const { records } = await readRecordsByKeys<PlannedSession>(
     host,
@@ -701,21 +836,11 @@ async function relistSession(
         }
       )
     ),
-    editCachedList(
-      host,
-      generation,
-      TaskPlannedSessionsCacheWriteDocument,
-      { taskId: session.taskId },
-      (data) => {
-        const taskPlannedSessions = withSession(
-          data.user.taskPlannedSessions,
-          session.id
-        );
-        return (
-          taskPlannedSessions && { user: { ...data.user, taskPlannedSessions } }
-        );
-      }
-    ),
+    listedFrom(session, taskPlansFrom(now))
+      ? editTaskLists(host, generation, session.taskId, now, (list) =>
+          withSession(list, session.id)
+        )
+      : undefined,
   ]);
 }
 
@@ -731,7 +856,8 @@ async function relistSession(
 export async function cacheStoppedTimer(
   host: TimerListsHost,
   stopped: StoppedTimerReply,
-  generation: unknown
+  generation: unknown,
+  now: Date
 ): Promise<void> {
   if (typeof generation !== 'string') return;
   const { entry, replacedSessionId, restoredSession } = stopped;
@@ -739,11 +865,12 @@ export async function cacheStoppedTimer(
     await Promise.all([
       entry ? listLoggedEntry(host, generation, entry) : undefined,
       replacedSessionId
-        ? unlistSession(host, generation, replacedSessionId)
+        ? unlistSession(host, generation, replacedSessionId, now)
         : undefined,
     ]);
     // After the unlist: both can edit the same window or task list.
-    if (restoredSession) await relistSession(host, generation, restoredSession);
+    if (restoredSession)
+      await relistSession(host, generation, restoredSession, now);
   } catch (error) {
     console.warn('Stopped timer cache update failed', error);
   }

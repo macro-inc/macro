@@ -130,7 +130,7 @@ pub(crate) fn parse_instant(value: &str, field: &str) -> async_graphql::Result<D
         .map_err(|_| bad_input(format!("{field} must be an RFC 3339 timestamp")))
 }
 
-fn parse_optional_instant(
+pub(crate) fn parse_optional_instant(
     value: Option<&str>,
     field: &str,
 ) -> async_graphql::Result<Option<DateTime<Utc>>> {
