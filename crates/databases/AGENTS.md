@@ -1,57 +1,23 @@
 # databases
 
-## What it is
-
-The core of the Databases feature, also underlying CRM and Forms storage: tables
-of typed rows whose cells are entity properties, behind a hexagonal service with
-Axum, agent-tool and Postgres adapters.
-
-## Start here
-
-- `README.md`: the ops contract (`POST /databases/{id}/ops`), the storage vs.
-  app-entity split, and a review map of every module.
-- `src/domain/service.rs` + `src/domain/ports.rs`: orchestration and ports.
-- `src/domain/models.rs`: `Database`, `DatabaseStorage`, typed ops and results.
-- `src/domain/service/project_creation.rs`: resumable owner-only creation with
-  caller-reserved ids.
-- `src/domain/sharing.rs`: channel grants and the team share.
-- `src/outbound/pg_databases_repo.rs`: storage.
-
-## Scope
-
-- Owns: database, table, column, row, view and saved-query persistence, the ops
-  batch API, sharing, duplication and the `database_entities` app layer.
-- Not here: the SQL grammar → `crates/database_sql` (also wasm); the agent SQL
-  adapter over these ops → `crates/databases_sql`; webhooks →
-  `crates/database_webhooks`.
-
-## Boundaries
-
-- Depends on: `entity_access`, `entity_access_db_utils`,
-  `share_permission_db_utils`, `properties`, `macro_event_broker`,
-  `connection_gateway_client`, `entity_mutation`.
-- Used by: `databases_sql`, `crm` and `forms` (through `DatabaseStorage`, with no
-  `database_entities` row), `database_webhooks`, `ai_tools`, `complete_graph`;
-  the document storage service mounts `src/inbound/axum_router.rs`.
-
-## Recipes
-
-- Add an op kind: `crates/models_databases` → `src/domain/service/ops/` →
-  `src/outbound/pg_databases_repo.rs` → the README's op/result tables.
-- Give a new host storage: `DatabaseStorage::create_storage` /
-  `apply_storage_writes` (feature `postgres`); add a `database_entities` row only
-  if the host needs Soup discovery, sharing and trash.
+Core of the Databases feature, also underlying CRM and Forms storage: tables of
+typed rows whose cells are entity properties. [README](README.md) has the ops
+contract (`POST /databases/{id}/ops`), the storage vs. app-entity split and a
+module map. SQL grammar is `crates/database_sql`; the agent SQL adapter is
+`crates/databases_sql`; webhooks are `crates/database_webhooks`.
 
 ## Checks
 
 - `cargo test -p databases --features
   postgres,inbound,ai_tools,gateway,entity_mutation` (`SQLX_OFFLINE` unset;
-  needs a migrated local MacroDB).
+  migrated local MacroDB).
 
 ## Gotchas
 
-- `databases` (storage) and `database_entities` (name, owner, trash) are separate
-  by design; a host can use one without the other.
+- `databases` (storage) and `database_entities` (name, owner, trash) are
+  separate by design. CRM and Forms use `DatabaseStorage` with no
+  `database_entities` row; add one only if a host needs Soup, sharing and trash.
+- A new op kind also updates the README's op/result tables.
 - Column type changes convert every value or refuse with the misfit count; never
   silently drop data. Number ↔ Percentage never rescales cells.
 - Table deletes and `delete_database` retry deadlock aborts
@@ -74,7 +40,4 @@ Axum, agent-tool and Postgres adapters.
 - `rows_referencing` starts from the GIN reference index and checks grants only
   on databases holding a match.
 
-## Related
-
-- Skill: `database-core`
-- Rules: `.agents/rules/rust/db.md`, `.agents/rules/rust/architecture.md`
+Skill: `database-core`.
