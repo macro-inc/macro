@@ -1,0 +1,19 @@
+id: ts-no-eager-web-worker
+valid:
+  - |
+    export function startWorker() {
+      return new Worker(new URL('./w.ts', import.meta.url), { type: 'module' });
+    }
+  - |
+    export const makeWorker = () => new Worker(workerUrl, { type: 'module' });
+  - |
+    class Client {
+      connect() {
+        return new SharedWorker(new URL('./shared.ts', import.meta.url));
+      }
+    }
+invalid:
+  - |
+    const worker = new Worker(new URL('./w.ts', import.meta.url), { type: 'module' });
+  - |
+    export const shared = new SharedWorker(new URL('./shared.ts', import.meta.url));
