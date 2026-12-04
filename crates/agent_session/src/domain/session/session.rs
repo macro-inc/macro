@@ -1387,43 +1387,60 @@ pub(crate) fn initialize_request(
     RawJsonRpcMessage::request(method, params, request_id)
 }
 
-/// Whether an agent's error says MCP servers are not supported, as OpenClaw's
-/// ACP bridge does ("does not support per-session MCP servers"): the words
-/// right before or after "MCP servers" refuse them. An error that only
-/// mentions them, or something unsupported (a server it could not reach or
-/// sign in to, "unsupported OAuth grant type", a path such as
-/// `/work/mcp-support`), is not one.
+/// Whether an agent's error refuses MCP servers as unsupported, as OpenClaw's
+/// ACP bridge does ("does not support per-session MCP servers."): one of its
+/// clauses ends saying the MCP servers themselves are not supported. An error
+/// about something of a server's (reaching it, signing in to it with an
+/// "unsupported OAuth grant type"), or a path such as `/work/mcp-support`, is
+/// not one.
 fn refuses_mcp_servers(message: &str) -> bool {
     let message = message
         .to_ascii_lowercase()
-        .replace("mcpservers", "mcp servers");
-    let words: Vec<&str> = message
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    words.windows(2).enumerate().any(|(at, pair)| {
-        matches!(pair, ["mcp", "server" | "servers"])
-            && (words.get(..at).is_some_and(refused_before)
-                || words.get(at + 2..).is_some_and(refused_after))
-    })
+        .replace("mcpservers", "mcp servers")
+        .replace("mcp_servers", "mcp servers");
+    let mut clause = Vec::new();
+    for token in message.split_whitespace() {
+        let word = token.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+        if !word.is_empty() {
+            clause.push(word);
+        }
+        if token.ends_with(['.', ';', ',', '!', '?']) {
+            if refuses_mcp_servers_at_end(&clause) {
+                return true;
+            }
+            clause.clear();
+        }
+    }
+    refuses_mcp_servers_at_end(&clause)
 }
 
-/// "does not support [per-session] MCP servers", "doesn't", "cannot".
-fn refused_before(words: &[&str]) -> bool {
+/// "... does not support [per-session] MCP servers", "MCP servers [are] not
+/// supported", "mcpServers: unsupported", as a clause's last words.
+fn refuses_mcp_servers_at_end(clause: &[&str]) -> bool {
     matches!(
-        words,
-        [.., "not" | "t" | "cannot", "support"]
-            | [.., "not" | "t" | "cannot", "support", "per", "session"]
-    )
-}
-
-/// "MCP servers [are] not supported", "mcpServers: unsupported".
-fn refused_after(words: &[&str]) -> bool {
-    matches!(
-        words,
-        ["are" | "is", "not", "supported", ..]
-            | ["not", "supported", ..]
-            | ["are" | "is", "unsupported", ..]
-            | ["unsupported", ..]
+        clause,
+        [
+            ..,
+            "not" | "doesn't" | "don't" | "cannot" | "can't",
+            "support",
+            "mcp",
+            "server" | "servers"
+        ] | [
+            ..,
+            "not" | "doesn't" | "don't" | "cannot" | "can't",
+            "support",
+            "per-session",
+            "mcp",
+            "server" | "servers"
+        ] | [
+            ..,
+            "mcp",
+            "server" | "servers",
+            "are" | "is",
+            "not",
+            "supported"
+        ] | [.., "mcp", "server" | "servers", "not", "supported"]
+            | [.., "mcp", "server" | "servers", "are" | "is", "unsupported"]
+            | [.., "mcp", "server" | "servers", "unsupported"]
     )
 }
