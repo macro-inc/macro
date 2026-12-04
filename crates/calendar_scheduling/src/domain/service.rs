@@ -165,7 +165,7 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
             return owner.profile;
         }
         let name = self.owner_name(&owner).await.unwrap_or_else(|error| {
-            tracing::warn!(error = ?error, "booking page owner name lookup failed");
+            tracing::warn!(error = ?error, profile_id = %owner.profile.id, "booking page owner name lookup failed");
             String::new()
         });
         Profile {
@@ -186,24 +186,25 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         if profile.id != Self::profile_id(user, team) {
             return Err(Error::Forbidden);
         }
-        validate_profile(&profile, team.is_some())?;
         let mut owner = OwnedProfile {
             user_id: team.is_none().then(|| user.to_owned()),
             team_id: team,
             profile,
         };
         self.authorize(user, &owner, false).await?;
+        // Reads fill an unnamed page with whose it is, and clients send that
+        // back on every save: keep it unset so the page follows later renames,
+        // and before validating, since that name has no length limit.
+        let owner_name = self.owner_name(&owner).await?;
+        if unnamed(&owner.profile.name) || owner.profile.name.trim() == owner_name.trim() {
+            owner.profile.name = String::new();
+        }
+        validate_profile(&owner.profile, team.is_some())?;
         let previous = self.repository.profile(owner.profile.id).await?;
         self.validate_personal_start(&owner, previous.as_ref())
             .await?;
         self.validate_hosts(&owner, previous.as_ref()).await?;
         self.validate_accounts(&owner, previous.as_ref()).await?;
-        // Reads fill an unnamed page with whose it is, and clients send that
-        // back on every save: keep it unset so the page follows later renames.
-        let owner_name = self.owner_name(&owner).await?;
-        if unnamed(&owner.profile.name) || owner.profile.name.trim() == owner_name.trim() {
-            owner.profile.name = String::new();
-        }
         let mut saved = self.repository.save_profile(owner).await?;
         if saved.name.is_empty() {
             saved.name = owner_name;

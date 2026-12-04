@@ -138,6 +138,54 @@ async fn adding_a_booking_link_keeps_the_page_unnamed() {
     );
 }
 
+#[tokio::test]
+async fn a_typed_name_is_saved_as_typed() {
+    let memory = Arc::new(Memory::default());
+    let service = service(memory.clone());
+    let mut page = profile(None);
+    page.name = "Office hours".into();
+
+    let saved = service.save("admin", None, page).await.unwrap();
+
+    assert_eq!(saved.name, "Office hours");
+    assert_eq!(stored_name(&memory, saved.id), "Office hours");
+}
+
+/// A directory where every person and team goes by one name.
+struct Named(String);
+impl Directory for Named {
+    async fn user_teams(&self, user: &str) -> Result<Vec<Uuid>, Error> {
+        Members.user_teams(user).await
+    }
+    async fn members(&self, team: Uuid) -> Result<Vec<TeamMember>, Error> {
+        Members.members(team).await
+    }
+    async fn user_name(&self, _: &str) -> Result<Option<String>, Error> {
+        Ok(Some(self.0.clone()))
+    }
+    async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+#[tokio::test]
+async fn an_owner_name_over_the_page_name_limit_still_saves() {
+    let long = "名".repeat(80);
+    let memory = Arc::new(Memory::default());
+    let service = Service::new(
+        memory.clone(),
+        Arc::new(Calendar::default()),
+        Named(long.clone()),
+    );
+    let mut page = profile(None);
+    page.name = service.settings("admin", None).await.unwrap().name;
+
+    let saved = service.save("admin", None, page).await.unwrap();
+
+    assert_eq!(saved.name, long);
+    assert_eq!(stored_name(&memory, saved.id), "");
+}
+
 /// A directory whose name lookups fail, as during a database outage.
 struct NamesUnavailable;
 impl Directory for NamesUnavailable {
