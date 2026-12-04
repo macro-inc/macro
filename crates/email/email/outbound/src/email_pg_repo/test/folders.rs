@@ -862,7 +862,12 @@ async fn folder_thread_state(
     pool: &PgPool,
     owner: &MacroUserIdStr<'static>,
 ) -> anyhow::Result<(bool, Vec<String>, Vec<(String, bool)>)> {
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+            pool.clone(),
+        )),
+    );
     let visible = repo
         .thread_by_id(FOLDER_THREAD)
         .await?
