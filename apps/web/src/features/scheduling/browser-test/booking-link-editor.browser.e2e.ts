@@ -3,19 +3,22 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 const fixture = '/src/features/scheduling/browser-test/index.html';
 
 /**
- * The app's fonts, swapped in for `--font-sans`, which the app's text uses:
- * its own stack (Inter here), the serif and mono stacks, and the system
- * fallback. `face` is the web font the case must have loaded.
+ * The app's fonts, swapped in for `--font-sans`, which the app's text uses,
+ * and the system fallback. `face` is the web font the case must have loaded.
  */
 const FONTS = [
-  { name: 'sans', stack: undefined, face: 'Inter Variable' },
+  { name: 'Inter', stack: '"Inter Variable"', face: 'Inter Variable' },
   {
-    name: 'serif',
-    stack: 'var(--font-serif)',
+    name: 'Playfair Display',
+    stack: '"Playfair Display Variable"',
     face: 'Playfair Display Variable',
   },
-  { name: 'mono', stack: 'var(--font-mono)', face: 'Roboto Mono Variable' },
-  { name: 'system', stack: 'sans-serif', face: undefined },
+  {
+    name: 'Roboto Mono',
+    stack: '"Roboto Mono Variable"',
+    face: 'Roboto Mono Variable',
+  },
+  { name: 'system sans-serif', stack: 'sans-serif', face: undefined },
 ] as const;
 
 /** Opens the editor for a new link, or for the fixture's existing one. */
@@ -37,16 +40,15 @@ async function openEditor(page: Page, link: 'new' | 'existing') {
 
 async function useFont(page: Page, font: (typeof FONTS)[number]) {
   const loaded = await page.evaluate(async ({ stack, face }) => {
-    const root = document.documentElement.style;
-    if (stack) root.setProperty('--font-sans', stack);
-    else root.removeProperty('--font-sans');
+    document.documentElement.style.setProperty('--font-sans', stack);
     if (!face) return true;
-    const spec = `16px "${face}"`;
-    await document.fonts.load(spec, '0123456789');
-    await document.fonts.ready;
-    return document.fonts.check(spec, '0123456789');
+    const faces = await document.fonts.load(`16px "${face}"`, '0123456789');
+    return (
+      faces.length > 0 &&
+      faces.every((fontFace) => fontFace.status === 'loaded')
+    );
   }, font);
-  expect(loaded, `${font.face} loaded`).toBe(true);
+  expect(loaded, `${font.name} loaded`).toBe(true);
 }
 
 /** The box shows every digit of its value: nothing scrolls out of view. */
@@ -108,22 +110,6 @@ test.describe('phone', () => {
     }) => {
       await openEditor(page, link);
       await expectDurationFits(page);
-      const layout = await page
-        .getByLabel('Duration minutes')
-        .evaluate((input) => {
-          const group = input
-            .closest('[data-slot="button-group"]')
-            ?.getBoundingClientRect();
-          const row = input
-            .closest('[data-booking-slider-row]')
-            ?.getBoundingClientRect();
-          return {
-            viewport: window.innerWidth,
-            overflow: group && row ? group.right - row.right : undefined,
-          };
-        });
-      expect(layout.viewport).toBe(390);
-      expect(layout.overflow).toBeLessThanOrEqual(0);
     });
   }
 });

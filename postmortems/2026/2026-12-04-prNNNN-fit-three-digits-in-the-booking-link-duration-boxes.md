@@ -49,7 +49,7 @@ Seen while verifying a calendar change on dev at desktop width.
 `booking-link-editor.browser.e2e.ts` checks that both boxes, in the new and
 edit dialogs on desktop and phone, show their value and three typed digits in
 each of the app's fonts (Inter, Playfair Display, Roboto Mono) and the system
-sans-serif, with each web font confirmed loaded. On the old sizing every case
+sans-serif, with each web font confirmed loaded. On the old sizing every test
 fails: desktop with the minutes box's "30", phone with a typed "480".
 
 ## Prior art
