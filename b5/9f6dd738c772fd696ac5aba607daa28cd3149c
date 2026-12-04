@@ -1,0 +1,24 @@
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_1b4218e2e58cfa 248,261-263,273,275-277,284
+apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_1b4218e2e58cfa 245-247,272
+apps/web/src/features/channel/Call/discussion/browser-test/recording-pill.browser.e2e.ts
+  s_003d465c02c1f5::t_a91de214361959 126
+  s_003d465c02c1f5::t_85f55e73a5d0ad 105,112-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b59f6dd738c772fd696ac5aba607daa28cd3149c",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
