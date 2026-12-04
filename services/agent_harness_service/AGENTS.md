@@ -422,7 +422,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
-  Firecracker image rollout workflow records with the `image-upgrade` binary.
+  Firecracker image rollout workflow records with the `image-upgrade` binary
+  or the image convergence pass (every 60 s, same environments,
+  `computers::image_convergence`) starts for computers off their family's
+  desired image (`teammates_admin images set-desired`), presigning the
+  release's files under `firecracker-images/` in `TEAMMATE_RUNTIME_BUCKET`
+  (the task role may read that prefix too).
 - The runtime update pass (every 10 s) and the release rollout pass (every
   30 s, `computers::release_rollout`) run in every environment; release
   channel rows decide what rolls, and with none nothing does. The rollout
@@ -440,7 +445,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `TEAMMATES_OPERATOR_KEY` (required; Doppler dev and prd, the local Doppler
   config, an `xtask_local` placeholder) is accepted, never the internal key;
   each command is audited in `teammates_admin_audit` before it runs, and
-  `teammates_admin runtime` and the Agent runtime rollout workflow call it.
+  `teammates_admin runtime` and `images` and the Agent runtime rollout
+  workflow call it.
   Beside it, the routes it replaces, internal key only
   (`hosted_runtimes::inbound::operator_router`):
   `/internal/release-channels*` (list, create, settings, candidate,

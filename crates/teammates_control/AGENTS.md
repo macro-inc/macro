@@ -13,7 +13,8 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
 
 - `src/domain/command.rs`: `AdminCommand` / `AdminOutcome`, one variant per
   area, each the owning crate's own command type (`runtime`:
-  `hosted_runtimes::domain::runtime_admin`). Flat JSON: `area` next to the
+  `hosted_runtimes::domain::runtime_admin`; `images`:
+  `hosted_runtimes::domain::image_admin`). Flat JSON: `area` next to the
   area's `command` (or `outcome`) tag and fields.
 - `src/domain/control_plane.rs`: `ControlPlane::new(audit, runtime)`, each
   other area `Unbuilt` (`notYet`) until `with_<area>` sets its handler, so
@@ -46,7 +47,7 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
 ## Checks
 
 - `cargo test -p teammates_control --all-features` (`SQLX_OFFLINE` unset)
-- `cargo test -p hosted_runtimes runtime_admin`
+- `cargo test -p hosted_runtimes -- runtime_admin image_admin image_convergence`
 
 ## Gotchas
 
