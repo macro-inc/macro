@@ -66,7 +66,11 @@ export type PasswordValues = {
   password: string;
   notes: string;
   fields: { label: string; value: string }[];
+  /** A card's expiry; never sent for another kind. */
+  cardExpiry?: PasswordCardExpiry | null;
 };
+/** The last month a card can be used; `month` is 1 for January. */
+export type PasswordCardExpiry = { year: number; month: number };
 export type PasswordFolder = {
   id: string;
   name: string;

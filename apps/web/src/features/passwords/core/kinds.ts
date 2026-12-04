@@ -1,4 +1,4 @@
-import type { PasswordKind } from './types';
+import type { PasswordCardExpiry, PasswordKind } from './types';
 
 /**
  * Where a kind's field lives in the stored values. Until typed item secrets
@@ -22,7 +22,6 @@ export type PasswordSlotLabel =
   | 'account';
 
 export type PasswordTemplateField =
-  | 'expires'
   | 'securityCode'
   | 'email'
   | 'phone'
@@ -67,10 +66,7 @@ export const KIND_LAYOUTS: Record<PasswordKind, PasswordKindLayout> = {
       { slot: 'password', label: 'cardNumber' },
       { slot: 'notes', label: 'notes' },
     ],
-    template: [
-      { field: 'expires', secret: false },
-      { field: 'securityCode', secret: true },
-    ],
+    template: [{ field: 'securityCode', secret: true }],
     totp: 'none',
     generator: false,
   },
@@ -118,7 +114,7 @@ export function kindHasSlot(kind: PasswordKind, slot: PasswordSlot) {
 
 /**
  * Whether a custom field's value is masked while typing. Only a field still
- * carrying a non-secret template label of its kind (Email, Expires) types in
+ * carrying a non-secret template label of its kind (Email, Phone) types in
  * the clear; every other field, including ones the person adds, stays masked.
  * `labelOf` gives a template field's display label, as the draft seeded it.
  */
@@ -130,4 +126,25 @@ export function isSecretField(
   return !KIND_LAYOUTS[kind].template.some(
     (entry) => !entry.secret && labelOf(entry.field) === label
   );
+}
+
+/** A card expiry as cards print it, `MM/YY`. */
+export function formatCardExpiry(expiry: PasswordCardExpiry) {
+  const month = String(expiry.month).padStart(2, '0');
+  const year = String(expiry.year % 100).padStart(2, '0');
+  return `${month}/${year}`;
+}
+
+/**
+ * Years an expiry picker offers: ten back (to record an expired card) and
+ * twenty ahead, plus a stored year outside that span.
+ */
+export function cardExpiryYears(currentYear: number, stored?: number) {
+  const years = Array.from(
+    { length: 31 },
+    (_, index) => currentYear - 10 + index
+  );
+  if (stored !== undefined && !years.includes(stored))
+    return [...years, stored].sort((first, second) => first - second);
+  return years;
 }
