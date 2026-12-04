@@ -52,11 +52,21 @@ export class Label extends MacroEntity<ApiLabel> {
    * @idempotent
    */
   async delete(): Promise<void> {
-    const inbox = await this.linkId();
+    // The listing leaves out a label whose delete is still pending, while a
+    // repeated delete of it still succeeds. A label missing from the listing
+    // goes without an inbox, which the service reads as the primary, so a
+    // retried delete of a primary-inbox label stays a success.
+    let inbox: string | undefined;
+    try {
+      inbox = await this.linkId();
+    } catch (error) {
+      if (!(error instanceof MacroNotFoundError)) throw error;
+    }
+
     unwrap(
       await this.client.email.deleteLabel({
         path: { id: this.id },
-        headers: { 'X-Email-Link-Id': inbox },
+        headers: inbox ? { 'X-Email-Link-Id': inbox } : undefined,
       }),
     );
   }
