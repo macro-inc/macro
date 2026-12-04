@@ -336,6 +336,9 @@ foreign keys; the broker deletes expired rows.
 Hosted runtime enrollment generations are additive counters owned by
 `hosted_runtimes`. So are `image_upgrade` and `image_upgrade_computer`
 (operator image upgrades); their rows go with their computer.
+`image_release` and `desired_image` (one row per `image_family`) are
+`hosted_runtimes`' too: environment data written through the control plane
+(`teammates_admin images`), never seeded; releases are never deleted.
 
 `password_item_entities`, `password_folders`, `password_activity`,
 `password_write_intents`, `password_totp_enrollments`, `password_team_lifecycle`,
