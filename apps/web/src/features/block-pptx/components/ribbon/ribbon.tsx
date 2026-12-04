@@ -233,6 +233,10 @@ export function Ribbon(props: {
     setTabsOnly((on) => !on);
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    // Only for the editor that has the keyboard (or none has it).
+    const active = document.activeElement;
+    const editor = root?.parentElement;
+    if (active && active !== document.body && !editor?.contains(active)) return;
     if (event.key === 'F1' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       toggleTabsOnly();
@@ -352,7 +356,6 @@ export function Ribbon(props: {
             size="icon-sm"
             class="size-6"
             aria-label={tabsOnly() ? 'Always show ribbon' : 'Show tabs only'}
-            aria-pressed={tabsOnly()}
             tooltip={{
               content: tabsOnly() ? 'Always show ribbon' : 'Show tabs only',
               shortcut: 'Ctrl+F1',

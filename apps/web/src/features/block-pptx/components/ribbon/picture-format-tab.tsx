@@ -404,6 +404,7 @@ function CropButton(props: { crop: CropMode }) {
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
+            data-ribbon-menu
             class="menu-surface z-action-menu p-2 text-xs outline-none"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >

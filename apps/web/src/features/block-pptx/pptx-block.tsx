@@ -74,7 +74,6 @@ function download(bytes: Uint8Array | Blob, name: string, mimeType?: string) {
   fireAndForget(downloadFile(blob, name), 'pptx-download');
 }
 
-/** Opens a presentation engine and mounts the editor once ready. */
 const RIBBON_TABS_ONLY = createUserScopedStorage('pptx-ribbon-tabs-only-v1');
 
 /** Remembers, per person on this device, whether the ribbon shows tabs only. */
@@ -91,6 +90,7 @@ function ribbonTabsOnlyStorage(
   };
 }
 
+/** Opens a presentation engine and mounts the editor once ready. */
 function PresentationHost(props: {
   documentId: string;
   bytes: ArrayBuffer;

@@ -332,10 +332,11 @@ export function RibbonSplitButton(props: {
 }) {
   const level = useContext(RibbonLevelContext);
   const sheet = useContext(RibbonSheetContext);
-  const menu = (text?: string) => (
+  // One menu for every level: it must not close when the ribbon re-measures.
+  const menu = (
     <RibbonPopover
       label={props.menuLabel}
-      text={text}
+      text={sheet || level() === 0 ? props.label : undefined}
       disabled={props.disabled}
       testId={props.menuTestId}
     >
@@ -353,14 +354,20 @@ export function RibbonSplitButton(props: {
           data-testid={props.testId}
           onClick={() => props.onClick()}
         />
-        {menu(props.menuLabel)}
+        {menu}
       </>
     );
   return (
-    <Show
-      when={level() === 0}
-      fallback={
-        <div class="flex items-center">
+    <div
+      class={
+        level() === 0
+          ? 'flex h-full flex-col items-stretch'
+          : 'flex items-center'
+      }
+    >
+      <Show
+        when={level() === 0}
+        fallback={
           <RibbonTextButton
             aria-label={props.label}
             tooltip={props.tooltip}
@@ -371,16 +378,13 @@ export function RibbonSplitButton(props: {
             <span class="flex shrink-0">{props.icon}</span>
             {props.label}
           </RibbonTextButton>
-          {menu()}
-        </div>
-      }
-    >
-      <div class="flex h-full flex-col items-stretch">
+        }
+      >
         <Button
           variant="ghost"
           size="sm"
           aria-label={props.label}
-          tooltip={captionTooltip(props.tooltip, true, props.disabled)}
+          tooltip={props.tooltip}
           disabled={props.disabled}
           data-testid={props.testId}
           class="min-h-0 w-full flex-1 rounded-md px-2 [&_svg]:size-6"
@@ -388,9 +392,9 @@ export function RibbonSplitButton(props: {
         >
           {props.icon}
         </Button>
-        {menu(props.label)}
-      </div>
-    </Show>
+      </Show>
+      {menu}
+    </div>
   );
 }
 
@@ -498,13 +502,14 @@ export function RibbonGroup(props: {
   const id = layout?.register(props.label, () => element);
   const level = (): RibbonLevel =>
     id !== undefined && layout ? layout.level(id) : 0;
-  // Folded, the group's own controls show in its menu, at full size.
-  const inner = (): RibbonLevel => (level() === 3 ? 0 : level());
   const content = children(() => (
-    <RibbonLevelContext.Provider value={inner}>
+    <RibbonLevelContext.Provider value={level}>
       {props.children}
     </RibbonLevelContext.Provider>
   ));
+  // The folded menu stays mounted at every level: each measure walks the
+  // levels from 0, and a menu rebuilt on the way would close while in use.
+  const [menuOpen, setMenuOpen] = createSignal(false);
   return (
     <div
       ref={element}
@@ -513,17 +518,25 @@ export function RibbonGroup(props: {
       data-testid={props.testId}
       aria-label={props.label}
       class="flex shrink-0 flex-col border-edge-muted border-r px-1 last:border-r-0"
-      // Outside a ribbon (a sheet) a group sizes itself, at full size.
+      // Outside the desktop ribbon (a test page, say) a group sizes itself.
       classList={{ 'h-full': !!layout, 'h-[5.75rem]': !layout }}
     >
-      <Show
-        when={level() < 3}
-        fallback={
-          <RibbonGroupMenu label={props.label} icon={props.icon}>
-            <div class="flex h-16 items-stretch gap-1">{content()}</div>
-          </RibbonGroupMenu>
-        }
+      <RibbonGroupMenu
+        label={props.label}
+        icon={props.icon}
+        hidden={level() < 3}
+        open={menuOpen()}
+        onOpenChange={setMenuOpen}
       >
+        {/* Folded, the group's controls show in its menu at full size: a
+            copy of them made as it opens, so the row's own never move. */}
+        <RibbonLevelContext.Provider value={(): RibbonLevel => 0}>
+          <div class="flex h-[4.75rem] items-center gap-1">
+            {props.children}
+          </div>
+        </RibbonLevelContext.Provider>
+      </RibbonGroupMenu>
+      <Show when={level() < 3}>
         <div class="flex min-h-0 flex-1 items-center gap-1 [&>*]:max-h-full">
           {content()}
         </div>
@@ -531,14 +544,16 @@ export function RibbonGroup(props: {
           <span class="truncate">{props.label}</span>
           <Show when={props.launcher}>
             {(launch) => (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 aria-label={`${props.label} options`}
-                class="absolute right-0 flex size-4 items-center justify-center rounded-sm text-ink-extra-muted hover:bg-ink/5 hover:text-ink"
+                tooltip={`${props.label} options`}
+                class="absolute right-0 size-4 rounded-sm"
                 onClick={() => launch()()}
               >
                 <ArrowUpRight class="size-2.5 rotate-90" />
-              </button>
+              </Button>
             )}
           </Show>
         </div>
@@ -551,13 +566,16 @@ export function RibbonGroup(props: {
 function RibbonGroupMenu(props: {
   label: string;
   icon?: JSX.Element;
+  hidden: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   children: JSX.Element;
 }) {
-  const [open, setOpen] = createSignal(false);
+  const focus = useContext(RibbonLayoutContext);
   return (
     <Popover
-      open={open()}
-      onOpenChange={setOpen}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
       placement="bottom-start"
       gutter={4}
     >
@@ -566,6 +584,7 @@ function RibbonGroupMenu(props: {
         as={Button}
         variant="ghost"
         size="sm"
+        hidden={props.hidden}
         class="h-full min-h-0 w-auto min-w-12 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-xs leading-tight"
       >
         <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
@@ -579,8 +598,22 @@ function RibbonGroupMenu(props: {
       <Popover.Portal>
         <Popover.Content
           as={Dropdown.ContentFrame}
+          data-ribbon-menu
           class="p-1.5 text-xs outline-none"
-          onCloseAutoFocus={(e) => e.preventDefault()}
+          onKeyDown={(event) => {
+            // As a ribbon dropdown: Escape closes only this menu.
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            props.onOpenChange(false);
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            queueMicrotask(() => {
+              const active = document.activeElement;
+              if (!active || active === document.body) focus?.refocus();
+            });
+          }}
         >
           {props.children}
         </Popover.Content>
@@ -641,7 +674,7 @@ export function RibbonPopover(props: {
   const large = () =>
     !!props.large && level() === 0 && props.icon !== undefined;
   const captionShown = () =>
-    !!props.text && !(props.icon !== undefined && level() >= 2);
+    large() || (!!props.text && !(props.icon !== undefined && level() >= 2));
   return (
     <Popover
       open={open()}
