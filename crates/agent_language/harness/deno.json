@@ -1,0 +1,29 @@
+{
+  "imports": {
+    "typescript": "npm:typescript@5.9.3",
+    "@deno/emit": "jsr:@deno/emit@0.46.0"
+  },
+  "compilerOptions": {
+    "strict": true
+  },
+  "fmt": {
+    "exclude": [
+      "corpus",
+      "cases",
+      ".corpora",
+      ".triage"
+    ]
+  },
+  "lint": {
+    "exclude": [
+      "corpus",
+      "cases",
+      ".corpora",
+      ".triage"
+    ]
+  },
+  "tasks": {
+    "check": "deno check *.ts scripts/*.ts",
+    "differential": "deno run -A differential.ts corpus cases"
+  }
+}
