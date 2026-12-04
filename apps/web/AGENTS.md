@@ -1705,9 +1705,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   seconds (close 4499, retried). A phone can wake to a socket that reads open but
   is dead; the reconnect is what tells followers such as agent sessions
   (`subscribeGraphqlSoupReconnected`) to refetch what they missed. With a
-  cache host, every mounted cache query reads again once per break, a few
-  seconds after the server listens (spread over `MISSED_UPDATES_SPREAD_MS`)
-  and once the tab is visible, never offline (`onUpdatesMissed`); a reader
+  cache host, every mounted cache query reads again once per break (or
+  reattach of an ended subscription set), a few seconds after the server
+  listens to the latest set (spread over `MISSED_UPDATES_SPREAD_MS`) and
+  once the tab is visible, never offline (`onUpdatesMissed`); a reader
   the cache serves listens for the reconnect only without one. Mounted
   lists that show mail read their first page again then, and when the
   subscriptions reattach on a socket that stayed open, a few seconds after

@@ -42,8 +42,9 @@ own reconnect listeners caught up.
 `createGraphqlSoupSubscriptionsLifecycle` takes `onUpdatesMissed` and calls it
 once per break, after the server listens again (`SUBSCRIBE_REGISTRATION_MS`
 plus a random spread over `MISSED_UPDATES_SPREAD_MS`), deferred while the tab
-is hidden, skipped offline, and moved later when the subscriptions reattach
-during that wait. `graphql-soup.ts` binds it to the active-query refetch. The
+is hidden and skipped offline. A subscription set that ended and reattaches
+on an open socket counts as a break too, and moves any read still waiting
+(on its timer or for a hidden tab) after the new registration. `graphql-soup.ts` binds it to the active-query refetch. The
 notification reader's own reconnect read now runs only without a cache host,
 so it is not read twice.
 
@@ -56,7 +57,8 @@ readers catch up after a reconnect and which do not.
 
 `graphql-soup-websocket.test.ts` covers the first connection (no read), a
 reconnect, the spread, coalescing across flaps, close and dispose, a hidden
-tab, and a reattach during the wait; `graphql-soup.test.ts` checks the
+tab, a reattach during the wait or while a hidden tab holds the read, and a
+reattach with no break before it; `graphql-soup.test.ts` checks the
 binding and the offline case. A replay with old cursors can still drop a row
 from a list with later pages loaded; that is listed as a known limitation on
 the PR.

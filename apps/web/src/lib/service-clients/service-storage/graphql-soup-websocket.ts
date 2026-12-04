@@ -520,8 +520,9 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       // On a socket that stayed open no reconnect follows to catch mail up.
       if (!socketOpen) return;
       catchUpMailOnceLive('reattach');
-      // A read still waiting for the server to listen waits for the new set.
-      if (missedUpdatesTimer !== undefined) readMissedUpdatesOnceLive();
+      // What the ended subscriptions missed is a break too; a read still
+      // waiting, on its timer or for a hidden tab, waits for the new set.
+      readMissedUpdatesOnceLive();
     });
   };
 

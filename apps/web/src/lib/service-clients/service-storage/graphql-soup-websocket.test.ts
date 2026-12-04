@@ -917,6 +917,38 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
+  it('reads after a set reattached while a read waited for a hidden tab, and after any reattach', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+
+    // Still hidden, a subscription ends and coming online reattaches it.
+    receive[1]?.({ hasNext: false });
+    dispatchEvent(new Event('online'));
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS - 1);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+
+    // A reattach with no break before it reads what the ended set missed.
+    receive.at(-1)?.({ hasNext: false });
+    dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
   it('spreads the read over the window after the server listens', async () => {
     vi.useFakeTimers();
     spreadAt(0.5);
