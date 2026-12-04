@@ -21,38 +21,46 @@
 let
   inherit (pkgs) lib;
   starterHome = ../../packages/starter-agent/home;
-  # The starter's home.nix with these packages.
+  # The starter's home.nix with these packages, and without macro-base's
+  # tools when `tools` is false.
   homeWith =
-    packages:
+    { packages, tools }:
     pkgs.writeText "home.nix" ''
       { pkgs, ... }:
       {
         home.stateVersion = "26.11";
         home.packages = [ ${lib.concatMapStringsSep " " (name: "pkgs.${name}") packages} ];
+        ${lib.optionalString (!tools) "macro.base.packages = [ ];"}
       }
     '';
   # What `home-manager switch` builds for that home.nix through the brain's
   # flake (`home/flake.nix`): the generation, and the news it checks first.
   generationWith =
-    base: packages:
+    base: home:
     let
-      home = homeManager.lib.homeManagerConfiguration {
+      configuration = homeManager.lib.homeManagerConfiguration {
         pkgs = homeManager.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
         modules = [
           "${base}"
-          "${homeWith packages}"
+          "${homeWith home}"
         ];
       };
     in
     [
-      home.activationPackage
-      home.config.news.json.output
+      configuration.activationPackage
+      configuration.config.news.json.output
     ];
-  first = [ "hello" ];
-  second = [
-    "hello"
-    "cowsay"
-  ];
+  first = {
+    packages = [ "hello" ];
+    tools = true;
+  };
+  second = {
+    packages = [
+      "hello"
+      "cowsay"
+    ];
+    tools = false;
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "macro-box-home";
@@ -129,8 +137,11 @@ pkgs.testers.runNixOSTest {
         as_agent(f"home-manager switch --flake {workspace}/home")
         assert "Hello, world!" in as_agent("hello")
         as_agent("! command -v cowsay")
+        # macro-base's everyday tools come with it.
+        assert "tmux" in as_agent("home-manager packages")
+        as_agent(f"test -x {home}/.nix-profile/bin/tmux")
 
-    with subtest("a second switch adds another"):
+    with subtest("a second switch adds another, and drops macro-base's tools"):
         brain("${homeWith second}")
         # As an older runtime's tools run it: without USER.
         as_agent(f"unset USER; home-manager switch --flake {workspace}/home")
@@ -138,6 +149,9 @@ pkgs.testers.runNixOSTest {
         generations = as_agent("home-manager generations").strip().splitlines()
         assert len(generations) == 2, generations
         assert "cowsay" in as_agent("home-manager packages")
+        assert "tmux" not in as_agent("home-manager packages")
+        # The image's own tmux is still there.
+        as_agent(f"test ! -e {home}/.nix-profile/bin/tmux && command -v tmux")
 
     with subtest("activating the previous generation rolls back"):
         previous = as_agent("home-manager generations").strip().splitlines()[1].split(" -> ")[1]
