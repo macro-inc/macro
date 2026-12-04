@@ -55,6 +55,7 @@ import {
   holdOccurrencePatch,
   holdShownEvent,
   invalidateCalendarOccurrences,
+  landShownEvent,
   patchOccurrenceViewports,
   showCreatedOccurrence,
 } from './occurrences';
@@ -110,6 +111,11 @@ async function patchOccurrenceCaches(
 function refreshAfterWrite(eventId: string) {
   fireAndForget(invalidateCalendarInvitations(), 'calendar-mutations');
   invalidateCalendarEventPreviews(eventId);
+  refreshOccurrencesAfterWrite();
+}
+
+/** Rereads the weeks unless a later write's own refresh supersedes it. */
+function refreshOccurrencesAfterWrite() {
   const revision = occurrenceWriteRevision;
   fireAndForget(
     invalidateCalendarOccurrences(() => revision === occurrenceWriteRevision),
@@ -1071,7 +1077,7 @@ async function createCalendarEvent(
     const host = answeringGraphqlCalendarHost();
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     let shown: ReturnType<typeof holdShownEvent> | undefined;
-    let started: ReturnType<typeof startRestCreate>;
+    let started: ReturnType<typeof startRestCreate> | undefined;
     try {
       if (host) {
         const created = await executeGraphqlCreate(
@@ -1101,18 +1107,13 @@ async function createCalendarEvent(
         ...request
       } = args;
       started = startRestCreate(args);
-      if (started)
-        shown = showLocalCreate(
-          span,
-          started.event,
-          started.occurrence,
-          account
-        );
+      shown = showLocalCreate(span, started.event, started.occurrence, account);
       const created = await throwOnErr(() =>
         emailClient.createCalendarEvent(request)
       );
-      started?.land(created.id);
-      shown?.release();
+      started.land(created.id);
+      landShownEvent(queryClient, started.event.id, created.id);
+      shown.release();
       return created;
     } catch (error) {
       started?.fail();
@@ -1220,7 +1221,9 @@ export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
             conference: args.conference != null,
           });
         },
-        onSettled: () => invalidateCalendarOccurrences(),
+        // The create is done once the provider answers; the week's reread
+        // can take seconds and would hold the composer open.
+        onSettled: refreshOccurrencesAfterWrite,
       },
       callbacks
     ),
