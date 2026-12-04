@@ -204,6 +204,8 @@ describe('MacroEvents', () => {
     }
   });
 
+  // Local port discovery probes ephemeral servers with HEAD requests; only
+  // actual event-stream requests count as connections or retry attempts.
   test('a stream the server closes (a restart) is reopened, and events after it still arrive', async () => {
     const posted = (id: string) => ({
       event_type: 'document.created' as const,
@@ -218,7 +220,8 @@ describe('MacroEvents', () => {
     // shutting down does; the next one delivers the event sent after it.
     const server = Bun.serve({
       port: 0,
-      fetch: () => {
+      fetch: (request) => {
+        if (request.method === 'HEAD') return new Response(null);
         connections += 1;
         const first = connections === 1;
         return new Response(
@@ -369,7 +372,8 @@ describe('MacroEvents', () => {
     let connections = 0;
     const server = Bun.serve({
       port: 0,
-      fetch: () => {
+      fetch: (request) => {
+        if (request.method === 'HEAD') return new Response(null);
         connections += 1;
         if (connections === 1)
           return eventStream(sseBody(createdFor('before')), true);
@@ -412,7 +416,8 @@ describe('MacroEvents', () => {
     const at: number[] = [];
     const server = Bun.serve({
       port: 0,
-      fetch: () => {
+      fetch: (request) => {
+        if (request.method === 'HEAD') return new Response(null);
         at.push(Date.now());
         return eventStream('', true);
       },
