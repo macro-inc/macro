@@ -61,7 +61,7 @@ import {
   resolveReminderOverrides,
 } from '../utils/event-reminders';
 import {
-  formatEventSchedule,
+  formatEventScheduleInEnglish,
   parseCalendarDate,
 } from '../utils/event-schedule';
 import {
@@ -540,7 +540,7 @@ export function EventDetails(props: {
           {props.event.title}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
-          {formatEventSchedule(props.event, props.timeFormat)}
+          {formatEventScheduleInEnglish(props.event, props.timeFormat)}
         </div>
         <Show when={props.event.eventType === 'out_of_office'}>
           <div class="select-text text-sm text-ink-extra-muted sm:text-xs">

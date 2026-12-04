@@ -245,7 +245,10 @@ loads, the rows already on screen stay, dimmed, instead of a blank list and a
 spinner. Once its own results arrive, a new search starts at the top of the list,
 wherever the list was scrolled. With the field focused, up to five recent searches containing the
 typed text are listed above the results: `ArrowDown` walks them before it
-reaches the results, `Enter` or a click runs one and moves to its first
+reaches the results, `ArrowUp` from the field goes round to the last row and
+from the first row back to the field (as in Search, so the cursor stays where
+it is; on a phone with a hardware keyboard too, and an arrow with a modifier
+stays the field's), and `Enter` or a click runs one and moves to its first
 result. A search is remembered, with its `in:` filter, once the person settles
 on it: `Enter` (the phone's Search key too), a picked recent search, opening a
 thread from its results, or leaving the field with that search's own results on
@@ -1198,7 +1201,9 @@ thread copies `/app/mail/<thread-id>` from a row, the title menu, the Share
 dialog, or a reminder notification. The link opens the thread in Mail and
 pastes as an email mention, which shows the subject on one line. Click a message header to
 expand or collapse it; `Show N hidden messages` reveals the collapsed middle of
-a longer conversation. A standalone link with
+a longer conversation. The arrows and `n`/`p` stop on that row, which then
+shows the selected wash, and Enter there opens the hidden messages. A
+standalone link with
 `?email_message_id=<message-id>` loads older pages as needed, expands the target,
 scrolls it into view, and briefly highlights it. For navigation regressions,
 exercise both a recent message and one outside the first page. Open another

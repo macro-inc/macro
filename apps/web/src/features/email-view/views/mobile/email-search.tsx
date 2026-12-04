@@ -1,3 +1,4 @@
+import { moveSuggestionHighlight } from '@app/components/view-shell/list-search-keys';
 import { SearchOperatorOverlay } from '@app/components/view-shell/search-operator-text';
 import { SearchTipsSheet } from '@app/components/view-shell/search-tips';
 import { EMAIL_SEARCH_DOCS_URL } from '@app/constants/docs-links';
@@ -54,15 +55,9 @@ export function EmailMobileSearchField(props: {
   // does.
   const moveInSuggestions = (event: KeyboardEvent) => {
     const suggestions = props.suggestions;
+    if (moveSuggestionHighlight(suggestions, event)) return true;
+
     const active = suggestions.active();
-    if (event.key === 'ArrowDown' && active < suggestions.count() - 1) {
-      suggestions.setActive(active + 1);
-      return true;
-    }
-    if (event.key === 'ArrowUp' && active >= 0) {
-      suggestions.setActive(active - 1);
-      return true;
-    }
     if (event.key !== 'Enter' || active < 0) return false;
 
     const editsQuery = suggestions.editsQuery?.(active) ?? false;
