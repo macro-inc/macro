@@ -49,6 +49,7 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
             to_version = %bundle.version,
             from_version = tracing::field::Empty,
             outcome = tracing::field::Empty,
+            reason = tracing::field::Empty,
         ),
         err
     )]
@@ -166,6 +167,8 @@ struct GuestOutput {
     last_line: Option<String>,
     /// The runtime the update replaces, as the guest reported it.
     from_version: Option<String>,
+    /// Why the guest ended the update without applying it, as it said.
+    reason: Option<String>,
 }
 
 /// Read the guest's output line by line as it streams, opening and closing
@@ -197,9 +200,15 @@ async fn read_guest_output(
                 output.from_version = Some(version.to_owned());
                 let _ = progress.send(RuntimeUpdateProgress::Replacing(version.to_owned()));
             }
-            GuestLine::From(_) | GuestLine::Other => {}
+            GuestLine::Reason(reason) if output.reason.is_none() => {
+                output.reason = Some(reason.chars().take(REASON_LIMIT).collect());
+            }
+            GuestLine::From(_) | GuestLine::Reason(_) | GuestLine::Other => {}
         }
         output.last_line = Some(line);
+    }
+    if let Some(reason) = &output.reason {
+        phases.guest.record("reason", reason.as_str());
     }
     phases.close(false);
     // The exit code arrives only once stdout is drained.
@@ -226,11 +235,17 @@ enum GuestLine<'a> {
     PhaseStart(GuestPhase),
     PhaseEnd(GuestPhase),
     From(&'a str),
+    /// Why the update ended without applying.
+    Reason(&'a str),
     Other,
 }
 
-/// `macro-agent-runtime-phase=<phase>:start|end` or
-/// `macro-agent-runtime-from=<40 hex>|image`; anything else is `Other`.
+/// The most of a guest's reason kept on the trace.
+const REASON_LIMIT: usize = 200;
+
+/// `macro-agent-runtime-phase=<phase>:start|end`,
+/// `macro-agent-runtime-from=<40 hex>|image` or
+/// `macro-agent-runtime-reason=<text>`; anything else is `Other`.
 fn guest_line(line: &str) -> GuestLine<'_> {
     use nom::Parser;
     use nom::branch::alt;
@@ -263,7 +278,12 @@ fn guest_line(line: &str) -> GuestLine<'_> {
         eof,
     )
         .map(|(_, version, _)| GuestLine::From(version));
-    let parsed: nom::IResult<&str, GuestLine<'_>> = alt((phase, from)).parse(line);
+    let reason = (
+        tag("macro-agent-runtime-reason="),
+        nom::combinator::verify(nom::combinator::rest, |text: &str| !text.is_empty()),
+    )
+        .map(|(_, text)| GuestLine::Reason(text));
+    let parsed: nom::IResult<&str, GuestLine<'_>> = alt((phase, from, reason)).parse(line);
     parsed.map(|(_, parsed)| parsed).unwrap_or(GuestLine::Other)
 }
 
