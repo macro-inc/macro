@@ -6152,6 +6152,65 @@
         }
       }
     },
+    "/team_agents/me/costs": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "What the calling agent cost today, over the last 7 and the last 30 UTC\ndays, and on each of those days: all its model usage at provider cost,\nin cents, and the part counted against the AI allowance. With its own\ncredential, and only its own record: 404 for an account that isn't an\nagent of its team.",
+        "operationId": "get_own_team_agent_costs",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentOwnCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/team_agents/me/online": {
       "post": {
         "tags": ["team-agents"],
@@ -12174,6 +12233,26 @@
         "description": "Whether the agent is at work or waiting.",
         "enum": ["working", "idle"]
       },
+      "TeamAgentActivityPush": {
+        "type": "object",
+        "description": "A changed line, pushed to the people viewing one of the agent's 1:1\ndirect messages: realtime message `team_agent_activity`.",
+        "required": ["team_agent_id", "channel_id", "activity"],
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/TeamAgentActivity",
+            "description": "The new line."
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The direct message."
+          },
+          "team_agent_id": {
+            "type": "string",
+            "description": "The agent (its user id, the team agent's id)."
+          }
+        }
+      },
       "TeamAgentCostDay": {
         "type": "object",
         "description": "One UTC day of an agent's costs.",
@@ -12472,6 +12551,58 @@
         ],
         "description": "Where making the agent's mailbox stands."
       },
+      "TeamAgentOwnCosts": {
+        "type": "object",
+        "description": "What the agent cost lately, as it reads it of itself.",
+        "required": ["currency", "today", "last7Days", "last30Days", "days"],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/CostCurrency",
+            "description": "Always `usd`."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAgentCostDay"
+            },
+            "description": "Each of the last 30 UTC days, oldest first; a day without usage is\nzero."
+          },
+          "last30Days": {
+            "$ref": "#/components/schemas/TeamAgentSpend",
+            "description": "The last 30 UTC days, today included."
+          },
+          "last7Days": {
+            "$ref": "#/components/schemas/TeamAgentSpend",
+            "description": "The last 7 UTC days, today included."
+          },
+          "today": {
+            "$ref": "#/components/schemas/TeamAgentSpend",
+            "description": "Today, UTC."
+          }
+        }
+      },
+      "TeamAgentSpend": {
+        "type": "object",
+        "description": "Model spend over a run of UTC days ending today.",
+        "required": ["since", "modelCostCents", "countedCostCents"],
+        "properties": {
+          "countedCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `model_cost_cents` counted against the AI allowance, as\nbilling counts it (`count_usage`)."
+          },
+          "modelCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every model call the agent made, in cents at provider cost."
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "description": "The first UTC day counted; the last is today."
+          }
+        }
+      },
       "TeamAgentStatus": {
         "type": "string",
         "description": "Where an agent teammate is, from its computer.",
@@ -12484,6 +12615,22 @@
           "failed",
           "released"
         ]
+      },
+      "TeamAgentTasksChangedPush": {
+        "type": "object",
+        "description": "Pushed to the people viewing one of the agent's 1:1 direct messages:\nrealtime message `team_agent_tasks_changed`.",
+        "required": ["team_agent_id", "channel_id"],
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The direct message."
+          },
+          "team_agent_id": {
+            "type": "string",
+            "description": "The agent (its user id, the team agent's id)."
+          }
+        }
       },
       "TeamAgents": {
         "type": "object",

@@ -102,7 +102,7 @@ where
     #[tracing::instrument(
         name = "agent_mailbox.mail_arrived",
         skip_all,
-        fields(provider.message_id = %notice.message.0, outcome, disposition, expectation_matched, injection_risk),
+        fields(provider.message_id = %notice.message.0, outcome, disposition, expectation_matched, injection_risk, agent_mailbox.text_from_html),
         err
     )]
     pub async fn mail_arrived(
@@ -136,7 +136,7 @@ where
             .read_message(&notice.mailbox, &notice.message)
             .await
         {
-            Ok(message) => message,
+            Ok(message) => message.readable(),
             // The provider may not serve a message it just announced; it
             // redelivers the webhook, so answer unavailable rather than drop it.
             Err(ProviderError::NotFound) => return Err(AgentMailboxError::Unavailable),
