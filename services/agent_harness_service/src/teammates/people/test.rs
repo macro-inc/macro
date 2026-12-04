@@ -47,6 +47,35 @@ enum Guest {
     Prints { stdout: Vec<u8>, code: i32 },
     /// The program never finishes its answer.
     Hangs,
+    /// The program exits `code` without reading stdin, which is closed.
+    ExitsUnread { code: i32 },
+}
+
+/// A stdin whose reader is gone: every write is a broken pipe.
+struct ClosedStdin;
+
+impl tokio::io::AsyncWrite for ClosedStdin {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+        _buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::task::Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+    }
+
+    fn poll_flush(
+        self: Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+    }
+
+    fn poll_shutdown(
+        self: Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+    }
 }
 
 /// A fleet exec that records what it was asked and plays `guest`.
@@ -95,6 +124,11 @@ impl GuestExec for FakeExec {
                 Guest::Prints { stdout, code } => Ok(GuestProgram {
                     stdin: Box::pin(stdin),
                     stdout: Box::pin(std::io::Cursor::new(stdout)),
+                    exit: Box::pin(async move { Ok(code) }),
+                }),
+                Guest::ExitsUnread { code } => Ok(GuestProgram {
+                    stdin: Box::pin(ClosedStdin),
+                    stdout: Box::pin(tokio::io::empty()),
                     exit: Box::pin(async move { Ok(code) }),
                 }),
                 Guest::Hangs => {
@@ -165,6 +199,25 @@ async fn exit_codes_say_why_it_did_not_answer() {
         (137, ReadFailure::Unreachable),
     ] {
         let people = GuestPeople::new(FakeExec::new(prints(list_line(), code)));
+        assert_eq!(
+            people.list(COMPUTER, now()).await.unwrap_err(),
+            expected,
+            "exit {code}"
+        );
+    }
+}
+
+/// On Docker, stdin is the `docker exec` CLI's pipe: a program that exits
+/// before reading it turns the write into a broken pipe, and the exit code
+/// still decides.
+#[tokio::test]
+async fn a_program_that_exits_without_reading_its_request_is_judged_by_its_exit() {
+    for (code, expected) in [
+        (127, ReadFailure::Outdated),
+        (3, ReadFailure::Outdated),
+        (1, ReadFailure::Unreachable),
+    ] {
+        let people = GuestPeople::new(FakeExec::new(Guest::ExitsUnread { code }));
         assert_eq!(
             people.list(COMPUTER, now()).await.unwrap_err(),
             expected,

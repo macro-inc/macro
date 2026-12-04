@@ -281,17 +281,13 @@ impl GuestPeople {
             })?;
 
         // The request is one short line: written whole before the answer is
-        // read, then stdin closes so the program sees its end.
-        program
-            .stdin
-            .write_all(&line)
-            .await
-            .map_err(|_| Refused::ExecFailed)?;
-        program
-            .stdin
-            .shutdown()
-            .await
-            .map_err(|_| Refused::ExecFailed)?;
+        // read, then stdin closes so the program sees its end. A program
+        // that exits without reading it (`env`'s 127 on an old image, the
+        // program's 3 on an old runtime) may have closed stdin first, so a
+        // failed write is not the answer: the exit code is.
+        if program.stdin.write_all(&line).await.is_ok() {
+            let _closed = program.stdin.shutdown().await;
+        }
         drop(program.stdin);
 
         let mut stdout = Vec::new();
