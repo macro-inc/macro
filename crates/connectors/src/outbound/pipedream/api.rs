@@ -14,6 +14,7 @@ use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig
 use serde::Deserialize;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use upstream_error::{UpstreamError, UpstreamFailure};
 use url::Url;
 
 mod capabilities;
@@ -29,6 +30,11 @@ pub const DEFAULT_MCP_URL: &str = "https://remote.mcp.pipedream.net";
 /// Safety margin subtracted from an access token's lifetime, so we never
 /// present a token about to expire mid-request.
 const TOKEN_EXPIRY_MARGIN: Duration = Duration::from_secs(60);
+
+/// How an outage of Pipedream is named to users, who never see Pipedream
+/// itself: it starts "… is temporarily unavailable. Try again in a few
+/// minutes."
+pub(crate) const UPSTREAM_SERVICE: &str = "The app connection service";
 
 /// The most accounts one listing asks for; a user holds one per app unless a
 /// connect flow went unreported.
@@ -130,7 +136,7 @@ impl PipedreamClient {
             ])
             .send()
             .await
-            .map_err(reqwest::Error::without_url)
+            .map_err(unanswered)
             .context("requesting Pipedream access token")?;
         let response = error_for_status(response).await?;
 
@@ -186,6 +192,7 @@ impl PipedreamClient {
             .json(&body)
             .send()
             .await
+            .map_err(unanswered)
             .context("creating Pipedream connect token")?;
         let response = error_for_status(response).await?;
 
@@ -218,6 +225,7 @@ impl PipedreamClient {
             .await?
             .send()
             .await
+            .map_err(unanswered)
             .context("listing Pipedream accounts")?;
         let response = error_for_status(response).await?;
 
@@ -240,6 +248,7 @@ impl PipedreamClient {
             .await?
             .send()
             .await
+            .map_err(unanswered)
             .context("deleting Pipedream account")?;
 
         if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -272,6 +281,7 @@ impl PipedreamClient {
             .await?
             .send()
             .await
+            .map_err(unanswered)
             .context("retrieving Pipedream app")?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
@@ -329,6 +339,7 @@ impl ConnectorDirectory for PipedreamClient {
             .query(&query)
             .send()
             .await
+            .map_err(unanswered)
             .context("querying Pipedream app directory")?;
         let response = error_for_status(response).await?;
 
@@ -541,7 +552,7 @@ impl PipedreamClient {
         request
             .send()
             .await
-            .map_err(reqwest::Error::without_url)
+            .map_err(unanswered)
             .context("calling the Pipedream Connect proxy")
     }
 }
@@ -586,15 +597,37 @@ fn offered_catalog_entry(app: AppResponse) -> Option<CatalogEntry> {
     })
 }
 
-/// A non-2xx Pipedream answer as an error naming only its status. The body
-/// is never kept: it can quote the request, a user or an app's answer, and
-/// these errors are recorded on spans.
+/// A non-2xx Pipedream answer as an error naming only its status, under an
+/// [`UpstreamError`] when it is Pipedream's failure (a 5xx or 429), so the
+/// service answers it as an outage. The body is never kept: it can quote the
+/// request, a user or an app's answer, and these errors are recorded on
+/// spans.
 async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest::Response> {
     let status = response.status();
     if status.is_success() {
         return Ok(response);
     }
-    anyhow::bail!("Pipedream API returned {status}");
+    let error = anyhow::anyhow!("Pipedream API returned {status}");
+    Err(
+        match UpstreamFailure::from_status(status, response.headers()) {
+            Some(failure) => error.context(upstream(failure)),
+            None => error,
+        },
+    )
+}
+
+/// A request to Pipedream that got no answer (unreachable, timed out, cut
+/// off) as an outage. The URL is dropped: the proxy's carries the user.
+fn unanswered(error: reqwest::Error) -> anyhow::Error {
+    let failure = UpstreamFailure::from_transport(&error);
+    anyhow::Error::new(error.without_url()).context(upstream(failure))
+}
+
+fn upstream(failure: UpstreamFailure) -> UpstreamError {
+    UpstreamError {
+        service: UPSTREAM_SERVICE,
+        failure,
+    }
 }
 
 // -- wire types ---------------------------------------------------------------

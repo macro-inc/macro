@@ -32,6 +32,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use std::pin::Pin;
+use upstream_error::UpstreamErrorResponse;
 
 #[cfg(test)]
 mod test;
@@ -147,6 +148,8 @@ pub struct ManagedAccountPath {
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Every app and server a managed account holds.
@@ -181,6 +184,8 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Add a server by URL to a managed account, enabled and not yet signed in
@@ -222,6 +227,8 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Begin connecting an app, or signing in to a server, for a managed account.
@@ -261,6 +268,8 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse, description = "Not connected yet; poll again while the connect page is open"),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Record the connection just made for a managed account.
@@ -295,6 +304,8 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Turn a managed account's connection on or off, or rename it.
@@ -329,6 +340,8 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Remove a managed account's connection, revoking it where its provider can.

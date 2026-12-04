@@ -5636,6 +5636,7 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
+ "upstream_error",
  "url",
  "utoipa",
  "wiremock",

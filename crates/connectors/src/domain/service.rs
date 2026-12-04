@@ -575,11 +575,11 @@ impl Connectors {
     }
 }
 
-/// A source's refusal as the service error it means; anything else is
-/// internal.
+/// A source's refusal as the service error it means; anything else is an
+/// outage or internal, as [`ConnectorsError::from`] tells them apart.
 fn refusal_error(report: rootcause::Report) -> ConnectorsError {
     let Some(refusal) = report.downcast_current_context::<SourceRefusal>() else {
-        return ConnectorsError::Internal(report);
+        return ConnectorsError::from(report);
     };
 
     match refusal.clone() {

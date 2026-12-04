@@ -11,6 +11,7 @@ use crate::domain::ports::{
     SourceKind, SourceRefusal,
 };
 use crate::domain::resolve;
+use crate::outbound::pipedream::api::UPSTREAM_SERVICE;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rmcp::ServiceExt as _;
@@ -21,6 +22,7 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RoleServer};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
+use upstream_error::{UpstreamError, UpstreamFailure};
 
 /// The app's GitHub link page, as the fake account link answers a connect.
 pub(crate) const FAKE_GITHUB_LINK_PAGE: &str = "https://app.fake.test/app/connect/github";
@@ -114,6 +116,8 @@ pub(crate) struct FakeStore {
     pub(crate) api_calls: Vec<ApiCall>,
     /// Users whose connections no source can list, as when a store is down.
     pub(crate) unreachable: Vec<MacroUserIdStr<'static>>,
+    /// Sources whose provider is down: every call to it fails as an outage.
+    pub(crate) down: Vec<SourceKind>,
 }
 
 /// The shared table.
@@ -198,6 +202,22 @@ impl FakeSource {
         Ok(())
     }
 
+    /// An outage when this source's provider is down, as the real source
+    /// reports one.
+    fn reachable(&self) -> Result<(), rootcause::Report> {
+        if !lock(&self.store).down.contains(&self.kind) {
+            return Ok(());
+        }
+        let outage = UpstreamError {
+            service: UPSTREAM_SERVICE,
+            failure: UpstreamFailure::Unavailable,
+        };
+
+        Err(rootcause::report!("the provider answered 503")
+            .context(outage)
+            .into_dynamic())
+    }
+
     fn is_hosted(kind: SourceKind) -> bool {
         matches!(kind, SourceKind::Pipedream | SourceKind::Connect)
     }
@@ -227,6 +247,7 @@ impl Source for FakeSource {
     }
 
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, rootcause::Report> {
+        self.reachable()?;
         Ok(self.supported.get(app).copied())
     }
 
@@ -254,6 +275,7 @@ impl Source for FakeSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<Option<Upstream>, rootcause::Report> {
+        self.reachable()?;
         if self.kind != SourceKind::Pipedream {
             return Ok(None);
         }
@@ -271,6 +293,7 @@ impl Source for FakeSource {
         _user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<ConnectStep, rootcause::Report> {
+        self.reachable()?;
         // The account link opens the app's link page, as the real source
         // does; every other source a consent page of its own.
         if self.kind == SourceKind::GithubLink {
@@ -292,6 +315,7 @@ impl Source for FakeSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<SourceConnection, rootcause::Report> {
+        self.reachable()?;
         let key = ConnectorKey::App(app.clone());
         let Some(surfaces) = self.supported.get(app) else {
             return Err(rootcause::Report::new(SourceRefusal::Unsupported(key)).into_dynamic());

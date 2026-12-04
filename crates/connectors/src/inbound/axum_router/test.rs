@@ -233,6 +233,40 @@ async fn connecting_github_answers_the_page_of_the_source_that_counts() {
     );
 }
 
+/// A provider outage is no bug of ours: connecting answers 503 with a
+/// message users can read (never naming Pipedream) and a code clients branch
+/// on, and the user's list still answers.
+#[tokio::test]
+async fn connecting_while_pipedream_is_down_is_unavailable() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_pipedream_down();
+    let harness = harness(&fake);
+
+    for route in ["connect", "complete"] {
+        let (status, body) = harness
+            .send(
+                "POST",
+                &format!("/connectors/app/linear/{route}"),
+                "owner",
+                None,
+            )
+            .await;
+
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{route}");
+        assert_eq!(
+            body,
+            json!({
+                "message": "The app connection service is temporarily unavailable. Try again in a few minutes.",
+                "code": "upstream_unavailable",
+            }),
+            "{route}"
+        );
+    }
+    // The list reads Macro's own table, so it still answers.
+    harness.list("owner").await;
+}
+
 #[tokio::test]
 async fn connecting_an_app_nobody_serves_is_not_found() {
     let harness = harness(&FakeConnectors::new());
