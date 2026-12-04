@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13961
 title: "fix(crm): preserve pipeline view settings across visits"
 date: 2026-12-04
 area: "crm"
@@ -30,7 +30,7 @@ Named views already stored sort, filters and layout through pipeline operations.
 ## Fix
 
 Keep All records settings in the existing browser preference storage, scoped by
-pipeline. Preserve named views' shared storage and the existing defaults.
+pipeline, dropping references to deleted columns on restoration. Preserve named views' shared storage and the existing defaults.
 
 ## How it was found
 
