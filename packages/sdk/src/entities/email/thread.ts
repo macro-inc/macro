@@ -532,8 +532,8 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   });
 
   /**
-   * An inline chip linking to this thread. It carries no mention: posting an
-   * email thread never shares it with a channel.
+   * A chip for it. It carries no mention: posting an email thread never
+   * shares it with a channel.
    *
    * @readonly
    */
@@ -549,9 +549,9 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * A card for this thread: subject, people and the latest message, live
-   * for each viewer with their own access. Like the chip, it never shares
-   * the thread with a channel.
+   * A card for it. It shows the subject, people and latest message, live for
+   * each viewer with their own access, and never shares the thread with a
+   * channel.
    *
    * @readonly
    */
