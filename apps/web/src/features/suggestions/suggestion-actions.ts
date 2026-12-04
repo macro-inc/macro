@@ -10,11 +10,16 @@ import type {
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
-import { fileTypeToBlockName } from '@core/constant/allBlocks';
+import {
+  type ChatAttachmentMention,
+  chatAttachmentMentionToMarkdown,
+} from '@core/component/AI/util/chatAttachmentMention';
+import { fileTypeToBlockName, itemToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getItemPreview } from '@queries/preview/preview';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
+import { stringToItemType } from '@service-storage/client';
 import type { SuggestionActions } from './context/suggestions-source';
 import type { Suggestion, SuggestionTarget } from './core/suggestion';
 import { forYouSearch } from './for-you-search';
@@ -133,6 +138,67 @@ export function openSuggestion(
   });
 }
 
+/**
+ * An item a suggestion is about as the mention chip chat attaches for it, or
+ * undefined for a kind with no chip. Its name and a document's file type come
+ * from the item's preview, read with the viewer's access; one that can't be
+ * read keeps an empty name, which the chip fills in or shows as unavailable.
+ */
+async function aboutMention(
+  target: SuggestionTarget
+): Promise<ChatAttachmentMention | undefined> {
+  const type =
+    target.entityType === 'scheduled_action'
+      ? 'routine'
+      : stringToItemType(target.entityType);
+  if (!type || type === 'foreign' || type === 'agent_session') return;
+
+  // The ternary narrows `type` to the preview's channel or other entity.
+  const preview = await getItemPreview(
+    type === 'channel'
+      ? { id: target.entityId, type }
+      : { id: target.entityId, type }
+  );
+  const item = isAccessiblePreviewItem(preview) ? preview : undefined;
+  const blockName = itemToBlockName({
+    type,
+    fileType: item?.fileType,
+    subType: item?.subType,
+  });
+  // A document whose type can't be read is a note, as opening it shows.
+  if (blockName === 'unknown' && type !== 'document') return;
+
+  return {
+    documentId: target.entityId,
+    documentName: item?.name ?? '',
+    blockName: blockName === 'unknown' ? 'md' : blockName,
+    ...(item?.channelType ? { channelType: item.channelType } : {}),
+    ...(type === 'channel' && target.partId
+      ? { blockParams: getChannelParams(target.partId) }
+      : {}),
+  };
+}
+
+/**
+ * What a prompt suggestion opens the composer with: the items it is about,
+ * as the mention chips chat attaches, then its prompt. A prompt that reads
+ * "the attached thread" then names an item the agent can open, and the person
+ * sees what goes with it. A background run is sent the same chips
+ * (`crates/suggestions/src/domain/item_mentions.rs`).
+ */
+export async function composerDraft(
+  prompt: string,
+  about: SuggestionTarget[]
+): Promise<string> {
+  const mentions = await Promise.all(about.map(aboutMention));
+  const chips = mentions
+    .filter((mention) => mention !== undefined)
+    .map(chatAttachmentMentionToMarkdown);
+  if (chips.length === 0) return prompt;
+
+  return `${chips.join(' ')}\n\n${prompt}`;
+}
+
 /** A card's actions over the app's splits, composer and routine suggestions. */
 export function createSuggestionActions(
   layout: Pick<SplitManager, 'openWithSplit'>,
@@ -142,7 +208,8 @@ export function createSuggestionActions(
 
   return {
     ...routines,
-    openComposer: (prompt) => openChatWithInput(prompt),
+    openComposer: async (prompt, about) =>
+      openChatWithInput(await composerDraft(prompt, about)),
     openItem,
     // A reply draft lives in its thread, which shows it ready to edit.
     openDraft: (draft) =>

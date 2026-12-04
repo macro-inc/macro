@@ -269,14 +269,21 @@ describe('suggestions feed', () => {
     });
   });
 
-  it('opens the composer with a composer suggestion’s prompt and accepts it', async () => {
-    await withFeed([composerSuggestion], async (feed, { source, actions }) => {
-      await feed.accept(composerSuggestion);
+  it('opens the composer with a composer suggestion’s prompt and items, and accepts it', async () => {
+    const withItems: Suggestion = {
+      ...composerSuggestion,
+      about: [
+        { entityType: 'channel', entityId: 'channel-1', partId: 'message-1' },
+      ],
+    };
+    await withFeed([withItems], async (feed, { source, actions }) => {
+      await feed.accept(withItems);
 
       expect(actions.openComposer).toHaveBeenCalledWith(
-        'Draft a one-page brief for the budget review.'
+        'Draft a one-page brief for the budget review.',
+        [{ entityType: 'channel', entityId: 'channel-1', partId: 'message-1' }]
       );
-      expect(source.accept).toHaveBeenCalledWith(composerSuggestion);
+      expect(source.accept).toHaveBeenCalledWith(withItems);
     });
   });
 
@@ -461,7 +468,8 @@ describe('suggestions feed', () => {
 
         await feed.look(backgroundSuggestion);
         expect(actions.openComposer).toHaveBeenCalledWith(
-          'Summarize this week and post it.'
+          'Summarize this week and post it.',
+          backgroundSuggestion.about
         );
         expect(source.accept).not.toHaveBeenCalled();
       }

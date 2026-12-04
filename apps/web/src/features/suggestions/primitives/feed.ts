@@ -285,7 +285,7 @@ export function createSuggestionsFeed(
       if (doneWhenTakenUp(suggestion)) completed(suggestion);
 
       if (suggestion.kind === 'prompt' && suggestion.runMode === 'composer') {
-        await actions.openComposer(suggestion.prompt);
+        await actions.openComposer(suggestion.prompt, suggestion.about);
       }
 
       if (suggestion.kind === 'entity') {
@@ -359,7 +359,7 @@ export function createSuggestionsFeed(
           return;
         }
 
-        await actions.openComposer(suggestion.prompt);
+        await actions.openComposer(suggestion.prompt, suggestion.about);
       }),
     /** Open what a finished suggestion left, else what taking it up opened. */
     open: (suggestion: Suggestion) =>
@@ -369,7 +369,7 @@ export function createSuggestionsFeed(
         if (suggestion.kind === 'routine') return;
         if (suggestion.kind === 'prompt') {
           if (suggestion.runMode === 'composer') {
-            await actions.openComposer(suggestion.prompt);
+            await actions.openComposer(suggestion.prompt, suggestion.about);
           } else if (suggestion.run) {
             actions.openItem({
               entityType: 'agent_session',

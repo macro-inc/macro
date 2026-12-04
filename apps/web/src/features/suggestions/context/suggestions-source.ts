@@ -53,8 +53,11 @@ export type GenerationSource = {
 
 /** What the app does when a card's action is pressed. */
 export type SuggestionActions = {
-  /** Open the agent composer with the prompt typed in, unsent. */
-  openComposer(prompt: string): Promise<void>;
+  /**
+   * Open the agent composer with the prompt typed in, unsent, after the items
+   * it is about, attached as chat attaches them.
+   */
+  openComposer(prompt: string, about: SuggestionTarget[]): Promise<void>;
   /** Open an item, or the part of it the suggestion is about. */
   openItem(target: SuggestionTarget): void;
   /** Open a reply draft a session wrote. */
