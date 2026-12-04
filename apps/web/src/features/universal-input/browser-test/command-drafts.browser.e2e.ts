@@ -230,6 +230,95 @@ test("keeps a restored draft's fields when its selected text is formatted", asyn
   await expect(query).toHaveText('type:channel budget from:');
 });
 
+/** The format bar, portaled outside the modal dialog and its accessibility tree. */
+function formatBar(page: Page) {
+  return page.locator('button[aria-label="Bold"]');
+}
+
+/** Reopens an edited draft, its text selected without the format bar. */
+async function reopenWithoutFormatBar(page: Page) {
+  const draft = await reopenEditedDraft(page);
+  // The bar follows a selection after 100 ms.
+  await page.waitForTimeout(500);
+  await expect(formatBar(page)).toBeHidden();
+  return draft;
+}
+
+test('shows the format bar over a restored composer once the person changes its selection', async ({
+  page,
+}) => {
+  await reopenWithoutFormatBar(page);
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect(formatBar(page)).toBeVisible();
+});
+
+test('shows the format bar over a restored composer when the person selects all of it', async ({
+  page,
+}) => {
+  await reopenWithoutFormatBar(page);
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(formatBar(page)).toBeVisible();
+});
+
+test('shows the format bar over a restored composer when the person double-clicks a word', async ({
+  page,
+}) => {
+  const { input } = await reopenWithoutFormatBar(page);
+  await input.getByText('messages', { exact: false }).dblclick({
+    position: { x: 80, y: 8 },
+  });
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+    'messages'
+  );
+  await expect(formatBar(page)).toBeVisible();
+});
+
+test('keeps the format bar closed when a restored composer is formatted from the keyboard', async ({
+  page,
+}) => {
+  const { input } = await reopenWithoutFormatBar(page);
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(input.locator('strong, b')).toHaveText(
+    'search messages from julia about budget'
+  );
+  await page.waitForTimeout(500);
+  await expect(formatBar(page)).toBeHidden();
+});
+
+test('keeps the format bar closed when a restored composer with mixed formatting is formatted from the keyboard', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about **budget**');
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(input.locator('strong, b')).toHaveText('budget');
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const restored = again.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(restored.locator('strong, b')).toHaveText('budget');
+  await page.waitForTimeout(500);
+  await expect(formatBar(page)).toBeHidden();
+
+  // Bolding all of it merges the plain and bold text into one node.
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(restored.locator('strong, b')).toHaveText(
+    'search messages from julia about budget'
+  );
+  await page.waitForTimeout(500);
+  await expect(formatBar(page)).toBeHidden();
+
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect(formatBar(page)).toBeVisible();
+});
+
 test('opens a cleared restored composer afresh when the same text comes back', async ({
   page,
 }) => {
