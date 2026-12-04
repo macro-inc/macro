@@ -5,6 +5,7 @@ mod creation;
 mod folders;
 /// The change journal's statements, shared with the cell store's batches.
 pub(crate) mod journal;
+mod references;
 /// Row identity statements, shared with the cell store's batches.
 pub(crate) mod rows;
 mod saved_queries;
@@ -492,14 +493,19 @@ where
     }
 
     /// Deleting the app entity cleans up its owned storage, grants and journal,
-    /// including the same cleanup used when its owner is deleted.
-    #[tracing::instrument(err, skip(self))]
+    /// including the same cleanup used when its owner is deleted. Its
+    /// cascade can cross another delete's; a deadlock Postgres resolves
+    /// against it is tried again.
+    #[tracing::instrument(err, skip(self), fields(conflict_retries = tracing::field::Empty))]
     async fn delete_database(&self, id: DatabaseId) -> Result<(), Self::Error> {
-        sqlx::query!(
-            r#"DELETE FROM database_entities WHERE database_id = $1"#,
-            id.into_uuid()
-        )
-        .execute(&self.pool)
+        pg_conflict_retry::retry_conflicts(pg_conflict_retry::is_conflict, || async {
+            sqlx::query!(
+                r#"DELETE FROM database_entities WHERE database_id = $1"#,
+                id.into_uuid()
+            )
+            .execute(&self.pool)
+            .await
+        })
         .await?;
         Ok(())
     }
@@ -611,6 +617,16 @@ where
                 ))
             })
             .collect::<Result<_, PositionError>>()?)
+    }
+
+    #[tracing::instrument(skip(self, entity_ids), fields(kind = kind.name(), entities = entity_ids.len()), err)]
+    async fn rows_referencing(
+        &self,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<crate::domain::models::ReferencingRow>, Self::Error> {
+        references::rows_referencing(&self.pool, kind, entity_ids, limit).await
     }
 
     #[tracing::instrument(skip(self), err)]

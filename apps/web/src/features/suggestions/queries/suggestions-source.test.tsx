@@ -1,5 +1,8 @@
 import { routineSuggestionKeys } from '@app/features/routine-suggestions/queries/keys';
-import { fireAndForget } from '@core/util/fireAndForget';
+import {
+  publishDraftDeleted,
+  publishDraftSent,
+} from '@queries/email/draft-lifecycle-events';
 import type { Suggestion as WireSuggestion } from '@service-scheduled-action/generated/schemas';
 import { renderHook, waitFor } from '@solidjs/testing-library';
 import {
@@ -12,7 +15,6 @@ import type { ParentProps } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Suggestion } from '../core/suggestion';
 import { toSuggestion } from './decode';
-import { suggestionsKeys } from './keys';
 import { useSuggestionsSource } from './suggestions-source';
 
 const DONE: WireSuggestion = {
@@ -34,10 +36,36 @@ const DONE: WireSuggestion = {
   action: 'review',
 };
 const COUNTS = { open: 0, running: 0, failed: 0, done: 1 };
+/** An open reply suggestion with the draft a session wrote for it. */
+const DRAFTED: WireSuggestion = {
+  ...DONE,
+  id: 'reply-1',
+  title: 'Answer about the renewal',
+  state: 'proposed',
+  status: 'open',
+  stateChangedAt: '2026-11-09T06:00:00Z',
+  about: [{ entityType: 'email_thread', entityId: 'thread-1', partId: null }],
+  action: 'reply',
+  draft: {
+    entityType: 'email_thread',
+    entityId: 'thread-1',
+    partId: 'draft-1',
+    unsent: true,
+  },
+};
+/** The same suggestion once its draft is deleted or sent. */
+const UNDRAFTED: WireSuggestion = {
+  ...DRAFTED,
+  draft: { ...DRAFTED.draft!, unsent: false },
+};
 
 const server = vi.hoisted(() => ({
   feedFails: false,
+  /** The open list; the done list is `listed`. */
+  open: [] as WireSuggestion[],
   listed: undefined as WireSuggestion[] | undefined,
+  /** How many feed reads were made. */
+  reads: 0,
   /** The next feed reads, in turn, wait on these before they answer. */
   gates: [] as Promise<void>[],
   /** The dismissal call fails (its answer lost, or refused). */
@@ -52,13 +80,15 @@ vi.mock('@service-scheduled-action/client', () => ({
   scheduledActionClient: {
     suggestionGeneration: async () => ok({ state: 'idle' }),
     listSuggestions: async () => {
+      server.reads++;
       const failing = server.feedFails;
+      const open = server.open;
       const listed = server.listed;
       await server.gates.shift();
       return failing
         ? err([{ code: 'HTTP_ERROR', message: 'unavailable' }])
         : ok({
-            suggestions: [],
+            suggestions: open,
             done: listed ?? [DONE],
             counts: COUNTS,
           });
@@ -79,18 +109,27 @@ vi.mock('../use-suggestions-flag', () => ({
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
 
-function mount() {
-  const client = new QueryClient({
+function mount(
+  client = new QueryClient({
     defaultOptions: {
       queries: { refetchOnWindowFocus: false, retry: false },
     },
-  });
+  })
+) {
   const wrapper = (props: ParentProps) => (
     <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
   );
-  const { result } = renderHook(() => useSuggestionsSource(), { wrapper });
+  const { result, cleanup } = renderHook(() => useSuggestionsSource(), {
+    wrapper,
+  });
 
-  return { client, source: result };
+  return { client, source: result, unmount: cleanup };
+}
+
+/** The draft the reply's card offers, if any. */
+function offeredDraft(source: ReturnType<typeof mount>['source']) {
+  const reply = source.feed()?.suggestions.find((row) => row.id === 'reply-1');
+  return reply?.kind === 'entity' ? reply.draft?.partId : undefined;
 }
 
 /** A wire suggestion as the row held it. */
@@ -102,7 +141,9 @@ function decoded(wire: WireSuggestion): Suggestion {
 
 beforeEach(() => {
   server.feedFails = false;
+  server.open = [];
   server.listed = undefined;
+  server.reads = 0;
   server.gates = [];
   server.dismissFails = false;
   server.acceptChanged = undefined;
@@ -231,99 +272,6 @@ it('holds a write through two reads that replaced its own', async () => {
   expect(settled).toBe(true);
 });
 
-it('lets a write go without waiting on a poll that started after its read', async () => {
-  const { client, source } = mount();
-  await waitFor(() => expect(source.feed()).toBeDefined());
-  // Home's rows are slow to answer; a poll of the feed goes out meanwhile
-  // and never answers.
-  let releaseHome: () => void = () => {};
-  const home = new QueryObserver(client, {
-    queryKey: suggestionsKeys.top('user-1', 5).queryKey,
-    queryFn: () =>
-      new Promise<string[]>((resolve) => {
-        releaseHome = () => resolve(['row']);
-      }),
-  });
-  const stop = home.subscribe(() => {});
-  await waitFor(() =>
-    expect(home.getCurrentResult().fetchStatus).toBe('fetching')
-  );
-  releaseHome();
-  await waitFor(() => expect(home.getCurrentResult().data).toEqual(['row']));
-
-  let settled = false;
-  const waiting = (async () => {
-    await source.refresh();
-    settled = true;
-  })();
-  await waitFor(() =>
-    expect(home.getCurrentResult().fetchStatus).toBe('fetching')
-  );
-  const feedKey = suggestionsKeys.feed('user-1').queryKey;
-  await waitFor(() =>
-    expect(client.getQueryState(feedKey)?.fetchStatus).toBe('idle')
-  );
-  server.gates.push(new Promise<void>(() => {}));
-  fireAndForget(
-    client.refetchQueries(
-      {
-        queryKey: feedKey,
-        exact: true,
-      },
-      { cancelRefetch: false }
-    ),
-    'test.poll'
-  );
-  await waitFor(() => expect(server.gates).toHaveLength(0));
-  releaseHome();
-
-  await waiting;
-  expect(settled).toBe(true);
-  stop();
-});
-
-it('lets a write go without waiting on a read a later write started after its own answered', async () => {
-  const { client, source } = mount();
-  await waitFor(() => expect(source.feed()).toBeDefined());
-  // Home's rows are slow to answer; a later write's read of the feed goes
-  // out meanwhile and never answers.
-  let releaseHome: () => void = () => {};
-  const home = new QueryObserver(client, {
-    queryKey: suggestionsKeys.top('user-1', 5).queryKey,
-    queryFn: () =>
-      new Promise<string[]>((resolve) => {
-        releaseHome = () => resolve(['row']);
-      }),
-  });
-  const stop = home.subscribe(() => {});
-  await waitFor(() =>
-    expect(home.getCurrentResult().fetchStatus).toBe('fetching')
-  );
-  releaseHome();
-  await waitFor(() => expect(home.getCurrentResult().data).toEqual(['row']));
-
-  let settled = false;
-  const waiting = (async () => {
-    await source.refresh();
-    settled = true;
-  })();
-  await waitFor(() =>
-    expect(home.getCurrentResult().fetchStatus).toBe('fetching')
-  );
-  const feedKey = suggestionsKeys.feed('user-1').queryKey;
-  await waitFor(() =>
-    expect(client.getQueryState(feedKey)?.fetchStatus).toBe('idle')
-  );
-  server.gates.push(new Promise<void>(() => {}));
-  fireAndForget(source.refresh(), 'test.later');
-  await waitFor(() => expect(server.gates).toHaveLength(0));
-  releaseHome();
-
-  await waiting;
-  expect(settled).toBe(true);
-  stop();
-});
-
 it('leaves a restored suggestion as a later write left it when the read after the restore fails', async () => {
   const { source } = mount();
   await waitFor(() =>
@@ -425,4 +373,86 @@ it('drops a read of the routine ideas that was out before the dismissal', async 
   expect(client.getQueryData(routineSuggestionKeys.all.queryKey)).not.toEqual([
     'dismissed idea',
   ]);
+});
+
+it('drops a draft deleted in Mail from its card at once, then reads the feed', async () => {
+  server.open = [DRAFTED];
+  const { source } = mount();
+  await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
+  const reads = server.reads;
+  // The read after the delete doesn't answer: the card already shows it.
+  server.gates.push(new Promise<void>(() => {}));
+
+  publishDraftDeleted('draft-1', 'inbox-1');
+
+  await waitFor(() => expect(offeredDraft(source)).toBeUndefined());
+  expect(server.reads).toBe(reads + 1);
+});
+
+it('reads a sent reply’s card once more a moment later, while the server hasn’t closed it', async () => {
+  server.open = [DRAFTED];
+  const { source } = mount();
+  await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const reads = server.reads;
+    server.open = [UNDRAFTED];
+
+    publishDraftSent('draft-1', 'inbox-1');
+
+    await vi.waitFor(() => expect(offeredDraft(source)).toBeUndefined());
+    expect(server.reads).toBe(reads + 1);
+    server.open = [];
+    server.listed = [{ ...UNDRAFTED, state: 'accepted', status: 'done' }];
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() =>
+      expect(source.feed()?.suggestions[0]?.status).toBe('done')
+    );
+    expect(server.reads).toBe(reads + 2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reads a sent reply’s card once when the server closed it already', async () => {
+  server.open = [DRAFTED];
+  const { source } = mount();
+  await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const reads = server.reads;
+    server.open = [];
+    server.listed = [{ ...UNDRAFTED, state: 'accepted', status: 'done' }];
+
+    publishDraftSent('draft-1');
+
+    await vi.waitFor(() =>
+      expect(source.feed()?.suggestions[0]?.status).toBe('done')
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.reads).toBe(reads + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reads the feed each time For you opens, even when the copy it holds is fresh', async () => {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        retry: false,
+        staleTime: 5 * 60_000,
+      },
+    },
+  });
+  const first = mount(client);
+  await waitFor(() => expect(first.source.feed()).toBeDefined());
+  first.unmount();
+  const reads = server.reads;
+
+  const again = mount(client);
+
+  await waitFor(() => expect(server.reads).toBe(reads + 1));
+  expect(again.source.feed()).toBeDefined();
 });

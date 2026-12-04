@@ -194,6 +194,13 @@ impl ProjectService for FakeProjectService {
         unreachable!("import-only grant check")
     }
 
+    async fn folder_reached_by_link(
+        &self,
+        _: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+    ) -> Result<bool, ProjectError> {
+        unreachable!("import-only link check")
+    }
+
     async fn folder_has_team_edit_grant(
         &self,
         _: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,

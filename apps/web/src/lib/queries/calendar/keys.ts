@@ -7,6 +7,20 @@ export interface CalendarOccurrenceQueryRange {
   endDate: string;
 }
 
+export const isCalendarOccurrenceQueryRange = (
+  value: unknown
+): value is CalendarOccurrenceQueryRange =>
+  typeof value === 'object' &&
+  value !== null &&
+  'start' in value &&
+  typeof value.start === 'string' &&
+  'end' in value &&
+  typeof value.end === 'string' &&
+  'startDate' in value &&
+  typeof value.startDate === 'string' &&
+  'endDate' in value &&
+  typeof value.endDate === 'string';
+
 /** Mutation key shared by the RSVP mutation and the websocket refresh
  * handler, which must not refetch occurrences over in-flight optimistic
  * RSVP state. */
@@ -22,6 +36,12 @@ export const AVAILABILITY_CALENDAR_MUTATION_KEY = [
 export const CALENDAR_COLOR_MUTATION_KEY = [
   'calendar',
   'set-calendar-color',
+] as const;
+
+/** Saves of a person's time zone settings; a refresh waits for them to settle. */
+export const CALENDAR_TIME_ZONE_MUTATION_KEY = [
+  'calendar',
+  'set-time-zone',
 ] as const;
 
 /**
@@ -76,6 +96,9 @@ export const calendarKeys = createQueryKeys('calendar', {
     queryKey: [userId, start, end, members],
   }),
   availabilityCalendars: (userId: string) => ({
+    queryKey: [userId],
+  }),
+  timeZone: (userId: string) => ({
     queryKey: [userId],
   }),
 });

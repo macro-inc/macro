@@ -13,7 +13,7 @@ bounded SDK commands as a peer in that same Loro room. Results show acknowledged
 operation counts and expandable outcomes. Unrelated concurrent edits survive.
 Text remains a whole-string register; new media/document references and deletion
 of embedded items stay in the authorized UI flow. See the worker
-[Canvas flow](../../../../../services/ai-editing-worker/AI_EDITING.md#canvas).
+[Canvas flow](../../../../../services/ai_editing_service/AI_EDITING.md#canvas).
 
 The frontend treats unversioned JSON (and explicit version 1) as legacy Canvas.
 It converts supported records on load to `{ version: 2, document, legacy? }`.
@@ -143,8 +143,8 @@ toolbar for every further one; kept, it stays and nothing is selected. The lock
 acts only while a drawing tool is chosen (`keepsTool`): under Select, a text
 edited or a connector's end dragged stays selected. More, and a long press on
 the canvas with Select or Hand, open a sheet with every context-menu action:
-clipboard, duplicate, select all, group, layer order and delete. Copy leaves the
-sheet open and confirms with a check, as copy actions do in other menus. A long press
+clipboard, duplicate, select all, group, layer order and delete. Copy closes the
+sheet, as copy actions do in other menus. A long press
 first selects what is under the finger, as a right-click does, and cancels
 whatever the press had started; `longPress` on the graphics input reports it,
 half a second in, if the finger has drifted no more than 10px. The sheet opens

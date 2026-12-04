@@ -217,6 +217,7 @@ export function RoutineDetailView(props: {
           mobile={isTouchDevice()}
           mobileHeader={props.mobileHeader}
           appearance={routine().appearance}
+          off={!isActive()}
           identityIcon={props.identityIcon}
           {...routineSections({
             draft: state,

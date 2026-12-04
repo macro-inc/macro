@@ -46,6 +46,21 @@ pub struct ImportFromJira {
     pub sharing: Option<NotionSharing>,
 }
 
+/// Plan, inspect or cancel a read-only Asana workspace import.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(
+    title = "ImportFromAsana",
+    description = "Import Asana into Macro: tasks and subtasks become tasks, and teams and projects become Macro projects. Plan reads every workspace visible through the user's connected Asana account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: asana}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies."
+)]
+pub struct ImportFromAsana {
+    /// Plan, status or cancel.
+    pub action: NotionImportAction,
+    /// The user's visibility choice: team, personal or AI. Ask if required.
+    #[serde(default)]
+    pub sharing: Option<NotionSharing>,
+}
+
 /// Plan, inspect or cancel a read-only ClickUp workspace import.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +93,28 @@ impl ToolAnnotated for ImportFromLinear {
 impl ToolAnnotated for ImportFromJira {
     const ANNOTATIONS: ToolAnnotations =
         ToolAnnotations::additive("Import from Jira").with_open_world();
+}
+impl ToolAnnotated for ImportFromAsana {
+    const ANNOTATIONS: ToolAnnotations =
+        ToolAnnotations::additive("Import from Asana").with_open_world();
+}
+#[async_trait]
+impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAsana {
+    type Output = TrackerImportResponse;
+    async fn call(
+        &self,
+        context: ServiceContext<ImportToolContext<T>>,
+        request: RequestContext,
+    ) -> ToolResult<Self::Output> {
+        call(
+            context,
+            request,
+            ImportSource::Asana,
+            self.action,
+            self.sharing,
+        )
+        .await
+    }
 }
 impl ToolAnnotated for ImportFromClickup {
     const ANNOTATIONS: ToolAnnotations =
@@ -156,8 +193,9 @@ async fn call<T: WorkspaceImporter>(
             Err(error) => Err(error),
         },
     }.map_err(|error| match error {
-        ImportError::NotionSharingRequired => tool_error("The user is on a team. Ask whether to share with their team, keep everything personal, or let AI choose per group, then plan with their answer.".into(), error),
+        ImportError::LedgerBusy if matches!(action, NotionImportAction::Cancel) => tool_error(crate::domain::models::CANCEL_BUSY.into(), error),
         ImportError::NotRolledOut(source) => tool_error(not_rolled_out_message(source), error),
+        ImportError::NotionSharingRequired => tool_error("The user is on a team. Ask whether to share with their team, keep everything personal, or let AI choose per group, then plan with their answer.".into(), error),
         other => import_error(&format!("{} import failed", source.label()), other),
     })?;
     let message = message(source, action, &report);

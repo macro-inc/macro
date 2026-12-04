@@ -1,6 +1,7 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { sleep } from '@core/util/sleep';
 import { createSignal, onCleanup } from 'solid-js';
-import { BookingRejectedError } from '../core/booking-error';
+import { BookingRejectedError, TimeTakenError } from '../core/booking-error';
 import type { BookingReceipt, BookingRequest } from '../core/types';
 
 export type BookingSource = {
@@ -19,6 +20,17 @@ export type BookingSource = {
 
 type PendingBooking = { eventId: string; request: BookingRequest };
 
+type Slot = { startsAt: string; endsAt: string };
+
+type Day = { eventId: string; date: string; timeZone: string };
+
+/** The chosen day's times: none chosen, being read, read, or not readable. */
+type DayTimes =
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'ready'; slots: Slot[] }
+  | { status: 'failed' };
+
 /**
  * How a booking sent without a definite answer is being finished: resent
  * automatically, resent for long enough to say so, or out of automatic
@@ -35,11 +47,15 @@ const RESEND_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 15000];
 /** Unanswered resends before the visitor is told it is taking longer. */
 const SLOW_AFTER_RESENDS = 4;
 
+/**
+ * What went wrong with a booking, for the page to say: refused, or refused
+ * because the time is no longer free, which sends the visitor back to the
+ * day's times.
+ */
+export type BookingFlowError = 'rejected' | 'taken';
+
 export function createBookingFlow(source: BookingSource, profileId: string) {
-  const [slots, setSlots] = createSignal<
-    { startsAt: string; endsAt: string }[]
-  >([]);
-  const [loading, setLoading] = createSignal(false);
+  const [times, setTimes] = createSignal<DayTimes>({ status: 'none' });
   const [submitting, setSubmitting] = createSignal(false);
   // A booking sent without a definite answer (the connection dropped, or the
   // server failed) may already be reserved, so only that same request is sent
@@ -51,34 +67,38 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
   onCleanup(() => {
     disposed = true;
   });
-  const [error, setError] = createSignal('');
+  const [error, setError] = createSignal<BookingFlowError>();
   const [selected, setSelected] = createSignal<string>();
   const [receipt, setReceipt] = createSignal<BookingReceipt>();
   let generation = 0;
   let requestId = crypto.randomUUID();
+  let day: Day | undefined;
+  const load = async (chosen: Day) => {
+    const current = ++generation;
+    setTimes({ status: 'loading' });
+    try {
+      const slots = await source.slots(
+        profileId,
+        chosen.eventId,
+        chosen.date,
+        chosen.timeZone
+      );
+      if (current === generation) setTimes({ status: 'ready', slots });
+    } catch {
+      if (current === generation) setTimes({ status: 'failed' });
+    }
+  };
   const chooseDate = async (
     eventId: string,
     date: string,
     timeZone: string
   ) => {
     if (submitting() || finishing()) return;
-    const current = ++generation;
     setSelected(undefined);
-    setSlots([]);
-    setError('');
-    setLoading(true);
+    setError(undefined);
     requestId = crypto.randomUUID();
-    try {
-      const next = await source.slots(profileId, eventId, date, timeZone);
-      if (current === generation) setSlots(next);
-    } catch {
-      if (current === generation)
-        setError(
-          'Availability could not be loaded. Please retry or contact the host.'
-        );
-    } finally {
-      if (current === generation) setLoading(false);
-    }
+    day = { eventId, date, timeZone };
+    await load(day);
   };
   /**
    * Send the held request once. `settled` when the answer is final, `held`
@@ -95,9 +115,17 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
       // A page already closed takes no visitor anywhere; the booking stands.
       if (!disposed) setReceipt(answer);
     } catch (error) {
-      if (!(error instanceof BookingRejectedError)) return 'unanswered';
+      const taken = error instanceof TimeTakenError;
+      if (!taken && !(error instanceof BookingRejectedError))
+        return 'unanswered';
       if (automatic) return 'held';
-      setError(error.message);
+      setError(taken ? 'taken' : 'rejected');
+      // The time is gone: back to the day's times, read again without it.
+      if (taken) {
+        setSelected(undefined);
+        requestId = crypto.randomUUID();
+        if (day && !disposed) fireAndForget(load(day), 'scheduling');
+      }
     }
     pending = undefined;
     setFinishState(undefined);
@@ -126,7 +154,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     const held = pending;
     if (finishing()) setFinishState('resending');
     setSubmitting(true);
-    setError('');
+    setError(undefined);
     const answer = await send(held, false);
     setSubmitting(false);
     if (answer === 'unanswered') await finish(held);
@@ -135,15 +163,19 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     reset: () => {
       if (submitting() || finishing()) return;
       generation++;
-      setSlots([]);
+      day = undefined;
+      setTimes({ status: 'none' });
       setSelected(undefined);
       setReceipt(undefined);
-      setLoading(false);
-      setError('');
+      setError(undefined);
       requestId = crypto.randomUUID();
     },
-    slots,
-    loading,
+    slots: (): Slot[] => {
+      const current = times();
+      return current.status === 'ready' ? current.slots : [];
+    },
+    loading: () => times().status === 'loading',
+    timesFailed: () => times().status === 'failed',
     submitting,
     finishing,
     finishState,
@@ -155,6 +187,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     select: (start: string) => {
       if (submitting() || finishing()) return;
       setSelected(start);
+      if (error() === 'taken') setError(undefined);
       requestId = crypto.randomUUID();
     },
     back: () => {

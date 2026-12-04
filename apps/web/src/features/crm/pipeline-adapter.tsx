@@ -29,6 +29,11 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
+import { DatabasePageRecords } from '../block-database/database-page-controls';
+import {
+  createDatabaseProjectNavigation,
+  refreshReferencedProjects,
+} from '../block-database/navigation-adapter';
 import { DatabaseToolbar } from '../database/components/database-toolbar';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
@@ -64,7 +69,8 @@ import { AddPipelineRecordDialog } from './views/add-pipeline-record';
 /** Pipelines supply their own identity and owner to the existing share dialog. */
 export function PipelineShare(props: {
   pipeline: Pipeline;
-  onCopyLink(): void;
+  /** Resolves to whether the link was copied; the copy button checks in place. */
+  onCopyLink(): Promise<boolean>;
 }) {
   const openShare = useShareModal(() => ({
     id: props.pipeline.id,
@@ -120,6 +126,7 @@ function PipelineRecords(props: {
   onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
 }) {
   const deps = { storage: storageServiceClient, client: useQueryClient() };
+  const openProjectMention = createDatabaseProjectNavigation();
   const tableQuery = usePipelineTableQuery(deps, props.pipeline);
   const views = createPipelineViews(deps, props.pipeline);
   const storedViews = () =>
@@ -193,63 +200,67 @@ function PipelineRecords(props: {
         capabilities={{ editRows: canEdit(), editColumns: canEdit() }}
       >
         <PipelineRefresh />
-        <DatabaseRecords
-          contentClass="mx-4 mb-4 mt-1 rounded-xl border border-edge-muted touch:m-0 touch:rounded-none touch:border-0"
-          view={view()}
-          stored={!!selectedView()}
-          onViewChange={changeView}
-          onClearConstraints={() =>
-            changeView({ query: { ...view().query, filter: null } })
-          }
-          boardPositions={boardPositions}
-          onComposeRecord={canAddRecords() ? setComposing : undefined}
-          renderTextEditor={(editor) => <DatabaseTextEditor {...editor} />}
-          renderTextValue={(value) => <DatabaseTextValue value={value} />}
-          renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
-          renderMentionPicker={(picker) => (
-            <DatabaseMentionPicker {...picker} />
-          )}
-          renderMentionValue={(id, entityType) => (
-            <Show
-              when={
-                isTrackedPipeline(props.pipeline) &&
-                entityType === recordEntityType()
-              }
-              fallback={
-                <DatabaseMentionValue id={id} entityType={entityType} />
-              }
-            >
-              <PipelineRecordMentionValue
-                pipelineId={props.pipeline.id}
-                id={id}
-                entityType={recordEntityType()}
+        <DatabasePageRecords>
+          <DatabaseRecords
+            contentClass="mx-4 mb-4 mt-1 rounded-xl border border-edge-muted touch:m-0 touch:rounded-none touch:border-0"
+            view={view()}
+            stored={!!selectedView()}
+            onViewChange={changeView}
+            onClearConstraints={() =>
+              changeView({ query: { ...view().query, filter: null } })
+            }
+            boardPositions={boardPositions}
+            onComposeRecord={canAddRecords() ? setComposing : undefined}
+            renderTextEditor={(editor) => <DatabaseTextEditor {...editor} />}
+            renderTextValue={(value) => <DatabaseTextValue value={value} />}
+            renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
+            renderMentionPicker={(picker) => (
+              <DatabaseMentionPicker {...picker} />
+            )}
+            renderMentionValue={(id, entityType) => (
+              <Show
+                when={
+                  isTrackedPipeline(props.pipeline) &&
+                  entityType === recordEntityType()
+                }
+                fallback={
+                  <DatabaseMentionValue id={id} entityType={entityType} />
+                }
+              >
+                <PipelineRecordMentionValue
+                  pipelineId={props.pipeline.id}
+                  id={id}
+                  entityType={recordEntityType()}
+                />
+              </Show>
+            )}
+            onOpenProjectMention={openProjectMention}
+            onProjectReferencesChanged={refreshReferencedProjects}
+            onOpenTitleMention={(id, entityType) => {
+              if (entityType === 'COMPANY')
+                props.onOpenRecord?.({ type: 'company', id });
+              else if (entityType === 'CONTACT')
+                props.onOpenRecord?.({ type: 'contact', id });
+            }}
+            renderToolbar={(actions) => (
+              <PipelineToolbar
+                views={views}
+                storedViews={storedViews()}
+                view={view()}
+                selectedViewId={selectedView()?.id}
+                canEdit={canEdit()}
+                canAddRecords={canAddRecords()}
+                pipeline={props.pipeline}
+                composing={composing()}
+                onCompose={setComposing}
+                onSelectView={setSelectedViewId}
+                onChangeView={changeView}
+                actions={actions}
+                pipelineActions={props.actions}
               />
-            </Show>
-          )}
-          onOpenTitleMention={(id, entityType) => {
-            if (entityType === 'COMPANY')
-              props.onOpenRecord?.({ type: 'company', id });
-            else if (entityType === 'CONTACT')
-              props.onOpenRecord?.({ type: 'contact', id });
-          }}
-          renderToolbar={(actions) => (
-            <PipelineToolbar
-              views={views}
-              storedViews={storedViews()}
-              view={view()}
-              selectedViewId={selectedView()?.id}
-              canEdit={canEdit()}
-              canAddRecords={canAddRecords()}
-              pipeline={props.pipeline}
-              composing={composing()}
-              onCompose={setComposing}
-              onSelectView={setSelectedViewId}
-              onChangeView={changeView}
-              actions={actions}
-              pipelineActions={props.actions}
-            />
-          )}
-        />
+            )}
+          />
+        </DatabasePageRecords>
       </DatabaseProvider>
     </StaticMarkdownContext>
   );

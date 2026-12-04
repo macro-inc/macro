@@ -1,29 +1,21 @@
-import { queryClient } from '@queries/client';
-import { partialMatchKey, type Query } from '@tanstack/solid-query';
 import { refreshActiveGraphqlSoupQueries } from './graphql/active-queries';
-import { soupKeys } from './keys';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Whether a REST AST names a CRM association literal anywhere in its tree. */
-function treeNamesCrmAssociation(ast: unknown): boolean {
-  if (!isRecord(ast)) return false;
-  if ('l' in ast) return isRecord(ast.l) && 'crm' in ast.l;
-  if (Array.isArray(ast['&'])) return ast['&'].some(treeNamesCrmAssociation);
-  if (Array.isArray(ast['|'])) return ast['|'].some(treeNamesCrmAssociation);
-  return treeNamesCrmAssociation(ast['!']);
-}
+import { someGraphqlLiteral, soupInputFilters } from './graphql/input-readers';
 
 /**
- * Whether a Soup AST body is restricted to items associated with a CRM
+ * Whether a registered Soup list is restricted to items associated with a CRM
  * record, through the top-level scope or a document literal. Membership is
  * resolved by the server, so such lists refetch when associations change.
  */
-export function hasCrmAssociation(body: unknown): boolean {
-  if (!isRecord(body)) return false;
-  return body.crma !== undefined || treeNamesCrmAssociation(body.df);
+export function inputHasCrmAssociation(input: unknown): boolean {
+  const filters = soupInputFilters(input);
+  if (!filters) return false;
+  return (
+    filters.crmAssociation != null ||
+    someGraphqlLiteral(
+      filters.documentFilter,
+      (literal) => literal.crmAssociated !== undefined
+    )
+  );
 }
 
 type EntityRef = { entity_type: string };
@@ -45,26 +37,11 @@ export function messageReferencesCrmRecord(message: {
   );
 }
 
-/** The filter body in a Soup list query key, which holds it after params. */
-function keyBody(queryKey: readonly unknown[]): unknown {
-  return queryKey.find(
-    (part) => isRecord(part) && ('crma' in part || 'df' in part)
-  );
-}
-
 /**
- * Refetch every mounted list restricted to a CRM association, on both
- * transports. Call after a CRM reference, a Companies/Contacts property or a
- * custom entity property changes; lists without an association are left alone.
+ * Refetch every mounted Soup list restricted to a CRM association. Call after
+ * a CRM reference, a Companies/Contacts property or a custom entity property
+ * changes; lists without an association are left alone.
  */
 export async function refreshCrmAssociatedSoupQueries(): Promise<void> {
-  const prefixes = [soupKeys.astItems._def, soupKeys.groupedGroup._def];
-  const predicate = (query: Query) =>
-    prefixes.some((prefix) => partialMatchKey(query.queryKey, prefix)) &&
-    hasCrmAssociation(keyBody(query.queryKey));
-  const cached = queryClient.getQueryCache().findAll({ predicate });
-  await Promise.all([
-    cached.length > 0 ? queryClient.invalidateQueries({ predicate }) : null,
-    refreshActiveGraphqlSoupQueries({ where: hasCrmAssociation }),
-  ]);
+  await refreshActiveGraphqlSoupQueries({ where: inputHasCrmAssociation });
 }

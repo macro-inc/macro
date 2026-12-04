@@ -32,8 +32,12 @@ import {
   type EntityMutationResultFieldsFragment,
   InsertCrmPipelineRowsDocument,
   type InsertCrmPipelineRowsInput,
+  RemoveCrmMailboxRecordsDocument,
+  type RemoveCrmMailboxRecordsInput,
   RenameCrmCompanyDocument,
   type RenameCrmCompanyInput,
+  RestoreCrmTrashRecordsDocument,
+  type RestoreCrmTrashRecordsInput,
 } from './graphql/generated/graphql';
 import { getGraphqlCacheHost, getGraphqlSoupClient } from './graphql-soup';
 
@@ -61,6 +65,8 @@ type EffectPayload =
   | ({ result?: EntityMutationResultFieldsFragment | null } & (
       | { companyId: string }
       | { survivorId: string; mergedIds: string[] }
+      | { companyIds: string[]; contactIds: string[] }
+      | { restoredCompanyIds: string[]; restoredContactIds: string[] }
     ))
   | { rowIds: string[]; rows: { id: string }[] | null };
 
@@ -84,6 +90,9 @@ type EditOptions = {
   /** Answer before the mounted queries read again (merges close their dialog
    * first): without the cache, the network exchange reads them behind it. */
   answerFirst?: boolean;
+  /** The queue holds the write to send later: offline, during a cache owner
+   * handoff, or behind other queued writes. */
+  onQueued?: () => void;
 };
 
 function hasAllEffects(payload: EffectPayload) {
@@ -93,22 +102,23 @@ function hasAllEffects(payload: EffectPayload) {
   }
   const result = payload.result;
   if (result?.__typename !== 'GraphqlMutationSuccess') return false;
-  const survivor =
-    'companyId' in payload ? payload.companyId : payload.survivorId;
-  return (
-    result.effects.some(
-      (effect) =>
-        effect.__typename === 'SoupUpdated' && effect.item.id === survivor
-    ) &&
-    ('companyId' in payload ||
-      payload.mergedIds.every((id) =>
-        result.effects.some(
-          (effect) =>
-            effect.__typename === 'GraphqlCacheDeletion' &&
-            effect.entityId === id
-        )
-      ))
-  );
+  const updatedIds = new Set<string>();
+  const deletedIds = new Set<string>();
+  for (const effect of result.effects) {
+    if (effect.__typename === 'SoupUpdated') updatedIds.add(effect.item.id);
+    else if (effect.__typename === 'GraphqlCacheDeletion')
+      deletedIds.add(effect.entityId);
+  }
+  const updated = (id: string) => updatedIds.has(id);
+  const deleted = (id: string) => deletedIds.has(id);
+  if ('companyIds' in payload)
+    return [...payload.companyIds, ...payload.contactIds].every(deleted);
+  if ('restoredCompanyIds' in payload)
+    return [...payload.restoredCompanyIds, ...payload.restoredContactIds].every(
+      updated
+    );
+  if ('companyId' in payload) return updated(payload.companyId);
+  return updated(payload.survivorId) && payload.mergedIds.every(deleted);
 }
 
 function requireCommittedPayload<T>(
@@ -216,6 +226,7 @@ async function edit<
     if (optimisticMutationDispositionOf(result)?.kind === 'queued') {
       // The dialogs report a saved write only once it commits.
       // Keep waiting for the durable command if its first delivery went offline.
+      options.onQueued?.();
       const event = await settlement;
       if (event?.status === 'permanently-failed') {
         throw new ThrownResultError([
@@ -275,12 +286,43 @@ export const editGraphqlCrmCompanyDomain = (
     { span }
   );
 
-export const commitGraphqlCrmMerge = (input: CommitCrmMergeInput, span: Span) =>
+export const commitGraphqlCrmMerge = (
+  input: CommitCrmMergeInput,
+  span: Span,
+  onQueued?: () => void
+) =>
   edit(CommitCrmMergeDocument, { input }, (data) => data.commitCrmMerge, {
     span,
     contactsOnly: input.recordType === 'CONTACT',
     answerFirst: true,
+    onQueued,
   });
+
+/** Moves what only one mailbox added to the CRM Trash; its rows leave every list. */
+export const removeGraphqlCrmMailboxRecords = (
+  input: RemoveCrmMailboxRecordsInput,
+  span: Span,
+  onQueued?: () => void
+) =>
+  edit(
+    RemoveCrmMailboxRecordsDocument,
+    { input },
+    (data) => data.removeCrmMailboxRecords,
+    { span, answerFirst: true, onQueued }
+  );
+
+/** Brings records back from the CRM Trash under their own ids. */
+export const restoreGraphqlCrmTrashRecords = (
+  input: RestoreCrmTrashRecordsInput,
+  span: Span,
+  onQueued?: () => void
+) =>
+  edit(
+    RestoreCrmTrashRecordsDocument,
+    { input },
+    (data) => data.restoreCrmTrashRecords,
+    { span, answerFirst: true, onQueued }
+  );
 
 export function insertGraphqlCrmPipelineRows(
   input: InsertCrmPipelineRowsInput

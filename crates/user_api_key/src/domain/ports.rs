@@ -53,6 +53,29 @@ pub trait UserApiKeysRepo: Send + Sync + 'static {
         hash: &[u8; 32],
     ) -> impl Future<Output = Result<UserApiKeyInfo, Self::Err>> + Send;
 
+    /// Persist a newly minted key for the user unless they already hold a key
+    /// with this name; `None` then, and the existing key stays live. Runs one
+    /// at a time per user with [Self::replace_keys_named], so racing calls
+    /// never leave two keys with the name.
+    fn insert_key_unless_named(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        id: UserApiKeyId,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> impl Future<Output = Result<Option<UserApiKeyInfo>, Self::Err>> + Send;
+
+    /// Remove the user's keys with this name that were made before the
+    /// user's key of that name whose hash is `hash`; that key and newer ones
+    /// stay. Nothing goes when the user has no such key. Returns how many
+    /// were removed.
+    fn delete_keys_named_before(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> impl Future<Output = Result<u64, Self::Err>> + Send;
+
     /// Owner of a key. Authenticate-by-key is implemented by
     /// `macro_authorization`'s `PgUserApiKeyAuthorizationRepo`.
     ///
@@ -81,6 +104,25 @@ pub trait UserApiKeyService: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
         name: &str,
     ) -> impl Future<Output = Result<CreatedUserApiKey, UserApiKeyError>> + Send;
+
+    /// Mint a key with this name unless the user already holds one. `None`
+    /// then: the existing key stays live, since its secret can't be shown again.
+    fn create_key_once(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+    ) -> impl Future<Output = Result<Option<CreatedUserApiKey>, UserApiKeyError>> + Send;
+
+    /// Revoke the user's keys with this name minted before `key`, one of
+    /// theirs under that name, so the holder of `key` retires the keys it
+    /// replaces; `key` and newer ones stay live, and a `key` that isn't
+    /// theirs under the name revokes nothing. How many were revoked.
+    fn revoke_named_before(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+        key: &UserApiKey,
+    ) -> impl Future<Output = Result<u64, UserApiKeyError>> + Send;
 
     /// List the user's keys as id, name, and created_at.
     fn list_keys(

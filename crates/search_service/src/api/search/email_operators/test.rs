@@ -14,7 +14,7 @@ fn read(query: &str) -> EmailQuery {
 }
 
 fn read_in(query: &str, zone: Tz) -> EmailQuery {
-    let terms = crate::api::search::terms::split_search_terms(&[query.to_string()]);
+    let terms = crate::api::search::terms::split_operator_terms(&[query.to_string()]);
     read_email_operators(terms, clock(zone))
 }
 
@@ -145,6 +145,34 @@ fn is_and_has_operators_set_thread_states_and_stack() {
     assert_eq!(query.filters.favorite, Some(true));
     assert_eq!(query.filters.has_attachment, Some(true));
     assert_eq!(query.operators, 4);
+}
+
+#[test]
+fn has_attachments_reads_as_has_attachment() {
+    let query = read("has:attachments budget");
+
+    assert_eq!(query.terms, ["budget"]);
+    assert_eq!(query.filters.has_attachment, Some(true));
+    assert_eq!(read("-has:attachments").filters.has_attachment, Some(false));
+}
+
+#[test]
+fn trash_and_spam_match_nothing_and_leaving_them_out_changes_nothing() {
+    for typed in ["in:trash budget", "in:Spam"] {
+        let query = read(typed);
+        assert!(
+            query.contradiction,
+            "{typed} searches a folder the index never holds"
+        );
+        assert_eq!(query.operators, 1, "{typed}");
+        assert!(query.filters.label_names.is_empty(), "{typed} is no label");
+    }
+
+    let left_out = read("-in:trash budget");
+    assert!(!left_out.contradiction);
+    assert_eq!(left_out.terms, ["budget"]);
+    assert_eq!(left_out.operators, 1);
+    assert!(left_out.filters.label_names.is_empty());
 }
 
 #[test]
@@ -381,7 +409,7 @@ fn every_kind() -> SearchEntityFilters {
 }
 
 fn terms(query: &str) -> Vec<String> {
-    crate::api::search::terms::split_search_terms(&[query.to_string()])
+    crate::api::search::terms::split_operator_terms(&[query.to_string()])
 }
 
 #[test]

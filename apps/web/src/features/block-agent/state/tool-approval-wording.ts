@@ -90,9 +90,13 @@ const MACRO_TOOLS: Record<MacroToolName, Wording | null> = {
   ImportFromLinear: (whose) =>
     `import a Linear workspace into ${whose} workspace`,
   ImportFromJira: (whose) => `import a Jira workspace into ${whose} workspace`,
+  ImportFromAsana: (whose) =>
+    `import an Asana workspace into ${whose} workspace`,
   ImportFromClickup: (whose) =>
     `import a ClickUp workspace into ${whose} workspace`,
   ImportFromHubspot: (whose) => `import a HubSpot CRM into ${whose} CRM`,
+  ImportFromGoogleDrive: (whose) => `import a Google Drive into ${whose} Macro`,
+  ImportFromAttio: (whose) => `import an Attio CRM into ${whose} CRM`,
   ImportFromNotion: (whose) =>
     `import a Notion workspace into ${whose} workspace`,
   ImportNotionPage: (whose) => `import a Notion page into ${whose} workspace`,

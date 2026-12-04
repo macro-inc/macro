@@ -4,16 +4,12 @@
  * rows and group membership without a TanStack invalidation round-trip.
  */
 
-import {
-  type CacheRevision,
-  normalizedCacheResultMetadata,
-} from '@app/lib/graphql-cache';
-import { createBrowserOfflineSignal } from '@core/util/connectivity';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { isTransientRequestError } from '@core/util/request-error';
 import { Telemetry } from '@macro-inc/observability';
-import type { GroupByField } from '@queries/soup/grouped/types';
-import { GroupSoupDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  type GroupedSoupInitialInput,
+  GroupSoupDocument,
+} from '@service-storage/graphql/generated/graphql';
 import type { CombinedError } from '@urql/core';
 import {
   type Accessor,
@@ -25,46 +21,40 @@ import {
   onCleanup,
 } from 'solid-js';
 import { soupQueryExcludesDone } from '../excludes-done';
-import { groupCachedMailByDate } from '../grouped/mail-date-groups';
-import type { SoupAstBody, SoupAstParams } from '../items';
+import { groupByFieldOf } from '../grouped/group-by-input';
 import { registerGraphqlSoupRevalidations } from './active-queries';
-import { makeGraphqlGroupedSoupInput } from './ast';
 import { createGroupedSoupLiveQuery } from './create-grouped-soup-live-query';
 import { createGraphqlSoupDoneProjection } from './done-projection';
 import { soupEntityKey } from './entity-input';
 import { createGraphqlGroupedSoupProjection } from './grouped-projection';
-import {
-  createGraphqlSoupAstItemsQuery,
-  type GraphqlSoupAstItemsQuery,
-} from './items';
+import type { GraphqlSoupItemsQuery } from './items';
 import {
   observeGraphqlSoupDeletions,
   usePendingGraphqlSoupDeleteKeys,
 } from './optimistic-deletions';
 import { usePendingGraphqlSoupDone } from './optimistic-done';
 
-export type GraphqlGroupedSoupAstItemsQueryArgs = {
-  params: SoupAstParams;
-  body: SoupAstBody;
-  groupBy: GroupByField | undefined;
-};
+/** The key a grouped list keys its freshness and persisted pages on. */
+export function groupedSoupInputKey(initial: GroupedSoupInitialInput): string {
+  return JSON.stringify({ initial });
+}
 
-export type GraphqlGroupedSoupAstItemsQueryOptions = {
+export type GraphqlGroupedSoupItemsQueryOptions = {
   enabled: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
   showSupportedForeignEntities?: boolean;
 };
 
-/** Creates the live urql parent query for a grouped Soup AST request. */
-export function createGraphqlGroupedSoupAstItemsQuery(
-  args: Accessor<GraphqlGroupedSoupAstItemsQueryArgs>,
-  options: Accessor<GraphqlGroupedSoupAstItemsQueryOptions>
-): GraphqlSoupAstItemsQuery {
+/** Creates the live urql parent query for a grouped Soup input. */
+export function createGraphqlGroupedSoupItemsQuery(
+  initial: Accessor<GroupedSoupInitialInput | undefined>,
+  options: Accessor<GraphqlGroupedSoupItemsQueryOptions>
+): GraphqlSoupItemsQuery {
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
   const pendingDone = usePendingGraphqlSoupDone();
   const projectDone = createGraphqlSoupDoneProjection();
-  const excludesDone = createMemo(() => soupQueryExcludesDone([args().body]));
+  const excludesDone = createMemo(() => soupQueryExcludesDone([initial()]));
   const [now, setNow] = createSignal(new Date());
   createEffect(
     on(
@@ -77,88 +67,27 @@ export function createGraphqlGroupedSoupAstItemsQuery(
       }
     )
   );
-  const [networkRevision, setNetworkRevision] = createSignal<CacheRevision>();
-  const [networkInput, setNetworkInput] = createSignal<unknown>();
-  const offline = createBrowserOfflineSignal();
-  let networkResultVersion = 0;
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-  });
-  async function acknowledgeNetworkResult(
-    persistence: Promise<CacheRevision | undefined>,
-    queryInput: unknown,
-    version: number
-  ) {
-    try {
-      const revision = await persistence;
-      if (
-        disposed ||
-        version !== networkResultVersion ||
-        queryInput !== input()
-      )
-        return;
-      setNetworkRevision(revision);
-      setNetworkInput(queryInput);
-    } catch {
-      // Keep the local Mail fallback when the network result could not be cached.
-    }
-  }
-  const local = createGraphqlSoupAstItemsQuery(
-    () => ({ params: args().params, body: args().body }),
-    () => ({
-      ...options(),
-      localOnly: true,
-      enabled:
-        options().enabled &&
-        args().groupBy?.type === 'date' &&
-        args().body.emailView !== undefined,
-    })
-  );
 
   const input = createMemo(() => {
-    const { params, body, groupBy } = args();
-    if (!groupBy) return;
-    try {
-      return makeGraphqlGroupedSoupInput({ params, body, groupBy });
-    } catch {
-      // Unsupported GraphQL Soup AST — the public facade falls back to REST.
-      return undefined;
-    }
+    const value = initial();
+    return value ? { initial: value } : undefined;
+  });
+  const groupBy = createMemo(() => {
+    const value = initial();
+    return value ? groupByFieldOf(value.groupBy) : undefined;
   });
   const isSupported = () => input() !== undefined;
-  const inputKey = createMemo(() => JSON.stringify(input()));
+  const inputKey = createMemo(() => {
+    const value = initial();
+    return value ? groupedSoupInputKey(value) : undefined;
+  });
 
-  const grouped = createGroupedSoupLiveQuery(
-    input,
-    () => {
-      const queryInput = input();
-      return {
-        ...options(),
-        onInitialResult: (result) => {
-          const metadata = normalizedCacheResultMetadata(result);
-          if (metadata?.source !== 'live-network') return;
-          const version = ++networkResultVersion;
-          setNetworkRevision(undefined);
-          if (result.error || result.data == null || result.hasNext) return;
-          fireAndForget(
-            acknowledgeNetworkResult(
-              metadata.persistence ?? Promise.resolve(metadata.revision),
-              queryInput,
-              version
-            ),
-            'soup-grouped-items'
-          );
-        },
-      };
-    },
-    now
-  );
+  const grouped = createGroupedSoupLiveQuery(input, options, now);
   const query = grouped.query;
 
   const projected = createGraphqlGroupedSoupProjection(
     grouped.data,
-    () => args().groupBy,
+    groupBy,
     () => ({
       showSupportedForeignEntities: options().showSupportedForeignEntities,
     })
@@ -185,24 +114,8 @@ export function createGraphqlGroupedSoupAstItemsQuery(
     )
   );
 
-  const cachedMail = createMemo(() => {
-    const data = local.data();
-    if (
-      !options().enabled ||
-      args().groupBy?.type !== 'date' ||
-      !data?.cachedMail
-    )
-      return;
-    if (
-      !offline() &&
-      !local.localOptimistic?.() &&
-      networkRevision() !== undefined &&
-      networkInput() === input() &&
-      networkRevision() === local.localRevision?.()
-    )
-      return;
-    return groupCachedMailByDate(data, now());
-  });
+  const hasPageData = () =>
+    query.data?.inputKey === inputKey() && query.data?.data !== undefined;
   const error = (): CombinedError | undefined => {
     const error = query.error;
     // A failed refresh must not hide usable current-query data, including an
@@ -214,8 +127,7 @@ export function createGraphqlGroupedSoupAstItemsQuery(
       !error.response &&
       options().enabled &&
       isSupported() &&
-      (cachedMail() !== undefined ||
-        (query.data?.inputKey === inputKey() && query.data?.data !== undefined))
+      hasPageData()
     ) {
       return undefined;
     }
@@ -231,10 +143,8 @@ export function createGraphqlGroupedSoupAstItemsQuery(
 
   observeGraphqlSoupDeletions(function* (keys) {
     if (!query.isEnabled) return;
-    for (const [id, item] of Object.entries(
-      (cachedMail() ?? projected())?.itemsById ?? {}
-    )) {
-      const key = soupEntityKey({ id, type: item.tag });
+    for (const entity of Object.values(projected()?.entitiesById ?? {})) {
+      const key = soupEntityKey(entity);
       if (key && keys.has(key)) yield key;
     }
   });
@@ -244,7 +154,7 @@ export function createGraphqlGroupedSoupAstItemsQuery(
     data: createMemo(() =>
       projectDone(
         JSON.stringify([input(), viewerId()]),
-        cachedMail() ?? projected(),
+        projected(),
         pendingDone(),
         excludesDone(),
         pendingDeleteKeys()
@@ -253,17 +163,14 @@ export function createGraphqlGroupedSoupAstItemsQuery(
     error,
     isSupported,
     isEnabled: () => query.isEnabled,
-    isLoading: () => !cachedMail() && query.isLoading,
+    isLoading: () => query.isLoading,
     isFetching: () => query.isFetching,
-    hasPageData: () =>
-      query.data?.inputKey === inputKey() && query.data?.data !== undefined,
-    isFetchingNextPage: () => !!cachedMail() && local.isFetchingNextPage(),
-    isFetchNextPageError: () => !!cachedMail() && local.isFetchNextPageError(),
+    hasPageData,
+    isFetchingNextPage: () => false,
+    isFetchNextPageError: () => false,
     isPlaceholderData: () => false,
-    hasNextPage: () => !!cachedMail() && local.hasNextPage(),
-    fetchNextPage: async () => {
-      if (cachedMail()) await local.fetchNextPage();
-    },
+    hasNextPage: () => false,
+    fetchNextPage: async () => {},
     resetToInitialPage: grouped.paging.resetToInitialPage,
     refresh: async (trace) => {
       if (input() === undefined) return;

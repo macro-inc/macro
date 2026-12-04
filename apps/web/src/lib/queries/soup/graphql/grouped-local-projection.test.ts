@@ -6,11 +6,7 @@ import type {
   GroupSoupQuery,
   SoupItemFieldsFragment,
 } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import { mapGraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
-import {
-  computeGroupKeysForItem,
-  resolveGroupMetaForKey,
-} from '../grouped/api';
+import { resolveGroupMetaForKey } from '../grouped/api';
 import {
   localSoupGroupKeys,
   mergeGroupedSoupBins,
@@ -188,6 +184,47 @@ describe('local grouped Soup projection', () => {
         nextCursor: 'later',
       },
     ]);
+  });
+
+  it('bins a whole day by its midnight in the zone the input sent, a timed date by its instant', () => {
+    // Los Angeles boundaries: the viewer's November starts at 07:00 UTC.
+    const dateInput: GroupedSoupInitialInput = {
+      groupBy: {
+        field: 'PROPERTY',
+        propertyDefinitionId: 'review-date',
+        bucketing: {
+          type: 'DATE_RANGES',
+          ranges: [
+            { key: 'october', start: null, end: '2026-11-01T07:00:00Z' },
+            { key: 'november', start: '2026-11-01T07:00:00Z', end: null },
+          ],
+          missingValueBucketKey: 'no_review_date',
+        },
+      },
+      sortMethod: 'UPDATED_AT',
+    };
+    const dated = (dateHasTime: boolean) => {
+      const item = groupedDocument('a');
+      item.properties[0] = {
+        ...item.properties[0],
+        propertyDefinitionId: 'review-date',
+        dataType: 'DATE',
+        isMultiSelect: false,
+        value: {
+          __typename: 'GraphqlDatePropertyValue',
+          dateValue: '2026-11-01T00:00:00Z',
+          dateHasTime,
+        },
+      };
+      return item;
+    };
+    const zoned = { ...dateInput, timeZone: 'America/Los_Angeles' };
+
+    expect(localSoupGroupKeys(dated(false), dateInput, now)).toEqual([
+      'october',
+    ]);
+    expect(localSoupGroupKeys(dated(false), zoned, now)).toEqual(['november']);
+    expect(localSoupGroupKeys(dated(true), zoned, now)).toEqual(['october']);
   });
 
   it('retains server membership for an unfamiliar grouping while refreshing rows', () => {
@@ -481,12 +518,6 @@ describe('local grouped Soup projection', () => {
       groupBy: { field: 'PROJECT' },
     };
     expect(localSoupGroupKeys(task, projectInput, now)).toEqual([
-      'initiative-1',
-    ]);
-    const apiTask = mapGraphqlSoupItem(task);
-    expect(apiTask).toBeDefined();
-    if (!apiTask) throw new Error('Task must map to the REST item shape');
-    expect(computeGroupKeysForItem(apiTask, { type: 'project' })).toEqual([
       'initiative-1',
     ]);
     expect(resolveGroupMetaForKey({ type: 'project' }, '')?.label).toBe(

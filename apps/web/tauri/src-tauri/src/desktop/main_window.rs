@@ -98,3 +98,41 @@ pub(crate) fn reveal(app: &AppHandle<AppRuntime>) {
         tracing::error!(?error, "unable to dispatch window reveal");
     }
 }
+
+/// Hides Macro instead of closing a startup window, as macOS apps keep running
+/// when their window closes. Every way of closing the window comes here: its
+/// close button, Cmd+W on the last tab (`close-tab-shortcut.ts`) and Window >
+/// Close Window. Without this the last window closes and the app quits.
+///
+/// Hiding the app, as Cmd+H does, keeps the window where it was, a full-screen
+/// one included; clicking the Dock icon, switching to Macro or launching it
+/// again shows it. Quitting (Cmd+Q, the Dock's Quit, an update's restart)
+/// closes windows without asking them, so it still quits. Other windows, such as
+/// sign-in popups, close as usual, and so does a window whose webview is gone
+/// (the Chromium runtime asks to close a window its last browser left): kept,
+/// it could never show Macro again, and `reveal` could not rebuild it under its
+/// still-taken label.
+#[cfg(target_os = "macos")]
+pub(crate) fn hide_instead_of_closing(
+    window: &tauri::Window<AppRuntime>,
+    api: &tauri::CloseRequestApi,
+) {
+    let app = window.app_handle();
+    let Some(windows) = app.try_state::<StartupWindows>() else {
+        return;
+    };
+    if app.get_webview_window(window.label()).is_none() {
+        return;
+    }
+    if !windows
+        .configs
+        .iter()
+        .any(|config| config.label == window.label())
+    {
+        return;
+    }
+    api.prevent_close();
+    if let Err(error) = app.hide() {
+        tracing::warn!(?error, label = %window.label(), "unable to hide Macro on window close");
+    }
+}

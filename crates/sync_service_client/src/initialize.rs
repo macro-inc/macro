@@ -45,13 +45,14 @@ impl SyncServiceClient {
             return Err(SnapshotAlreadyExists.into());
         }
         if status_code != reqwest::StatusCode::OK {
+            // The body is never logged or kept: it can quote document content.
             let body: String = res.text().await?;
             tracing::error!(
-                body=%body,
                 status=%status_code,
+                body_bytes = body.len(),
                 "unexpected response from sync service while initializing snapshot"
             );
-            anyhow::bail!(body);
+            anyhow::bail!("the sync service answered {status_code} while initializing a snapshot");
         }
 
         Ok(())

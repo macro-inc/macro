@@ -11,8 +11,10 @@ import type {
   ChatEntity,
   CrmCompanyEntity,
   CrmContactEntity,
+  DatabaseEntity,
   DocumentEntity,
   EmailEntity,
+  FormEntity,
   GithubPullRequestEntity,
   HarnessEntity,
   InitiativeEntity,
@@ -21,31 +23,33 @@ import type {
 } from '@entity';
 import { type GithubPullRequestLabel, toSubType } from '@entity/types/entity';
 import { notificationStateFromGraphql } from '@notifications/notification-state';
+import { mapGraphqlNotifications } from '@queries/notification/graphql/map-notification';
+import {
+  mapDocumentSubType,
+  mapGraphqlAgentSessionRow,
+  mapGraphqlProperties,
+  normalizeChannelType,
+} from '@queries/soup/graphql/record-fields';
+import type { EnrichedGithubPullRequest } from '@service-auth/generated/schemas';
+import { emailThreadSortTs } from '@service-storage/email-thread-sort';
 import type {
   GithubPullRequest,
   SoupCalendarEventTime,
   SoupProperty,
+  StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
-import {
-  emailThreadSortTs,
-  type GraphqlSoupItem,
-  mapDocumentSubType,
-  mapGraphqlAgentSessionRow,
-  mapGraphqlNotifications,
-  mapGraphqlProperties,
-  normalizeChannelType,
-} from '@service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { match, P } from 'ts-pattern';
 import {
   calendarReminderTimestamp,
   finishSoupEntity,
+  type GraphqlSoupEntity,
   isCalendarAttachment,
-  type mapApiSoupItemToEntity,
   normalizeSentinelTs,
-} from '../transform-utils';
+} from './soup-entity-facts';
 
-export type GraphqlSoupEntity = ReturnType<typeof mapApiSoupItemToEntity>;
+export type { GraphqlSoupEntity } from './soup-entity-facts';
 
 type SoupRecord<T extends GraphqlSoupItem['__typename']> = Extract<
   GraphqlSoupItem,
@@ -71,10 +75,37 @@ const channelMessage = (message: ChannelMessage) =>
  * the server no longer returns reminders. A group lists the ids of these.
  */
 export function graphqlSoupRecordHasRow(record: GraphqlSoupItem): boolean {
-  return (
-    record.__typename !== 'GraphqlSoupDatabaseRow' &&
-    record.__typename !== 'GraphqlSoupReminder'
-  );
+  return !ROWLESS.has(record.__typename);
+}
+
+const ROWLESS: ReadonlySet<GraphqlSoupItem['__typename']> = new Set([
+  'GraphqlSoupDatabaseRow',
+  'GraphqlSoupReminder',
+]);
+
+type ViewerPermission = SoupRecord<'GraphqlSoupDatabase'>['viewerPermission'];
+
+/** The viewer's access level on a record, when the server resolved one. */
+function viewerAccessLevel(
+  permission: ViewerPermission
+): DatabaseEntity['grant'] | undefined {
+  if (permission?.__typename !== 'GraphqlAccessLevelPermission')
+    return undefined;
+  return match(permission.accessLevel)
+    .with('VIEW', () => 'view' as const)
+    .with('COMMENT', () => 'comment' as const)
+    .with('EDIT', () => 'edit' as const)
+    .with('OWNER', () => 'owner' as const)
+    .exhaustive(() => undefined);
+}
+
+/** A form's access as the forms service names it: comment access responds. */
+function formAccess(
+  level: DatabaseEntity['grant'] | undefined
+): FormEntity['access'] {
+  if (level === 'owner') return 'owner';
+  if (level === 'edit') return 'edit';
+  return 'view';
 }
 
 /**
@@ -100,6 +131,8 @@ export function graphqlSoupRecordProperties(
         __typename: P.union(
           'GraphqlSoupDatabaseRow',
           'GraphqlSoupReminder',
+          'GraphqlSoupDatabase',
+          'GraphqlSoupForm',
           // The REST row for an event has no properties.
           'GraphqlSoupCalendarEvent',
           'GraphqlSoupChannel',
@@ -144,7 +177,9 @@ export function graphqlSoupRecordListed(
 ): boolean {
   return match(record)
     .with(
-      { __typename: P.union('GraphqlSoupDatabaseRow', 'GraphqlSoupReminder') },
+      {
+        __typename: P.union('GraphqlSoupDatabaseRow', 'GraphqlSoupReminder'),
+      },
       () => false
     )
     .with(
@@ -173,7 +208,10 @@ export function graphqlSoupRecordListed(
           'GraphqlSoupCrmCompany',
           'GraphqlSoupHarness',
           'GraphqlSoupTeam',
-          'GraphqlSoupCalendarEvent'
+          'GraphqlSoupCalendarEvent',
+          // Opt-in kinds: only a list that asks for them gets them.
+          'GraphqlSoupDatabase',
+          'GraphqlSoupForm'
         ),
       },
       () => true
@@ -183,9 +221,10 @@ export function graphqlSoupRecordListed(
 
 /**
  * The entity a Soup view renders for a GraphQL record, built from the record
- * in one step. It equals mapping the record to the REST Soup item and that
- * item to its entity (`soup-entity.test.ts` checks every schema type), and is
- * undefined for a record no list renders.
+ * in one step. It equals what mapping the record to the REST Soup item and
+ * that item to its entity gave (`soup-entity.test.ts` checks every schema type
+ * against goldens recorded from that composition), and is undefined for a
+ * record no list renders.
  */
 export function graphqlSoupEntity(
   record: GraphqlSoupItem,
@@ -222,6 +261,40 @@ export function graphqlSoupEntity(
       { __typename: 'GraphqlSoupDatabaseRow' },
       { __typename: 'GraphqlSoupReminder' },
       () => undefined
+    )
+
+    .with({ __typename: 'GraphqlSoupDatabase' }, (record) =>
+      finish({
+        id: record.id,
+        type: 'database',
+        name: record.databaseName,
+        appearance: readEntityAppearance(record.appearance),
+        ownerId: record.ownerId,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        deletedAt: record.deletedAt ?? undefined,
+        projectId: record.projectId ?? undefined,
+        notifications,
+        frecencyScore,
+        grant: viewerAccessLevel(record.viewerPermission) ?? 'view',
+      } as DatabaseEntity)
+    )
+
+    .with({ __typename: 'GraphqlSoupForm' }, (record) =>
+      finish({
+        id: record.id,
+        type: 'form',
+        name: record.formName,
+        appearance: readEntityAppearance(record.appearance),
+        ownerId: record.ownerId,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        deletedAt: record.deletedAt ?? undefined,
+        projectId: record.projectId ?? undefined,
+        notifications,
+        frecencyScore,
+        access: formAccess(viewerAccessLevel(record.viewerPermission)),
+      } as FormEntity)
     )
 
     .with({ __typename: 'GraphqlSoupInitiative' }, (record) => {
@@ -512,7 +585,7 @@ export function graphqlSoupEntity(
         } as GraphqlSoupEntity,
         // Calendar sync can update old events long after their reminders
         // fired: date the row by the attached reminder's delivery instead.
-        calendarReminderTimestamp(undefined, notifications)
+        calendarReminderTimestamp(notifications)
       );
     })
     .exhaustive(() => undefined);
@@ -548,15 +621,29 @@ function emailEntity(
     labelListVisibility: label.labelListVisibility,
     type: label.type,
   }));
+  // Spam and Trash rows show the message and date their own page picked:
+  // opening the thread or reading another view rewrites the shared fields.
+  const page = 'pagePreview' in record ? record.pagePreview : undefined;
+  const preview = page
+    ? { ...page, emailName: page.subject }
+    : {
+        emailName: record.emailName,
+        snippet: record.snippet,
+        isDraft: record.isDraft,
+        senderEmail: record.senderEmail,
+        senderName: record.senderName,
+        senderPhotoUrl: record.senderPhotoUrl,
+        sortTs: emailThreadSortTs(record, options?.emailView),
+      };
   return {
     id: record.id,
     providerId: record.providerId ?? undefined,
     ownerId: record.ownerId,
     inboxVisible: record.inboxVisible,
     hasReceivedMail: record.hasReceivedMail,
-    senderPhotoUrl: record.senderPhotoUrl ?? undefined,
+    senderPhotoUrl: preview.senderPhotoUrl ?? undefined,
     isRead: record.isRead,
-    isDraft: record.isDraft,
+    isDraft: preview.isDraft,
     isImportant: record.isImportant,
     isSignal: record.isSignal,
     labels,
@@ -564,13 +651,13 @@ function emailEntity(
     notifications,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
-    sortTs: normalizeSentinelTs(emailThreadSortTs(record, options?.emailView)),
-    senderEmail: record.senderEmail ?? undefined,
-    senderName: record.senderName ?? undefined,
-    snippet: record.snippet ?? undefined,
+    sortTs: normalizeSentinelTs(preview.sortTs),
+    senderEmail: preview.senderEmail ?? undefined,
+    senderName: preview.senderName ?? undefined,
+    snippet: preview.snippet ?? undefined,
     done: !record.inboxVisible,
     type: 'email',
-    name: record.emailName || 'Email Thread',
+    name: preview.emailName || 'Email Thread',
     frecencyScore,
     viewedAt: record.viewedAt ?? undefined,
     projectId: record.projectId ?? undefined,
@@ -601,15 +688,26 @@ function emailEntity(
 function foreignEntity(
   record: SoupRecord<'GraphqlSoupForeignEntity'>
 ): GithubPullRequestEntity {
-  // `authorLogin`/`authorId`/`labels` are enrichment-only fields the backend
-  // returns but that aren't on the base generated schema yet.
-  const metadata = record.sourceMetadata as unknown as GithubPullRequest & {
-    authorLogin?: string | null;
-    authorId?: number | null;
-    labels?: GithubPullRequestLabel[] | null;
-    description?: string | null;
-    head?: { name?: string | null } | null;
-  };
+  // Soup carries stored PR fields, but older records can lack later additions.
+  const metadata = record.sourceMetadata as unknown as GithubPullRequest &
+    EnrichedGithubPullRequest &
+    Partial<
+      Pick<
+        StoredGithubPullRequest,
+        | 'head'
+        | 'base'
+        | 'defaultBranch'
+        | 'githubCreatedAt'
+        | 'githubUpdatedAt'
+        | 'authorGithubUserId'
+        | 'assignees'
+        | 'requestedReviewers'
+        | 'requestedReviewerGithubUserIds'
+        | 'reviews'
+        | 'reviewDecision'
+        | 'stack'
+      >
+    > & { labels?: GithubPullRequestLabel[] | null };
   const status: GithubPullRequestEntity['metadata']['status'] = match(
     metadata.status
   )
@@ -642,6 +740,24 @@ function foreignEntity(
       authorId: metadata.authorId ?? undefined,
       description: metadata.description ?? undefined,
       headBranch: metadata.head?.name ?? undefined,
+      baseBranch: metadata.base?.name ?? undefined,
+      defaultBranch: metadata.defaultBranch ?? undefined,
+      githubCreatedAt: metadata.githubCreatedAt ?? undefined,
+      githubUpdatedAt: metadata.githubUpdatedAt ?? undefined,
+      authorGithubUserId:
+        metadata.authorGithubUserId ?? metadata.authorId?.toString(),
+      assignees: metadata.assignees ?? undefined,
+      requestedReviewers: metadata.requestedReviewers ?? undefined,
+      draft: metadata.draft ?? undefined,
+      requestedReviewerGithubUserIds:
+        metadata.requestedReviewerGithubUserIds ?? undefined,
+      reviews: metadata.reviews ?? undefined,
+      reviewDecision: metadata.reviewDecision ?? undefined,
+      stack: metadata.stack,
+      mergedBy: metadata.mergedBy ?? undefined,
+      closedBy: metadata.closedBy ?? undefined,
+      mergedAt: metadata.mergedAt ?? undefined,
+      closedAt: metadata.closedAt ?? undefined,
     },
   };
 }

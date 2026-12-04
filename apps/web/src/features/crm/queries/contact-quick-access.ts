@@ -1,29 +1,23 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { type CrmContactEntity, isCrmContactEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import {
   QUICK_ACCESS_FEED_OPTIONS,
-  type SoupAstItemsQueryArgs,
-  type useSoupAstItemsQuery,
+  type useSoupItemsQuery,
 } from '@queries/soup/items';
 import { type Accessor, createMemo } from 'solid-js';
 
 /** Every visible contact across the viewer's CRM teams, most recent interaction first. */
-export const QUICK_ACCESS_CRM_CONTACTS_ARGS: SoupAstItemsQueryArgs = {
-  params: { limit: 500, sort_method: 'updated_at' },
-  body: compileToAst(
-    queryStateFrom(
-      defineQueryFilters(
-        { include: { crmContactHidden: false } },
-        { skipTargets: ['crmf'] }
-      )
-    )
+export const QUICK_ACCESS_CRM_CONTACTS_INPUT = soupInputFromQuery(
+  defineQueryFilters(
+    { include: { crmContactHidden: false } },
+    { skipTargets: ['crmf'] }
   ),
-};
+  { limit: 500, sort: { method: 'UPDATED_AT' } }
+).initial;
 
 /**
  * Seeds Quick Access with the most recent visible contacts across the
@@ -31,11 +25,11 @@ export const QUICK_ACCESS_CRM_CONTACTS_ARGS: SoupAstItemsQueryArgs = {
  * created here reaches it without another network read.
  */
 export function useQuickAccessCrmContactsQuery(
-  useSource: typeof useSoupAstItemsQuery,
+  useSource: typeof useSoupItemsQuery,
   enabled: Accessor<boolean>
 ) {
   const query = useSource(
-    () => QUICK_ACCESS_CRM_CONTACTS_ARGS,
+    () => QUICK_ACCESS_CRM_CONTACTS_INPUT,
     () => ({
       ...QUICK_ACCESS_FEED_OPTIONS,
       staleTime: 60_000,

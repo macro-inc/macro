@@ -729,21 +729,26 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
     ));
 
-    let document_service = Arc::new(DocumentServiceImpl::new(
-        document_repo,
-        cloudfront_config,
-        sync_service_client.as_ref().clone(),
-        s3_upload_adapter,
-        TaskPropertiesAdapter {
-            system_properties: system_properties_service.clone(),
-            properties: properties_service.clone(),
-            entity_access_service: entity_access_service.clone(),
-        },
-        connection_service,
-        entity_access_management_service.clone(),
-        ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
-        macro_event_broker.clone(),
-    ));
+    let document_service = Arc::new(
+        DocumentServiceImpl::new(
+            document_repo,
+            cloudfront_config,
+            sync_service_client.as_ref().clone(),
+            s3_upload_adapter,
+            TaskPropertiesAdapter {
+                system_properties: system_properties_service.clone(),
+                properties: properties_service.clone(),
+                entity_access_service: entity_access_service.clone(),
+            },
+            connection_service,
+            entity_access_management_service.clone(),
+            ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+            macro_event_broker.clone(),
+        )
+        // Sharing changes name the viewers they left out, for Soup to remove the
+        // document from their lists.
+        .with_audience(entity_access_service.clone()),
+    );
 
     let foreign_entity_service = Arc::new(ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(
         db.clone(),
@@ -998,19 +1003,38 @@ async fn run_server() -> anyhow::Result<()> {
         .with_voice_repo(PgVoiceRepo::new(db.clone()))
         .with_event_broker(macro_event_broker.clone());
 
-    let passwords_provider: Arc<dyn passwords::domain::ports::SecretProvider> = match (
+    // The provisioner signs with the Passwords key and issuer too. Until a
+    // vault's `macro-provisioner` mount is bootstrapped, its logins are denied
+    // and setups stay `setting_up` for the resume worker to retry.
+    let (passwords_provider, passwords_setup): (
+        Arc<dyn passwords::domain::ports::SecretProvider>,
+        Arc<dyn passwords::domain::ports::VaultSetup>,
+    ) = match (
         config.openbao_address.value(),
         config.passwords_jwt_issuer.value(),
         config.passwords_jwt_signing_key.value(),
     ) {
-        (None, None, None) => Arc::new(passwords::outbound::openbao::UnavailableProvider),
-        (Some(address), Some(issuer), Some(signing_key)) => Arc::new(
-            passwords::outbound::openbao::OpenBaoProvider::new(
-                address.to_owned(),
-                issuer.to_owned(),
-                signing_key,
-            )
-            .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+        (None, None, None) => (
+            Arc::new(passwords::outbound::openbao::UnavailableProvider),
+            Arc::new(passwords::outbound::vault_setup::NoVaultSetup),
+        ),
+        (Some(address), Some(issuer), Some(signing_key)) => (
+            Arc::new(
+                passwords::outbound::openbao::OpenBaoProvider::new(
+                    address.to_owned(),
+                    issuer.to_owned(),
+                    signing_key,
+                )
+                .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+            ),
+            Arc::new(
+                passwords::outbound::vault_setup::OpenBaoVaultSetup::new(
+                    address.to_owned(),
+                    issuer.to_owned(),
+                    signing_key,
+                )
+                .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+            ),
         ),
         _ => anyhow::bail!(
             "Passwords requires OPENBAO_ADDRESS, PASSWORDS_JWT_ISSUER and PASSWORDS_JWT_SIGNING_KEY together"
@@ -1092,16 +1116,30 @@ async fn run_server() -> anyhow::Result<()> {
             repository: passwords_repository.clone(),
             provider: passwords_provider,
             availability: passwords_availability,
+            setup: passwords_setup,
+            changes: Arc::new(
+                crate::outbound::passwords_vault_changes::KafkaVaultChanges {
+                    broker: macro_event_broker.clone(),
+                },
+            ),
         }),
         authorization: authorization_state.clone(),
     };
-    // The agent platform supplies the authoritative directory adapter; until it
-    // is composed, every agent call is `invalid_agent` with the flags on.
     let passwords_agent_state = passwords::inbound::agent_router::AgentRouterState {
         service: Arc::new(passwords::domain::agent::service::AgentVaultService {
             vault: passwords_state.service.clone(),
             agents: passwords_repository,
-            directory: Arc::new(passwords::outbound::agent_directory::NoAgents),
+            directory: Arc::new(
+                crate::outbound::agent_directory::AdmittedAgentDirectory::new(
+                    team_agents::domain::admission::AgentAdmission::new(
+                        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(
+                            db.clone(),
+                        ),
+                        hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+                        agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+                    ),
+                ),
+            ),
             availability: passwords_agent_availability,
             events: Arc::new(crate::outbound::passwords_access::PasswordAccessDelivery {
                 ingress: notification_ingress_service.clone(),
@@ -1114,6 +1152,10 @@ async fn run_server() -> anyhow::Result<()> {
     consumer_tracker.spawn(crate::passwords_cleanup::run(
         passwords_state.service.clone(),
         passwords_agent_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
+    consumer_tracker.spawn(crate::passwords_cleanup::resume_vault_setup(
+        passwords_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
     consumer_tracker.spawn(crate::released_attachments::run(
@@ -1224,6 +1266,9 @@ async fn run_server() -> anyhow::Result<()> {
         entity_access_service.clone(),
         webhook_repository.clone(),
         crate::outbound::stream_contacts::ContactsStreamChecker::new(contact_reads.clone()),
+        crate::outbound::stream_team_agents::TeamAgentStreamChecker::new(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+        ),
     );
     let sse_stream_state = webhook::inbound::stream_router::WebhookStreamRouterState::new(
         sse_stream_service,
@@ -1400,6 +1445,40 @@ async fn run_server() -> anyhow::Result<()> {
                     }
                 }
 
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
+    // Releases the planned sessions of a task set to Completed or Canceled.
+    let task_close_brokers = config.kafka_brokers.as_ref().to_string();
+    consumer_tracker.spawn({
+        let cancellation_token = consumer_cancellation_token.clone();
+        let sessions = time_tracking_service.clone();
+        async move {
+            loop {
+                let result = time_tracking::inbound::task_close_consumer::run_task_close_consumer(
+                    &task_close_brokers,
+                    sessions.as_ref(),
+                    cancellation_token.cancelled(),
+                )
+                .await;
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                match result {
+                    Ok(()) => {
+                        tracing::error!("planned session release consumer exited unexpectedly")
+                    }
+                    Err(error) => tracing::error!(
+                        error = ?error,
+                        "planned session release consumer exited unexpectedly"
+                    ),
+                }
                 tokio::select! {
                     biased;
                     _ = cancellation_token.cancelled() => break,
@@ -1669,6 +1748,15 @@ async fn run_server() -> anyhow::Result<()> {
         .with_references(
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access_service).clone(),
+            ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                static_file_service_client::StaticFileServiceClient::with_timeout(
+                    config.internal_api_key.to_string(),
+                    StaticFileServiceUrl::new()?.to_string(),
+                    std::time::Duration::from_secs(10),
+                ),
             ),
         ),
     );
@@ -2061,9 +2149,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         databases_service.clone(),
         entity_access_service.clone(),
-        crm::outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-            properties_service.clone(),
-        ),
+        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
     ));
 
     // Gated per user; the merge publishes the property rows it rewrote.
@@ -2087,6 +2173,16 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             entity_access_service.clone(),
         )))
+        .with_notices(Arc::new(crm::outbound::record_merge::SharingNotices(
+            notification_ingress_service.clone(),
+        ))),
+    );
+
+    // Tells a member when an admin stops their mailbox sharing.
+    let removal_service = Arc::new(
+        crm::domain::mailbox_removal::service::MailboxRemovalService::new(
+            crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+        )
         .with_notices(Arc::new(crm::outbound::record_merge::SharingNotices(
             notification_ingress_service.clone(),
         ))),
@@ -2153,6 +2249,24 @@ async fn run_server() -> anyhow::Result<()> {
         primary_entity_soup.clone(),
         contact_reads.clone(),
     );
+
+    // A name typed after a search operator names the people `contactsNamedBy`
+    // would, by the same per-viewer reads, run on the replica search reads.
+    let search_people_names: Arc<dyn search_service::SearchPeopleNames> =
+        Arc::new(search_service::ContactsPeopleNames(Arc::new(
+            contacts::domain::list_reads::FlaggedContactReads::new(
+                Arc::new(contacts::domain::service::ContactsDomainService {
+                    repository: contacts::outbound::repository::DbContactsRepository::new(
+                        readonly_db.clone(),
+                    ),
+                    notifier: None::<contacts::outbound::gateway::ConnectionGatewayNotifier>,
+                }),
+                Arc::new(contacts::outbound::repository::DbContactsRepository::new(
+                    readonly_db.clone(),
+                )),
+                contacts::domain::list_reads::ContactListReads::new(flags.clone()),
+            ),
+        )));
 
     // Directory refreshes follow contacts_invalidation immediately after writes.
     // Keep membership, lists and names on the primary, matching the legacy
@@ -2316,6 +2430,43 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Every process hears every agent mail hint published after it starts and
+    // fans it out to that agent's mailbox subscribers here. Live updates are
+    // best effort: a consumer that cannot be built is retried here and never
+    // fails startup; subscribers read the mailbox again whenever they
+    // resubscribe.
+    let agent_mail_realtime = Arc::new(agent_mail_realtime::domain::AgentMailRealtime::default());
+    consumer_tracker.spawn({
+        let service = Arc::clone(&agent_mail_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            loop {
+                let result =
+                    match agent_mail_realtime::outbound::AgentMailTopicConsumer::from_env(&brokers)
+                    {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                let _ = result.inspect_err(|error| {
+                    tracing::error!(error = ?error, "agent mail hint consumer stopped");
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
     let soup_realtime_service = Arc::new(SoupRealtimeConsumerService::new(
         SoupTopicConsumer::from_env(config.kafka_brokers.as_ref()).map_err(|error| {
             anyhow::anyhow!("failed to create realtime Soup topic consumer: {error:?}")
@@ -2348,6 +2499,62 @@ async fn run_server() -> anyhow::Result<()> {
                     _ = cancellation_token.cancelled() => break,
                     _ = tokio::time::sleep(Duration::from_secs(1)) => {}
                 }
+            }
+        }
+    });
+
+    // Every process hears every vault hint published after it starts and
+    // fans it out to that vault's GraphQL subscribers here. Live updates are
+    // best effort: a consumer that cannot be built (topic metadata slow or the
+    // topic not provisioned yet) is retried here and never fails startup.
+    // Each start and stop of the consumer closes the open subscriptions, so
+    // their readers resubscribe and re-read what they may have missed.
+    let password_vault_realtime =
+        Arc::new(password_realtime::domain::PasswordVaultRealtime::default());
+    consumer_tracker.spawn({
+        let service = Arc::clone(&password_vault_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            // A topic that is not provisioned yet fails every attempt: wait
+            // longer each time, up to five minutes, and log it at error once.
+            const FIRST_RETRY: Duration = Duration::from_secs(5);
+            const LAST_RETRY: Duration = Duration::from_secs(300);
+            let mut retry = FIRST_RETRY;
+            let mut failures: u32 = 0;
+            loop {
+                let started = tokio::time::Instant::now();
+                let result =
+                    match password_realtime::outbound::VaultTopicConsumer::from_env(&brokers) {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                // A consumer that ran for a while was healthy: start over.
+                if started.elapsed() >= LAST_RETRY {
+                    retry = FIRST_RETRY;
+                    failures = 0;
+                }
+                failures += 1;
+                let _ = result.inspect_err(|error| {
+                    if failures == 1 {
+                        tracing::error!(error = ?error, "password vault hint consumer stopped; live vault updates are off until it recovers");
+                    } else {
+                        tracing::warn!(error = ?error, failures, retry_secs = retry.as_secs(), "password vault hint consumer still down");
+                    }
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(retry) => {}
+                }
+                retry = (retry * 2).min(LAST_RETRY);
             }
         }
     });
@@ -2709,22 +2916,6 @@ async fn run_server() -> anyhow::Result<()> {
     let feed_viewers: Arc<dyn attention_feed::inbound::viewers::FeedViewerResolver> = Arc::new(
         attention_feed::inbound::viewers::EntityAccessFeedViewers(entity_access_service.clone()),
     );
-    // Reads the primary: a client refetches right after the change it heard about.
-    let graphql_registered_work_context = complete_graph::RegisteredWorkGraphqlContext::new(
-        agent_session::domain::work_registration::WorkRegistrationService::new(
-            agent_session::outbound::postgres::PgAgentSessionRepo::new(
-                db.clone(),
-                owned_entity_registrar.clone(),
-            ),
-            Arc::new(
-                agent_session::domain::audience::EntityAccessSessionView::new(
-                    entity_access_service.as_ref().clone(),
-                ),
-            ),
-            agent_session::domain::work_registration::NoWorkRegistrationSignal,
-        ),
-        soup_realtime_service.clone(),
-    );
     let graphql_work_feed_context = complete_graph::WorkFeedGraphqlContext::new(
         work_feed::domain::service::WorkFeedServiceImpl::new(
             attention_feed::outbound::soup::SoupCandidateSource::new(
@@ -2790,11 +2981,11 @@ async fn run_server() -> anyhow::Result<()> {
             search_service::LanePolicy::DEFAULT,
         )),
         api_key_search_buckets,
+        search_people_names,
         saved_views,
         sync_sessions,
         dictation_state,
         graphql_work_feed_context,
-        graphql_registered_work_context,
         graphql_notification_inbox_context,
         contacts_ingress: contacts_ingress.clone(),
         soup_router_state: SoupRouterState::from_arc(
@@ -2872,6 +3063,8 @@ async fn run_server() -> anyhow::Result<()> {
                 entity_access_service.as_ref().clone(),
             ),
         ),
+        graphql_database_references_context:
+            graphql_databases::DatabaseReferencesGraphqlContext::new(databases_service.clone()),
         graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup(primary_channel_soup),
         graphql_sync_stream_soup: graphql_soup::SyncStreamSoup(sync_stream_soup),
         graphql_primary_soup_item_loader: graphql_soup::PrimarySoupItemLoader::new(
@@ -2896,11 +3089,20 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
         )
         .with_merge_service(merge_service.clone(), entity_access_service.clone())
+        .with_removal_service(removal_service.clone(), entity_access_service.clone())
         .with_pipeline_service(pipeline_service.clone(), entity_access_service.clone()),
         graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext::new(
             initiative_service.clone(),
             entity_access_service.clone(),
         ),
+        // The vault's metadata reads the primary through its own services.
+        graphql_password_vault_hints: graphql_passwords::PasswordVaultHints(
+            password_vault_realtime,
+        ),
+        graphql_passwords_context: graphql_passwords::PasswordsGraphqlContext {
+            vault: passwords_state.service.clone(),
+            agents: passwords_agent_state.service.clone(),
+        },
         // Time tracking reads the primary: an entry list is read right after
         // the write that changed it.
         graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext::new(
@@ -2911,12 +3113,37 @@ async fn run_server() -> anyhow::Result<()> {
             time_report_service,
             entity_access_service.clone(),
         ),
+        graphql_team_agent_mail_context:
+            graphql_team_agent_mail::TeamAgentMailGraphqlContext::new(
+                Arc::new(team_agents::domain::oversight::AgentOversight::new(
+                    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+                    Some(flags.clone()),
+                    team_agents::outbound::email_service_mail::EmailServiceMailReader::new(
+                        &macro_service_urls::EmailServiceUrl::new()?,
+                        config.internal_api_key.to_string(),
+                    )
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+                    team_agents::outbound::billing_model_costs::BillingAgentModelCosts(
+                        ai_billing::outbound::PgUsageReader::new(db.clone()),
+                    ),
+                )),
+                entity_access_service.clone(),
+            ),
+        graphql_team_agent_mail_hints: graphql_team_agent_mail::TeamAgentMailHints(
+            agent_mail_realtime,
+        ),
         graphql_scheduled_action_context: ScheduledActionGraphqlContext::new(
             scheduled_action_read_service,
         ),
         graphql_contacts_context,
         graphql_calendar_context,
         graphql_calendar_mutation_context,
+        initiative_service: initiative_service.clone(),
+        project_template_applications: Arc::new(project_templates::outbound::application::PgProjectApplications::new(db.clone())),
+        whole_day_dates: properties::outbound::whole_day_dates::whole_day_dates(
+            matches!(config.environment, Environment::Local),
+            Some(flags.clone()),
+        ),
         initiative_state: InitiativeRouterState::new(
             initiative_service,
             entity_access_service.clone(),
@@ -3110,6 +3337,11 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access: entity_access_service.clone(),
             authorization: authorization_state.clone(),
         },
+        removal_state: crm::inbound::mailbox_removal::RemovalRouterState {
+            removals: removal_service,
+            entity_access: entity_access_service.clone(),
+            authorization: authorization_state.clone(),
+        },
         pipeline_workflow_state: crm::inbound::pipeline_workflows::PipelineWorkflowRouterState {
             workflows: pipeline_workflows,
             transfer: crm_transfer,
@@ -3119,9 +3351,6 @@ async fn run_server() -> anyhow::Result<()> {
             service: Arc::new(crm_service),
             stage_service: Arc::new(crm::domain::stages::CrmStageServiceImpl::new(
                 crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-                crm::outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-                    properties_service.clone(),
-                ),
             )),
             entity_access_service: entity_access_service.clone(),
             authorization_state: authorization_state.clone(),
@@ -3155,6 +3384,11 @@ async fn run_server() -> anyhow::Result<()> {
     }
 
     let server_result = api::setup_and_serve(api_context).await;
+
+    // Stops and resumes of call recordings answered before the shutdown
+    // finish their media steps on their own tasks.
+    tracing::info!("finishing call recording changes");
+    call_service.finish_recording_changes().await;
 
     tracing::info!("stopping event consumers");
     consumer_cancellation_token.cancel();

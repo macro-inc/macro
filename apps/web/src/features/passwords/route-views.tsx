@@ -11,7 +11,10 @@ import {
   withAuth,
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { SplitPanel } from '@components/app/split-panel';
-import { enablePasswords } from '@core/constant/featureFlags';
+import {
+  enableAgentTeammates,
+  enablePasswords,
+} from '@core/constant/featureFlags';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { idToDisplayName } from '@core/user/util';
 import LockIcon from '@icon/system/regular/lock.svg';
@@ -19,12 +22,17 @@ import { useUserNames } from '@queries/auth';
 import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { useCurrentTeamQuery } from '@queries/team/teams';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { createMemo, Match, onCleanup, Show, Suspense, Switch } from 'solid-js';
 import { PasswordsProvider } from './context/passwords-context';
 import { createAgentRequestSource } from './queries/agent-requests';
 import { createSessionImportResume } from './queries/import-resume';
 import { passwordRecipients } from './queries/recipients';
 import { createPasswordSource } from './queries/source';
+import {
+  createGraphqlVaultMetadata,
+  hasLiveGraphqlCache,
+} from './queries/vault-metadata';
 import {
   focusFromParams,
   type PasswordsFocus,
@@ -58,6 +66,11 @@ function PasswordsSkeleton() {
 }
 
 function PasswordsTeamView() {
+  // Agent access requests are agent teammates': none while that flag is off
+  // or loading.
+  const agentTeammates = useFeatureFlag(enableAgentTeammates);
+  const agentTeammatesOn = () =>
+    !agentTeammates().loading && agentTeammates().enabled;
   const team = useCurrentTeamQuery();
   const names = useUserNames({
     userIds: () =>
@@ -144,6 +157,12 @@ function PasswordsTeamView() {
               const viewer = new AbortController();
               onCleanup(() => viewer.abort());
               const isCurrent = () => isCurrentQueryAccount(current.account);
+              // A team's vault id is its team's id.
+              const metadata = createGraphqlVaultMetadata(
+                getGraphqlSoupClient(),
+                current.teamId,
+                hasLiveGraphqlCache
+              );
               return (
                 <PasswordsProvider
                   value={{
@@ -155,6 +174,7 @@ function PasswordsTeamView() {
                       isCurrent,
                       signal: viewer.signal,
                     }),
+                    metadata,
                     recipients,
                     recipientsLoading: () =>
                       team.isLoading || names().some((name) => name.loading),
@@ -177,10 +197,14 @@ function PasswordsTeamView() {
                     onGuard={(next) => {
                       guard = next;
                     }}
-                    agentRequests={createAgentRequestSource(current.teamId, {
-                      isCurrent,
-                      signal: viewer.signal,
-                    })}
+                    agentRequests={
+                      agentTeammatesOn()
+                        ? createAgentRequestSource(current.teamId, {
+                            isCurrent,
+                            signal: viewer.signal,
+                          })
+                        : undefined
+                    }
                     focus={focus()}
                   />
                 </PasswordsProvider>

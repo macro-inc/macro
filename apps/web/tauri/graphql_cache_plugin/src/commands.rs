@@ -27,7 +27,7 @@ use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
 use cache_core::meta::Schema;
 use cache_core::query_inspection::{CachedQueryInstance, CachedQueryVariant};
 use cache_core::search::{SearchPage, SearchRequest};
-use cache_core::sync::SyncStartArgs;
+use cache_core::sync::{SyncLaneState, SyncStartArgs};
 use cache_core::{
     engine::HydrationScope,
     people::{
@@ -1461,4 +1461,14 @@ pub async fn graphql_cache_sync_fence(
 ) -> Result<(), String> {
     engine_handle(&state)?.sync_fence(keys).await;
     Ok(())
+}
+
+/// Saved state of every streamed sync lane that has run against this
+/// database, for the app's sync debug view. Only reads, between a run's
+/// frames (`EngineHandle::sync_lane_states`).
+#[tauri::command]
+pub async fn graphql_cache_sync_lanes(
+    state: State<'_, CacheState>,
+) -> Result<Vec<SyncLaneState>, String> {
+    engine_handle(&state)?.sync_lane_states().await
 }

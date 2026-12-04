@@ -1,6 +1,9 @@
 //! A person's email drafts, as the email domain's repository keeps them.
 
+use std::collections::HashSet;
+
 use email::domain::models::MessageRow;
+use email::domain::models::link::is_own_inbox;
 use email::domain::ports::EmailRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -30,16 +33,7 @@ where
         user: &MacroUserIdStr<'_>,
         draft: Uuid,
     ) -> Result<Option<FoundDraft>, Self::Err> {
-        // Only the person's own inboxes: an inbox delegated to them is
-        // someone else's mail.
-        let own: Vec<Uuid> = self
-            .0
-            .inboxes_for_macro_id(user.clone())
-            .await?
-            .into_iter()
-            .filter(|link| link.macro_id == *user)
-            .map(|link| link.id)
-            .collect();
+        let own = self.own_inboxes(user).await?;
         if own.is_empty() {
             return Ok(None);
         }
@@ -60,6 +54,33 @@ where
             .find(|message| message.db_id == draft)
             .and_then(|message| text_of(&message));
         Ok(Some(FoundDraft { thread, preview }))
+    }
+
+    async fn unsent_email_drafts(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        drafts: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Self::Err> {
+        if drafts.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let own = self.own_inboxes(user).await?;
+        self.0.unsent_draft_ids(drafts, &own).await
+    }
+}
+
+impl<R: EmailRepo> EmailSuggestionDrafts<R> {
+    /// The person's own inboxes: an inbox delegated to them is someone
+    /// else's mail.
+    async fn own_inboxes(&self, user: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, R::Err> {
+        Ok(self
+            .0
+            .inboxes_for_macro_id(user.clone())
+            .await?
+            .into_iter()
+            .filter(|link| is_own_inbox(&link.macro_id, user.as_ref()))
+            .map(|link| link.id)
+            .collect())
     }
 }
 

@@ -1,4 +1,4 @@
-//! CRM planning and writes, shared by every CRM importer (HubSpot first). Each
+//! CRM planning and writes, shared by the HubSpot and Attio importers. Each
 //! source reads its own inventory and converts it into a [`plan::CrmInventory`];
 //! from there planning and writing are the same. Deterministic: there is no
 //! decision model; every object Macro CRM can hold is copied, and what it
@@ -23,14 +23,26 @@ use crate::domain::models::{
     NotionPlanItem, ScanCounts, TeamClaim, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, CrmImportWriter, DealOutcome, EntityCreator, ImportError, ImportRepo,
-    NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result, SlackWorkspaceSource,
-    WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, CrmContended, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch,
+    CrmRecordKind, CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim,
+    HeldWrite, ImportError, ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo,
+    Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod plan;
 #[cfg(test)]
 mod test;
+
+/// Whether the source connection a CRM plan was read through still stands,
+/// run as the last step before its rows are staged.
+#[async_trait::async_trait]
+pub(in crate::domain::service) trait StagingCheck: Send + Sync {
+    /// Fails when what was read may no longer be the user's to import.
+    async fn still_current(&self) -> Result<()>;
+}
+
+/// A source's staging check, when it has one.
+pub(in crate::domain::service) type BoxedStagingCheck = Box<dyn StagingCheck>;
 
 /// The ledger kinds one CRM source stages, by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +61,14 @@ impl CrmKinds {
         company: ImportKind::HubspotCompany,
         contact: ImportKind::HubspotContact,
         deal: ImportKind::HubspotDeal,
+    };
+
+    pub(in crate::domain::service) const ATTIO: Self = Self {
+        source: ImportSource::Attio,
+        pipeline: ImportKind::AttioPipeline,
+        company: ImportKind::AttioCompany,
+        contact: ImportKind::AttioPerson,
+        deal: ImportKind::AttioDeal,
     };
 
     /// Kinds in write order: what a later kind links to is written first.
@@ -144,13 +164,17 @@ pub(in crate::domain::service) struct CrmMeta {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub losses: Vec<CrmLoss>,
     /// Named apart from the shared report's text `summary`. Its stored name
-    /// predates other CRM sources and stays.
+    /// predates Attio and stays.
     #[serde(
         default,
         rename = "hubspotSummary",
         skip_serializing_if = "Option::is_none"
     )]
     pub summary: Option<PlanSummary>,
+    /// The CRM team the plan was staged for, which the write must still be
+    /// in. Absent on rows an older build staged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<Uuid>,
 }
 
 /// What a write links objects to, kept across its phases.
@@ -194,11 +218,14 @@ where
             .ok_or(ImportError::CrmAccessRequired)?;
         match self.workspace_source {
             ImportSource::Hubspot => self.check_hubspot_connected(user).await,
+            ImportSource::Attio => self.check_attio_connected(user).await,
             ImportSource::Linear
             | ImportSource::Jira
+            | ImportSource::Asana
             | ImportSource::Notion
             | ImportSource::Slack
-            | ImportSource::Clickup => Err(NOT_AVAILABLE),
+            | ImportSource::Clickup
+            | ImportSource::GoogleDrive => Err(NOT_AVAILABLE),
         }
     }
 
@@ -212,7 +239,7 @@ where
         read: impl FnOnce(tokio::sync::watch::Sender<ScanCounts>) -> Read,
     ) -> Result<()>
     where
-        Read: Future<Output = Result<plan::CrmInventory>>,
+        Read: Future<Output = Result<(plan::CrmInventory, Option<BoxedStagingCheck>)>>,
     {
         self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
@@ -223,9 +250,15 @@ where
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
         let (found, ()) = tokio::join!(
             read(counts),
-            super::workspace::scan::record_scan(&self.repo, user, scanned, self.workspace_source)
+            super::workspace::scan::record_scan(
+                &self.repo,
+                user,
+                scanned,
+                self.workspace_source,
+                None
+            )
         );
-        let found = found?;
+        let (found, staging_check) = found?;
         if control.reason().is_some() {
             return Ok(());
         }
@@ -243,13 +276,28 @@ where
         .instrument(tracing::info_span!("import.crm.plan.team_copies"))
         .await?;
         plan::link_existing(&mut rows, &copies)?;
-        super::lifecycle::replace_plan(
-            &self.repo,
-            self.creator.as_ref(),
-            user,
-            self.workspace_source,
-            &rows,
-        )
+        async {
+            super::lifecycle::prepare_replace(
+                &self.repo,
+                self.creator.as_ref(),
+                user,
+                self.workspace_source,
+                &rows,
+                None,
+            )
+            .await?;
+            // Last await before the rows are staged: what was read must still
+            // come from the user's connection, after every ledger lookup.
+            if let Some(check) = staging_check {
+                check
+                    .still_current()
+                    .instrument(tracing::info_span!("import.crm.plan.connection_check"))
+                    .await?;
+            }
+            self.repo
+                .replace_plan(user, self.workspace_source, &rows)
+                .await
+        }
         .instrument(tracing::info_span!("import.crm.plan.stage"))
         .await?;
         self.notify(user).await;
@@ -264,8 +312,11 @@ where
         control: &JobControl,
         kinds: CrmKinds,
     ) -> Result<usize> {
+        // Every write enters here (approved, resumed, adopted or newly
+        // scheduled), so a source whose rollout went off writes nothing.
+        self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
-        let team = self.repo.user_team_id(user).await?;
+        let current = self.repo.user_team_id(user).await?;
         // One read of the ledger serves every phase: each phase adds the
         // records it writes, so later phases link to them.
         let rows = self
@@ -281,6 +332,60 @@ where
                     && row.waiting_on.is_none()
             })
             .collect();
+        // The plan is written into the team it was reviewed for, never the
+        // one the user is in now: a user who moved since gets every object
+        // refused before anything is claimed or asked of CRM. A plan an older
+        // build staged names no team and is written for the current one.
+        let expected = todo.iter().find_map(|row| {
+            serde_json::from_value::<CrmMeta>(row.metadata.clone())
+                .ok()?
+                .team
+        });
+        let team = match expected {
+            Some(expected) if current != Some(expected) => {
+                // Fenced like any row failure: a job whose run was adopted
+                // meanwhile must not stage its successor's rows.
+                for row in &todo {
+                    match self
+                        .repo
+                        .fail_held(
+                            user,
+                            row.id,
+                            &ImportError::CrmTeamChanged.to_string(),
+                            control.lease(),
+                        )
+                        .await
+                    {
+                        Ok(HeldWrite::LeaseLost) => {
+                            control.lose_lease();
+                            return Ok(0);
+                        }
+                        Ok(_) => {}
+                        // As in the write itself: a row held past the bound
+                        // stays importing for a retry, and the rest are still
+                        // refused.
+                        Err(ImportError::LedgerBusy) => {
+                            tracing::warn!(
+                                import_id = %row.id,
+                                "a refused CRM object's ledger row stayed busy"
+                            );
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+                self.notify(user).await;
+                let span = tracing::Span::current();
+                span.record("written", 0);
+                span.record("failed", todo.len());
+                tracing::warn!(
+                    error.kind = crm_error_kind(&ImportError::CrmTeamChanged),
+                    "the CRM write was refused before it started"
+                );
+                return Ok(todo.len());
+            }
+            Some(expected) => Some(expected),
+            None => current,
+        };
         // Records a stopped write already made, read once for the whole write.
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let earlier = self
@@ -354,9 +459,28 @@ where
                         Err(_) if control.handed_over() => return Ok(phase_failed),
                         Err(error) => {
                             phase_failed += 1;
-                            self.repo
-                                .mark_import_failed(user, row.id, &error.to_string())
-                                .await?;
+                            let failed = match self
+                                .repo
+                                .fail_held(user, row.id, &error.to_string(), control.lease())
+                                .await
+                            {
+                                Ok(failed) => failed,
+                                // Its failure could not be recorded either:
+                                // the row stays importing for a retry, and
+                                // the rest of the import goes on.
+                                Err(ImportError::LedgerBusy) => {
+                                    tracing::warn!(
+                                        error.kind = "busy",
+                                        "a CRM object's failure was not recorded"
+                                    );
+                                    HeldWrite::Skipped
+                                }
+                                Err(error) => return Err(error),
+                            };
+                            if failed == HeldWrite::LeaseLost {
+                                control.lose_lease();
+                                return Ok(phase_failed);
+                            }
                         }
                     }
                     self.notify(user).await;
@@ -376,6 +500,14 @@ where
         Ok(failed)
     }
 
+    /// Write one CRM object. Its span records the outcome, and for a failure
+    /// only its kind: CRM's messages can quote the object's name, address or
+    /// stages.
+    #[tracing::instrument(
+        name = "import.crm.write_object",
+        skip_all,
+        fields(entity_id = %row.id, kind = ?row.kind, team_id = ?team, request_id = tracing::field::Empty, outcome = tracing::field::Empty)
+    )]
     async fn write_crm_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -385,8 +517,38 @@ where
         writer: &dyn CrmImportWriter,
         control: &JobControl,
     ) -> Result<Option<Uuid>> {
+        let written = self
+            .write_crm_object_traced(user, row, team, known, writer, control)
+            .await;
+        let span = tracing::Span::current();
+        match &written {
+            Ok((_, outcome)) => span.record("outcome", outcome.as_ref()),
+            Err(ImportError::CrmRecordUnavailable) => span.record("outcome", "unavailable"),
+            Err(error) => {
+                tracing::error!(
+                    error.kind = crm_error_kind(error),
+                    "the CRM object was not written"
+                );
+                span.record("outcome", "failed")
+            }
+        };
+        written.map(|(id, _)| id)
+    }
+
+    async fn write_crm_object_traced(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        team: Option<Uuid>,
+        known: &mut Known,
+        writer: &dyn CrmImportWriter,
+        control: &JobControl,
+    ) -> Result<(Option<Uuid>, WriteOutcome)> {
         let meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
         let team = team.ok_or(ImportError::CrmAccessRequired)?;
+        if meta.team.is_some_and(|planned| planned != team) {
+            return Err(ImportError::CrmTeamChanged);
+        }
         let resolved = claim::resolve(
             || async {
                 if control.reason().is_some() {
@@ -410,48 +572,175 @@ where
                 entity_id,
                 entity_type,
             } => {
+                // The teammate's copy is read through CRM: a merged record
+                // links its survivor, and one that is gone is reported
+                // unavailable, never written again, since a copy hidden from
+                // this user may still be live.
+                let linked = entity_id
+                    .parse()
+                    .map_err(|_| ImportError::NotReady("The team's copy is not a CRM record."))?;
+                let id = self
+                    .recorded_now(user, team, &meta, linked, &mut known.targets, writer)
+                    .await?;
                 // A row that left importing meanwhile is not this write's to
                 // link, so nothing may be filed under it.
+                let linked = HeldClaim {
+                    team: None,
+                    lease: control.lease(),
+                };
                 let marked = self
                     .repo
-                    .mark_imported(user, row.id, &entity_id, &entity_type, None)
+                    .mark_held_imported(user, row.id, &id.to_string(), &entity_type, linked)
                     .await?;
-                return Ok(marked.and_then(|_| entity_id.parse().ok()));
+                return Ok(match marked {
+                    HeldWrite::Done(finish) => {
+                        self.notify_released(&finish.released).await;
+                        (Some(id), WriteOutcome::Linked)
+                    }
+                    HeldWrite::Skipped => (None, WriteOutcome::FencedOut),
+                    HeldWrite::LeaseLost => {
+                        control.lose_lease();
+                        (None, WriteOutcome::FencedOut)
+                    }
+                });
             }
-            TeamClaim::Waiting { .. } => return Ok(None),
+            TeamClaim::Waiting { .. } => return Ok((None, WriteOutcome::Waiting)),
             TeamClaim::Held | TeamClaim::Free => {}
         }
-        // A record created before a crash is reused, never created again.
-        let id = match known.earlier.get(&row.id).copied() {
-            Some(id) => id,
+        // Every ledger update below holds only while this write still holds
+        // the claim and its run's lease: a teammate who took the claim over
+        // finishes the object alone, and this write files nothing under it.
+        let held = HeldClaim {
+            team: Some(team),
+            lease: control.lease(),
+        };
+        // A record created before a crash is reused as CRM holds it now,
+        // never created again.
+        let (id, outcome) = match known.earlier.get(&row.id).copied() {
+            Some(id) => (
+                self.recorded_now(user, team, &meta, id, &mut known.targets, writer)
+                    .await?,
+                WriteOutcome::Journaled,
+            ),
             None => {
-                let (id, created) = self
-                    .find_or_create(user, &meta, &link(row, &meta), known, writer)
+                // The same object in the same team always asks CRM with the
+                // same request, so a create whose answer was lost, by this
+                // write or a teammate's, is found again rather than repeated.
+                let request =
+                    CrmCreateRequest::for_object(team, self.workspace_source, &row.foreign_id);
+                tracing::Span::current()
+                    .record("request_id", tracing::field::display(request.as_uuid()));
+                let (id, outcome) = self
+                    .find_or_create(user, &meta, &link(row, &meta), request, known, writer)
                     .await?;
-                if created {
-                    self.repo
-                        .record_written(
+                if outcome.own() {
+                    let journaled = self
+                        .repo
+                        .record_held_written(
                             user,
-                            &[WrittenObject::own(row.id, WrittenKind::CrmRecord, id)],
+                            &WrittenObject::own(row.id, WrittenKind::CrmRecord, id),
+                            held,
                         )
                         .await?;
+                    match journaled {
+                        HeldWrite::Done(()) => {}
+                        HeldWrite::Skipped => return Ok((None, WriteOutcome::FencedOut)),
+                        HeldWrite::LeaseLost => {
+                            control.lose_lease();
+                            return Ok((None, WriteOutcome::FencedOut));
+                        }
+                    }
                 }
-                id
+                (id, outcome)
             }
         };
-        // The record stays journaled when its row left importing meanwhile,
-        // so a later write reconciles it; this one does not file under it.
+        // The record stays journaled when its row left importing meanwhile
+        // or the claim was lost, so a later write reconciles it; this one
+        // does not file under it.
         let marked = self
             .repo
-            .mark_imported(
+            .mark_held_imported(
                 user,
                 row.id,
                 &id.to_string(),
                 meta.object.entity_type(),
-                Some(team),
+                held,
             )
             .await?;
-        Ok(marked.map(|_| id))
+        match marked {
+            HeldWrite::Done(finish) => {
+                self.notify_released(&finish.released).await;
+                Ok((Some(id), outcome))
+            }
+            HeldWrite::Skipped => Ok((None, WriteOutcome::FencedOut)),
+            HeldWrite::LeaseLost => {
+                control.lose_lease();
+                Ok((None, WriteOutcome::FencedOut))
+            }
+        }
+    }
+
+    /// What CRM record `id`, recorded for this object without a request (a
+    /// stopped write's marker, a teammate's link), is now: its merge
+    /// survivor, else [`ImportError::CrmRecordUnavailable`] once it is gone.
+    async fn recorded_now(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        meta: &CrmMeta,
+        id: Uuid,
+        targets: &mut HashMap<String, Uuid>,
+        writer: &dyn CrmImportWriter,
+    ) -> Result<Uuid> {
+        let target = match &meta.object {
+            CrmObject::Pipeline { .. } => CrmTarget::Pipeline(id),
+            CrmObject::Company { .. } => CrmTarget::Company(id),
+            CrmObject::Contact { .. } => CrmTarget::Contact(id),
+            CrmObject::Deal(deal) => CrmTarget::DealEntry {
+                pipeline: self
+                    .recorded_pipeline(user, team, &deal.pipeline, targets)
+                    .await?,
+                entry: id,
+            },
+        };
+        match writer.resolve(user, team, target).await? {
+            CrmResolved::Live(now) => Ok(now),
+            CrmResolved::Unavailable => Err(ImportError::CrmRecordUnavailable),
+            CrmResolved::TeamChanged => Err(ImportError::CrmTeamChanged),
+        }
+    }
+
+    /// The pipeline a recorded deal entry was made in: the one this import
+    /// took for `key`, else `team`'s copy of it, which may since have gone
+    /// (its entry is then unavailable, not waiting for an import).
+    async fn recorded_pipeline(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        key: &str,
+        targets: &mut HashMap<String, Uuid>,
+    ) -> Result<Uuid> {
+        if let Some(pipeline) = self.linked_target(user, key, targets).await? {
+            return Ok(pipeline);
+        }
+        let copy = self
+            .repo
+            .team_copies(user, &[key.to_owned()])
+            .await?
+            .into_iter()
+            .filter(|copy| copy.status == ImportStatus::Imported && copy.team_id == Some(team))
+            .find_map(|copy| copy.entity_id?.parse().ok());
+        if let Some(pipeline) = copy {
+            return Ok(pipeline);
+        }
+        // The copies are read in the user's current team: one who left the
+        // staged team meanwhile finds none there, a team change.
+        if self.repo.user_team_id(user).await? != Some(team) {
+            return Err(ImportError::CrmTeamChanged);
+        }
+        Err(ImportError::NotReady(
+            "Its pipeline has not been imported. Plan again to retry this deal.",
+        ))
     }
 
     /// The CRM record `key` became. One a teammate's write linked after this
@@ -482,17 +771,20 @@ where
         Ok(target)
     }
 
-    /// The CRM record for one object: an existing one by its natural key
-    /// (domain, any address, the deal's link), or a new one. `true` when it
-    /// was created.
+    /// The CRM record for one object, and how it was found: what its request
+    /// made before (a company, contact or deal entry, asked first; a
+    /// pipeline's create returns its own replay), else an existing record by
+    /// its natural key (the domain, the primary address, the deal's link),
+    /// else a new one.
     async fn find_or_create(
         &self,
         user: &MacroUserIdStr<'static>,
         meta: &CrmMeta,
         link: &str,
+        request: CrmCreateRequest,
         known: &mut Known,
         writer: &dyn CrmImportWriter,
-    ) -> Result<(Uuid, bool)> {
+    ) -> Result<(Uuid, WriteOutcome)> {
         let Known {
             targets,
             left_out,
@@ -501,32 +793,79 @@ where
             ..
         } = known;
         match &meta.object {
-            CrmObject::Pipeline { stages } => Ok((
+            CrmObject::Pipeline { stages } => made(
                 writer
-                    .create_deal_pipeline(user, &meta.title, stages)
+                    .create_deal_pipeline(user, &meta.title, stages, request)
                     .await?,
-                true,
-            )),
+            ),
             CrmObject::Company { domain } => {
-                if let Some(domain) = domain
-                    && let Some(existing) = writer.company_by_domain(user, domain).await?
+                // What the request made comes first: a company it made and the
+                // user renamed or merged is still the one, and its domain may
+                // since name another.
+                match writer
+                    .requested(user, CrmRecordKind::Company, request, None)
+                    .await?
                 {
-                    return Ok((existing, false));
+                    CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
+                        return Ok((id, WriteOutcome::Replayed));
+                    }
+                    CrmRequested::Unavailable => return Err(ImportError::CrmRecordUnavailable),
+                    CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                    CrmRequested::Fresh => {}
                 }
-                Ok((
+                if let Some(domain) = domain {
+                    match writer
+                        .company_by_domain(user, request.team(), domain)
+                        .await?
+                    {
+                        CrmMatch::Existing(existing) => {
+                            return Ok((existing, WriteOutcome::Matched));
+                        }
+                        CrmMatch::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                        CrmMatch::Missing => {}
+                    }
+                }
+                made(
                     writer
-                        .create_company(user, &meta.title, domain.as_deref())
+                        .create_company(user, &meta.title, domain.as_deref(), request)
                         .await?,
-                    true,
-                ))
+                )
             }
             CrmObject::Contact { emails, company } => {
+                // What the request made comes first: a contact it made but did
+                // not finish (its further addresses) is finished by its id,
+                // wherever it is filed now, never mistaken for another contact
+                // holding the address and never resolved through its company.
+                match writer
+                    .requested(user, CrmRecordKind::Contact, request, None)
+                    .await?
+                {
+                    CrmRequested::Made(id) => return Ok((id, WriteOutcome::Replayed)),
+                    CrmRequested::Unavailable => return Err(ImportError::CrmRecordUnavailable),
+                    CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                    CrmRequested::Unfinished(_) => {
+                        let contact = NewCrmContact {
+                            name: meta.title.clone(),
+                            emails: emails.clone(),
+                            company: None,
+                        };
+                        return made(writer.create_contact(user, &contact, request).await?);
+                    }
+                    CrmRequested::Fresh => {}
+                }
                 // Only the primary address identifies a contact: a further
                 // address another contact holds must not merge the two.
-                if let Some(primary) = emails.first()
-                    && let Some(existing) = writer.contact_by_email(user, primary).await?
-                {
-                    return Ok((existing, false));
+                if let Some(primary) = emails.first() {
+                    match writer
+                        .contact_by_email(user, request.team(), primary)
+                        .await?
+                    {
+                        CrmMatch::Existing(existing) => {
+                            return Ok((existing, WriteOutcome::Matched));
+                        }
+                        CrmMatch::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                        CrmMatch::Missing => {}
+                    }
                 }
                 let company = match company.as_deref() {
                     None => None,
@@ -544,7 +883,7 @@ where
                     emails: emails.clone(),
                     company,
                 };
-                Ok((writer.create_contact(user, &contact).await?, true))
+                made(writer.create_contact(user, &contact, request).await?)
             }
             CrmObject::Deal(deal) => {
                 let pipeline = self
@@ -553,6 +892,20 @@ where
                     .ok_or(ImportError::NotReady(
                         "Its pipeline has not been imported. Plan again to retry this deal.",
                     ))?;
+                // What the request made comes first: it needs only the
+                // pipeline, and stands even if a later review left the
+                // deal's company out.
+                match writer
+                    .requested(user, CrmRecordKind::DealEntry, request, Some(pipeline))
+                    .await?
+                {
+                    CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
+                        return Ok((id, WriteOutcome::Replayed));
+                    }
+                    CrmRequested::Unavailable => return Err(ImportError::CrmRecordUnavailable),
+                    CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                    CrmRequested::Fresh => {}
+                }
                 if left_out.contains(deal.company.as_str()) {
                     return Err(ImportError::NotReady(
                         "Its company was left out of the import, and a pipeline entry tracks a company.",
@@ -576,7 +929,7 @@ where
                     ),
                 };
                 if let Some(existing) = entries.get(&kinds.deal_link(link)) {
-                    return Ok((*existing, false));
+                    return Ok((*existing, WriteOutcome::Matched));
                 }
                 let entry = NewDealEntry {
                     company,
@@ -589,9 +942,13 @@ where
                     owner: deal.owner.clone(),
                     link: link.to_owned(),
                 };
-                let added = writer.add_deal_entry(user, pipeline, &entry).await?;
+                let (added, outcome) = made(
+                    writer
+                        .add_deal_entry(user, pipeline, &entry, request)
+                        .await?,
+                )?;
                 entries.insert(kinds.deal_link(link), added);
-                Ok((added, true))
+                Ok((added, outcome))
             }
         }
     }
@@ -675,8 +1032,11 @@ pub(in crate::domain::service) fn report<'a>(
         } else if row.kind == kinds.deal {
             report.deals += 1;
         }
-        // A teammate's copy counts from the plan on, not once it is linked.
-        if row.status != ImportStatus::Discarded && meta.plan.already_imported.is_some() {
+        // A teammate's copy counts from the plan on, not once it is linked;
+        // one whose own write then failed is that review's failure.
+        let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
+        if row.status != ImportStatus::Discarded && !failed && meta.plan.already_imported.is_some()
+        {
             report.already_imported += 1;
         }
         for &loss in &meta.losses {
@@ -771,4 +1131,66 @@ pub(in crate::domain::service) fn withdraw_kept_companies<'a>(
         loss.count = loss.count.saturating_sub(kept);
     }
     report.losses.retain(|loss| loss.count > 0);
+}
+
+/// The record a CRM create got, and how; one the request made before and
+/// the user deleted since is not made again.
+fn made(created: CrmCreated) -> Result<(Uuid, WriteOutcome)> {
+    match created {
+        CrmCreated::Created(id) => Ok((id, WriteOutcome::Created)),
+        CrmCreated::Replayed(id) => Ok((id, WriteOutcome::Replayed)),
+        CrmCreated::Resumed(id) => Ok((id, WriteOutcome::Resumed)),
+        CrmCreated::Matched(id) => Ok((id, WriteOutcome::Matched)),
+        CrmCreated::Unavailable => Err(ImportError::CrmRecordUnavailable),
+        CrmCreated::TeamChanged => Err(ImportError::CrmTeamChanged),
+    }
+}
+
+/// How one CRM object's write ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+enum WriteOutcome {
+    /// CRM made it now.
+    Created,
+    /// What the request made before, read ahead of any natural key.
+    Replayed,
+    /// A contact the request made but did not finish, finished now.
+    Resumed,
+    /// An existing record with the object's natural key.
+    Matched,
+    /// The record this write journaled before it stopped.
+    Journaled,
+    /// A teammate's copy, linked.
+    Linked,
+    /// Waiting on a teammate's write of it.
+    Waiting,
+    /// Left importing: the row left `importing`, a teammate took its claim
+    /// over, or the run's lease lapsed, so this write filed nothing.
+    FencedOut,
+}
+
+impl WriteOutcome {
+    /// Whether the record is the import's own, so the ledger journals it.
+    fn own(self) -> bool {
+        matches!(
+            self,
+            WriteOutcome::Created | WriteOutcome::Replayed | WriteOutcome::Resumed
+        )
+    }
+}
+
+/// The kind of a failed CRM object write, for telemetry.
+fn crm_error_kind(error: &ImportError) -> &'static str {
+    match error {
+        ImportError::CrmTeamChanged => "team_changed",
+        ImportError::CrmRecordUnavailable => "unavailable",
+        ImportError::LedgerBusy => "busy",
+        ImportError::CrmAccessRequired => "crm_access",
+        ImportError::NotReady(_) => "not_ready",
+        ImportError::Other(error) if error.downcast_ref::<CrmContended>().is_some() => "contended",
+        ImportError::Metadata(_) => "metadata",
+        ImportError::Db(_) => "ledger",
+        ImportError::Other(_) => "crm",
+        _ => "other",
+    }
 }

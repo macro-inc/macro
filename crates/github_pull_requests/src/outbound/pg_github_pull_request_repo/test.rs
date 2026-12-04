@@ -43,6 +43,9 @@ fn row(github_key: &str, repository_id: Option<i64>) -> GithubPullRequestRow {
         requested_reviewer_github_user_ids: vec!["8".to_string()],
         participant_github_user_ids: vec!["42".to_string(), "8".to_string()],
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: Vec::new(),
+        default_branch: None,
         assignees: Vec::new(),
         labels: Vec::new(),
         reviews: Vec::new(),
@@ -300,6 +303,12 @@ async fn lookup_reads_back_the_stored_row(pool: PgPool) {
     let repo = PgGithubPullRequestRepo::new(pool);
     let stored = GithubPullRequestRow {
         draft: true,
+        github_created_at: Some("2026-11-01T10:00:00Z".parse().unwrap()),
+        requested_reviewers: vec![GithubPullRequestUser {
+            github_user_id: "8".to_string(),
+            login: Some("reviewer".to_string()),
+        }],
+        default_branch: Some("main".to_string()),
         assignees: vec![GithubPullRequestUser {
             github_user_id: "7".to_string(),
             login: Some("hubot".to_string()),
@@ -329,6 +338,16 @@ async fn lookup_reads_back_the_stored_row(pool: PgPool) {
         .await
         .expect("upsert should succeed");
 
+    assert_eq!(
+        repo.pull_request_row("macro/app/pull/7").await.unwrap(),
+        Some(stored.clone())
+    );
+    let sparse = crate::domain::models::GithubPullRequestWrite::from_metadata(&serde_json::json!({
+        "githubKey":"macro/app/pull/7", "owner":"macro", "repo":"app", "number":7,
+        "url":"https://github.com/macro/app/pull/7", "displayName":"PR"
+    }))
+    .unwrap();
+    repo.upsert_row(&sparse).await.unwrap();
     assert_eq!(
         repo.pull_request_row("macro/app/pull/7").await.unwrap(),
         Some(stored)
@@ -396,4 +415,582 @@ async fn partial_git_refs_replace_name_and_sha_together(pool: PgPool) {
             );
         }
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn linked_people_stay_source_scoped_and_resolve_current_links(pool: PgPool) {
+    use foreign_entity::domain::models::SourceId;
+    use macro_user_id::user_id::MacroUserIdStr;
+    use std::collections::BTreeMap;
+
+    let team_id = uuid::Uuid::now_v7();
+    let other_team = uuid::Uuid::now_v7();
+    for email in [
+        "a@example.com",
+        "b@example.com",
+        "viewer@example.com",
+        "outside@example.com",
+    ] {
+        let id = uuid::Uuid::now_v7();
+        sqlx::query!("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)", id, email)
+            .execute(&pool).await.unwrap();
+        let user_id = format!("macro|{email}");
+        sqlx::query!(
+            r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#,
+            user_id,
+            email,
+            id
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!("INSERT INTO github_links (id, macro_id, fusionauth_user_id, github_username, github_user_id) VALUES ($1, $2, $3, 'reviewer', '42')", uuid::Uuid::now_v7(), user_id, id)
+            .execute(&pool).await.unwrap();
+    }
+    for (id, slug, owner) in [
+        (team_id, "REVIEW", "macro|viewer@example.com"),
+        (other_team, "OTHER", "macro|outside@example.com"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO team (id, name, owner_id, slug) VALUES ($1, 'Review team', $2, $3)",
+            id,
+            owner,
+            slug
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    for user_id in [
+        "macro|a@example.com",
+        "macro|b@example.com",
+        "macro|viewer@example.com",
+    ] {
+        sqlx::query!(
+            "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+            team_id,
+            user_id
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, 'macro|outside@example.com', 'member')", other_team)
+        .execute(&pool).await.unwrap();
+    sqlx::query!("INSERT INTO github_links (id, macro_id, fusionauth_user_id, github_username, github_user_id) VALUES ($1, 'macro|outside@example.com', $2, 'outside-only', '43')", uuid::Uuid::now_v7(), uuid::Uuid::now_v7())
+        .execute(&pool).await.unwrap();
+
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
+    let viewer = MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).unwrap();
+    let outside = MacroUserIdStr::try_from("macro|outside@example.com".to_string()).unwrap();
+    let source = SourceId::team(team_id);
+    let ids = vec!["42".to_string(), "43".to_string(), "999".to_string()];
+    assert_eq!(
+        repo.linked_macro_users(&ids, &source, &viewer)
+            .await
+            .unwrap(),
+        BTreeMap::from([("42".to_string(), viewer.to_string())])
+    );
+    assert!(
+        repo.linked_macro_users(&ids, &source, &outside)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        repo.linked_macro_users(&ids, &SourceId::user(outside.to_string()), &outside)
+            .await
+            .unwrap(),
+        BTreeMap::from([
+            ("42".to_string(), outside.to_string()),
+            ("43".to_string(), outside.to_string()),
+        ])
+    );
+    assert!(
+        repo.linked_macro_users(&ids, &SourceId::user(outside.to_string()), &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.linked_macro_users(&[], &source, &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Related stack records resolve only inside the anchor source, even when keys repeat.
+    let team_record = uuid::Uuid::now_v7();
+    let other_record = uuid::Uuid::now_v7();
+    let personal_record = uuid::Uuid::now_v7();
+    for (id, source_id, source_type) in [
+        (team_record, team_id.to_string(), "team"),
+        (other_record, other_team.to_string(), "team"),
+        (personal_record, outside.to_string(), "user"),
+    ] {
+        sqlx::query!("INSERT INTO foreign_entity (id, foreign_entity_id, foreign_entity_source, stored_for_id, stored_for_auth_entity) VALUES ($1, 'Owner/Repo/pull/7', 'github_pull_request', $2, $3)", id, source_id, source_type)
+            .execute(&pool).await.unwrap();
+    }
+    let stack_keys = vec![
+        "owner/repo/pull/7".to_string(),
+        "owner/repo/pull/999".to_string(),
+    ];
+    assert_eq!(
+        repo.stack_pr_ids(&stack_keys, &source, &viewer)
+            .await
+            .unwrap(),
+        BTreeMap::from([(stack_keys[0].clone(), team_record)])
+    );
+    assert!(
+        repo.stack_pr_ids(&stack_keys, &source, &outside)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        repo.stack_pr_ids(&stack_keys, &SourceId::user(outside.to_string()), &outside)
+            .await
+            .unwrap(),
+        BTreeMap::from([(stack_keys[0].clone(), personal_record)])
+    );
+    assert!(
+        repo.stack_pr_ids(&stack_keys, &SourceId::user(outside.to_string()), &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.stack_pr_ids(&[], &source, &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.stack_pr_ids(&vec![stack_keys[0].clone(); 1001], &source, &viewer)
+            .await
+            .is_err()
+    );
+    sqlx::query!("DELETE FROM github_links WHERE macro_id = 'macro|viewer@example.com'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.linked_macro_users(&ids, &source, &viewer)
+            .await
+            .unwrap(),
+        BTreeMap::from([("42".to_string(), "macro|a@example.com".to_string())])
+    );
+    sqlx::query!(
+        "DELETE FROM team_user WHERE team_id = $1 AND user_id = 'macro|viewer@example.com'",
+        team_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.linked_macro_users(&ids, &source, &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_snapshots_change_only_supplied_existing_rows_and_clear_canonical_ids(pool: PgPool) {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource, CodeReviewStackStatus,
+        GithubPullRequestStackUpdate,
+    };
+
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
+    for (number, key) in [(7, "macro/app/pull/7"), (8, "macro/app/pull/8")] {
+        let mut stored = row(key, Some(99));
+        stored.number = number;
+        repo.upsert_row(&stored.into()).await.unwrap();
+    }
+    let member = uuid::Uuid::now_v7();
+    sqlx::query!("INSERT INTO foreign_entity (id, foreign_entity_id, foreign_entity_source, stored_for_id, stored_for_auth_entity) VALUES ($1, 'macro/app/pull/7', 'github_pull_request', 'source', 'user')", member)
+        .execute(&pool).await.unwrap();
+    let stack = CodeReviewStack {
+        id: "native-stack".into(),
+        source: CodeReviewStackSource::ProviderNative,
+        position: 1,
+        items: vec![CodeReviewStackItem {
+            provider_id: "provider-7".into(),
+            macro_pr_id: Some(uuid::Uuid::nil()),
+            number: 7,
+            title: "Stored title".into(),
+            status: CodeReviewStackStatus::Open,
+            url: "https://github.com/macro/app/pull/7".into(),
+        }],
+    };
+    let update = GithubPullRequestStackUpdate {
+        github_key: "macro/app/pull/7".into(),
+        stack: Some(stack.clone()),
+    };
+    let changed = repo
+        .update_stacks(
+            99,
+            &[
+                update.clone(),
+                GithubPullRequestStackUpdate {
+                    github_key: "macro/app/pull/missing".into(),
+                    stack: Some(stack.clone()),
+                },
+            ],
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed.get("macro/app/pull/7"), Some(&vec![member]));
+    assert_eq!(changed.len(), 1);
+    let stored = repo
+        .stored_stack("macro/app/pull/7")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.items[0].macro_pr_id, None);
+    assert_eq!(stored.items[0].title, "Stored title");
+    assert_eq!(repo.stored_stack("macro/app/pull/8").await.unwrap(), None);
+    let snapshots = repo
+        .stored_stacks(
+            99,
+            &[
+                "macro/app/pull/7".into(),
+                "macro/app/pull/8".into(),
+                "macro/app/pull/9".into(),
+            ],
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshots.len(), 2);
+    assert_eq!(
+        snapshots.get("macro/app/pull/7"),
+        Some(&Some(stored.clone()))
+    );
+    assert_eq!(snapshots.get("macro/app/pull/8"), Some(&None));
+    assert!(repo.stored_stacks(99, &[]).await.unwrap().is_empty());
+    assert!(
+        repo.stored_stacks(99, &vec!["macro/app/pull/7".into(); 1001])
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        repo.update_stacks(99, &[update])
+            .await
+            .unwrap()
+            .get("macro/app/pull/7"),
+        Some(&vec![member])
+    );
+
+    repo.upsert_row(&row("macro/app/pull/7", Some(99)).into())
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.stored_stack("macro/app/pull/7").await.unwrap(),
+        Some(stored)
+    );
+    assert_eq!(
+        repo.update_stacks(
+            99,
+            &[GithubPullRequestStackUpdate {
+                github_key: "macro/app/pull/7".into(),
+                stack: None,
+            }]
+        )
+        .await
+        .unwrap()
+        .get("macro/app/pull/7"),
+        Some(&vec![member])
+    );
+    assert_eq!(repo.stored_stack("macro/app/pull/7").await.unwrap(), None);
+    assert_eq!(
+        repo.update_stacks(
+            99,
+            &[GithubPullRequestStackUpdate {
+                github_key: "macro/app/pull/7".into(),
+                stack: None,
+            }]
+        )
+        .await
+        .unwrap()
+        .get("macro/app/pull/7"),
+        Some(&vec![member])
+    );
+    assert!(
+        repo.update_stacks(
+            99,
+            &vec![
+                GithubPullRequestStackUpdate {
+                    github_key: "macro/app/pull/7".into(),
+                    stack: None,
+                };
+                2001
+            ]
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(repo.stored_stack("macro/app/pull/8").await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_payload_chunks_commit_atomically(pool: PgPool) {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackSource, GithubPullRequestStackUpdate,
+    };
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
+    let mut updates = Vec::new();
+    for number in 1..=201 {
+        let key = format!("chunk/repo/pull/{number}");
+        let mut stored = row(&key, Some(99));
+        stored.number = number;
+        repo.upsert_row(&stored.into()).await.unwrap();
+        updates.push(GithubPullRequestStackUpdate {
+            github_key: key,
+            stack: Some(CodeReviewStack {
+                id: "accepted".into(),
+                source: CodeReviewStackSource::ProviderNative,
+                position: 1,
+                items: Vec::new(),
+            }),
+        });
+    }
+    sqlx::query!("ALTER TABLE github_pull_request ADD CONSTRAINT test_stack_rejected CHECK (code_review_stack->>'id' <> 'rejected')")
+        .execute(&pool).await.unwrap();
+    updates[200].stack.as_mut().unwrap().id = "rejected".into();
+    assert!(repo.update_stacks(99, &updates).await.is_err());
+    assert!(
+        repo.stored_stack(&updates[0].github_key)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        repo.stored_stack(&updates[100].github_key)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    updates[200].stack.as_mut().unwrap().id = "accepted".into();
+    assert_eq!(repo.update_stacks(99, &updates).await.unwrap().len(), 201);
+    assert_eq!(
+        repo.stored_stack(&updates[200].github_key)
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        "accepted"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_guards_leave_single_connection_data_pool_available(pool: PgPool) {
+    use crate::domain::models::GithubPullRequestStackUpdate;
+    use std::time::Duration;
+
+    let data = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let repo = PgGithubPullRequestRepo::new(data.clone());
+    repo.upsert_row(&row("macro/app/pull/7", Some(99)).into())
+        .await
+        .unwrap();
+
+    let guards = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut guards = Vec::new();
+        for number in 0..5 {
+            guards.push(
+                repo.lock_stack_sync(&format!("owner/repo-{number}"))
+                    .await
+                    .unwrap(),
+            );
+        }
+        assert_eq!(repo.stored_stack("macro/app/pull/7").await.unwrap(), None);
+        assert_eq!(
+            repo.stored_stacks(99, &["macro/app/pull/7".into()])
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            repo.update_stacks(
+                99,
+                &[GithubPullRequestStackUpdate {
+                    github_key: "macro/app/pull/7".into(),
+                    stack: None,
+                }]
+            )
+            .await
+            .unwrap()
+            .len(),
+            1
+        );
+        guards
+    })
+    .await
+    .expect("all guard slots must leave data reads and writes available");
+
+    assert_eq!(data.size(), 1);
+    drop(guards);
+    tokio::time::timeout(Duration::from_secs(2), repo.lock_stack_sync("OWNER/REPO-0"))
+        .await
+        .expect("dropping a guard must release the repository lock")
+        .unwrap();
+    data.close().await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_batch_resolves_case_variants_to_stored_keys(pool: PgPool) {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackSource, GithubPullRequestStackUpdate,
+    };
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
+    repo.upsert_row(&row("Macro/App/pull/7", Some(99)).into())
+        .await
+        .unwrap();
+    let source_a = uuid::Uuid::now_v7();
+    let source_b = uuid::Uuid::now_v7();
+    sqlx::query!("INSERT INTO foreign_entity (id, foreign_entity_id, foreign_entity_source, stored_for_id, stored_for_auth_entity) VALUES ($1, 'macro/app/pull/7', 'github_pull_request', 'source-a', 'user'), ($2, 'MACRO/APP/pull/7', 'github_pull_request', 'source-b', 'user')", source_a, source_b)
+        .execute(&pool).await.unwrap();
+    let resolved = repo
+        .stored_stacks(99, &["macro/app/pull/7".into()])
+        .await
+        .unwrap();
+    assert_eq!(
+        resolved.keys().cloned().collect::<Vec<_>>(),
+        vec!["Macro/App/pull/7"]
+    );
+    let stack = CodeReviewStack {
+        id: "native-stack".into(),
+        source: CodeReviewStackSource::ProviderNative,
+        position: 1,
+        items: Vec::new(),
+    };
+    let updates = resolved
+        .into_keys()
+        .map(|github_key| GithubPullRequestStackUpdate {
+            github_key,
+            stack: Some(stack.clone()),
+        })
+        .collect::<Vec<_>>();
+    let refreshed = repo.update_stacks(99, &updates).await.unwrap();
+    assert_eq!(
+        refreshed["Macro/App/pull/7"]
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from([source_a, source_b])
+    );
+    let unchanged = repo.update_stacks(99, &updates).await.unwrap();
+    assert_eq!(
+        unchanged["Macro/App/pull/7"]
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from([source_a, source_b])
+    );
+    assert_eq!(
+        repo.stored_stack("Macro/App/pull/7").await.unwrap(),
+        Some(stack.clone())
+    );
+    assert_eq!(
+        repo.stored_stacks(99, &["MACRO/APP/pull/7".into()])
+            .await
+            .unwrap()["Macro/App/pull/7"],
+        Some(stack)
+    );
+    repo.update_stacks(
+        99,
+        &[GithubPullRequestStackUpdate {
+            github_key: "Macro/App/pull/7".into(),
+            stack: None,
+        }],
+    )
+    .await
+    .unwrap();
+    assert_eq!(repo.stored_stack("Macro/App/pull/7").await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_batch_resolves_by_verified_repository_and_number(pool: PgPool) {
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) VALUES ('Macro/App/pull/7', 99, 7, 'Macro', 'App'), ('macro/app/pull/7', 99, 8, 'macro', 'app')")
+        .execute(&pool).await.unwrap();
+    let repo = PgGithubPullRequestRepo::new(pool);
+    let resolved = repo
+        .stored_stacks(99, &["macro/app/pull/7".into()])
+        .await
+        .unwrap();
+    assert_eq!(
+        resolved.keys().collect::<Vec<_>>(),
+        vec!["Macro/App/pull/7"]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_updates_reject_reused_repository_names_and_unknown_identity(pool: PgPool) {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackSource, GithubPullRequestStackUpdate,
+    };
+    let repo = PgGithubPullRequestRepo::new(pool);
+    repo.upsert_row(&row("Macro/App/pull/7", Some(99)).into())
+        .await
+        .unwrap();
+    repo.upsert_row(&row("Macro/App/pull/8", None).into())
+        .await
+        .unwrap();
+    let updates = vec![
+        GithubPullRequestStackUpdate {
+            github_key: "Macro/App/pull/7".into(),
+            stack: Some(CodeReviewStack {
+                id: "different-repository".into(),
+                source: CodeReviewStackSource::ProviderNative,
+                position: 1,
+                items: Vec::new(),
+            }),
+        },
+        GithubPullRequestStackUpdate {
+            github_key: "Macro/App/pull/8".into(),
+            stack: None,
+        },
+    ];
+    assert!(
+        repo.stored_stacks(100, &["macro/app/pull/7".into(), "macro/app/pull/8".into()])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(repo.update_stacks(100, &updates).await.unwrap().is_empty());
+    assert!(
+        repo.update_stacks(99, &updates[1..])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(repo.stored_stack("Macro/App/pull/7").await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_batch_scopes_case_ambiguity_to_verified_repository(pool: PgPool) {
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) VALUES ('Macro/App/pull/7',99,7,'Macro','App'), ('macro/app/pull/7',100,7,'macro','app')")
+        .execute(&pool).await.unwrap();
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
+    let first = repo
+        .stored_stacks(99, &["macro/app/pull/7".into()])
+        .await
+        .unwrap();
+    let second = repo
+        .stored_stacks(100, &["Macro/App/pull/7".into()])
+        .await
+        .unwrap();
+    assert_eq!(first.keys().collect::<Vec<_>>(), vec!["Macro/App/pull/7"]);
+    assert_eq!(second.keys().collect::<Vec<_>>(), vec!["macro/app/pull/7"]);
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) SELECT 'macro/app/pull/' || n, 99, n, 'macro', 'app' FROM generate_series(8,1006) n")
+        .execute(&pool).await.unwrap();
+    let keys = (7..=1006)
+        .map(|n| format!("macro/app/pull/{n}"))
+        .collect::<Vec<_>>();
+    assert_eq!(repo.stored_stacks(99, &keys).await.unwrap().len(), 1000);
 }

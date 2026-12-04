@@ -153,9 +153,39 @@ fn an_unknown_time_zone_is_bad_input() {
         task_id: ID(TASK.to_string()),
         time_zone: Some("Mars/Olympus".to_string()),
         started_at: None,
+        planned_session_id: None,
+        restore_session: None,
     }
     .into_domain()
     .unwrap_err();
+    assert_eq!(code(&error), Some(Value::from("BAD_USER_INPUT")));
+}
+
+#[test]
+fn a_restore_names_the_session_to_plan_again() {
+    let start = |starts_at: &str| StartTimerInput {
+        id: ID(ENTRY.to_string()),
+        task_id: ID(TASK.to_string()),
+        time_zone: None,
+        started_at: None,
+        planned_session_id: None,
+        restore_session: Some(RestoreSessionInput {
+            session_id: ID(ENTRY.to_string()),
+            starts_at: starts_at.to_string(),
+            ends_at: "2026-11-20T10:00:00Z".to_string(),
+        }),
+    };
+
+    let (_, restore) = start("2026-11-20T09:00:00Z").into_domain().unwrap();
+    assert_eq!(
+        restore.restore_session,
+        Some(ReplacedSession {
+            id: ENTRY.parse().unwrap(),
+            starts_at: Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap(),
+            ends_at: Utc.with_ymd_and_hms(2026, 11, 20, 10, 0, 0).unwrap(),
+        })
+    );
+    let error = start("nine o'clock").into_domain().unwrap_err();
     assert_eq!(code(&error), Some(Value::from("BAD_USER_INPUT")));
 }
 

@@ -134,10 +134,15 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     /// `UpdateConflict` on a stale revision or a concurrent claim; never
     /// overwrite execution state. `activation` is set when the update makes
     /// an inactive routine active, and is checked as in `create_action`.
+    /// `spawned_by` is the run that spawned a sub-routine again, recorded in
+    /// the same write as its new configuration so a retry of that run never
+    /// sees one without the other; a routine with no parent keeps none.
+    /// `None` leaves the stored run as it is.
     fn update_action(
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Atomically replace presentation and record the actual change in entity
@@ -243,6 +248,17 @@ pub trait SubRoutines: Send + Sync + 'static {
         key: &SubRoutineKey,
     ) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
 
+    /// Record `run` as the run that last spawned sub-routine `child`, without
+    /// touching its configuration, and only while the stored row is still
+    /// `child` as written: the same revision, spawned by the same run, still
+    /// under a parent. False when anything changed it since, so a delayed
+    /// write never takes over a later spawn's row.
+    fn record_spawning_run(
+        &self,
+        child: &ScheduledAction,
+        run: &Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
     /// Make a sub-routine a top-level routine: it forgets its parent, the run
     /// that created it and its key. `None` when it has no parent.
     fn detach(&self, id: &Uuid) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
@@ -311,6 +327,18 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         input: ActionConfiguration,
         caller: RunCaller,
         key: Option<SubRoutineKey>,
+    ) -> impl Future<Output = Result<SavedAction>> + Send;
+
+    /// Spawn one of the sub-routines the running routine's top-level parent
+    /// defines, for a run `caller` proves, as
+    /// [`Self::create_action_from`] creates one: with the inputs given, the
+    /// definition's trigger unless the request gives one, and its name and
+    /// look. Outside a run it is `SpawnOutsideRun`.
+    fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: super::models::SpawnSubRoutine,
+        caller: RunCaller,
     ) -> impl Future<Output = Result<SavedAction>> + Send;
 
     /// Make the receipt's sub-routine a top-level routine that no longer
@@ -1066,7 +1094,10 @@ pub trait RoutineCode: Send + Sync + 'static {
 /// A code step that doesn't type-check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProblems {
-    /// Which code step, counted in program order from zero.
+    /// The sub-routine the step belongs to; none for the routine's own.
+    pub sub_routine: Option<routine_program::SubRoutineId>,
+    /// Which code step of its routine or sub-routine, counted in order from
+    /// zero.
     pub index: usize,
     /// Its title.
     pub title: String,

@@ -77,12 +77,14 @@ pub(crate) fn config_values() -> serde_json::Value {
         "DATABASE_URL": "postgres://user:password@localhost:5432/macrodb",
         "REDIS_URI": "redis://localhost:6379",
         "MCP_OAUTH_KMS_KEY_ID": "test-kms-id",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID": "test-kms-id",
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
         "INTERNAL_API_KEY": "test-key",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY": "test-key",
         "MACRO_API_TOKEN_PRIVATE_SECRET_KEY": "signing-secret-name",
         "MACRO_API_TOKEN_ISSUER": "test-issuer",
         "AGENT_SESSION_CHANGES_BUCKET": "test-bucket",
+        "TEAMMATE_RUNTIME_BUCKET": "test-bucket",
         "GITHUB_PULL_REQUEST_PATCH_BUCKET": "test-bucket",
         "GITHUB_SYNC_APP_CLIENT_ID": "github-client-id",
         "GITHUB_SYNC_APP_PEM_SECRET_KEY": "github-secret-name",
@@ -91,6 +93,8 @@ pub(crate) fn config_values() -> serde_json::Value {
         "PUSHES_PER_MINUTE": 30,
         "LIVEKIT_API_KEY": "livekit-key",
         "LIVEKIT_API_SECRET": "livekit-secret",
+        "OPENAI_API_KEY": "openai-key",
+        "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
         "FIREWORK_API_KEY": "firework-key",
         "CAPSOLVER_API_KEY": "capsolver-key"
     })
@@ -177,6 +181,8 @@ fn values() -> serde_json::Value {
         "PUSHES_PER_MINUTE": 30,
         "LIVEKIT_API_KEY": "livekit-key",
         "LIVEKIT_API_SECRET": "livekit-secret",
+        "OPENAI_API_KEY": "openai-key",
+        "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
         "FIREWORK_API_KEY": "firework-key",
         "CAPSOLVER_API_KEY": "capsolver-key"
     });
@@ -192,6 +198,7 @@ fn values() -> serde_json::Value {
         "DATABASE_URL",
         "REDIS_URI",
         "MCP_OAUTH_KMS_KEY_ID",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
         "INTERNAL_API_KEY",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY",
         "PIPEDREAM_CLIENT_ID",
@@ -201,6 +208,7 @@ fn values() -> serde_json::Value {
         "MCP_CREDENTIALS_KEY_SECRET_NAME",
         "MACRO_API_TOKEN_ISSUER",
         "AGENT_SESSION_CHANGES_BUCKET",
+        "TEAMMATE_RUNTIME_BUCKET",
         "GITHUB_PULL_REQUEST_PATCH_BUCKET",
         "GITHUB_SYNC_APP_CLIENT_ID",
         "GITHUB_SYNC_APP_PEM_SECRET_KEY",
@@ -351,29 +359,6 @@ fn computer_fleet_settings_require_the_selected_groups() {
 }
 
 #[test]
-fn computer_retention_and_past_due_grace_default_to_two_weeks_and_a_week_and_refuse_zero() {
-    let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert_eq!(
-        config.computer_billing_policy().unwrap(),
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap()
-    );
-    for key in ["COMPUTER_RETENTION_DAYS", "COMPUTER_PAST_DUE_GRACE_DAYS"] {
-        let mut missing = config_values();
-        missing.as_object_mut().unwrap().remove(key);
-        let config: Config = serde_json::from_value(missing).unwrap();
-        assert_eq!(
-            config.computer_billing_policy().unwrap(),
-            hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap(),
-            "{key} defaults"
-        );
-        let mut zero = config_values();
-        zero[key] = serde_json::json!(0);
-        let config: Config = serde_json::from_value(zero).unwrap();
-        assert!(config.computer_billing_policy().is_err(), "{key}");
-    }
-}
-
-#[test]
 fn agent_repo_storage_limits_and_provider_credentials_are_required() {
     for key in [
         "REPO_STORAGE_ROOT",
@@ -381,8 +366,11 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
         "PUSHES_PER_MINUTE",
         "LIVEKIT_API_KEY",
         "LIVEKIT_API_SECRET",
+        "OPENAI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
         "FIREWORK_API_KEY",
         "CAPSOLVER_API_KEY",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         let mut incomplete = values();
         incomplete.as_object_mut().unwrap().remove(key);

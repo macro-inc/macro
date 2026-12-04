@@ -266,7 +266,7 @@ vi.mock('@queries/agent-session/warm', () => ({
   useWarmAgentSessionQuery: () => {},
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => {
+  useSoupItemsQuery: () => {
     state.query();
     return { isPending: state.queryPending, data: { entities: [] } };
   },
@@ -322,6 +322,11 @@ vi.mock('../components/AgentsSidebar', () => ({
       </For>
     </>
   ),
+}));
+// The teammates list reads the team; it has its own tests.
+vi.mock('./agents-sidebar/teammate-agents-section', () => ({
+  TeammateAgentsSection: () => null,
+  useInvitesTeammates: () => () => false,
 }));
 vi.mock('./agents-sidebar/agents-sidebar', async () => ({
   DesktopAgentsSidebar: (await import('../components/AgentsSidebar'))
@@ -439,7 +444,7 @@ vi.mock('../primitives/workspace-mode', () => ({
   createWorkspaceMode: () => ({ mode: () => 'auto', setMode: () => {} }),
 }));
 vi.mock('../queries/agent-conversations-query', () => ({
-  agentConversationsQuery: () => ({}),
+  agentConversationsSoupInput: () => ({}),
 }));
 vi.mock('../queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({
@@ -1128,6 +1133,32 @@ it.each(['agents', 'agents-archive', 'routines'])(
         .scrollTop
     ).toBe(240);
     expect(state.mounts).toEqual([]);
+  }
+);
+
+it.each([false, true])(
+  'opens the composer from the Agents page, which shares its location (touch=%s)',
+  (touch) => {
+    state.touch = touch;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: {
+        type: 'component',
+        id: 'agents',
+        params: { agentPage: 'agents' },
+      },
+    });
+    state.entry.current = entry;
+    // As the split router does, a navigation to the location already shown
+    // that hands over no params changes nothing.
+    state.replace.current = (next) => {
+      if (next.id === entry().content.id && next.params === undefined) return;
+      setEntry({ content: next });
+    };
+    render(() => <AgentsView />);
+    expect(screen.getByText('Agent creation: none')).toBeTruthy();
+    fireEvent.click(row('Conversations'));
+    expect(screen.queryByText('Agent creation: none')).toBeNull();
+    expect(entry().content.params?.agentPage).toBeUndefined();
   }
 );
 

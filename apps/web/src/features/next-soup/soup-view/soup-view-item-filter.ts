@@ -2,24 +2,14 @@ import {
   entityMatchesListView,
   entityMatchesTagFilter,
   type ListView,
-  soupItemMatchesListView,
-  soupItemMatchesTagFilter,
 } from '@app/constants/list-views';
 import type { SoupEntity } from '@app/features/next-soup/create-soup-state';
 import type { FilterContext } from '@app/features/next-soup/filters/configs/';
-import { emailItemMatchesImportance } from '@app/features/next-soup/filters/email-signal';
+import { emailEntityMatchesImportance } from '@app/features/next-soup/filters/email-signal';
 import type { TagFilterMode } from '@app/features/next-soup/filters/filter-store/types';
 import { type EntityData, unreadFilterFn } from '@entity';
-import type { SoupApiItemFilter, SoupEntityFilter } from '@queries/soup/items';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
-import {
-  withDocumentTabEntityScope,
-  withDocumentTabItemScope,
-} from './document-tab-scope';
+import type { SoupEntityFilter } from '@queries/soup/items';
+import { withDocumentTabEntityScope } from './document-tab-scope';
 
 // The functions built here land in cached query `meta`, which TanStack keeps
 // for gcTime after the soup view unmounts. They are created at module scope
@@ -47,17 +37,10 @@ export function entityMatchesReadFilter(
   );
 }
 
-/**
- * A scoped view's membership gate (a project block scopes to its project), in
- * both row forms: REST cache inserts test items, GraphQL group readers test
- * the entities their parent projection mapped.
- */
-export type SoupViewMembership = {
-  item: SoupApiItemFilter;
-  entity: SoupEntityFilter;
-};
+/** A scoped view's membership gate (a project block scopes to its project). */
+export type SoupViewMembership = SoupEntityFilter;
 
-export type SoupViewItemFilterSnapshot = {
+export type SoupViewFilterSnapshot = {
   view: ListView | undefined;
   /** Documents tab when the view is Documents; scopes cache membership. */
   tab: string | undefined;
@@ -74,53 +57,14 @@ export type SoupViewItemFilterSnapshot = {
   admittedIds: { readonly current: ReadonlySet<string> };
 };
 
-/** Cache membership for one soup view query: does an item belong in it? */
-export function createSoupViewItemFilter(
-  snapshot: SoupViewItemFilterSnapshot
-): SoupApiItemFilter {
-  const matches = (item: SoupApiItem): boolean => {
-    if (!soupItemMatchesListView(item, snapshot.view)) return false;
-
-    if (
-      !soupItemMatchesTagFilter(
-        item,
-        snapshot.tagOptionIds,
-        snapshot.tagFilterMode
-      )
-    ) {
-      return false;
-    }
-
-    if (snapshot.membership && !snapshot.membership.item(item)) return false;
-
-    if (!isDisplayableSoupItem(item)) return false;
-    return entityMatchesView(mapApiSoupItemToEntity(item), snapshot);
-  };
-  return withDocumentTabItemScope(snapshot.tab, snapshot.userId, matches);
-}
-
-function entityMatchesView(
-  entity: EntityData,
-  snapshot: SoupViewItemFilterSnapshot
-): boolean {
-  return (
-    snapshot.testPredicates(entity as SoupEntity, snapshot.filterContext) &&
-    entityMatchesReadFilter(
-      entity,
-      snapshot.readFilter,
-      snapshot.view === 'home',
-      snapshot.admittedIds.current
-    )
-  );
-}
-
 /**
- * `createSoupViewItemFilter` for the entity a GraphQL projection already
- * mapped, so a group reader never maps a row again to test it. The caller
- * passes only displayable rows, as the item filter's own gate admits.
+ * Cache membership for one soup view query: does a mapped row belong in it?
+ * Feed inserts and group readers test the entity a projection already mapped,
+ * so a row is never mapped again to test it. Callers pass only displayable
+ * rows.
  */
 export function createSoupViewEntityFilter(
-  snapshot: SoupViewItemFilterSnapshot
+  snapshot: SoupViewFilterSnapshot
 ): SoupEntityFilter {
   const matches = (entity: EntityData): boolean =>
     entityMatchesListView(entity, snapshot.view) &&
@@ -129,14 +73,20 @@ export function createSoupViewEntityFilter(
       snapshot.tagOptionIds,
       snapshot.tagFilterMode
     ) &&
-    (!snapshot.membership || snapshot.membership.entity(entity)) &&
-    entityMatchesView(entity, snapshot);
+    (!snapshot.membership || snapshot.membership(entity)) &&
+    snapshot.testPredicates(entity as SoupEntity, snapshot.filterContext) &&
+    entityMatchesReadFilter(
+      entity,
+      snapshot.readFilter,
+      snapshot.view === 'home',
+      snapshot.admittedIds.current
+    );
   return withDocumentTabEntityScope(snapshot.tab, snapshot.userId, matches);
 }
 
-/** Websocket-insert gate for importance tabs; see `emailItemMatchesImportance`. */
+/** Websocket-insert gate for importance tabs; see `emailEntityMatchesImportance`. */
 export function emailImportanceInsertFilter(
   emailImportance: boolean | undefined
-): SoupApiItemFilter {
-  return (item) => emailItemMatchesImportance(item, emailImportance);
+): SoupEntityFilter {
+  return (entity) => emailEntityMatchesImportance(entity, emailImportance);
 }

@@ -397,7 +397,7 @@ async function contended(
 type ChannelSource = PredicateQueryRequest<object>['source'];
 
 /**
- * The Chat sidebar's 500-ID channel batches (`channelsByIdsQueryArgs`) as the
+ * The Chat sidebar's 500-ID channel batches (`channelsByIdsSoupInput`) as the
  * app's own `createPredicateQuery` readers, then each write and the reads its
  * push makes them run, until every reader has settled. The readers are this
  * build's, so the pass measures what this build's page does on a push.

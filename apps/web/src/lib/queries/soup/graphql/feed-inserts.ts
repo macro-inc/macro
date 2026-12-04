@@ -55,8 +55,8 @@ import {
 import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  graphqlSoupProjectionSupported,
 } from '@service-storage/graphql-soup';
+import { graphqlSoupProjectionSupported } from '@service-storage/graphql-soup-transport';
 import { ResultAsync } from 'neverthrow';
 import { createSignal, untrack } from 'solid-js';
 import {
@@ -74,6 +74,7 @@ import {
   soupEntityRefKey,
   soupTagEntityType,
 } from './entity-input';
+import { FEED_SORT_METHODS } from './input-readers';
 import { soupItemKey } from './reconciliation';
 
 /** The server-sorted feeds a row can be inserted into. */
@@ -118,11 +119,11 @@ let prune: { at: number } | undefined;
 const isLive = (insert: FeedInsert, now: number) =>
   now - insert.insertedAt < FEED_INSERT_RETAIN_MS;
 
-/** The feed a list's REST `sort_method` names, if it takes inserts. */
+/** The feed a list's GraphQL `sortMethod` names, if it takes inserts. */
 export function soupFeedSort(sortMethod: unknown): SoupFeedSort | undefined {
-  return sortMethod === 'notified_at' || sortMethod === 'touched_by_me'
-    ? sortMethod
-    : undefined;
+  if (sortMethod === FEED_SORT_METHODS.notified_at) return 'notified_at';
+  if (sortMethod === FEED_SORT_METHODS.touched_by_me) return 'touched_by_me';
+  return undefined;
 }
 
 /** A new mounted list's insert targets, one for each input key it shows. */

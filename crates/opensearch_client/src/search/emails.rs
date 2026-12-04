@@ -664,6 +664,10 @@ pub(crate) struct EmailIndex {
     /// The sent at time of the email message, in milliseconds
     #[serde(default)]
     pub sent_at_millis: Option<i64>,
+    /// When the message was last written, in milliseconds: the time a search
+    /// sorts it by when it has no sent time.
+    #[serde(default)]
+    pub updated_at_millis: Option<i64>,
 }
 
 pub struct EmailSearchArgs {

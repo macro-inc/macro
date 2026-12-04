@@ -285,6 +285,21 @@ impl Mailbox {
         Ok(())
     }
 
+    /// Takes a user label out of the label list and leaves its id on every
+    /// message that carries it.
+    pub(crate) fn unlist_label(&mut self, id: &str) -> Result<(), ApiError> {
+        let index = self
+            .labels
+            .iter()
+            .position(|label| label.id == id)
+            .ok_or_else(ApiError::not_found)?;
+        if self.labels[index].system {
+            return Err(ApiError::invalid_argument("Invalid delete request"));
+        }
+        self.labels.remove(index);
+        Ok(())
+    }
+
     // -- history --
 
     fn record(&mut self, now_ms: i64, message_id: &str, change: Change) -> u64 {
@@ -462,7 +477,8 @@ impl Mailbox {
     }
 
     /// `users.messages.modify`: unknown and immutable labels are refused,
-    /// and only real changes reach history.
+    /// and only real changes reach history. A message that gains TRASH
+    /// leaves the inbox, as at Gmail.
     pub(crate) fn modify(
         &mut self,
         now_ms: i64,
@@ -471,6 +487,11 @@ impl Mailbox {
         remove: &[String],
     ) -> Result<(), ApiError> {
         self.check_labels(add, remove)?;
+        let mut remove = remove.to_vec();
+        if add.iter().any(|label| label == "TRASH") && !remove.iter().any(|label| label == "INBOX")
+        {
+            remove.push("INBOX".to_string());
+        }
         let message = self.messages.get_mut(id).ok_or_else(ApiError::not_found)?;
 
         let added: Vec<String> = add

@@ -62,11 +62,12 @@ import {
   NotificationSettingsPage,
   NotificationSettingsSummary,
 } from '@notifications/components/NotificationSettingsMenu';
+import { createAgentSessionNotificationSettings } from '@notifications/primitives/create-agent-session-notification-settings';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 
 import type { ItemType } from '@service-storage/itemType';
 import { Key } from '@solid-primitives/keyed';
-import { CopyButton, cn, Dropdown, Hotkey } from '@ui';
+import { cn, copyFromMenu, Dropdown, Hotkey } from '@ui';
 import {
   type Component,
   createEffect,
@@ -347,7 +348,12 @@ function MobileRender(
           <BellSimple class="size-4 shrink-0" />
           {action().label}
           <Show when={action().notificationSettingsMenu}>
-            {(menu) => <NotificationSettingsSummary preset={menu().preset} />}
+            {(menu) => (
+              <NotificationSettingsSummary
+                preset={menu().preset}
+                subject={menu().subject}
+              />
+            )}
           </Show>
           <CaretRight class="size-3.5 shrink-0" />
         </MobileDrawer.Item>
@@ -358,14 +364,23 @@ function MobileRender(
 
     if (action().copy)
       return (
-        <CopyButton
-          as={MobileDrawer.Item}
+        <MobileDrawer.Item
+          type="button"
           class={cn(nested ? 'pl-9 pr-4' : 'px-4')}
-          onClick={() => action().action?.()}
-          icon={<Dynamic component={action().icon ?? Copy} class="size-4" />}
+          onClick={(e) => {
+            fireAndForget(
+              copyFromMenu(() => action().action?.(e)),
+              'split-file-menu'
+            );
+            props.onOpenChange(false);
+          }}
         >
-          <SplitMenuItemContent label={action().label} showHotkey={false} />
-        </CopyButton>
+          <SplitMenuItemContent
+            label={action().label}
+            icon={action().icon ?? Copy}
+            showHotkey={false}
+          />
+        </MobileDrawer.Item>
       );
 
     return (
@@ -649,6 +664,10 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
       blockName: props.entityKind,
     });
   });
+  // Only a session's own menu needs its settings; other blocks never load them.
+  const agentSessionSettings = createAgentSessionNotificationSettings({
+    active: () => menuEntity()?.type === 'agent_session',
+  });
   const appearanceMenuItem = () => (
     <Show when={menuEntity()}>
       {(entity) => <EntityAppearanceMenu entity={entity()} />}
@@ -713,7 +732,12 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
   const notificationSettingsOp = (): SplitFileMenuAction | undefined => {
     const entity = menuEntity();
     const menu =
-      entity && notificationSettingsMenuFor(channelSettings, [entity]);
+      entity &&
+      notificationSettingsMenuFor(
+        channelSettings,
+        [entity],
+        agentSessionSettings
+      );
     if (!menu) return undefined;
     return {
       id: 'notification-settings',
@@ -728,7 +752,11 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     const entity = menuEntity();
     if (!entity || !muteAction.canExecute(entity)) return undefined;
     // With Notification Settings, Mute joins it in a section of its own.
-    const hasSettings = notificationSettingsMenuFor(channelSettings, [entity]);
+    const hasSettings = notificationSettingsMenuFor(
+      channelSettings,
+      [entity],
+      agentSessionSettings
+    );
     const muted = muteAction.isMuted(entity);
     const muteMenu = muteAction.menu([entity]);
     return {

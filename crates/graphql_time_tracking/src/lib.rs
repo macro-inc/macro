@@ -1,6 +1,7 @@
 //! Typed GraphQL inbound adapter for time tracking: a task's time entries, the
 //! viewer's running timer, the mutations that log, change and delete time and
-//! start, stop and discard the timer, and time summaries over a period.
+//! start, stop and discard the timer, the viewer's planned sessions and logged
+//! time over a span, and time summaries over a period.
 #![deny(missing_docs)]
 
 mod context;
@@ -8,6 +9,7 @@ mod inputs;
 mod loaders;
 mod mutation;
 mod objects;
+mod planned;
 mod query;
 mod reports;
 
@@ -24,6 +26,13 @@ pub use objects::{
     DeleteTimeEntryPayload, DiscardTimerPayload, GraphqlRunningTimer, GraphqlTimeEntry,
     GraphqlTimeEntryPage, GraphqlTimeEntrySource, GraphqlTimeTracking, LogTimePayload,
     StartTimerPayload, StopTimerPayload, UpdateTimeEntryPayload,
+};
+pub use planned::{
+    DeletePlannedSessionInput, DeletePlannedSessionPayload, GraphqlLoggedTime,
+    GraphqlPlannedSession, GraphqlPlannedSessionList, GraphqlPlannedSessionPage,
+    LogPlannedSessionInput, LogPlannedSessionPayload, LoggedTimeInput, PlanTimeInput,
+    PlanTimePayload, PlannedSessionsInput, UpdatePlannedSessionInput, UpdatePlannedSessionPayload,
+    resolve_logged_time, resolve_planned_sessions, resolve_task_planned_sessions,
 };
 pub use query::resolve_time_tracking;
 pub use reports::{
@@ -72,6 +81,7 @@ fn domain_error(error: TimeTrackingError) -> async_graphql::Error {
     match error {
         TimeTrackingError::NotFound(_) => coded(message, "NOT_FOUND"),
         TimeTrackingError::NotAuthor => coded(message, "NOT_AUTHOR"),
+        TimeTrackingError::Forbidden => coded(message, "FORBIDDEN"),
         TimeTrackingError::InvalidInput(_) => coded(message, "BAD_USER_INPUT"),
         TimeTrackingError::TimerOverLimit(timer) => {
             async_graphql::Error::new(message).extend_with(|_, extensions| {

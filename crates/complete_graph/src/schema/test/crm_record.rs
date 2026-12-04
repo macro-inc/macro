@@ -114,6 +114,14 @@ impl PipelineService for RecordingPipelines {
             .push((record_type, records.to_vec()));
         Ok(Vec::new())
     }
+    async fn rows_referencing(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: models_databases::EntityKind,
+        _: &[String],
+    ) -> Result<Vec<PipelineRowReference>, PipelineError> {
+        unimplemented!()
+    }
     async fn get(
         &self,
         _: EntityAccessReceipt<ViewAccessLevel>,
@@ -138,6 +146,13 @@ impl PipelineService for RecordingPipelines {
         _: EntityAccessReceipt<ViewAccessLevel>,
         _: StorageRowsQuery,
     ) -> Result<StorageRows, PipelineError> {
+        unimplemented!()
+    }
+    async fn read_import_rows(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: &[RowId],
+    ) -> Result<Vec<StorageRow>, PipelineError> {
         unimplemented!()
     }
     async fn read_rows(

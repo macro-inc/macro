@@ -1,13 +1,5 @@
-import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
-import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { getActiveCommandByToken } from '@core/hotkey/utils';
-import { onCleanup } from 'solid-js';
-import {
-  clearListSearch,
-  hasListSearch,
-  registerListSearch,
-} from './list-search-escape';
 
 /**
  * Rows a view lists under the field, such as recent searches. ArrowDown walks
@@ -33,11 +25,6 @@ export type ListSearchSuggestions = {
 
 export type ListSearchKeysOptions = {
   value: () => string;
-  /**
-   * Whether the view keeps the field open as a search before anything is
-   * typed in it, so Escape in the list closes it.
-   */
-  open?: () => boolean;
   /** Empties the query and collapses the field. */
   clear: () => void;
   /** Moves keyboard focus into the view's result list. */
@@ -52,11 +39,6 @@ export type ListSearchKeysOptions = {
    * one last, so a view sharing its split with another list passes this.
    */
   hasResults?: () => boolean;
-  /**
-   * Whether an Escape pressed away from the field is this search's to clear;
-   * without it, any Escape in the split that nothing else takes is.
-   */
-  ownsEscape?: () => boolean;
 };
 
 /**
@@ -64,11 +46,9 @@ export type ListSearchKeysOptions = {
  * header, or a sidebar that is the list). The field hands the keyboard to the
  * results instead of trapping it: ArrowDown or Enter moves to the first
  * result, and Escape leaves the field with the query and its results intact.
- * Escape pressed again, in the list, clears the search.
+ * Escape never clears a typed search; the field's clear button does.
  */
 export function useListSearchKeys(options: ListSearchKeysOptions) {
-  const panel = useSplitPanel();
-
   // Escape leaves the list where it was; ArrowDown and Enter start at the top.
   // A picked suggestion has started a new search, so its rows are still on
   // their way: the view lands on them when they arrive.
@@ -123,15 +103,9 @@ export function useListSearchKeys(options: ListSearchKeysOptions) {
     const suggestions = options.suggestions?.();
     if (!suggestions) return false;
 
+    if (moveSuggestionHighlight(suggestions, event)) return true;
+
     const active = suggestions.active();
-    if (event.key === 'ArrowDown' && active < suggestions.count() - 1) {
-      suggestions.setActive(active + 1);
-      return true;
-    }
-    if (event.key === 'ArrowUp' && active >= 0) {
-      suggestions.setActive(active - 1);
-      return true;
-    }
     if (event.key === 'Enter' && active >= 0) {
       const editsQuery = suggestions.editsQuery?.(active) ?? false;
       suggestions.pick(active);
@@ -141,32 +115,6 @@ export function useListSearchKeys(options: ListSearchKeysOptions) {
 
     return false;
   };
-
-  // Escape in the list steps back out of the search. A list header's field
-  // has left the view whenever a thread or other detail has replaced the
-  // list, so that view's own Escape runs instead. A sidebar's field stays
-  // beside the detail, so it passes `ownsEscape` to leave that Escape alone.
-  if (panel) {
-    const scopeId = panel.splitHotkeyScope;
-    // A list that overrides the split's Escape clears the search through the
-    // same registration, so the step exists whichever handler runs.
-    onCleanup(
-      registerListSearch(scopeId, {
-        isActive: () =>
-          (options.value().trim().length > 0 || (options.open?.() ?? false)) &&
-          (options.ownsEscape?.() ?? true),
-        clear: options.clear,
-      })
-    );
-    registerHotkey({
-      hotkey: 'escape',
-      scopeId,
-      description: 'Clear search',
-      condition: () => panel.isPanelActive() && hasListSearch(scopeId),
-      keyDownHandler: () => clearListSearch(scopeId),
-      registrationType: 'add',
-    });
-  }
 
   return {
     onKeyDown: (event: KeyboardEvent) => {
@@ -187,6 +135,31 @@ export function useListSearchKeys(options: ListSearchKeysOptions) {
   };
 }
 
+/**
+ * Moves the highlight over the rows under a search field for ArrowDown and
+ * ArrowUp, and says whether it took the key. ArrowUp from the field goes round
+ * to the last row, as Command K's list does, so it never moves the cursor
+ * while rows are listed; on the first row it goes back to the field. Arrows
+ * with a modifier stay the field's, to select or jump through its text.
+ */
+export function moveSuggestionHighlight(
+  suggestions: ListSearchSuggestions,
+  event: KeyboardEvent
+) {
+  if (hasModifier(event)) return false;
+  const count = suggestions.count();
+  const active = suggestions.active();
+  if (event.key === 'ArrowDown' && active < count - 1) {
+    suggestions.setActive(active + 1);
+    return true;
+  }
+  if (event.key === 'ArrowUp' && count > 0) {
+    suggestions.setActive(active < 0 ? count - 1 : active - 1);
+    return true;
+  }
+  return false;
+}
+
 // Safari reports the Enter that commits a composition as not composing; its
 // key code still marks it.
 function isComposing(event: KeyboardEvent) {
@@ -199,7 +172,7 @@ function hasModifier(event: KeyboardEvent) {
 
 // The list's own "go to first item" also scrolls that row into view. It
 // answers false when the list has no rows.
-function goToFirstRow() {
+export function goToFirstRow() {
   const goToFirst = getActiveCommandByToken(TOKENS.entity.jump.home);
   if (!goToFirst || !(goToFirst.condition?.() ?? true)) return undefined;
 

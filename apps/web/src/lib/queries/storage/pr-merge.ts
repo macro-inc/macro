@@ -1,4 +1,10 @@
 import { throwOnErr } from '@core/util/result';
+import type { Telemetry } from '@macro-inc/observability';
+import {
+  assertQueryAccount,
+  isCurrentQueryAccount,
+  type QueryAccount,
+} from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -7,8 +13,16 @@ import type {
 } from '@service-auth/generated/schemas';
 import { useMutation } from '@tanstack/solid-query';
 import { documentGithubPullRequestsKeys, pullRequestMentionKeys } from './keys';
+import {
+  type AcceptedMergeTarget,
+  rememberMergeOperation,
+} from './pr-merge-progress';
 
-export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest;
+export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
+  queryAccount: QueryAccount;
+  traceContext?: ReturnType<typeof Telemetry.captureContext>;
+  target?: Pick<AcceptedMergeTarget, 'title' | 'foreignEntityId'>;
+};
 
 type UseMergeGithubPullRequestMutationOptions = {
   /** Runs after the shared caches are refreshed, for feature-owned ones. */
@@ -39,12 +53,40 @@ export function invalidateMergedPullRequestCaches(): void {
 export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
-  return useMutation(() => ({
-    mutationFn: async (input: MergeGithubPullRequestInput) =>
-      await throwOnErr(() => authServiceClient.mergeGithubPullRequest(input)),
-    onSuccess: (response, input) => {
-      invalidateMergedPullRequestCaches();
-      options?.onSuccess?.(response, input);
-    },
-  }));
+  return useMutation(
+    () => ({
+      mutationFn: (input: MergeGithubPullRequestInput) => {
+        const {
+          queryAccount,
+          traceContext,
+          target: _target,
+          ...request
+        } = input;
+        assertQueryAccount(queryAccount);
+        const send = () =>
+          throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
+        return traceContext ? traceContext.run(send) : send();
+      },
+      onSuccess: (response, input) => {
+        if (!isCurrentQueryAccount(input.queryAccount)) return;
+        rememberMergeOperation(
+          {
+            owner: input.owner,
+            repo: input.repo,
+            number: input.number,
+            includeStack: input.includeStack,
+            ...input.target,
+          },
+          response,
+          'direct',
+          input.queryAccount,
+          input.traceContext
+        );
+        if ((response.status ?? 'merged') === 'merged')
+          invalidateMergedPullRequestCaches();
+        options?.onSuccess?.(response, input);
+      },
+    }),
+    () => queryClient
+  );
 }

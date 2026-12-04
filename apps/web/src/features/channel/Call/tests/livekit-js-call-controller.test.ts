@@ -18,6 +18,7 @@ vi.mock('livekit-client', () => ({
     };
     remoteParticipants = new Map();
     on() {}
+    off() {}
     removeAllListeners() {}
     connect = connectRoom;
     disconnect = vi.fn(async () => undefined);
@@ -38,6 +39,15 @@ vi.mock('livekit-client', () => ({
     ].map((event) => [event, event.charAt(0).toLowerCase() + event.slice(1)])
   ),
   Track: { Source: { ScreenShare: 'screen_share', Microphone: 'microphone' } },
+  VideoPreset: class {
+    constructor(
+      readonly width: number,
+      readonly height: number,
+      readonly maxBitrate: number,
+      readonly maxFramerate: number,
+      readonly priority: string
+    ) {}
+  },
 }));
 vi.mock('../call-audio-receiver-stats', () => ({
   startReceiverStatsSampling: () => () => undefined,
@@ -59,6 +69,12 @@ function track() {
     stop: ReturnType<typeof vi.fn>;
   };
 }
+
+// Each controller listens for `pagehide` on the shared window until disposed.
+const liveControllers: Array<{ dispose: () => void }> = [];
+afterEach(() => {
+  for (const controller of liveControllers.splice(0)) controller.dispose();
+});
 
 function setup(state?: { connectionState: string; room?: Room }) {
   let room: Room | null = state?.room ?? null;
@@ -94,7 +110,14 @@ function setup(state?: { connectionState: string; room?: Room }) {
     setScreenSharing: () => undefined,
     playSound,
   });
-  return { controller, finishLocalMediaSetup, setInitialMediaState, playSound };
+  liveControllers.push(controller);
+  return {
+    controller,
+    finishLocalMediaSetup,
+    setInitialMediaState,
+    playSound,
+    room: () => room,
+  };
 }
 
 describe('livekit call controller prejoin tracks', () => {
@@ -123,6 +146,33 @@ describe('livekit call controller prejoin tracks', () => {
     );
     expect(setInitialMediaState).toHaveBeenCalledWith(preferences);
     expect(playSound).toHaveBeenCalledExactlyOnceWith('join');
+  });
+
+  it('subscribes to the layer each tile shows and shares screens at 30 fps with a light low layer', async () => {
+    const { controller } = setup();
+    await controller.connect(token);
+    expect(roomOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        adaptiveStream: { pixelDensity: 2 },
+        dynacast: true,
+        publishDefaults: expect.objectContaining({
+          dtx: false,
+          screenShareEncoding: {
+            maxBitrate: 5_000_000,
+            maxFramerate: 30,
+            priority: 'medium',
+          },
+          screenShareSimulcastLayers: [
+            expect.objectContaining({
+              width: 1280,
+              height: 720,
+              maxBitrate: 625_000,
+              maxFramerate: 15,
+            }),
+          ],
+        }),
+      })
+    );
   });
 
   it('hands prejoin tracks to media setup instead of stopping them', async () => {
@@ -180,12 +230,57 @@ describe('livekit call controller prejoin tracks', () => {
   it('stops prejoin tracks on a duplicate connect to the active room', async () => {
     const { controller, finishLocalMediaSetup } = setup({
       connectionState: 'connected',
-      room: {} as Room,
+      room: {
+        disconnect: async () => undefined,
+        removeAllListeners: () => undefined,
+      } as unknown as Room,
     });
     const localTracks = { camera: track() };
     await controller.connect(token, { localTracks });
     expect(finishLocalMediaSetup).not.toHaveBeenCalled();
     expect(localTracks.camera.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe('livekit call controller page leave', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  beforeEach(() => {
+    connectRoom.mockReset();
+    connectRoom.mockResolvedValue(undefined);
+  });
+
+  it('keeps the call through a navigation that never leaves the page', async () => {
+    const { controller, room } = setup();
+    await controller.connect(token);
+    expect(roomOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ disconnectOnPageLeave: false })
+    );
+
+    // The desktop app cancels the navigation after `beforeunload` ran; the
+    // page, and the user, stay.
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(room()?.disconnect).not.toHaveBeenCalled();
+
+    const sample = vi.spyOn(Telemetry, 'recordSample');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(room()?.disconnect).toHaveBeenCalledOnce();
+    expect(sample).toHaveBeenCalledWith(
+      'call.connection.page_leave',
+      expect.objectContaining({ 'call.id': 'call-1' }),
+      expect.any(Number)
+    );
+  });
+
+  it('stops listening for page leave once disposed', async () => {
+    const { controller, room } = setup();
+    await controller.connect(token);
+    controller.dispose();
+    const connected = room();
+    vi.mocked(connected!.disconnect).mockClear();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(connected?.disconnect).not.toHaveBeenCalled();
   });
 });
 

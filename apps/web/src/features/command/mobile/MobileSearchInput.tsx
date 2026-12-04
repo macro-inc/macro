@@ -5,10 +5,14 @@ import {
 import { SearchTipsSheet } from '@app/components/view-shell/search-tips';
 import { SEARCH_OPERATORS_DOCS_URL } from '@app/constants/docs-links';
 import { searchTokenAtEnd } from '@app/features/next-soup/core/search-operator-completions';
+import { searchOperatorKnownNames } from '@app/features/next-soup/core/search-operator-filters';
 import {
   type SearchOperatorBinding,
+  type SearchOperatorKnownNames,
   searchOperatorSpans,
 } from '@app/features/next-soup/core/search-operators';
+import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
+import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
 import { searchViewTips } from '@app/features/next-soup/soup-view/search-tips';
 import { t } from '@app/lib/i18n';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
@@ -30,11 +34,17 @@ import { useTypedSearch } from './use-typed-search';
 /** The field's text with the operators the search reads marked, to draw. */
 function operatorParts(
   text: string,
-  bindings: readonly SearchOperatorBinding[]
+  bindings: readonly SearchOperatorBinding[],
+  known: SearchOperatorKnownNames
 ): SearchTextPart[] {
   const parts: SearchTextPart[] = [];
   let at = 0;
-  for (const { start, end } of searchOperatorSpans(text, bindings)) {
+  for (const { start, end } of searchOperatorSpans(
+    text,
+    bindings,
+    undefined,
+    known
+  )) {
     if (start > at)
       parts.push({ text: text.slice(at, start), operator: false });
     parts.push({ text: text.slice(start, end), operator: true });
@@ -52,6 +62,9 @@ const MobileUniversalInput = lazyNamed(
 // The input lives in app chrome, outside result/category boundaries, and stays
 // mounted throughout the session so switching categories preserves the keyboard.
 export function MobileSearchInput() {
+  const operatorLookup = createSearchOperatorLookup(createTagOptions());
+  const knownNames: SearchOperatorKnownNames = (operator, name) =>
+    searchOperatorKnownNames(operatorLookup())(operator, name);
   const [container, setContainer] = createSignal<HTMLDivElement>();
   const inputSize = createElementSize(container);
   let inputRef: HTMLTextAreaElement | undefined;
@@ -159,7 +172,11 @@ export function MobileSearchInput() {
           <Show when={typedSearch()}>
             <SearchOperatorOverlay
               multiline
-              parts={operatorParts(shown(), SearchState.session().bindings())}
+              parts={operatorParts(
+                shown(),
+                SearchState.session().bindings(),
+                knownNames
+              )}
               input={() => inputRef}
               class="py-1.5 text-base text-ink"
             />
@@ -176,6 +193,8 @@ export function MobileSearchInput() {
             readOnly={sending()}
             aria-busy={sending()}
             enterkeyhint={composing() ? 'enter' : 'search'}
+            // A search that reads operators checks no spelling; a draft does.
+            spellcheck={typedSearch() && !composing() ? false : undefined}
             class={cn(
               'min-h-9 max-h-32 py-1.5 text-base',
               typedSearch() ? 'text-transparent caret-ink' : 'text-ink'

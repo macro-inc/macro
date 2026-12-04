@@ -12,6 +12,7 @@ import {
   resolveEntityActionViewContext,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
+import { rootsOfRepeatedNames } from '@app/features/next-soup/core/repeated-name-roots';
 import type { SearchOperatorBinding } from '@app/features/next-soup/core/search-operators';
 import type {
   GroupHeaderProps,
@@ -87,6 +88,7 @@ import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { DateValue } from '@core/util/date';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
 import {
@@ -96,6 +98,7 @@ import {
   ListLayoutProvider,
   type NarrowLayoutVariant,
   type ProjectEntity,
+  RootLocationProvider,
   type SearchLocation,
 } from '@entity';
 import type { SoupRowFamily } from '@entity/composed/list-entity/row-geometry';
@@ -125,17 +128,23 @@ import {
   Switch,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { match } from 'ts-pattern';
 import type { VirtualizerHandle } from 'virtua/solid';
 import type { CacheSnapshot } from 'virtua/unstable_core';
 import { makeMarkNotDoneAction } from '../actions/make-mark-not-done-action';
 import { SOUP_TOUR } from '../tour';
+import { createFirstRowFocus } from './first-row-focus';
 import { SearchAskAiButton } from './search-ask-ai-button';
+import { SearchFurther } from './search-further';
 import { SearchMoreChats } from './search-more-chats';
 import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
 import { SoupGroupContinuation } from './soup-group-continuation';
 import { useSoupNavigationHotkeys } from './use-soup-navigation-hotkeys';
-import { useSoupViewHotkeys } from './use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from './use-soup-view-hotkeys';
 
 export const DefaultGroupHeader = (
   props: GroupHeaderProps & { highlighted?: boolean; icon?: JSX.Element }
@@ -382,6 +391,15 @@ export const SoupView = (props: SoupViewProps) => {
     return component() === listView;
   };
 
+  const showsAgentInput = () =>
+    !isTouchDevice() &&
+    ENABLE_UNIFIED_LIST_AI_INPUT &&
+    !isHomeView() &&
+    !isComponentListView('search') &&
+    !isComponentListView('calls');
+  const [agentInput, setAgentInput] = createSignal<HTMLDivElement>();
+  const agentInputSize = createElementSize(agentInput);
+
   const activeListView = createMemo<ListView | undefined>(() => {
     const id = component();
     return id && isListViewID(id) ? id : undefined;
@@ -409,6 +427,7 @@ export const SoupView = (props: SoupViewProps) => {
     },
   });
 
+  const [suggestionsHost, setSuggestionsHost] = createSignal<HTMLElement>();
   const content = () => (
     <div
       class="relative size-full flex flex-col @container"
@@ -515,6 +534,7 @@ export const SoupView = (props: SoupViewProps) => {
                     <Layer depth={2}>
                       <div class="grow ml-2 min-w-0 [contain:inline-size]">
                         <SoupSearchbar
+                          suggestionsHost={suggestionsHost}
                           variant="secondary"
                           placeholder="Search, @mention contacts"
                           initialValue={props.initialSearchText}
@@ -564,25 +584,29 @@ export const SoupView = (props: SoupViewProps) => {
           Showing cached mail. Only synchronized messages are available.
         </p>
       </Show>
+      {/* Search's suggestion rows are listed here, above the results. */}
+      <Show when={isComponentListView('search') && !isTouchDevice()}>
+        <div ref={setSuggestionsHost} class="shrink-0" />
+      </Show>
       <div class="relative grow min-h-1 flex max-sm:flex-col flex-row size-full">
         <Suspense>
           <SoupViewList
             listStart={props.listStart}
             onOpenEntity={props.onOpenEntity}
+            bottomInset={
+              showsAgentInput()
+                ? (agentInputSize.height ?? undefined)
+                : undefined
+            }
           />
         </Suspense>
       </div>
       <Suspense>
-        <Show
-          when={
-            !isTouchDevice() &&
-            ENABLE_UNIFIED_LIST_AI_INPUT &&
-            !isHomeView() &&
-            !isComponentListView('search') &&
-            !isComponentListView('calls')
-          }
-        >
-          <div class="absolute bottom-0 inset-x-px pb-2.5 px-2 flex justify-center pointer-events-none">
+        <Show when={showsAgentInput()}>
+          <div
+            ref={setAgentInput}
+            class="absolute bottom-0 inset-x-px pb-2.5 px-2 flex justify-center pointer-events-none"
+          >
             <div class="pointer-events-auto w-full min-w-0 max-w-3xl">
               <MobileAgentComposer />
             </div>
@@ -621,6 +645,8 @@ interface SoupViewListProps {
   uploadProjectId?: string;
   customScrollbarHidden?: boolean;
   scopeId?: string;
+  /** Height of chrome pinned to the view's bottom edge (its agent input), which the selection bar sits above. */
+  bottomInset?: number;
 }
 
 /**
@@ -645,9 +671,14 @@ export const SoupViewList = (props: SoupViewListProps) => (
       loadingContent={props.loadingContent}
       errorContent={props.errorContent}
       emptyContent={props.emptyContent}
+      bottomInset={props.bottomInset}
     />
   </SoupRowMetadataProvider>
 );
+
+/** The first row that is an item, past group headers and load-more rows. */
+const firstEntityRowId = (rows: readonly SoupRow[]) =>
+  rows.find((row) => !row.getIsGrouped() && !row.getIsLoadMore())?.id;
 
 const SoupViewListContent = (props: SoupViewListProps) => {
   const panel = useSplitPanelOrThrow();
@@ -656,12 +687,14 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     source,
     rows,
     searchText,
-    searchAwaitingInput,
     featuredIds,
     moreChatCount,
+    shownChatIds,
     showMoreChats,
+    hideMoreChats,
     isSearchServiceLoading,
     isLocalSearchSettling,
+    isKeptSearchRow,
     activeTab,
     clientSort,
     fetchNextGroupPage,
@@ -671,6 +704,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   usePending('list.items', source.isLoading);
   usePending('list.search.remote', isSearchServiceLoading);
   usePending('list.search.local', isLocalSearchSettling);
+  usePending('list.search.pages', () => source.readingOn?.() ?? false);
   const { hasActiveRefinements, hasHiddenItems, resetToTabDefaults } =
     useFilterRefinements();
 
@@ -691,6 +725,21 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     if (type !== 'component') return;
     return isListViewID(id) ? id : undefined;
   });
+  // Where Search says the next results are loading: above the rows it keeps.
+  const searchingAtTop = () => currentView() === 'search' && !isTouchDevice();
+  // Keyboard focus moves to the best match the chats fold under, where the
+  // row that lists them again sits.
+  const foldChats = () => {
+    const shown = shownChatIds();
+    const under = featuredIds()
+      .filter((id) => !shown.includes(id))
+      .at(-1);
+    hideMoreChats();
+    const target = under ? soup.navigate.toId(under) : undefined;
+    if (target)
+      virtualizerHandle()?.scrollToIndex(target.index, { align: 'nearest' });
+    panel.panelRef()?.focus({ preventScroll: true });
+  };
 
   const narrowLayout = createMemo<NarrowLayoutVariant>(() => {
     const view = currentView();
@@ -699,7 +748,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     return CONDENSED_NARROW_LIST_VIEWS.has(view) ? 'condensed' : 'standard';
   });
 
-  const focusFirstEntity = () => {
+  const placeFirstEntity = () => {
     const allRows = rows();
     const firstEntityIndex = allRows.findIndex(
       (row) => !row.getIsGrouped() && !row.getIsLoadMore()
@@ -713,6 +762,20 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       virtualizerHandle()?.scrollToIndex(result.index, { align: 'nearest' });
     }
   };
+  const firstRowFocus = createFirstRowFocus({
+    focusedId: () => soup.focus.id(),
+    focusFirst: placeFirstEntity,
+    // In the pane but not in a field (the Search field is in the pane too).
+    keyboardInList: () => {
+      const active = document.activeElement;
+      const pane = panel.panelRef();
+      if (!(active instanceof HTMLElement) || !pane?.contains(active)) {
+        return false;
+      }
+      return !active.isContentEditable && !active.closest('input, textarea');
+    },
+  });
+  const focusFirstEntity = firstRowFocus.focusFirst;
 
   const [focusEffectsEnabled, setFocusEffectsEnabled] = createSignal(false);
   const [moveInitialFocus, setMoveInitialFocus] = createSignal(true);
@@ -737,7 +800,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // Focus first entity on filter/search changes
   createEffect(
     on(
-      () => [soup.predicates.activeIds(), searchText(), featuredIds()] as const,
+      () => [soup.predicates.activeIds(), searchText()] as const,
       () => {
         if (!focusEffectsEnabled()) return;
 
@@ -746,6 +809,21 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       { defer: true }
     )
   );
+
+  // Featured rows change as results arrive, and a new search's rows replace
+  // the last one's; a row the person moved to keeps the focus.
+  firstRowFocus.regroupOn({
+    featuredIds,
+    firstId: () => firstEntityRowId(rows()),
+    settled: () =>
+      currentView() !== 'search' ||
+      !(
+        source.isLoading() ||
+        isSearchServiceLoading() ||
+        isLocalSearchSettling()
+      ),
+    enabled: focusEffectsEnabled,
+  });
 
   const registerFocusEffects = (shouldMoveInitialFocus = true) => {
     setMoveInitialFocus(shouldMoveInitialFocus);
@@ -785,6 +863,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // scope). Most handlers are disposed with SoupViewList, but j/k intentionally
   // remain on the split scope so an entity opened from the list can continue to
   // drive list navigation and update the split content.
+  const bringKeyboardIn = createKeyboardReturn(soupViewRef, () =>
+    localEntityListRef()
+  );
   useSoupNavigationHotkeys({
     scopeId: scopeId(),
     soup,
@@ -799,6 +880,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       load: fetchNextGroupPage,
       isLoading: isFetchingGroupPage,
       failed: (groupKey) => Boolean(groupPageError(groupKey)),
+    },
+    bringKeyboardIn,
+    search: {
+      active: () => currentView() === 'search',
+      shownChatIds,
+      foldChats,
     },
   });
 
@@ -843,11 +930,31 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     fetchNextGroupPage,
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
+    isKeptRow: isKeptSearchRow,
+    rows: () => localEntityListRef(),
+    bringKeyboardIn,
   });
 
   // Create markDone action for swipe/click handlers
   const userId = useUserId();
   const notificationSource = useGlobalNotificationSource();
+
+  // Search names the root of a result at no folder when another result of
+  // its name lives elsewhere.
+  const repeatedNameRoots = createMemo(() =>
+    currentView() === 'search'
+      ? rootsOfRepeatedNames(
+          rows().map((row) => row.original),
+          userId()
+        )
+      : undefined
+  );
+  const rootLocation = (entity: EntityData) =>
+    match(repeatedNameRoots()?.get(entity.id))
+      .with('mine', () => t('searchResults.myFiles'))
+      .with('shared', () => t('searchResults.sharedWithMe'))
+      .with(undefined, () => undefined)
+      .exhaustive();
 
   const markDoneAction = makeMarkDoneAction({
     userId,
@@ -1019,6 +1126,87 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     HTMLDivElement | undefined
   >();
 
+  const searchFurtherPages = async () => {
+    try {
+      await source.fetchNextPage();
+    } catch (error) {
+      reportSoupViewError(error);
+    }
+  };
+
+  // A list too short to scroll never reaches the end that loads its next
+  // page, so Search reads on while its rows fit. It stops when the pages run
+  // out, a load stops short, or a load adds no row (rows the view drops or
+  // already lists); Search further then reads on.
+  const listScrollerSize = createElementSize(listScrollerRef);
+  const [shortListRead, setShortListRead] = createSignal<{
+    request: string;
+    rows: number;
+  }>();
+  const readRequest = () => source.readScope?.() ?? searchText();
+  const shortListStalled = () => {
+    const read = shortListRead();
+    return (
+      read !== undefined &&
+      read.request === readRequest() &&
+      rows().length <= read.rows &&
+      source.hasNextPage()
+    );
+  };
+  createEffect(
+    on(
+      [
+        rows,
+        source.isFetching,
+        source.isFetchingNextPage,
+        () => listScrollerSize.height,
+      ],
+      ([shown, fetching, fetchingNext]) => {
+        if (currentView() !== 'search' || shown.length === 0) return;
+        if (fetching || fetchingNext || source.stoppedShort?.()) return;
+        if (shortListStalled()) return;
+        // After the rows lay out; a timer, unlike a frame, runs in a hidden tab.
+        const timer = setTimeout(() => {
+          const scroller = listScrollerRef();
+          if (!scroller || scroller.clientHeight === 0) return;
+          if (scroller.scrollHeight > scroller.clientHeight) return;
+          if (
+            source.isFetching() ||
+            source.isFetchingNextPage() ||
+            !source.hasNextPage()
+          )
+            return;
+          batch(() => {
+            setShortListRead({ request: readRequest(), rows: shown.length });
+            fireAndForget(searchFurtherPages(), 'soup-view');
+          });
+        });
+        onCleanup(() => clearTimeout(timer));
+      }
+    )
+  );
+
+  const searchFurther = async () => {
+    setShortListRead(undefined);
+    // The row goes as the next pages load, so keys move on to the rows they
+    // bring; text entry keeps its focus (a click there doesn't take it).
+    const active = document.activeElement;
+    if (
+      !(
+        active instanceof HTMLElement &&
+        (active.isContentEditable || active.matches('input, textarea'))
+      )
+    ) {
+      panel.panelRef()?.focus({ preventScroll: true });
+    }
+    await searchFurtherPages();
+  };
+
+  const endsWithSearchFurther = (index: number) =>
+    index === rows().length - 1 &&
+    !source.isFetchingNextPage() &&
+    (!!source.stoppedShort?.() || shortListStalled());
+
   // The empty-state wrapper, so pull-to-refresh still works with no rows.
   const [emptyStateRef, setEmptyStateRef] = createSignal<
     HTMLDivElement | undefined
@@ -1034,6 +1222,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     setIsPullRefreshing(true);
     return source.refresh().finally(() => setIsPullRefreshing(false));
   };
+
+  // Search says it is searching until a new search's rows arrive, rather
+  // than handing over to the blank loading block once its request is out.
+  const searchingWithoutRows = () =>
+    currentView() === 'search' &&
+    (isSearchServiceLoading() || isLocalSearchSettling());
 
   // Shared by the empty-state <Match> and the pull-to-refresh target so the
   // gesture always attaches to whichever element is actually mounted.
@@ -1204,7 +1398,10 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                 </Match>
                 <Match
                   when={
-                    source.isFetching() && !rows().length && !isPullRefreshing()
+                    source.isFetching() &&
+                    !rows().length &&
+                    !isPullRefreshing() &&
+                    !searchingWithoutRows()
                   }
                 >
                   {/* Non-list states pad the chrome top themselves — the
@@ -1226,6 +1423,14 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                     {t('searchResults.searching')}
                   </div>
                 </Match>
+                <Match when={!rows().length && source.stoppedShort?.()}>
+                  <div
+                    ref={setEmptyStateRef}
+                    class="flex-1 min-h-0 flex flex-col touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)"
+                  >
+                    <SearchFurther onSearchFurther={searchFurther} />
+                  </div>
+                </Match>
                 <Match when={showEmptyState()}>
                   <div
                     ref={setEmptyStateRef}
@@ -1237,7 +1442,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                         <EmptyState
                           content={props.emptyContent}
                           listView={currentView()}
-                          search={!!searchText() && !searchAwaitingInput()}
+                          search={searchText().trim().length > 0}
                           hasRefinementsFromBase={hasActiveRefinements()}
                           hasHiddenItems={hasHiddenItems()}
                           onClearFilters={resetToTabDefaults}
@@ -1262,6 +1467,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                       <ResponsiveTaskListHeader class="shrink-0" />
                     </Show>
                     {props.listHeader}
+                    {/* The Search view keeps its last results while the next
+                        search loads, so this says they are on their way. On
+                        touch the row would sit under the floating chrome, so
+                        the one under the rows says it there. */}
+                    <Show when={searchingAtTop() && isSearchServiceLoading()}>
+                      <div
+                        role="status"
+                        class="flex shrink-0 items-center gap-2 px-3 py-2 text-xs text-ink-muted"
+                      >
+                        <Spinner class="size-3 animate-spin" />
+                        {t('searchResults.searching')}
+                      </div>
+                    </Show>
                     <SwipableRowProvider
                       container={localEntityListRef}
                       canSwipeLeft={(entityId) => {
@@ -1283,252 +1501,280 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                       }}
                       setCollapseEntity={soup.collapseEntity.set}
                     >
-                      <SoupList
-                        cache={readListEntryState()?.virtualCache}
-                        ref={setLocalEntityListRef}
-                        scrollerRef={setListScrollerRef}
-                        virtualizerClass="scrollbar-hidden"
-                        class="overflow-hidden flex min-w-0"
-                        start={props.listStart}
-                        virtualizerRef={registerVirtualizerHandler}
-                        onScrollBottom={debouncedFetchMore}
-                        scrollBottomOffset={300}
-                        rows={rows()}
-                        isSticky={
-                          currentView() === 'tasks'
-                            ? (row) => row.getIsGrouped()
-                            : undefined
-                        }
-                      >
-                        {(row, i) => {
-                          const timestamp = () => {
-                            if (props.timestamp)
-                              return props.timestamp(row.original) ?? undefined;
-                            const sort_ = clientSort();
-                            // The notified order shows when you were told,
-                            // ahead of the row's own recency stamp.
-                            if (
-                              sort_[0]?.id === 'notified_at' &&
-                              row.original.notifiedAt
-                            ) {
-                              return row.original.notifiedAt;
-                            }
+                      <RootLocationProvider value={rootLocation}>
+                        <SoupList
+                          cache={readListEntryState()?.virtualCache}
+                          ref={setLocalEntityListRef}
+                          scrollerRef={setListScrollerRef}
+                          virtualizerClass="scrollbar-hidden"
+                          // Search draws the arrowed row as Mail's list does,
+                          // inverted surfaces included.
+                          class={cn(
+                            'overflow-hidden flex min-w-0',
+                            currentView() === 'search' &&
+                              '[--color-list-highlighted:var(--color-active)]'
+                          )}
+                          start={props.listStart}
+                          virtualizerRef={registerVirtualizerHandler}
+                          onScrollBottom={debouncedFetchMore}
+                          scrollBottomOffset={300}
+                          rows={rows()}
+                          isSticky={
+                            currentView() === 'tasks'
+                              ? (row) => row.getIsGrouped()
+                              : undefined
+                          }
+                        >
+                          {(row, i) => {
+                            const timestamp = () => {
+                              if (props.timestamp)
+                                return (
+                                  props.timestamp(row.original) ?? undefined
+                                );
+                              const sort_ = clientSort();
+                              // The notified order shows when you were told,
+                              // ahead of the row's own recency stamp.
+                              if (
+                                sort_[0]?.id === 'notified_at' &&
+                                row.original.notifiedAt
+                              ) {
+                                return row.original.notifiedAt;
+                              }
 
-                            if (row.original.sortTs) return row.original.sortTs;
+                              if (row.original.sortTs)
+                                return row.original.sortTs;
 
-                            if (!sort_.length) return;
+                              if (!sort_.length) return;
 
-                            switch (sort_[0].id) {
-                              case 'viewed_at':
-                                return row.original.viewedAt;
-                              case 'created_at':
-                                return row.original.createdAt;
-                              case 'updated_at':
-                                return row.original.updatedAt;
-                              default:
-                                return row.original.createdAt;
-                            }
-                          };
+                              switch (sort_[0].id) {
+                                case 'viewed_at':
+                                  return row.original.viewedAt;
+                                case 'created_at':
+                                  return row.original.createdAt;
+                                case 'updated_at':
+                                  return row.original.updatedAt;
+                                default:
+                                  return row.original.createdAt;
+                              }
+                            };
 
-                          return (
-                            <>
-                              <Show when={i() === 0 && featuredCount() > 0}>
-                                <SoupSectionHeader>
-                                  <span class="truncate">
-                                    {currentView() === 'search'
-                                      ? t('searchResults.bestMatches')
-                                      : t('searchResults.featuredResults')}
-                                  </span>
-                                </SoupSectionHeader>
-                              </Show>
-                              <Show
-                                when={
-                                  i() === featuredCount() && featuredCount() > 0
-                                }
-                              >
-                                <SoupSectionHeader>
-                                  <span class="truncate">
-                                    {t('searchResults.moreResults')}
-                                  </span>
-                                </SoupSectionHeader>
-                              </Show>
-
-                              <Switch>
-                                {/* Group header row */}
-                                <Match when={row.getIsGrouped() && row.group}>
-                                  {(group) => (
-                                    <Dynamic
-                                      component={
-                                        group().renderHeader ??
-                                        groupHeaderComponent()
-                                      }
-                                      group={group()}
-                                      highlighted={row.isFocused()}
-                                      isFirst={row.index === 0}
-                                      rowFamily={rowEntry().family}
-                                    />
-                                  )}
-                                </Match>
-
-                                {/* Group continuation row */}
-                                <Match
+                            return (
+                              <>
+                                <Show when={i() === 0 && featuredCount() > 0}>
+                                  <SoupSectionHeader>
+                                    <span class="truncate">
+                                      {currentView() === 'search'
+                                        ? t('searchResults.bestMatches')
+                                        : t('searchResults.featuredResults')}
+                                    </span>
+                                  </SoupSectionHeader>
+                                </Show>
+                                <Show
                                   when={
-                                    row.group?.isExpanded() &&
-                                    row.getIsLoadMore() &&
-                                    row.group
+                                    i() === featuredCount() &&
+                                    featuredCount() > 0
                                   }
                                 >
-                                  {(group) => (
-                                    <SoupGroupContinuation
-                                      isLoading={isFetchingGroupPage(
-                                        group().key
-                                      )}
-                                      failed={Boolean(
-                                        groupPageError(group().key)
-                                      )}
-                                      onLoad={() => {
-                                        fetchNextGroupPage(group().key).catch(
-                                          reportSoupViewError
-                                        );
-                                      }}
-                                    />
-                                  )}
-                                </Match>
+                                  <SoupSectionHeader>
+                                    <span class="truncate">
+                                      {t('searchResults.moreResults')}
+                                    </span>
+                                  </SoupSectionHeader>
+                                </Show>
 
-                                {/* Entity row */}
-                                <Match
-                                  when={!row.group || row.group?.isExpanded()}
-                                >
-                                  <SoupEntityContextMenu
-                                    entity={row.original}
-                                    list={soup}
-                                    selectedEntities={soup.selection.selected}
-                                    viewContext={entityActionViewContext()}
+                                <Switch>
+                                  {/* Group header row */}
+                                  <Match when={row.getIsGrouped() && row.group}>
+                                    {(group) => (
+                                      <Dynamic
+                                        component={
+                                          group().renderHeader ??
+                                          groupHeaderComponent()
+                                        }
+                                        group={group()}
+                                        highlighted={row.isFocused()}
+                                        isFirst={row.index === 0}
+                                        rowFamily={rowEntry().family}
+                                      />
+                                    )}
+                                  </Match>
+
+                                  {/* Group continuation row */}
+                                  <Match
+                                    when={
+                                      row.group?.isExpanded() &&
+                                      row.getIsLoadMore() &&
+                                      row.group
+                                    }
                                   >
-                                    <Dynamic
-                                      component={rowEntry().component}
-                                      deferInteractions={
-                                        source.deferRowInteractions?.() === true
-                                      }
+                                    {(group) => (
+                                      <SoupGroupContinuation
+                                        isLoading={isFetchingGroupPage(
+                                          group().key
+                                        )}
+                                        failed={Boolean(
+                                          groupPageError(group().key)
+                                        )}
+                                        onLoad={() => {
+                                          fetchNextGroupPage(group().key).catch(
+                                            reportSoupViewError
+                                          );
+                                        }}
+                                      />
+                                    )}
+                                  </Match>
+
+                                  {/* Entity row */}
+                                  <Match
+                                    when={!row.group || row.group?.isExpanded()}
+                                  >
+                                    <SoupEntityContextMenu
                                       entity={row.original}
-                                      timestamp={timestamp()}
-                                      highlighted={row.isFocused()}
-                                      onMouseMove={() => {
-                                        if (isKeypressActive()) return;
-                                        soup.focus.setIndex(row.index);
-                                      }}
-                                      showUnrollNotifications={
-                                        row.original.type !== 'email' &&
-                                        soup.predicates.isActive('inbox') &&
-                                        !soup.predicates.isActive('noise')
-                                      }
-                                      isLastInGroup={(() => {
-                                        const next = rows()[i() + 1];
-                                        return !next || next.getIsGrouped();
-                                      })()}
-                                      checked={row.isSelected()}
-                                      onChecked={(
-                                        next: boolean,
-                                        shiftKey: boolean
-                                      ) =>
-                                        handleMultiSelectChecked({
-                                          entity: row.original,
-                                          entityIndex: i(),
-                                          next,
-                                          shiftKey: shiftKey ?? false,
-                                        })
-                                      }
-                                      onClick={(event: MouseEvent) => {
-                                        onEntityClick({
-                                          type: 'entity',
-                                          entity: row.original,
-                                          event,
-                                          location: undefined,
-                                          rowIndex: row.index,
-                                        }).catch(reportSoupViewError);
-                                      }}
-                                      onProjectClick={(
-                                        projectEntity,
-                                        event
-                                      ) => {
-                                        onEntityClick({
-                                          type: 'project',
+                                      list={soup}
+                                      selectedEntities={soup.selection.selected}
+                                      viewContext={entityActionViewContext()}
+                                    >
+                                      <Dynamic
+                                        component={rowEntry().component}
+                                        deferInteractions={
+                                          source.deferRowInteractions?.() ===
+                                          true
+                                        }
+                                        entity={row.original}
+                                        timestamp={timestamp()}
+                                        highlighted={row.isFocused()}
+                                        onMouseMove={() => {
+                                          if (isKeypressActive()) return;
+                                          soup.focus.setIndex(row.index);
+                                        }}
+                                        showUnrollNotifications={
+                                          row.original.type !== 'email' &&
+                                          soup.predicates.isActive('inbox') &&
+                                          !soup.predicates.isActive('noise')
+                                        }
+                                        isLastInGroup={(() => {
+                                          const next = rows()[i() + 1];
+                                          return !next || next.getIsGrouped();
+                                        })()}
+                                        checked={row.isSelected()}
+                                        onChecked={(
+                                          next: boolean,
+                                          shiftKey: boolean
+                                        ) =>
+                                          handleMultiSelectChecked({
+                                            entity: row.original,
+                                            entityIndex: i(),
+                                            next,
+                                            shiftKey: shiftKey ?? false,
+                                          })
+                                        }
+                                        onClick={(event: MouseEvent) => {
+                                          onEntityClick({
+                                            type: 'entity',
+                                            entity: row.original,
+                                            event,
+                                            location: undefined,
+                                            rowIndex: row.index,
+                                          }).catch(reportSoupViewError);
+                                        }}
+                                        onProjectClick={(
                                           projectEntity,
-                                          entity: row.original,
-                                          event,
-                                          location: undefined,
-                                          rowIndex: row.index,
-                                        }).catch(reportSoupViewError);
-                                      }}
-                                      onContentHitClick={(
-                                        e: PointerEvent | MouseEvent,
-                                        location?: SearchLocation
-                                      ) => {
-                                        onEntityClick({
-                                          type: 'entity',
-                                          entity: row.original,
-                                          event: e,
-                                          location,
-                                          rowIndex: row.index,
-                                        }).catch(reportSoupViewError);
-                                      }}
-                                      entityRowConfig={{
-                                        swipeLeftColor: 'bg-success',
-                                        swipeLeftRevealedComponent: (
-                                          <CheckIcon class="size-8 text-panel" />
-                                        ),
-                                      }}
-                                    />
-                                  </SoupEntityContextMenu>
-                                </Match>
-                              </Switch>
-                              <Show
-                                when={
-                                  i() === featuredCount() - 1 &&
-                                  moreChatCount() > 0
-                                }
-                              >
-                                <SearchMoreChats
-                                  count={moreChatCount()}
-                                  rowFamily={rowEntry().family}
-                                  onShow={() => {
-                                    // Keyboard focus moves to the first chat
-                                    // shown, where this row was.
-                                    const index = i() + 1;
-                                    showMoreChats();
-                                    soup.navigate.toIndex(index);
-                                    virtualizerHandle()?.scrollToIndex(index, {
-                                      align: 'nearest',
-                                    });
-                                    panel
-                                      .panelRef()
-                                      ?.focus({ preventScroll: true });
-                                  }}
-                                />
-                              </Show>
-                              <Show
-                                when={
-                                  i() === rows().length - 1 &&
-                                  (isSearchServiceLoading() ||
-                                    source.isFetchingNextPage())
-                                }
-                              >
-                                <div class="flex items-center gap-2 p-3 text-xs text-ink-muted">
-                                  <Spinner class="size-3 animate-spin" />
-                                  {source.isFetchingNextPage()
-                                    ? t('searchResults.loadingMore')
-                                    : t('searchResults.searching')}
-                                </div>
-                              </Show>
-                              <Show when={i() === rows().length - 1}>
-                                {/* Desktop-only: mobile clearance comes
+                                          event
+                                        ) => {
+                                          onEntityClick({
+                                            type: 'project',
+                                            projectEntity,
+                                            entity: row.original,
+                                            event,
+                                            location: undefined,
+                                            rowIndex: row.index,
+                                          }).catch(reportSoupViewError);
+                                        }}
+                                        onContentHitClick={(
+                                          e: PointerEvent | MouseEvent,
+                                          location?: SearchLocation
+                                        ) => {
+                                          onEntityClick({
+                                            type: 'entity',
+                                            entity: row.original,
+                                            event: e,
+                                            location,
+                                            rowIndex: row.index,
+                                          }).catch(reportSoupViewError);
+                                        }}
+                                        entityRowConfig={{
+                                          swipeLeftColor: 'bg-success',
+                                          swipeLeftRevealedComponent: (
+                                            <CheckIcon class="size-8 text-panel" />
+                                          ),
+                                        }}
+                                      />
+                                    </SoupEntityContextMenu>
+                                  </Match>
+                                </Switch>
+                                <Show
+                                  when={
+                                    i() === featuredCount() - 1 &&
+                                    (moreChatCount() > 0 ||
+                                      shownChatIds().length > 0)
+                                  }
+                                >
+                                  <SearchMoreChats
+                                    count={moreChatCount()}
+                                    expanded={shownChatIds().length > 0}
+                                    rowFamily={rowEntry().family}
+                                    onToggle={() => {
+                                      if (shownChatIds().length > 0) {
+                                        foldChats();
+                                        return;
+                                      }
+                                      // Keyboard focus moves to the first chat
+                                      // shown, where this row was.
+                                      const index = i() + 1;
+                                      showMoreChats();
+                                      soup.navigate.toIndex(index);
+                                      virtualizerHandle()?.scrollToIndex(
+                                        index,
+                                        {
+                                          align: 'nearest',
+                                        }
+                                      );
+                                      panel
+                                        .panelRef()
+                                        ?.focus({ preventScroll: true });
+                                    }}
+                                  />
+                                </Show>
+                                <Show
+                                  when={
+                                    i() === rows().length - 1 &&
+                                    ((!searchingAtTop() &&
+                                      isSearchServiceLoading()) ||
+                                      source.isFetchingNextPage())
+                                  }
+                                >
+                                  <div class="flex items-center gap-2 p-3 text-xs text-ink-muted">
+                                    <Spinner class="size-3 animate-spin" />
+                                    {source.isFetchingNextPage()
+                                      ? t('searchResults.loadingMore')
+                                      : t('searchResults.searching')}
+                                  </div>
+                                </Show>
+                                <Show when={endsWithSearchFurther(i())}>
+                                  <SearchFurther
+                                    onSearchFurther={searchFurther}
+                                  />
+                                </Show>
+                                <Show when={i() === rows().length - 1}>
+                                  {/* Desktop-only: mobile clearance comes
                                       from the in-scroll trailing spacer. */}
-                                <div class="h-15 touch:hidden" />
-                              </Show>
-                            </>
-                          );
-                        }}
-                      </SoupList>
+                                  <div class="h-15 touch:hidden" />
+                                </Show>
+                              </>
+                            );
+                          }}
+                        </SoupList>
+                      </RootLocationProvider>
                     </SwipableRowProvider>
                   </ListLayoutProvider>
 
@@ -1555,6 +1801,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
             selected={soup.selection.selected()}
             onClose={soup.selection.clear}
             onClear={soup.selection.clear}
+            list={soupViewRef}
+            bottomInset={props.bottomInset}
           />
         </Show>
       </div>

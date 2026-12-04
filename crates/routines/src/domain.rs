@@ -88,7 +88,8 @@ pub enum RoutineTrigger {
         timezone: String,
     },
     /// Run when matching activity happens in Macro. Only people's actions
-    /// trigger routines; changes made by routines and agents never do.
+    /// trigger routines, changes made by routines and agents never do, and
+    /// so does a task's date arriving, whoever set it.
     Event {
         /// Any of these events starts a run.
         events: Vec<RoutineEvent>,
@@ -133,6 +134,15 @@ pub enum RoutineEvent {
     /// Any property of a selected task changes.
     #[serde(rename = "task.property_changed")]
     TaskPropertyChanged,
+    /// A task the owner can access comes due: at its due time, or at 9:00 on
+    /// its due day in its owner's time zone when it has no time. Usually
+    /// limited to the tasks in `ids`.
+    #[serde(rename = "task.due")]
+    TaskDue,
+    /// A task's start date arrives, the same way. Not its status: a task
+    /// moving to In Progress is `task.status_changed`.
+    #[serde(rename = "task.starting")]
+    TaskStarting,
     /// A document the owner can access is created.
     #[serde(rename = "document.created")]
     DocumentCreated,

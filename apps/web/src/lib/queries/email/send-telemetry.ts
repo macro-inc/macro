@@ -8,11 +8,18 @@ import type { EmailSendIntent } from './send-queue';
 export async function traceEmailSend<T>(
   operation: 'persist' | 'submit' | 'cancel' | 'status',
   attempt: { attemptId: string | number; linkId: string | number },
-  run: () => Promise<T>
+  run: () => Promise<T>,
+  dispatch?: { leaseTakeover: boolean; liveOwner: boolean }
 ): Promise<T> {
   return Telemetry.span(`email.send.${operation}`, async (span) => {
     span.setAttr('email_send.attempt_id', attempt.attemptId);
     span.setAttr('email_send.link_id', attempt.linkId);
+    if (dispatch) {
+      span.setAttr('email_send.lease_takeover', dispatch.leaseTakeover);
+      // False: this page held no owner lock, so if it goes, its claim waits
+      // out the lease.
+      span.setAttr('email_send.live_owner', dispatch.liveOwner);
+    }
     try {
       return await run();
     } catch (error) {

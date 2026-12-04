@@ -58,6 +58,7 @@ vi.mock('./project-share', () => ({}));
 vi.mock('./views/project-assignment', () => ({}));
 vi.mock('./views/projects-collection', () => ({}));
 vi.mock('./views/projects-list', () => ({}));
+vi.mock('@app/features/crm/pipeline-record-mention', () => ({}));
 vi.mock('@app/features/crm/crm-record-properties', () => ({
   useCrmRecordRows: () => ({
     defaults: () => [],
@@ -95,6 +96,9 @@ vi.mock('@queries/client', async () => {
 vi.mock('@block-md/util/taskComposerProperties', () => ({
   createTaskWithProperties: vi.fn(),
 }));
+vi.mock('../project-templates/queries/templates', () => ({
+  useProjectTemplates: () => ({ enabled: () => false }),
+}));
 // These independent property adapters are not used by this fixture.
 vi.mock('@entity', () => ({ isTaskEntity: () => false }));
 vi.mock('@entity/extractors-property/property-helpers', () => ({
@@ -106,6 +110,8 @@ vi.mock('@queries/soup/transform-utils', () => ({}));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.graphql,
   getGraphqlSoupCacheHost: () => undefined,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 

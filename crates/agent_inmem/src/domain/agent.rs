@@ -17,7 +17,7 @@ use crate::domain::model_access::{InMemModelAccess, ModelAccessError, SessionMod
 use agent::types::{AssistantMessagePart, ChatMessage};
 use agent::{McpInfo, StreamAccumulator, StreamPart, ToolResponse};
 use agent::{ModelSpeed, ReasoningEffort};
-use agent_api_keys::domain::{AgentKeys, ModelProvider, UsableAgentKey};
+use agent_api_keys::domain::{SessionFunding, TurnFunding, TurnFundingError};
 use agent_client_protocol::schema::v1::{
     AgentCapabilities, AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate,
     BooleanPropertySchema, CancelNotification, ContentBlock, ContentChunk,
@@ -38,7 +38,6 @@ use agent_code_mode::domain::ExecutionStatus;
 use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
 use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
 use agent_session::domain::model::AgentSessionId;
-use ai_billing::domain::AiAdmissionService;
 use ai_tools::user_tool_review::{
     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
 };
@@ -48,7 +47,7 @@ use model_owner::Owner;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
-use crate::domain::admission::admit_turn;
+use crate::domain::admission::fund_turn;
 use crate::domain::engine::{
     AgentIdentity, AwaitingUser, ReplyDelivery, TurnEngine, TurnPurpose, TurnRequest,
 };
@@ -118,6 +117,15 @@ pub const ASK_COMMAND: &str = "/ask";
 /// The property the `/ask` form's one field is sent back under.
 const ASK_FIELD: &str = "answer";
 
+/// The free-text "Other" companion of a question with options: the answer
+/// the user typed instead of picking one, sent back under this name.
+const ASK_CUSTOM_FIELD: &str = "answer_custom";
+
+/// The `_meta` key that marks [`ASK_CUSTOM_FIELD`] as the select's "Other"
+/// box: the un-namespaced marker Claude Code shares, which the fold reads for
+/// any harness and collapses into one field with a text box.
+const CUSTOM_ANSWER_MARKER: &str = "_askUserQuestionCustomAnswer";
+
 /// What one turn reads out of its session's state before running.
 struct TurnInput {
     /// The conversation so far plus the prompt being answered.
@@ -147,15 +155,14 @@ pub struct AgentState {
     pub delivery: ReplyDelivery,
     /// Runs the actual turns.
     pub engine: Arc<dyn TurnEngine>,
-    /// Admission for new provider-backed turns, including direct ACP requests.
-    pub admission: Arc<dyn AiAdmissionService>,
+    /// What every provider-backed turn runs on, including direct ACP
+    /// requests: the agent's own key, else Macro usage admitted against the
+    /// owner's allowance.
+    pub funding: SessionFunding,
     /// Current model permissions for the trusted session owner.
     pub model_access: Arc<dyn InMemModelAccess>,
     /// Private Gemini replay storage.
     pub gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
-    /// Agents' own API keys, which the session's agent's turns run on
-    /// instead of the owner's Macro allowance when it has a usable one.
-    pub agent_keys: Arc<dyn AgentKeys>,
     /// Conversation state, shared with the manager so it survives reattach.
     pub store: Arc<SessionStore>,
     /// Every outstanding turn's cancellation token - the running turn and any
@@ -323,46 +330,46 @@ impl AgentState {
             .access(&self.owner)
             .await
             .map_err(model_access_error)?;
-        let (Some(bot), Some(user)) = (self.agent_bot(), self.owner.as_user()) else {
+        let Some(user) = self.owner.as_user() else {
             return Ok(SessionModels::new(access, None));
         };
+        // A key that can't be read offers the plan's models; the turn then
+        // refuses to run until it can be.
         let agent_key = self
-            .agent_keys
-            .usable_provider(bot, user)
+            .funding
+            .key_provider(self.agent_bot(), user)
             .await
-            .inspect_err(
-                |error| tracing::error!(error = ?error, "could not read the agent's API key"),
-            )
             .ok()
             .flatten();
         Ok(SessionModels::new(access, agent_key))
     }
 
-    /// The agent's own key this turn runs on, decrypted for it, if the
-    /// session's agent has a usable one. A key for a provider other than
-    /// `model`'s refuses the turn rather than quietly billing Macro.
-    async fn turn_agent_key(&self, model: &str) -> Result<Option<UsableAgentKey>, AcpError> {
-        let (Some(bot), Some(user)) = (self.agent_bot(), self.owner.as_user()) else {
-            return Ok(None);
-        };
-        let key =
-            self.agent_keys
-                .usable_key(bot, user)
-                .await
-                .map_err(|error| {
-                    tracing::error!(error = ?error, "could not read the agent's API key");
-                    AcpError::new(-32603, "The agent's API key could not be read")
-                .data(serde_json::json!({ "code": "agent_api_key_unavailable", "retryable": true }))
-                })?;
-        match key {
-            Some(key) if ModelProvider::of_model(model) != Some(key.key.provider()) => {
-                let provider = key.key.provider().display_name();
-                Err(AcpError::invalid_params().data(format!(
-                    "This agent runs on its {provider} API key. Choose a {provider} model."
-                )))
+    /// What this turn of `model` runs on: the agent's own key, decrypted
+    /// for it, or Macro usage admitted against the owner's allowance. A key
+    /// for a provider other than `model`'s refuses the turn rather than
+    /// quietly billing Macro.
+    async fn turn_funding(&self, model: &str) -> Result<TurnFunding, AcpError> {
+        fund_turn(
+            &self.funding,
+            &self.owner,
+            self.agent_bot(),
+            self.feature,
+            model,
+        )
+        .await
+        .map_err(|error| match error {
+            TurnFundingError::Admission(error) => AcpError::new(-32603, error.to_string()).data(
+                serde_json::json!({ "code": error.code(), "retryable": error.is_retryable() }),
+            ),
+            TurnFundingError::KeyUnavailable(_) => {
+                AcpError::new(-32603, "The agent's API key could not be read").data(
+                    serde_json::json!({ "code": "agent_api_key_unavailable", "retryable": true }),
+                )
             }
-            key => Ok(key),
-        }
+            error @ TurnFundingError::WrongModel(_) => {
+                AcpError::invalid_params().data(error.to_string())
+            }
+        })
     }
 
     /// The bot id of the agent this session belongs to, if any.
@@ -600,25 +607,45 @@ fn string_format(format: &str) -> Option<StringFormat> {
     }
 }
 
+/// The form for one question: free text, or a single select with an "Other"
+/// box, so the user can always give an answer the agent did not offer.
+///
+/// Neither half of a select is required: the user answers with one or the
+/// other, and the fold marks the collapsed field required.
+fn ask_form_schema(options: &[String]) -> ElicitationSchema {
+    let field = StringPropertySchema::new().title("Answer");
+    if options.is_empty() {
+        return ElicitationSchema::new().property(ASK_FIELD, field, true);
+    }
+    let select = field.one_of(
+        options
+            .iter()
+            .map(|option| EnumOption::new(option.clone(), option.clone()))
+            .collect::<Vec<_>>(),
+    );
+    let mut marker = Meta::new();
+    marker.insert(
+        CUSTOM_ANSWER_MARKER.to_owned(),
+        serde_json::json!({ "questionId": ASK_FIELD, "isCustomAnswer": true }),
+    );
+    let other = StringPropertySchema::new()
+        .title("Other")
+        .description("Type your own answer instead of choosing an option above.")
+        .meta(marker);
+    ElicitationSchema::new()
+        .property(ASK_FIELD, select, false)
+        .property(ASK_CUSTOM_FIELD, other, false)
+}
+
 #[async_trait]
 impl UserInputRequester for AcpUserInputRequester {
     async fn ask(&self, request: UserInputRequest) -> Result<UserInputOutcome, UserInputError> {
         let _waiting = self.awaiting.begin();
         let options = request.options;
-        let mut field = StringPropertySchema::new().title("Answer");
-        if !options.is_empty() {
-            field = field.one_of(
-                options
-                    .iter()
-                    .map(|option| EnumOption::new(option.clone(), option.clone()))
-                    .collect::<Vec<_>>(),
-            );
-        }
-        let schema = ElicitationSchema::new().property(ASK_FIELD, field, true);
         let request = CreateElicitationRequest::new(
             ElicitationFormMode::new(
                 ElicitationSessionScope::new(self.session_id.clone()),
-                schema,
+                ask_form_schema(&options),
             ),
             request.question,
         );
@@ -631,17 +658,31 @@ impl UserInputRequester for AcpUserInputRequester {
             .map_err(|error| UserInputError::RequestFailed(error.to_string()))?;
         match response.action {
             ElicitationAction::Accept(accept) => {
-                let answer = accept
-                    .content
-                    .as_ref()
-                    .and_then(|content| content.get(ASK_FIELD))
-                    .and_then(|value| serde_json::to_value(value).ok())
-                    .ok_or(UserInputError::MissingAnswer)?;
-                let serde_json::Value::String(answer) = answer else {
-                    return Err(UserInputError::InvalidAnswer(
-                        "the answer was not a string".to_owned(),
-                    ));
+                let text_of = |field: &str| -> Result<Option<String>, UserInputError> {
+                    let Some(value) = accept
+                        .content
+                        .as_ref()
+                        .and_then(|content| content.get(field))
+                        .and_then(|value| serde_json::to_value(value).ok())
+                    else {
+                        return Ok(None);
+                    };
+                    match value {
+                        serde_json::Value::String(text) => Ok(Some(text)),
+                        _ => Err(UserInputError::InvalidAnswer(
+                            "the answer was not a string".to_owned(),
+                        )),
+                    }
                 };
+                // Typed text wins over a choice, as the fold reads the pair.
+                // A companion that is not text is no answer; the choice stands.
+                if !options.is_empty()
+                    && let Ok(Some(custom)) = text_of(ASK_CUSTOM_FIELD)
+                    && !custom.trim().is_empty()
+                {
+                    return Ok(UserInputOutcome::Answered(custom.trim().to_owned()));
+                }
+                let answer = text_of(ASK_FIELD)?.ok_or(UserInputError::MissingAnswer)?;
                 if !options.is_empty() && !options.contains(&answer) {
                     return Err(UserInputError::InvalidAnswer(format!(
                         "{answer:?} was not one of the offered options"
@@ -1029,26 +1070,15 @@ async fn run_turn(
         None
     };
     // An agent with its own usable key runs every turn on it, never on the
-    // owner's allowance; one without runs on Macro usage.
-    let agent_key = tokio::select! {
+    // owner's allowance; one without runs on Macro usage, admitted here, at
+    // execution time, not enqueue time. Cancellation stays responsive even
+    // if billing is slow, and neither denial nor cancellation adds history.
+    let funding = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
-        key = state.turn_agent_key(&session_model) => key?,
+        funding = state.turn_funding(&session_model) => funding?,
     };
-    span.record("agent.turn.agent_key", agent_key.is_some());
-    // Check at execution time, not enqueue time. Cancellation stays responsive
-    // even if billing is slow, and neither denial nor cancellation adds history.
-    if agent_key.is_none() {
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
-            result = admit_turn(state.admission.as_ref(), &state.owner, state.feature) => result.map_err(|error|
-                AcpError::new(-32603, error.to_string()).data(serde_json::json!({
-                    "code": error.code(), "retryable": error.is_retryable(),
-                }))
-            )?,
-        }
-    }
+    span.record("agent.turn.agent_key", funding.agent_key().is_some());
     span.record(
         "agent.turn.admission_wait_ms",
         elapsed_ms(admission_started),
@@ -1059,8 +1089,15 @@ async fn run_turn(
         ));
     }
     let compaction_started = Instant::now();
-    let compacted =
-        compaction::before_turn(state, connection, &acp_session_id, &prompt, &cancel).await;
+    let compacted = compaction::before_turn(
+        state,
+        connection,
+        &acp_session_id,
+        &prompt,
+        &funding,
+        &cancel,
+    )
+    .await;
     span.record(
         "agent.turn.compaction_wait_ms",
         elapsed_ms(compaction_started),
@@ -1098,7 +1135,7 @@ async fn run_turn(
             result = state.model_access.access(&state.owner) => result.map_err(model_access_error)?,
         }
     };
-    let access = SessionModels::new(plan, agent_key.as_ref().map(|key| key.key.provider()));
+    let access = SessionModels::new(plan, funding.provider());
     if !access.allows(&model) {
         return Err(model_access_error(ModelAccessError::Forbidden));
     }
@@ -1121,6 +1158,15 @@ async fn run_turn(
         return Err(AcpError::new(-32602, notice.title.clone())
             .data(serde_json::to_value(notice).expect("failure notice is serializable")));
     }
+    // Kept for a failure notice: the request takes the model, and only a turn
+    // on Macro's key can be failed by Macro's provider account. Auto picks
+    // its model per turn, and closed chat models have no house name here, so
+    // those are not named rather than named wrongly or by their raw id.
+    let model_name = (model != super::models::AUTO_MODEL)
+        .then(|| super::models::display_name(&model))
+        .filter(|name| *name != model.as_str())
+        .map(str::to_owned);
+    let on_macro_key = funding.agent_key().is_none();
     let awaiting = Arc::new(AwaitingUser::default());
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
     let mut parts = state.engine.run_turn(TurnRequest {
@@ -1143,12 +1189,13 @@ async fn run_turn(
             .clone()
             .map(|requester| requester as SharedUserInputRequester),
         reviewer: requester.map(|requester| requester as Arc<dyn UserToolReviewer>),
-        agent_key,
+        funding,
     });
 
     let mut accumulator = StreamAccumulator::new();
     let mut streaming = StreamingCalls::default();
     let mut failure = None;
+    let mut notice = None;
     let mut was_cancelled = false;
     let mut first_part_seen = false;
     let mut first_text_seen = false;
@@ -1197,10 +1244,15 @@ async fn run_turn(
                     was_cancelled = true;
                 } else if error.was_cancelled() {
                     failure = Some("Gemini could not continue the turn's tool calls".into());
-                } else if genai_telemetry::content_withheld() {
-                    failure = Some(WITHHELD_TURN_FAILURE.to_owned());
                 } else {
-                    failure = Some(error.to_string());
+                    if on_macro_key {
+                        notice = model_unavailable_notice(&error, model_name.as_deref());
+                    }
+                    failure = Some(if genai_telemetry::content_withheld() {
+                        WITHHELD_TURN_FAILURE.to_owned()
+                    } else {
+                        error.to_string()
+                    });
                 }
                 break;
             }
@@ -1268,7 +1320,10 @@ async fn run_turn(
     }
     // A failure first: the idle timeout cancels the stream itself, and a turn
     // it stopped failed rather than being stopped by the user.
-    let result = if let Some(failure) = failure {
+    let result = if let Some(notice) = notice {
+        Err(AcpError::new(-32603, notice.title.clone())
+            .data(serde_json::to_value(notice).expect("failure notice is serializable")))
+    } else if let Some(failure) = failure {
         Err(AcpError::internal_error().data(failure))
     } else if was_cancelled || cancel.is_cancelled() {
         Ok(StopReason::Cancelled)
@@ -1279,6 +1334,37 @@ async fn run_turn(
     let replay = replay.filter(|_| matches!(result, Ok(StopReason::EndTurn)));
     state.push_turn(request_id, prompt, turn_parts, replay);
     result
+}
+
+/// The notice for a turn the provider refused because Macro's account with it
+/// is suspended or out of credit: every turn on that provider fails until
+/// someone fixes billing, so the person is told to pick another model rather
+/// than shown a generic error. The provider's own text names Macro's account
+/// and its billing page, so none of it reaches them.
+fn model_unavailable_notice(
+    error: &agent::AgentError,
+    model_name: Option<&str>,
+) -> Option<FailureNotice> {
+    let completion = error.completion_error()?;
+    let reason = genai_telemetry::provider_account::account_unavailable(
+        completion
+            .provider_response_status()
+            .map(|status| status.as_u16()),
+        completion.provider_response_body()?,
+    )?;
+    let reason: &'static str = reason.into();
+    // The notice replaces the provider's text as the prompt's error; keep the
+    // reason on the turn's span so the session stays searchable by it.
+    tracing::warn!(reason, "turn failed: provider account unavailable");
+    Some(FailureNotice {
+        kind: FailureNoticeKind::ModelUnavailable,
+        title: format!(
+            "{} is unavailable right now",
+            model_name.unwrap_or("This model")
+        ),
+        body: "Choose another model to continue.".to_owned(),
+        link: None,
+    })
 }
 
 /// Save a finished Gemini turn's replay state. Any failure leaves the turn

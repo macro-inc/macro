@@ -15,10 +15,25 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
   existence/trash facts to trusted imports through the owning repository port.
   Missing rows are false; read failures propagate. No viewer or content access.
+- `src/domain/service/upload_ready.rs`: `DocumentUploadReadyService`, behind
+  DSS's internal `POST /internal/documents/{id}/upload-ready`, marks a document
+  ready as soon as its uploader asks, once object storage holds the object at
+  the version its upload was signed for, by the upload finalizer's rule
+  (`upload_alone_makes_ready`). Markdown and Word stay with the finalizer.
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
-  Office formats, S3 locations).
+  Office formats, S3 locations) and lifecycle: `unknown`, `pending`, `ready`,
+  or `failed` with a `failure` reason (`"contentFailure"`, set exactly when
+  `"contentState"` is `failed`, which a DB check enforces). Every statement
+  that writes `"contentState"` writes `"contentFailure"` too (NULL unless
+  failed), or the check rejects it on a failed row: `set_document_content`,
+  `mark_document_uploaded`, `ready_imported_document`, the markdown backfill,
+  `macro_db_client::docx_unzip::update_uploaded_status` and seed_cli.
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
-  extraction is pending. Its entry point requires a checked document receipt.
+  extraction is pending, unless the unzip step kept the original upload of a
+  file without Word parts: then that is the export. A document with neither,
+  older than the upload bucket's one-day expiry (`UPLOAD_RETENTION`), is
+  `Unavailable` (404). Its entry point requires a checked
+  document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
   ready SyncService content, with compensation on failure. `create_canvas` and
   CreateDocument with empty Canvas content need no browser initialization.
@@ -124,6 +139,7 @@ word docs, Illustrator/Photoshop files).
   outbound capability.
 - Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
 - Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
+- Replay-safe task creation uses `DocumentCreator::create_task_replay_safe` with a caller-supplied ID and serialized attempts. It validates existing task ownership and subtype, awaits durable snapshot persistence even with a detached initializer, strictly applies values and blank pins, then marks content ready; ready retries never rewrite task edits.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
   (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
   lexical-service converts it through `MarkdownInitializationPort::initialize_existing_notion`
@@ -134,6 +150,27 @@ word docs, Illustrator/Photoshop files).
   `models_permissions::share_permission::InitialLinkShare` (re-exported from
   `domain::models`); `NewDocumentMetadata::builder(..).initial_link_share(Off)`
   selects `Exact(Off)` before the document row is inserted.
+- Let an import publish its own copy in the import's transaction: create it
+  with `create_markdown_text_pending` / `create_file_pending` (content stored,
+  left Pending, never cleaned up on failure), then call `import_copies`
+  (feature `import_copies`, part of `outbound`): `publish_pending`,
+  `hold_ready`, `trash_copy`, `exists` and `existing` take the caller's
+  open transaction, so they are the last lock it takes, and change only the
+  owner's untrashed document (`publish_pending` only a Pending or Unknown one, clearing `"contentFailure"`; a failed one stays failed). They are the only `"Document"`
+  statements another crate runs. `trash_copy` never deletes: it moves a
+  file to its owner's trash with the writes of `soft_delete_document`
+  (keep the two, and `pg_released_attachments::trash`, in step), only
+  while it proves the file untouched: it takes the row lock
+  `save_document` takes before adding a version, then requires the name
+  and folder the import gave it and one version made from the bytes whose
+  `content_sha` the import recorded. It never trashes a Doc (sync-service
+  can edit its body while the row is Pending). The trash's expiry purges
+  a trashed copy like any trashed document. Keep any new way to add or
+  replace a file version under that row lock. Other crates' tests seed
+  and read such copies through `import_copies::test_support` (feature
+  `import_copies_test_support`, dev-dependencies only): `save_version`
+  saves through `save_document`, `highlight` through the PDF annotation
+  writer, `restore` through the document restore.
 - Create a document with its source's dates (an import): set
   `NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`. Its folder
   and every folder above it then widen to those dates (`extend_project_dates`)
@@ -190,6 +227,13 @@ realtime appearance events do not re-ingest history.
   the drain's `FOR UPDATE`, so a document the drain trashed after a reuse
   lookup is never linked. The orphan scan (`released_attachments/orphans.rs`)
   previews the drain through the same `classify` query; keep it shared.
+- A sharing change or a move to another folder reads the document's audience
+  uncached (`DocumentAudience`, set with `DocumentServiceImpl::with_audience`)
+  before and after the write and
+  names the users it left out on `document.updated` (`lost_access`), so Soup
+  realtime removes the document from their lists. Wire it wherever sharing can
+  change (DSS, the AI tool context, the agent harness); a failed read never
+  fails the write.
 - `edit_document.rs` refuses a share permission change from a scoped agent
   session (`agent_correlation::context::refuse_sharing`, 403); a new sharing
   field that isn't a grant joins that check. Grants are checked where they are

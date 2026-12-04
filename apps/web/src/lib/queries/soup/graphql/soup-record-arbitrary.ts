@@ -17,7 +17,9 @@ import {
   GraphQLScalarType,
   type GraphQLSchema,
   GraphQLUnionType,
+  getNamedType,
   Kind,
+  type OperationDefinitionNode,
   parse,
   type SelectionSetNode,
 } from 'graphql';
@@ -29,22 +31,30 @@ const schema: GraphQLSchema = buildSchema(
   `${schemaSource}\n${clientSchemaSource}`
 );
 
+const definitions = Object.values(
+  import.meta.glob(
+    '../../../service-clients/service-storage/graphql/*.graphql',
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }
+  )
+).flatMap((source) => parse(String(source)).definitions);
+
 const fragments = new Map<string, FragmentDefinitionNode>(
-  Object.values(
-    import.meta.glob(
-      '../../../service-clients/service-storage/graphql/*.graphql',
-      {
-        query: '?raw',
-        import: 'default',
-        eager: true,
-      }
-    )
-  ).flatMap((source) =>
-    parse(String(source)).definitions.flatMap((definition) =>
-      definition.kind === Kind.FRAGMENT_DEFINITION
-        ? [[definition.name.value, definition] as const]
-        : []
-    )
+  definitions.flatMap((definition) =>
+    definition.kind === Kind.FRAGMENT_DEFINITION
+      ? [[definition.name.value, definition] as const]
+      : []
+  )
+);
+
+const operations = new Map<string, OperationDefinitionNode>(
+  definitions.flatMap((definition) =>
+    definition.kind === Kind.OPERATION_DEFINITION && definition.name
+      ? [[definition.name.value, definition] as const]
+      : []
   )
 );
 
@@ -230,5 +240,45 @@ export function fragmentRecordArbitraries(
       type.name,
       object(type, [fragment.selectionSet], 0),
     ])
+  );
+}
+
+/** The selections under `path` (response keys) in `selectionSet`. */
+function selectionsAt(
+  selectionSet: SelectionSetNode,
+  path: readonly string[]
+): SelectionSetNode[] {
+  const [key, ...rest] = path;
+  if (key === undefined) return [selectionSet];
+  return selectionSet.selections.flatMap((selection) =>
+    selection.kind === Kind.FIELD &&
+    (selection.alias?.value ?? selection.name.value) === key &&
+    selection.selectionSet
+      ? selectionsAt(selection.selectionSet, rest)
+      : []
+  );
+}
+
+/**
+ * Records the `user.soup.items` selection of the operation `operationName`
+ * returns, one arbitrary per concrete Soup item type, keyed by type name.
+ */
+export function soupItemRecordArbitraries(
+  operationName: string
+): Map<string, fc.Arbitrary<Record<string, unknown>>> {
+  const operation = operations.get(operationName);
+  if (!operation) throw new Error(`Unknown operation ${operationName}`);
+  const sets = selectionsAt(operation.selectionSet, ['user', 'soup', 'items']);
+  if (sets.length === 0)
+    throw new Error(`${operationName} selects no Soup items`);
+  const user = schema.getQueryType()?.getFields().user;
+  const soup = user && (getNamedType(user.type) as GraphQLObjectType);
+  const items = soup?.getFields().soup;
+  const page = items && (getNamedType(items.type) as GraphQLObjectType);
+  const item = page?.getFields().items;
+  if (!item) throw new Error('The schema has no Soup items field');
+  const itemType = getNamedType(item.type) as GraphQLCompositeType;
+  return new Map(
+    possibleTypes(itemType).map((type) => [type.name, object(type, sets, 0)])
   );
 }

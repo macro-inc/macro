@@ -36,8 +36,21 @@ the gateway `/email` prefix.
   queue send behind the email domain backfill-job service.
 - `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
   (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
-  `DELETE /internal/agent-mailboxes/user/{user_id}`. `DEADSIMPLE_API_KEY` is
-  required; local stacks get the fake vendor's key and URL.
+  `DELETE /internal/agent-mailboxes/user/{user_id}`, plus the read-only
+  internal `GET`s under it that authentication_service's team_agents serves
+  to the agent's team admins, and the provider's
+  signed webhook at `/email/agent-mailbox/webhooks/deadsimple` with the relay
+  loop (`spawn_relay`) that publishes `mail.received` and wakes the agent's
+  computer, and sends queued sends that are due (`send_due`), and the walker
+  (`spawn_walker`) that indexes each mailbox's provider listing once.
+  `DEADSIMPLE_API_KEY` and `DEADSIMPLE_WEBHOOK_SECRET` are required; local
+  stacks get the fake vendor's key, secret and URL. Startup in dev and prod
+  fails unless the provider's webhook to this email_service exists
+  (`ensure_webhook`), and turns it back on if the provider turned it off. The
+  reconciler (`spawn_reconciler`) makes every seated agent's mailbox and
+  releases unseated agents' ones. A mailbox follows its agent creator's
+  `enable-agent-teammates` (`agent_credentials`), so
+  without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),
@@ -146,6 +159,11 @@ the gateway `/email` prefix.
 ## Gotchas
 
 - A program (`macro_authorization::is_program_run`) reads Macro's own sign-in emails redacted: every API response passes `rewrite_program_json` with `models_email::sign_in_email::hide_sign_in_emails`, and `GET /email/messages/{id}/eml` refuses one with 403. A person reads them whole.
+- The API logs "database pool usage" once a minute (`db_pool_usage.rs`:
+  `db.client.connection.used`, `idle`, `max`). A `used` count that climbs
+  while traffic does not is a pool losing connections; the API's pool is 20
+  per task in production (10 in dev), and once every connection is lost, each
+  request that needs one waits out the 30 s acquire timeout and fails.
 - The API's server spans come from `macro_tower_layers`
   (`api::traced`). tower-http's default `TraceLayer` span is DEBUG, below the
   exporter's INFO filter, so an API wrapped in it sends no server spans.
@@ -225,7 +243,25 @@ the gateway `/email` prefix.
   refused backfill requests per mailbox wait up to 20 s for room so backfill's
   slots don't idle; the rest are sent back as new, delayed messages
   (`email::domain::backfill_jobs::worker`), because waiting out the visibility
-  timeout would spend the queue's 20 deliveries.
+  timeout would spend the queue's 20 deliveries. The provider reads behind
+  opening or downloading an attachment (`attachment_reads`) use
+  `RateBudget::LiveQueued` and the Outlook gate's `RequestBudget::LiveQueued`:
+  the live window and one slot fewer than live, left for live work that is
+  refused at once (sends, sync, calendar), and a refused read waits up to 10 s
+  in a line of its own (`live_waiting`; twelve places for Gmail, six for
+  Outlook), so a burst of conversions from an agent is paced rather than
+  refused. One still refused answers 429 with `Retry-After`. Inbox sync and
+  the link manager's maintenance lane use `RateBudget::Sync`: the live
+  window, refused at once, and one slot fewer than live, so the owner's own
+  writes (gmail_ops label writes, settings, sends) find a slot. The gate
+  logs a refused `Live` or `Sync` request at INFO with `link_id`, `origin`
+  (`Gate(Window | Concurrency | Cooldown)`) and `retry_after_ms` only;
+  backfill and `LiveQueued` refusals stay at DEBUG. Like
+  `LiveQueued`, it may take the last slot once Gmail's learned cap is down
+  to one.
+  The Outlook projection releases the upload claims of the attachments a
+  pass did not reach when it stops at a refused download, and the event's
+  next try takes them again.
   Inbox sync releases the upload claims of a refused attachment fetch and
   requeues the upsert, because a claimed attachment is never offered again.
 - An attachment row can be deleted after it is claimed: a Gmail draft gets a
@@ -269,6 +305,16 @@ the gateway `/email` prefix.
   (`CrmError::Contended`) is deferred like a busy write.
 - `gmail_ops` workers decode both label write forms: single-message
   `ModifyMessageLabels` and `ModifyMessageLabelsBatch` (up to 1,000 messages).
+  A write Gmail or the request gate refuses, or Gmail can't serve, moves to
+  the retry queue delayed by at least the refusal's `retry_after` (up to the
+  cap) and a backoff that doubles from a second, with half of it jittered
+  on top, the whole wait capped at a minute
+  (`gmail_ops::error_policy::retry_delay`). Refused again
+  there, it stays, visible again after its next backoff (the attempt counts
+  the retry queue's `ApproximateReceiveCount`). The queue's 100 receives
+  then span about 70 minutes on average and at least 48 before the write is
+  dead-lettered. Other retryable failures keep the 60 s visibility timeout.
+  Spans record `retry.attempt` and `retry.delay_ms`.
   From ten messages up a batch is one `batchModify`, which a permanent failure
   reverts as a whole. Below that, gmail_ops sends one `messages.modify` per
   message (5 units each against a flat 50), checks the message's turn just
@@ -319,6 +365,16 @@ the gateway `/email` prefix.
   (`pubsub::util::sqlstate`).
 - gmail_ops moves transient Gmail failures to the retry queue like rate limits;
   the primary queue dead-letters after three receives.
+- gmail_ops records why an operation goes back to the retry queue as
+  `retry_reason` (`turn_wait`, `local_quota`, `provider_rate_limited`,
+  `unavailable`, `credentials_unavailable`) on its `inner_process_message`
+  span and on the info event for the move, with `queue` (`primary` or
+  `retry`). Each send of an INBOX, TRASH or SPAM write logs one info event,
+  `Gmail folder label write sent`, with whether a newer write on another of
+  those labels of its messages was already staged (`newer_folder_write`,
+  `newer_labels`): nothing orders writes on different labels, so such a send
+  can reach Gmail after the newer write. Both are unsampled counts; keep them
+  to opaque ids.
 - Every contacts producer (address-book sync, inbox sync, the backfill's sent
   seed and contacts step, the Outlook projection, `bin/backfill_contacts`)
   publishes through `composition::ContactsProducer`: the legacy

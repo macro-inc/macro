@@ -1,150 +1,102 @@
 import { useViewShell, ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
-import { CopyAvailabilityButton } from '@app/features/calendar/availability/CopyAvailabilityButton';
 import { CalendarSwatch } from '@app/features/calendar/components/CalendarSwatch';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { CalendarColorPicker } from '@app/features/calendar/components/calendar-color-picker';
 import { CalendarSourceLabel } from '@app/features/calendar/components/SourceControls';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
-import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
 import { groupCalendarSourcesByAccount } from '@app/features/calendar/utils/calendar-source-groups';
-import { copyBookingLink } from '@app/features/scheduling/booking-link';
-import {
-  bookingLinksSearch,
-  bookingLinksSearchCodec,
-} from '@app/features/scheduling/booking-links-search';
-import { useSchedulingProfileWithAutoSetupQuery } from '@app/features/scheduling/queries/source';
 import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
-import { bookingLinksRoute, calendarSettingsRoute } from '@app/routes/routes';
+import { beginInteraction } from '@app/observability/flow';
+import { calendarSettingsRoute } from '@app/routes/routes';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
 import { enableCalendarTeamOoo } from '@core/constant/featureFlags';
-import { useUserId } from '@core/context/user';
 import { touchHandler } from '@core/directive/touchHandler';
 import { useAddInboxFlow } from '@core/email-link';
 import { fireAndForget } from '@core/util/fireAndForget';
 import BackIcon from '@icon/system/regular/caret-left.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
 import GearIcon from '@icon/system/regular/gear.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, Checkbox } from '@ui';
 import { batch, createSignal, For, Show } from 'solid-js';
+import {
+  TeamOooMemberSheet,
+  useTeamOooMemberChoice,
+} from '../../components/TeamOooMemberPicker';
+import { CalendarTasksList } from '../shared/calendar-tasks-list';
+import { MobileCalendarBookingLinksSection } from './booking-links-section';
 
 const VIEWS = [
-  'agenda',
-  'timeGridDay',
-  'timeGridThreeDay',
-  'timeGridWeek',
-  'dayGridMonth',
+  { view: 'agenda', label: () => t('calendar.menuViewAgenda') },
+  { view: 'timeGridDay', label: () => t('calendar.menuViewDay') },
+  { view: 'timeGridThreeDay', label: () => t('calendar.menuViewThreeDays') },
+  { view: 'timeGridWeek', label: () => t('calendar.menuViewWeek') },
+  { view: 'dayGridMonth', label: () => t('calendar.menuViewMonth') },
 ] as const;
 
-function MobileBookingLinks() {
-  const user = useUserId();
-  const navigate = useNavigate();
-  const source = useSchedulingProfileWithAutoSetupQuery(
-    () => ({
-      id: user() ?? 'me',
-      name: t('viewMenus.personal'),
-      canEdit: true,
-      canManageBookings: true,
-    }),
-    () => user() ?? ''
+function MobileCalendarTasks() {
+  const enabled = useCalendarTasksFlag();
+  let heading: HTMLDivElement | undefined;
+  return (
+    <Show when={enabled()}>
+      <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
+        <div
+          ref={heading}
+          tabIndex={-1}
+          class="flex items-center justify-between rounded-lg px-3 text-xs font-medium text-ink-extra-muted outline-none focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span>{t('calendar.tasks')}</span>
+          <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>
+        </div>
+        <CalendarTasksList heading={() => heading} />
+      </section>
+    </Show>
   );
-  const profile = () => (source.isSuccess ? source.data : undefined);
-  const copy = async (slug: string) => {
-    const owner = profile();
-    if (!owner?.revision) return;
-    await copyBookingLink(owner, slug);
+}
+
+/** The desktop sidebar's Configure: whose time off the calendar shows. */
+function MobileTeamOooConfigure() {
+  const choice = useTeamOooMemberChoice();
+  const [open, setOpen] = createSignal(false);
+  const changeOpen = (next: boolean) => {
+    const interaction = beginInteraction('calendar.team.configure');
+    try {
+      setOpen(next);
+    } finally {
+      interaction.end();
+    }
   };
   return (
-    <section
-      aria-label={t('calendar.bookingLinks')}
-      class="flex flex-col gap-2"
-    >
-      <div class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted">
-        <span>{t('calendar.bookingLinks')}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('calendar.newBookingLink')}
-          onClick={() =>
-            fireAndForget(
-              navigate(
-                { route: bookingLinksRoute },
-                {
-                  search: {
-                    [bookingLinksSearch.namespace]:
-                      bookingLinksSearchCodec.serialize({
-                        ...bookingLinksSearch.defaults,
-                        createBookingLink: true,
-                      }),
-                  },
-                }
-              ),
-              'calendar-booking-links'
-            )
-          }
-        >
-          <PlusIcon class="size-5" />
-        </Button>
-      </div>
-      <Show when={source.isLoading}>
-        <ListSkeleton.Root
-          class="px-3"
-          label={t('calendar.loadingBookingLinks')}
-        >
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-4 w-32" />
-          </ListSkeleton.Row>
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-4 w-40" />
-          </ListSkeleton.Row>
-        </ListSkeleton.Root>
-      </Show>
-      <Show when={source.isError}>
-        <Button
-          variant="ghost"
-          onClick={() =>
-            fireAndForget(source.refetch(), 'calendar-booking-links')
-          }
-        >
-          {t('calendar.retryBookingLinks')}
-        </Button>
-      </Show>
-      <For each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}>
-        {(event) => (
-          <ViewSidebar.Item
-            onClick={(e) => {
-              e.preventDefault();
-              fireAndForget(copy(event.slug), 'calendar-booking-copy');
-            }}
-          >
-            <span class="min-w-0 flex-1 truncate">{event.title}</span>
-            <CopyIcon class="size-5" />
-          </ViewSidebar.Item>
-        )}
-      </For>
-      <CopyAvailabilityButton
-        class="w-full justify-start"
-        size="lg"
-        label={t('calendar.copyAvailability')}
-      />
+    <>
       <ViewSidebar.Item
-        onClick={() =>
-          fireAndForget(
-            navigate({ route: bookingLinksRoute }),
-            'calendar-booking-links'
-          )
-        }
+        aria-label={t('calendar.configureTeamCalendars')}
+        onClick={(event) => {
+          event.preventDefault();
+          changeOpen(true);
+        }}
       >
-        {t('calendar.manageBookingLinks')}
+        <ViewSidebar.Icon>
+          <GearIcon class="size-5" />
+        </ViewSidebar.Icon>
+        <span class="min-w-0 flex-1 truncate">
+          {t('calendar.configureTeam')}
+        </span>
+        <span class="text-xs text-ink-muted">
+          {choice.selectedMemberIds().size}
+        </span>
       </ViewSidebar.Item>
-    </section>
+      <TeamOooMemberSheet
+        choice={choice}
+        open={open()}
+        onClose={() => changeOpen(false)}
+      />
+    </>
   );
 }
 
@@ -173,10 +125,11 @@ export function MobileCalendarSidebar() {
     <ViewSidebar.Root aria-label={t('calendar.navigation')} class="bg-menu">
       <ViewSidebar.Header>
         <div class="flex min-w-0 items-center gap-1">
-          <ViewSidebar.CloseButton class="shrink-0" />
-          <ViewSidebar.Title>
-            {t('calendar.composerCalendar')}
-          </ViewSidebar.Title>
+          <ViewSidebar.CloseButton
+            class="shrink-0"
+            aria-label={t('common.close')}
+          />
+          <ViewSidebar.Title>{t('nav.calendar')}</ViewSidebar.Title>
         </div>
       </ViewSidebar.Header>
       <div class="relative flex min-h-0 flex-1 flex-col">
@@ -189,14 +142,15 @@ export function MobileCalendarSidebar() {
                   <For each={VIEWS}>
                     {(item) => (
                       <ViewSidebar.Item
-                        active={navigation.periodView() === item}
-                        onClick={() => navigation.changeView(item)}
+                        active={navigation.periodView() === item.view}
+                        onClick={() => navigation.changeView(item.view)}
                       >
-                        {calendarPeriodLabel(item)}
+                        {item.label()}
                       </ViewSidebar.Item>
                     )}
                   </For>
                 </ViewSidebar.Nav>
+                <MobileCalendarTasks />
                 <section
                   aria-label={t('calendar.calendars')}
                   class="flex flex-col gap-2"
@@ -209,7 +163,10 @@ export function MobileCalendarSidebar() {
                       aria-label={t('calendar.connectAccount')}
                       onClick={() =>
                         fireAndForget(
-                          connect({ scopes: 'gmail_and_calendar' }),
+                          connect({
+                            scopes: 'gmail_and_calendar',
+                            purpose: 'calendar',
+                          }),
                           'calendar-connect'
                         )
                       }
@@ -272,13 +229,14 @@ export function MobileCalendarSidebar() {
                       >
                         <Checkbox.Control />
                         <Checkbox.Label>
-                          {t('calendar.eventKindOutOfOffice')}
+                          {t('calendar.menuOutOfOffice')}
                         </Checkbox.Label>
                       </Checkbox>
+                      <MobileTeamOooConfigure />
                     </section>
                   </Show>
                 </ShowFeatureFlag>
-                <MobileBookingLinks />
+                <MobileCalendarBookingLinksSection />
               </>
             }
           >
@@ -294,7 +252,7 @@ export function MobileCalendarSidebar() {
                   }}
                 >
                   <BackIcon class="size-5" />
-                  {t('common.back')}
+                  {t('calendar.menuBack')}
                 </ViewSidebar.Item>
                 <h2 class="px-3 text-base font-medium">{source().name}</h2>
                 <div class="flex items-center justify-between px-3">

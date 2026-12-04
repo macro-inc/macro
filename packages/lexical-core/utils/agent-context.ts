@@ -260,6 +260,10 @@ export type RoutineEvent =
   | { event: 'task_priority_changed'; task: TaskSnapshot }
   /** The event does not record which property changed. */
   | { event: 'task_property_changed'; task: TaskSnapshot }
+  /** Its due time, or 9:00 on its due day in its owner's zone without one. */
+  | { event: 'task_due'; task: TaskSnapshot }
+  /** Its start date arrived, the same way. */
+  | { event: 'task_starting'; task: TaskSnapshot }
   | { event: 'email_received'; email: EmailSnapshot }
   /** The labels are the ones the thread gained, by name. */
   | { event: 'email_labeled'; email: EmailSnapshot; labels: string[] }
@@ -1416,6 +1420,14 @@ function routineEventChildren(event: RoutineEvent): FxpNode[] {
           "One of the task's properties changed; which one is not recorded."
         ),
       ]),
+      taskNode(task),
+    ])
+    .with({ event: 'task_due' }, ({ task }) => [
+      el('arrived', [], { date: 'due' }),
+      taskNode(task),
+    ])
+    .with({ event: 'task_starting' }, ({ task }) => [
+      el('arrived', [], { date: 'start' }),
       taskNode(task),
     ])
     .with({ event: 'email_received' }, ({ email }) => [emailNode(email)])

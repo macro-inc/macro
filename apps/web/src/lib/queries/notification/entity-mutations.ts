@@ -1,11 +1,11 @@
 import type { UnifiedNotification } from '@notifications/types';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import type {
   GraphqlEntityType,
   NotificationEntityInput,
   NotificationUpdateOperation,
 } from '@service-storage/graphql/generated/graphql';
 import { updateNotificationsForEntities as updateGraphqlNotificationsForEntities } from '@service-storage/graphql-notifications';
-import { mapGraphqlNotification } from '@service-storage/graphql-soup';
 
 type SimpleNotificationEntityType =
   | 'agent_session'

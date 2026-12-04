@@ -1,5 +1,7 @@
 import type { CacheHost } from '@graphql-cache/index';
+import { queryClient } from '@queries/client';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import { QueryObserver } from '@tanstack/solid-query';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calendarKeys } from '../../keys';
@@ -15,22 +17,34 @@ const mocks = vi.hoisted(() => ({
   fetchPage: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
   markStale: vi.fn(),
+  pollWhile: vi.fn(),
+  passRanElsewhere: vi.fn(),
+  controllerOptions: undefined as { onPassCompleted?: () => void } | undefined,
   trackCreates: vi.fn(),
   untrackCreates: vi.fn(),
   activeController: undefined as unknown,
+  gatewayReconnect: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../range', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../range')>()),
   fetchCalendarOccurrencePage: mocks.fetchPage,
 }));
-vi.mock('@queries/client', () => ({
-  queryClient: { invalidateQueries: mocks.invalidateQueries },
-}));
+vi.mock('@queries/client', async () => {
+  const { QueryClient } = await import('@tanstack/solid-query');
+  const client = new QueryClient();
+  client.invalidateQueries = mocks.invalidateQueries;
+  return { queryClient: client };
+});
 vi.mock('../flag', () => ({ useGraphqlCalendarHost: () => host }));
 vi.mock('../sync-controller', () => ({
   CalendarSyncController: class {
     markStale = mocks.markStale;
+    pollWhile = mocks.pollWhile;
+    passRanElsewhere = mocks.passRanElsewhere;
+    constructor(_host: unknown, options: { onPassCompleted?: () => void }) {
+      mocks.controllerOptions = options;
+    }
     dispose() {}
   },
   activeCalendarSyncController: () => mocks.activeController,
@@ -44,6 +58,12 @@ vi.mock('../mutations', () => ({
 vi.mock('../backfill', () => ({ runCalendarBackfill: vi.fn() }));
 vi.mock('@core/cross-tab/tab-leader', () => ({
   createTabLeaderSignal: () => () => false,
+}));
+vi.mock('@service-connection/websocket', () => ({ ws: {} }));
+vi.mock('@macro-inc/collaboration/websocket', () => ({
+  createReconnectEffect: (_ws: unknown, callback: () => void) => {
+    mocks.gatewayReconnect = callback;
+  },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: vi.fn(),
@@ -162,6 +182,136 @@ describe('useCalendarCache sync status', () => {
     expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
     expect(mocks.markStale).toHaveBeenCalledWith('online');
     expect(latestCalendarSyncStatus()).toBe(CalendarSyncStatus.syncing);
+  });
+});
+
+describe('useCalendarCache on becoming visible', () => {
+  let visibility: DocumentVisibilityState = 'visible';
+  const show = async (state: DocumentVisibilityState) => {
+    visibility = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  beforeEach(() => {
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('resyncs nothing after a short hidden spell; pokes kept it current', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await show('visible');
+    // A second visible event without hiding first changes nothing either.
+    await show('visible');
+    expect(mocks.markStale).not.toHaveBeenCalled();
+    expect(mocks.fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('resyncs once after the tab was hidden for five minutes', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+    expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
+
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledOnce();
+  });
+
+  it('resyncs when the gateway reconnects, however short the hidden spell', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    mocks.gatewayReconnect?.();
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('reconnect');
+  });
+
+  it('counts a tab that mounts hidden as hidden since then', async () => {
+    visibility = 'hidden';
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    mocks.markStale.mockClear();
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+  });
+});
+
+describe('useCalendarCache fallback pass', () => {
+  let visibility: DocumentVisibilityState = 'visible';
+  beforeEach(() => {
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    queryClient.clear();
+  });
+
+  it('asks for one only while the tab is visible and a view reads occurrences', () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    const due = mocks.pollWhile.mock.lastCall?.[0] as () => boolean;
+    expect(due()).toBe(false);
+
+    const viewport = new QueryObserver(queryClient, {
+      queryKey: calendarKeys.occurrences('viewer', undefined).queryKey,
+      queryFn: async () => null,
+    });
+    const unobserve = viewport.subscribe(() => {});
+    expect(due()).toBe(true);
+
+    visibility = 'hidden';
+    expect(due()).toBe(false);
+    visibility = 'visible';
+    unobserve();
+    expect(due()).toBe(false);
+  });
+
+  it('tells other tabs of its passes, and hears theirs but not its own', () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    const storageKey = 'macro.graphql-calendar-delta-pass';
+    const arrive = (newValue: string | null) =>
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: storageKey, newValue })
+      );
+    const announce = mocks.controllerOptions?.onPassCompleted;
+    expect(announce).toBeTypeOf('function');
+    announce?.();
+    const own = localStorage.getItem(storageKey);
+    expect(JSON.parse(own ?? 'null')).toEqual({
+      tab: expect.any(String),
+      sentAt: expect.any(Number),
+    });
+
+    arrive(own);
+    expect(mocks.passRanElsewhere).not.toHaveBeenCalled();
+    arrive(JSON.stringify({ tab: 'another-tab', sentAt: 1 }));
+    expect(mocks.passRanElsewhere).toHaveBeenCalledOnce();
   });
 });
 

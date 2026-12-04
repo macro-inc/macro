@@ -117,6 +117,19 @@ it('reports a created company and contact with their ids', async () => {
   ]);
 });
 
+/** A registered list's input. */
+const list = (filters: object) => ({ initial: { filters } });
+const EXCLUDED = { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+const OTHER = { literal: { id: 'other' } };
+const NO_CRM_FILTERS = { crmCompanyFilter: EXCLUDED };
+const NO_CRM = list(NO_CRM_FILTERS);
+const COMPANIES = list({ crmCompanyFilter: OTHER });
+const CONTACTS = list({ crmCompanyFilter: EXCLUDED, crmContactFilter: OTHER });
+const mail = (emailFilter: object) => list({ ...NO_CRM_FILTERS, emailFilter });
+const sentFrom = (domain: string) => ({
+  tree: { literal: { sender: { domain } } },
+});
+
 it('reads GraphQL lists that can show companies again after a create', async () => {
   creates.company.mockResolvedValue(confirmed('company-1'));
   cacheHost.mockReturnValue({});
@@ -125,10 +138,8 @@ it('reads GraphQL lists that can show companies again after a create', async () 
   await mutations.company.mutateAsync({ name: 'Acme' });
 
   const where = refreshedLists(true);
-  expect(where({ ccf: { l: { id: 'other' } } })).toBe(true);
-  expect(
-    where({ ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } } })
-  ).toBe(false);
+  expect(where(COMPANIES)).toBe(true);
+  expect(where(NO_CRM)).toBe(false);
 });
 
 it.each([
@@ -145,16 +156,11 @@ it.each([
   }
 );
 
-const EXCLUDED = { l: { id: '00000000-0000-0000-0000-000000000000' } };
-const NO_CRM = { ccf: EXCLUDED };
-const COMPANIES = { ccf: { l: { id: 'other' } } };
-const CONTACTS = { ccf: EXCLUDED, crmf: { l: { id: 'other' } } };
-
 /** The predicate of the one GraphQL list refresh the write started. */
 function refreshedLists(unmaintainedOnly?: boolean) {
   expect(refreshGraphqlLists).toHaveBeenCalledOnce();
   const [options] = refreshGraphqlLists.mock.calls[0] as unknown as [
-    { where: (body: unknown) => boolean; unmaintainedOnly?: boolean },
+    { where: (input: unknown) => boolean; unmaintainedOnly?: boolean },
   ];
   expect(options.unmaintainedOnly).toBe(unmaintainedOnly);
   return options.where;
@@ -193,23 +199,16 @@ it('reads GraphQL lists that can show contacts again after a contact create', as
 it.each([
   {
     record: 'company',
-    stale: ['rest companies', 'grouped companies', 'company search'],
+    stale: ['company search'],
   },
   {
     record: 'contact',
-    stale: ['rest contacts', 'grouped contacts', 'contact search'],
+    stale: ['contact search'],
   },
   {
     // An address at a company's domain can file it under a new company.
     record: 'any',
-    stale: [
-      'rest companies',
-      'rest contacts',
-      'grouped companies',
-      'grouped contacts',
-      'contact search',
-      'company search',
-    ],
+    stale: ['contact search', 'company search'],
   },
 ])(
   'reads only the lists outside the cache a create of $record can add to',
@@ -217,31 +216,10 @@ it.each([
     creates.company.mockResolvedValue(confirmed('company-1'));
     creates.contact.mockResolvedValue(confirmed('contact-1'));
     const lists = {
-      'rest companies': ['soup', 'astItems', {}, COMPANIES, undefined, 'rest'],
-      'rest contacts': ['soup', 'astItems', {}, CONTACTS, undefined, 'rest'],
-      'rest other': ['soup', 'astItems', {}, NO_CRM, undefined, 'rest'],
-      'grouped companies': [
-        'soup',
-        'groupedGroup',
-        'group',
-        'a',
-        'b',
-        {},
-        COMPANIES,
-      ],
-      'grouped contacts': [
-        'soup',
-        'groupedGroup',
-        'group',
-        'a',
-        'b',
-        {},
-        CONTACTS,
-      ],
       'contact search': ['soup', 'crmPeople', 'all', 'ada', 100],
       'company search': ['soup', 'search', {}, { include_crm: true }],
       'other search': ['soup', 'search', {}, { include_crm: false }],
-      'recently viewed': ['soup', 'items', {}, {}],
+      'recently viewed': ['soup', 'recentlyViewed', {}],
     };
     for (const key of Object.values(lists)) client.setQueryData(key, []);
     const roster = crmKeys.companyContacts('other').queryKey;
@@ -359,12 +337,16 @@ it('reads the company and CRM email lists again after an email sync change', asy
 
   const where = refreshedLists();
   expect(where(COMPANIES)).toBe(true);
-  expect(where({ ...NO_CRM, ecd: ['acme.com'] })).toBe(true);
-  expect(where({ ...NO_CRM, ef: { ed: ['acme.com'] } })).toBe(true);
+  expect(where(mail({ crmScope: { domains: ['acme.com'] } }))).toBe(true);
+  expect(where(mail(sentFrom('acme.com')))).toBe(true);
   // A contact's email list and CRM activity show the company's mail too.
-  expect(where({ ...NO_CRM, eca: ['person@example.com'] })).toBe(true);
-  expect(where({ ...NO_CRM, crma: 'activity' })).toBe(true);
-  expect(where({ ...NO_CRM, ef: { ed: ['other.com'] } })).toBe(false);
+  expect(where(mail({ crmScope: { addresses: ['person@example.com'] } }))).toBe(
+    true
+  );
+  expect(
+    where(list({ ...NO_CRM_FILTERS, crmAssociation: { activity: true } }))
+  ).toBe(true);
+  expect(where(mail(sentFrom('other.com')))).toBe(false);
   expect(where(NO_CRM)).toBe(false);
 });
 

@@ -185,8 +185,7 @@ async fn record<Engine: TurnEngine, Out>(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission,
-        agent_keys,
+        funding: agent_api_keys::domain::SessionFunding::new(agent_keys, admission),
         model_access,
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -1307,6 +1306,45 @@ async fn show_images(
 }
 
 #[tokio::test]
+async fn an_agent_on_its_own_key_summarizes_on_the_key_with_its_own_model() {
+    let engine = Arc::new(CondensingEngine::new());
+    let admission = Arc::new(TestAdmission::new(Err(AiAdmissionError::Denied(
+        DenyReason::AllowanceExhausted,
+    ))));
+    let bot = bot_id::BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    record(
+        Arc::clone(&engine),
+        admission.clone(),
+        Arc::new(crate::testing::TestModelAccess::paid()),
+        Arc::new(OneAgentKey(Some(
+            agent_api_keys::domain::ModelProvider::Anthropic,
+        ))),
+        async |connection, session, state| {
+            be_agent(&state, bot);
+            use_model(&state, "anthropic/claude-sonnet-5-5");
+            // Seven messages of 90,000 tokens: past the summary's share of a
+            // 1,000,000-token window.
+            for _ in 0..7 {
+                prompt(&connection, &session, &big(270_000)).await;
+            }
+            summary_settled(&state).await;
+        },
+    )
+    .await;
+
+    let summaries = engine.summaries.requests();
+    assert!(!summaries.is_empty(), "the conversation was summarized");
+    for summary in &summaries {
+        assert_eq!(summary.model, "anthropic/claude-sonnet-5-5");
+        assert_eq!(summary.agent_key, Some(bot.as_uuid()));
+    }
+    assert!(
+        admission.calls.lock().unwrap().is_empty(),
+        "neither the turns nor their summary ask the owner's allowance"
+    );
+}
+
+#[tokio::test]
 async fn a_long_conversation_is_summarized_in_the_background_while_its_message_runs_on_all_of_it() {
     let engine = Arc::new(CondensingEngine::new());
     let recorded = with_summaries(Arc::clone(&engine), async |connection, session, state| {
@@ -1947,8 +1985,10 @@ async fn serve_with_mcp(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2008,8 +2048,10 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2102,8 +2144,10 @@ async fn first_prompt_waits_for_background_mcp_connect() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::clone(&engine) as Arc<dyn TurnEngine>,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2211,8 +2255,10 @@ where
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2385,11 +2431,158 @@ async fn ask_sends_a_form_elicitation_and_echoes_the_accepted_answer() {
             .collect::<Vec<_>>()),
         Some(vec!["red", "blue", "green"])
     );
-    assert_eq!(
-        form.requested_schema.required.as_deref(),
-        Some(&[ASK_FIELD.to_owned()][..])
-    );
     assert_eq!(spoken(&notifications), "You answered: blue");
+}
+
+/// A question with options always offers a box for the user's own answer:
+/// without one, an agent that wants free text offers an "Other (I'll type
+/// it)" option that opens nothing, and the user cannot answer at all. The
+/// box is the shared companion the fold collapses into the select's "Other"
+/// row, so the rendered form has one field with a text box.
+#[tokio::test]
+async fn ask_with_options_offers_an_other_box_the_fold_collapses_into_the_select() {
+    use agent_client_protocol::schema::v1::ElicitationAction;
+    use agent_fold::domain::model::{ElicitationPropertySchema, ElicitationRequest, MessagePart};
+
+    let (_, asked, _) =
+        with_asking_agent(ElicitationAction::Decline, async |connection, session| {
+            connection
+                .send_request(text_prompt(&session, "/ask Daily budget? | $50 | $100"))
+                .block_task()
+                .await
+                .expect("the ask should complete")
+        })
+        .await;
+
+    let schema = folded_form(&asked[0]);
+    assert_eq!(
+        schema
+            .properties
+            .iter()
+            .map(|property| property.name.as_str())
+            .collect::<Vec<_>>(),
+        [ASK_FIELD],
+        "the Other box folds into the select"
+    );
+    assert_eq!(schema.required, [ASK_FIELD]);
+    let ElicitationPropertySchema::String {
+        options,
+        custom_field,
+        ..
+    } = &schema.properties[0].schema
+    else {
+        panic!("a select: {:?}", schema.properties[0].schema);
+    };
+    assert_eq!(options.len(), 2);
+    assert_eq!(custom_field.as_deref(), Some(ASK_CUSTOM_FIELD));
+
+    // A free-text question has no companion: its one field is the text box.
+    let (_, asked, _) =
+        with_asking_agent(ElicitationAction::Decline, async |connection, session| {
+            connection
+                .send_request(text_prompt(&session, "/ask Name the service"))
+                .block_task()
+                .await
+                .expect("the ask should complete")
+        })
+        .await;
+    let schema = folded_form(&asked[0]);
+    assert_eq!(schema.properties.len(), 1);
+    assert!(matches!(
+        &schema.properties[0].schema,
+        ElicitationPropertySchema::String { options, custom_field: None, .. } if options.is_empty()
+    ));
+
+    /// The form the web renders for `request`: the fold of a prompt and the
+    /// agent's `elicitation/create`, as the session log records them.
+    fn folded_form(
+        request: &CreateElicitationRequest,
+    ) -> agent_fold::domain::model::ElicitationSchema {
+        use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
+
+        let session = AgentSessionId::new_from_uuid(macro_uuid::Uuid::from_u128(1));
+        let row = |content: Message| AgentSessionLog {
+            agent_session_id: session,
+            user_id: None,
+            content,
+            logged_at: None,
+        };
+        let prompt = serde_json::json!({
+            "type": "acp", "jsonrpc": "2.0", "id": "p", "method": "session/prompt",
+            "params": {"sessionId": "s", "prompt": [{"type": "text", "text": "go"}]},
+        });
+        let ask = serde_json::json!({
+            "type": "acp", "jsonrpc": "2.0", "id": 1, "method": "elicitation/create",
+            "params": request,
+        });
+        let messages = agent_fold::domain::fold::fold([
+            row(Message::ToRuntime(
+                serde_json::from_value(prompt).expect("a prompt frame"),
+            )),
+            row(Message::ToServer(
+                serde_json::from_value(ask).expect("an elicitation frame"),
+            )),
+        ]);
+        messages
+            .iter()
+            .flat_map(|message| message.parts.iter())
+            .find_map(|part| match part {
+                MessagePart::Elicitation {
+                    request: ElicitationRequest::Form { schema },
+                    ..
+                } => Some(schema.clone()),
+                _ => None,
+            })
+            .expect("the fold shows the question as a form")
+    }
+}
+
+/// What the user types in the "Other" box is the answer, even though it is
+/// none of the options; a blank box falls back to the option they chose.
+#[tokio::test]
+async fn ask_takes_the_answer_typed_in_the_other_box() {
+    use std::collections::BTreeMap;
+
+    use agent_client_protocol::schema::v1::{
+        ElicitationAcceptAction, ElicitationAction, ElicitationContentValue,
+    };
+
+    let typed =
+        ElicitationAction::Accept(ElicitationAcceptAction::new().content(BTreeMap::from([(
+            ASK_CUSTOM_FIELD.to_owned(),
+            ElicitationContentValue::String(" $2000 ".to_owned()),
+        )])));
+    let (notifications, _, response) = with_asking_agent(typed, async |connection, session| {
+        connection
+            .send_request(text_prompt(&session, "/ask Daily budget? | $50 | $100"))
+            .block_task()
+            .await
+            .expect("the ask should complete")
+    })
+    .await;
+    assert_eq!(response.stop_reason, StopReason::EndTurn);
+    assert_eq!(spoken(&notifications), "You answered: $2000");
+
+    let blank =
+        ElicitationAction::Accept(ElicitationAcceptAction::new().content(BTreeMap::from([
+            (
+                ASK_FIELD.to_owned(),
+                ElicitationContentValue::String("$100".to_owned()),
+            ),
+            (
+                ASK_CUSTOM_FIELD.to_owned(),
+                ElicitationContentValue::String("  ".to_owned()),
+            ),
+        ])));
+    let (notifications, _, _) = with_asking_agent(blank, async |connection, session| {
+        connection
+            .send_request(text_prompt(&session, "/ask Daily budget? | $50 | $100"))
+            .block_task()
+            .await
+            .expect("the ask should complete")
+    })
+    .await;
+    assert_eq!(spoken(&notifications), "You answered: $100");
 }
 
 #[tokio::test]
@@ -2738,6 +2931,121 @@ async fn a_withheld_turn_that_fails_returns_none_of_the_model_text() {
         }
         assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
     }
+}
+
+/// An engine whose provider answers every turn the way Fireworks does when
+/// Macro's account there is suspended.
+struct SuspendedProviderEngine;
+
+/// Fireworks' 412 body for a suspended account, as it arrived in production.
+const SUSPENDED_BODY: &str = r#"{"error":{"message":"Account acct-123 is suspended, possibly due to reaching the monthly spending limit or failure to pay past invoices. Please go to https://fireworks.ai/account/billing for more information.","param":null,"code":"PRECONDITION_FAILED","type":"error"}}"#;
+
+impl TurnEngine for SuspendedProviderEngine {
+    fn supported_models(&self) -> &[&str] {
+        &[
+            "anthropic/claude-sonnet-5-5",
+            "fireworks/deepseek-v4p1-flash-1017",
+            crate::domain::models::AUTO_MODEL,
+        ]
+    }
+
+    fn run_turn(
+        &self,
+        _request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        let (parts, receiver) = tokio::sync::mpsc::channel(1);
+        parts
+            .try_send(Err(agent::AgentError::Streaming(
+                StreamingError::Completion(agent::CompletionError::HttpError(
+                    rig_agent::core::http_client::Error::InvalidStatusCodeWithMessage(
+                        http::StatusCode::PRECONDITION_FAILED,
+                        SUSPENDED_BODY.to_owned(),
+                    ),
+                )),
+            )))
+            .unwrap();
+        receiver
+    }
+}
+
+/// A turn on Macro's key that the provider refuses because Macro's account
+/// is suspended tells the person the model is unavailable and to pick
+/// another, not the provider's text about Macro's account and billing. Only a
+/// model with a house name is named: Auto picks its model per turn, and a
+/// closed chat model's id is not a name.
+#[tokio::test]
+async fn a_turn_refused_for_macros_suspended_provider_account_says_the_model_is_unavailable() {
+    for (model, title) in [
+        (
+            "fireworks/deepseek-v4p1-flash-1017",
+            "DeepSeek V4.1 Flash is unavailable right now",
+        ),
+        (
+            "anthropic/claude-sonnet-5-5",
+            "This model is unavailable right now",
+        ),
+        (
+            crate::domain::models::AUTO_MODEL,
+            "This model is unavailable right now",
+        ),
+    ] {
+        let (notifications, _config_options, response) = with_admission(
+            Arc::new(SuspendedProviderEngine),
+            Arc::new(DisabledAiAdmissionService),
+            async |connection, session, state| {
+                state.set_model(model.to_owned());
+                connection
+                    .send_request(text_prompt(&session, "hello"))
+                    .block_task()
+                    .await
+            },
+        )
+        .await;
+
+        let error = response.expect_err("the turn fails");
+        let notice = FailureNotice::from_error_data(error.data.as_ref()).expect("a failure notice");
+        assert_eq!(notice.kind, FailureNoticeKind::ModelUnavailable);
+        assert_eq!(notice.title, title, "{model}");
+        assert_eq!(notice.body, "Choose another model to continue.");
+        assert_eq!(error.message, notice.title);
+        let error = format!("{error:?}");
+        assert!(
+            !error.contains("acct-123") && !error.contains("billing"),
+            "{error}"
+        );
+        assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
+    }
+}
+
+/// An agent's own key being suspended is its owner's billing, not a model
+/// Macro can't serve: the turn fails as before, with no notice.
+#[tokio::test]
+async fn a_turn_on_an_agents_own_suspended_key_gets_no_model_unavailable_notice() {
+    let bot = bot_id::BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let (_, recorded) = record(
+        Arc::new(SuspendedProviderEngine),
+        Arc::new(DisabledAiAdmissionService),
+        Arc::new(crate::testing::TestModelAccess::paid()),
+        Arc::new(OneAgentKey(Some(
+            agent_api_keys::domain::ModelProvider::Anthropic,
+        ))),
+        async |connection, session, state| {
+            be_agent(&state, bot);
+            connection
+                .send_request(text_prompt(&session, "hello"))
+                .block_task()
+                .await
+        },
+    )
+    .await;
+
+    let error = recorded.out.1.expect_err("the turn fails");
+    // The engine ran and failed with the provider's refusal, not a key check.
+    assert!(format!("{:?}", error.data).contains("412"), "{error:?}");
+    assert!(
+        FailureNotice::from_error_data(error.data.as_ref()).is_none(),
+        "{error:?}"
+    );
 }
 
 /// The timeout still guards a turn that is silent with nothing asked, and
@@ -3387,8 +3695,10 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),

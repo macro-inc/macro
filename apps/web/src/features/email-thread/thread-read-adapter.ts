@@ -5,7 +5,6 @@ import {
   useMarkThreadAsSeenMutation,
   useMarkThreadAsUnreadMutation,
 } from '@queries/email/thread';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal, on } from 'solid-js';
 import type { EmailThreadCommands } from './context/email-thread-context';
@@ -18,10 +17,14 @@ export function createThreadReadAdapter(
   EmailThreadCommands,
   | 'markThreadUnread'
   | 'markThreadRead'
+  | 'markArrivalSeen'
   | 'isThreadMarkedUnread'
   | 'isThreadMarkedRead'
 > {
   const markSeenMutation = useMarkThreadAsSeenMutation();
+  // Its own instance, as the open-time mark has: the reader's toggles keep
+  // their callbacks and are not refused while an arrival is marked.
+  const arrivalSeenMutation = useMarkThreadAsSeenMutation();
 
   // The source also updates when the current thread's own write changes it.
   const currentThreadId = createMemo(threadId);
@@ -80,10 +83,6 @@ export function createThreadReadAdapter(
       toggleUnread(false);
     }
     toast.failure('Failed to mark as unread');
-    fireAndForget(
-      refetchSoupEntity(unreadThreadId, 'emailThread'),
-      'email-thread'
-    );
   };
   // The inline thread can close before the write settles. Queue admission
   // releases the toggle while the cache still owns the network request.
@@ -146,7 +145,7 @@ export function createThreadReadAdapter(
     toggleUnread(false);
     setThreadMarkedRead(true);
     markSeenMutation.mutate(
-      { threadId: readThreadId },
+      { threadId: readThreadId, unread: true },
       {
         onSuccess: () => {
           toast.success('Marked as read', {
@@ -161,19 +160,27 @@ export function createThreadReadAdapter(
             setThreadMarkedRead(false);
           }
           toast.failure('Failed to mark as read');
-          fireAndForget(
-            refetchSoupEntity(readThreadId, 'emailThread'),
-            'email-thread'
-          );
         },
       }
     );
     return true;
   };
 
+  const markArrivalSeen = () => {
+    const thread = threadSource();
+    if (!thread?.db_id || !readOnOpen()) return false;
+    if (unreadToggle()?.unread || markUnreadMutation.isPending) return false;
+    arrivalSeenMutation.mutate({
+      threadId: thread.db_id,
+      unread: thread.is_read === false,
+    });
+    return true;
+  };
+
   return {
     markThreadUnread,
     markThreadRead,
+    markArrivalSeen,
     isThreadMarkedUnread: threadMarkedUnread,
     isThreadMarkedRead: threadMarkedRead,
   };

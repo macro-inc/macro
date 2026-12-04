@@ -12,6 +12,25 @@ use crate::domain::ports::{PlanRow, Result};
 struct Recorder(mpsc::UnboundedSender<(Instant, ScanCounts)>);
 
 impl NotionPlanRepo for Recorder {
+    async fn approve_reviewed_write(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &crate::domain::ports::ReviewedApproval,
+    ) -> Result<RunStatus> {
+        unreachable!("recording a scan never approves")
+    }
+
+    async fn set_plan_warnings(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: &[String],
+    ) -> Result<bool> {
+        unreachable!("recording a scan never plans")
+    }
+
     async fn dependency_ids(&self, _: &MacroUserIdStr<'static>, _: Uuid) -> Result<Vec<Uuid>> {
         unreachable!("scan does not review dependencies")
     }
@@ -30,6 +49,7 @@ impl NotionPlanRepo for Recorder {
         _: Uuid,
         _: &str,
         _: Option<&str>,
+        _: Option<crate::domain::ports::RunAttempt>,
         _: F,
     ) -> Result<bool>
     where
@@ -123,6 +143,18 @@ impl NotionPlanRepo for Recorder {
         unreachable!("recording a scan never claims rows")
     }
 
+    async fn claim_reviewed(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+        _: &[Uuid],
+        _: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        unreachable!("recording a scan never claims rows")
+    }
+
     async fn claim_team_object(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -131,6 +163,36 @@ impl NotionPlanRepo for Recorder {
         _: bool,
     ) -> Result<crate::domain::models::TeamClaim> {
         unreachable!("recording a scan never claims objects")
+    }
+
+    async fn record_held_written(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &crate::domain::models::WrittenObject,
+        _: crate::domain::ports::HeldClaim,
+    ) -> Result<crate::domain::ports::HeldWrite<()>> {
+        unreachable!("recording a scan never writes objects")
+    }
+
+    async fn mark_held_imported(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: &str,
+        _: &str,
+        _: crate::domain::ports::HeldClaim,
+    ) -> Result<crate::domain::ports::HeldWrite<crate::domain::ports::HeldFinish>> {
+        unreachable!("recording a scan never writes objects")
+    }
+
+    async fn fail_held(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: &str,
+        _: crate::domain::ports::RunLease,
+    ) -> Result<crate::domain::ports::HeldWrite<()>> {
+        unreachable!("recording a scan never writes objects")
     }
 
     async fn wait_on(&self, _: &MacroUserIdStr<'static>, _: Uuid, _: Uuid) -> Result<bool> {
@@ -142,6 +204,7 @@ impl NotionPlanRepo for Recorder {
         _: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+        _: Option<crate::domain::ports::RunAttempt>,
     ) -> Result<bool> {
         assert_eq!(source, ImportSource::Notion);
         self.0.send((Instant::now(), scanned)).unwrap();
@@ -203,7 +266,7 @@ async fn scan_counts_are_written_at_most_every_two_seconds_and_once_at_the_end()
     };
     let (second_at, ()) = tokio::join!(
         walk,
-        record_scan(&repo, &user, scanned, ImportSource::Notion)
+        record_scan(&repo, &user, scanned, ImportSource::Notion, None)
     );
 
     let (last_at, last) = written.recv().await.unwrap();

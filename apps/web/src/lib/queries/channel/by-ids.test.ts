@@ -28,10 +28,10 @@ vi.mock('./notification-refresh', () => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({}),
 }));
-vi.mock('../soup/items', () => ({ useSoupAstItemsQuery: vi.fn() }));
+vi.mock('../soup/items', () => ({ useSoupItemsQuery: vi.fn() }));
 vi.mock('@entity', () => ({ isChannelEntity: () => true }));
 
-import type { SoupAstItemsQuery } from '../soup/items';
+import type { SoupItemsQuery } from '../soup/items';
 import { registerChannelListNotificationRefresh } from './by-ids';
 
 const PAGE = gql`query Page($cursor: String) { page(cursor: $cursor) { id } }`;
@@ -53,14 +53,13 @@ function list(
   const dispose = createRoot((dispose) => {
     registerChannelListNotificationRefresh(
       {
-        transport: 'graphql',
         isEnabled: true,
         isFetching: false,
         isPending: true,
         get revalidationQueries() {
           return pages();
         },
-      } as unknown as SoupAstItemsQuery,
+      } as unknown as SoupItemsQuery,
       undefined,
       undefined,
       { read, freshMs: FRESH_MS }

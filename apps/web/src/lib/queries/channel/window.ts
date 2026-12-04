@@ -13,7 +13,7 @@ import {
 } from 'solid-js';
 import { useQueryAccount } from '../auth/use-query-account';
 import { queryReadyGate } from '../gate';
-import type { SoupAstItemsQuery } from '../soup/items';
+import type { SoupItemsQuery } from '../soup/items';
 import { useChannelsByIdsQuery } from './by-ids';
 
 /** The most channel records one window resolves, however large its lists. */
@@ -177,7 +177,7 @@ type WindowChunk = {
   key: string;
   ids: Accessor<readonly string[]>;
   setIds: (next: readonly string[]) => void;
-  query: SoupAstItemsQuery;
+  query: SoupItemsQuery;
   channels: Accessor<ChannelEntity[]>;
   missing: Accessor<readonly string[]>;
   pending: Accessor<readonly string[]>;

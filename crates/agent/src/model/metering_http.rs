@@ -26,6 +26,7 @@ use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};
 
 mod interim_usage;
+pub mod passthrough;
 #[cfg(test)]
 mod test;
 
@@ -747,7 +748,11 @@ impl Facts {
                 if let Some(usage) = value.get("usageMetadata") {
                     self.usage = Some(usage.clone());
                 }
-                if let Some(reason) = value.pointer("/candidates/0/finishReason") {
+                // A blocked prompt ends the answer with no candidates at all.
+                let reason = value
+                    .pointer("/candidates/0/finishReason")
+                    .or_else(|| value.pointer("/promptFeedback/blockReason"));
+                if let Some(reason) = reason {
                     self.note_stop_reason(Some(reason));
                     // Earlier chunks are cumulative but not necessarily complete.
                     self.usage = value.get("usageMetadata").cloned();
@@ -907,7 +912,10 @@ fn normalize(protocol: WireProtocol, usage: &Value) -> Option<TrustedTokenUsage>
             let cached = optional_count(usage, "cachedContentTokenCount")?;
             Some(TrustedTokenUsage::from_disjoint(
                 count(usage, "promptTokenCount")?.checked_sub(cached)?,
-                count(usage, "candidatesTokenCount")?,
+                // Proto3 JSON leaves a zero out: an answer that wrote nothing
+                // (its thinking used the budget, or it was blocked) has no
+                // candidate count, and its prompt and thoughts still bill.
+                optional_count(usage, "candidatesTokenCount")?,
                 cached,
                 0,
                 optional_count(usage, "thoughtsTokenCount")?,
@@ -939,50 +947,191 @@ fn normalize(protocol: WireProtocol, usage: &Value) -> Option<TrustedTokenUsage>
     Some(tokens)
 }
 
+/// Reads a `text/event-stream` answer one event at a time. Only an event's
+/// structure is kept: the text of a JSON string past
+/// [`MAX_KEPT_STRING_BYTES`] is dropped as it streams by, so a terminal event
+/// that repeats a long answer (OpenAI's `response.completed`) still parses
+/// for its usage within [`MAX_EVENT_BYTES`]. Usage, ids and stop reasons are
+/// short; content is never read.
 #[derive(Default)]
 struct SseDecoder {
-    line: Vec<u8>,
+    /// The start of the current line, until it shows whether it is `data:`.
+    field: Vec<u8>,
+    line: SseLine,
+    /// A `\r` in a data line, held until it shows whether it ends the line.
+    carriage_return: bool,
     data: Vec<u8>,
+    text: JsonText,
     oversized: bool,
 }
+
+/// What the current line of an event stream is, as far as it has come.
+#[derive(Default, Clone, Copy)]
+enum SseLine {
+    /// Its start could still be `data:`, or a blank line that ends an event.
+    #[default]
+    Start,
+    /// `data:` came; an optional space comes next.
+    DataField,
+    /// A data line's value, streaming into the event.
+    Data,
+    /// Another field or a comment, which nothing reads.
+    Other,
+}
+
+const SSE_DATA_FIELD: &[u8] = b"data:";
 
 impl SseDecoder {
     fn push(&mut self, bytes: &[u8], facts: &mut Facts) {
         if self.oversized || facts.terminal {
             return;
         }
-        for byte in bytes {
-            if self.line.len() + self.data.len() >= MAX_EVENT_BYTES {
+        for &byte in bytes {
+            if self.data.len() >= MAX_EVENT_BYTES {
                 self.oversized = true;
                 facts.invalid = true;
-                self.line.clear();
                 self.data.clear();
                 return;
             }
-            if *byte != b'\n' {
-                self.line.push(*byte);
-                continue;
-            }
-            if self.line.last() == Some(&b'\r') {
-                self.line.pop();
-            }
-            if self.line.is_empty() {
-                if !self.data.is_empty() {
-                    if self.data.last() == Some(&b'\n') {
-                        self.data.pop();
-                    }
-                    facts.event(&self.data);
-                }
-                self.data.clear();
+            if byte == b'\n' {
+                self.end_line(facts);
                 if facts.terminal {
                     return;
                 }
-            } else if let Some(data) = self.line.strip_prefix(b"data:") {
-                let data = data.strip_prefix(b" ").unwrap_or(data);
-                self.data.extend_from_slice(data);
-                self.data.push(b'\n');
+                continue;
             }
-            self.line.clear();
+            match self.line {
+                SseLine::Start => {
+                    self.field.push(byte);
+                    if self.field == SSE_DATA_FIELD {
+                        self.line = SseLine::DataField;
+                    } else if self.field != b"\r" && !SSE_DATA_FIELD.starts_with(&self.field) {
+                        self.line = SseLine::Other;
+                    }
+                }
+                SseLine::DataField => {
+                    self.line = SseLine::Data;
+                    if byte != b' ' {
+                        self.data_byte(byte);
+                    }
+                }
+                SseLine::Data => self.data_byte(byte),
+                SseLine::Other => {}
+            }
         }
+    }
+
+    fn data_byte(&mut self, byte: u8) {
+        if std::mem::take(&mut self.carriage_return) {
+            self.keep(b'\r');
+        }
+        if byte == b'\r' {
+            self.carriage_return = true;
+        } else {
+            self.keep(byte);
+        }
+    }
+
+    fn keep(&mut self, byte: u8) {
+        if self.text.keeps(byte) {
+            self.data.push(byte);
+        }
+    }
+
+    fn end_line(&mut self, facts: &mut Facts) {
+        match self.line {
+            SseLine::Start if self.field.is_empty() || self.field == b"\r" => {
+                if self.data.last() == Some(&b'\n') {
+                    self.data.pop();
+                }
+                if !self.data.is_empty() {
+                    facts.event(&self.data);
+                }
+                self.data.clear();
+                self.text = JsonText::default();
+            }
+            SseLine::DataField | SseLine::Data => self.data.push(b'\n'),
+            SseLine::Start | SseLine::Other => {}
+        }
+        self.line = SseLine::Start;
+        self.field.clear();
+        self.carriage_return = false;
+    }
+}
+
+/// How much of one JSON string an event keeps: enough for any id, status or
+/// reason; content runs past it.
+const MAX_KEPT_STRING_BYTES: usize = 1024;
+
+/// Where an event's JSON text is, byte by byte, to drop long strings' text
+/// and still leave valid JSON.
+#[derive(Default)]
+struct JsonText {
+    string: Option<JsonString>,
+}
+
+#[derive(Default)]
+struct JsonString {
+    kept: usize,
+    escaped: bool,
+    /// Hex digits of a `\u` escape still to come, and its value so far.
+    hex_left: u8,
+    hex: u32,
+    /// The last escape was a UTF-16 high surrogate, which its low half must
+    /// follow.
+    high_surrogate: bool,
+    /// The rest of the string's text is dropped.
+    dropping: bool,
+}
+
+impl JsonText {
+    /// Whether `byte`, next in the event, is kept.
+    fn keeps(&mut self, byte: u8) -> bool {
+        let Some(string) = &mut self.string else {
+            if byte == b'"' {
+                self.string = Some(JsonString::default());
+            }
+            return true;
+        };
+        if string.dropping {
+            if string.escaped {
+                string.escaped = false;
+            } else if byte == b'\\' {
+                string.escaped = true;
+            } else if byte == b'"' {
+                self.string = None;
+                return true;
+            }
+            return false;
+        }
+        if string.escaped {
+            string.escaped = false;
+            if byte == b'u' {
+                string.hex_left = 4;
+                string.hex = 0;
+            }
+        } else if string.hex_left > 0 {
+            string.hex = (string.hex << 4) | char::from(byte).to_digit(16).unwrap_or(0);
+            string.hex_left -= 1;
+            if string.hex_left == 0 {
+                string.high_surrogate = (0xD800..=0xDBFF).contains(&string.hex);
+            }
+        } else if byte == b'"' {
+            self.string = None;
+            return true;
+        } else if string.kept >= MAX_KEPT_STRING_BYTES && byte.is_ascii() && !string.high_surrogate
+        {
+            // An ASCII byte outside an escape starts a character, so what
+            // is kept ends whole.
+            string.dropping = true;
+            string.escaped = byte == b'\\';
+            return false;
+        } else if byte == b'\\' {
+            string.escaped = true;
+        } else {
+            string.high_surrogate = false;
+        }
+        string.kept += 1;
+        true
     }
 }

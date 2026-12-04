@@ -1,6 +1,6 @@
 //! Authenticated MCP code execution, optionally attributed to a managed session.
 use super::{
-    CodeModeError, ExecutionActivity, ExecutionStatus,
+    CodeModeError, ExecutionActivity, ExecutionId, ExecutionStatus, Program, ProgramRequest,
     service::{Reviews, settle, settle_unrun, validate_request},
 };
 use ai_toolset::ToolCaller;
@@ -26,10 +26,33 @@ pub trait UserExecutionCredentials: Send + Sync + 'static {
     ) -> Result<RunEnvironment, CodeModeError>;
 }
 
+/// The modules user runs ran, kept a while under the user so a later call
+/// can revise one instead of sending it again. Not a journal: nothing else
+/// about a run is kept.
+#[async_trait]
+pub trait UserPrograms: Send + Sync + 'static {
+    /// Keep the module an execution runs, for the user it runs as.
+    async fn save(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        execution: ExecutionId,
+        module: &str,
+    ) -> Result<(), CodeModeError>;
+    /// The module this user's execution ran; absent once it has expired, and
+    /// for another user's execution.
+    async fn get(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        execution: ExecutionId,
+    ) -> Result<Option<String>, CodeModeError>;
+}
+
 /// Outcome returned to the caller without a saved execution journal.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserExecutionReceipt {
+    /// Names this run's module to a later call's `revise`.
+    pub execution_id: ExecutionId,
     /// How the program ended.
     pub status: ExecutionStatus,
     /// Observed SDK operations, without arguments or responses.
@@ -43,7 +66,7 @@ pub struct UserExecutionReceipt {
 }
 
 /// Run a program as the authenticated user, with optional session attribution
-/// but no execution journal or reviews.
+/// but no execution journal or reviews. Only the module is kept, for revisions.
 #[async_trait]
 pub trait UserCodeMode: Send + Sync + 'static {
     /// Execute and wait for the outcome. Cancelling stops the process; completed
@@ -53,7 +76,7 @@ pub trait UserCodeMode: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         caller: &ToolCaller,
         session: Option<uuid::Uuid>,
-        request: ExecuteRequest,
+        request: ProgramRequest,
         cancel: CancellationToken,
     ) -> Result<UserExecutionReceipt, CodeModeError>;
 }
@@ -62,17 +85,42 @@ pub trait UserCodeMode: Send + Sync + 'static {
 pub struct UserCodeModeService {
     executor: Arc<dyn ProgramExecutor>,
     credentials: Arc<dyn UserExecutionCredentials>,
+    programs: Arc<dyn UserPrograms>,
 }
 
 impl UserCodeModeService {
-    /// Bind the executor and credential issuer once at startup.
+    /// Bind the executor, credential issuer and program store once at startup.
     pub fn new(
         executor: Arc<dyn ProgramExecutor>,
         credentials: Arc<dyn UserExecutionCredentials>,
+        programs: Arc<dyn UserPrograms>,
     ) -> Self {
         Self {
             executor,
             credentials,
+            programs,
+        }
+    }
+
+    /// The module a program names: its own source, or the module an earlier
+    /// execution of the same user ran with the revision's edits applied.
+    /// Another user's execution reads as missing.
+    async fn module(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        program: Program,
+    ) -> Result<String, CodeModeError> {
+        match program {
+            Program::Source(source) => Ok(source),
+            Program::Revision(revision) => {
+                let Some(earlier) = self.programs.get(user, revision.execution_id).await? else {
+                    return Err(CodeModeError::Invalid(format!(
+                        "There is no execution {} of yours to revise; programs are kept for a day. Nothing ran. Send the whole program as source.",
+                        revision.execution_id
+                    )));
+                };
+                revision.apply(&earlier)
+            }
         }
     }
 }
@@ -83,7 +131,9 @@ impl UserCodeMode for UserCodeModeService {
         name = "code_mode.user_execution",
         skip_all,
         fields(
-            source_bytes = request.source.len(),
+            execution_id = tracing::field::Empty,
+            revision_of = tracing::field::Empty,
+            source_bytes = tracing::field::Empty,
             timeout_ms = request.timeout_ms,
             status = tracing::field::Empty,
             activity = tracing::field::Empty,
@@ -95,10 +145,34 @@ impl UserCodeMode for UserCodeModeService {
         user: &MacroUserIdStr<'static>,
         caller: &ToolCaller,
         session: Option<uuid::Uuid>,
-        request: ExecuteRequest,
+        request: ProgramRequest,
         cancel: CancellationToken,
     ) -> Result<UserExecutionReceipt, CodeModeError> {
+        let span = tracing::Span::current();
+        let execution_id = ExecutionId::mint();
+        span.record("execution_id", tracing::field::display(execution_id));
+        if let Program::Revision(revision) = &request.program {
+            span.record(
+                "revision_of",
+                tracing::field::display(revision.execution_id),
+            );
+        }
+        let request = ExecuteRequest {
+            source: self.module(user, request.program).await?,
+            timeout_ms: request.timeout_ms,
+        };
+        span.record("source_bytes", request.source.len());
         validate_request(&request)?;
+        // Kept before the type check, so a program that fails it can be
+        // revised too. Without it the run still goes ahead; only a later
+        // revision of it is refused, asking for the whole program.
+        if let Err(error) = self
+            .programs
+            .save(user, execution_id, &request.source)
+            .await
+        {
+            tracing::warn!(error = %error, "user code execution module not kept for revision");
+        }
         // A program with type errors stops here, before a credential is
         // minted for it. The program gets no session or execution handle.
         if let Err(outcome) = self
@@ -107,8 +181,9 @@ impl UserCodeMode for UserCodeModeService {
             .await
         {
             let (status, result, error) = settle_unrun(outcome, Reviews::Rejected);
-            tracing::Span::current().record("status", tracing::field::debug(status));
+            span.record("status", tracing::field::debug(status));
             return Ok(UserExecutionReceipt {
+                execution_id,
                 status,
                 activity: Vec::new(),
                 activity_truncated: false,
@@ -142,10 +217,10 @@ impl UserCodeMode for UserCodeModeService {
         }
         super::activity::finish(&mut activity);
         let (status, result, error) = settle(outcome, Reviews::Rejected);
-        let span = tracing::Span::current();
         span.record("status", tracing::field::debug(status));
         span.record("activity", activity.len());
         Ok(UserExecutionReceipt {
+            execution_id,
             status,
             activity,
             activity_truncated: truncated,

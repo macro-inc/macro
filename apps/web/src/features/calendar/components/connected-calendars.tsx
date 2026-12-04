@@ -4,6 +4,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from '@app/features/settings/primitives';
+import { t } from '@app/lib/i18n';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Checkbox, ToggleSwitch } from '@ui';
 import { Index, Show } from 'solid-js';
@@ -48,18 +49,23 @@ export function ConnectedCalendars(props: {
   const accountList = () => (accountNeedingPermission() ? [] : props.accounts);
   return (
     <SettingsSection
-      title="Connected calendars"
-      description="Connect your accounts, choose which calendars appear in Macro, and which ones make you busy."
+      title={t('calendar.connectedCalendars')}
+      target="Connected calendars"
+      description={t('calendar.connectedCalendarsDescription')}
     >
       <SettingsCard>
         <SettingsRow
-          label="Calendar accounts"
+          label={t('calendar.calendarAccounts')}
           description={
             <Show
               when={accountNeedingPermission()}
-              fallback="Keep work and personal calendars together."
+              fallback={t('calendar.calendarAccountsDescription')}
             >
-              {(account) => `Give Macro access to ${account().email}.`}
+              {(account) =>
+                t('calendar.calendarAccountsGrantAccess', {
+                  email: account().email,
+                })
+              }
             </Show>
           }
         >
@@ -74,7 +80,9 @@ export function ConnectedCalendars(props: {
                   onClick={props.onConnect}
                 >
                   <PlusIcon class="size-4" />
-                  {props.connecting ? 'Connecting…' : 'Connect account'}
+                  {props.connecting
+                    ? t('calendar.connectingAccount')
+                    : t('calendar.connectAccountButton')}
                 </Button>
               </Show>
             }
@@ -86,14 +94,16 @@ export function ConnectedCalendars(props: {
                 disabled={props.connecting}
                 onClick={() => props.onEnable(account())}
               >
-                {props.connecting ? 'Connecting…' : 'Connect'}
+                {props.connecting
+                  ? t('calendar.connectingAccount')
+                  : t('calendar.connectAccountAction')}
               </Button>
             )}
           </Show>
         </SettingsRow>
         <Show when={props.loading}>
           <p role="status" class="px-6 py-4 text-sm text-ink-muted">
-            Loading calendars…
+            {t('calendar.loadingCalendars')}
           </p>
         </Show>
         <Show when={props.error}>
@@ -101,9 +111,9 @@ export function ConnectedCalendars(props: {
             role="alert"
             class="flex items-center justify-between gap-3 px-6 py-4 text-sm text-ink-muted"
           >
-            Could not load calendars.
+            {t('calendar.calendarsLoadFailed')}
             <Button size="sm" variant="secondary" onClick={props.onRetry}>
-              Retry
+              {t('calendar.retry')}
             </Button>
           </div>
         </Show>
@@ -142,7 +152,9 @@ export function ConnectedCalendars(props: {
                   </Checkbox>
                   <Show when={account().calendars.length}>
                     <CalendarColorPicker
-                      label={`Default color for ${account().email}`}
+                      label={t('calendar.accountDefaultColor', {
+                        email: account().email,
+                      })}
                       color={
                         props.accountColor(account().id) ??
                         account().defaultColor ??
@@ -167,16 +179,16 @@ export function ConnectedCalendars(props: {
                       }
                     >
                       {account().needsPermission
-                        ? 'Connect calendar'
-                        : 'Disconnect'}
+                        ? t('calendar.connectAccountCalendar')
+                        : t('calendar.disconnectAccount')}
                     </Button>
                   </Show>
                 </div>
                 <Show when={!account().calendars.length}>
                   <p class="mt-2 pl-7 text-xs text-ink-muted">
                     {account().needsPermission
-                      ? 'Connect to give Macro access to this calendar.'
-                      : 'Your calendars will appear here after syncing.'}
+                      ? t('calendar.accountNeedsAccess')
+                      : t('calendar.accountCalendarsAfterSync')}
                   </p>
                 </Show>
                 <div class="mt-2 flex flex-col gap-1 pl-7">
@@ -194,23 +206,31 @@ export function ConnectedCalendars(props: {
                           <Checkbox.Label class="min-w-0 text-sm text-ink-muted">
                             <span class="break-words">{calendar().name}</span>
                             <Show when={calendar().isSubscription}>
-                              <SubscriptionMark class="ml-1.5 inline-flex align-middle" />
+                              <SubscriptionMark
+                                label={t('calendar.subscriptionCalendar')}
+                                class="ml-1.5 inline-flex align-middle"
+                              />
                             </Show>
                             <Show when={calendar().isPrimary}>
                               {' '}
                               <span class="ml-1 text-xs text-ink-extra-muted">
-                                Primary
+                                {t('calendar.primaryCalendar')}
                               </span>
                             </Show>
                             <Show when={calendar().syncError}>
-                              <span class="block text-xs text-failure">
-                                Sync failed: {calendar().syncError}
-                              </span>
+                              {(error) => (
+                                <span class="block text-xs text-failure">
+                                  {t('calendar.syncFailed', { error: error() })}
+                                </span>
+                              )}
                             </Show>
                           </Checkbox.Label>
                         </Checkbox>
                         <CalendarColorPicker
-                          label={`Color for ${calendar().name} (${account().email})`}
+                          label={t('calendar.calendarColorFor', {
+                            calendar: calendar().name,
+                            email: account().email,
+                          })}
                           color={calendar().color}
                           overridden={calendar().hasCustomColor === true}
                           onChange={(color) =>
@@ -226,9 +246,13 @@ export function ConnectedCalendars(props: {
                             labelClass="text-xs text-ink-muted"
                             label={
                               <>
-                                <span aria-hidden="true">Busy</span>
+                                <span aria-hidden="true">
+                                  {t('calendar.countsAsBusy')}
+                                </span>
                                 <span class="sr-only">
-                                  {`${calendar().name} counts as busy`}
+                                  {t('calendar.calendarCountsAsBusy', {
+                                    calendar: calendar().name,
+                                  })}
                                 </span>
                               </>
                             }
@@ -249,19 +273,13 @@ export function ConnectedCalendars(props: {
       </SettingsCard>
       <Show when={props.accounts.some((account) => account.calendars.length)}>
         <p class="px-6 text-xs text-ink-extra-muted">
-          Calendar colors follow your account. Visibility and the account
-          default color are saved in this browser. Busy is saved to your
-          account: events on a Busy calendar block your booking links and your
-          availability, shown or hidden. Turn Busy off for a calendar that isn't
-          your schedule, such as a coworker's you follow. Meetings you're
-          invited to, or organize with guests, still count unless you decline
-          them.
+          {t('calendar.connectedCalendarsNote')}
         </p>
         <Show when={props.busyError}>
           <p role="alert" class="px-6 text-xs text-ink-muted">
-            Could not load which calendars make you busy.{' '}
+            {t('calendar.busyCalendarsLoadFailed')}{' '}
             <button type="button" class="underline" onClick={props.onBusyRetry}>
-              Retry
+              {t('calendar.retry')}
             </button>
           </p>
         </Show>

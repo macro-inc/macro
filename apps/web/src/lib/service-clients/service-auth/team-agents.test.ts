@@ -15,7 +15,6 @@ async function createFailure(status: number, body: unknown) {
     name: 'Ada',
     jobDescription: 'Triage support email.',
     personality: 'Warm.',
-    size: 'standard',
     purchaseKey: 'purchase-1',
   });
   const init = fetchWithToken.mock.calls[0]?.[1] as {
@@ -33,7 +32,6 @@ describe('teamAgentsClient', () => {
       name: 'Ada',
       jobDescription: 'Triage support email.',
       personality: 'Warm.',
-      size: 'xl',
       avatarUrl: null,
       purchaseKey: 'purchase-1',
     });
@@ -47,7 +45,6 @@ describe('teamAgentsClient', () => {
         name: 'Ada',
         jobDescription: 'Triage support email.',
         personality: 'Warm.',
-        size: 'xl',
         avatarUrl: null,
         purchaseKey: 'purchase-1',
       }),
@@ -140,5 +137,30 @@ describe('teamAgentsClient', () => {
     await expect(
       init.errorResponseHandler(new Response('{}', { status: 404 }))
     ).resolves.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('patches only the fields that change, a removed picture as null', async () => {
+    fetchWithToken.mockReset();
+    await teamAgentsClient.update('macro|ada@agents.macro.invalid', {
+      name: 'Ada Lovelace',
+      avatarUrl: null,
+    });
+    const [url, init] = fetchWithToken.mock.calls[0] as [
+      string,
+      { method: string; body: string; errorResponseHandler: ErrorHandler },
+    ];
+    expect(url).toBe(
+      `${SERVER_HOSTS['auth-service']}/team_agents/macro%7Cada%40agents.macro.invalid`
+    );
+    expect(init).toMatchObject({
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Ada Lovelace', avatarUrl: null }),
+    });
+    await expect(
+      init.errorResponseHandler(new Response('{}', { status: 400 }))
+    ).resolves.toMatchObject({ code: 'INVALID_AGENT' });
+    await expect(
+      init.errorResponseHandler(new Response('{}', { status: 502 }))
+    ).resolves.toMatchObject({ code: 'REPOSITORY_FAILED' });
   });
 });

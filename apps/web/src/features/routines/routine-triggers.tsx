@@ -2,8 +2,10 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   enableEmailLabeledTrigger,
   enableEventRoutines,
+  enableTaskDateTriggers,
 } from '@core/constant/featureFlags';
-import { Show, Suspense } from 'solid-js';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { createMemo, Show, Suspense } from 'solid-js';
 import { RoutineEventCondition } from './components/routine-event-condition';
 import { RoutineGithubConnect } from './components/routine-github-connect';
 import { RoutineGithubSettings } from './components/routine-github-settings';
@@ -52,16 +54,28 @@ function RepositoryScopeLabel(props: { trigger: EventTriggerDraft }) {
   return <span title={label()}>{label()}</span>;
 }
 
-const NONE_HIDDEN: RoutineEventName[] = [];
-const EMAIL_LABELS_HIDDEN: RoutineEventName[] = ['email.labeled'];
+const EMAIL_LABELED: RoutineEventName[] = ['email.labeled'];
+const TASK_DATES: RoutineEventName[] = ['task.due', 'task.starting'];
+const TASK_STARTING: RoutineEventName[] = ['task.starting'];
 
 export function RoutineTriggers(props: {
   triggers: RoutineTriggerDraft[];
   onChange: (triggers: RoutineTriggerDraft[]) => void;
   layout?: 'rows' | 'add' | 'inline';
+  /** Triggers, by id, missing a value they need before creating. */
+  missing?: readonly string[];
 }) {
   const eventRoutines = useFeatureFlag(enableEventRoutines);
   const emailLabels = useFeatureFlag(enableEmailLabeledTrigger);
+  const taskDates = useFeatureFlag(enableTaskDateTriggers);
+  const startDates = useStartDateEnabled();
+  // "Task starts" also waits for start dates, which people can't set without
+  // their flag.
+  const hiddenEvents = createMemo(() => [
+    ...(emailLabels().enabled ? [] : EMAIL_LABELED),
+    ...(taskDates().enabled ? [] : TASK_DATES),
+    ...(taskDates().enabled && !startDates() ? TASK_STARTING : []),
+  ]);
   const github = createGithubConnection();
   const repositories = createGithubRepositoryOptions(
     () =>
@@ -96,8 +110,9 @@ export function RoutineTriggers(props: {
         triggers={props.triggers}
         onChange={props.onChange}
         layout={props.layout === 'add' ? 'add' : 'rows'}
+        missing={props.missing}
         offerEvents={eventRoutines().enabled}
-        hiddenEvents={emailLabels().enabled ? NONE_HIDDEN : EMAIL_LABELS_HIDDEN}
+        hiddenEvents={hiddenEvents()}
         renderEventGroup={(group, options) => (
           <Show
             when={group !== 'GitHub' || github().linked !== false}

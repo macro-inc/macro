@@ -1,5 +1,7 @@
 import type { NotionImportReport } from '@queries/import';
 import type { ImportDraft as SavedImportDraft } from '@service-agent-reviews/generated/types';
+import type { CrmLoss } from '@service-cognition/generated/schemas';
+import type { DriveLoss } from '@service-cognition/generated/schemas/driveLoss';
 import type { RunErrorKind } from '@service-cognition/import';
 import { match } from 'ts-pattern';
 import type { Review, ReviewItem } from './review';
@@ -31,7 +33,9 @@ export type ImportPlanEntry = {
     | 'pipeline'
     | 'company'
     | 'contact'
-    | 'deal';
+    | 'deal'
+    | 'folder'
+    | 'file';
   title: string;
   /** `null` while planning has not decided it yet. */
   decision: ImportPlanDecision | null;
@@ -154,32 +158,35 @@ export type ImportProgress = {
   writing: number;
   failures: ImportReportItem[];
   failureCount?: number;
-  /** A HubSpot plan's owners and what it cannot carry over. */
-  hubspot: HubspotPlanReport | null;
+  /** A CRM plan's owners and what it cannot carry over (HubSpot, Attio). */
+  crm: CrmPlanReport | null;
+  /** What a Google Drive plan leaves in Drive. */
+  drive: DrivePlanReport | null;
 };
 
-/** What CRM cannot hold of a HubSpot portal, by kind. */
-export type HubspotLoss =
-  | 'owner_not_member'
-  | 'deal_without_company'
-  | 'deal_without_pipeline'
-  | 'extra_company_links'
-  | 'domain_rejected'
-  | 'unsupported_currency'
-  | 'additional_domains'
-  | 'company_owner'
-  | 'merged_company'
-  | 'merged_contact'
-  | 'contact_without_company';
-
-/** A HubSpot plan's owner matching and losses. */
-export type HubspotPlanReport = {
+/** A CRM plan's owner matching and losses. */
+export type CrmPlanReport = {
   owners: number;
   ownersMatched: number;
   /** Records the write created, and records it matched to ones already there. */
   created: number;
   linked: number;
-  losses: { loss: HubspotLoss; count: number }[];
+  losses: { loss: CrmLoss; count: number }[];
+};
+
+/** A Google Drive plan's items left behind. */
+export type DrivePlanReport = {
+  /** Items the account sees outside My Drive, which are not imported. */
+  outsideMyDrive: number;
+  /** The largest file the import downloads, in bytes. */
+  fileLimit: number;
+  /** Bytes of the uploaded files to download, as Drive lists them. */
+  bytes: number;
+  /** Sheets and Slides, whose size is known only once exported. */
+  exports: number;
+  /** Items of this Drive still in Macro from an earlier import. */
+  alreadyImported: number;
+  losses: { loss: DriveLoss; count: number }[];
 };
 
 export type ImportReviewPhase =
@@ -275,15 +282,24 @@ export function planTreeEntries(entries: ImportPlanEntry[]): ImportPlanEntry[] {
     .map((entry) => ({ ...entry, parentId: shownParent(entry.parentId) }));
 }
 
-/** Entries a teammate already imported and shared with the team. */
+/**
+ * Entries a teammate already imported and shared with the team. One whose
+ * own write then failed (its link to the copy was refused) is this review's
+ * failure, as the import report counts it, not a copy.
+ */
 export function alreadyInMacro(
   entries: ImportPlanEntry[]
 ): (ImportPlanEntry & { alreadyImported: ImportedCopy })[] {
   return entries.flatMap((entry) =>
-    entry.alreadyImported
+    entry.alreadyImported && !isFailed(entry)
       ? [{ ...entry, alreadyImported: entry.alreadyImported }]
       : []
   );
+}
+
+/** Whether the entry's write failed and left it staged for a new plan. */
+function isFailed(entry: ImportPlanEntry): boolean {
+  return entry.status === 'staged' && entry.error !== null;
 }
 
 /**
@@ -498,11 +514,14 @@ export function importCount(
 /** What approving the plan writes, in real numbers: every row is counted. */
 export type ImportVolume = {
   projects: number;
-  /** HubSpot deal pipelines, companies, contacts and deals. */
+  /** CRM deal pipelines, companies, contacts and deals. */
   pipelines: number;
   companies: number;
   contacts: number;
   deals: number;
+  /** Google Drive folders and files (Docs count as documents). */
+  folders: number;
+  files: number;
   documents: number;
   databases: number;
   rows: number;
@@ -521,6 +540,8 @@ export function importVolume(
     companies: 0,
     contacts: 0,
     deals: 0,
+    folders: 0,
+    files: 0,
     documents: 0,
     databases: 0,
     rows: 0,
@@ -546,6 +567,10 @@ export function importVolume(
           volume.contacts += 1;
         } else if (entry.kind === 'deal') {
           volume.deals += 1;
+        } else if (entry.kind === 'folder') {
+          volume.folders += 1;
+        } else if (entry.kind === 'file') {
+          volume.files += 1;
         } else {
           volume.documents += 1;
         }
@@ -566,7 +591,8 @@ export type ImportTotal = { label: string; value: string };
 /** What the plan holds per kind, leaving out empty kinds. */
 export function planTotals(
   entries: ImportPlanEntry[],
-  excluded: readonly string[]
+  excluded: readonly string[],
+  source: ImportDraft['source'] = 'notion'
 ): ImportTotal[] {
   const volume = importVolume(entries, excluded);
   const skipped = entries.filter(
@@ -584,9 +610,16 @@ export function planTotals(
       ? { label: 'Companies', value: `${volume.companies}` }
       : null,
     volume.contacts > 0
-      ? { label: 'Contacts', value: `${volume.contacts}` }
+      ? {
+          label: source === 'attio' ? 'People' : 'Contacts',
+          value: `${volume.contacts}`,
+        }
       : null,
     volume.deals > 0 ? { label: 'Deals', value: `${volume.deals}` } : null,
+    volume.folders > 0
+      ? { label: 'Folders', value: `${volume.folders}` }
+      : null,
+    volume.files > 0 ? { label: 'Files', value: `${volume.files}` } : null,
     volume.tasks > 0 && volume.taskLists === 0
       ? { label: 'Tasks', value: `${volume.tasks}` }
       : null,
@@ -610,33 +643,54 @@ export function planTotals(
   ].filter((total): total is ImportTotal => total !== null);
 }
 
-/** How each HubSpot loss reads in the plan's totals. */
-function hubspotLossLabel(loss: HubspotLoss): string {
-  return match(loss)
-    .with('owner_not_member', () => 'Owners not on your team')
-    .with('deal_without_company', () => 'Deals without a company')
-    .with('deal_without_pipeline', () => 'Deals in archived pipelines')
-    .with('extra_company_links', () => 'Extra company links')
-    .with('domain_rejected', () => 'Companies without a usable domain')
-    .with('unsupported_currency', () => 'Unsupported currencies')
-    .with('additional_domains', () => 'Extra company domains')
-    .with('company_owner', () => 'Company owners')
-    .with('merged_company', () => 'Companies merged by domain')
-    .with('merged_contact', () => 'Contacts merged by email')
-    .with('contact_without_company', () => 'Contacts without their company')
-    .exhaustive();
+/** How each CRM loss reads in the plan's totals; Attio's contacts are people. */
+function crmLossLabel(loss: CrmLoss, source: ImportDraft['source']): string {
+  const contacts = source === 'attio' ? 'People' : 'Contacts';
+  return (
+    match(loss)
+      // Attio counts deals (one per deal, an owner may hold many) whose owner
+      // is no team member or no workspace member at all.
+      .with('owner_not_member', () =>
+        source === 'attio'
+          ? 'Deals with an unmapped owner'
+          : 'Owners not on your team'
+      )
+      .with('deal_without_company', () => 'Deals without a company')
+      .with('deal_without_pipeline', () => 'Deals in archived pipelines')
+      .with('extra_company_links', () => 'Extra company links')
+      .with('domain_rejected', () => 'Companies without a usable domain')
+      .with('unsupported_currency', () => 'Unsupported currencies')
+      .with('additional_domains', () => 'Extra company domains')
+      .with('company_owner', () => 'Company owners')
+      .with('merged_company', () => 'Companies merged by domain')
+      .with('merged_contact', () => `${contacts} merged by email`)
+      .with(
+        'contact_without_company',
+        () => `${contacts} without their company`
+      )
+      // A pipeline entry tracks a deal's company, not its people.
+      .with('deal_people', () => 'People linked to deals')
+      .with('archived_stage', () => 'Deals in archived stages')
+      .exhaustive()
+  );
 }
 
-/** A HubSpot plan's owner matching and what it leaves behind. */
-export function hubspotTotals(
-  report: HubspotPlanReport | null | undefined
+/** A CRM plan's owner matching and what it leaves behind. */
+export function crmTotals(
+  report: CrmPlanReport | null | undefined,
+  source: ImportDraft['source']
 ): ImportTotal[] {
   if (!report) return [];
   return [
     ...(report.owners > 0
       ? [
           {
-            label: 'Owners matched',
+            // Attio's owners are workspace members; other owners are counted
+            // as deals with an unmapped owner.
+            label:
+              source === 'attio'
+                ? 'Workspace-member owners matched'
+                : 'Owners matched',
             value: `${report.ownersMatched} of ${report.owners}`,
           },
         ]
@@ -648,9 +702,64 @@ export function hubspotTotals(
       ? [{ label: 'Matched existing', value: `${report.linked}` }]
       : []),
     ...report.losses.map((loss) => ({
-      label: hubspotLossLabel(loss.loss),
+      label: crmLossLabel(loss.loss, source),
       value: `${loss.count}`,
     })),
+  ];
+}
+
+/** How each Google Drive loss reads in the plan's totals. */
+function driveLossLabel(loss: DriveLoss, fileLimit: number): string {
+  return match(loss)
+    .with(
+      'too_large',
+      () => `Files over ${Math.round(fileLimit / (1024 * 1024))} MB`
+    )
+    .with('unknown_size', () => 'Files Drive lists without a size')
+    .with('restricted', () => "Files their owners don't allow downloading")
+    .with('unsupported_file_type', () => 'File types Macro cannot store')
+    .with('unsupported_google_type', () => 'Forms and other Google types')
+    .with('shortcut', () => 'Shortcuts')
+    .exhaustive();
+}
+
+/** Uploaded files' total size, and the exports sized only once made. */
+function downloadSize(report: DrivePlanReport): string {
+  const megabytes = report.bytes / (1024 * 1024);
+  const size =
+    report.bytes === 0
+      ? ''
+      : megabytes < 1
+        ? 'under 1 MB'
+        : `${Math.round(megabytes)} MB`;
+  if (report.exports === 0) return size;
+  const exports = plural(
+    report.exports,
+    'Sheet or Slides deck',
+    'Sheets and Slides decks'
+  );
+  return size ? `${size} plus ${exports}` : exports;
+}
+
+/** What a Google Drive plan leaves in Drive. */
+export function driveTotals(
+  report: DrivePlanReport | null | undefined
+): ImportTotal[] {
+  if (!report) return [];
+  return [
+    ...(report.bytes > 0 || report.exports > 0
+      ? [{ label: 'To download', value: downloadSize(report) }]
+      : []),
+    ...report.losses.map((loss) => ({
+      label: driveLossLabel(loss.loss, report.fileLimit),
+      value: `${loss.count}`,
+    })),
+    ...(report.outsideMyDrive > 0
+      ? [{ label: 'Outside My Drive', value: `${report.outsideMyDrive}` }]
+      : []),
+    ...(report.alreadyImported > 0
+      ? [{ label: 'Already in Macro', value: `${report.alreadyImported}` }]
+      : []),
   ];
 }
 
@@ -674,7 +783,10 @@ export function planningStatus(
 }
 
 /** e.g. "54 pages, 18 databases (405 rows), 33 tasks". */
-export function volumeLabel(volume: ImportVolume): string {
+export function volumeLabel(
+  volume: ImportVolume,
+  source: ImportDraft['source'] = 'notion'
+): string {
   const parts = [
     volume.documents > 0 ? plural(volume.documents, 'page', 'pages') : '',
     volume.databases > 0
@@ -688,8 +800,14 @@ export function volumeLabel(volume: ImportVolume): string {
     volume.companies > 0
       ? plural(volume.companies, 'company', 'companies')
       : '',
-    volume.contacts > 0 ? plural(volume.contacts, 'contact', 'contacts') : '',
+    volume.contacts > 0
+      ? source === 'attio'
+        ? plural(volume.contacts, 'person', 'people')
+        : plural(volume.contacts, 'contact', 'contacts')
+      : '',
     volume.deals > 0 ? plural(volume.deals, 'deal', 'deals') : '',
+    volume.folders > 0 ? plural(volume.folders, 'folder', 'folders') : '',
+    volume.files > 0 ? plural(volume.files, 'file', 'files') : '',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }
@@ -708,7 +826,8 @@ export function planCounts(entries: ImportPlanEntry[]): ImportPlanCounts {
     if (
       entry.kind === 'database' ||
       entry.kind === 'project' ||
-      entry.kind === 'pipeline'
+      entry.kind === 'pipeline' ||
+      entry.kind === 'folder'
     )
       counts.databases += 1;
     else counts.pages += 1;
@@ -750,7 +869,7 @@ export function planSummary(
     shared ? `${sourceLabel(source)} shared ${shared}` : '',
     counts.deciding > 0
       ? 'Deciding what to import…'
-      : `importing ${volumeLabel(volume)}`,
+      : `importing ${volumeLabel(volume, source)}`,
   ]
     .filter(Boolean)
     .join(' — ')
@@ -783,7 +902,8 @@ export function progressFromEntries(
         title: entry.title,
         reason: entry.error ?? '',
       })),
-    hubspot: null,
+    crm: null,
+    drive: null,
   };
 }
 
@@ -841,19 +961,30 @@ export function importReviewPhase(
     .exhaustive();
 }
 
+/** CRM sources import records (companies, contacts, deals), not items. */
+export function isCrmSource(
+  source: ImportDraft['source'] | undefined
+): boolean {
+  return source === 'hubspot' || source === 'attio';
+}
+
 /** Human label for the source in a saved review draft. */
 export function sourceLabel(source: ImportDraft['source']): string {
   return match(source)
     .with('notion', () => 'Notion')
     .with('linear', () => 'Linear')
     .with('jira', () => 'Jira')
+    .with('asana', () => 'Asana')
     .with('hubspot', () => 'HubSpot')
+    .with('attio', () => 'Attio')
     .with('clickup', () => 'ClickUp')
+    .with('google_drive', () => 'Google Drive')
     .exhaustive();
 }
 
-/** What a source's scan counts, singular and plural: Notion pages and
- * databases, tracker issues and projects, HubSpot records and pipelines. */
+/** What a source's scan counts, singular and plural, in the source's own
+ * words: Notion pages and databases, Linear and Jira issues, Asana tasks,
+ * tracker projects, HubSpot and Attio records and pipelines. */
 function scanUnits(source: ImportDraft['source']): {
   items: [string, string];
   groups: [string, string];
@@ -867,9 +998,17 @@ function scanUnits(source: ImportDraft['source']): {
       items: ['issue', 'issues'] as [string, string],
       groups: ['project', 'projects'] as [string, string],
     }))
-    .with('hubspot', () => ({
+    .with('asana', () => ({
+      items: ['task', 'tasks'] as [string, string],
+      groups: ['project', 'projects'] as [string, string],
+    }))
+    .with('hubspot', 'attio', () => ({
       items: ['record', 'records'] as [string, string],
       groups: ['pipeline', 'pipelines'] as [string, string],
+    }))
+    .with('google_drive', () => ({
+      items: ['item', 'items'] as [string, string],
+      groups: ['folder', 'folders'] as [string, string],
     }))
     .exhaustive();
 }
@@ -916,6 +1055,10 @@ export function failureCopy(
       'rate_limited',
       () =>
         `${name} is limiting requests right now. Try again in a few minutes.`
+    )
+    .with(
+      'project_quota',
+      () => `Macro’s daily ${name} quota is used up. Try again tomorrow.`
     )
     .with('unreachable', () => `${name} couldn’t be reached. Try again later.`)
     .with(

@@ -18,10 +18,11 @@
   "devDependencies": {
     "@biomejs/biome": "2.4.12",
     "@types/node": "^20.8.10",
+    "typescript6": "npm:typescript@6.0.3",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "turbo": "latest",
-    "typescript": "^5.2.2"
+    "typescript": "7.1.0-beta"
   },
   "dependencies": {
     "@pulumi/aws": "^7.34.0",
@@ -42,5 +43,8 @@
   "packageManager": "bun@1.2.0",
   "engines": {
     "node": ">=21"
+  },
+  "patchedDependencies": {
+    "@pulumi/pulumi@3.250.0": "patches/pulumi-pulumi-3.250.0.patch"
   }
 }

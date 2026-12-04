@@ -1,6 +1,6 @@
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { queryReadyGate } from '@queries/gate';
-import { ErrorBoundary, Suspense } from 'solid-js';
+import { type Accessor, ErrorBoundary, Suspense } from 'solid-js';
 import {
   DatabaseMentionLabel,
   DatabaseMentionPlaceholder,
@@ -13,31 +13,46 @@ type PipelineRecordProps = {
   entityType: 'COMPANY' | 'CONTACT';
 };
 
-function ResolvedPipelineRecord(props: PipelineRecordProps) {
-  const display = usePropertyEntityDisplay(
-    () => props.id,
-    () => props.entityType
-  );
+/**
+ * A pipeline row's company or person, named by its own preview or, when the
+ * viewer can't open the record, by the pipeline holding the row. `name` is
+ * undefined while that pipeline read is pending.
+ */
+export function usePipelineRecordDisplay(
+  pipelineId: Accessor<string>,
+  id: Accessor<string>,
+  entityType: Accessor<'COMPANY' | 'CONTACT'>
+) {
+  const display = usePropertyEntityDisplay(id, entityType);
   // A record whose own read refuses the viewer (their CRM access is off) is
   // named through the pipeline holding the row, which grants its name only.
   const throughPipeline = () =>
     !display.isLoading() && !display.hasPreviewAccess();
   const pipelinePreview = usePipelineRecordPreview(
-    () => props.pipelineId,
-    () => props.id,
+    pipelineId,
+    id,
     throughPipeline
   );
-  const name = () => {
+  const name = (): string | undefined => {
     if (!throughPipeline()) return display.name();
-    if (pipelinePreview.isPending) return 'Loading...';
+    if (pipelinePreview.isPending) return undefined;
     if (!queryReadyGate(pipelinePreview)) return display.name();
     return pipelinePreview.data?.name ?? display.name();
   };
+  return { name, icon: display.icon };
+}
+
+function ResolvedPipelineRecord(props: PipelineRecordProps) {
+  const record = usePipelineRecordDisplay(
+    () => props.pipelineId,
+    () => props.id,
+    () => props.entityType
+  );
   return (
     <DatabaseMentionLabel
       entityType={props.entityType}
-      name={name()}
-      icon={display.icon()}
+      name={record.name() ?? 'Loading...'}
+      icon={record.icon()}
     />
   );
 }

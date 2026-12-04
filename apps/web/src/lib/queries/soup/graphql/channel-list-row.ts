@@ -168,7 +168,7 @@ const finished = new WeakMap<ChannelListRow, Finished>();
 
 /**
  * The entity a channel list shows for a row: the name's fallback, then the
- * own-touch and notified floors, as `mapApiSoupItemToEntity` applies them.
+ * own-touch and notified floors, as `graphqlSoupEntity` applies them.
  * Each row is finished once; a floor raised since is noticed on the next
  * lookup, which compares the two floors with the ones it used.
  */

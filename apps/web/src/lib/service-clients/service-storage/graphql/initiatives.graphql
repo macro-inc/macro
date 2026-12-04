@@ -147,3 +147,30 @@ mutation EnsureInitiativeDescriptionSurface($initiativeId: ID!) {
 mutation DeleteInitiative($initiativeId: ID!) {
   deleteInitiative(initiativeId: $initiativeId)
 }
+
+query InitiativeReferences($initiativeId: ID!) {
+  user {
+    id
+    visibleInitiative(initiativeId: $initiativeId) {
+      __typename
+      id
+      referencingDatabaseRows {
+        __typename
+        id
+        databaseId
+        tableId
+        databaseName
+        title
+      }
+      referencingPipelineRows {
+        __typename
+        id
+        pipelineId
+        pipelineName
+        recordType
+        recordId
+        title
+      }
+    }
+  }
+}
