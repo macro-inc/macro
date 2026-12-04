@@ -147,7 +147,9 @@ where
         Ok(operator)
     }
 
-    /// Fire due timers; returns how many fired.
+    /// Fire due timers; returns how many were due. A timer whose computer
+    /// can't be read stays due for the next pass: never fired as if the
+    /// computer had no instance, which reads a database blip as macrod gone.
     pub async fn fire_timers(&self) -> Result<usize, ComputerError> {
         let hosts = self.driven_hosts().await?;
         let now = self.clock.now();
@@ -159,13 +161,18 @@ where
         let count = due.len();
         for timer in due {
             let computer_id = timer.computer_id;
-            let computer = self
-                .repo
-                .get(computer_id)
-                .await
-                .ok()
-                .flatten()
-                .and_then(|record| record.into_healthy().ok());
+            let computer = match self.repo.get(computer_id).await {
+                Ok(record) => record.and_then(|record| record.into_healthy().ok()),
+                Err(error) => {
+                    tracing::warn!(
+                        computer_id = %computer_id,
+                        kind = timer.kind.as_ref(),
+                        error = ?error,
+                        "could not read a due timer's computer; it fires next pass"
+                    );
+                    continue;
+                }
+            };
             let instance_status = match (&computer, timer.kind) {
                 (Some(computer), TimerKind::MacrodMissing) => {
                     let fleet = self.fleet_for(computer.host).await?;

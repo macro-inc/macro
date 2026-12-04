@@ -247,6 +247,56 @@ async fn timer_delivery_consults_fleet_before_applying_missing_macrod() {
 }
 
 #[tokio::test]
+async fn a_timer_whose_computer_cannot_be_read_stays_due_and_crashes_nothing() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    operator.run_fleet_effects().await.unwrap();
+    operator
+        .fleet
+        .instances
+        .lock()
+        .unwrap()
+        .push(FleetInstance {
+            computer_id: id,
+            status: InstanceStatus::Running,
+            control_plane_id: operator.fleet.control_plane_id().clone(),
+            created_at: Some(now()),
+        });
+    let timer = crate::domain::ports::DueTimer {
+        computer_id: id,
+        kind: TimerKind::MacrodMissing,
+        fire_at: now(),
+    };
+    operator.repo.timers.lock().unwrap().push(timer.clone());
+    let next_get = operator.repo.gets.load(Ordering::SeqCst) + 1;
+    operator.repo.unavailable_gets.lock().unwrap().push(next_get);
+
+    operator.fire_timers().await.unwrap();
+
+    assert_eq!(*operator.repo.timers.lock().unwrap(), vec![timer]);
+    assert!(
+        !operator
+            .repo
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(computer, event)| *computer == id
+                && matches!(event, Event::MacrodMissing { .. }))
+    );
+
+    // Read again on the next pass, it fires with what the fleet says.
+    operator.fire_timers().await.unwrap();
+    assert!(operator.repo.timers.lock().unwrap().is_empty());
+    assert!(operator.repo.events.lock().unwrap().contains(&(
+        id,
+        Event::MacrodMissing {
+            instance_status: Some(InstanceStatus::Running)
+        }
+    )));
+}
+
+#[tokio::test]
 async fn replayed_crash_recovery_starts_idempotently_and_keeps_completion_on_failure() {
     let operator = operator(FakeFleet::default()).await;
     let id = paid_computer(&operator).await;
