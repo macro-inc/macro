@@ -406,6 +406,8 @@ pub struct FirstInstall {
 /// starts: the environment's desired release, as a bundle to download.
 pub trait FirstRuntime: Send + Sync {
     /// The bundle, or `None` while the environment desires no release.
+    // A boxed future keeps the trait object safe: the operator holds it as an
+    // `Arc<dyn FirstRuntime>` so its type doesn't grow another generic.
     fn first_runtime(
         &self,
     ) -> futures::future::BoxFuture<'_, Result<Option<FirstRuntimeBundle>, rootcause::Report>>;

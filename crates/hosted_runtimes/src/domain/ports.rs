@@ -281,6 +281,16 @@ pub trait ComputerRepo: Send + Sync + 'static {
         image: &GuestImage,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Record `release` as the runtime a new computer installed before its
+    /// agent's first start, so the release rollout counts it on the release.
+    /// Only while it records none: a later update's outcome is never
+    /// overwritten. True when it was recorded.
+    fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Record the coding agent the computer came with.
     fn set_default_agent(
         &self,

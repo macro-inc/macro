@@ -35,10 +35,12 @@ channels, the release rollout and runtime updates.
 - `Effect::DeliverAgent` first installs the desired runtime
   (`desired_release` via `DesiredFirstRuntime`, `Fleet::install_first_runtime`, the updater's
   `submit-install`; span `computer.agent.first_runtime`), so a new agent's
-  first wake runs it. It never fails the hand-off and writes no
-  `runtime_version`: the rollout's later update of it finds it already ready.
+  first wake runs it, and records it as `runtime_version`
+  (`record_first_runtime`) so the rollout leaves it alone. It never fails the
+  hand-off.
 - `runtime_version` is written only with the outcome that applied it
-  (`finish_runtime_update`, same transaction, computer row first) and cleared
+  (`finish_runtime_update`, same transaction, computer row first, or a new
+  computer's first install, `record_first_runtime`, only while unset) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target.

@@ -383,6 +383,11 @@ async fn a_new_agent_computer_installs_the_environments_runtime_before_its_agent
             .unwrap()
             .contains(&format!("install first runtime {id} {sha}"))
     );
+    // Recorded as its release, so the rollout leaves it alone.
+    assert_eq!(
+        operator.repo.first_runtimes.lock().unwrap().get(&id),
+        Some(&semver::Version::new(4, 0, 5))
+    );
     let generation = operator.repo.computers.lock().unwrap()[&id].enrollment_generation;
     assert_eq!(
         *operator.harnesses.delivered_agents.lock().unwrap(),
@@ -395,7 +400,7 @@ async fn with_no_desired_release_the_agent_is_handed_over_on_its_images_runtime(
     let operator = operator(FakeFleet::default())
         .await
         .with_first_runtime(std::sync::Arc::new(FixedFirstRuntime(None)));
-    connected_agent_computer(&operator).await;
+    let id = connected_agent_computer(&operator).await;
 
     operator.run_fleet_effects().await.unwrap();
 
@@ -409,4 +414,12 @@ async fn with_no_desired_release_the_agent_is_handed_over_on_its_images_runtime(
             .any(|call| call.starts_with("install first runtime"))
     );
     assert_eq!(operator.harnesses.delivered_agents.lock().unwrap().len(), 1);
+    assert!(
+        !operator
+            .repo
+            .first_runtimes
+            .lock()
+            .unwrap()
+            .contains_key(&id)
+    );
 }

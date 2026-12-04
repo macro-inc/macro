@@ -4,6 +4,8 @@
 use super::*;
 use tracing::field::Empty;
 
+use crate::domain::runtime_update::RuntimeUpdateOutcome;
+
 impl<Repo, Machines, Registry, Time, SetupNotifier>
     ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier>
 where
@@ -17,14 +19,17 @@ where
     SetupNotifier: SetupNotices,
 {
     /// Install the environment's runtime on `computer_id` before its agent
-    /// first starts. Never fails the hand-off: a lookup or install that
-    /// fails, a guest that refuses (its agent already started, or a runtime
-    /// is selected) or one without the install leaves the agent to start
-    /// on what it has, and the release rollout updates it later.
+    /// first starts, and record it as the computer's release so the release
+    /// rollout doesn't update it again. Never fails the hand-off: a lookup or
+    /// install that fails, a guest that refuses (its agent already started,
+    /// or a runtime is selected) or one without the install leaves the agent
+    /// to start on what it has, and the release rollout updates it later.
+    /// Every hand-off of a first start (each redelivery too) tries again, with
+    /// a fresh bundle URL: a guest that already installed refuses at once.
     #[tracing::instrument(
         name = "computer.agent.first_runtime",
         skip_all,
-        fields(computer_id = %computer_id, release = Empty, outcome = Empty, reason = Empty)
+        fields(computer_id = %computer_id, release = Empty, outcome = Empty, reason = Empty, recorded = Empty)
     )]
     async fn install_first_runtime(&self, computer_id: ComputerId, host: HostId) {
         let Some(first_runtime) = &self.first_runtime else {
@@ -33,25 +38,35 @@ where
         let span = tracing::Span::current();
         let install = async {
             let Some(desired) = first_runtime.first_runtime().await? else {
-                return Ok::<_, rootcause::Report>(None);
+                return Ok::<_, rootcause::Report>(());
             };
             span.record("release", desired.release.to_string());
             let fleet = self
                 .fleet_for(host)
                 .await
                 .map_err(|error| rootcause::report!("{error:?}"))?;
-            fleet
+            let Some(installed) = fleet
                 .install_first_runtime(computer_id, &desired.bundle)
-                .await
+                .await?
+            else {
+                return Ok(());
+            };
+            span.record("outcome", installed.outcome.as_ref());
+            if let Some(reason) = &installed.reason {
+                span.record("reason", reason.as_str());
+            }
+            if installed.outcome == RuntimeUpdateOutcome::Applied {
+                let recorded = self
+                    .repo
+                    .record_first_runtime(computer_id, &desired.release)
+                    .await
+                    .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
+                span.record("recorded", recorded);
+            }
+            Ok(())
         };
         match tokio::time::timeout(FIRST_RUNTIME_INSTALL, install).await {
-            Ok(Ok(Some(installed))) => {
-                span.record("outcome", installed.outcome.as_ref());
-                if let Some(reason) = &installed.reason {
-                    span.record("reason", reason.as_str());
-                }
-            }
-            Ok(Ok(None)) => {}
+            Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 tracing::warn!(computer_id = %computer_id, error = ?error, "could not install a new computer's first runtime; its agent starts on its image's");
             }

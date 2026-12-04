@@ -246,8 +246,8 @@ answer) is what passes a batch. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
 `hosted_runtime.runtime_version` records the release last applied to it.
 A new agent computer installs the desired runtime before its agent first
-starts, so its first wake runs that release; the rollout then finds it
-already on it.
+starts, so its first wake runs that release, and records it as the
+computer's release, so the rollout leaves it alone.
 No migration seeds a channel: until an environment creates one, nothing
 rolls. The harness's release rollout pass rolls each channel out (below);
 it runs the same code in every environment, and the channel rows are the
