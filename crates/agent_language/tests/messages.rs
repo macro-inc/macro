@@ -1,0 +1,258 @@
+//! Section 7's analyzer messages, reproduced: each program puts the refused
+//! construct where the spec's sample has it, and the rendered diagnostic
+//! matches the sample's text exactly where the text does not depend on more
+//! than the program shows (a `write` line that names arguments or curated
+//! member lists is checked by the rule snapshots instead).
+//!
+//! Some samples' headers disagree with their own carets (E-HIDDEN, E-KIND,
+//! E-ARG, E-KEY, E-RAW, E-FN, E-SDKARG, E-NODATAMETHOD), and two samples'
+//! carets run one character past the expression (E-MIXED takes the `;`, E-FN
+//! a `)`). These tests check the column and carets of the expression itself.
+
+use agent_language::{KindTable, analyze};
+
+const SDK_TABLE: &str = include_str!("fixtures/tables/sdk.json");
+const MINIMAL_TABLE: &str = include_str!("fixtures/tables/minimal.json");
+
+fn render(src: &str, table: &str) -> String {
+    let table = KindTable::from_json(table).unwrap();
+    match analyze(src, &table) {
+        Ok(_) => panic!("accepted:\n{src}"),
+        Err(diagnostics) => diagnostics.first().unwrap().render(src),
+    }
+}
+
+/// Asserts the rendered diagnostic has every one of these lines.
+fn assert_lines(rendered: &str, lines: &[&str]) {
+    for line in lines {
+        assert!(rendered.lines().any(|got| got == *line), "missing {line:?} in\n{rendered}");
+    }
+}
+
+#[test]
+fn e_uncalled() {
+    let src = "// Reuse a method.\nexport async function main({ macro }: CodeContext) {\n  const create = macro.tasks.create;\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-UNCALLED] 3:30",
+            "      const create = macro.tasks.create;",
+            "                                 ^^^^^^",
+            "found: `tasks.create` read without being called",
+            "why:   every SDK call must be written as `object.method(…)` so its permission can be checked before the program runs",
+        ],
+    );
+}
+
+#[test]
+fn e_index() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const name = 'x';\n  await macro['tasks'].create({ name });\n  return { data: null };\n}\n";
+    assert_eq!(
+        render(src, SDK_TABLE),
+        "error[E-INDEX] 3:9\n      await macro['tasks'].create({ name });\n            ^^^^^^^^^^^^^^\nfound: `[…]` on an SDK object (`macro`)\nwhy:   SDK members are named with a dot so every call is visible\nwrite: macro.tasks\n"
+    );
+}
+
+#[test]
+fn e_hidden() {
+    let src = "// x\nexport async function main({ macro }: CodeContext) {\n  const client = macro._client;\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-HIDDEN] 3:24",
+            "      const client = macro._client;",
+            "                           ^^^^^^^",
+            "found: `_client`, an internal member of `macro`",
+            "why:   only the public SDK is available",
+        ],
+    );
+}
+
+#[test]
+fn e_nomember() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  const done = true;\n  // Mark it.\n  if (done) {\n    await task.setStatus('done');\n  }\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, MINIMAL_TABLE),
+        &[
+            "error[E-NOMEMBER] 6:16",
+            "        await task.setStatus('done');",
+            "                   ^^^^^^^^^",
+            "found: `setStatus`, which a Task does not have",
+            "why:   the call cannot be matched to an SDK method",
+        ],
+    );
+}
+
+#[test]
+fn e_kind() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const results = [];\n  const task = macro.tasks.byId('t');\n  const id = task.id;\n  const name = 'n';\n  for (const n of [1]) {\n    results.push({ id, name });\n    const k = n;\n    results.push(task);\n  }\n  return { data: { results } };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-KIND] 9:18",
+            "        results.push(task);",
+            "                     ^^^^",
+            "found: a Task pushed into `results`, which holds plain data (decided at 7:5, where `{ id, name }` was pushed)",
+            "why:   an array holds SDK objects or plain data, not both",
+            "write: push the data you need (`results.push({ id: task.id })`), or use a second array for tasks: `const tasks: Task[] = [];`",
+        ],
+    );
+}
+
+#[test]
+fn e_arg() {
+    let src = "// Finish a task.\n\nconst finish = async (item, note: string) => { return note; };\n\n\n\n\n\n\n\nexport async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  // Done.\n  await finish(task, 'done');\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-ARG] 14:16",
+            "      await finish(task, 'done');",
+            "                   ^^^^",
+            "found: a Task passed to `finish`, whose first parameter `item` has no type and so is plain data (declared at 3:23)",
+            "why:   a parameter's type tells the checker what it holds",
+        ],
+    );
+}
+
+#[test]
+fn e_mixed() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const id = 'x';\n  const isTask = id.length > 0;\n\n\n\n  // Pick one.\n  const target = isTask ? macro.tasks.byId(id) : 'none';\n  return { data: null };\n}\n";
+    assert_eq!(
+        render(src, SDK_TABLE),
+        "error[E-MIXED] 8:18\n      const target = isTask ? macro.tasks.byId(id) : 'none';\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nfound: a value that is a Task on one branch and plain data on the other\nwhy:   a value is an SDK object or plain data, never either\nwrite: use `null` for \"nothing\" (`isTask ? macro.tasks.byId(id) : null`) and test it with `if (target)`\n"
+    );
+}
+
+#[test]
+fn e_key() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const counts = { open: 1 };\n  const statuses = ['open'];\n  for (const status of statuses) {\n\n\n    const seen = counts[status];\n  }\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-KEY] 7:25",
+            "        const seen = counts[status];",
+            "                            ^^^^^^",
+            "found: `[status]` with a key that is not a number",
+            "why:   a computed key could name a built-in member such as `constructor`, so data is read by fixed name or numeric index",
+        ],
+    );
+}
+
+#[test]
+fn e_raw() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const trigger = { at: 'x' };\n\n\n  const when = { at: trigger.at };\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-RAW] 5:30",
+            "      const when = { at: trigger.at };",
+            "                                 ^^",
+            "found: `.at` read as a value; `at` is also a built-in method of strings and arrays",
+            "why:   on a string or array this expression would be a function, and data must never hold one",
+            "write: String(trigger.at)   (or Number(…), a template `${trigger.at}`, or a comparison)",
+        ],
+    );
+}
+
+#[test]
+fn e_result() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n\n\n\n\n\n\n\n\n\n  return { data: task };\n}\n";
+    assert_eq!(
+        render(src, SDK_TABLE),
+        "error[E-RESULT] 12:18\n      return { data: task };\n                     ^^^^\nfound: a Task in `data`\nwhy:   `data` is plain JSON for you to read; an SDK object is not\nwrite: return { data: { id: task.id, name: await task.name(), url: task.webUrl() } };\n"
+    );
+}
+
+#[test]
+fn e_modulearg() {
+    let src = "export async function main({ macro, module }: CodeContext) {\n  const doc = macro.documents.byId('d');\n\n\n\n  const text = await module.render(doc);\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-MODULEARG] 6:36",
+            "      const text = await module.render(doc);",
+            "                                       ^^^",
+            "found: a Document passed to `module.render`",
+            "why:   the module has no Macro access; only plain data crosses",
+        ],
+    );
+}
+
+#[test]
+fn e_fn() {
+    let src = "async function retry(step: number) { return step; }\nexport async function main({ macro }: CodeContext) {\n  const name = 'x';\n  const result = await retry(() => macro.tasks.create({ name }));\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-FN] 4:30",
+            "      const result = await retry(() => macro.tasks.create({ name }));",
+            "                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "found: a function passed to `retry`",
+            "why:   functions can be called by name or given to built-in methods (`map`, `filter`, `then`, …), not stored or passed on",
+        ],
+    );
+}
+
+#[test]
+fn e_float() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  const title = 'x';\n  const go = true;\n\n\n  if (go) {\n    task.rename(title);\n  }\n  return { data: null };\n}\n";
+    assert_eq!(
+        render(src, SDK_TABLE),
+        "error[E-FLOAT] 8:5\n        task.rename(title);\n        ^^^^^^^^^^^^^^^^^^\nfound: `Task.rename` started and not awaited\nwhy:   every started call must finish before main returns\nwrite: await task.rename(title);\n"
+    );
+}
+
+#[test]
+fn e_sdkarg() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const id = 'c';\n  const doc = macro.documents.byId('d');\n\n  await macro.channels.byId(id).send(doc.name());\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-SDKARG] 5:38",
+            "      await macro.channels.byId(id).send(doc.name());",
+            "                                         ^^^^^^^^^^",
+            "found: a promise passed to `Channel.send`",
+            "why:   SDK methods take data and SDK objects",
+            "write: await it first: `.send(await doc.name())`",
+        ],
+    );
+}
+
+#[test]
+fn e_spread() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n\n\n\n  const copy = { ...task, extra: 1 };\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-SPREAD] 6:21",
+            "      const copy = { ...task, extra: 1 };",
+            "                        ^^^^",
+            "found: `...` on a Task",
+            "why:   spreading an SDK object copies its internals, not its fields",
+        ],
+    );
+}
+
+#[test]
+fn e_nodatamethod() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const names = ['a'];\n\n\n\n\n  const first = names.first();\n  return { data: null };\n}\n";
+    assert_lines(
+        &render(src, SDK_TABLE),
+        &[
+            "error[E-NODATAMETHOD] 7:23",
+            "      const first = names.first();",
+            "                          ^^^^^",
+            "found: `first` called on plain data",
+            "why:   it is not one of the built-in string, array, Map, Set or Date methods",
+        ],
+    );
+}
+
+#[test]
+fn e_unknown() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  try {\n    await task.delete();\n  } catch (error) {\n\n\n\n\n    const body = error.response;\n  }\n  return { data: null };\n}\n";
+    assert_eq!(
+        render(src, MINIMAL_TABLE),
+        "error[E-UNKNOWN] 10:24\n        const body = error.response;\n                           ^^^^^^^^\nfound: `.response` on a caught value\nwhy:   what was thrown is not known; only `message`, `name`, `stack`, `status` and `data` can be read\nwrite: error instanceof Error ? error.message : String(error)\n"
+    );
+}

@@ -329,7 +329,7 @@ pub struct KindTable {
     receivers: BTreeMap<Receiver, ReceiverEntry>,
     types: BTreeMap<String, Kind>,
     images: BTreeSet<Receiver>,
-    error_fields: BTreeSet<String>,
+    error_fields: Vec<String>,
     warnings: Vec<TableWarning>,
 }
 
@@ -404,7 +404,15 @@ impl KindTable {
             receivers: loaded_receivers,
             types: loaded_types,
             images: loaded_images,
-            error_fields: error_fields.into_iter().collect(),
+            error_fields: {
+                let mut unique: Vec<String> = Vec::new();
+                for field in error_fields {
+                    if !unique.contains(&field) {
+                        unique.push(field);
+                    }
+                }
+                unique
+            },
             warnings: resolver.warnings,
         })
     }
@@ -449,8 +457,8 @@ impl KindTable {
         self.images.contains(receiver)
     }
 
-    /// The extra fields readable on a caught error.
-    pub fn error_fields(&self) -> &BTreeSet<String> {
+    /// The extra fields readable on a caught error, in the table's order.
+    pub fn error_fields(&self) -> &[String] {
         &self.error_fields
     }
 

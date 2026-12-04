@@ -107,7 +107,7 @@ impl Analyzer<'_> {
             }),
             Kind::List(_) | Kind::Tuple(_) if name == "length" => Some(Kind::Num),
             Kind::Unknown => {
-                if ERROR_BASICS.contains(&name) || self.table.error_fields().contains(name) {
+                if ERROR_BASICS.contains(&name) || self.table.error_fields().iter().any(|field| field == name) {
                     return Some(Kind::Data);
                 }
                 let readable = self.unknown_fields();
