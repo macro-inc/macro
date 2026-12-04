@@ -182,3 +182,19 @@ fn compressed_embeds_are_reported_and_their_family_stays_missing() {
     pres.render_slide(0, 240, &base).unwrap();
     assert!(pres.missing_fonts(&base).iter().any(|m| m == "Squeezed"));
 }
+
+#[test]
+fn structural_edits_keep_the_document_font_database() {
+    let bytes = deck_with_embedded_fonts(
+        &[&slide("Brand Serif")],
+        &[("Brand Serif", "regular", "font1.fntdata", CALADEA)],
+    );
+    let base = fonts();
+    let mut pres = Presentation::open(bytes).unwrap();
+    let before = pres.document_font_db(base).unwrap();
+    let id = pres.slides()[0].id;
+    pres.apply(&[crate::EditOp::DuplicateSlide { slide: id }], base)
+        .unwrap();
+    assert_eq!(pres.slides().len(), 2);
+    assert!(Arc::ptr_eq(&before, &pres.document_font_db(base).unwrap()));
+}

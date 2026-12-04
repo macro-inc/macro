@@ -125,11 +125,11 @@ impl Presentation {
 
     /// Re-reads the slide list and slide size from the presentation part.
     pub(crate) fn reload_structure(&mut self) -> Result<()> {
-        // The embedded font list lives in the presentation part too.
-        self.forget_document_fonts();
         let main = self.part(&self.main_part.clone())?;
         let doc = &main.doc;
         let root = doc.root();
+        // The embedded font list lives in the presentation part too.
+        self.note_embedded_font_list(doc, &main.rels);
         if let Some(sz) = doc.child(root, Ns::P, "sldSz") {
             let cx = doc.attr_i64(sz, "cx").unwrap_or(DEFAULT_SLIDE_SIZE.0);
             let cy = doc.attr_i64(sz, "cy").unwrap_or(DEFAULT_SLIDE_SIZE.1);
@@ -405,6 +405,7 @@ impl Presentation {
 
     /// Forgets every cached view of a removed part.
     pub(crate) fn forget(&mut self, part: &str) {
+        self.forget_embedded_font_part(part);
         self.xml.remove(part);
         self.rels.remove(part);
         self.themes.remove(part);

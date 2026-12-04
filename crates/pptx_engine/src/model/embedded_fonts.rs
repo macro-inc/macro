@@ -8,7 +8,8 @@
 use super::presentation::Presentation;
 use crate::font::embedding::{self, Embedding, UnwrapError};
 use crate::font::{DocumentFace, FontDb};
-use crate::xml::Ns;
+use crate::opc::Relationships;
+use crate::xml::{Ns, XmlDoc};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -95,6 +96,9 @@ pub(crate) struct DocumentFonts {
     embedded: Option<Arc<Vec<EmbeddedFont>>>,
     /// The overlay database, and the host database revision it was built on.
     overlay: Option<((u64, usize), Arc<FontDb>)>,
+    /// What the embedded font list said when last read: each slot's
+    /// typeface, slot and part.
+    list: Vec<(String, FontSlot, String)>,
 }
 
 impl Presentation {
@@ -110,44 +114,24 @@ impl Presentation {
 
     fn read_embedded_fonts(&mut self) -> Result<Vec<EmbeddedFont>, crate::Error> {
         let main = self.part(&self.main_part.clone())?;
-        let doc = &main.doc;
-        let Some(list) = doc.child(doc.root(), Ns::P, "embeddedFontLst") else {
-            return Ok(Vec::new());
-        };
-        let mut fonts = Vec::new();
-        for entry in doc.children_named(list, Ns::P, "embeddedFont") {
-            let Some(typeface) = doc
-                .child(entry, Ns::P, "font")
-                .and_then(|f| doc.attr(f, "typeface"))
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-            else {
-                continue;
-            };
-            for (local, slot) in SLOTS {
-                let Some(rid) = doc
-                    .child(entry, Ns::P, local)
-                    .and_then(|s| doc.attr_ns(s, Ns::R, "id"))
-                else {
-                    continue;
-                };
-                let Some(part) = main.target(rid) else {
-                    continue;
-                };
+        let list = font_list(&main.doc, &main.rels);
+        self.document_fonts.list.clone_from(&list);
+        Ok(list
+            .into_iter()
+            .map(|(typeface, slot, part)| {
                 let (status, data) = match self.pkg.read(&part) {
                     Ok(bytes) => decode(&bytes, &part),
                     Err(_) => (EmbeddedFontStatus::Unreadable, None),
                 };
-                fonts.push(EmbeddedFont {
-                    typeface: typeface.to_owned(),
+                EmbeddedFont {
+                    typeface,
                     slot,
                     part,
                     status,
                     data,
-                });
-            }
-        }
-        Ok(fonts)
+                }
+            })
+            .collect())
     }
 
     /// The database to lay out and draw this presentation with: `base` when
@@ -206,10 +190,54 @@ impl Presentation {
         missing
     }
 
-    /// Forgets the embedded fonts, after an edit that may have changed them.
-    pub(crate) fn forget_document_fonts(&mut self) {
-        self.document_fonts = DocumentFonts::default();
+    /// Forgets the embedded fonts when the presentation part's list of them
+    /// changed (it is re-read on every structural change, which rarely
+    /// touches it, and rebuilding the font database empties glyph caches).
+    pub(crate) fn note_embedded_font_list(&mut self, doc: &XmlDoc, rels: &Relationships) {
+        let list = font_list(doc, rels);
+        if list != self.document_fonts.list {
+            self.document_fonts = DocumentFonts {
+                list,
+                ..DocumentFonts::default()
+            };
+        }
     }
+
+    /// Forgets the embedded fonts when one of their parts is forgotten.
+    pub(crate) fn forget_embedded_font_part(&mut self, part: &str) {
+        if self.document_fonts.list.iter().any(|(_, _, p)| p == part) {
+            self.document_fonts.embedded = None;
+            self.document_fonts.overlay = None;
+        }
+    }
+}
+
+/// Each embedded font slot as (typeface, slot, part name), in list order.
+fn font_list(doc: &XmlDoc, rels: &Relationships) -> Vec<(String, FontSlot, String)> {
+    let Some(list) = doc.child(doc.root(), Ns::P, "embeddedFontLst") else {
+        return Vec::new();
+    };
+    let mut slots = Vec::new();
+    for entry in doc.children_named(list, Ns::P, "embeddedFont") {
+        let Some(typeface) = doc
+            .child(entry, Ns::P, "font")
+            .and_then(|f| doc.attr(f, "typeface"))
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        else {
+            continue;
+        };
+        for (local, slot) in SLOTS {
+            if let Some(part) = doc
+                .child(entry, Ns::P, local)
+                .and_then(|s| doc.attr_ns(s, Ns::R, "id"))
+                .and_then(|rid| rels.target_part(rid))
+            {
+                slots.push((typeface.to_owned(), slot, part));
+            }
+        }
+    }
+    slots
 }
 
 /// The status and OpenType bytes of an embedded font part.
