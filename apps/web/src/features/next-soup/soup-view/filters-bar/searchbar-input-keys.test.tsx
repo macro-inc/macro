@@ -12,6 +12,7 @@ import {
   getNearestEditorFromDOMNode,
   type LexicalEditor,
   type ParagraphNode,
+  type TextNode,
 } from 'lexical';
 import { type ComponentProps, createSignal, type JSX } from 'solid-js';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
@@ -113,8 +114,8 @@ function HotkeyRoot(props: { children: JSX.Element }) {
 afterEach(() => setActiveScope('global'));
 
 /** Presses and lets go of a key in the focused field, as the hotkeys read it. */
-const pressAndRelease = (key: string) => {
-  press({ key });
+const pressAndRelease = (key: string, init: KeyboardEventInit = {}) => {
+  press({ key, ...init });
   document.activeElement?.dispatchEvent(
     new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true })
   );
@@ -632,7 +633,7 @@ const placeCursor = (editor: LexicalEditor, offset: number) =>
     () => {
       $getRoot()
         .getFirstChildOrThrow<ParagraphNode>()
-        .getFirstChild()
+        .getFirstChild<TextNode>()
         ?.select(offset, offset);
     },
     { discrete: true }
@@ -649,12 +650,12 @@ it('clears the whole search on its key, and Cmd+Z brings it back', async () => {
   const field = screen.getByRole('textbox', { name: 'Search' });
   placeCursor(editor, 6);
 
-  press({ key: 'Backspace', ctrlKey: true });
+  pressAndRelease('Backspace', { ctrlKey: true });
 
   await waitFor(() => expect(textOf(editor)).toBe(''));
   expect(document.activeElement).toBe(field);
 
-  press({ key: 'z', ctrlKey: true });
+  pressAndRelease('z', { ctrlKey: true });
 
   await waitFor(() => expect(textOf(editor)).toBe('budget review'));
 });
@@ -671,9 +672,36 @@ it('brings a search cleared with the clear button back on Cmd+Z', async () => {
   await waitFor(() => expect(textOf(editor)).toBe(''));
   expect(document.activeElement).toBe(field);
 
-  press({ key: 'z', ctrlKey: true });
+  pressAndRelease('z', { ctrlKey: true });
 
   await waitFor(() => expect(textOf(editor)).toBe('budget'));
+});
+
+// The clear button is the field's too: Tab reaches it, and its Escape leaves
+// for the results and its clear key clears, as in the field.
+it('leaves for the results on Escape from the clear button, and clears on its key', async () => {
+  const leaveToResults = vi.fn();
+  const editor = await mountField(
+    {
+      label: 'Search',
+      clearCommand: { hotkey: 'cmd+backspace' },
+      leaveToResults,
+    },
+    'budget',
+    true
+  );
+  const clear = screen.getByRole('button', { name: 'Clear search' });
+  clear.focus();
+
+  pressAndRelease('Escape');
+
+  expect(leaveToResults).toHaveBeenCalledOnce();
+  expect(textOf(editor)).toBe('budget');
+
+  clear.focus();
+  pressAndRelease('Backspace', { ctrlKey: true });
+
+  await waitFor(() => expect(textOf(editor)).toBe(''));
 });
 
 // The rail keeps the field's scope, but the clear key there is not the field's.
@@ -685,7 +713,7 @@ it('keeps a typed search on the clear key from the sidebar rail', async () => {
   );
   screen.getByRole('button', { name: 'Create' }).focus();
 
-  press({ key: 'Backspace', ctrlKey: true });
+  pressAndRelease('Backspace', { ctrlKey: true });
 
   expect(textOf(editor)).toBe('budget');
 });

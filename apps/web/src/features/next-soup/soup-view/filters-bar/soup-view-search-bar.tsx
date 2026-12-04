@@ -107,9 +107,12 @@ interface SoupSearchbarProps {
   suggestionsHost?: Accessor<HTMLElement | undefined>;
 }
 
+/** Escape never clears: it closes the suggestions, then leaves the field. */
+type ClearSearchHotkey = Exclude<ValidHotkey, 'escape'>;
+
 // On a Mac, Cmd+Backspace clears the whole field, as it deletes back to the
 // line's start in any field. Elsewhere Ctrl+Backspace keeps deleting a word.
-const CLEAR_SEARCH_HOTKEY: ValidHotkey | undefined = IS_MAC
+const CLEAR_SEARCH_HOTKEY: ClearSearchHotkey | undefined = IS_MAC
   ? 'cmd+backspace'
   : undefined;
 
@@ -383,7 +386,7 @@ export function SearchbarInput(
      * from the field. Escape never clears: it closes open suggestions, then
      * leaves the field.
      */
-    clearCommand?: { hotkey?: ValidHotkey };
+    clearCommand?: { hotkey?: ClearSearchHotkey };
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the
@@ -889,13 +892,18 @@ export function SearchbarInput(
     )
   );
   const clearCommand = untrack(() => props.clearCommand);
-  let attachClearScope: ((element: Element) => void) | undefined;
-  if (clearCommand) {
+  const leaveToResults = untrack(() => props.leaveToResults);
+  let attachFieldScope: ((element: Element) => void) | undefined;
+  let fieldScopeId: string | undefined;
+  if (clearCommand || leaveToResults) {
     const [attach, scopeId] = useHotkeyDOMScope('search-field');
-    attachClearScope = attach;
+    attachFieldScope = attach;
+    fieldScopeId = scopeId;
+  }
+  if (clearCommand && fieldScopeId) {
     registerHotkey({
       hotkey: clearCommand.hotkey,
-      scopeId,
+      scopeId: fieldScopeId,
       hotkeyToken: TOKENS.soup.clearSearch,
       description: () => t('searchResults.clearSearch'),
       runWithInputFocused: true,
@@ -917,11 +925,29 @@ export function SearchbarInput(
       },
     });
   }
+  // The editor leaves for the results on its own Escape; the clear button,
+  // which Tab reaches, does the same.
+  if (leaveToResults && fieldScopeId) {
+    registerHotkey({
+      hotkey: 'escape',
+      scopeId: fieldScopeId,
+      description: () => t('searchResults.goToResults'),
+      hide: true,
+      keyDownHandler: () => {
+        const focused = document.activeElement;
+        if (!focused || !wrapper?.contains(focused)) return false;
+        if (focused === editor.controls.getLexical().getRootElement())
+          return false;
+        leaveToResults();
+        return true;
+      },
+    });
+  }
   return (
     <div
       ref={(element) => {
         wrapper = element;
-        attachClearScope?.(element);
+        attachFieldScope?.(element);
       }}
       class={cn(
         'min-w-0',
