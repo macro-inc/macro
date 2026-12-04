@@ -27,6 +27,43 @@ interface DurableDisk {
   /** Hyperdisk Balanced only: IOPS and MiB/s, provisioned apart from size. */
   provisionedIops?: number;
   provisionedThroughput?: number;
+  /**
+   * `google` (the default): Google-owned keys. `cmek`: the stack's Cloud KMS
+   * key (needs `cmek`). GCP cannot re-key a disk, so `cmek` is a new disk,
+   * `<hostName>-durable-cmek`, made from `sourceSnapshot`; see
+   * docs/design/firecracker-host-cmek.md.
+   */
+  encryption?: Encryption;
+  /**
+   * `encryption: cmek` only: the snapshot of the Google-key disk the new disk
+   * starts from. Read at creation only; leave it set or remove it after.
+   */
+  sourceSnapshot?: string;
+  /**
+   * `encryption: cmek` only: keep the old Google-key disk, detached and
+   * protected, for rollback (default true). Set false only after it has been
+   * unprotected on purpose (`pulumi state unprotect`).
+   */
+  keepGoogleKeyDisk?: boolean;
+  /**
+   * `encryption: cmek` only: keep the Google-key disk attached (as `durable`)
+   * next to the CMEK one (as `durable-cmek`) while the pool mirrors onto it.
+   */
+  attachGoogleKeyDisk?: boolean;
+}
+
+/** Who holds a disk's key. */
+const ENCRYPTIONS = ['google', 'cmek'] as const;
+type Encryption = (typeof ENCRYPTIONS)[number];
+
+function isEncryption(value: string): value is Encryption {
+  return ENCRYPTIONS.some((encryption) => encryption === value);
+}
+
+/** The stack's Cloud KMS key, for disks with `encryption: cmek`. */
+interface Cmek {
+  /** Days between automatic key rotations (new disks use the new version). */
+  rotationPeriodDays?: number;
 }
 
 const hostName = config.require('hostName');
@@ -46,6 +83,35 @@ if (hostKind === 'metal' && durableDisk.type !== 'hyperdisk-balanced') {
   throw new Error(
     'metal shapes attach Hyperdisk only: durableDisk.type must be hyperdisk-balanced'
   );
+}
+const cmek = config.getObject<Cmek>('cmek');
+const durableEncryption = durableDisk.encryption ?? 'google';
+const bootDiskEncryption = config.get('bootDiskEncryption') ?? 'google';
+for (const [name, value] of [
+  ['durableDisk.encryption', durableEncryption],
+  ['bootDiskEncryption', bootDiskEncryption],
+] as const) {
+  if (!isEncryption(value)) {
+    throw new Error(`${name} must be one of ${ENCRYPTIONS.join(', ')}`);
+  }
+  if (value === 'cmek' && cmek === undefined) {
+    throw new Error(`${name} is cmek: set cmek to create the key`);
+  }
+}
+if (
+  durableEncryption === 'google' &&
+  (durableDisk.sourceSnapshot !== undefined ||
+    durableDisk.keepGoogleKeyDisk !== undefined ||
+    durableDisk.attachGoogleKeyDisk !== undefined)
+) {
+  throw new Error(
+    'durableDisk.sourceSnapshot, keepGoogleKeyDisk and attachGoogleKeyDisk are for encryption: cmek only'
+  );
+}
+const keepGoogleKeyDisk = durableDisk.keepGoogleKeyDisk ?? true;
+const attachGoogleKeyDisk = durableDisk.attachGoogleKeyDisk ?? false;
+if (attachGoogleKeyDisk && !keepGoogleKeyDisk) {
+  throw new Error('durableDisk.attachGoogleKeyDisk needs keepGoogleKeyDisk');
 }
 const subnetCidr = config.require('subnetCidr');
 // The agent API (TCP `agentPort`) on the NIC, for a control plane without a
@@ -98,6 +164,70 @@ for (const role of ROLES) {
     role,
     member: pulumi.interpolate`serviceAccount:${serviceAccount.email}`,
   });
+}
+
+// --- Encryption key (CMEK) ----------------------------------------------------
+
+// One key per host, in the disks' region. Key rings and keys cannot be
+// deleted, only their versions destroyed, so both are protected. Disabling or
+// destroying the key's versions makes the host's disks unreadable: that is
+// the crypto-shred lever, and an outage if pulled by mistake.
+const DAY_SECONDS = 24 * 60 * 60;
+const DEFAULT_ROTATION_DAYS = 90;
+// Destroying a version waits this long first, so a mistaken destroy can be
+// cancelled (GCP's maximum is 120 days).
+const DESTROY_SCHEDULED_DAYS = 30;
+const kms = cmek === undefined ? undefined : createKmsKey(cmek);
+const kmsKey = kms?.key;
+// Disks under the key wait for Compute Engine's grant on it.
+const kmsGrants = kms === undefined ? [] : [kms.grant];
+
+function createKmsKey(settings: Cmek): {
+  key: gcp.kms.CryptoKey;
+  grant: gcp.kms.CryptoKeyIAMMember;
+} {
+  const kmsApi = new gcp.projects.Service(`${hostName}-cloudkms`, {
+    project,
+    service: 'cloudkms.googleapis.com',
+    // Other users of KMS in the project must not lose it with this stack.
+    disableOnDestroy: false,
+  });
+  const keyRing = new gcp.kms.KeyRing(
+    `${hostName}-key-ring`,
+    { name: hostName, location: region, project },
+    { protect: true, dependsOn: [kmsApi] }
+  );
+  const rotationDays = settings.rotationPeriodDays ?? DEFAULT_ROTATION_DAYS;
+  const key = new gcp.kms.CryptoKey(
+    `${hostName}-disks-key`,
+    {
+      name: 'disks',
+      keyRing: keyRing.id,
+      purpose: 'ENCRYPT_DECRYPT',
+      rotationPeriod: `${rotationDays * DAY_SECONDS}s`,
+      destroyScheduledDuration: `${DESTROY_SCHEDULED_DAYS * DAY_SECONDS}s`,
+      versionTemplate: {
+        algorithm: 'GOOGLE_SYMMETRIC_ENCRYPTION',
+        protectionLevel: 'SOFTWARE',
+      },
+      labels,
+    },
+    { protect: true }
+  );
+  // Compute Engine's service agent wraps and unwraps the disks' keys; the
+  // host's own service account gets nothing (S-11).
+  const projectNumber = gcp.organizations
+    .getProjectOutput({ projectId: project })
+    .apply((found) => found.number);
+  const grant = new gcp.kms.CryptoKeyIAMMember(
+    `${hostName}-disks-key-compute`,
+    {
+      cryptoKeyId: key.id,
+      role: 'roles/cloudkms.cryptoKeyEncrypterDecrypter',
+      member: pulumi.interpolate`serviceAccount:service-${projectNumber}@compute-system.iam.gserviceaccount.com`,
+    }
+  );
+  return { key, grant };
 }
 
 // --- Network ------------------------------------------------------------------
@@ -156,10 +286,8 @@ const address = new gcp.compute.Address(`${hostName}-address`, {
 
 // Every computer's disks, goldens and hibernation files: never deleted with
 // the stack.
-const disk = new gcp.compute.Disk(
-  `${hostName}-durable`,
-  {
-    name: `${hostName}-durable`,
+function durableDiskArgs(): gcp.compute.DiskArgs {
+  return {
     zone,
     type: durableDisk.type,
     size: durableDisk.sizeGb,
@@ -172,9 +300,55 @@ const disk = new gcp.compute.Disk(
         ? durableDisk.provisionedThroughput
         : undefined,
     labels,
-  },
-  { protect: true }
-);
+  };
+}
+
+// The Google-key disk: the only one until a host moves to CMEK, then kept
+// (detached unless `attachGoogleKeyDisk`) for rollback.
+const googleKeyDisk =
+  durableEncryption === 'google' || keepGoogleKeyDisk
+    ? new gcp.compute.Disk(
+        `${hostName}-durable`,
+        { ...durableDiskArgs(), name: `${hostName}-durable` },
+        { protect: true }
+      )
+    : undefined;
+
+const cmekDisk =
+  durableEncryption === 'cmek'
+    ? new gcp.compute.Disk(
+        `${hostName}-durable-cmek`,
+        {
+          ...durableDiskArgs(),
+          name: `${hostName}-durable-cmek`,
+          snapshot: durableDisk.sourceSnapshot,
+          diskEncryptionKey: { kmsKeySelfLink: kmsKey?.id },
+        },
+        {
+          protect: true,
+          // The snapshot only seeds the disk; dropping it from config later
+          // must not replace the disk.
+          ignoreChanges: ['snapshot'],
+          dependsOn: kmsGrants,
+        }
+      )
+    : undefined;
+
+// The disk the pool lives on, and what the instance attaches. Device names
+// give /dev/disk/by-id/google-<deviceName> on the host (its disko layout).
+const disk = cmekDisk ?? googleKeyDisk;
+if (disk === undefined) {
+  throw new Error('no durable disk');
+}
+const attachedDisks = [
+  ...(googleKeyDisk !== undefined &&
+  (cmekDisk === undefined || attachGoogleKeyDisk)
+    ? [{ source: googleKeyDisk.id, deviceName: 'durable' }]
+    : []),
+  ...(cmekDisk !== undefined
+    ? [{ source: cmekDisk.id, deviceName: 'durable-cmek' }]
+    : []),
+];
 
 // --- Instance -----------------------------------------------------------------
 
@@ -201,9 +375,11 @@ const instance = new gcp.compute.Instance(
         size: 100,
         type: hostKind === 'metal' ? 'hyperdisk-balanced' : 'pd-ssd',
       },
+      // GCP cannot re-key a boot disk: changing this replaces the instance,
+      // which deletion protection refuses. Set it when creating a host.
+      kmsKeySelfLink: bootDiskEncryption === 'cmek' ? kmsKey?.id : undefined,
     },
-    // /dev/disk/by-id/google-durable on the host (its disko layout).
-    attachedDisks: [{ source: disk.id, deviceName: 'durable' }],
+    attachedDisks,
     networkInterfaces: [
       {
         subnetwork: subnet.id,
@@ -227,7 +403,10 @@ const instance = new gcp.compute.Instance(
     labels,
   },
   // nixos-anywhere replaces the installer image in place.
-  { ignoreChanges: ['bootDisk.initializeParams.image'] }
+  {
+    ignoreChanges: ['bootDisk.initializeParams.image'],
+    dependsOn: kmsGrants,
+  }
 );
 
 export const instanceName = instance.name;
@@ -236,3 +415,6 @@ export const internalAddress = instance.networkInterfaces.apply(
   (interfaces) => interfaces[0]?.networkIp
 );
 export const serviceAccountEmail = serviceAccount.email;
+export const durableDiskName = disk.name;
+export const durableDiskEncryption = durableEncryption;
+export const disksKmsKey = kmsKey?.id;

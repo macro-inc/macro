@@ -52,6 +52,13 @@ git checkout Pulumi.dev.yaml   # stack select writes an encryption salt into it
 - `controlPlaneSources` serves the agent API on the NIC (dev only, finding
   S-17). Production hosts leave it empty, set `tunnelGatewaySources`, and run
   the module's `tunnel`.
+- Disks use Google-owned keys unless `cmek` is set (plan:
+  [CMEK for Firecracker host disks](../../../docs/design/firecracker-host-cmek.md)).
+  GCP cannot re-key a disk: `durableDisk.encryption: cmek` adds a second disk,
+  `<hostName>-durable-cmek` (device `durable-cmek`), and the pool moves onto it
+  by ZFS mirror; `bootDiskEncryption: cmek` replaces the instance, so set it
+  only when creating a host. The key ring and key are `protect`ed and can never
+  be deleted; disabling the key's versions takes the host's disks offline.
 - The installer image is ignored after creation: nixos-anywhere replaces it.
 - The WireGuard gateway the tunnel peers with is not in this stack. The dev
   one (`computers-dev-gateway`, an EC2 instance routing the dev VPC to
