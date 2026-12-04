@@ -66,22 +66,21 @@ fn done_turn() -> Vec<MockStreamEvent> {
 
 /// Whether a request told the model it wrote a call as text.
 fn carries_feedback(request: &rig_core::completion::CompletionRequest) -> bool {
-    let feedback = |message: &Message| match message {
+    let feedback = |message: &Message| {
+        match message {
         Message::User { content } => content.iter().any(|part| {
             matches!(part, UserContent::Text(text) if text.text.contains("tool call as text"))
         }),
         _ => false,
+    }
     };
     request.chat_history.iter().any(feedback)
 }
 
 #[tokio::test]
 async fn a_call_written_as_text_is_retried_and_never_shown() {
-    let model = MockCompletionModel::from_stream_turns([
-        text_call_turn(),
-        echo_call_turn(),
-        done_turn(),
-    ]);
+    let model =
+        MockCompletionModel::from_stream_turns([text_call_turn(), echo_call_turn(), done_turn()]);
     let mut session = util::session(
         util::single_tool_set::<EchoTool, ()>(),
         Arc::new(()),
