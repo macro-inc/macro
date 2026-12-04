@@ -22,9 +22,10 @@ The notification service makes no row for activity it receives while a type
 is turned off in Settings → Notifications ("New email", say). Rows made before
 stay unread, and keep their button lit, until read or done.
 
-Unread numbers are off by default in every environment while their accuracy is
-under investigation. Set `VITE_ENABLE_NAVIGATION_UNREAD_COUNTS=true` for a
-frontend build to show numbers. The Notifications
+Unread numbers on the rail and mobile dock are off by default in every
+environment while their accuracy is under investigation; the macOS Dock badge
+always shows its number (`alwaysCount`). Set
+`VITE_ENABLE_NAVIGATION_UNREAD_COUNTS=true` for a frontend build to show numbers. The Notifications
 button counts all unread rows, Chat counts the channel rows that light it, and
 Mail counts mail rows. Counts above 99 show as `99+`. Home keeps a dot on the desktop rail.
 On the mobile dock the Home bell opens Notifications and carries the total.
