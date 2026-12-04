@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use passwords_core::{models::*, ports::*};
+use passwords_core::{models::*, ports::*, service::PasswordService};
 use std::sync::Arc;
 use std::{
     collections::{HashMap, HashSet},

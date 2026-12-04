@@ -1,14 +1,12 @@
 //! Set or remove the LinkedIn profile of an authorized CRM contact.
 
 use super::{CrmRouterState, list_company_contacts::CrmContactResponse};
-use crate::{
-    domain::{model::CrmError, service::CrmService},
-    inbound::axum_extractors::CrmContactAccessLevelExtractor,
-};
+use crate::axum_extractors::CrmContactAccessLevelExtractor;
 use axum::{
     Json,
     extract::{Path, State},
 };
+use crm_core::{model::CrmError, service::CrmService};
 use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
 use macro_authorization_core::MacroAuthorizationService;
 use model_error_response::ErrorResponse;

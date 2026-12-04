@@ -250,7 +250,7 @@ impl PgCallRepo {
         candidate_call_id: &Uuid,
         recording: CallRecordingSettings,
     ) -> Result<MeetingCallAllocation, CallError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
         // Lock order: meeting, then the ended call record. Archival locks the
         // live call before the meeting, but it never meets this path: with a
         // live call the join returns below without touching `call_records`.
@@ -258,7 +258,7 @@ impl PgCallRepo {
             r#"SELECT id, share_token, user_id, title, scheduled_start, scheduled_end, channel_id, channel_call_id, active_call_id
                FROM call_meetings WHERE id = $1 AND cancelled_at IS NULL FOR UPDATE"#,
             meeting_id,
-        ).fetch_optional(tx.as_mut()).await?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
+        ).fetch_optional(tx.as_mut()).await.map_err(super::map_database_error)?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
         let meeting = Meeting {
             id: row.id,
             share_token: MeetingToken::try_from(row.share_token)?,
@@ -274,8 +274,8 @@ impl PgCallRepo {
             && let Some(call) = sqlx::query!(
                 "SELECT id, channel_id, room_name, created_by, created_at, egress_id FROM calls WHERE id = $1",
                 call_id,
-            ).fetch_optional(tx.as_mut()).await? {
-                tx.commit().await?;
+            ).fetch_optional(tx.as_mut()).await.map_err(super::map_database_error)? {
+                tx.commit().await.map_err(super::map_database_error)?;
                 return Ok(MeetingCallAllocation::Joined(Call { id: call.id, channel_id: call.channel_id, room_name: call.room_name, created_by: call.created_by, created_at: call.created_at, egress_id: call.egress_id }));
         }
         if meeting.channel_call_id.is_some() {
@@ -300,7 +300,7 @@ impl PgCallRepo {
                 sqlx::query!(
                     r#"INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel", "createdAt", "updatedAt")
                        VALUES ($1, NULL, NULL, NOW(), NOW())"#, share_permission_id,
-                ).execute(tx.as_mut()).await?;
+                ).execute(tx.as_mut()).await.map_err(super::map_database_error)?;
                 entity_access_db_utils::insert_entity_access_row(
                     &mut tx,
                     &call_id,
@@ -309,7 +309,8 @@ impl PgCallRepo {
                     entity_access_db_utils::EntityAccessSourceType::User,
                     entity_access_db_utils::AccessLevel::Owner,
                 )
-                .await?;
+                .await
+                .map_err(super::map_database_error)?;
                 (call_id, meeting.user_id.clone(), share_permission_id, false)
             }
         };
@@ -323,9 +324,11 @@ impl PgCallRepo {
                RETURNING id, channel_id, room_name, created_by, created_at, egress_id"#,
             call_id, room_name, created_by, share_permission_id, share_with_team, meeting_id,
             recording_enabled, recording.require_consent, recording_stopped_at,
-        ).fetch_one(tx.as_mut()).await?;
+        ).fetch_one(tx.as_mut()).await.map_err(super::map_database_error)?;
         if let Some(ended) = &resumed {
-            open_resumed_recording(&mut tx, ended, call.created_at).await?;
+            open_resumed_recording(&mut tx, ended, call.created_at)
+                .await
+                .map_err(super::map_database_error)?;
         }
         sqlx::query!(
             "UPDATE call_meetings SET active_call_id = $1 WHERE id = $2",
@@ -333,14 +336,16 @@ impl PgCallRepo {
             meeting_id
         )
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .map_err(super::map_database_error)?;
         sqlx::query!(
             "DELETE FROM call_meeting_preparations WHERE meeting_id = $1",
             meeting_id
         )
         .execute(tx.as_mut())
-        .await?;
-        tx.commit().await?;
+        .await
+        .map_err(super::map_database_error)?;
+        tx.commit().await.map_err(super::map_database_error)?;
         let call = Call {
             id: call.id,
             channel_id: call.channel_id,
@@ -436,7 +441,8 @@ async fn resumable_call(
         meeting.id,
     )
     .fetch_optional(tx.as_mut())
-    .await?;
+    .await
+    .map_err(super::map_database_error)?;
     Ok(latest
         .filter(|row| meeting.resumes_call(row.ended_at, Utc::now()))
         .map(|row| ResumableCall {

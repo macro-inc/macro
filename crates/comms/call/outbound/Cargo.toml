@@ -45,8 +45,10 @@ notification_core = {workspace = true, default-features = false}
 call_core = { workspace = true, default-features = false, features = ["test-utils"] }
 base64 = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
+connection_core = { workspace = true, default-features = false }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
+serde = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }

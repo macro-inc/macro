@@ -1,4 +1,3 @@
-use connectors_core::models::ApiBytesResponse;
 use crate::app_directory::ConnectorDirectory;
 use crate::pipedream::models::{
     CatalogEntry, CatalogPage, ConnectToken, MacroUserIdStr, PipedreamAccount, PipedreamConnection,
@@ -6,6 +5,7 @@ use crate::pipedream::models::{
 use anyhow::Context;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use connectors_core::models::ApiBytesResponse;
 use connectors_core::models::{ApiRequest, ApiResponse};
 use mcp_toolset::{McpServer, client_info};
 use reqwest::header::{HeaderMap, HeaderValue};

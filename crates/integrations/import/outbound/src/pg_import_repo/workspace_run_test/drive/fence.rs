@@ -923,9 +923,14 @@ async fn a_copy_the_owner_renamed_or_moved_is_never_removed(pool: PgPool) {
     let (row, _, _) = ledger_row(&pool, &owner, BRIEF).await;
     let late = generation(&pool, row, "").await;
     // The owner renames A's copy and moves it to the top.
-    documents_outbound::import_copies::test_support::rename_and_move(&pool, late, "Brief (mine)", None)
-        .await
-        .unwrap();
+    documents_outbound::import_copies::test_support::rename_and_move(
+        &pool,
+        late,
+        "Brief (mine)",
+        None,
+    )
+    .await
+    .unwrap();
 
     b.scoped(ImportSource::GoogleDrive)
         .sweep_stale_drive_copies()
@@ -965,9 +970,10 @@ async fn a_trashed_late_pdf_keeps_its_highlights_and_can_be_restored(pool: PgPoo
     documents_outbound::import_copies::test_support::finalize_upload(&pool, late)
         .await
         .unwrap();
-    let highlight = documents_outbound::import_copies::test_support::highlight(&pool, late, owner.as_ref())
-        .await
-        .unwrap();
+    let highlight =
+        documents_outbound::import_copies::test_support::highlight(&pool, late, owner.as_ref())
+            .await
+            .unwrap();
 
     b.sweep_round().await;
 

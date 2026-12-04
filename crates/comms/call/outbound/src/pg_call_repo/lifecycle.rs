@@ -87,7 +87,8 @@ impl PgCallRepo {
             call_id,
         )
         .fetch_optional(tx.as_mut())
-        .await.map_err(super::map_database_error)?;
+        .await
+        .map_err(super::map_database_error)?;
         let (started_at, ended_at, duration_ms, sessions) = match existing {
             None => {
                 // Insert into call_records (including egress_id and any early
@@ -119,7 +120,7 @@ impl PgCallRepo {
                     call.recording_stopped_at,
                 )
                 .execute(tx.as_mut())
-                .await?;
+                .await.map_err(super::map_database_error)?;
                 (call.created_at, ended_at, duration_ms, 1)
             }
             Some(existing) => {
@@ -137,7 +138,7 @@ impl PgCallRepo {
                     session_ended_at,
                 )
                 .execute(tx.as_mut())
-                .await?;
+                .await.map_err(super::map_database_error)?;
                 // The record's own columns keep describing the first session,
                 // whose recording is part 0; this session recorded into the
                 // parts its resume opened. Only the whole call's end, talk
@@ -158,7 +159,7 @@ impl PgCallRepo {
                     call.recording_stopped_at,
                 )
                 .fetch_one(tx.as_mut())
-                .await?;
+                .await.map_err(super::map_database_error)?;
                 (
                     existing.started_at,
                     merged.ended_at,
@@ -203,7 +204,8 @@ impl PgCallRepo {
             call_id,
         )
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .map_err(super::map_database_error)?;
         let participants = sqlx::query_scalar!(
             "SELECT user_id FROM call_record_participants WHERE call_record_id = $1",
             call_id,

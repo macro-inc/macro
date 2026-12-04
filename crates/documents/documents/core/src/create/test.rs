@@ -959,8 +959,8 @@ async fn replay_safe_task_does_not_acknowledge_failed_properties() {
 #[cfg(feature = "markdown_init")]
 #[tokio::test(start_paused = true)]
 async fn an_awaited_markdown_creation_never_reads_ready_without_its_snapshot() {
-    use crate::ports::markdown::{MockLexicalSnapshotPort, MockSyncInitializeSnapshotPort};
     use crate::outbound::markdown_init::LexicalSyncMarkdownInitializer;
+    use crate::ports::markdown::{MockLexicalSnapshotPort, MockSyncInitializeSnapshotPort};
 
     let mut lexical = MockLexicalSnapshotPort::new();
     lexical

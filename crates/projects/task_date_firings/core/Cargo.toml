@@ -13,6 +13,7 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
+properties_core = { workspace = true, default-features = false }
 properties_types = { workspace = true }
 rootcause = { workspace = true }
 strum = { workspace = true }

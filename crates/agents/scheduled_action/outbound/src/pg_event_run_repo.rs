@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
 
+use crate::stored_json::without_nul;
 use scheduled_action_core::event_runs::{
     AdmissionResult, AuthorizedEventRun, CancellationReason, CandidateActionPage, ClaimToken,
     ClaimedEventRun, ConfigurationRevision, EventActionConfiguration, EventRunKey, EventRunOutcome,
@@ -20,7 +21,6 @@ use scheduled_action_core::event_runs::{
 use scheduled_action_core::event_trigger::{ActionTrigger, EventReference, EventSource};
 use scheduled_action_core::models::{ActionExecutionRecord, MAX_ACTION_TIME, ScheduledAction};
 use scheduled_action_core::models::{SubRoutine, SubRoutineKey};
-use crate::stored_json::without_nul;
 
 #[cfg(test)]
 mod test;

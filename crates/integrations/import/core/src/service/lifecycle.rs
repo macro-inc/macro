@@ -135,7 +135,7 @@ pub(crate) async fn prepare_replace<R: ImportRepo + NotionPlanRepo, T: ImportedT
     fence: Option<RunAttempt>,
 ) -> Result<()> {
     let foreign_ids: Vec<_> = rows.iter().map(|row| row.foreign_id.clone()).collect();
-    let checks: Vec<_> = stream_core::iter(foreign_ids)
+    let checks: Vec<_> = stream::iter(foreign_ids)
         .map(|foreign_id| async move {
             let own = repo
                 .get_own_by_foreign_id(user, source, &foreign_id)
@@ -169,7 +169,7 @@ pub(crate) async fn team_copies<R: NotionPlanRepo, T: ImportedTargetReader>(
     user: &MacroUserIdStr<'static>,
     foreign_ids: &[String],
 ) -> Result<Vec<ImportEntity>> {
-    let checks: Vec<_> = stream_core::iter(repo.team_copies(user, foreign_ids).await?)
+    let checks: Vec<_> = stream::iter(repo.team_copies(user, foreign_ids).await?)
         .map(|row| async move {
             let live = read_live(reader, &row).await?;
             Ok::<_, ImportError>((row, live))

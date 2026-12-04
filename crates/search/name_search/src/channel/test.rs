@@ -720,7 +720,7 @@ async fn search_as(
     exact_match: bool,
 ) -> Result<PaginatedResult<NameSearchResult>, NameSearchError> {
     search_channel_names(
-        pool,
+        &channel_names(pool),
         &user(searcher),
         ChannelNameSearchScope {
             excluded_terms,

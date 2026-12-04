@@ -664,7 +664,10 @@ async fn only_an_internal_caller_redelivers_an_agents_enrollment() {
     let as_internal = internal
         .oneshot(
             Request::post(&path)
-                .header(macro_authorization_core::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .header(
+                    macro_authorization_core::INTERNAL_API_KEY_HEADER,
+                    INTERNAL_KEY,
+                )
                 .body(Body::empty())
                 .unwrap(),
         )

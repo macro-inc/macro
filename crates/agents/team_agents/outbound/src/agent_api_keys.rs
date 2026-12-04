@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use {user_api_key_core::models::UserApiKeyError, user_api_key_core::ports::UserApiKeyService};
 use user_api_key_core::models::UserApiKey;
+use {user_api_key_core::models::UserApiKeyError, user_api_key_core::ports::UserApiKeyService};
 
 use team_agents_core::models::{AgentApiKey, TeamAgentError};
 use team_agents_core::ports::AgentApiKeys;

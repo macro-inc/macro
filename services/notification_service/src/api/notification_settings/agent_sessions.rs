@@ -7,11 +7,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use macro_authorization_inbound::{MacroAuthorizationExtractor, UserOrInternal};
-use shared_types::response::ErrorResponse;
 use notification_core::agent_session_settings::{
     AgentSessionNotificationKind, AgentSessionNotificationSettings, AgentSessionSettingsWriteError,
 };
 use serde::{Deserialize, Serialize};
+use shared_types::response::ErrorResponse;
 use std::collections::BTreeSet;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;

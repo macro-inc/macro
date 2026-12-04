@@ -45,12 +45,18 @@ mod test;
 pub trait ImportFlags: Send + Sync + 'static {
     /// The user's flags, or `None` when they cannot be read: every flagged
     /// import then reads as off.
-    async fn load(&self, user: &MacroUserIdStr<'static>) -> Option<feature_flags_core::FlagSnapshot>;
+    async fn load(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Option<feature_flags_core::FlagSnapshot>;
 }
 
 #[async_trait::async_trait]
 impl<F: feature_flags_core::FeatureFlags + 'static> ImportFlags for F {
-    async fn load(&self, user: &MacroUserIdStr<'static>) -> Option<feature_flags_core::FlagSnapshot> {
+    async fn load(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Option<feature_flags_core::FlagSnapshot> {
         feature_flags_core::FeatureFlags::load(self, user)
             .await
             .inspect_err(|error| {

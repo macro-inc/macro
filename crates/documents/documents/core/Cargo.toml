@@ -74,3 +74,4 @@ messages_core = { workspace = true, default-features = false, features = ["test-
 mockall = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+tracing-subscriber = { workspace = true }

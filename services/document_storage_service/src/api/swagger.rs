@@ -142,6 +142,12 @@ use soup_types::email_thread::{
 };
 use soup_types::foreign_entity::SoupForeignEntity;
 use soup_types::project::SoupProject;
+use time_tracking_core::planned::{
+    PlannedSession, PlannedSessionCursor, PlannedSessionPage, PlannedSessions,
+};
+use time_tracking_inbound::axum_router::planned::{
+    LogPlannedSessionRequest, PlanTimeRequest, UpdatePlannedSessionRequest,
+};
 use time_tracking_inbound::report_router::TimeScopeName;
 use utoipa::OpenApi;
 use {
@@ -168,9 +174,6 @@ use {
     channel_labels_inbound::axum_router::CreateChannelLabelRequest,
     channel_labels_inbound::axum_router::RenameChannelLabelRequest,
     channel_labels_inbound::axum_router::SetChannelLabelRequest,
-use time_tracking_core::planned::{
-    PlannedSession, PlannedSessionCursor, PlannedSessionPage, PlannedSessions,
-};
 };
 use {
     collab_surface_inbound::axum_router::CollabSurfaceResponse,
@@ -300,9 +303,6 @@ use {user_api_key_core::models::CreatedUserApiKey, user_api_key_core::models::Us
 use {
     user_api_key_inbound::axum_router::CreateUserApiKeyRequest,
     user_api_key_inbound::axum_router::UserApiKeysList,
-use time_tracking_inbound::axum_router::planned::{
-    LogPlannedSessionRequest, PlanTimeRequest, UpdatePlannedSessionRequest,
-};
 };
 
 use email_policy::EmailPolicySchemas;

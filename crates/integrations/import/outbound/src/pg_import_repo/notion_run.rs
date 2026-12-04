@@ -15,11 +15,11 @@ use {import_notion_core::model::ImportScope, import_notion_core::model::NotionId
 
 use super::plan::held::{begin_held, bounded};
 use super::{PgImportRepo, run_status_strings};
+use documents_outbound::import_copies;
 use import_core::models::{
     AdoptedRun, CancelledRun, ImportEntity, ImportSource, NotionJob, NotionSharing, ReviewedRun,
     RunErrorKind, RunReview, RunStatus, WrittenKind, WrittenObject,
 };
-use documents_outbound::import_copies;
 
 use import_core::ports::{
     CopyFingerprint, DriveCopy, DriveReservation, DriveRowFailure, ImportError, NotionRunRepo,

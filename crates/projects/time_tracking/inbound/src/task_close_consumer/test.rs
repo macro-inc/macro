@@ -1,9 +1,9 @@
 use chrono::{DateTime, Utc};
-use properties_types::EntityType;
-use properties_types::service::property_value::PropertyValue;
 use properties_core::events::{
     EntityPropertyDeletedMetadata, EntityPropertyUpdatedMetadata, PropertyTopicEvent,
 };
+use properties_types::EntityType;
+use properties_types::service::property_value::PropertyValue;
 use system_properties_core::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 

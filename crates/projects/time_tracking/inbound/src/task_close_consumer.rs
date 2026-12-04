@@ -15,9 +15,9 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
-use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use rdkafka::consumer::CommitMode;
 use rootcause::Report;
 use system_properties_core::{StatusOption, SystemPropertyKey};

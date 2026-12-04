@@ -2058,7 +2058,7 @@ impl CallRepository for PgCallRepo {
         &self,
         call_record_id: &Uuid,
     ) -> Result<Option<DeletedCallRecordStorageKeys>, CallError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_database_error)?;
 
         // Lock the record first: a resume locks it before inserting the live
         // session, so either the resume sees no record and starts a new call,
@@ -2068,13 +2068,15 @@ impl CallRepository for PgCallRepo {
             call_record_id,
         )
         .fetch_optional(tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_database_error)?;
         let live = sqlx::query_scalar!(
             r#"SELECT EXISTS(SELECT 1 FROM calls WHERE id = $1) AS "live!""#,
             call_record_id,
         )
         .fetch_one(tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_database_error)?;
         if live {
             return Err(CallError::Conflict(format!(
                 "call {call_record_id} is live; delete it once it has ended"
@@ -2091,7 +2093,8 @@ impl CallRepository for PgCallRepo {
             call_record_id,
         )
         .fetch_all(tx.as_mut())
-        .await?
+        .await
+        .map_err(map_database_error)?
         .into_iter()
         .flatten()
         .collect();
@@ -2103,16 +2106,18 @@ impl CallRepository for PgCallRepo {
             call_record_id,
         )
         .fetch_optional(tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_database_error)?;
 
         entity_access_db_utils::delete_entity_access_rows(
             &mut tx,
             call_record_id,
             entity_access_db_utils::EntityType::Call,
         )
-        .await?;
+        .await
+        .map_err(map_database_error)?;
 
-        tx.commit().await?;
+        tx.commit().await.map_err(map_database_error)?;
         Ok(row.map(|r| DeletedCallRecordStorageKeys {
             recording_key: r.recording_key,
             part_recording_keys,

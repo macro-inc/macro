@@ -3,8 +3,8 @@
 //! name, as the viewer sees it, matches; the page of hits is then resolved to
 //! those names and highlighted.
 
-use channels_core::models::ChannelType;
 use channels_core::channel_names::ChannelNamePattern;
+use channels_core::models::ChannelType;
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},

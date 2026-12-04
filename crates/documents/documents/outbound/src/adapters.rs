@@ -55,6 +55,10 @@ impl DocumentAdapters for ClientDocumentAdapters {
         LexicalSyncMarkdownInitializer::detached(self.lexical_documents(), self.sync_documents())
     }
 
+    fn awaited_markdown_initializer(&self) -> LexicalSyncMarkdownInitializer {
+        LexicalSyncMarkdownInitializer::new(self.lexical_documents(), self.sync_documents())
+    }
+
     fn bytes_uploader(&self) -> ReqwestDocumentBytesUploader {
         ReqwestDocumentBytesUploader::default()
     }

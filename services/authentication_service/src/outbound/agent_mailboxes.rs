@@ -5,9 +5,9 @@
 
 use std::time::Duration;
 
-use service_urls::EmailServiceUrl;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
+use service_urls::EmailServiceUrl;
 use team_agents_core::{models::TeamAgentError, ports::AgentMailboxes};
 
 use crate::outbound::internal_cleanup::InternalCleanup;

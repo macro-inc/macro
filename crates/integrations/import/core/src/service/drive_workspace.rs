@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use connectors_core::McpConnectionsService;
+use connectors_core::service::McpConnectionsService;
 use import_drive_core::{DriveError, ExportFormat, Inventory, Item, ItemKind};
 use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;

@@ -13,12 +13,11 @@ use tower::ServiceExt;
 
 use super::super::time_tracking_router;
 use super::*;
-use crate::{
-    domain::service::TimeTrackingServiceImpl,
-    test_support::{
-        AUTHOR, BearerIsUser, EDITOR, FakeAccess, FakeRepo, FixedRollout, OUTSIDER,
-        RecordingPublisher, RecordingUpdates, TASK, TestClock, VIEWER, noon,
-    },
+use crate::test_support::BearerIsUser;
+use time_tracking_core::service::TimeTrackingServiceImpl;
+use time_tracking_core::test_support::{
+    AUTHOR, EDITOR, FakeAccess, FakeRepo, FixedRollout, OUTSIDER, RecordingPublisher,
+    RecordingUpdates, TASK, TestClock, VIEWER, noon,
 };
 
 type Service =

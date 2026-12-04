@@ -13,8 +13,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
 };
-use hosted_runtimes_core::models::PurchaseRefusalCode;
 use hosted_runtimes_core::agent::AgentEnrollment;
+use hosted_runtimes_core::models::PurchaseRefusalCode;
 use macro_authorization_core::USER_API_KEY_HEADER;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -305,8 +305,8 @@ where
 pub async fn agent_online_handler<S, Eas, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
-) -> Result<StatusCode, TeamAgentApiError>
     headers: HeaderMap,
+) -> Result<StatusCode, TeamAgentApiError>
 where
     S: TeamAgentService,
     Eas: EntityAccessService,

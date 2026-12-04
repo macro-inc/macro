@@ -52,7 +52,11 @@ axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 harness_id = { workspace = true, features = ["test-utils"] }
 model_user = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 rootcause = { workspace = true }
 sqlx = { workspace = true, features = ["json"] }
 tokio = { workspace = true, features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "time", "test-util"] }
 tower = { workspace = true, features = ["util"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

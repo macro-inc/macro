@@ -5,9 +5,9 @@ use chrono_tz::Tz;
 use model_owner::CreationPrincipal;
 use permissions_types::share_permission::InitialLinkShare;
 use project_core::models::InitiativeId;
+use properties_core::ports::WholeDayDates;
 use properties_types::{EntityReference, EntityType, api::SetPropertyValue};
 use system_properties_core::model::SystemPropertyKey;
-use properties_core::ports::WholeDayDates;
 use task_templates_core::TaskTemplateConfiguration;
 use uuid::Uuid;
 use {

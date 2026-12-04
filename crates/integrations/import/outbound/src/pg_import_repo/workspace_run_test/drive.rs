@@ -18,12 +18,12 @@ use import_drive_core::{
 };
 
 use super::*;
+use documents_outbound::import_copies::test_support as copies;
 use import_core::models::{DriveLoss, DriveLossCount, NotionImportReport};
 use import_core::ports::{
     DriveImportWriter, DriveTarget, ImportError, ImportVisibility, PrivateFilingRefused,
 };
 use import_core::service::WorkspaceImporter;
-use documents_outbound::import_copies::test_support as copies;
 use model_file_type::FileType;
 
 const ROOT: &str = "0AFakeRootFolder01Uk9PVA";

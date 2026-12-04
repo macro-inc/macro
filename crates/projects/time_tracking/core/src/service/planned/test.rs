@@ -5,14 +5,12 @@ use entity_access_core::models::{AccessLevel, Entity, EntityAccessReceipt, Entit
 
 use super::*;
 use crate::{
-    domain::{
-        events::TimeEntryTopicEvent,
-        models::{
-            EntrySpan, EntryValues, NewEntryRow, StartTimer, StopTimer, TIME_TRACKING_OFF,
-            TimeEntrySource, TimerEnding,
-        },
-        service::TimeTrackingService,
+    events::TimeEntryTopicEvent,
+    models::{
+        EntrySpan, EntryValues, NewEntryRow, StartTimer, StopTimer, TIME_TRACKING_OFF,
+        TimeEntrySource, TimerEnding,
     },
+    service::TimeTrackingService,
     test_support::{
         AUTHOR, EDITOR, FakeAccess, FakeRepo, FixedRollout, OTHER_TASK, OUTSIDER,
         RecordingPublisher, RecordingUpdates, TASK, TestClock, VIEWER, noon, user,

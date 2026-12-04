@@ -10,6 +10,8 @@ use std::sync::Arc;
 use chrono::{NaiveDate, NaiveTime};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_core::model::TagScope;
+use properties_core::ports::WholeDayDates;
+use properties_core::ports::WholeDayDatesOff;
 use properties_types::api::{
     AddPropertyOptionRequest, AddStringOptionRequest, CreatePropertyDefinitionRequest,
     CreatePropertyScope, PropertyDataType, SetPropertyValue,
@@ -17,8 +19,6 @@ use properties_types::api::{
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::{DataType, EntityType};
-use properties_core::ports::WholeDayDates;
-use properties_core::ports::WholeDayDatesOff;
 use uuid::Uuid;
 use {properties_core::EditReceipt, properties_core::PropertiesService, properties_core::TagColor};
 

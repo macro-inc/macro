@@ -150,7 +150,10 @@ impl PasswordService {
         self.membership(actor, team).await?;
         Ok(lock)
     }
-    fn permission(actor: &Actor, team: TeamId, record: &Record, edit: bool) -> bool {
+    /// Whether `actor` may see `record` in `team`, or edit it when `edit`:
+    /// the rule the repository's visibility applies, shared with its test
+    /// fakes.
+    pub fn permission(actor: &Actor, team: TeamId, record: &Record, edit: bool) -> bool {
         record.user_id == actor.user_id
             || record.grants.iter().any(|grant| {
                 let matches = match grant.kind {

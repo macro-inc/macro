@@ -43,6 +43,11 @@ pub trait DocumentAdapters: Clone + Send + Sync + 'static {
     /// The initializer that writes new markdown documents in the background.
     fn markdown_initializer(&self) -> Self::MarkdownInit;
 
+    /// The initializer that writes a new markdown document's first snapshot
+    /// and waits for it, so the document reads Ready only once sync-service
+    /// holds its content.
+    fn awaited_markdown_initializer(&self) -> Self::MarkdownInit;
+
     /// The uploader of new documents' bytes.
     fn bytes_uploader(&self) -> Self::BytesUploader;
 

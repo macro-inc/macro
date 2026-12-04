@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use macro_authorization_core::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
-use service_urls::AgentHarnessServiceUrl;
 use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use service_urls::AgentHarnessServiceUrl;
 
 env_vars! {
     struct InternalApiKey;

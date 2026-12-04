@@ -3392,7 +3392,6 @@ async fn summarized_event_reports_ai_name_persistence() {
     }
 }
 
-
 #[test]
 fn extract_key_from_full_s3_url() {
     let url = "https://macro-call-recording-prod.s3.amazonaws.com/calls/0195cea6-fc16-72f2-93b6-144df711f270/2026-04-10T210832.mp4";

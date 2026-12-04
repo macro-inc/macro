@@ -575,10 +575,7 @@ fn checking_service(
         grants(&repo),
     )
     .with_event_routines(Rollout(Some(false)))
-    .with_code(
-        checker,
-        Arc::new(crate::code_upgrade::NoCodeUpgrades),
-    );
+    .with_code(checker, Arc::new(crate::code_upgrade::NoCodeUpgrades));
     (service, repo)
 }
 

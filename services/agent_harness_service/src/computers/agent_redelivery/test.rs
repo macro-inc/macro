@@ -127,7 +127,10 @@ async fn post(
 }
 
 fn internal() -> Option<(&'static str, &'static str)> {
-    Some((macro_authorization_core::INTERNAL_API_KEY_HEADER, INTERNAL_KEY))
+    Some((
+        macro_authorization_core::INTERNAL_API_KEY_HEADER,
+        INTERNAL_KEY,
+    ))
 }
 
 #[tokio::test]

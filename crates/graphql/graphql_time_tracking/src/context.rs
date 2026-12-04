@@ -230,7 +230,7 @@ impl<S: TimeTrackingService + PlannedSessionService, A: TimeTrackingAuthorizer> 
             task_ids.dedup();
             let receipts = self.access.authorize_views(&user, &task_ids).await?;
             let receipts = &receipts;
-            Ok(stream_core::iter(requests)
+            Ok(stream::iter(requests)
                 .map(|(task_id, page)| async move {
                     let receipt = receipts.get(&task_id).ok_or(TimeTrackingFailure::Domain(
                         TimeTrackingError::NotFound("task"),

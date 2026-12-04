@@ -222,9 +222,7 @@ async fn an_unsent_redelivery_keeps_the_previous_key() {
 /// Two redeliveries at once could leave the agent on the older key.
 #[tokio::test]
 async fn a_redelivery_while_another_is_under_way_is_refused() {
-    use crate::agent_redelivery::{
-        AgentRedeliveries as _, AgentRedeliveryError, NotRedeliverable,
-    };
+    use crate::agent_redelivery::{AgentRedeliveries as _, AgentRedeliveryError, NotRedeliverable};
     let operator = operator(FakeFleet::default()).await;
     let id = running_agent_computer(&operator).await;
     *operator.harnesses.redelivery_hand_off.lock().unwrap() =
@@ -258,9 +256,7 @@ async fn an_agent_is_redelivered_by_its_account_on_its_computer() {
 /// agent now.
 #[tokio::test]
 async fn a_redelivery_is_refused_unless_the_running_agent_can_take_it() {
-    use crate::agent_redelivery::{
-        AgentRedeliveries as _, AgentRedeliveryError, NotRedeliverable,
-    };
+    use crate::agent_redelivery::{AgentRedeliveries as _, AgentRedeliveryError, NotRedeliverable};
     let refused = |result: Result<_, AgentRedeliveryError>| match result {
         Err(AgentRedeliveryError::NotRedeliverable(reason)) => reason,
         other => panic!("expected a refusal, got {other:?}"),
@@ -290,11 +286,7 @@ async fn a_redelivery_is_refused_unless_the_running_agent_can_take_it() {
     let away = running_agent_computer(&operator).await;
     operator
         .repo
-        .apply(
-            away,
-            crate::lifecycle::Event::MacrodDisconnected,
-            now(),
-        )
+        .apply(away, crate::lifecycle::Event::MacrodDisconnected, now())
         .await
         .unwrap();
     assert_eq!(

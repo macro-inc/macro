@@ -227,7 +227,7 @@ impl PasswordService {
             folders: folder_count,
         };
         let private = batch.private;
-        let mut items = stream_core::iter(batch.items.into_iter().enumerate())
+        let mut items = stream::iter(batch.items.into_iter().enumerate())
             .map(|(index, item)| {
                 let id = ItemId(derive_v7(import_id, "item", item.source_key.as_ref()));
                 let lease = &lease;

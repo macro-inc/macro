@@ -17,13 +17,14 @@ use std::time::{Duration, Instant};
 
 use agent_client_protocol::schema::v1::SessionId;
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 use {
     agent_runtime_protocol_core::credential::PresentedCredential,
     agent_runtime_protocol_core::credential::RuntimeCredentialStaleNotification,
     agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_STALE_METHOD,
     agent_runtime_protocol_core::credential::SessionCredentialResponse,
 };
-use tokio_util::sync::CancellationToken;
 
 use super::{Adapter, Live, RpcError, Session, TuiAgent, agent_name, lock};
 use crate::herdr::cli::HerdrCli;

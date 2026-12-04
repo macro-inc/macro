@@ -7,12 +7,175 @@ use std::collections::VecDeque;
 
 use tokio::sync::mpsc;
 
-use super::*;
-use call_core::meetings::{CreateMeetingRequest, MeetingRtcParticipant};
-use call_core::models::{LeaveCallResponse, LiveCallParticipant, TranscriptSegmentRequest};
-use call_core::ports::CallRepository;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
 use crate::pg_call_repo::PgCallRepo;
+use call_core::meetings::{CreateMeetingRequest, MeetingRtcParticipant};
+use call_core::models::{
+    CallError, CallRecordTranscriptSegment, CallWebhookEvent, EgressS3Config, LeaveCallResponse,
+    LiveCallParticipant, RtcRoom, TranscriptSegmentRequest, VerifiedRingToken,
+    VoipPushPayloadRequest,
+};
+use call_core::ports::{
+    CallRepository, CallRtcClient, CallService, CallSummarizer, NoOpVoiceRepository,
+};
+use call_core::service::{CallServiceImpl, NoopCallSummarizer};
+use connection_core::models::{ConnectionError, InvalidationEvent};
+use connection_core::ports::ConnectionService;
+use entity_access_core::ports::NoOpEntityAccessService;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+use macro_user_id::user_id::MacroUserIdStr;
+use notification_core::models::apple::VoipPushPayload;
+use notification_core::service::NotificationIngress;
 use sqlx::{Pool, Postgres};
+use uuid::Uuid;
+
+fn user(email: &'static str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from_email(email).unwrap()
+}
+
+async fn insert_user_mapping(
+    pool: &Pool<Postgres>,
+    user_id: &MacroUserIdStr<'_>,
+    macro_user_id: Uuid,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO NOTHING",
+        macro_user_id,
+        user_id.as_ref(),
+        user_id.email_str(),
+        format!("cus_{macro_user_id}"),
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, "stripeCustomerId", macro_user_id)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (id) DO NOTHING"#,
+        user_id.as_ref(),
+        user_id.email_str(),
+        format!("cus_{macro_user_id}"),
+        macro_user_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// An event the service published.
+#[derive(Clone, Debug)]
+struct PublishedCallEvent {
+    topic: &'static str,
+    #[allow(dead_code, reason = "kept whole for failure output")]
+    key: String,
+    envelope: serde_json::Value,
+}
+
+/// Records every event the service publishes.
+#[derive(Clone, Default)]
+struct RecordingEventBroker {
+    events: Arc<Mutex<Vec<PublishedCallEvent>>>,
+    attempts: Arc<AtomicUsize>,
+}
+
+impl RecordingEventBroker {
+    fn events(&self) -> Vec<PublishedCallEvent> {
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| event.topic == "macro.calls")
+            .cloned()
+            .collect()
+    }
+}
+
+impl MacroEventBroker for RecordingEventBroker {
+    fn send_event<E: MacroEvent + ?Sized>(
+        &self,
+        event: &E,
+    ) -> Result<tokio::task::JoinHandle<Result<(), EventBrokerError>>, EventBrokerError> {
+        self.attempts.fetch_add(1, Ordering::SeqCst);
+        self.events.lock().unwrap().push(PublishedCallEvent {
+            topic: event.topic(),
+            key: event.key().to_string(),
+            envelope: serde_json::to_value(event.event())?,
+        });
+        Ok(tokio::spawn(async { Ok(()) }))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct StubConnectionService;
+
+impl ConnectionService for StubConnectionService {
+    async fn send_invalidation_event<'a, T: std::fmt::Debug + serde::Serialize + Send>(
+        &self,
+        _invalidation_event: InvalidationEvent<'a, T>,
+    ) -> Result<(), ConnectionError> {
+        Ok(())
+    }
+
+    async fn send_channel_message<'a>(
+        &self,
+        _users: &[MacroUserIdStr<'a>],
+        _message_type: &str,
+        _message: serde_json::Value,
+    ) -> Result<(), ConnectionError> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct StubNotificationIngress;
+
+impl NotificationIngress for StubNotificationIngress {
+    async fn send_notification<
+        'a,
+        T: notification_core::models::Notification + Clone + 'static,
+        U: serde::Serialize + Send + Sync + 'static,
+    >(
+        &'a self,
+        _request: notification_core::models::request::SendNotificationRequest<'a, T, U>,
+    ) -> Result<
+        Option<notification_core::models::NotificationResult<'a>>,
+        rootcause::Report<notification_core::service::SendNotificationError>,
+    > {
+        Ok(None)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct StubRecordingStorage;
+
+impl call_core::ports::RecordingStorage for StubRecordingStorage {
+    async fn open_recording(
+        &self,
+        _recording_key: &str,
+    ) -> anyhow::Result<Option<call_core::ports::RecordingDownload>> {
+        Ok(None)
+    }
+
+    async fn presign_recording_url(&self, _recording_key: &str) -> anyhow::Result<String> {
+        unreachable!("recording reads are not exercised here")
+    }
+
+    async fn presign_recording_preview_url(&self, _preview_key: &str) -> anyhow::Result<String> {
+        unreachable!("recording reads are not exercised here")
+    }
+
+    async fn delete_recording(&self, _recording_key: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn delete_recording_preview(&self, _preview_key: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
 
 const HOST_ID: Uuid = Uuid::from_u128(0x5c4e_d000_0000_0000_0000_0000_0000_00a1);
 const ATTENDEE_ID: Uuid = Uuid::from_u128(0x5c4e_d000_0000_0000_0000_0000_0000_00b2);
@@ -33,7 +196,7 @@ enum RtcRequest {
 /// request, and delivers queued webhooks.
 struct RecordingRtc {
     requests: mpsc::UnboundedSender<RtcRequest>,
-    webhooks: Mutex<VecDeque<CallWebhookEvent>>,
+    webhooks: Arc<Mutex<VecDeque<CallWebhookEvent>>>,
 }
 
 impl RecordingRtc {
@@ -197,6 +360,7 @@ struct Harness {
         RecordingEventBroker,
     >,
     requests: mpsc::UnboundedReceiver<RtcRequest>,
+    webhooks: Arc<Mutex<VecDeque<CallWebhookEvent>>>,
     events: RecordingEventBroker,
     host: MacroUserIdStr<'static>,
     attendee: MacroUserIdStr<'static>,
@@ -210,14 +374,17 @@ impl Harness {
         insert_user_mapping(pool, &attendee, ATTENDEE_ID).await?;
         let (sender, requests) = mpsc::unbounded_channel();
         let events = RecordingEventBroker::default();
+        let webhooks = Arc::new(Mutex::new(VecDeque::new()));
         let service = CallServiceImpl::new(
             PgCallRepo::new(
                 pool.clone(),
-                std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(pool.clone())),
+                std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+                    pool.clone(),
+                )),
             ),
             RecordingRtc {
                 requests: sender,
-                webhooks: Mutex::default(),
+                webhooks: webhooks.clone(),
             },
             StubConnectionService,
             NoOpEntityAccessService,
@@ -235,6 +402,7 @@ impl Harness {
         Ok(Self {
             service,
             requests,
+            webhooks,
             events,
             host,
             attendee,
@@ -258,22 +426,17 @@ impl Harness {
     }
 
     fn deliver_webhook(&self, event: &str, room_name: &str, participant: Option<&'static str>) {
-        self.service
-            .rtc_client
-            .webhooks
-            .lock()
-            .unwrap()
-            .push_back(CallWebhookEvent {
-                event: event.to_string(),
-                id: format!("{event}-{room_name}"),
-                room_name: Some(room_name.to_string()),
-                participant_identity: participant.map(|email| user(email).into_owned()),
-                guest_identity: None,
-                bot_identity: None,
-                egress_id: None,
-                file_url: None,
-                created_at: Utc::now().timestamp(),
-            });
+        self.webhooks.lock().unwrap().push_back(CallWebhookEvent {
+            event: event.to_string(),
+            id: format!("{event}-{room_name}"),
+            room_name: Some(room_name.to_string()),
+            participant_identity: participant.map(|email| user(email).into_owned()),
+            guest_identity: None,
+            bot_identity: None,
+            egress_id: None,
+            file_url: None,
+            created_at: Utc::now().timestamp(),
+        });
     }
 
     fn published(&self, event_type: &str, call_id: Uuid) -> usize {
@@ -574,16 +737,18 @@ async fn an_earlier_sessions_summary_never_describes_the_resumed_session(
 ) -> anyhow::Result<()> {
     let harness = Harness::new(&pool).await?;
     let repo = PgCallRepo::new(
-                pool.clone(),
-                std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(pool.clone())),
-            );
+        pool.clone(),
+        std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+            pool.clone(),
+        )),
+    );
     let summarizer = CountingSummarizer::default();
     let (requests, _) = mpsc::unbounded_channel();
     let summarizing = CallServiceImpl::new(
         repo.clone(),
         RecordingRtc {
             requests,
-            webhooks: Mutex::default(),
+            webhooks: Arc::default(),
         },
         StubConnectionService,
         NoOpEntityAccessService,

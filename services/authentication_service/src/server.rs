@@ -834,6 +834,9 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing_outbound::PgUsageReader::new(db.clone()),
         ),
     ));
+    let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
+        agent_mailbox_outbound::pg::PgAgentMailboxRepository::new(db.clone()),
+    ));
     let domain_notice_service = Arc::new(teams_core::domain_notice::DomainNoticeServiceImpl::new(
         // The notice goes to the admin's email correspondents, read from
         // the legacy graph or the list-aware tables by the admin's
@@ -843,9 +846,6 @@ async fn run_server() -> anyhow::Result<()> {
             contacts_core::list_reads::FlaggedContactReads::new(
                 Arc::new(contacts_core::service::ContactsDomainService {
                     repository: contacts_outbound::repository::DbContactsRepository::new(
-    let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
-        agent_mailbox_outbound::pg::PgAgentMailboxRepository::new(db.clone()),
-    ));
                         db.clone(),
                     ),
                     notifier: None::<contacts_outbound::gateway::ConnectionGatewayNotifier>,

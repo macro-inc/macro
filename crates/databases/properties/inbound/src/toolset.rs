@@ -11,10 +11,10 @@ mod set_entity_property;
 #[cfg(test)]
 mod test;
 
-use properties_core::ports::{WholeDayDates, WholeDayDatesOff};
 use ai_toolset::{AsyncToolCollection, RequestContext, ServiceContext, ToolCallError};
 use bot_id::BotId;
 use entity_access_core::ports::EntityAccessService;
+use properties_core::ports::{WholeDayDates, WholeDayDatesOff};
 use properties_core::service::{PropertiesService, TeamReceipt};
 use std::sync::Arc;
 use {

@@ -2,8 +2,8 @@
 //! signed-in attendees also receive call-only Comment access for saved discussions.
 
 use super::*;
-use crate::meetings::{CreateMeetingRequest, GuestId, GuestJoinRequest, Meeting, MeetingToken};
 use crate::meetings::MeetingCallAllocation;
+use crate::meetings::{CreateMeetingRequest, GuestId, GuestJoinRequest, Meeting, MeetingToken};
 use rootcause::compat::boxed_error::IntoBoxedError;
 use tracing::Instrument;
 

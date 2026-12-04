@@ -5,8 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use entity_access_core::models::MemberTeamRole;
-use system_properties_core::model::StageOption;
 use serde::{Deserialize, Serialize};
+use system_properties_core::model::StageOption;
 use uuid::Uuid;
 
 use crate::{

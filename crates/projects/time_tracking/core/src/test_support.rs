@@ -84,9 +84,8 @@ impl FakeRepo {
         self.0.lock().unwrap().live_tasks.remove(task_id);
     }
 
-    pub fn put_timer(&self, user_id: &str, timer: RunningTimer) {
     /// The task's Status became Completed or Canceled at `at`.
-    pub(crate) fn close(&self, task_id: &str, at: DateTime<Utc>) {
+    pub fn close(&self, task_id: &str, at: DateTime<Utc>) {
         self.0
             .lock()
             .unwrap()
@@ -94,6 +93,7 @@ impl FakeRepo {
             .insert(task_id.to_string(), at);
     }
 
+    pub fn put_timer(&self, user_id: &str, timer: RunningTimer) {
         self.0
             .lock()
             .unwrap()
@@ -117,25 +117,25 @@ impl FakeRepo {
         self.0.lock().unwrap().stop_elsewhere_before_next_discard = Some(row);
     }
 
-    pub fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
     /// Another device moves the session a minute later just before each of
     /// the next `count` logs reaches the store.
-    pub(crate) fn move_elsewhere_before_next_logs(&self, count: u8) {
+    pub fn move_elsewhere_before_next_logs(&self, count: u8) {
         self.0.lock().unwrap().move_before_next_logs = count;
     }
 
-    pub(crate) fn stored_session(&self, id: Uuid) -> Option<PlannedSession> {
+    pub fn stored_session(&self, id: Uuid) -> Option<PlannedSession> {
         self.0.lock().unwrap().sessions.get(&id).cloned()
     }
 
-    pub(crate) fn stored_entry(&self, id: Uuid) -> Option<TimeEntry> {
+    pub fn stored_entry(&self, id: Uuid) -> Option<TimeEntry> {
         self.0.lock().unwrap().entries.get(&id).cloned()
     }
 
-    pub(crate) fn put_entry(&self, row: &NewEntryRow) {
+    pub fn put_entry(&self, row: &NewEntryRow) {
         store(&mut self.0.lock().unwrap(), row);
     }
 
+    pub fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
         self.0.lock().unwrap().timers.get(user_id).cloned()
     }
 

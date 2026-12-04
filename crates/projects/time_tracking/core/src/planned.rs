@@ -51,8 +51,7 @@ pub fn may_change_session(session: &PlannedSession, caller: &MacroUserIdStr<'_>)
 }
 
 /// A person's plan to work on a task over a span.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedSession {
     /// The session's id; the entry it becomes when logged keeps it.
@@ -60,7 +59,7 @@ pub struct PlannedSession {
     /// The task document the work is planned on.
     pub task_id: String,
     /// The person who planned it, the only one who sees it.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub user_id: MacroUserIdStr<'static>,
     /// When the work is planned to start, to the minute.
     pub starts_at: DateTime<Utc>,
@@ -153,8 +152,7 @@ pub struct NewSessionRow {
 
 /// Where a page of a task's sessions continues: after this start and id,
 /// earliest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedSessionCursor {
     /// The start of the last session returned.
@@ -173,8 +171,7 @@ pub struct PlannedSessionPageRequest {
 }
 
 /// The caller's sessions on a task, earliest start first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedSessionPage {
     /// Sessions of this page.
@@ -218,8 +215,7 @@ impl SessionRange {
 }
 
 /// The caller's sessions overlapping a span, earliest start first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedSessions {
     /// The sessions, on tasks the caller can see, out of the Trash.
@@ -258,8 +254,7 @@ impl DayRange {
 }
 
 /// The caller's own entries over a run of days, oldest day first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoggedEntries {
     /// The entries, on tasks the caller can see, out of the Trash.

@@ -1852,15 +1852,16 @@ async fn automatic_decline_journals_before_submission_and_never_repeats_uncertai
         let listed = repo.list_visible_calendars(&owner).await.unwrap()[0]
             .sync_error
             .clone();
-        let cached = calendar_events_core::changes::CalendarChangeRepository::list_calendars_by_ids(
-            &repo,
-            &owner,
-            &[calendar_id],
-        )
-        .await
-        .unwrap()[0]
-            .sync_error
-            .clone();
+        let cached =
+            calendar_events_core::changes::CalendarChangeRepository::list_calendars_by_ids(
+                &repo,
+                &owner,
+                &[calendar_id],
+            )
+            .await
+            .unwrap()[0]
+                .sync_error
+                .clone();
         assert_eq!(listed, cached);
         listed.is_some_and(|issue| issue.contains("could not be confirmed"))
     };
@@ -2705,7 +2706,7 @@ async fn the_badge_backfill_logs_every_visible_outlook_calendar(pool: PgPool) {
 }
 
 const LOG_OUTLOOK_CALENDARS_FOR_DISCOVERY_AND_REPLY_CHANGES: &str = include_str!(
-    "../../../../../macro_db_client/migrations/20261203221633_log_outlook_calendars_for_discovery_and_reply_changes.sql"
+    "../../../../../../macro_db/macro_db_client/migrations/20261203221633_log_outlook_calendars_for_discovery_and_reply_changes.sql"
 );
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

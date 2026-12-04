@@ -46,8 +46,9 @@ impl DriveDocumentWriter {
     /// `sync` checks whether an interrupted attempt stored a snapshot.
     pub fn new(
         creator: Arc<ToolEntityCreator>,
-        documents: documents_inbound::toolset::DefaultDocumentToolCreator<
+        documents: documents_inbound::toolset::DocumentToolCreator<
             crate::tool_context::ToolDocumentService,
+            documents_outbound::adapters::ClientDocumentAdapters,
         >,
         sync: SyncServiceClient,
     ) -> Self {

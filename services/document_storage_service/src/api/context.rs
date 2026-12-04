@@ -233,9 +233,8 @@ pub(crate) type DssEmailService = EmailServiceImpl<
 >;
 
 /// CRM router state.
-pub(crate) type DssCrmStageService = crm_core::stages::CrmStageServiceImpl<
-    crm_outbound::companies_repo::CompaniesRepositoryImpl,
->;
+pub(crate) type DssCrmStageService =
+    crm_core::stages::CrmStageServiceImpl<crm_outbound::companies_repo::CompaniesRepositoryImpl>;
 
 pub(crate) type DssPipelineService = crm_core::pipelines::PipelineServiceImpl<
     crm_outbound::pipelines::PgPipelineRepo<

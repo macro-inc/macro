@@ -10,9 +10,9 @@ use agent_mailbox_core::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
 };
 use macro_authorization_core::INTERNAL_API_KEY_HEADER;
-use service_urls::EmailServiceUrl;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, prelude::ResultExt};
+use service_urls::EmailServiceUrl;
 
 use team_agents_core::{
     models::TeamAgentError,

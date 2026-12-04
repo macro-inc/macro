@@ -4,6 +4,7 @@
 
 use databases_core::storage::DatabaseStorageService;
 use databases_outbound::{gateway_event_publisher::NoOpTableEventPublisher, wiring::build_service};
+use databases_types::{DatabaseId, position::Position};
 use entity_access_core::{
     models::{EntityType as AccessEntityType, ViewAccessLevel},
     ports::EntityAccessService,
@@ -13,10 +14,9 @@ use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use databases_types::{DatabaseId, position::Position};
-use properties_types::{EntityReference, EntityType, service::property_value::PropertyValue};
 use properties_core::{TagColor, database_cell_writer::DatabaseCellWriter};
 use properties_outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_types::{EntityReference, EntityType, service::property_value::PropertyValue};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{collections::HashMap, sync::Arc};

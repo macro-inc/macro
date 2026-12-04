@@ -11,9 +11,7 @@ use serde_json::Value;
 use tracing::Instrument;
 
 use super::*;
-use crate::models::{
-    ActionExecutionRecord, ActionKind, CreatedRoutine, Schedule, SpawnSubRoutine,
-};
+use crate::models::{ActionExecutionRecord, ActionKind, CreatedRoutine, Schedule, SpawnSubRoutine};
 
 /// What a sub-routine spawned from a definition starts with, beyond its
 /// configuration: the definition's look, and its task as already checked

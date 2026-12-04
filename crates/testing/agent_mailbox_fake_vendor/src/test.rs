@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
+use agent_mailbox_core::models::ProviderMessageId;
 use {
     agent_mailbox_core::models::CreateMailbox, agent_mailbox_core::models::LocalPart,
     agent_mailbox_core::models::MessageDirection, agent_mailbox_core::models::MessagePage,
@@ -11,7 +12,6 @@ use {
     agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple,
     agent_mailbox_outbound::deadsimple::MailboxOwner,
 };
-use agent_mailbox_core::models::ProviderMessageId;
 
 const ADMIN_KEY: &str = "dse_fake_not_live";
 

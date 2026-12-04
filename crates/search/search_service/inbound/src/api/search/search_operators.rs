@@ -837,7 +837,6 @@ fn reads_beside_other_kinds(
     types.is_none() && !reached.has(Kinds::EMAIL) && reachable.has(named)
 }
 
-
 /// What the operators add to a search besides its entity filters.
 #[derive(Debug, Default)]
 pub(in crate::api::search) struct TypedConditions {

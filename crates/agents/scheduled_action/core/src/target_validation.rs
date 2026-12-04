@@ -292,4 +292,3 @@ fn non_empty(task: &Value, key: &str) -> bool {
         .and_then(Value::as_array)
         .is_some_and(|items| !items.is_empty())
 }
-

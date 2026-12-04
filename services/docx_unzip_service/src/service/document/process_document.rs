@@ -3,8 +3,8 @@ use documents_core::content::{DocumentContent, DocumentContentFailure};
 use documents_core::ports::DocumentRepo as _;
 use lambda_runtime::tracing::{self, Level};
 use s3_key::build_docx_to_pdf_converted_document_key;
-use shared_types::{convert::ConvertQueueMessage, document::SaveBomPart};
 use s3_key::build_original_docx_key;
+use shared_types::{convert::ConvertQueueMessage, document::SaveBomPart};
 
 use crate::{
     context::{self},

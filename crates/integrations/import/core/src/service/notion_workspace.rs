@@ -852,7 +852,7 @@ where
             written: &written,
             cancel,
         };
-        let outcomes: Vec<(write::WriteItem, Outcome)> = stream_core::iter(set.pending.iter().cloned())
+        let outcomes: Vec<(write::WriteItem, Outcome)> = stream::iter(set.pending.iter().cloned())
             .map(|item| {
                 let target = &target;
                 let throttle = &throttle;

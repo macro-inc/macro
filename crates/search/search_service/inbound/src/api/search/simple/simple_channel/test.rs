@@ -68,7 +68,10 @@ async fn the_name_search_span_leaves_out_the_words_and_the_searcher() {
 /// the viewer shares with that member, and none they aren't in.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../../fixtures", scripts("operator_names"))
+    fixtures(
+        path = "../../../../../../outbound/fixtures",
+        scripts("operator_names")
+    )
 )]
 async fn a_quoted_address_finds_the_channels_shared_with_that_member(pool: sqlx::PgPool) {
     let viewer = MacroUserId::parse_from_str("macro|viewer@example.com")

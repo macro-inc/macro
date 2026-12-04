@@ -3,10 +3,10 @@
 use std::io::{Cursor, Write};
 
 use documents_core::docx_export::DocxExportStore;
-use s3_key::document_key_url_path;
 use documents_core::docx_export::UploadWithoutParts;
 use model_owner::Owner;
 use s3_key::build_original_docx_key;
+use s3_key::document_key_url_path;
 use sha2::{Digest, Sha256};
 use shared_types::document::BomPart;
 

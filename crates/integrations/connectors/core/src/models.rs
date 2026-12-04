@@ -173,7 +173,7 @@ impl Surfaces {
     /// The same surfaces, their API connection downloading file contents
     /// byte for byte when `downloads` (Pipedream's does; Macro Connect's
     /// does not).
-    pub(crate) const fn downloading(mut self, downloads: bool) -> Self {
+    pub const fn downloading(mut self, downloads: bool) -> Self {
         self.api_downloads = self.api && downloads;
         self
     }

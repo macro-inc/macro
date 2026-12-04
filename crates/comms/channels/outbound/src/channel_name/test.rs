@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use channels_core::channel_names::ChannelNamePattern;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;

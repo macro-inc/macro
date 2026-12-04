@@ -268,10 +268,7 @@ struct AdaAgent {
 
 impl AdaAgent {
     /// Ada's enrollment with `api_key`, after `answers_after`.
-    fn enrollment(
-        &self,
-        api_key: &str,
-    ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
+    fn enrollment(&self, api_key: &str) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
         let answers_after = self.answers_after;
         let api_key = api_key.to_owned();
         Box::pin(async move {

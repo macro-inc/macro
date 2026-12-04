@@ -33,14 +33,14 @@ use crate::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
     ExistingAgentMailboxResponse, ReplyAgentMessageRequest, SendAgentMessageRequest,
 };
-use chrono::DateTime;
-use chrono::Utc;
 use agent_mailbox_core::models::{
     AgentMailboxError, IndexCursor, IndexPage, IndexedMessage, MailMessage, MessageList,
     MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMessageId, ReplyMessage, SendCaps,
     SendOutcome, WakeArrivals,
 };
 use agent_mailbox_core::service::AgentMailboxUseCases;
+use chrono::DateTime;
+use chrono::Utc;
 
 /// Router state.
 pub struct AgentMailboxRouterState<Service, Auth> {

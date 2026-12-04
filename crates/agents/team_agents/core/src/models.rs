@@ -196,7 +196,7 @@ pub struct UpdateTeamAgent {
     /// The call voice, `aura-2-<name>-<language>`, checked as at invite; the
     /// agent's next call speaks with it.
     #[serde(default)]
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
+    #[schema(value_type = Option<String>, required = false)]
     pub voice: Option<VoiceModel>,
 }
 

@@ -229,7 +229,7 @@ pub struct MailMessage {
 /// renderer with remote images blocked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct OverseenMailMessage {
     /// The message, without its HTML body.

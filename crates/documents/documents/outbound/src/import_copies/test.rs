@@ -194,7 +194,7 @@ async fn only_a_copy_as_the_import_made_it_is_trashed(pool: PgPool) {
     test_support::save_version(
         &pool,
         saved,
-        model::document::FileType::Pptx,
+        shared_types::document::FileType::Pptx,
         b"edited deck",
     )
     .await
