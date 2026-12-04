@@ -1094,6 +1094,23 @@ fn until_before_the_daily_start_excludes_that_whole_date() {
 }
 
 #[test]
+fn a_new_events_description_keeps_its_line_breaks() {
+    let body = patch_body(
+        &CalendarEventPatch {
+            description: Some("Agenda\nNotes\n\nManage this booking: https://macro.example/booking/1\n<p>Join Macro call: <a href=\"https://macro.example/meet/1\">https://macro.example/meet/1</a></p>".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(
+        body["body"],
+        json!({"contentType":"html","content":"Agenda<br>Notes<br><br>Manage this booking: https://macro.example/booking/1\n<p>Join Macro call: <a href=\"https://macro.example/meet/1\">https://macro.example/meet/1</a></p>"})
+    );
+}
+
+#[test]
 fn description_edits_and_clear_keep_the_provider_meeting_block() {
     let blob = "<div class=\"me-email-text\">Join <a href=\"https://teams.example/join\">meeting</a> PIN 123</div>";
     let current = json!({"isOnlineMeeting":true,"onlineMeeting":{"joinUrl":"https://teams.example/join"},"body":{"content":format!("<html><body><p>Old description</p>{blob}</body></html>")}});

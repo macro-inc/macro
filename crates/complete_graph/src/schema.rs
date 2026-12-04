@@ -175,6 +175,7 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     TeamAgentMailSubscriptionRoot,
+    graphql_passwords::PasswordsSubscriptionRoot,
 )
 where
     R: SoupRealtimeSubscriptionService,
@@ -514,6 +515,7 @@ where
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
             TeamAgentMailSubscriptionRoot,
+            graphql_passwords::PasswordsSubscriptionRoot,
         ),
     )
     .extension(graphql_soup::ShareProvenancePerOperation)

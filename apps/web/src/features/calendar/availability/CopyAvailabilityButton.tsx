@@ -21,8 +21,8 @@ export function CopyAvailabilityButton(props: {
   return (
     <Show when={connectedInboxes().length > 0}>
       <Button
-        aria-label="Copy availability"
-        tooltip="Copy availability"
+        aria-label={props.label ?? 'Copy availability'}
+        tooltip={props.label ?? 'Copy availability'}
         ref={tourTarget(CALENDAR_TOUR.availability)}
         variant="ghost"
         size={props.size ?? 'icon-sm'}

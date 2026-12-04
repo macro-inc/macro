@@ -7,7 +7,7 @@ import {
 } from '@components/app/split-layout/context';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
-import { createSignal, For, onCleanup } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
@@ -416,6 +416,8 @@ function Fixture() {
   const params = () => new URLSearchParams(search());
   const list = () =>
     FOR_YOU_LISTS.find((name) => name === params().get('list')) ?? 'today';
+  // As the app's search: a change of another param doesn't ask again.
+  const focusedId = createMemo(() => params().get('suggestion') ?? undefined);
   const at = (shown: { list?: ForYouList; topic?: string }) => {
     const url = new URL(location.href);
     url.searchParams.delete('list');
@@ -434,9 +436,13 @@ function Fixture() {
   window.addEventListener('popstate', followHistory);
   onCleanup(() => window.removeEventListener('popstate', followHistory));
   const [attachHotkeys, hotkeyScope] = useHotkeyDOMScope('for-you');
+  let split: HTMLDivElement | undefined;
+  // `?inactive` starts For you in a split that isn't the active one.
+  const [active, setActive] = createSignal(!params().has('inactive'));
   const panel = {
     handle: { isFirst: () => true, isPopover: () => false },
-    isPanelActive: () => true,
+    isPanelActive: active,
+    panelRef: () => split ?? null,
     splitHotkeyScope: hotkeyScope,
   } as unknown as SplitPanelContextType;
 
@@ -457,9 +463,23 @@ function Fixture() {
   return (
     <main class="flex h-dvh bg-page p-1.5 font-sans text-ink">
       <ToastRegion />
+      {/* Outside every split, as a palette's field is. */}
+      <input
+        aria-label="App search"
+        class="absolute top-0 left-0 size-px opacity-0"
+      />
       <div class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-edge-muted bg-panel">
         <SplitPanelContext.Provider value={panel}>
-          <div ref={attachHotkeys} class="flex min-h-0 flex-1">
+          <div
+            ref={(element) => {
+              split = element;
+              attachHotkeys(element);
+            }}
+            tabIndex={-1}
+            data-split-container
+            data-for-you-split
+            class="flex min-h-0 flex-1"
+          >
             <ForYouView
               feed={feed}
               list={params().has('topic') ? 'today' : list()}
@@ -469,14 +489,21 @@ function Fixture() {
               routines={routines}
               parts={PARTS}
               refresh={refresh}
-              focusedId={params().get('suggestion') ?? undefined}
+              focusedId={focusedId()}
               onRetry={source.retry}
             />
           </div>
         </SplitPanelContext.Provider>
-        <footer class="flex shrink-0 items-center gap-3 border-t border-edge-muted px-4 py-2 text-xs text-ink-muted">
+        {/* Another split, as the thread a link is in. */}
+        <footer
+          data-split-container
+          class="flex shrink-0 items-center gap-3 border-t border-edge-muted px-4 py-2 text-xs text-ink-muted"
+        >
           <button type="button" onClick={finishRuns}>
             Finish runs
+          </button>
+          <button type="button" onClick={() => setActive(true)}>
+            Activate split
           </button>
           <button type="button" onClick={readFeed}>
             Read feed

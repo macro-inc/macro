@@ -133,7 +133,9 @@ none of it: its idle pane is the composer alone.
   default) under its name and the date (`views/for-you-view.tsx`,
   `components/for-you-sidebar.tsx`). Every change of list, from the sidebar
   or from history, and choosing the list already shown, opens the list at its top, unless a link names a
-  suggestion to scroll to. `core/lists.ts` says which suggestions
+  suggestion to scroll to. Its row also takes the keyboard (`data-suggestion-press`), as a list opened
+  on an item focuses it, once For you's split is active and the row is shown, unless the person put
+  focus inside the split meanwhile; the split itself holding it doesn't count. `core/lists.ts` says which suggestions
   each list holds: Today all that wait or run, To do entity suggestions,
   Suggestions prompts and routines, Done what the server lists as done. Each
   list's count is the server's (`counts`), so a row that settles here stops

@@ -940,7 +940,17 @@ and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
 in `just test-calendar-details-browser`), and so does the Outlook Replace
 dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`).
 Parts they share with the composer or the email invitation card take an
-`english` option there (`inEnglishWhen`) until those are translated.
+`english` option there (`inEnglishWhen`) until those are translated. The phone
+calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
+`MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
+availability): its title, views, section headings and controls, a calendar's
+options page and color picker, and the Configure sheet's buttons and empty
+search. The Tasks list's rows and its empty and failed states are checked in
+`tasks-list.browser.e2e.ts`. Where the menu shares a message with a surface not
+translated yet (the header's view names, the desktop Booking links, the
+composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
+the color picker in English (`CalendarColorPicker`'s `english`), which
+`colors.browser.e2e.ts` checks in German.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -1610,7 +1620,13 @@ stays cut off.
   after it is answered; a failed or refused restore, a queue reset before the
   answer and a newer Trash end it at once, and so do 30 seconds without an
   answer (one can be lost when the cache host retires). It shows no row by
-  itself. While it
+  itself. Until it is answered or ends, the Mail and Focus sources show the
+  threads it brings back to the inbox (those its restore point read from the
+  inbox) as not done, whatever their records say
+  (`createEmailRestoreInboxProjection`): an Undo made before the cache queued
+  its Trash still has that Trash's prediction to land. A Done takes its threads out of that
+  (`noteEmailThreadsDone`) and leaves the rest of the hold; a refused Done
+  gives them back while nothing else has changed the hold. While it
   holds a thread, a server page that omits it never takes a cached Mail list
   away from a local evaluation that shows it (`displayLocalProjection` and
   `networkIsAuthoritative` in `create-soup-live-query.ts`), even when the page
@@ -2780,8 +2796,12 @@ instance proxy retains `/cognition`, `/scheduled-action`, and `/preview`.
 
 ## File downloads
 
-Channel videos, linked video previews, and Drive video/image/code/canvas/unknown previews share
-`createFileDownload` and `FileDownloadButton`. Keep menu and visible controls
+Channel videos, linked video previews, Drive video/image/code/canvas/unknown previews, and the
+panel of a PDF its viewer couldn't display share `createFileDownload` and
+`FileDownloadButton`. That panel (`FileDisplayFailedPanel`, opted in by the PDF
+block and Drive's PDF view) picks its source as the list-row Download does: a
+`.docx` previewed as a PDF from `exportedDocxDownloadSource`, any other file
+from `storedDocumentDownloadSource`. Keep menu and visible controls
 bound to the same controller. Call recording menus use the same controller. The list-row Download
 (`makeDownloadAction`) and email attachment chips run a one-off download
 through `startFileDownload`, under a root of its own, because choosing a
@@ -2807,7 +2827,8 @@ Keep the expanded video first in the dialog's tab order so initial Space presses
 control native playback; restore focus to its opener on close.
 
 The backend-free browser regression downloads real fixture bytes from channel
-cards, the expanded viewer, an email attachment chip, and the shared Drive/standalone header on desktop,
+cards, the expanded viewer, an email attachment chip, the shared Drive/standalone header, and the
+failed PDF panel (a damaged PDF and a `.docx` previewed as a PDF) on desktop,
 phone, and tablet, and checks Space playback on opening and reopening the viewer:
 `bunx playwright test --config src/lib/core/component/FileDownload/browser-test/playwright.config.ts`.
 See the [download walkthrough](../../docs/agent-guide/files.md#downloading-files).
@@ -3090,10 +3111,9 @@ only conceal revealed values, never drafts. The vault is keyed by account,
 sign-in session and team: a scope change remounts it and aborts its requests,
 so drafts and late responses never cross viewers. Load and copy usernames
 through their field-scoped endpoints, and derive sharing counts from metadata.
-Toggle private favorites with their PUT/DELETE endpoint for every viewer, using
-an optimistic update in the account/session/team cache and rollback on failure;
-never route a star through the credential metadata PATCH. Keep the form Favorite
-checkbox creation-only; existing items use the detail star.
+Toggle private favorites with `setPasswordItemFavorite` for every viewer; never
+route a star through a credential save. Keep the form Favorite checkbox
+creation-only; existing items use the detail star.
 Compose the view from `ViewShell`, `ViewSidebar` and Drive's `FolderTree`
 rather than feature-local chrome. Adapt Passwords metadata to the app's existing
 item drag provider and tree drop slots; never coerce vault items into Drive entities
@@ -3111,6 +3131,18 @@ Vault metadata GraphQL documents live in `features/passwords/graphql/`
 (codegen reads them beside the service-storage documents; regenerate with
 `bun run gen-graphql`). `PasswordVault`, `PasswordItem` and `PasswordFolder`
 are normalized by their `id`; reads go under `user { id … passwordVault(id) }`
-so each result carries its viewer. Pass a small explicit `limit` to `items`,
+so each result carries its viewer. Pass an explicit `limit` to `items`,
 select `canGrantToAgent` only on lists not already filtered by
 `grantableToAgent`, and never select `grants` or `agentAccess` across a list.
+The vault's metadata (items and folders) is the `PasswordVaultMetadata`
+capability, read and written over the normalized cache by
+`queries/vault-metadata.ts`: a `cache-and-network` list (one page of 500 items),
+metadata-only mutations with optimistic answers and list link patches (never a
+`refetch` after them), and `passwordVaultUpdates`, which re-reads the list after
+each stream's first payload and for items or folders the list does not hold.
+Anything that carries a value (saves, TOTP seeds, imports, reveal, copy,
+usernames, codes, history, activity) stays on `PasswordSource` (REST), never in
+a GraphQL variable: the mutation queue keeps variables on the device. After such
+a write, read the item again (`refreshItem`), and the list for a new item.
+`tests/vault-metadata.test.ts` checks that no value reaches a GraphQL operation
+or the metadata, and that the documents select only metadata fields.
