@@ -274,5 +274,8 @@ export default {
   loadFailed: 'Drive items couldn’t be loaded.',
   tryAgain: 'Try again',
   loadMore: 'Load more',
+  loadMoreInSection: 'Load more in {{section}}',
+  tryAgainInSection: 'Try again loading {{section}}',
+  sharedSectionLoadFailed: 'This section couldn’t be loaded.',
   folderEmpty: 'Empty folder',
 };

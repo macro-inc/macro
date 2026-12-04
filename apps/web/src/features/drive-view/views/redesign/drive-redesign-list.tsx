@@ -54,6 +54,10 @@ import {
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
+import {
+  DriveSectionLoadMore,
+  DriveSectionsLoadMore,
+} from '../../components/redesign/drive-section-load-more';
 import { DriveSelectionToolbar } from '../../components/redesign/drive-selection-toolbar';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { driveKindLabel } from '../../components/redesign/kind-label';
@@ -745,7 +749,8 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
 
   const checkNearEnd = () => {
     if (source.error() || source.isLoading() || source.isFetching()) return;
-    if (!source.hasMore()) return;
+    // Sections that page on their own load only from their own Load more.
+    if (!source.hasMore() || display.pagesBySection()) return;
     const container = viewportRef();
     if (!container || container.clientHeight === 0) return;
     const distance =
@@ -841,7 +846,12 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     gridRef()
       ?.querySelector(`[data-drive-row-id="${CSS.escape(target.id)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
-    if (loadMoreNearEnd && list.length - index <= 5 && source.hasMore()) {
+    if (
+      loadMoreNearEnd &&
+      list.length - index <= 5 &&
+      source.hasMore() &&
+      !display.pagesBySection()
+    ) {
       fireAndForget(source.loadMore(), 'drive-list-keydown-more');
     }
   };
@@ -1219,6 +1229,11 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                   {t('drive.loadMore')}
                 </Button>
               </Show>
+              <Show
+                when={!source.error() ? source.sharedSections?.() : undefined}
+              >
+                {(sections) => <DriveSectionsLoadMore sections={sections()} />}
+              </Show>
             </div>
           </Match>
           <Match when={true}>
@@ -1297,22 +1312,26 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                   when={
                     display.isSharedTab() &&
                     display.shareScope() === 'all' &&
-                    display.sharedGroups().hasResolvedProvenance
+                    display.sharedGroups().sectioned
                   }
                 >
-                  <For each={display.sharedGroups().groups}>
-                    {(group) => {
-                      const groupKey = `shared:${group.bucket}`;
+                  <For each={display.sharedBuckets()}>
+                    {(bucket) => {
+                      const groupKey = `shared:${bucket}`;
+                      const rows = () =>
+                        display.sharedGroup(bucket)?.items ?? [];
+                      const section = () =>
+                        display.sharedGroup(bucket)?.section;
                       const title = () =>
-                        group.bucket === 'direct'
+                        bucket === 'direct'
                           ? t('drive.sharedSectionDirectTitle')
-                          : group.bucket === 'team_or_channel'
+                          : bucket === 'team_or_channel'
                             ? t('drive.sharedSectionTeamOrChannelTitle')
                             : t('drive.sharedSectionPendingTitle');
                       const hint = () =>
-                        group.bucket === 'direct'
+                        bucket === 'direct'
                           ? t('drive.sharedSectionDirectHint')
-                          : group.bucket === 'team_or_channel'
+                          : bucket === 'team_or_channel'
                             ? t('drive.sharedSectionTeamOrChannelHint')
                             : shareProvenance?.isLoading()
                               ? t('drive.sharedSectionPendingHint')
@@ -1320,15 +1339,15 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                       return (
                         <section
                           aria-label={title()}
-                          data-drive-shared-section={group.bucket}
+                          data-drive-shared-section={bucket}
                           class="pt-1"
                         >
                           <DriveGroupHeader
                             title={title()}
-                            count={group.items.length}
+                            count={rows().length}
                             hint={hint()}
                             icon={
-                              group.bucket === 'direct' ? (
+                              bucket === 'direct' ? (
                                 <UserIcon class="size-3.5" aria-hidden="true" />
                               ) : (
                                 <UsersThreeIcon
@@ -1342,9 +1361,28 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                             sticky
                           />
                           <Show when={browse.isGroupExpanded(groupKey)}>
-                            <Key each={group.items} by="id">
+                            <Key each={rows()} by="id">
                               {(row) => renderRowWithContext(row)}
                             </Key>
+                            <Show when={section()}>
+                              {(paged) => (
+                                <DriveSectionLoadMore
+                                  section={title()}
+                                  hasMore={paged().hasMore()}
+                                  failed={paged().failed()}
+                                  loading={
+                                    paged().isLoadingMore() ||
+                                    (rows().length === 0 && paged().isLoading())
+                                  }
+                                  onLoadMore={() =>
+                                    fireAndForget(
+                                      paged().loadMore(),
+                                      'drive-list-section-load-more'
+                                    )
+                                  }
+                                />
+                              )}
+                            </Show>
                           </Show>
                         </section>
                       );
@@ -1353,7 +1391,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                 </Match>
               </Switch>
 
-              <Show when={source.isLoadingMore()}>
+              <Show when={!display.pagesBySection() && source.isLoadingMore()}>
                 <div
                   role="status"
                   class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
@@ -1365,7 +1403,13 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                   <span>{t('drive.loadingMore')}</span>
                 </div>
               </Show>
-              <Show when={source.hasMore() && !source.isLoadingMore()}>
+              <Show
+                when={
+                  !display.pagesBySection() &&
+                  source.hasMore() &&
+                  !source.isLoadingMore()
+                }
+              >
                 <div class="flex justify-center py-4">
                   <Button
                     variant="secondary"
