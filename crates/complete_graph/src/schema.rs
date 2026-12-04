@@ -945,13 +945,16 @@ where
 
     /// A page of the authenticated user's planned sessions on a task they can
     /// see, earliest start first, `limit` at a time (50 by default, at most
-    /// 200), continuing `after` a cursor a previous page returned.
+    /// 200), continuing `after` a cursor a previous page returned. With
+    /// `from` (RFC 3339), only the sessions ending after that instant: the
+    /// ones under way or still to come.
     async fn task_planned_sessions(
         &self,
         ctx: &Context<'_>,
         task_id: ID,
         limit: Option<i32>,
         after: Option<String>,
+        from: Option<String>,
     ) -> async_graphql::Result<
         graphql_time_tracking::GraphqlPlannedSessionPage<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     > {
@@ -961,6 +964,7 @@ where
             task_id,
             limit,
             after,
+            from,
         )
         .await
     }

@@ -170,6 +170,8 @@ pub struct PlannedSessionPageRequest {
     pub limit: Option<u8>,
     /// Continue after this session.
     pub after: Option<PlannedSessionCursor>,
+    /// Only sessions ending after this instant: under way or still to come.
+    pub from: Option<DateTime<Utc>>,
 }
 
 /// The caller's sessions on a task, earliest start first.
@@ -213,8 +215,14 @@ impl SessionRange {
 
     /// The earliest start a session overlapping the span can have.
     pub fn earliest_start(&self) -> DateTime<Utc> {
-        self.from - TimeDelta::minutes(i64::from(MAX_SESSION_MINUTES))
+        earliest_start_ending_after(self.from)
     }
+}
+
+/// The earliest start a session ending after `instant` can have: one longest
+/// session before it.
+pub fn earliest_start_ending_after(instant: DateTime<Utc>) -> DateTime<Utc> {
+    instant - TimeDelta::minutes(i64::from(MAX_SESSION_MINUTES))
 }
 
 /// The caller's sessions overlapping a span, earliest start first.
