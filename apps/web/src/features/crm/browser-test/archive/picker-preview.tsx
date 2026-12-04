@@ -17,6 +17,10 @@ export const useUserInfo = () => () => ({
 });
 export const tryMacroId = () => undefined;
 export const isAgentAccount = () => false;
+export const getShownEmailFor = (
+  _id: string | undefined | null,
+  email?: string | null
+) => email ?? undefined;
 export const getDisplayNameParts = (id: string | undefined | null) => ({
   firstName: '',
   lastName: '',
