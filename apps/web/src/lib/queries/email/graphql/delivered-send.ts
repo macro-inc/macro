@@ -138,10 +138,11 @@ async function cachePhase(
  * thread view's own variables: a message the page never listed, because it
  * had no server draft before Send, is only added by reading the page.
  * Delivery reads status outside the cache (`email-send.ts`); these reads only
- * change what a page renders before its own thread read answers. Each read
- * resolves once its answer is in the cache, after `waitMs` at most, or when
- * `stop` aborts; the last two end the request. Resolves with the thread
- * page's outcome; each read's is on its own span.
+ * change what a page renders before its own thread read answers. Each of the
+ * two resolves once its answer is in the cache, after `waitMs` at most (the
+ * page's repeated reads share it), or when `stop` aborts; the last two end
+ * the request. Resolves with the thread page's outcome; each phase's is on
+ * its own span.
  */
 export async function cacheDeliveredEmailSend(
   input: EmailSendAttemptInput,

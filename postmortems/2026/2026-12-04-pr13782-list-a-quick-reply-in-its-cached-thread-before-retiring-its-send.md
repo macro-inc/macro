@@ -54,9 +54,9 @@ page through the cache client and waits for the answer to persist. It takes
 the page's variables from the helper the thread view uses, now shared by the
 view, the draft cache patches and the thread refresh, so it writes the entry a
 reopened thread reads. An answer the cache drops because a later write
-committed is read again, three times at most. The existing 5 s budget applies
-to each read, and a page closing first leaves the send for the next page, as
-in #13755.
+committed is read again, three times at most. The status read and the page
+read each keep the existing 5 s budget, which the page's repeated reads share,
+and a page closing first leaves the send for the next page, as in #13755.
 
 ## How it was found
 
