@@ -992,6 +992,11 @@ then asks to discard or closes the editor.
 In the same file, the arrow, Page and Home/End keys step the whole duration from
 either box (minutes carry into hours, from 5 minutes to 8 hours), and Enter in
 them keeps the editor on Details.
+In the same file, a duration set in the editor reads `1h 15m` on its slider,
+the review, the list, the details and the booking page, which a German browser
+writes in German: every place a link's duration shows calls `formatDuration`
+(`@core/util/duration`), in the page's language (`formatLocale()`) where the page
+is translated and in English (`DEFAULT_LANGUAGE`) where it isn't yet.
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
