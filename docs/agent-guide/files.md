@@ -115,6 +115,12 @@ At narrow touch widths, selecting a file opens its standalone view. Router middl
 preserves explicit Drive detail routes so folding an open preview can keep its
 editor mounted.
 
+On touch, a PDF's toolbar row (page number, markup tools, tabs toggle) starts
+below the floating header, so its tools take taps wherever Drive's PDF view
+opens (Drive, Home, a CRM item, a Word file's PDF preview): `PdfDetailFrame`
+pads by `--mobile-content-inset-top` and zeroes it for the viewer, which would
+pad again. Checked by Drive's browser suite (`pdf-detail-frame`).
+
 On touch devices (phones and tablets), the Drive header holds only **Show
 sidebar** and the filter-drawer button, like Tasks; tabs and folders are picked
 from the sidebar sheet. Opening Files from the mobile dock starts on **Recent**;
