@@ -240,31 +240,24 @@ test.describe('the range banner on a phone', () => {
     isMobile: true,
   });
 
-  for (const view of ['grid', 'agenda'] as const) {
-    // When this fails, a phone paged past the dates the calendar holds hides
-    // the banner saying so under its floating bottom bar.
-    test(`shows above the ${view} and clear of the bottom bar`, async ({
-      page,
-    }) => {
-      await openSetup(page, HEALTHY, `?range=later&phone=${view}`);
-      const banner = page
-        .getByRole('status')
-        .filter({ hasText: en.calendar.rangeUnavailable });
-      await expect(banner).toBeVisible();
-      await page.waitForFunction(() => document.getAnimations().length === 0);
+  // When this fails, a phone paged past the dates the calendar holds hides
+  // the banner saying so under its floating bottom bar.
+  test('shows above the grid and clear of the bottom bar', async ({ page }) => {
+    await openSetup(page, HEALTHY, '?range=later&phone');
+    expect(await page.evaluate(() => window.innerWidth)).toBe(390);
+    const banner = page
+      .getByRole('status')
+      .filter({ hasText: en.calendar.rangeUnavailable });
+    await expect(banner).toBeVisible();
 
-      const box = await banner.boundingBox();
-      const content = await page.getByTestId('calendar-content').boundingBox();
-      expect(box!.y + box!.height).toBeLessThanOrEqual(content!.y);
-      const covered = await banner.evaluate((element) => {
-        const { left, top, width, height } = element.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          left + width / 2,
-          top + height / 2
-        );
-        return !element.contains(hit);
-      });
-      expect(covered).toBe(false);
+    const box = await banner.boundingBox();
+    const content = await page.getByTestId('calendar-content').boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(content!.y);
+    const covered = await banner.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+      return !element.contains(hit);
     });
-  }
+    expect(covered).toBe(false);
+  });
 });

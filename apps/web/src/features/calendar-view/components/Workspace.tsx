@@ -50,7 +50,7 @@ import { CalendarComposerDock } from '../views/composer/CalendarComposerDock';
 import { CalendarComposerHost } from '../views/composer/CalendarComposerHost';
 import { MobileCalendarGridAxis } from '../views/mobile/calendar-grid-axis';
 import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
-import { CalendarGridBanners } from './CalendarGridBanners';
+import { CalendarGridColumn } from './CalendarGridColumn';
 import { CalendarSidebar } from './CalendarSidebar';
 import { Header } from './Header';
 import { Page } from './Page';
@@ -140,12 +140,11 @@ function CalendarPages() {
   });
 
   return (
-    <div class="flex min-w-0 min-h-0 flex-1 flex-col">
+    <CalendarGridColumn
+      syncing={calendarPager.activeData()?.isSyncing() ?? false}
+      data={calendarPager.activeData()}
+    >
       <CalendarPagePreloads />
-      <CalendarGridBanners
-        syncing={calendarPager.activeData()?.isSyncing() ?? false}
-        data={calendarPager.activeData()}
-      />
       <div
         ref={setViewport}
         class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden"
@@ -195,7 +194,7 @@ function CalendarPages() {
         </Show>
         <SetupStatus data={calendarPager.activeData()} />
       </div>
-    </div>
+    </CalendarGridColumn>
   );
 }
 
