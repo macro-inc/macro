@@ -45,7 +45,6 @@ export const makeHideCompanyAction = (options: MakeHideCompanyOptions) => {
         await setHidden(entity.id, !hidden);
         soup.selection.clear();
         if (nextRow) soup.focus.set(nextRow.id);
-        toast.success(hidden ? 'Company restored' : 'Company archived');
       } catch {
         toast.failure(
           hidden

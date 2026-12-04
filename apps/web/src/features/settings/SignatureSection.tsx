@@ -108,7 +108,6 @@ export function SignatureSection(props: {
           clearSignatureState(linkId);
           editorApi?.setContent(result.settings.signature ?? '');
         }
-        toast.success('Signature imported from Gmail');
       } else if (result.reason === 'no_signature') {
         toast.failure('No signature found in Gmail');
       } else if (result.reason === 'unresolved_images') {

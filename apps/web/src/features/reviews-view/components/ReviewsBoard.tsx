@@ -46,19 +46,10 @@ import {
 import { ReviewContextMenuContent } from './ReviewContextMenu';
 import type { ReviewsListLinks } from './ReviewsList';
 
-const ACTION_COPY: Record<
-  ReviewsBoardAction,
-  { done: string; failed: string }
-> = {
-  merge: { done: 'Merged', failed: 'Failed to merge pull request' },
-  'convert-to-draft': {
-    done: 'Converted to draft:',
-    failed: 'Failed to convert pull request to a draft',
-  },
-  'mark-ready': {
-    done: 'Ready for review:',
-    failed: 'Failed to mark pull request ready for review',
-  },
+const ACTION_FAILURE: Record<ReviewsBoardAction, string> = {
+  merge: 'Failed to merge pull request',
+  'convert-to-draft': 'Failed to convert pull request to a draft',
+  'mark-ready': 'Failed to mark pull request ready for review',
 };
 
 /**
@@ -177,15 +168,15 @@ export function ReviewsBoard(props: {
         .exhaustive();
     } catch (error) {
       if (!isCurrentQueryAccount(account)) return false;
-      toast.failure(
-        pullRequestFailureMessage(error, ACTION_COPY[action].failed)
-      );
+      toast.failure(pullRequestFailureMessage(error, ACTION_FAILURE[action]));
       return false;
     } finally {
       updateSet(review.id, false);
     }
     if (!isCurrentQueryAccount(account)) return false;
-    toast.success(`${ACTION_COPY[action].done} ${prDisplayName(target)}`);
+    // A draft change shows as the card's new column; a merge, which can't
+    // be taken back, is confirmed.
+    if (action === 'merge') toast.success(`Merged ${prDisplayName(target)}`);
     return true;
   };
 
