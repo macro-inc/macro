@@ -13,12 +13,23 @@ import { ActionGlyph } from './action-glyph';
 import { ActionPhrase } from './action-phrase';
 import { ActorName } from './actor-name';
 import { EntityMention } from './entity-mention';
-import { keepsLetters, PropertyChangeText } from './property-change';
+import { PropertyChangeText } from './property-change';
 
 const NO_RAIL: RailEnds = { above: false, below: false };
 
 function capitalize(value: string): string {
   return value.length === 0 ? value : value[0].toUpperCase() + value.slice(1);
+}
+
+// The record keeps its icon and a value's floor of letters (6ch). A name of
+// up to 8 letters is about that wide, so it never truncates instead: a floor
+// wider than the name would leave a gap after it.
+const RECORD_FLOOR_LETTERS = 8;
+
+function recordFloor(name: string | undefined) {
+  return (name?.length ?? 0) > RECORD_FLOOR_LETTERS
+    ? 'min-w-[calc(6ch+1.5em)]'
+    : 'shrink-0';
 }
 
 function Separator() {
@@ -192,13 +203,7 @@ export function ActivityTimelineRow(props: {
                     <span class="shrink-0 text-ink-muted">{connector()}</span>
                   )}
                 </Show>
-                {/* Keeps its icon and a value's floor of letters. */}
-                <span
-                  class={cn(
-                    'truncate',
-                    keepsLetters(display().name(), 'min-w-[calc(6ch+1.5em)]')
-                  )}
-                >
+                <span class={cn('truncate', recordFloor(display().name()))}>
                   <EntityMention
                     entityId={head().entityId}
                     display={display()}

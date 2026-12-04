@@ -260,8 +260,8 @@ function PropertyValueDisplay(props: {
 /** Labels this short never truncate; longer ones keep their first letters. */
 const SHORT_LABEL = 4;
 
-export function keepsLetters(label: string | undefined, floor = 'min-w-[6ch]') {
-  return (label?.length ?? 0) > SHORT_LABEL ? floor : 'shrink-0';
+function keepsLetters(label: string | undefined) {
+  return (label?.length ?? 0) > SHORT_LABEL ? 'min-w-[6ch]' : 'shrink-0';
 }
 
 function FirstOptionPill(props: { entry: SelectOptionEntry }) {
