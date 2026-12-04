@@ -21,7 +21,6 @@ import {
 import { DocumentPreviewSheet } from '@core/component/DocumentPreviewSheet';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { HoverCard } from '@core/component/HoverCard';
-import { createHoverCardKeyboard } from '@core/component/hover-card-keyboard';
 import { InlineTaskProperties } from '@core/component/InlineTaskProperties';
 import { useItemPreviewData } from '@core/component/ItemPreview';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
@@ -34,6 +33,7 @@ import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { canNestBlock } from '@core/orchestrator';
+import { useCurrentDay } from '@core/signal/currentDay';
 import { formatDate } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { matches } from '@core/util/match';
@@ -200,11 +200,13 @@ function CalendarMentionTime(props: {
   event: PreviewCalendarEventAccess['event'];
 }) {
   const [calendarPreferences] = useCalendarPreferences();
+  const currentDay = useCurrentDay();
   return (
     <Show
       when={calendarMentionTimeLabel(
         props.event.time,
-        calendarPreferences.timeFormat
+        calendarPreferences.timeFormat,
+        currentDay()
       )}
     >
       {(timeLabel) => (
@@ -1076,23 +1078,14 @@ function DocumentMentionInner(props: DocumentMentionProps) {
 
   const [previewCardOpen, setPreviewCardOpen] = createSignal(false);
   const [previewTrigger, setPreviewTrigger] = createSignal<HTMLElement>();
-  const [previewContent, setPreviewContent] = createSignal<HTMLElement>();
   const [previewSheetOpen, setPreviewSheetOpen] = createSignal(false);
 
   // An event's card holds what can be done with the meeting (Ask to join,
   // Add to calendar, Join), which a keyboard has to reach too.
-  if (
+  const previewTakesKeyboard =
     !editor &&
     !isTouchDevice() &&
-    verifyBlockName(props.blockName) === 'calendar'
-  ) {
-    createHoverCardKeyboard({
-      trigger: previewTrigger,
-      content: previewContent,
-      open: previewCardOpen,
-      close: () => setPreviewCardOpen(false),
-    });
-  }
+    verifyBlockName(props.blockName) === 'calendar';
 
   const calendarOpen = createMemo(() =>
     verifyBlockName(props.blockName) === 'calendar'
@@ -1309,7 +1302,7 @@ function DocumentMentionInner(props: DocumentMentionProps) {
         onOpenChange={setPreviewCardOpen}
         keepOpenOnTriggerPress={showsPreviewOnOpen()}
         triggerRef={setPreviewTrigger}
-        contentRef={setPreviewContent}
+        keyboard={previewTakesKeyboard}
         triggerOnClick={editor ? undefined : openIfReady}
         // A modal makes previews outside its content inert.
         portalMount={

@@ -12,6 +12,7 @@ paths:
   - "apps/web/src/features/calendar-view/mention-time-label.ts"
   - "apps/web/src/features/calendar/AGENTS.md"
   - "apps/web/src/lib/core/component/DocumentPreview.tsx"
+  - "apps/web/src/lib/core/component/HoverCard.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/event-mention-events.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/event-mention.browser.e2e.ts"
@@ -64,13 +65,19 @@ and the card's, follow the calendar's 12/24-hour setting. `formatDate` is
 unchanged for its other callers.
 
 `createHoverCardKeyboard` (`lib/core/component/hover-card-keyboard.ts`),
-used only by calendar mentions outside an editor on desktop, registers Tab
-and Escape on the chip's own hotkey scope while the card is open: Tab moves
-to the card's first control, and Escape closes the card ahead of the
-channel's hotkey, leaving the keyboard on the chip. In the card, Shift+Tab
-from the first control returns to the chip, Tab past the last goes on to
-what follows the chip, and Escape focuses the chip before closing the card.
-Mouse and touch behavior are unchanged.
+behind HoverCard's opt-in `keyboard` option, which only calendar mentions
+outside an editor on desktop set, registers Tab and Escape on the chip's own
+hotkey scope while the card is open: Tab moves to the card's first control,
+and Escape closes the card ahead of the channel's hotkey, leaving the
+keyboard on the chip. In the card, Shift+Tab from the first control returns
+to the chip, Tab past the last goes on to what follows the chip, and Escape
+focuses the chip before closing the card. Whatever else closes the card (a
+scroll, the pointer leaving, another card opening), HoverCard moves the
+keyboard to the chip first, while the card still reads open, so Kobalte's
+open-on-focus doesn't open it again; a control that goes away or turns
+disabled under the keyboard hands it to the control now in its place. The
+chip reads the current day from `useCurrentDay`, so its label moves on past
+midnight. Mouse and touch behavior are unchanged.
 
 ## How it was found
 
@@ -88,8 +95,9 @@ harness), with the 12-hour setting saved, and under an English browser;
 it walks the card by keyboard over the app's hotkey engine, in a stand-in
 message list whose Escape returns to the list as a channel's does: Tab into
 each button and on to the next chip, Shift+Tab back, Enter on Ask to join,
-and Escape in the card and on the chip. Each fails on the code before this
-fix.
+Escape in the card and on the chip, the keyboard staying in the card when
+Ask to join turns into Requested, and a scroll closing the card around the
+keyboard. Each fails on the code before this fix.
 
 ## Prior art
 

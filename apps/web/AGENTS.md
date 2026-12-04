@@ -1018,8 +1018,11 @@ item's card shares stays English). The same file walks the card by keyboard
 over the app's hotkey engine, in a stand-in message list whose Escape returns
 to the list as a channel's does: Tab from the chip into the card's buttons,
 Shift+Tab back, Tab past the last on to the next chip, Enter pressing a
-button, and Escape in the card or on the chip closing it with the keyboard
-left on the chip (`createHoverCardKeyboard`). Parts they share with the email
+button (Ask to join, whose button turns into Requested, leaves the keyboard on
+the control now in its place), Escape in the card or on the chip closing it
+with the keyboard left on the chip, and a scroll closing the card around the
+keyboard leaving it on the chip without the card opening again (HoverCard's
+`keyboard` option, `createHoverCardKeyboard`). Parts they share with the email
 invitation card take an `english` option there (`inEnglishWhen`; Add to
 calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real

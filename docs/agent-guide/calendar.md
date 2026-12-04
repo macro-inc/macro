@@ -1598,7 +1598,10 @@ next Monday never reads as this week's. Outside an editor on desktop, the keyboa
 card too: focusing the chip opens it, `Tab` moves into its buttons, `Shift+Tab` from the first
 returns to the chip, `Tab` past the last goes on to what follows the chip, and `Escape`, on the
 chip or in the card, closes the card and leaves the keyboard on the chip, before the channel's
-own `Escape` would return it to the message list.
+own `Escape` would return it to the message list. A card that closes another way while the
+keyboard is in it (a scroll, the pointer leaving) leaves the keyboard on the chip too, and a
+button that goes away under it (`Ask to join` turning into `Requested`) hands it to the control
+now in its place. The label moves on with the day while the channel stays open.
 Every calendar mention's hover card shows the schedule, location, organizer and attendee
 count, plus the first lines of the event description (its links open), and no last-updated
 byline. A Macro call's generated `Join Macro call` line and a location that is only its link are

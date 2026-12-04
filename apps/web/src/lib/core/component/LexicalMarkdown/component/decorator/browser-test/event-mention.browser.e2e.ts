@@ -36,29 +36,44 @@ const NOW = new Date('2030-01-01T09:00:00Z');
 const CALENDAR_PREFERENCES_KEY = 'macro:pref:calendar:settings';
 
 /**
- * What each chip says after the meeting's name, at `NOW`, on the language's
- * own 24-hour clock: the weekday within the coming week, the date past it.
+ * When each chip says its meeting starts, at `NOW`, on the language's own
+ * 24-hour clock: the weekday within the coming week, the date past it, and
+ * the time unless it lasts all day.
  */
-const CHIP_LABELS = {
+const CHIP_STARTS: Record<
+  'de-DE' | 'ja-JP',
+  Record<string, readonly [string, string?]>
+> = {
   'de-DE': {
-    'Shared series': 'Donnerstag · 15:00',
-    'Unjoinable offsite': 'Montag',
-    'Next week': '10. Jan. · 15:00',
-    'Next year': '3. Feb. 2031 · 15:00',
+    'Shared series': ['Donnerstag', '15:00'],
+    'Unjoinable offsite': ['Montag'],
+    'Next week': ['10. Jan.', '15:00'],
+    'Next year': ['3. Feb. 2031', '15:00'],
   },
   'ja-JP': {
-    'Shared series': '木曜日 · 15:00',
-    'Unjoinable offsite': '月曜日',
-    'Next week': '1月10日 · 15:00',
-    'Next year': '2031年2月3日 · 15:00',
+    'Shared series': ['木曜日', '15:00'],
+    'Unjoinable offsite': ['月曜日'],
+    'Next week': ['1月10日', '15:00'],
+    'Next year': ['2031年2月3日', '15:00'],
   },
+};
+
+/** The shared series' weekday and time on a 12-hour clock. */
+const TWELVE_HOUR = {
+  'de-DE': ['Donnerstag', '3:00 PM'],
+  'ja-JP': ['木曜日', '午後3:00'],
 } as const;
 
-/** The shared series' chip and card time on a 12-hour clock. */
-const TWELVE_HOUR = {
-  'de-DE': { chip: 'Donnerstag · 3:00 PM', card: '3:00 PM' },
-  'ja-JP': { chip: '木曜日 · 午後3:00', card: '午後3:00' },
-} as const;
+/** A chip's start as the language's message writes a day and a time. */
+function startIn(
+  words: { previewDayTime: string },
+  day: string,
+  time?: string
+) {
+  return time
+    ? words.previewDayTime.replace('{{date}}', day).replace('{{time}}', time)
+    : day;
+}
 
 type Service = { joinRequested: boolean };
 
@@ -208,8 +223,10 @@ for (const { locale, messages } of LANGUAGES) {
       await stubServices(page);
       await page.goto(fixture);
 
-      for (const [label, when] of Object.entries(CHIP_LABELS[locale])) {
-        await expect(chip(page, label)).toHaveText(`${titleOf(label)} ${when}`);
+      for (const [label, [day, time]] of Object.entries(CHIP_STARTS[locale])) {
+        await expect(chip(page, label)).toHaveText(
+          `${titleOf(label)} ${startIn(words, day, time)}`
+        );
       }
     });
 
@@ -225,11 +242,12 @@ for (const { locale, messages } of LANGUAGES) {
       await stubServices(page);
       await page.goto(fixture);
 
+      const [day, time] = TWELVE_HOUR[locale];
       await expect(chip(page, 'Shared series')).toHaveText(
-        `${titleOf('Shared series')} ${TWELVE_HOUR[locale].chip}`
+        `${titleOf('Shared series')} ${startIn(words, day, time)}`
       );
       const shared = await openCard(page, 'Shared series');
-      await expect(shared).toContainText(TWELVE_HOUR[locale].card);
+      await expect(shared).toContainText(time);
     });
 
     // Class web-cal-interface-language: when this fails, asking to join a
@@ -315,7 +333,7 @@ test.describe("a mentioned meeting's card under a browser in another language", 
 
     // The browser's own clock is a 12-hour one.
     await expect(chip(page, 'Shared series')).toHaveText(
-      `${titleOf('Shared series')} Donnerstag · 3:00 PM`
+      `${titleOf('Shared series')} ${startIn(words, 'Donnerstag', '3:00 PM')}`
     );
 
     const shared = await openCard(page, 'Shared series');
@@ -401,7 +419,8 @@ test.describe("a mentioned meeting's card from the keyboard", () => {
   });
 
   // Class web-hover-card-keyboard: when this fails, a card button reached
-  // from the keyboard does nothing on Enter.
+  // from the keyboard does nothing on Enter, or the button, turning into
+  // "Requested", takes the keyboard with it.
   test('Enter presses the card button the keyboard is on', async ({ page }) => {
     await stubServices(page);
     await page.route('**/calendar-events/*/join-requests', (route) =>
@@ -427,6 +446,32 @@ test.describe("a mentioned meeting's card from the keyboard", () => {
     await expect(
       page.getByText(en.calendar.askedToJoin, { exact: true })
     ).toBeVisible();
+    await expect(
+      card.getByText(en.calendar.joinRequested, { exact: true })
+    ).toBeVisible();
+    // Add to calendar goes too while the request is open.
+    await expect(
+      card.getByRole('button', { name: en.calendar.downloadIcs, exact: true })
+    ).toBeFocused();
+  });
+
+  // Class web-hover-card-keyboard: when this fails, a card that closes for
+  // another reason (a scroll, the pointer leaving) while the keyboard is in
+  // it leaves the keyboard nowhere, or opens again from the mention.
+  test('a card closing around the keyboard leaves it on the mention', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await stubServices(page);
+    const { shared, card } = await tabOntoSharedSeries(page);
+    await page.keyboard.press('Tab');
+    await expect(card.locator(':focus')).toHaveCount(1);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+    await expect(card).toHaveCount(0);
+    await expect(shared).toBeFocused();
+    await page.clock.runFor(1000);
+    await expect(card).toHaveCount(0);
   });
 
   // Class web-hover-card-keyboard: when this fails, Escape in a mention's

@@ -22,7 +22,7 @@ export function mentionClockTime(
   );
 }
 
-function mentionDay(date: Date, daysAhead: number, now: Date): string {
+function mentionDay(date: Date, daysAhead: number, today: Date): string {
   const locale = formatLocale();
   if (daysAhead >= 1 && daysAhead <= LAST_DAY_NAMED_BY_WEEKDAY) {
     return date.toLocaleDateString(locale, { weekday: 'long' });
@@ -30,7 +30,7 @@ function mentionDay(date: Date, daysAhead: number, now: Date): string {
   return date.toLocaleDateString(locale, {
     month: 'short',
     day: 'numeric',
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
   });
 }
 
@@ -39,27 +39,28 @@ function mentionDay(date: Date, daysAhead: number, now: Date): string {
  * language: the time for an event today, its weekday within the coming week,
  * and its date otherwise, so a day a week or more away, or one already past,
  * never reads as a day of this week.
+ * @param today - Any moment of the local day the chip is read on
  */
 export function calendarMentionTimeLabel(
   time: MentionEventTime,
   timeFormat: CalendarTimeFormat,
-  now: Date = new Date()
+  today: Date
 ): string | undefined {
   if (time.kind === 'allDay') {
     const start = parseLocalDate(time.startDate);
     if (!start) return undefined;
-    const daysAhead = differenceInCalendarDays(start, now);
+    const daysAhead = differenceInCalendarDays(start, today);
     return daysAhead === 0
       ? t('calendar.today')
-      : mentionDay(start, daysAhead, now);
+      : mentionDay(start, daysAhead, today);
   }
   const start = new Date(time.startsAt);
   if (!Number.isFinite(start.getTime())) return undefined;
   const clock = mentionClockTime(start, timeFormat);
-  const daysAhead = differenceInCalendarDays(start, now);
+  const daysAhead = differenceInCalendarDays(start, today);
   if (daysAhead === 0) return clock;
   return t('calendar.previewDayTime', {
-    date: mentionDay(start, daysAhead, now),
+    date: mentionDay(start, daysAhead, today),
     time: clock,
   });
 }
