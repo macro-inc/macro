@@ -12,10 +12,10 @@
 -- session first, so each session is then looked up by primary key once per
 -- feature, with the source that opened it: a routine (`routine_id`), or an
 -- agent a routine started (`root_routine_id`). The lookup is a LATERAL
--- subquery so it stays a per-group index probe even when the planner expects
--- one group: a join of two CTEs became a nested loop over every pair. A
--- deleted session's source is deleted with it, so its usage falls back to
--- Chats & agents.
+-- subquery with a LIMIT, which keeps the planner from pulling it up into a
+-- join: pulled up, it read every agent session to hash-join them, and a join
+-- of two CTEs became a nested loop over every pair. A deleted session's
+-- source is deleted with it, so its usage falls back to Chats & agents.
 --
 -- Categories, first match wins: agent_teammates (the call was an agent
 -- teammate's, billed to its creator), routines (a routine's session, or an
@@ -69,6 +69,7 @@ WITH usage AS (
         FROM agent_session AS session
         LEFT JOIN agent_session_source AS source ON source.id = session.source_id
         WHERE session.id = usage.session_id
+        LIMIT 1
     ) AS session ON TRUE
 ), sources AS (
     SELECT category, source, SUM(usd) AS usd
