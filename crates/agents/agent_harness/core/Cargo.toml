@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-test-utils = ["agent_session_core/test-utils"]
+test-utils = ["agent_session_core/test-utils", "bot_id/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
