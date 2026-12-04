@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13983
 title: "fix(properties): enforce definition access for property values"
 date: 2026-12-04
 area: "properties"
@@ -14,6 +14,8 @@ source: written
 ---
 
 # fix(properties): enforce definition access for property values
+
+[#13983](https://github.com/macro-inc/macro/pull/13983).
 
 ## Symptom
 
