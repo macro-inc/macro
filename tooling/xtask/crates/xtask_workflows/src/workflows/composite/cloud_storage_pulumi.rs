@@ -1,12 +1,15 @@
 //! Steps the deploy and preview cloud-storage Pulumi actions share. Each reads
 //! the inputs both actions declare under the same names.
 
-use gh_workflow::expr::typed::{Bool, Expr, StepHandle, StepOutput, Str, input};
+use gh_workflow::expr::typed::{Bool, Expr, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{Run, Step, Use};
 
 use crate::workflows::actions::{
     ActionsCheckout, AwsActionsConfigureAwsCredentials, OvenShSetupBun, PulumiActions,
 };
+
+#[cfg(test)]
+mod test;
 
 pub(super) struct CheckLambdasOutputs {
     pub has_lambdas: StepOutput<Str>,
@@ -101,7 +104,9 @@ pub(super) fn pulumi(command: &str) -> PulumiActions {
 }
 
 /// [`pulumi`] as a step, with the Pulumi and Datadog credentials in its
-/// environment.
+/// environment. `GITHUB_TOKEN` authenticates the provider plugins Pulumi
+/// downloads from GitHub releases (doppler): unauthenticated, a shared
+/// runner IP runs into GitHub's rate limit whenever the plugin cache misses.
 pub(super) fn pulumi_step(action: PulumiActions) -> Step<Use> {
     action
         .step()
@@ -110,4 +115,5 @@ pub(super) fn pulumi_step(action: PulumiActions) -> Step<Use> {
         .add_env(("DD_APP_KEY", input::<Str>("dd-app-key")))
         .add_env(("DD_API_KEY", input::<Str>("dd-api-key")))
         .add_env(("DD_HOST", input::<Str>("dd-host")))
+        .add_env(("GITHUB_TOKEN", github().token()))
 }
