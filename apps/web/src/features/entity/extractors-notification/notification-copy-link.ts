@@ -67,6 +67,12 @@ function notificationUrl(
     if (notification.entity_type !== 'email_thread') return undefined;
     return buildSimpleEntityUrl({ type: 'email', id: notification.entity_id });
   }
+  // A runtime or team has no page of its own to link to.
+  if (
+    notification.entity_type === 'harness' ||
+    notification.entity_type === 'team'
+  )
+    return undefined;
   const { params } = getChannelNotificationParams(notification);
   return buildSimpleEntityUrl(
     metadata.tag === 'initiative_discussion'
