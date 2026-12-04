@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13919-refuse-a-markdown-draft-body-passed-as-plain-text.md
+  s_e6520a4100f4dc::t_46967bddabbcb8 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cb319d328edae77c46968347b2e5bd6cf504441e",
+  "prompts": {},
+  "sessions": {
+    "s_e6520a4100f4dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4af99639-7514-47cf-b5f7-d8b6f6796857",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
