@@ -136,6 +136,18 @@ it (UNIQUE: one artifact per database).
   `database`. Data from a connected app reaches a page that way: a routine
   writes it into the artifact's database, and the page reads it, and can ask
   the routine to run now (see [Refresh from a routine](#refresh-from-a-routine)).
+- **One card in chat.** The artifact stands for its database and the
+  routines that feed or refresh it, as a form stands for its database: an
+  agent presents the artifact's card alone (the SDK's `@agent` guide and
+  ExecuteCode's PresentView description say so), and the card says when its
+  routines last ran. The web's cards widget leaves out a database or routine
+  card the artifact's card in the same widget stands for: its own database
+  (`GET /artifacts/{id}`'s `databaseId`), a refresh's routine
+  (`GET /artifacts/{id}/refresh`), or a routine whose knobs, code or
+  instructions name the artifact or its database. Only chat changes: the
+  database stays in Drive, the sidebar and search, the routine in Routines,
+  and both open from the Access tab (**Open database**, the owner's **Open
+  routine**) and by id.
 
 ## API
 
