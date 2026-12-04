@@ -6,7 +6,13 @@ import { HEADER_FIXTURE } from '../fixture-state';
 export * from '../../../../../components/view-shell';
 
 export function useViewShell() {
-  return { aside: { isCollapsed: () => HEADER_FIXTURE.sidebarClosed() } };
+  return {
+    aside: {
+      isCollapsed: () => HEADER_FIXTURE.sidebarClosed(),
+      isOverlay: () => false,
+      collapse: () => {},
+    },
+  };
 }
 
 /** What a single split shows here: Show navigation once the sidebar closes. */

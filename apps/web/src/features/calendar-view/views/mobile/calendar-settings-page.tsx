@@ -273,6 +273,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
         <TurnOffCalendarDialog
           target={controls.turnOffTarget()}
           onClose={controls.clearTurnOffTarget}
+          english
         />
       </ViewShell.Main>
     </ViewShell.Root>

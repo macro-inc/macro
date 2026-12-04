@@ -62,7 +62,7 @@ export function CalendarPermissionPrompt() {
         : t('calendarPrompt.enableTitle'),
       icon: CalendarIcon,
       color: 'var(--color-accent)',
-      dismissLabel: t('common.notNow'),
+      dismissLabel: t('calendarPrompt.notNow'),
       content(): string {
         return calendarStoppedSyncing(link)
           ? t('calendarPrompt.stoppedContent', { email: link.email_address })
