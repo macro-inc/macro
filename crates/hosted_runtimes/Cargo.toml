@@ -39,7 +39,7 @@ ports = []
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
-schema = ["dep:utoipa"]
+schema = ["dep:utoipa", "computer_id/schema"]
 
 [dependencies]
 aws-sdk-s3 = { workspace = true, optional = true }
