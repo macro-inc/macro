@@ -1082,6 +1082,15 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
             .unwrap()
             .is_empty()
     );
+    let remaining = sqlx::query_scalar!(
+        "SELECT count(*) FROM github_review_thread_refresh WHERE repository_id = 101 AND pull_number = 7"
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(remaining, Some(0));
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    let count = sqlx::query_scalar!(
+        "SELECT event_count FROM github_review_thread_refresh WHERE repository_id = 101 AND pull_number = 7"
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 1);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

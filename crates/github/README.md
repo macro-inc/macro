@@ -186,8 +186,9 @@ queue coalesces arrivals with a three-second trailing edge. Three seconds absorb
 short review bursts without adding the full five-second delay. The worker reads
 current GitHub state with the installation token, serializes each PR's refresh,
 and fences commits with database-issued ordering. Arrivals during a read leave
-one follow-up refresh pending. Traces record identifiers and counts, never bodies
-or resolving-user logins.
+one follow-up refresh pending. Successful refreshes delete fully covered queue
+entries; failed reads and newer invalidations remain pending. Traces record
+identifiers and counts, never bodies or resolving-user logins.
 
 Soup exposes the authoritative nullable array at `sourceMetadata.reviewThreads`.
 Each entry contains `id`, `isResolved`, `isOutdated`, `resolvedBy`, `path`, `line`,

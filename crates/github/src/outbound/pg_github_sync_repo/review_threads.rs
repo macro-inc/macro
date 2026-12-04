@@ -130,6 +130,22 @@ impl PgGithubSyncRepo {
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
+        if success {
+            // Keep only pending work. A concurrent invalidation either raised the
+            // generation before this lock, or inserts a new job after commit.
+            sqlx::query!(
+                r#"DELETE FROM github_review_thread_refresh
+                   WHERE repository_id = $1 AND pull_number = $2
+                     AND lease_token = $3 AND lease_until > clock_timestamp()
+                     AND requested_generation = $4"#,
+                claim.request.repository_id,
+                claim.request.pull_number,
+                claim.lease_token,
+                claim.generation,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
         // A later invalidation keeps its generation and count. An expired worker
         // cannot clear a replacement claim or mark its work applied.
         sqlx::query!(
