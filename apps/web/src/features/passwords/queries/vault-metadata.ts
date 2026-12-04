@@ -723,7 +723,9 @@ function followVaultUpdates(
         }
         const updates = result.data?.passwordVaultUpdates;
         if (!updates) return;
-        failures = 0;
+        // Only a real change proves the stream healthy: a stream that ends
+        // right after listening each time must keep backing off.
+        if (updates.length > 0) failures = 0;
         onUpdates(updates);
       })
     ));
