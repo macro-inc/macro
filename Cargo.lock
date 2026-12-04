@@ -10307,6 +10307,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "async-stream",
+ "broadcast",
  "chrono",
  "futures",
  "graphql_common",

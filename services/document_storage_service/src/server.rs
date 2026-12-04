@@ -2528,7 +2528,14 @@ async fn run_server() -> anyhow::Result<()> {
         let brokers = config.kafka_brokers.as_ref().to_string();
         let cancellation_token = consumer_cancellation_token.clone();
         async move {
+            // A topic that is not provisioned yet fails every attempt: wait
+            // longer each time, up to five minutes, and log it at error once.
+            const FIRST_RETRY: Duration = Duration::from_secs(5);
+            const LAST_RETRY: Duration = Duration::from_secs(300);
+            let mut retry = FIRST_RETRY;
+            let mut failures: u32 = 0;
             loop {
+                let started = tokio::time::Instant::now();
                 let result =
                     match password_realtime::outbound::VaultTopicConsumer::from_env(&brokers) {
                         Ok(consumer) => tokio::select! {
@@ -2541,14 +2548,25 @@ async fn run_server() -> anyhow::Result<()> {
                 if cancellation_token.is_cancelled() {
                     break;
                 }
+                // A consumer that ran for a while was healthy: start over.
+                if started.elapsed() >= LAST_RETRY {
+                    retry = FIRST_RETRY;
+                    failures = 0;
+                }
+                failures += 1;
                 let _ = result.inspect_err(|error| {
-                    tracing::error!(error = ?error, "password vault hint consumer stopped");
+                    if failures == 1 {
+                        tracing::error!(error = ?error, "password vault hint consumer stopped; live vault updates are off until it recovers");
+                    } else {
+                        tracing::warn!(error = ?error, failures, retry_secs = retry.as_secs(), "password vault hint consumer still down");
+                    }
                 });
                 tokio::select! {
                     biased;
                     _ = cancellation_token.cancelled() => break,
-                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                    _ = tokio::time::sleep(retry) => {}
                 }
+                retry = (retry * 2).min(LAST_RETRY);
             }
         }
     });

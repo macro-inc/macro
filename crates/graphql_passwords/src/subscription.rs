@@ -1,15 +1,17 @@
 //! `passwordVaultUpdates`: live metadata changes, re-read as the subscriber.
 
-use std::sync::Arc;
+use std::{future::Future, sync::Arc};
 
 use async_graphql::{Context, ID, Subscription, Union};
+use broadcast::BroadcastSubscription;
 use futures::Stream;
 use graphql_common::GraphqlCacheDeletion;
+use macro_user_id::user_id::MacroUserIdStr;
 use password_events::vault::PasswordVaultTopicEvent;
 use password_realtime::domain::{VaultHint, VaultHints};
 use passwords::domain::{
-    agent::{AgentError, service::review::ReviewQuery},
-    models::{Actor, Error, ItemId, TeamId},
+    agent::{AgentAccessRequestPage, AgentError, service::review::ReviewQuery},
+    models::{Actor, Error, Folder, ItemId, TeamId, VaultItem},
 };
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use uuid::Uuid;
@@ -54,6 +56,74 @@ enum Stop {
     Failed(async_graphql::Error),
 }
 
+/// The reads a vault subscription runs again for each hint, as its
+/// subscriber: the seam its tests stand in for.
+pub(crate) trait VaultReads: Send + Sync + 'static {
+    /// Admission alone: rollout, a human account, membership.
+    fn vault_member(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+    /// One item as the subscriber sees it.
+    fn vault_item(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+    ) -> impl Future<Output = Result<VaultItem, Error>> + Send;
+    /// The vault's folders.
+    fn folders(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+    ) -> impl Future<Output = Result<Vec<Folder>, Error>> + Send;
+    /// One page of every agent's review state on an item, by agent.
+    fn item_review_page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+        after: Option<MacroUserIdStr<'static>>,
+    ) -> impl Future<Output = Result<AgentAccessRequestPage, AgentError>> + Send;
+}
+
+impl VaultReads for PasswordsGraphqlContext {
+    async fn vault_member(&self, actor: &Actor, team: TeamId) -> Result<(), Error> {
+        self.vault.vault_member(actor, team).await
+    }
+    async fn vault_item(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+    ) -> Result<VaultItem, Error> {
+        self.vault.vault_item(actor, team, item).await
+    }
+    async fn folders(&self, actor: &Actor, team: TeamId) -> Result<Vec<Folder>, Error> {
+        self.vault.folders(actor, team).await
+    }
+    async fn item_review_page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+        after: Option<MacroUserIdStr<'static>>,
+    ) -> Result<AgentAccessRequestPage, AgentError> {
+        self.agents
+            .pending_requests(
+                actor,
+                team,
+                Ok(ReviewQuery::Item {
+                    item,
+                    limit: REQUEST_LOOKUP_LIMIT,
+                    after,
+                }),
+            )
+            .await
+    }
+}
+
 /// Vault subscriptions, merged into the complete schema's subscription root.
 #[derive(Default)]
 pub struct PasswordsSubscriptionRoot;
@@ -86,39 +156,51 @@ impl PasswordsSubscriptionRoot {
             .await
             .map_err(crate::vault_error)?;
 
-        Ok(async_stream::stream! {
-            // Listening: the client reads the vault after this frame.
-            yield Ok(Vec::new());
-            let (mut receiver, exit) = hints.into_parts();
-            while let Some(hint) = receiver.recv().await {
-                match updates(&services, &actor, team, hint).await {
-                    Ok(updates) if updates.is_empty() => {}
-                    Ok(updates) => yield Ok(updates),
-                    Err(Stop::Lost) => {
-                        yield Err(crate::coded("vault not found", "NOT_FOUND", false));
-                        return;
-                    }
-                    Err(Stop::Failed(error)) => {
-                        yield Err(error);
-                        return;
-                    }
+        Ok(vault_update_stream(Arc::new(services), actor, team, hints))
+    }
+}
+
+/// The updates one admitted subscriber hears: an empty listening frame, then
+/// each hint re-read as them. Ends with an error when they lose the vault, a
+/// read fails, or the fan-out closes them (they fell behind).
+pub(crate) fn vault_update_stream<Reads: VaultReads>(
+    reads: Arc<Reads>,
+    actor: Actor,
+    team: TeamId,
+    hints: BroadcastSubscription<VaultHint>,
+) -> impl Stream<Item = async_graphql::Result<Vec<GraphqlPasswordVaultUpdate>>> + 'static {
+    async_stream::stream! {
+        // Listening: the client reads the vault after this frame.
+        yield Ok(Vec::new());
+        let (mut receiver, exit) = hints.into_parts();
+        while let Some(hint) = receiver.recv().await {
+            match updates(reads.as_ref(), &actor, team, hint).await {
+                Ok(updates) if updates.is_empty() => {}
+                Ok(updates) => yield Ok(updates),
+                Err(Stop::Lost) => {
+                    yield Err(crate::coded("vault not found", "NOT_FOUND", false));
+                    return;
+                }
+                Err(Stop::Failed(error)) => {
+                    yield Err(error);
+                    return;
                 }
             }
-            let reason = exit.await.ok();
-            tracing::debug!(vault_id = %team.0, ?reason, "password vault subscription ended");
-            yield Err(crate::coded(
-                "password vault updates ended; resubscribe and read the vault again",
-                "UNAVAILABLE",
-                true,
-            ));
-        })
+        }
+        let reason = exit.await.ok();
+        tracing::debug!(vault_id = %team.0, ?reason, "password vault subscription ended");
+        yield Err(crate::coded(
+            "password vault updates ended; resubscribe and read the vault again",
+            "UNAVAILABLE",
+            true,
+        ));
     }
 }
 
 /// One hint's changes, re-read as the subscriber.
 #[tracing::instrument(skip_all, name = "passwords.realtime.deliver", fields(vault_id = %team.0, kind = tracing::field::Empty, updates = tracing::field::Empty))]
-async fn updates(
-    services: &PasswordsGraphqlContext,
+async fn updates<Reads: VaultReads>(
+    reads: &Reads,
     actor: &Actor,
     team: TeamId,
     hint: VaultHint,
@@ -128,7 +210,7 @@ async fn updates(
         tracing::Span::current().add_link(origin);
     }
     // Every hint rechecks the subscriber's admission to the vault.
-    match services.vault.vault_member(actor, team).await {
+    match reads.vault_member(actor, team).await {
         Ok(()) => {}
         Err(Error::NotFound | Error::Forbidden) => return Err(Stop::Lost),
         Err(error) => return Err(Stop::Failed(crate::vault_error(error))),
@@ -139,12 +221,12 @@ async fn updates(
         PasswordVaultTopicEvent::ItemsChanged(metadata) => {
             tracing::Span::current().record("kind", "items");
             for item in metadata.item_ids {
-                out.push(item_update(services, actor, team, ItemId(item), &targets).await?);
+                out.push(item_update(reads, actor, team, ItemId(item), &targets).await?);
             }
         }
         PasswordVaultTopicEvent::FoldersChanged(metadata) => {
             tracing::Span::current().record("kind", "folders");
-            let folders = match services.vault.folders(actor, team).await {
+            let folders = match reads.folders(actor, team).await {
                 Ok(folders) => folders,
                 Err(Error::NotFound | Error::Forbidden) => return Err(Stop::Lost),
                 Err(error) => return Err(Stop::Failed(crate::vault_error(error))),
@@ -164,9 +246,9 @@ async fn updates(
         PasswordVaultTopicEvent::AgentAccessChanged(metadata) => {
             tracing::Span::current().record("kind", "agent_access");
             let item = ItemId(metadata.item_id);
-            out.push(item_update(services, actor, team, item, &targets).await?);
+            out.push(item_update(reads, actor, team, item, &targets).await?);
             if let Some(request) = metadata.request_id {
-                out.push(request_update(services, actor, team, item, request).await?);
+                out.push(request_update(reads, actor, team, item, request).await?);
             }
         }
     }
@@ -174,14 +256,14 @@ async fn updates(
     Ok(out)
 }
 
-async fn item_update(
-    services: &PasswordsGraphqlContext,
+async fn item_update<Reads: VaultReads>(
+    reads: &Reads,
     actor: &Actor,
     team: TeamId,
     item: ItemId,
     targets: &Arc<GrantTargets>,
 ) -> Result<GraphqlPasswordVaultUpdate, Stop> {
-    match services.vault.vault_item(actor, team, item).await {
+    match reads.vault_item(actor, team, item).await {
         Ok(found) => Ok(GraphqlPasswordVaultUpdate::Item(GraphqlPasswordItem::new(
             found,
             actor.clone(),
@@ -197,8 +279,8 @@ async fn item_update(
 /// The request as a reviewer of its item sees it now, or a deletion of it for
 /// anyone who no longer can (not a manager of the item, or a request no longer
 /// current), so no cached copy stays undecided.
-async fn request_update(
-    services: &PasswordsGraphqlContext,
+async fn request_update<Reads: VaultReads>(
+    reads: &Reads,
     actor: &Actor,
     team: TeamId,
     item: ItemId,
@@ -212,18 +294,7 @@ async fn request_update(
     };
     let mut after = None;
     loop {
-        let page = services
-            .agents
-            .pending_requests(
-                actor,
-                team,
-                Ok(ReviewQuery::Item {
-                    item,
-                    limit: REQUEST_LOOKUP_LIMIT,
-                    after,
-                }),
-            )
-            .await;
+        let page = reads.item_review_page(actor, team, item, after).await;
         let page = match page {
             Ok(page) => page,
             Err(AgentError::NotFound | AgentError::Forbidden) => return Ok(gone()),
@@ -238,7 +309,7 @@ async fn request_update(
             return Ok(GraphqlPasswordVaultUpdate::AgentAccessRequest(found));
         }
         match page.next_cursor {
-            Some(cursor) => match macro_user_id::user_id::MacroUserIdStr::parse_from_str(&cursor) {
+            Some(cursor) => match MacroUserIdStr::parse_from_str(&cursor) {
                 Ok(cursor) => after = Some(macro_user_id::cowlike::CowLike::into_owned(cursor)),
                 Err(_) => return Ok(gone()),
             },
@@ -246,3 +317,6 @@ async fn request_update(
         }
     }
 }
+
+#[cfg(test)]
+mod test;

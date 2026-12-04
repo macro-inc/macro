@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 async-graphql = { workspace = true, features = ["chrono"] }
 async-stream = { workspace = true }
+broadcast = { path = "../broadcast" }
 chrono = { workspace = true }
 futures = { workspace = true }
 graphql_common = { path = "../graphql_common" }

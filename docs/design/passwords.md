@@ -205,6 +205,11 @@ client re-reads the vault after the subscription's first (empty) payload,
 which says it is listening, and again after every resubscribe. Private favorites
 publish nothing.
 
+Rollout: `macro.password_vault` must exist in each cluster before a DSS that
+consumes it deploys. A missing topic only turns live updates off: DSS starts,
+reads and writes work, its consumer retries with backoff (5 s doubling to
+5 min, one error log then warnings), and clients still re-read on subscribe.
+
 ## Logos
 
 Browsers fetch authenticated Macro image-proxy `/logos?domain=…` responses.
