@@ -4,7 +4,7 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative } from 'node:path';
-import ts from 'typescript';
+import ts from 'typescript6';
 import { WEB } from './paths';
 
 /** The web app's email code, from `apps/web`. */

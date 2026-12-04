@@ -7,7 +7,16 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { match } from 'ts-pattern';
 import type { Base } from '../../context/index.ts';
+import type {
+  CredentialUse,
+  SecretFieldName,
+  SecretTarget,
+  StoredSecret,
+} from '../../contracts.ts';
+import { newPassword } from '../tools/secrets.ts';
+import { logSeen } from '../work-log/index.ts';
 import { addPending } from './access.ts';
 import {
   clipboard as clipboardLimits,
@@ -54,6 +63,8 @@ export type SecretHit = {
   readonly version: number;
   /** The fields copySecret can copy from it: a login's username and password, an API credential's key and secret, nothing of any other kind. */
   readonly fields: readonly SecretField[];
+  /** The hosts its value may be sent to as a credential (httpRequest), and how; null until it is pinned. */
+  readonly credentialUse: CredentialUse | null;
 };
 
 /** An item to act on: a search hit, or at least its ids, name and kind. */
@@ -63,8 +74,15 @@ export type SecretItem = Pick<
 > &
   Partial<Omit<SecretHit, 'teamId' | 'itemId' | 'name' | 'kind'>>;
 
-/** A secret to write: the text itself, which you then see, or what is on the clipboard, which you never do. */
-export type SecretInput = string | { readonly fromClipboard: true };
+/**
+ * A secret to write: the text itself, which you then see; what is on the
+ * clipboard, which you never do; or a new strong password made in your
+ * running process, which you never see either.
+ */
+export type SecretInput =
+  | string
+  | { readonly fromClipboard: true }
+  | { readonly generated: true };
 
 const kindNames: Record<ItemKind, string> = {
   login: 'a login',
@@ -113,6 +131,7 @@ export const refusal = (
     forbidden: `you may not ${doing} "${name}"`,
     invalid_request: `the vault refused the request to ${doing} "${name}" as malformed`,
     unsupported_kind: `agents can't use "${name}": ${agentKinds}`,
+    credential_use_required: `"${name}" isn't pinned to any host yet: pin it with \`use\` on updateSecret, or use it once with httpRequest`,
     field_not_set: `"${name}" has no ${field ?? 'value in that field'}`,
     rate_limited: `you have asked for access too often: you can ask for "${name}" again ${minutes === undefined ? 'later' : `in about ${minutes} min`}`,
     version_conflict: `"${name}" changed since you last saw it: search for it again, and use the new hit`,
@@ -120,6 +139,12 @@ export const refusal = (
     vault_unavailable: 'the vault is unavailable right now: try again later',
     vault_not_provisioned:
       "your team's vault isn't set up yet: ask your owner to set it up, retrying won't help",
+    vault_setting_up:
+      "your team's vault is being set up: try again in a minute",
+    vault_setup_failed:
+      "your team's vault couldn't be set up: tell your owner, retrying won't help",
+    vault_needs_recovery:
+      "your team's vault needs repair: tell your owner, retrying won't help",
     unexpected: "the vault answered in a way this agent doesn't understand",
     unreachable: "the vault couldn't be reached",
   };
@@ -136,6 +161,7 @@ const hitOf = (teamId: string, hit: AgentSearchHit): SecretHit => ({
   canUpdate: hit.access.canUpdate,
   version: hit.version,
   fields: fieldsOf(hit.kind),
+  credentialUse: hit.credentialUse ?? null,
 });
 
 /** One line in the secrets log: opaque ids, the selector and the outcome, never a name or value. */
@@ -157,24 +183,34 @@ const noSuchField = (kind: AgentKind, field: string): string =>
   `${kindNames[kind]} has no ${field}: its fields are ${kindFields[kind].join(', ')}`;
 
 /**
- * The text of each field given, the clipboard's for the one that asks for it.
- * The clipboard holds one value, so at most one field can come from it.
+ * The text of each field given, the clipboard's for the one that asks for
+ * it, and a new password (`newPassword`, the one generator) for one that
+ * asks to be generated. The clipboard holds one value, so at most one field
+ * can come from it.
  */
 const resolved = async <Field extends string>(
-  { clipboard }: SecretsPorts,
+  { clipboard, random }: SecretsPorts,
   given: Readonly<Partial<Record<Field, SecretInput>>>,
   empty: (field: Field) => string
 ): Promise<Partial<Record<Field, string>>> => {
   const entries = Object.entries(given).filter(
     (entry): entry is [Field, SecretInput] => entry[1] !== undefined
   );
-  if (entries.filter(([, input]) => typeof input !== 'string').length > 1)
+  const fromClipboard = entries.filter(
+    ([, input]) => typeof input !== 'string' && 'fromClipboard' in input
+  );
+  if (fromClipboard.length > 1)
     throw new Error(
       'only one field can come from the clipboard: it holds one value'
     );
   const texts: Partial<Record<Field, string>> = {};
   for (const [field, input] of entries) {
-    const text = typeof input === 'string' ? input : await clipboard.take();
+    const text =
+      typeof input === 'string'
+        ? input
+        : 'generated' in input
+          ? newPassword(random)
+          : await clipboard.take();
     if (text === '') throw new Error(empty(field));
     texts[field] = text;
   }
@@ -261,6 +297,14 @@ export const copySecret = async (
   }
   await clipboard.put(answer.value.value);
   await record(context, { ...entry, wake: answer.wake, outcome: 'copied' });
+  // A login's password copied for a sign-in: the work log shows it, written
+  // by this code, never the model. A failed write is logged by the work log.
+  if (kind === 'login' && field === 'password')
+    await logSeen(context.secrets.workLog, {
+      kind: 'signIn',
+      summary: `Used the saved login for ${item.name}`,
+      detail: { item: item.itemId },
+    });
   return `Copied ${item.name} ${field}`;
 };
 
@@ -326,14 +370,22 @@ export type NewSecret =
  *
  * `kind` is `login` (a `password`, and a `username` if it has one) or `api`
  * (a `secret`, and a `key` if it has one). Each is the text itself, which
- * is then visible to you and in your transcript, or `{ fromClipboard: true }`
- * for what is on the clipboard (a generated password you copied from a
- * page), which never passes through you; one field at most can come from
- * the clipboard. Returns the new item and its version, never a value.
+ * is then visible to you and in your transcript; `{ generated: true }` for
+ * a new strong password made for you (signing up somewhere: create the
+ * login first, then copySecret its password and paste it into the form);
+ * or `{ fromClipboard: true }` for what is on the clipboard (a password a
+ * page generated, copied there), one field at most. Neither of the last
+ * two passes through you. Returns the new item and its version, never a
+ * value.
  */
 export const createSecret = async (
   context: Needs,
-  input: { readonly name: string; readonly url?: string } & NewSecret
+  input: {
+    readonly name: string;
+    readonly url?: string;
+    /** Pins the hosts (and scheme) its value may be sent to as a credential: httpRequest uses it at once. */
+    readonly use?: CredentialUse;
+  } & NewSecret
 ): Promise<{ readonly item: SecretHit; readonly version: number }> => {
   const named = input.name.trim();
   if (named === '') throw new Error('name: empty');
@@ -372,6 +424,7 @@ export const createSecret = async (
     name: named,
     url: input.url ?? null,
     secret,
+    ...(input.use === undefined ? {} : { use: input.use }),
   });
   if (answer.kind === 'refused') {
     await record(context, {
@@ -411,6 +464,7 @@ export const updateSecret = async (
     item,
     name,
     url,
+    use,
     ...fields
   }: {
     readonly item: SecretItem;
@@ -420,6 +474,8 @@ export const updateSecret = async (
     readonly secret?: SecretInput;
     readonly name?: string;
     readonly url?: string | null;
+    /** Pins the hosts (and scheme) its value may be sent to as a credential; a pin can't be changed once set. */
+    readonly use?: CredentialUse;
   }
 ): Promise<{ readonly item: SecretHit; readonly version: number }> => {
   const { kind, version: expectedVersion } = item;
@@ -430,9 +486,14 @@ export const updateSecret = async (
   );
   const foreign = given.find(([field]) => !own.includes(field));
   if (foreign !== undefined) throw new Error(noSuchField(kind, foreign[0]));
-  if (given.length === 0 && name === undefined && url === undefined)
+  if (
+    given.length === 0 &&
+    name === undefined &&
+    url === undefined &&
+    use === undefined
+  )
     throw new Error(
-      `nothing to change: give ${[...own, 'name'].join(', ')} or url`
+      `nothing to change: give ${[...own, 'name', 'url'].join(', ')} or use`
     );
   if (name !== undefined && name.trim() === '') throw new Error('name: empty');
   if (expectedVersion === undefined)
@@ -473,6 +534,7 @@ export const updateSecret = async (
     expectedVersion,
     ...(secretPatch === undefined ? {} : { secretPatch }),
     ...(metadataPatch === undefined ? {} : { metadataPatch }),
+    ...(use === undefined ? {} : { use }),
   });
   const entry = { op: 'update', item: item.itemId };
   if (answer.kind === 'refused') {
@@ -544,6 +606,56 @@ export const requestSecretAccess = async (
   return 'Requested';
 };
 
+/**
+ * Stores a value the agent's own process read (a token on a page, by its
+ * ref) as `field` of a new item or of one the agent may edit, through
+ * createSecret or updateSecret. The value never reaches the agent; this is
+ * not a capability function, since a script would have to hold the value.
+ */
+export const storeSecret = async (
+  context: Needs,
+  {
+    value,
+    field,
+    item,
+  }: {
+    readonly value: string;
+    readonly field: SecretFieldName;
+    readonly item: SecretTarget;
+  }
+): Promise<{ readonly item: StoredSecret; readonly version: number }> => {
+  if (value === '') throw new Error('that element holds no value to store');
+  if ('itemId' in item)
+    return updateSecret(context, {
+      item: {
+        teamId: item.teamId,
+        itemId: item.itemId,
+        name: item.name,
+        kind: item.kind,
+        ...(item.version === undefined ? {} : { version: item.version }),
+      },
+      ...match(field)
+        .with('username', () => ({ username: value }))
+        .with('password', () => ({ password: value }))
+        .with('key', () => ({ key: value }))
+        .with('secret', () => ({ secret: value }))
+        .exhaustive(),
+    });
+  const named = { name: item.name, url: item.url, use: item.use };
+  return match({ kind: item.kind, field })
+    .with({ kind: 'api', field: 'secret' }, () =>
+      createSecret(context, { ...named, kind: 'api', secret: value })
+    )
+    .with({ kind: 'login', field: 'password' }, () =>
+      createSecret(context, { ...named, kind: 'login', password: value })
+    )
+    .otherwise(() => {
+      throw new Error(
+        `a new ${item.kind === 'api' ? 'API credential is created with its secret' : 'login is created with its password'}: save that first, then the ${field} into the item it returns`
+      );
+    });
+};
+
 export const secretsModule = module({
   name: 'secrets',
   summary:
@@ -551,7 +663,7 @@ export const secretsModule = module({
   docs: [
     'Search first, and pass a hit as `item`. Only logins (username, password) and API credentials (key, secret) can be copied or written; other kinds show in search only. Nothing returns a value: copySecret and copySecretCode put it on the computer clipboard for one paste or 20 seconds (a code for less, as it says), so copy right before you paste, and paste with ctrl+v into the field that needs it.',
     "Items you create are usable at once. Anything else needs your owner's approval once: requestSecretAccess, and you are woken when they decide.",
-    'To store a secret a page showed or generated, copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
+    'A new login (signing up somewhere) gets its password as { generated: true }: made for you, never seen, and never improvised by you or a page of yours. Create the login first, then copySecret its password into the form. To store a secret a page showed or generated, copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
   ].join('\n\n'),
   file: import.meta.path,
   functions: {

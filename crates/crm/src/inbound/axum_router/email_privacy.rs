@@ -17,7 +17,7 @@ use entity_access::{
     domain::{models::MemberTeamRole, ports::EntityAccessService},
     inbound::axum_extractors::MacroUserTeamExtractorV2,
 };
-use macro_authorization::MacroAuthorizationService;
+use macro_authorization::{AnyPrincipal, MacroAuthorizationExtractor, MacroAuthorizationService};
 
 /// Select the lightweight mailbox-consent projection for thread controls.
 #[derive(serde::Deserialize, utoipa::IntoParams)]
@@ -96,11 +96,16 @@ pub async fn update_handler<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    authorization: MacroAuthorizationExtractor<Auth, AnyPrincipal>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
     Json(change): Json<EmailPrivacyChange>,
 ) -> Result<Json<EmailPrivacySettings>, CrmError> {
     let access = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+    let actor = super::email_policy::principal_actor(&authorization.authorization);
     Ok(Json(
-        state.service.change_email_privacy(&access, change).await?,
+        state
+            .service
+            .change_email_privacy(&access, &actor, change)
+            .await?,
     ))
 }

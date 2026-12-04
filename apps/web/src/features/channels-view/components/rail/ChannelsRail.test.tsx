@@ -1978,7 +1978,7 @@ describe('composer focus on opening a conversation', () => {
     );
   });
 
-  it('previews a conversation reached by arrowing without asking for focus', () => {
+  it('previews a conversation reached by arrowing without asking for focus or another split', () => {
     vi.useFakeTimers();
     document.documentElement.dataset.modality = 'keyboard';
     mount();
@@ -1994,7 +1994,10 @@ describe('composer focus on opening a conversation', () => {
       },
     });
     vi.advanceTimersByTime(150);
-    expect(mocks.select).toHaveBeenCalledExactlyOnceWith(channel);
+    // Another split already showing it keeps the rail's split, and its keys.
+    expect(mocks.select).toHaveBeenCalledExactlyOnceWith(channel, {
+      keepActive: true,
+    });
   });
 
   it('keeps a rail that fills a narrow split on screen while arrowing', () => {
@@ -2401,7 +2404,7 @@ describe('section notification actions', () => {
     await second;
 
     expect(actions.sectionNotificationsDisabled('label:section')).toBe(false);
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.failure).not.toHaveBeenCalled();
   });
 
   it('targets channel favorites without loading rows or touching other favorite types', async () => {

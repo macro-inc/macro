@@ -46,7 +46,7 @@ import {
   INBOX_IDENTITY_CONFLICT_MESSAGE,
   type InboxAddition,
 } from './link-outcome';
-import { selectEmailProvider } from './ProviderDialog';
+import { type ConnectPurpose, selectEmailProvider } from './ProviderDialog';
 import { rememberInboxLinkReturn } from './return-layout';
 import { requestShareInboxConfirmation } from './share-conflict';
 
@@ -272,6 +272,8 @@ type AddInboxOptions = {
   provider?: 'GMAIL' | 'OUTLOOK';
   reconnectLinkId?: string;
   emailAddress?: string;
+  /** Calendar entry points pass `calendar` so the account chooser says so. */
+  purpose?: ConnectPurpose;
 };
 
 /**
@@ -430,7 +432,8 @@ export function useAddInboxFlow() {
 
   return async (options?: AddInboxOptions) => {
     const scopes = options?.scopes ?? 'gmail';
-    const provider = options?.provider ?? (await selectEmailProvider(owner));
+    const provider =
+      options?.provider ?? (await selectEmailProvider(owner, options?.purpose));
     if (!provider) return;
     const addition = await plainAddition(provider, scopes, options);
     if (isNativeMobilePlatform()) {

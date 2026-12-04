@@ -20,8 +20,8 @@ use crate::domain::models::{
     AppliedOps, Awareness, CardPosition, ChangeId, Column, ColumnCast, ColumnConversion, ColumnId,
     CreateDatabase, Database, DatabaseDetail, DatabaseError, DatabaseId, DatabaseView, FirstTable,
     InferColumnType, InferColumnTypeOutcome, ListedDatabase, OpBatch, PropertyDefinitionId,
-    QueryDefinition, QueryId, ReferencingRow, RowId, RowRef, SavedQuery, SavedQueryError,
-    SyncWriteFence, Table, TableId, TableVersion, ViewId, Viewer, Writes, WritesOutcome,
+    QueryDefinition, QueryId, ReferencingRow, RowId, RowRef, SavedQuery, SavedQueryError, Table,
+    TableId, TableVersion, ViewId, Viewer, Writes, WritesOutcome,
 };
 use models_databases::{ColumnKind, EntityKind, OpResult};
 
@@ -288,30 +288,6 @@ pub trait CellStore: Send + Sync + 'static {
         &self,
         writes: &Writes,
     ) -> impl Future<Output = Result<WritesOutcome, Self::Error>> + Send;
-
-    /// [`Self::apply_writes`] for a synced table, in the same transaction as
-    /// its [`SyncWriteFence`]: [`WritesOutcome::SyncLeaseLost`], having
-    /// written nothing, when the sync no longer holds its lease.
-    fn apply_fenced_writes(
-        &self,
-        writes: &Writes,
-        fence: &SyncWriteFence,
-    ) -> impl Future<Output = Result<WritesOutcome, Self::Error>> + Send;
-}
-
-/// Writes for synced tables: a new synced table's, and its worker's,
-/// fenced by its sync's lease.
-pub trait DatabasesSyncWrites: Send + Sync + 'static {
-    /// Apply ops as `viewer`, all or none, and with a `fence` only while it
-    /// holds. Its errors are returned, not logged: a refusal can quote the
-    /// synced source's values.
-    fn apply_sync_ops(
-        &self,
-        receipt: EntityAccessReceipt<EditAccessLevel>,
-        viewer: Viewer,
-        batch: OpBatch,
-        fence: Option<SyncWriteFence>,
-    ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
 }
 
 /// Which databases a viewer can reach, as `entity_access` answers it: the

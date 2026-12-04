@@ -24,16 +24,7 @@ function status(
   phase: MacrodStatus['phase'],
   pairingCode: string | null = null
 ): MacrodStatus {
-  return {
-    phase,
-    agentId: null,
-    agentName: null,
-    workspace: null,
-    pairingCode,
-    pairingExpiresAt: null,
-    harnessId: null,
-    lastError: null,
-  };
+  return { phase, pairingCode };
 }
 
 describe('MacrodPairingApprover', () => {

@@ -1286,6 +1286,15 @@ export default function AgentUiGallery() {
               }}
               onOpenLink={(url) => window.open(url, '_blank', 'noopener')}
             />
+            <FailureNoticeCard
+              notice={{
+                kind: 'model_unavailable',
+                title: 'DeepSeek V4.1 Flash is unavailable right now',
+                body: 'Choose another model to continue.',
+                link: null,
+              }}
+              onOpenLink={(url) => window.open(url, '_blank', 'noopener')}
+            />
           </Item>
 
           <Item label="ToolCard">

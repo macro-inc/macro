@@ -4,7 +4,7 @@ use super::*;
 fn capacity_retry_backs_off_and_a_repeated_power_on_keeps_the_deadline() {
     let mut state = ComputerState {
         phase: Phase::Stopped,
-        ..billed(Phase::Stopped)
+        ..running_on(Phase::Stopped)
     };
     for (event, seconds, retry_seconds) in [
         (Event::PowerOn, 0, Some(20)),
@@ -23,7 +23,6 @@ fn capacity_retry_backs_off_and_a_repeated_power_on_keeps_the_deadline() {
             &event,
             Context {
                 host: HOST,
-                policy: policy(),
                 now: at,
                 host_has_room: false,
                 enrollment_generation: EnrollmentGeneration::new(0),
@@ -49,14 +48,13 @@ fn capacity_retry_backs_off_and_a_repeated_power_on_keeps_the_deadline() {
 fn capacity_changes_start_without_waiting_for_backoff() {
     let context = Context {
         host: HOST,
-        policy: policy(),
         now: now(),
         host_has_room: false,
         enrollment_generation: EnrollmentGeneration::new(0),
     };
     let state = ComputerState {
         phase: Phase::Stopped,
-        ..billed(Phase::Stopped)
+        ..running_on(Phase::Stopped)
     };
     let (waiting, _) = transition(&state, &Event::PowerOn, context).unwrap();
     for (room, expected_phase, expected_start) in
@@ -67,7 +65,6 @@ fn capacity_changes_start_without_waiting_for_backoff() {
             &Event::CapacityChanged,
             Context {
                 host: HOST,
-                policy: policy(),
                 now: now() + Duration::seconds(1),
                 host_has_room: room,
                 ..context
@@ -91,7 +88,7 @@ proptest! {
     ) {
         let mut state = ComputerState {
             phase: Phase::Stopped,
-            ..billed(Phase::Stopped)
+            ..running_on(Phase::Stopped)
         };
         let mut at = now();
         for (event, seconds) in events {
@@ -101,7 +98,6 @@ proptest! {
             };
             let (next, effects) = transition(&state, &event, Context {
                 host: HOST,
-                policy: policy(),
                 now: at, host_has_room: false, enrollment_generation: EnrollmentGeneration::new(0),
             }).unwrap();
             for effect in effects {

@@ -35,6 +35,11 @@ export interface PropertyRootContextValue {
   editorOpen: Accessor<boolean>;
   openEditor: (anchor?: HTMLElement) => void;
   closeEditor: () => void;
+  /**
+   * Returns focus to what the editor opened from, as closing it does, for a
+   * dialog the closed editor handed off to.
+   */
+  restoreFocus: () => void;
 }
 
 export const PropertyRootContext = createContext<PropertyRootContextValue>();

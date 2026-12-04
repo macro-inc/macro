@@ -15,6 +15,17 @@ let
   # macro-restore writes it once /home's filesystem is there; home.mount
   # asserts it, so nothing mounts the golden snapshot's placeholder.
   homeReady = "/run/macro/home-ready";
+  agentBun = import ./_agent-bun.nix { inherit pkgs; };
+  agentRuntime = cfg.agent.runtime;
+  # Present while macro's own desktop waits for an agent teammate to start
+  # (macro-home-setup writes it on an agent's computer; macro-desktop
+  # removes it).
+  desktopDeferred = "/run/macro/desktop-deferred";
+  macroDesktopUnits = [
+    "macro-display.service"
+    "macro-openbox.service"
+    "macro-chromium.service"
+  ];
 in
 {
   config = {
@@ -53,7 +64,8 @@ in
     };
     # What activation and tmpfiles made at boot on the root disk's /home,
     # made again on the volume; then macro's lingering, which starts the
-    # display, window manager and browser.
+    # display, window manager and browser (on an agent's computer, not
+    # before the agent has started: see macro-agent-desktop).
     systemd.services.macro-home-setup = {
       description = "Set up macro's home on this computer's volume";
       wantedBy = [ "macro-home.target" ];
@@ -74,6 +86,12 @@ in
       script = ''
         install -d -m 0700 -o macro -g macro /home/macro
         systemd-tmpfiles --create --prefix=/home
+        # macro-restore writes the role before it starts macro-home.target,
+        # on a cold boot too (/run is empty then), so a missing role is a bug.
+        read -r role < /run/macro/role
+        if [ "$role" = agent ]; then
+          : > ${desktopDeferred}
+        fi
         loginctl enable-linger macro
       '';
     };
@@ -270,29 +288,126 @@ in
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-display = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-openbox = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-bus = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-sound = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-browser = {
+      requires = [ "macro-home-setup.service" ];
+      after = [ "macro-home-setup.service" ];
+    };
+    systemd.paths.macro-agent-browser-network.wantedBy = lib.mkForce [ "macro-agent.target" ];
+    systemd.services.macro-agent-browser-net.wantedBy = lib.mkForce [ "macro-agent.target" ];
+    systemd.services.macro-agent-browser-switch = {
       wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
+    };
+    systemd.paths.macro-agent-browser-switch.wantedBy = lib.mkForce [ "macro-agent.target" ];
+
+    # An agent's computer starts its desktops (the agent's :1 and macro's
+    # :0, each with a Chromium) only once the agent has started: started at
+    # the restore, they compete for the guest's few vCPUs with macrod's
+    # enrollment and the agent's start, the way to the agent reporting
+    # online. The runtime writes last-good once its boot is healthy, as it
+    # reports online; if it hasn't 30 s after the agent's target started
+    # (it can't start, or is slow), the desktops start anyway, so its screen
+    # comes up. The agent's wakes can start before its healthy boot: its
+    # browser, captcha solving, clipboard and call sharing wait up to 45 s
+    # for their sockets (teammate's desktop-ready.ts), as does
+    # computer-use-linux (_agent.nix). macro's sessions' browser calls wait
+    # only 10 s for 9222 (cdp-wait.mjs); a screen viewer retries for ~25 s.
+    systemd.targets.macro-agent-desktop = {
+      wantedBy = lib.mkForce [ ];
+      wants = [ "macro-desktop.service" ];
+    };
+    systemd.paths.macro-agent-desktop = {
+      description = "Start the desktops once the agent teammate has started";
+      wantedBy = [ "macro-agent.target" ];
+      # Its directory, on the volume: not before paths.target, as a path
+      # unit is by default (macro-home-setup comes after basic.target).
+      unitConfig.DefaultDependencies = false;
+      requires = [ "macro-home-setup.service" ];
+      after = [ "macro-home-setup.service" ];
+      conflicts = [ "shutdown.target" ];
+      before = [ "shutdown.target" ];
+      pathConfig = {
+        PathChanged = cfg.agent.lastGood;
+        Unit = "macro-agent-desktop.target";
+      };
+    };
+    systemd.timers.macro-agent-desktop = {
+      description = "Start the desktops if the agent teammate hasn't started in time";
+      wantedBy = [ "macro-agent.target" ];
+      timerConfig = {
+        OnActiveSec = "30s";
+        AccuracySec = "1s";
+        Unit = "macro-agent-desktop.target";
+      };
+    };
+    # macro's own desktop: its user services skip their start while the
+    # marker is there; this removes it and starts them.
+    systemd.user.services = lib.genAttrs (map (lib.removeSuffix ".service") macroDesktopUnits) (_: {
+      unitConfig.ConditionPathExists = "!${desktopDeferred}";
+    });
+    # A cold boot of an agent's computer finds lingering already enabled on
+    # the root disk, so logind starts macro's session at boot, before
+    # macro-restore has the role: mark the desktop deferred first, from the
+    # role macro-restore kept for this computer.
+    systemd.services.macro-desktop-defer = {
+      description = "Defer macro's desktop on an agent teammate's computer";
+      wantedBy = [ "sysinit.target" ];
+      before = [
+        "sysinit.target"
+        "systemd-logind.service"
+      ];
+      after = [ "local-fs.target" ];
+      unitConfig.DefaultDependencies = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        if [ -e /var/lib/macro-restore/role ] && [ "$(< /var/lib/macro-restore/role)" = agent ]; then
+          mkdir -p /run/macro
+          : > ${desktopDeferred}
+        fi
+      '';
+    };
+    systemd.services.macro-desktop = {
+      description = "Start macro's desktop on an agent teammate's computer";
+      requires = [ "macro-home-setup.service" ];
+      wants = [ "user@${toString config.users.users.macro.uid}.service" ];
+      after = [
+        "macro-home-setup.service"
+        "user@${toString config.users.users.macro.uid}.service"
+      ];
+      path = [
+        pkgs.coreutils
+        pkgs.util-linux
+        config.systemd.package
+      ];
+      environment.XDG_RUNTIME_DIR = "/run/user/${toString config.users.users.macro.uid}";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        rm -f ${desktopDeferred}
+        setpriv --reuid=macro --regid=macro --init-groups \
+          systemctl --user --no-block start ${lib.escapeShellArgs macroDesktopUnits}
+      '';
     };
 
     # Restored computers start what the golden boot left stopped; read their
@@ -311,6 +426,23 @@ in
           ${cfg.macrod} ${cfg.harnessd.package} ${cfg.claudeCode} ${cfg.claudeAgentAcp} ${cfg.chromeDevtoolsMcp} \
           ${pkgs.nodejs_24} ${pkgs.chromium} ${pkgs.tigervnc} ${pkgs.openbox} ${pkgs.docker} \
           -type f -exec cat {} + > /dev/null
+
+        # The agent runtime's start, loaded as it loads on a computer: Bun and
+        # just the files that start reads, not all of its node_modules.
+        # Without a workspace it stops at the configuration exit (78); it runs
+        # as nobody, with none of this unit's environment. Bounded: the golden
+        # snapshot waits for this unit, on every computer.
+        status=0
+        errors=$(${lib.getExe' pkgs.coreutils "timeout"} 60 \
+          ${lib.getExe' pkgs.util-linux "setpriv"} --reuid=nobody --regid=nogroup --clear-groups -- \
+          env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH=${agentRuntime}/transpiler-cache \
+          ${lib.getExe agentBun} ${agentRuntime}/node_modules/@macro-inc/teammate/cli.ts run \
+          2>&1 >/dev/null) || status=$?
+        if [[ $status != 78 ]]; then
+          echo "macro-prewarm: loading the agent runtime exited $status, not 78" >&2
+          ${lib.getExe' pkgs.coreutils "tail"} -n 5 <<<"$errors" >&2
+          exit 1
+        fi
       '';
     };
 

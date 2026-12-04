@@ -35,7 +35,11 @@ export type ScreenStatus =
         /** Closed while this tab was hidden; it comes back when shown. */
         | 'idle'
         | 'accessRevoked'
-        | 'notFound'
+        /**
+         * The computer is gone: the harness list no longer has it, or its
+         * ticket was refused as unknown. Not retried; the view offers Close.
+         */
+        | 'deleted'
         /** The computer has as many screens open as it allows; not retried. */
         | 'tooManyScreens'
         /** Still rate limited after waiting out the window once. */
@@ -204,7 +208,7 @@ export function afterConnectFailed(
       }))
       .with('notFound', () => ({
         kind: 'show',
-        status: { kind: 'ended', reason: 'notFound' },
+        status: { kind: 'ended', reason: 'deleted' },
       }))
       .with('tooManyScreens', () => ({
         kind: 'show',

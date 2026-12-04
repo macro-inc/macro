@@ -170,7 +170,7 @@ async fn renewal_phase_applies_downgrades_from_each_source_plan(pool: sqlx::PgPo
         ]),
     };
 
-    repo.write_schedule(&sched, &sub, current, pending, "none", None)
+    repo.write_schedule(&sched, &sub, current, pending, "none")
         .await
         .unwrap();
 

@@ -1,5 +1,5 @@
 # Firecracker host for Macro computers: the host agent
-# (services/firecracker_host) restoring computers from golden snapshots in
+# (services/firecracker_host_service) restoring computers from golden snapshots in
 # jailed Firecracker microVMs, one netns each.
 #
 # This module owns the host around the agent: pinned Firecracker + jailer,
@@ -429,11 +429,11 @@ in
     environment = lib.mkOption {
       type = lib.types.enum [
         "local"
-        "develop"
-        "production"
+        "dev"
+        "prod"
       ];
-      default = "develop";
-      description = "`ENVIRONMENT` of the agent (tracing setup) and the Datadog `env` tag.";
+      default = "dev";
+      description = "`ENVIRONMENT` of the agent (tracing setup; the values `macro_env::Environment` parses) and the Datadog `env` tag, so monitors filtering on `env:prod` or `env:dev` see the host.";
     };
   };
 

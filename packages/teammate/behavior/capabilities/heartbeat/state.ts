@@ -21,7 +21,7 @@ export const what: Readonly<Record<Bucket, string>> = {
     'People, their messages, mail, screenshots, profiles. Stays on this machine.',
   run: 'Volatile: locks, cursors, flags, per-run records. Safe to delete when nothing is running.',
   log: 'Logs and recordings. Pruned by the prune capability.',
-  jobs: "The library's job digests: one file per job you hand yourself. Written only by the later capability.",
+  jobs: "The library's records about jobs: the wakes digest. The jobs themselves are pages in .jobs/. Written only by the library.",
 };
 
 const isBucket = (name: string): name is Bucket => name in buckets;

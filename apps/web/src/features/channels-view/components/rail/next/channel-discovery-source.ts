@@ -26,6 +26,7 @@ export function createSectionSearchSource(options: {
   text: Accessor<string>;
   recent: Accessor<ChannelsDataSource>;
   localChannels: Accessor<readonly ChannelEntity[]>;
+  viewerId?: Accessor<string | undefined>;
 }): ChannelsDataSource {
   const unjoined = useSoupItemsQuery(
     () => UNJOINED_TEAM_CHANNELS_INPUT,
@@ -66,6 +67,7 @@ export function createSectionSearchSource(options: {
     scope: () => 'search',
     source: () => initial,
     includeUnjoined: () => true,
+    viewerId: options.viewerId,
     additionalLocalChannels: () =>
       deduplicateChannels([options.localChannels(), discovered()]),
   });

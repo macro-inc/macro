@@ -204,6 +204,22 @@ fn a_link_stands_in_for_text_that_did_not_match() {
     );
     assert_eq!(link_only.content, std::slice::from_ref(&link));
 
+    // The index holds `_` in a link as U+FF3F; the snippet shows it as written.
+    let underscored = parse_highlight_hit(
+        HashMap::from([(
+            "links".to_string(),
+            vec![
+                "https://en.wikipedia.org/wiki/Solar\u{FF3F}<macro_em>System</macro_em>"
+                    .to_string(),
+            ],
+        )]),
+        keys(),
+    );
+    assert_eq!(
+        underscored.content,
+        ["https://en.wikipedia.org/wiki/Solar_<macro_em>System</macro_em>"]
+    );
+
     let both = parse_highlight_hit(
         HashMap::from([
             ("content".to_string(), vec![text.clone()]),

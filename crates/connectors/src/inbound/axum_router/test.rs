@@ -3,7 +3,7 @@ use crate::domain::models::{ConnectorId, ServerUrl};
 use crate::fake::{FakeConnection, FakeConnectors};
 use crate::inbound::ConnectorChange;
 use crate::inbound::dto::{ImportSurface, key_string};
-use crate::inbound::test_support::{NameIsToken, authorization, services, user};
+use crate::inbound::test_support::{INTERNAL_KEY, NameIsToken, authorization, services, user};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
@@ -474,6 +474,76 @@ async fn removing_github_unlinks_the_account() {
             key: ConnectorKey::App(ConnectorId::parse("github").unwrap()),
         }]
     );
+}
+
+#[tokio::test]
+async fn an_internal_service_removes_every_connection_of_an_agent_account() {
+    const AGENT: &str = "teammate@agents.macro.invalid";
+    let agent = user(AGENT);
+    let fake = FakeConnectors::new()
+        .with_connection(&agent, FakeConnection::app("github"))
+        .with_connection(&agent, FakeConnection::app("linear"))
+        .with_connection(&user("owner"), FakeConnection::app("linear"));
+    let harness = harness(&fake);
+    let path = format!(
+        "/internal/connectors/user/{}",
+        agent.as_ref().replace('|', "%7C").replace('@', "%40")
+    );
+    let remove = |key: Option<&'static str>| {
+        let mut request = Request::builder().method("DELETE").uri(&path);
+        if let Some(key) = key {
+            request = request.header(macro_authorization::INTERNAL_API_KEY_HEADER, key);
+        }
+        harness
+            .router
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+    };
+
+    assert!(remove(None).await.unwrap().status().is_client_error());
+    assert!(
+        remove(Some("wrong"))
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
+    // Not even the account itself: a person removes one at a time.
+    let (as_agent, _) = harness.send("DELETE", &path, AGENT, None).await;
+    assert!(as_agent.is_client_error());
+    assert_eq!(harness.list(AGENT).await.len(), 2);
+
+    assert_eq!(
+        remove(Some(INTERNAL_KEY)).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    assert!(harness.list(AGENT).await.is_empty());
+    assert_eq!(harness.list("owner").await.len(), 1);
+    assert_eq!(harness.removed.lock().unwrap().len(), 2);
+
+    assert_eq!(
+        remove(Some(INTERNAL_KEY)).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[tokio::test]
+async fn a_persons_account_is_not_closed_at_once() {
+    let person = user("owner");
+    let fake = FakeConnectors::new().with_connection(&person, FakeConnection::app("linear"));
+    let harness = harness(&fake);
+    let request = Request::builder()
+        .method("DELETE")
+        .uri("/internal/connectors/user/macro%7Cowner%40example.com")
+        .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .body(Body::empty())
+        .unwrap();
+
+    let response = harness.router.clone().oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(harness.list("owner").await.len(), 1);
+    assert!(harness.removed.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

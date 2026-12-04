@@ -1165,6 +1165,8 @@ impl agent_session::domain::ports::SessionTurnObserver for TurnEnds {
     }
 
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }
 
 /// The harness's idle release closes the session's actor and tears down its

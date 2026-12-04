@@ -70,7 +70,7 @@ where
             drop(counts);
             let found = found?;
             tracing::Span::current().record("portal", found.portal.id);
-            Ok(plan::inventory(&found))
+            Ok((plan::inventory(&found), None))
         })
         .await
     }

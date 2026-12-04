@@ -28,9 +28,9 @@ impl UserAccessExpander for CachedRoster {
         }])
     }
 
-    async fn current_channel_members(
+    async fn current_accessors(
         &self,
-        _channel_id: &str,
+        _entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
         self.current_reads.fetch_add(1, Ordering::SeqCst);
         Ok(self.current.clone())

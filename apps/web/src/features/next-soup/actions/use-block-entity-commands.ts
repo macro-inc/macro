@@ -1,3 +1,4 @@
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
@@ -5,6 +6,7 @@ import {
 } from '@app/features/next-soup/utils';
 import { useAllProperties } from '@app/features/property/editor/hooks/useAllProperties';
 import { openPropertyEditor } from '@app/features/property/editor/state/propertyEditor';
+import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
@@ -17,11 +19,16 @@ import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type EntityData, isEmailEntity, isTaskEntity } from '@entity';
+import {
+  type EmailEntity,
+  type EntityData,
+  isEmailEntity,
+  isTaskEntity,
+} from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property, PropertyDefinitionDomain } from '@property/types';
-import { useIsTeamAdmin } from '@queries/team/teams';
+import { useIsAdminOfTeammate, useIsTeamAdmin } from '@queries/team/teams';
 import { createEffect, onCleanup } from 'solid-js';
 import type { EntityActionNavigationEvent } from './entity-action-context';
 import {
@@ -61,6 +68,8 @@ export type UseBlockEntityCommandsOptions = {
   scopeId?: string;
   resolveEntity?: () => EntityData | undefined;
   onDeleted?: () => void;
+  /** The Undo of an email this block moved to Trash. */
+  onTrashUndone?: (emails: EmailEntity[], undone: Promise<void>) => void;
   onEmailReminderSaved?: () => void | Promise<void>;
   /** A second key for Favorite, such as Email's `s` star. */
   extraFavoriteHotkey?: { hotkey: ValidHotkey; hotkeyToken: HotkeyToken };
@@ -82,6 +91,7 @@ export const useBlockEntityCommands = (
   const quickAccess = useQuickAccess();
   const userId = useUserId();
   const isTeamAdmin = useIsTeamAdmin();
+  const isAdminOfTeammate = useIsAdminOfTeammate();
   const notificationSource = useGlobalNotificationSource();
   const soup = useMaybeSoup();
   const splitPanel = useSplitPanel();
@@ -93,8 +103,10 @@ export const useBlockEntityCommands = (
 
   const deleteAction = makeDeleteAction({
     isTeamAdmin,
+    isAdminOfTeammate,
     userId: () => userId(),
     onDeleted: options.onDeleted,
+    onTrashUndone: options.onTrashUndone,
   });
   const renameAction = makeRenameAction({ userId: () => userId() });
   const copyAction = makeCopyAction();
@@ -207,6 +219,14 @@ export const useBlockEntityCommands = (
 
     createReminderAction.execute([entity]);
     return true;
+  };
+
+  const planTimeEnabled = useCalendarSessionsFlag();
+  const plannableTask = () => {
+    const entity = getEntity();
+    return planTimeEnabled() && entity && isTaskEntity(entity)
+      ? entity
+      : undefined;
   };
 
   const runDelete = () => {
@@ -539,6 +559,23 @@ export const useBlockEntityCommands = (
         const entity = getEntity();
         return entity !== undefined && createReminderAction.canExecute(entity);
       },
+      registrationType: 'add',
+      displayPriority: 10,
+      tags: [HotkeyTags.SelectionModification],
+    }).withGroup(group);
+
+    registerHotkey({
+      hotkey: ['b'],
+      hotkeyToken: TOKENS.entity.action.planTime,
+      scopeId,
+      description: () => t('timeTracking.planTitle'),
+      keyDownHandler: () => {
+        const task = plannableTask();
+        if (!task) return false;
+        openPlanTime({ id: task.id, name: task.name });
+        return true;
+      },
+      condition: () => !!plannableTask(),
       registrationType: 'add',
       displayPriority: 10,
       tags: [HotkeyTags.SelectionModification],

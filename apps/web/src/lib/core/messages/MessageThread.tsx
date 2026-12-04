@@ -289,7 +289,7 @@ export function MessageThread(
                   ? props.targetId
                   : undefined,
               positionTarget: (_row, target) => {
-                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                target.scrollIntoView({ block: 'center' });
                 return true;
               },
               onTargetMessageScrolled: () => {},

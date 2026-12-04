@@ -53,6 +53,7 @@ pub fn router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
             post(super::import::match_names::<A>),
         )
         .route("/teams", get(teams::<A>))
+        .route("/teams/{team}/vault", get(vault_readiness::<A>))
         .route("/teams/{team}/items", get(list::<A>).post(create::<A>))
         .route(
             "/teams/{team}/items/{item}",
@@ -83,6 +84,10 @@ pub fn router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
             put(set_totp::<A>).delete(remove_totp::<A>),
         )
         .route("/teams/{team}/items/{item}/totp/code", post(totp::<A>))
+        .route(
+            "/teams/{team}/items/{item}/credential-use",
+            delete(clear_credential_use::<A>),
+        )
         .route(
             "/teams/{team}/folders",
             get(folders::<A>).post(create_folder::<A>),
@@ -184,6 +189,12 @@ pub enum FailureCode {
     VaultUnavailable,
     /// The team's vault has not been set up; retrying cannot help.
     VaultNotProvisioned,
+    /// Automatic setup of the team's vault is in progress; retry shortly.
+    VaultSettingUp,
+    /// The team's vault exists with a configuration setup must not change.
+    VaultSetupFailed,
+    /// The team's vault existed and is now missing; an operator must recover it.
+    VaultNeedsRecovery,
 }
 
 /// Sanitized vault failure shared with generated HTTP clients.
@@ -217,6 +228,9 @@ impl ApiError {
                 FailureCode::VaultUnavailable,
             ),
             Error::NotProvisioned => (StatusCode::CONFLICT, FailureCode::VaultNotProvisioned),
+            Error::SettingUp => (StatusCode::CONFLICT, FailureCode::VaultSettingUp),
+            Error::SetupFailed => (StatusCode::CONFLICT, FailureCode::VaultSetupFailed),
+            Error::NeedsRecovery => (StatusCode::CONFLICT, FailureCode::VaultNeedsRecovery),
         }
     }
 }
@@ -517,6 +531,21 @@ pub async fn share<A: MacroAuthorizationService>(
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
+#[utoipa::path(operation_id = "passwords_vault_readiness",get,path="/passwords/teams/{team}/vault",params(("team"=Uuid,Path)),responses((status=200,body=VaultReadiness),(status=403,body=Failure),(status=404,body=Failure)),tag="passwords")]
+/// How far automatic setup of the team's vault has come. Read-only: it never
+/// starts a setup; the team's first save does.
+pub async fn vault_readiness<A: MacroAuthorizationService>(
+    State(state): State<PasswordRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path(team): Path<Uuid>,
+) -> Result<Json<VaultReadiness>, ApiError> {
+    Ok(Json(
+        state
+            .service
+            .vault_readiness(&actor(user)?, TeamId(team))
+            .await?,
+    ))
+}
 #[utoipa::path(operation_id = "passwords_folders",get,path="/passwords/teams/{team}/folders",params(("team"=Uuid,Path)),responses((status=200,body=Vec<Folder>),(status=403,body=Failure),(status=409,body=Failure,description="`version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up")),tag="passwords")]
 /// List the authenticated team’s folders.
 pub async fn folders<A: MacroAuthorizationService>(
@@ -539,7 +568,7 @@ pub async fn create_folder<A: MacroAuthorizationService>(
     Ok(Json(
         state
             .service
-            .create_folder(&actor(user)?, TeamId(team), body.name, body.parent_id)
+            .create_folder(&actor(user)?, TeamId(team), None, body.name, body.parent_id)
             .await?,
     ))
 }
@@ -580,6 +609,20 @@ pub async fn remove_totp<A: MacroAuthorizationService>(
     state
         .service
         .configure_totp(&actor(user)?, TeamId(team), ItemId(item), None)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+#[utoipa::path(operation_id = "passwords_clear_credential_use",delete,path="/passwords/teams/{team}/items/{item}/credential-use",params(("team"=Uuid,Path),("item"=Uuid,Path),("X-Macro-Passwords"=String,Header,description="Required CSRF header; send 1")),responses((status=204),(status=403,body=Failure),(status=404,body=Failure),(status=409,body=Failure,description="`version_conflict`, `vault_busy`, or `vault_not_provisioned` when the team's vault is not set up")),tag="passwords")]
+/// Clear the hosts and scheme an agent pinned for using the item as a
+/// credential, with normal human-session edit access. Idempotent.
+pub async fn clear_credential_use<A: MacroAuthorizationService>(
+    State(state): State<PasswordRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path((team, item)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .service
+        .clear_credential_use(&actor(user)?, TeamId(team), ItemId(item))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   classifyOpenEventOutsidePress,
+  closeMenuWithoutCreatingEvent,
   consumeSuppressedCalendarDateSelection,
   handleOpenEventOutsidePress,
 } from './open-event-outside-press';
@@ -31,6 +32,7 @@ function mountGrid() {
         <a id="event" class="fc-event"><span id="event-label">Standup</span></a>
         <div id="background" class="fc-bg-event fc-event"></div>
         <a id="nav" data-navlink></a>
+        <a id="more-link" class="fc-more-link">+2 more</a>
         <div id="more" class="fc-popover"></div>
         <button id="event-target" data-calendar-event-target-navigation></button>
       </div>
@@ -73,6 +75,43 @@ function dispatchedPress(
   );
   target.removeEventListener('pointerdown', listener);
   return { action, outsidePrevented, pointerPrevented };
+}
+
+function menuPress(
+  target: Element,
+  init: PointerEventInit = { button: 0, pointerType: 'mouse' }
+) {
+  let outsidePrevented = false;
+  let pointerPrevented = false;
+  const listener = (event: Event) => {
+    const originalPreventDefault = event.preventDefault.bind(event);
+    event.preventDefault = () => {
+      pointerPrevented = true;
+      originalPreventDefault();
+    };
+    closeMenuWithoutCreatingEvent({
+      preventDefault: () => {
+        outsidePrevented = true;
+      },
+      detail: { originalEvent: event },
+    });
+  };
+  target.addEventListener('pointerdown', listener);
+  target.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+  );
+  target.removeEventListener('pointerdown', listener);
+  return { outsidePrevented, pointerPrevented };
+}
+
+function element(id: string) {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`missing ${id}`);
+  return found;
 }
 
 beforeEach(() => {
@@ -166,6 +205,50 @@ describe('open event outside press', () => {
     document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
     vi.runAllTimers();
 
+    expect(consumeSuppressedCalendarDateSelection()).toBe(false);
+  });
+});
+
+describe('menu outside press', () => {
+  it('closes the menu on an empty grid press without starting a new event', () => {
+    mountGrid();
+    for (const id of ['slot', 'background']) {
+      const result = menuPress(element(id));
+
+      expect(result.outsidePrevented, id).toBe(false);
+      expect(result.pointerPrevented, id).toBe(true);
+      expect(consumeSuppressedCalendarDateSelection(), id).toBe(true);
+    }
+  });
+
+  it('leaves every other press to close the menu as usual', () => {
+    mountGrid();
+    for (const id of [
+      'event',
+      'event-label',
+      'nav',
+      'more-link',
+      'more',
+      'foreign-slot',
+      'outside',
+    ]) {
+      const result = menuPress(element(id));
+      expect(result.outsidePrevented, id).toBe(false);
+      expect(result.pointerPrevented, id).toBe(false);
+      expect(consumeSuppressedCalendarDateSelection(), id).toBe(false);
+    }
+  });
+
+  it('does not cancel a touch or secondary press on empty grid time', () => {
+    mountGrid();
+    const slot = element('slot');
+
+    expect(
+      menuPress(slot, { button: 0, pointerType: 'touch' }).pointerPrevented
+    ).toBe(false);
+    expect(
+      menuPress(slot, { button: 2, pointerType: 'mouse' }).pointerPrevented
+    ).toBe(false);
     expect(consumeSuppressedCalendarDateSelection()).toBe(false);
   });
 });

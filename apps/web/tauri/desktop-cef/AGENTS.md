@@ -88,6 +88,13 @@ the same renderer code, but it skips AppKit's event timing.
   --locked`); otherwise only the macOS release build would. When a lockfile or
   Nix input changes it also builds the vendor dirs
   (`nix build .#checks.x86_64-linux.tauri-cargo-lockfiles`).
+- A file a crate of either workspace reads at compile time (`include_str!`,
+  `include_bytes!`, `sqlx::migrate!`, a build script input) must be tracked
+  and listed in the Nix sources: `extraFileset` for the Linux AppImage,
+  `cefAppSrc` for this app, in `nix/tauri-desktop.nix`. Crane keeps only Rust
+  and Cargo files, so a missing one fails only the release build.
+  `checks/checks/python/native_build_inputs.py` (`just checks`; CI's
+  Conventions) catches it in about a second.
 - `../src-tauri` must resolve `tauri` through `[patch.crates-io]` (a version
   requirement, not a git dependency) so this workspace can repoint it.
 - The `cef` feature of `../src-tauri` switches the served origin to
@@ -112,7 +119,8 @@ the same renderer code, but it skips AppKit's event timing.
   architecture, pinned under `assets.aarch64` and `assets.x86_64` in
   `cef-codecs.json` and laid out by `nix/tauri-desktop.nix`; Nix evaluation
   fails if the manifest's CEF version doesn't match the `cef` crate in
-  `Cargo.lock`. While an architecture's `sha256` is empty or missing, Nix warns
+  `Cargo.lock` (`checks/checks/python/cef_codecs_version.py` catches that on
+  the PR). While an architecture's `sha256` is empty or missing, Nix warns
   and builds it with the codec-less CDN CEF. To bump the `cef` crate, put the
   new CDN version (`cefVersion`, its `g<hash>` as `cefCommit`, the Chromium
   branch), a new `releaseTag` and each architecture's `asset` in the manifest

@@ -7,6 +7,7 @@
 //! - A person can always read, stop or discard their own timer.
 //! - Every write is refused while the rollout is off for the caller.
 
+pub mod planned;
 #[cfg(test)]
 mod test;
 
@@ -29,10 +30,11 @@ use crate::domain::{
         TimeEntryPage, TimeEntryPageRequest, TimeEntrySource, TimeTrackingError, TimerEnding,
         TimerState, finish_timer, may_change_entry, timer_start,
     },
+    planned::{MISSING_SESSION, SessionSpan},
     ports::{
-        Clock, DeleteEntryOutcome, InsertEntryOutcome, RepositoryError, StartTimerOutcome,
-        StopTimerOutcome, SystemClock, TimeTrackingChange, TimeTrackingRepository,
-        TimeTrackingRollout, TimeTrackingUpdates, UpdateEntryOutcome,
+        Clock, DeleteEntryOutcome, InsertEntryOutcome, PreviousTimer, RepositoryError,
+        StartTimerOutcome, StopTimerOutcome, SystemClock, TimeTrackingChange,
+        TimeTrackingRepository, TimeTrackingRollout, TimeTrackingUpdates, UpdateEntryOutcome,
     },
 };
 
@@ -84,15 +86,17 @@ pub trait TimeTrackingService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<TimerState, TimeTrackingError>> + Send;
 
     /// Start timing the task, stopping and saving the caller's running timer
-    /// on another task in the same transaction.
+    /// on another task in the same transaction, or dropping it when it ran
+    /// under half a minute.
     fn start_timer(
         &self,
         receipt: &TaskEditReceipt,
         start: StartTimer,
     ) -> impl Future<Output = Result<StartedTimer, TimeTrackingError>> + Send;
 
-    /// Stop the caller's timer and save its entry. Stopping a timer that
-    /// already stopped returns the entry it saved; one discarded returns none.
+    /// Stop the caller's timer and save its entry; one that ran under half a
+    /// minute saves none. Stopping a timer that already stopped returns the
+    /// entry it saved; one discarded returns none.
     fn stop_timer(
         &self,
         user_id: &MacroUserIdStr<'static>,
@@ -253,16 +257,23 @@ where
             TimeTrackingChange {
                 timer: false,
                 task_id: Some(task_id.to_owned()),
+                planned_sessions: false,
             },
         );
     }
 
-    fn timer_changed(&self, user_id: &MacroUserIdStr<'static>, saved: Option<&LoggedTime>) {
+    fn timer_changed(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        saved: Option<&LoggedTime>,
+        sessions_changed: bool,
+    ) {
         self.updates.changed(
             user_id,
             TimeTrackingChange {
                 timer: true,
                 task_id: saved.map(|logged| logged.entry.task_id.clone()),
+                planned_sessions: sessions_changed,
             },
         );
     }
@@ -505,7 +516,11 @@ where
         fields(
             task_id = %receipt.entity().entity_id,
             timer_id = Empty,
+            from_session = start.planned_session_id.is_some(),
+            restores_session = start.restore_session.is_some(),
             stopped_previous = Empty,
+            dropped_previous = Empty,
+            replaced_session = Empty,
             outcome = Empty,
         ),
         err(level = Level::INFO)
@@ -519,10 +534,23 @@ where
         self.require_enabled(user_id).await?;
 
         let now = self.clock.now();
+        let restore = match start.restore_session {
+            Some(_) if start.planned_session_id.is_some() => {
+                return Err(TimeTrackingError::InvalidInput(
+                    "send a planned session to start from or one to restore, not both".to_owned(),
+                ));
+            }
+            Some(session) => Some(SessionSpan::new(session.starts_at, session.ends_at, now)?),
+            None => None,
+        };
         let timer = RunningTimer {
             id: start.id.unwrap_or_else(Uuid::now_v7),
             task_id: receipt.entity().entity_id.clone(),
             started_at: timer_start(start.started_at, now)?,
+            planned_session_id: start
+                .restore_session
+                .map(|session| session.id)
+                .or(start.planned_session_id),
         };
         tracing::Span::current().record("timer_id", tracing::field::display(timer.id));
 
@@ -541,11 +569,12 @@ where
                 return Ok(StartedTimer {
                     timer: current.clone(),
                     stopped: None,
+                    stopped_replaced_session: None,
                 });
             }
 
             let stopped_at = self.clock.now();
-            let previous = current
+            let finished = current
                 .as_ref()
                 .map(|previous| {
                     finish_timer(
@@ -555,6 +584,7 @@ where
                         TimerEnding::Now,
                         start.time_zone,
                     )
+                    .map(|entry| (previous.id, entry))
                 })
                 .transpose()
                 .inspect_err(|error| {
@@ -562,21 +592,42 @@ where
                         tracing::Span::current().record("outcome", "over_limit");
                     }
                 })?;
+            let previous = finished.as_ref().map(|(timer_id, entry)| match entry {
+                Some(entry) => PreviousTimer::Stop(entry),
+                None => PreviousTimer::Drop(*timer_id),
+            });
 
             let outcome = self
                 .repo
-                .start_timer(user_id, &timer, previous.as_ref())
+                .start_timer(user_id, &timer, previous, restore)
                 .await
                 .map_err(repository)?;
             match outcome {
-                StartTimerOutcome::Started(stopped) => {
-                    tracing::Span::current().record("outcome", "started");
-                    tracing::Span::current().record("stopped_previous", stopped.is_some());
+                StartTimerOutcome::Started {
+                    stopped,
+                    replaced_session,
+                } => {
+                    let span = tracing::Span::current();
+                    span.record("outcome", "started");
+                    span.record("stopped_previous", stopped.is_some());
+                    span.record(
+                        "dropped_previous",
+                        matches!(previous, Some(PreviousTimer::Drop(_))),
+                    );
+                    span.record("replaced_session", replaced_session.is_some());
                     if let Some(logged) = &stopped {
                         self.publish_logged(logged);
                     }
-                    self.timer_changed(user_id, stopped.as_ref());
-                    return Ok(StartedTimer { timer, stopped });
+                    self.timer_changed(
+                        user_id,
+                        stopped.as_ref(),
+                        replaced_session.is_some() || restore.is_some(),
+                    );
+                    return Ok(StartedTimer {
+                        timer,
+                        stopped,
+                        stopped_replaced_session: replaced_session,
+                    });
                 }
                 StartTimerOutcome::TimerChanged => continue,
                 StartTimerOutcome::TaskUnavailable => {
@@ -586,6 +637,9 @@ where
                     return Err(TimeTrackingError::Conflict(
                         "that timer id belongs to another timer or entry",
                     ));
+                }
+                StartTimerOutcome::SessionUnavailable => {
+                    return Err(TimeTrackingError::NotFound(MISSING_SESSION));
                 }
             }
         }
@@ -604,6 +658,7 @@ where
             task_id = Empty,
             elapsed_seconds = Empty,
             minutes = Empty,
+            replaced_session = Empty,
             outcome = Empty,
         ),
         err(level = Level::INFO)
@@ -627,32 +682,61 @@ where
             span.record("task_id", timer.task_id.as_str());
             span.record("elapsed_seconds", (now - timer.started_at).num_seconds());
 
-            let row = finish_timer(&timer, user_id, now, stop.ending, stop.time_zone).inspect_err(
-                |error| {
+            let finished = finish_timer(&timer, user_id, now, stop.ending, stop.time_zone)
+                .inspect_err(|error| {
                     if matches!(error, TimeTrackingError::TimerOverLimit(_)) {
                         tracing::Span::current().record("outcome", "over_limit");
                     }
-                },
-            )?;
-            span.record("minutes", i64::from(row.values.minutes));
-
-            let outcome = self.repo.stop_timer(&row).await.map_err(repository)?;
-            match outcome {
-                StopTimerOutcome::Stopped(logged) => {
-                    span.record("outcome", "stopped");
-                    self.publish_logged(&logged);
-                    self.timer_changed(user_id, Some(&logged));
-                    return Ok(StoppedTimer {
-                        logged: Some(logged),
-                    });
+                })?;
+            match finished {
+                // Too short to log: it goes as a discard would. A timer
+                // another device ended first falls through to its result.
+                None => {
+                    span.record("minutes", 0);
+                    let removed = self
+                        .repo
+                        .discard_timer(user_id, timer.id)
+                        .await
+                        .map_err(repository)?;
+                    if removed {
+                        span.record("outcome", "too_short");
+                        self.timer_changed(user_id, None, false);
+                        return Ok(StoppedTimer {
+                            logged: None,
+                            replaced_session_id: None,
+                        });
+                    }
                 }
-                StopTimerOutcome::IdTaken => {
-                    span.record("outcome", "id_taken");
-                    return Err(TimeTrackingError::Conflict(
-                        "that timer id belongs to another entry",
-                    ));
+                Some(row) => {
+                    span.record("minutes", i64::from(row.values.minutes));
+                    let outcome = self.repo.stop_timer(&row).await.map_err(repository)?;
+                    match outcome {
+                        StopTimerOutcome::Stopped {
+                            logged,
+                            replaced_session_id,
+                        } => {
+                            span.record("outcome", "stopped");
+                            span.record("replaced_session", replaced_session_id.is_some());
+                            self.publish_logged(&logged);
+                            self.timer_changed(
+                                user_id,
+                                Some(&logged),
+                                replaced_session_id.is_some(),
+                            );
+                            return Ok(StoppedTimer {
+                                logged: Some(logged),
+                                replaced_session_id,
+                            });
+                        }
+                        StopTimerOutcome::IdTaken => {
+                            span.record("outcome", "id_taken");
+                            return Err(TimeTrackingError::Conflict(
+                                "that timer id belongs to another entry",
+                            ));
+                        }
+                        StopTimerOutcome::TimerGone => {}
+                    }
                 }
-                StopTimerOutcome::TimerGone => {}
             }
         }
 
@@ -674,7 +758,10 @@ where
                 None
             }
         };
-        Ok(StoppedTimer { logged })
+        Ok(StoppedTimer {
+            logged,
+            replaced_session_id: None,
+        })
     }
 
     #[tracing::instrument(
@@ -693,7 +780,7 @@ where
             .discard_timer(user_id, timer_id)
             .await
             .map_err(repository)?;
-        self.timer_changed(user_id, None);
+        self.timer_changed(user_id, None, false);
         Ok(())
     }
 }

@@ -1,11 +1,11 @@
 /**
  * A guardrail on what a run of the agent may do with a tool. Guards are pure:
  * given the call, each returns why it is refused, or undefined to let it by.
- * The same guards serve runs inside this process, through the SDK's hooks,
- * and Claude Code sessions outside it, through `bin/agent guard`.
+ * Every tool call of a wake is held to them before it runs (Pi's `tool_call`
+ * hook), by the names and inputs the model sees.
  */
 export type ToolCall = {
-  /** The tool's name, e.g. `Bash`, `Write`, or an MCP tool's full name. */
+  /** The tool's name as the model sees it: `bash`, `write`, `RunCapabilityScript`, or a desktop tool's `mcp__<server>__<tool>`. */
   readonly tool: string;
   readonly input: unknown;
   /** Where the session is working. */
@@ -36,9 +36,13 @@ export const refusal = (
     })
     .find((reason) => reason !== undefined);
 
-/** The command of a Bash call, or undefined for any other tool. */
+/** The wake's own tools, by the names the model calls them. */
+export const scriptTool = 'RunCapabilityScript';
+export const describeTool = 'DescribeCapabilities';
+
+/** The command of a bash call, or undefined for any other tool. */
 export const bashCommand = ({ tool, input }: ToolCall): string | undefined =>
-  tool === 'Bash' &&
+  tool === 'bash' &&
   typeof input === 'object' &&
   input !== null &&
   'command' in input &&
@@ -46,12 +50,12 @@ export const bashCommand = ({ tool, input }: ToolCall): string | undefined =>
     ? input.command
     : undefined;
 
-/** The file a Write or Edit call changes, or undefined for any other tool. */
+/** The file a write or edit call changes (absolute: the wake resolves it), or undefined for any other tool. */
 export const editedFile = ({ tool, input }: ToolCall): string | undefined =>
-  (tool === 'Write' || tool === 'Edit') &&
+  (tool === 'write' || tool === 'edit') &&
   typeof input === 'object' &&
   input !== null &&
-  'file_path' in input &&
-  typeof input.file_path === 'string'
-    ? input.file_path
+  'path' in input &&
+  typeof input.path === 'string'
+    ? input.path
     : undefined;

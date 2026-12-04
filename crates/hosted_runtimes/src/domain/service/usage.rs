@@ -9,7 +9,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ComputerRepo, UsageHistory};
 use crate::domain::usage::{self, ComputerUsage, StoredSample};
 
-impl<Repo, Bill, Time, Attachment, Policy> ComputerService<Repo, Bill, Time, Attachment, Policy>
+impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
 where
     Repo: ComputerRepo + UsageHistory,
     Time: Clock,
@@ -22,6 +22,8 @@ where
         let sized: Vec<(ComputerId, u32)> = computers
             .iter()
             .filter_map(|record| record.healthy())
+            // Released computers aren't listed, so they have no usage.
+            .filter(|computer| computer.state.is_live())
             .map(|computer| (computer.id, computer.resources.vcpus.get()))
             .collect();
         tracing::Span::current().record("computers", sized.len());

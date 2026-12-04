@@ -86,6 +86,12 @@ pub struct DocumentUpdatedMetadata {
     pub file_type: Option<FileTypeUpdate>,
     /// Whether share permissions were updated.
     pub share_permission_updated: bool,
+    /// Users whose access the sharing change ended, read before and after
+    /// it. Empty for every other update, and on events published before it
+    /// existed. Internal routing for realtime removals: webhooks drop it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "schema", schema(ignore))]
+    pub lost_access: Vec<MacroUserIdStr<'static>>,
 }
 
 /// Metadata for [`DocumentTopicEvent::Deleted`].

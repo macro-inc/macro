@@ -2,10 +2,12 @@
 #![deny(missing_docs)]
 
 mod api_key;
+mod clone_token;
 mod repo_token;
 pub mod rollout;
 
 pub use api_key::AgentApiKey;
+pub use clone_token::CloneToken;
 pub use repo_token::{RepoToken, RepoTokenHash};
 pub use rollout::{AgentCreators, FakeAgentCreators, agent_teammates_enabled};
 

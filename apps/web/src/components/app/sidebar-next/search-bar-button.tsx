@@ -35,10 +35,6 @@ export const SearchRailButton = () => {
       shiftKey: newSplit,
       openWithSplit,
       referredFrom: 'sidebar',
-      onApplied: () => {
-        const active = globalSplitManager()?.activeSplit();
-        if (active?.content().id === 'search') requestSearchFocus(active.id);
-      },
     });
     if (split) requestSearchFocus(split.id);
     globalSplitManager()?.returnFocus();

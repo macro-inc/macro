@@ -6,13 +6,15 @@
 //!
 //! It serves the subset of the API the `agent_mailbox` deadsimple adapter uses,
 //! in the same shapes, accepts one API key, and enforces each mailbox's
-//! hourly send cap (`429`).
+//! hourly send cap (`429`). Like the real provider, it signs and posts a
+//! `message.received` webhook for every message a fake mailbox receives.
 
 #[cfg(test)]
 mod test;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::{
     Json, Router,
@@ -23,8 +25,10 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
+use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::Sha256;
 use uuid::Uuid;
 
 /// The domain fake mailboxes get; never a real one.
@@ -32,6 +36,27 @@ pub const FAKE_DOMAIN: &str = "fake-vendor.invalid";
 
 /// Said on every response.
 pub const FAKE_VENDOR_HEADER: &str = "x-fake-vendor";
+
+/// The webhook event for a message a mailbox received.
+const MESSAGE_RECEIVED: &str = "message.received";
+
+/// The wait before each attempt to deliver a webhook event.
+const DELIVERY_BACKOFF: [Duration; 3] = [
+    Duration::ZERO,
+    Duration::from_millis(200),
+    Duration::from_secs(1),
+];
+
+/// How likely the provider judges a message to carry a prompt injection.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum InjectionRisk {
+    #[default]
+    None,
+    Low,
+    Medium,
+    High,
+}
 
 #[derive(Clone, Serialize)]
 struct FakeMessage {
@@ -44,14 +69,59 @@ struct FakeMessage {
     cc: Vec<String>,
     subject: String,
     text_body: String,
+    /// Only mail from outside (`/fake/deliver`) can carry one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    html_body: Option<String>,
     created_at: DateTime<Utc>,
+    injection_risk: InjectionRisk,
+    /// Header name → value; empty for mail between fake mailboxes.
+    headers: BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
 struct FakeInbox {
     email: String,
+    /// The creator's labels: an environment tags its own.
+    tags: Vec<String>,
+    created_at: DateTime<Utc>,
     /// The guardrail's cap; none until one is set.
     max_sends_per_hour: Option<u32>,
+}
+
+/// A registered webhook.
+#[derive(Clone)]
+struct Webhook {
+    webhook_id: String,
+    url: String,
+    events: Vec<String>,
+    /// The mailboxes it hears about; empty means every one.
+    inbox_ids: Vec<String>,
+    description: Option<String>,
+    /// Signs each delivery; shown only when the webhook is created.
+    secret: String,
+    /// An inactive webhook delivers nothing.
+    is_active: bool,
+}
+
+impl Webhook {
+    /// Its shape in a listing, without the secret.
+    fn summary(&self) -> Value {
+        json!({
+            "webhook_id": self.webhook_id,
+            "url": self.url,
+            "events": self.events,
+            "inbox_ids": self.inbox_ids,
+            "description": self.description,
+            "is_active": self.is_active,
+        })
+    }
+
+    fn hears_received_mail_for(&self, inbox_id: &str) -> bool {
+        let wants_event = self.events.iter().any(|event| event == MESSAGE_RECEIVED);
+        let wants_inbox =
+            self.inbox_ids.is_empty() || self.inbox_ids.iter().any(|id| id == inbox_id);
+        self.is_active && wants_event && wants_inbox
+    }
 }
 
 #[derive(Default)]
@@ -64,6 +134,9 @@ struct VendorState {
     /// response it got. Scoped per credential, not per endpoint, as many real
     /// APIs scope it, so a key reused across operations is caught.
     replays: HashMap<String, (String, Value)>,
+    webhooks: Vec<Webhook>,
+    /// The account's mailbox cap; none when unlimited.
+    mailbox_limit: Option<usize>,
     /// Random per process, so ids never repeat across restarts of the fake,
     /// as a real provider's never do.
     run: String,
@@ -90,6 +163,8 @@ impl VendorState {
 pub struct FakeVendor {
     state: Arc<Mutex<VendorState>>,
     admin_key: Arc<str>,
+    /// Posts webhook events.
+    http: reqwest::Client,
 }
 
 impl FakeVendor {
@@ -99,13 +174,39 @@ impl FakeVendor {
         Self {
             state: Arc::new(Mutex::new(VendorState::new())),
             admin_key: Arc::from(admin_key),
+            http: reqwest::Client::new(),
         }
+    }
+
+    /// Caps the account at `limit` mailboxes, as a provider plan does: a
+    /// create past it is refused with `403 inbox_limit_reached`.
+    #[must_use]
+    pub fn with_mailbox_limit(self, limit: usize) -> Self {
+        self.lock().mailbox_limit = Some(limit);
+        self
+    }
+
+    /// Registers an account-wide `message.received` webhook to `url`, signed
+    /// with `secret`, as a local stack's mail service would have registered
+    /// with the real provider.
+    pub fn register_webhook(&self, url: &str, secret: &str) {
+        let mut state = self.lock();
+        let webhook_id = state.id("webhook");
+        state.webhooks.push(Webhook {
+            webhook_id,
+            url: url.to_owned(),
+            events: vec![MESSAGE_RECEIVED.to_owned()],
+            inbox_ids: vec![],
+            description: Some("registered at startup".to_owned()),
+            secret: secret.to_owned(),
+            is_active: true,
+        });
     }
 
     /// The fake's HTTP API.
     pub fn router(self) -> Router {
         Router::new()
-            .route("/v1/inboxes", post(create_inbox))
+            .route("/v1/inboxes", post(create_inbox).get(list_inboxes))
             .route("/v1/inboxes/{inbox_id}", delete(delete_inbox))
             .route("/v1/inboxes/{inbox_id}/guardrails", put(set_guardrails))
             .route(
@@ -119,6 +220,11 @@ impl FakeVendor {
             .route(
                 "/v1/inboxes/{inbox_id}/messages/{message_id}/reply",
                 post(reply),
+            )
+            .route("/v1/webhooks", get(list_webhooks).post(create_webhook))
+            .route(
+                "/v1/webhooks/{webhook_id}",
+                delete(delete_webhook).patch(update_webhook),
             )
             .route("/fake/deliver", post(deliver_from_outside))
             .route("/fake/outbox", get(outbox))
@@ -188,6 +294,8 @@ fn replayed(state: &VendorState, key: Option<&String>, operation: &str) -> Optio
 #[derive(Deserialize)]
 struct CreateInboxBody {
     local_part: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 async fn create_inbox(
@@ -205,6 +313,12 @@ async fn create_inbox(
         return answer;
     }
 
+    if state
+        .mailbox_limit
+        .is_some_and(|limit| state.inboxes.len() >= limit)
+    {
+        return error(StatusCode::FORBIDDEN, "inbox_limit_reached");
+    }
     let inbox_id = state.id("inbox");
     let local_part = body.local_part.unwrap_or_else(|| inbox_id.clone());
     let email = format!("{local_part}@{FAKE_DOMAIN}");
@@ -215,6 +329,8 @@ async fn create_inbox(
         inbox_id.clone(),
         FakeInbox {
             email: email.clone(),
+            tags: body.tags,
+            created_at: Utc::now(),
             max_sends_per_hour: None,
         },
     );
@@ -271,6 +387,53 @@ fn hourly_cap_full(state: &VendorState, inbox_id: &str) -> bool {
         })
         .count();
     sent >= usize::try_from(cap).unwrap_or(usize::MAX)
+}
+
+#[derive(Deserialize)]
+struct InboxQuery {
+    tag: Option<String>,
+}
+
+/// Every mailbox on the account, or those with `tag`, in one page.
+async fn list_inboxes(
+    State(vendor): State<FakeVendor>,
+    headers: HeaderMap,
+    Query(query): Query<InboxQuery>,
+) -> Response {
+    if !vendor.is_admin(&headers) {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let state = vendor.lock();
+    let mut inboxes: Vec<(&String, &FakeInbox)> = state
+        .inboxes
+        .iter()
+        .filter(|(_, inbox)| {
+            query
+                .tag
+                .as_ref()
+                .is_none_or(|tag| inbox.tags.contains(tag))
+        })
+        .collect();
+    inboxes.sort_by_key(|(id, _)| *id);
+    let inboxes: Vec<Value> = inboxes
+        .into_iter()
+        .map(|(inbox_id, inbox)| {
+            let message_count = state
+                .messages
+                .iter()
+                .filter(|message| &message.inbox_id == inbox_id)
+                .count();
+            json!({
+                "inbox_id": inbox_id,
+                "email": inbox.email,
+                "tags": inbox.tags,
+                "created_at": inbox.created_at,
+                "message_count": message_count,
+                "status": "active",
+            })
+        })
+        .collect();
+    data(StatusCode::OK, json!({"inboxes": inboxes, "cursor": null}))
 }
 
 async fn delete_inbox(
@@ -336,6 +499,7 @@ async fn list_messages(
             let mut summary = json!(message);
             if let Some(fields) = summary.as_object_mut() {
                 fields.remove("text_body");
+                fields.remove("html_body");
             }
             summary
         })
@@ -383,12 +547,16 @@ struct Mail<'a> {
     cc: &'a [String],
     subject: &'a str,
     text_body: &'a str,
+    html_body: Option<&'a str>,
     thread_id: &'a str,
+    headers: &'a BTreeMap<String, String>,
+    injection_risk: InjectionRisk,
 }
 
-/// Records the sent copy, then delivers to each fake recipient's mailbox and
-/// keeps a copy of anything addressed outside the fake.
-fn deliver(state: &mut VendorState, mail: Mail<'_>) -> String {
+/// Records the sent copy, then delivers to each fake recipient's mailbox,
+/// announcing it to the webhooks, and keeps a copy of anything addressed
+/// outside the fake.
+fn deliver(state: &mut VendorState, http: &reqwest::Client, mail: Mail<'_>) -> String {
     let Mail {
         from_inbox,
         from_email,
@@ -396,7 +564,10 @@ fn deliver(state: &mut VendorState, mail: Mail<'_>) -> String {
         cc,
         subject,
         text_body,
+        html_body,
         thread_id,
+        headers,
+        injection_risk,
     } = mail;
     let now = Utc::now();
     let message_id = state.id("msg");
@@ -410,7 +581,10 @@ fn deliver(state: &mut VendorState, mail: Mail<'_>) -> String {
         cc: cc.to_vec(),
         subject: subject.to_owned(),
         text_body: text_body.to_owned(),
+        html_body: html_body.map(str::to_owned),
         created_at: now,
+        injection_risk,
+        headers: headers.clone(),
     };
     if from_inbox.is_some() {
         state.messages.push(sent.clone());
@@ -424,18 +598,89 @@ fn deliver(state: &mut VendorState, mail: Mail<'_>) -> String {
             .map(|(id, _)| id.clone());
         match target {
             Some(inbox_id) => {
-                let received_id = state.id("msg");
-                state.messages.push(FakeMessage {
-                    message_id: received_id,
+                let received = FakeMessage {
+                    message_id: state.id("msg"),
                     inbox_id,
                     direction: "inbound",
                     ..sent.clone()
-                });
+                };
+                announce(state, http, &received);
+                state.messages.push(received);
             }
             None => state.outbox.push(sent.clone()),
         }
     }
     message_id
+}
+
+/// Posts `message.received` for `message` to every webhook that hears about
+/// its mailbox, in the background, so a send never waits on a receiver.
+fn announce(state: &mut VendorState, http: &reqwest::Client, message: &FakeMessage) {
+    let webhooks: Vec<Webhook> = state
+        .webhooks
+        .iter()
+        .filter(|webhook| webhook.hears_received_mail_for(&message.inbox_id))
+        .cloned()
+        .collect();
+    if webhooks.is_empty() {
+        return;
+    }
+
+    let event = json!({
+        "id": state.id("evt"),
+        "event": MESSAGE_RECEIVED,
+        "inbox_id": message.inbox_id,
+        "message": {
+            "message_id": message.message_id,
+            "thread_id": message.thread_id,
+            "from": message.from_email,
+            "subject": message.subject,
+        },
+    });
+    let body = event.to_string().into_bytes();
+    for webhook in webhooks {
+        tokio::spawn(post_event(http.clone(), webhook, body.clone()));
+    }
+}
+
+/// Delivers one event, best effort: a failed attempt (an error or a non-2xx
+/// answer) is retried after a short wait, and the last failure is dropped.
+/// Each attempt is signed afresh, as `sha256=` HMAC-SHA256 of
+/// `"<timestamp>.<body>"` keyed by the webhook's secret.
+async fn post_event(http: reqwest::Client, webhook: Webhook, body: Vec<u8>) {
+    for wait in DELIVERY_BACKOFF {
+        tokio::time::sleep(wait).await;
+
+        let timestamp = Utc::now().timestamp().to_string();
+        let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(webhook.secret.as_bytes()) else {
+            return;
+        };
+        mac.update(timestamp.as_bytes());
+        mac.update(b".");
+        mac.update(&body);
+        let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+
+        let outcome = http
+            .post(&webhook.url)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("X-DSE-Webhook-Timestamp", &timestamp)
+            .header("X-DSE-Webhook-Signature", signature)
+            .body(body.clone())
+            .send()
+            .await;
+        match outcome {
+            Ok(response) if response.status().is_success() => return,
+            Ok(response) => eprintln!(
+                "fake vendor: webhook {} answered {}",
+                webhook.webhook_id,
+                response.status()
+            ),
+            Err(failure) => eprintln!(
+                "fake vendor: webhook {} unreachable: {failure}",
+                webhook.webhook_id
+            ),
+        }
+    }
 }
 
 async fn send_message(
@@ -467,6 +712,7 @@ async fn send_message(
     let thread_id = state.id("thread");
     let message_id = deliver(
         &mut state,
+        &vendor.http,
         Mail {
             from_inbox: Some(&inbox_id),
             from_email: &from_email,
@@ -474,7 +720,10 @@ async fn send_message(
             cc: &body.cc,
             subject: &body.subject,
             text_body: &body.text_body,
+            html_body: None,
             thread_id: &thread_id,
+            headers: &BTreeMap::new(),
+            injection_risk: InjectionRisk::None,
         },
     );
     let sent = json!({"message_id": message_id, "thread_id": thread_id, "status": "sent"});
@@ -536,6 +785,7 @@ async fn reply(
     };
     let sent_id = deliver(
         &mut state,
+        &vendor.http,
         Mail {
             from_inbox: Some(&inbox_id),
             from_email: &from_email,
@@ -543,7 +793,10 @@ async fn reply(
             cc: &[],
             subject: &subject,
             text_body: &body.text_body,
+            html_body: None,
             thread_id: &original.thread_id,
+            headers: &BTreeMap::new(),
+            injection_risk: InjectionRisk::None,
         },
     );
     let sent = json!({"message_id": sent_id, "thread_id": original.thread_id, "status": "sent"});
@@ -559,6 +812,14 @@ struct OutsideMail {
     to: String,
     subject: String,
     text_body: String,
+    /// An HTML body beside the text, as most mail from outside has.
+    #[serde(default)]
+    html_body: Option<String>,
+    /// Headers the provider saw, such as `Auto-Submitted` or `List-Unsubscribe`.
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
+    #[serde(default)]
+    injection_risk: InjectionRisk,
 }
 
 /// Simulates mail arriving from outside the fake, for demos and tests.
@@ -574,6 +835,7 @@ async fn deliver_from_outside(
     let thread_id = state.id("thread");
     deliver(
         &mut state,
+        &vendor.http,
         Mail {
             from_inbox: None,
             from_email: &mail.from,
@@ -581,7 +843,10 @@ async fn deliver_from_outside(
             cc: &[],
             subject: &mail.subject,
             text_body: &mail.text_body,
+            html_body: mail.html_body.as_deref(),
             thread_id: &thread_id,
+            headers: &mail.headers,
+            injection_risk: mail.injection_risk,
         },
     );
     StatusCode::ACCEPTED.into_response()
@@ -593,4 +858,106 @@ async fn outbox(State(vendor): State<FakeVendor>, headers: HeaderMap) -> Respons
         return error(StatusCode::UNAUTHORIZED, "unauthorized");
     }
     data(StatusCode::OK, json!({"messages": vendor.lock().outbox}))
+}
+
+#[derive(Deserialize)]
+struct WebhookBody {
+    url: String,
+    events: Vec<String>,
+    #[serde(default)]
+    inbox_ids: Vec<String>,
+    description: Option<String>,
+}
+
+async fn create_webhook(
+    State(vendor): State<FakeVendor>,
+    headers: HeaderMap,
+    Json(body): Json<WebhookBody>,
+) -> Response {
+    if !vendor.is_admin(&headers) {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    if body.url.is_empty() || body.events.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "validation_error");
+    }
+    let mut state = vendor.lock();
+    // 64 hex characters, as the real provider's secrets.
+    let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let webhook = Webhook {
+        webhook_id: state.id("webhook"),
+        url: body.url,
+        events: body.events,
+        inbox_ids: body.inbox_ids,
+        description: body.description,
+        secret,
+        is_active: true,
+    };
+    let mut created = webhook.summary();
+    if let Some(fields) = created.as_object_mut() {
+        fields.insert("secret".to_owned(), json!(webhook.secret));
+    }
+    state.webhooks.push(webhook);
+    data(StatusCode::CREATED, created)
+}
+
+async fn list_webhooks(State(vendor): State<FakeVendor>, headers: HeaderMap) -> Response {
+    if !vendor.is_admin(&headers) {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let webhooks: Vec<Value> = vendor
+        .lock()
+        .webhooks
+        .iter()
+        .map(Webhook::summary)
+        .collect();
+    // The real provider's shape: an object, not a bare array.
+    data(
+        StatusCode::OK,
+        json!({ "count": webhooks.len(), "webhooks": webhooks }),
+    )
+}
+
+#[derive(Deserialize)]
+struct WebhookUpdate {
+    is_active: bool,
+}
+
+async fn update_webhook(
+    State(vendor): State<FakeVendor>,
+    headers: HeaderMap,
+    Path(webhook_id): Path<String>,
+    Json(update): Json<WebhookUpdate>,
+) -> Response {
+    if !vendor.is_admin(&headers) {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let mut state = vendor.lock();
+    let Some(webhook) = state
+        .webhooks
+        .iter_mut()
+        .find(|webhook| webhook.webhook_id == webhook_id)
+    else {
+        return error(StatusCode::NOT_FOUND, "not_found");
+    };
+    webhook.is_active = update.is_active;
+    data(StatusCode::OK, webhook.summary())
+}
+
+async fn delete_webhook(
+    State(vendor): State<FakeVendor>,
+    headers: HeaderMap,
+    Path(webhook_id): Path<String>,
+) -> Response {
+    if !vendor.is_admin(&headers) {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let mut state = vendor.lock();
+    let before = state.webhooks.len();
+    state
+        .webhooks
+        .retain(|webhook| webhook.webhook_id != webhook_id);
+    if state.webhooks.len() == before {
+        return error(StatusCode::NOT_FOUND, "not_found");
+    }
+    StatusCode::NO_CONTENT.into_response()
 }

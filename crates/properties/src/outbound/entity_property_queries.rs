@@ -7,6 +7,7 @@ use anyhow::Context as _;
 use models_properties::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use models_properties::{EntityReference, EntityType};
 use sqlx::{PgExecutor, Pool, Postgres};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::query_error::PropertyQueryError;
@@ -23,6 +24,52 @@ pub(super) fn decode_stored_property_value(
         .filter(|value| !value.is_null())
         .map(|value| serde_json::from_value(value).context(InvalidStoredPropertyValue))
         .transpose()
+}
+
+/// Read only requested definitions on one entity through the assignment key.
+/// An ordered composite-key seek avoids definition-wide scans under stale statistics.
+pub async fn get_entity_property_values(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_ids: &[Uuid],
+) -> anyhow::Result<HashMap<Uuid, PropertyValue>> {
+    if property_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    // Seek one row in composite-index order, then reject a non-matching successor.
+    // Pushing equality inside the seek lets stale statistics choose a definition-wide scan.
+    let rows = sqlx::query!(
+        r#"
+        SELECT hit.property_definition_id AS "property_definition_id!", hit.values AS "values: serde_json::Value"
+        FROM unnest($1::uuid[]) AS ids(property_definition_id)
+        CROSS JOIN LATERAL (
+            SELECT ep.entity_id, ep.entity_type, ep.property_definition_id, ep.values
+            FROM entity_properties ep
+            WHERE (ep.entity_id, ep.entity_type, ep.property_definition_id)
+                >= ($2::text, $3::property_entity_type, ids.property_definition_id)
+            ORDER BY ep.entity_id, ep.entity_type, ep.property_definition_id
+            LIMIT 1
+        ) hit
+        WHERE hit.entity_id = $2::text
+          AND hit.entity_type = $3::property_entity_type
+          AND hit.property_definition_id = ids.property_definition_id
+        "#,
+        property_ids,
+        entity_id,
+        entity_type as EntityType,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let mut values = HashMap::with_capacity(rows.len());
+    for row in rows {
+        if let Some(value) = decode_stored_property_value(row.values)? {
+            values.insert(row.property_definition_id, value);
+        }
+    }
+    Ok(values)
 }
 
 pub(super) struct EntityPropertyMutationRow {

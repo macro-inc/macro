@@ -8,6 +8,7 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: invokeMock,
   convertFileSrc: (path: string) => `asset://${path}`,
+  Channel: class {},
 }));
 
 const addDraftAttachmentMock = vi.hoisted(() => vi.fn());
@@ -258,7 +259,7 @@ describe('useUploadDraftAttachmentsMutation', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(invokeMock).toHaveBeenCalledWith(
       'upload_staged_file_to_presigned_url',
-      {
+      expect.objectContaining({
         source: 'pasteboard',
         token: 'paste-stage-fixture',
         uploadUrl: 'https://bucket/att-1',
@@ -266,7 +267,7 @@ describe('useUploadDraftAttachmentsMutation', () => {
         checksumSha256: btoa(
           String.fromCharCode(...new Uint8Array(32).fill(171))
         ),
-      }
+      })
     );
   });
 
@@ -310,7 +311,7 @@ describe('useUploadDraftAttachmentsMutation', () => {
       );
       expect(invokeMock).toHaveBeenCalledWith(
         'upload_staged_file_to_presigned_url',
-        {
+        expect.objectContaining({
           source,
           token: 'native-fixture',
           uploadUrl: 'https://bucket/att-1',
@@ -318,7 +319,7 @@ describe('useUploadDraftAttachmentsMutation', () => {
           checksumSha256: btoa(
             String.fromCharCode(...new Uint8Array(32).fill(170))
           ),
-        }
+        })
       );
       expect(uploadToPresignedUrlMock).not.toHaveBeenCalled();
     }

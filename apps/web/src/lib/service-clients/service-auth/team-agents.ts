@@ -8,7 +8,9 @@ import type {
   AgentVoice,
   CreateTeamAgent,
   TeamAgent,
+  TeamAgentCosts,
   TeamAgents,
+  UpdateTeamAgent,
 } from './generated/schemas';
 import {
   type PurchaseRefusalErrorCode,
@@ -19,8 +21,12 @@ export type {
   AgentVoice,
   CreateTeamAgent,
   TeamAgent,
+  TeamAgentActivity,
+  TeamAgentCostDay,
+  TeamAgentCosts,
   TeamAgentStatus,
   TeamAgents,
+  UpdateTeamAgent,
 } from './generated/schemas';
 
 export type CreateTeamAgentErrorCode =
@@ -31,6 +37,11 @@ export type CreateTeamAgentErrorCode =
 
 export type SetAgentVoiceErrorCode =
   | 'INVALID_VOICE'
+  | 'AGENTS_NOT_ENABLED'
+  | 'REPOSITORY_FAILED';
+
+export type UpdateTeamAgentErrorCode =
+  | 'INVALID_AGENT'
   | 'AGENTS_NOT_ENABLED'
   | 'REPOSITORY_FAILED';
 
@@ -83,6 +94,19 @@ async function setVoiceError(
   return { code, message: await serverMessage(response) };
 }
 
+async function updateError(
+  response: Response
+): Promise<ResultError<BaseFetchErrorCode | UpdateTeamAgentErrorCode>> {
+  const code = match(response.status)
+    .returnType<UpdateTeamAgentErrorCode | undefined>()
+    .with(400, () => 'INVALID_AGENT')
+    .with(403, () => 'AGENTS_NOT_ENABLED')
+    .with(502, () => 'REPOSITORY_FAILED')
+    .otherwise(() => undefined);
+  if (!code) return statusError(response.status);
+  return { code, message: await serverMessage(response) };
+}
+
 const voiceUrl = (agentUserId: string) =>
   `${base}/${encodeURIComponent(agentUserId)}/voice`;
 
@@ -98,6 +122,22 @@ export const teamAgentsClient = {
       body: JSON.stringify(request),
       errorResponseHandler: createError,
     }),
+  /**
+   * Changes the agent's name, picture (`null` removes it) or job
+   * description; leave out what stays. Team admins only. A
+   * `REPOSITORY_FAILED` answer saved the change for Macro but not yet for
+   * the agent: saving again finishes it.
+   */
+  update: (agentUserId: string, request: UpdateTeamAgent) =>
+    fetchWithToken<TeamAgent, UpdateTeamAgentErrorCode>(
+      `${base}/${encodeURIComponent(agentUserId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        errorResponseHandler: updateError,
+      }
+    ),
   remove: (agentUserId: string) =>
     fetchWithToken(`${base}/${encodeURIComponent(agentUserId)}`, {
       method: 'DELETE',
@@ -120,4 +160,9 @@ export const teamAgentsClient = {
       body: JSON.stringify(voice),
       errorResponseHandler: setVoiceError,
     }),
+  /** What the agent cost in `month` (`YYYY-MM`, UTC), day by day. */
+  costs: (agentUserId: string, month: string) =>
+    fetchWithToken<TeamAgentCosts>(
+      `${base}/${encodeURIComponent(agentUserId)}/costs?${new URLSearchParams({ month })}`
+    ),
 };

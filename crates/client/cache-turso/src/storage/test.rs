@@ -1,6 +1,7 @@
 use super::*;
 use crate::sql::Template;
 
+mod agent_session_list_cost;
 mod cold_writes;
 mod conjunction_cost;
 mod conjunction_semantics;

@@ -78,6 +78,12 @@ export function useIncludedAiCentsByTier(): () => Partial<
     );
 }
 
+/** The signed-in user's billing summary, from the cache when fresh. Rejects
+ * when it can't be read. */
+export function fetchAiBillingSummary() {
+  return queryClient.fetchQuery(aiBillingSummaryQueryOptions(true));
+}
+
 export function invalidateAiBillingSummary() {
   return queryClient.invalidateQueries({
     queryKey: authKeys.aiBillingSummary.queryKey,

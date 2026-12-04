@@ -8,7 +8,7 @@ use crate::{domain::models::AccessLevel, outbound::pg_access_repo::queries::Sour
 #[cfg(feature = "explain_binary")]
 use model_entity::EntityType;
 use sqlx::PgPool;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::str::FromStr;
 use uuid::Uuid;
 
@@ -71,6 +71,64 @@ pub async fn get_database_access(
     .await?;
 
     highest_access_level(&all_level_strings)
+}
+
+/// [`get_database_access`] for each of `database_ids` in one read. Databases
+/// the sources reach no grant on are left out.
+#[tracing::instrument(err, skip_all, fields(database_count = database_ids.len()))]
+pub async fn get_databases_access(
+    pool: &PgPool,
+    database_ids: &[Uuid],
+    source_ids: &SourceIds,
+) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+    let mut highest: HashMap<Uuid, AccessLevel> = HashMap::new();
+    if database_ids.is_empty() || source_ids.0.is_empty() {
+        return Ok(highest);
+    }
+    let rows = sqlx::query!(
+        r#"
+        SELECT d.database_id AS "id!", ea.access_level AS "access_level!: AccessLevel"
+        FROM database_entities d
+        JOIN entity_access ea ON ea.entity_id = d.database_id
+        WHERE d.database_id = ANY($1)
+        AND ea.entity_type = 'database'
+        AND ea.source_id = ANY($2)
+
+        UNION ALL
+
+        SELECT f.database_id, 'edit'::"AccessLevel"
+        FROM forms f
+        JOIN database_entities d ON d.database_id = f.database_id
+        JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'
+        WHERE f.database_id = ANY($1)
+        AND f.trashed_at IS NULL
+        AND ea.source_id = ANY($2)
+        AND ea.access_level IN ('edit', 'owner')
+
+        UNION ALL
+
+        SELECT f.database_id, 'view'::"AccessLevel"
+        FROM forms f
+        JOIN database_entities d ON d.database_id = f.database_id
+        JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'
+        WHERE f.database_id = ANY($1)
+        AND f.trashed_at IS NULL
+        AND f.responses_visible
+        AND ea.source_id = ANY($2)
+        AND ea.access_level = 'view'
+        "#,
+        database_ids,
+        &source_ids.0,
+    )
+    .fetch_all(pool)
+    .await?;
+    for row in rows {
+        highest
+            .entry(row.id)
+            .and_modify(|level| *level = (*level).max(row.access_level))
+            .or_insert(row.access_level);
+    }
+    Ok(highest)
 }
 
 /// The highest of a set of `access_level::text` values; an unknown level is a decode error.

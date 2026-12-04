@@ -15,6 +15,7 @@ import GaugeIcon from '@icon/system/regular/gauge.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import KeyIcon from '@icon/system/regular/key.svg';
 import KeyboardIcon from '@icon/system/regular/keyboard.svg';
+import PhoneIcon from '@icon/system/regular/phone.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import BotIcon from '@icon/system/regular/robot.svg';
 import AgentIcon from '@icon/system/regular/sparkle.svg';
@@ -182,6 +183,11 @@ export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
         tab: 'Calendar',
         icon: CalendarIcon,
         keywords: ['google', 'accounts', 'visibility', 'colors'],
+      }),
+      tabItem('tabCalls', {
+        tab: 'Calls',
+        icon: PhoneIcon,
+        keywords: ['call', 'meeting', 'recording', 'record', 'transcript'],
       }),
       tabItem('tabAgents', {
         tab: 'Agents',
@@ -364,6 +370,7 @@ const SETTINGS_TAB_SLUGS: Record<SettingsTab, string> = {
   Team: 'team',
   'Team Members': 'team-members',
   Calendar: 'calendar',
+  Calls: 'calls',
   Tags: 'tags',
   CRM: 'crm',
   Connected: 'connections',
@@ -426,6 +433,7 @@ export const useSettingsTabAvailable = () => {
       case 'Email':
         return ENABLE_EMAIL;
       case 'Calendar':
+      case 'Calls':
         return true;
       // Issuing and copying a key is desk work, and the mobile sheet has no
       // good place for a one-time secret.

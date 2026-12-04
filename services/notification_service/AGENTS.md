@@ -18,7 +18,10 @@ worker that sends email/mobile-push/websocket notifications.
   channel's `mentions_only` level on the single route),
   `notification_settings.rs` (a user's per-channel notification settings:
   list, update to its own full set of kinds or back to inheriting, and reset;
-  `sections.rs` for Chat section settings),
+  `sections.rs` for Chat section settings, `agent_sessions.rs` for a
+  user's per-session agent notification settings: list, and replace one
+  session's enabled kinds, only for a session the user can see, checked by
+  `ping::outbound::entity_access::EntityAccessLinks`),
   `health.rs`.
 - The ingress worker reads Chat section membership through
   `channel_labels::outbound::section_membership`, wired in `main.rs`.
@@ -98,7 +101,7 @@ worker that sends email/mobile-push/websocket notifications.
 
 - PostgreSQL delete forwarding emits `notification.delete.publish` spans and
   logs publication failures. The retention Lambda is a separate binary/role;
-  see `services/notification_retention_handler` and its rollout runbook.
+  see `services/notification_retention_service` and its rollout runbook.
 
 - Don't log notification payloads on tracing spans (#7892) — they can carry
   sensitive content; log ids/types instead.

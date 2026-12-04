@@ -3,17 +3,13 @@ use crate::service::{
     subscription_plan::PlanChangeError,
     subscription_status::{
         SubscriptionNextInvoice,
+        billing::BillingInterval,
         billing_facts::{
-            BillingAccess, BillingComputer, BillingSeat, RecurringItem, RecurringItemKind,
-            SubscriptionBillingFacts,
+            BillingAccess, BillingSeat, RecurringItem, RecurringItemKind, SubscriptionBillingFacts,
         },
     },
 };
 use ai_billing::domain::SubscriptionScope;
-use hosted_runtimes::domain::{
-    ids::ComputerId, lifecycle::Billing as ComputerBilling, models::BillingInterval,
-    ports::ComputerRepo, size::CatalogEntry,
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use teams::domain::{
@@ -22,19 +18,14 @@ use teams::domain::{
 };
 
 #[derive(Clone)]
-pub struct StripeBillingReader<Teams, Computers> {
+pub struct StripeBillingReader<Teams> {
     teams: Teams,
-    computers: Computers,
     seat_prices: SeatPrices,
 }
 
-impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, Computers> {
-    pub fn new(teams: Teams, computers: Computers, seat_prices: SeatPrices) -> Self {
-        Self {
-            teams,
-            computers,
-            seat_prices,
-        }
+impl<Teams: TeamRepository> StripeBillingReader<Teams> {
+    pub fn new(teams: Teams, seat_prices: SeatPrices) -> Self {
+        Self { teams, seat_prices }
     }
 
     /// Return ownership/role facts without fetching provider financial data.
@@ -77,7 +68,7 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
         scope: SubscriptionScope,
         user: &MacroUserIdStr<'_>,
     ) -> Result<Option<SubscriptionBillingFacts>, PlanChangeError> {
-        let (access, seats, computers) = self.directory(scope, user).await?;
+        let (access, seats) = self.directory(scope, user).await?;
         let provider_items = if subscription.items.has_more {
             teams::outbound::customer_repo::list_subscription_items(stripe, &subscription.id)
                 .await
@@ -89,9 +80,6 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
         let mut interval = None;
         let mut items = Vec::new();
         for item in provider_items {
-            // A computer's own price carries its id too (schedule phases drop item metadata).
-            let computer_id = teams::outbound::customer_repo::item_computer_uuid(&item)
-                .map(ComputerId::new_from_uuid);
             // Any of these hides the whole breakdown; say which item did.
             let Some(price) = item.price else {
                 tracing::warn!(subscription_item = %item.id, "billing breakdown dropped: item has no price");
@@ -113,16 +101,10 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
             interval = Some(fixed.interval);
             let unit_amount = fixed.unit_amount;
             let price_id = price.id.clone();
-            let kind = RecurringItemKind::for_provider_price(
-                &self.seat_prices,
-                &computers,
-                &price_id,
-                computer_id,
-            );
+            let kind = RecurringItemKind::for_provider_price(&self.seat_prices, &price_id);
             items.push(RecurringItem {
                 kind,
                 price_id,
-                computer_id,
                 quantity: item.quantity.unwrap_or(1),
                 unit_amount,
                 name: price
@@ -140,7 +122,6 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
             interval,
             items,
             seats,
-            computers,
             next_invoice,
         }))
     }
@@ -150,15 +131,11 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
         &self,
         scope: SubscriptionScope,
         user: &MacroUserIdStr<'_>,
-    ) -> Result<(BillingAccess, Vec<BillingSeat>, Vec<BillingComputer>), PlanChangeError> {
+    ) -> Result<(BillingAccess, Vec<BillingSeat>), PlanChangeError> {
         match scope {
             SubscriptionScope::Personal => {
                 // The price determines the plan for a personal subscription; one seat belongs to its caller.
-                Ok((
-                    BillingAccess::Personal,
-                    vec![BillingSeat { plan: None }],
-                    vec![],
-                ))
+                Ok((BillingAccess::Personal, vec![BillingSeat { plan: None }]))
             }
             SubscriptionScope::Team { team_id } => {
                 let owner = self
@@ -185,44 +162,7 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
                         plan: Some(member.plan),
                     })
                     .collect();
-                let mut computers = Vec::new();
-                for record in self
-                    .computers
-                    .list_for_team(team_id)
-                    .await
-                    .map_err(anyhow::Error::from)?
-                {
-                    let Ok(computer) = record.into_healthy() else {
-                        continue;
-                    };
-                    // A computer whose billing ended is no longer on the bill.
-                    if !computer.state.is_live()
-                        || matches!(computer.state.billing, ComputerBilling::EndsAt { .. })
-                    {
-                        continue;
-                    }
-                    let status = computer
-                        .status(0, chrono::Utc::now(), self.computers.policy())
-                        .status;
-                    computers.push(BillingComputer {
-                        id: computer.id,
-                        catalog_entry: CatalogEntry {
-                            id: computer.catalog_entry,
-                            size: computer.size,
-                            resources: computer.resources,
-                        },
-                        price_id: match &computer.funding {
-                            hosted_runtimes::domain::models::Funding::Stripe { price_id } => {
-                                Some(price_id.clone())
-                            }
-                            hosted_runtimes::domain::models::Funding::Comped { .. } => None,
-                        },
-                        name: computer.name,
-                        status,
-                        included: matches!(computer.state.billing, ComputerBilling::Comped { .. }),
-                    });
-                }
-                Ok((BillingAccess::Team(role), seats, computers))
+                Ok((BillingAccess::Team(role), seats))
             }
         }
     }

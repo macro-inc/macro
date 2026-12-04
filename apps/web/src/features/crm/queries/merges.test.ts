@@ -412,3 +412,87 @@ it('reads a review whose answer never came as unanswered, not as a refusal', asy
     await commands.review({ survivorId: 'kept', sourceIds: ['old'] })
   ).toMatchObject({ ok: false, refusal: { code: 'merge_unconfirmed' } });
 });
+
+it('reviews whom people sharing an address keep only once someone chose, and reads their groups', async () => {
+  const group = {
+    addresses: ['pat@shared.example.com'],
+    people: [],
+    keep: 'pat',
+    review: null,
+    blocked: { kind: 'archived_people', contactIds: ['lee'] },
+  };
+  const later = { ...group, blocked: { kind: 'newer_reason' } };
+  const previewCrmMerge = vi.fn(async () =>
+    ok({
+      revision: 'r',
+      conflicts: [],
+      blocked: { kind: 'same_address_people', people: [] },
+      peopleMerges: { groups: [group, later], maxGroups: 50 },
+    })
+  );
+  const commands = commandsWith({ previewCrmMerge });
+
+  await commands.review({ survivorId: 'kept', sourceIds: ['old'] });
+  const answer = await commands.review({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    keepPeople: ['lee'],
+  });
+
+  expect(previewCrmMerge).toHaveBeenNthCalledWith(1, {
+    recordType: 'company',
+    survivorId: 'kept',
+    sourceIds: ['old'],
+  });
+  expect(previewCrmMerge).toHaveBeenNthCalledWith(2, {
+    recordType: 'company',
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    keepPeople: ['lee'],
+  });
+  expect(answer.ok && answer.value.peopleMerges?.groups).toEqual([
+    group,
+    { ...later, blocked: { kind: 'unknown' } },
+  ]);
+});
+
+it('commits people merged with the companies, and reads them again after', async () => {
+  effects.commit.mockResolvedValue(committed('kept', ['old']));
+  const merged = crmKeys.contact('pat-old').queryKey;
+  client.setQueryData(merged, { id: 'pat-old' });
+  const commands = commandsWith({});
+
+  await commands.commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key',
+    sharingRules: 'keep',
+  });
+  await commands.commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key-2',
+    sharingRules: 'keep',
+    people: [
+      { survivorId: 'pat-kept', sourceIds: ['pat-old'], sharingRules: 'stop' },
+    ],
+  });
+
+  const [[withoutPeople], [withPeople]] = effects.commit.mock.calls;
+  expect(
+    withoutPeople,
+    'a commit without people sends nothing an older server would refuse'
+  ).not.toHaveProperty('people');
+  expect(withPeople.people).toEqual([
+    { survivorId: 'pat-kept', sourceIds: ['pat-old'], sharingRules: 'STOP' },
+  ]);
+  await vi.waitFor(() =>
+    expect(effects.forget).toHaveBeenLastCalledWith({
+      companies: ['old'],
+      contacts: ['pat-old'],
+    })
+  );
+  expect(client.getQueryState(merged)).toBeUndefined();
+});

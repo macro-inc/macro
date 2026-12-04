@@ -380,6 +380,9 @@ impl From<SolverError> for RecognizeOutcome {
         match error {
             SolverError::Unsolvable | SolverError::TimedOut => Self::Unrecognized,
             SolverError::Vendor(kind) => Self::VendorError { kind },
+            SolverError::Unreachable => Self::VendorError {
+                kind: VendorErrorKind::Unavailable,
+            },
         }
     }
 }
@@ -456,6 +459,7 @@ impl<Solver: CaptchaSolver> Recognitions<Solver> {
         let limits = self.limits;
         let key_block = self.key_block.clone();
         let recognize_span = span.clone();
+        let caller = agent.clone();
         self.tasks.spawn(
             async move {
                 let answer = match ledger.claim_recognition(&claim).await {
@@ -494,7 +498,7 @@ impl<Solver: CaptchaSolver> Recognitions<Solver> {
                             solves::bill(
                                 recorder,
                                 limits.charge_users,
-                                &claim.agent,
+                                &caller,
                                 run,
                                 Billed {
                                     pricing_model: task.kind.pricing_model(),
@@ -584,9 +588,9 @@ async fn run_recognition<Solver: CaptchaSolver>(
             Err(_) => return unanswered(out_of_time, Some(task_id)),
             Ok(Ok(Polled::Pending)) => {}
             Ok(Ok(Polled::Ready(answer))) => return recognized(task, task_id, answer),
-            Ok(Err(SolverError::Vendor(
-                VendorErrorKind::RateLimited | VendorErrorKind::Unavailable,
-            ))) => {}
+            Ok(Err(
+                SolverError::Unreachable | SolverError::Vendor(VendorErrorKind::RateLimited),
+            )) => {}
             Ok(Err(error)) => return unanswered(error.into(), Some(task_id)),
         }
     }

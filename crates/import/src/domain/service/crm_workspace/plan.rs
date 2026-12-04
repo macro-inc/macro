@@ -122,6 +122,9 @@ pub(in crate::domain::service) struct CrmDeal {
     pub pipeline: Option<String>,
     /// Its stage's id in that pipeline.
     pub stage: Option<String>,
+    /// Its outcome when its stage is not one of the pipeline's options (an
+    /// archived stage whose title still says Won or Lost).
+    pub unstaged_outcome: DealOutcome,
     /// Amount.
     pub amount: Option<f64>,
     /// ISO 4217 code.
@@ -271,6 +274,7 @@ pub(in crate::domain::service) fn rows(
                 object: CrmObject::Pipeline { stages: labels },
                 losses: Vec::new(),
                 summary: None,
+                team: None,
             },
         )?);
     }
@@ -319,6 +323,7 @@ pub(in crate::domain::service) fn rows(
                 object: CrmObject::Company { domain },
                 losses,
                 summary: None,
+                team: None,
             },
         )?);
     }
@@ -362,6 +367,7 @@ pub(in crate::domain::service) fn rows(
                 object: CrmObject::Contact { emails, company },
                 losses,
                 summary: None,
+                team: None,
             },
         )?);
     }
@@ -390,6 +396,13 @@ pub(in crate::domain::service) fn rows(
         .unwrap_or(u32::MAX),
         custom_properties: inventory.custom_properties.clone(),
     };
+    // Every row carries the team the plan was staged for: the reviewed
+    // plan is written into that team's CRM or not at all.
+    for row in &mut rows {
+        let mut meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
+        meta.team = Some(team.team_id);
+        row.metadata = serde_json::to_value(meta)?;
+    }
     if let Some(first) = rows.first_mut() {
         let mut meta: CrmMeta = serde_json::from_value(first.metadata.clone())?;
         meta.summary = Some(summary);
@@ -442,7 +455,7 @@ fn deal_row<'a>(
                 .get(deal.stage.as_deref()?)
                 .cloned()
         })
-        .map_or((None, DealOutcome::Open), |(label, outcome)| {
+        .map_or((None, deal.unstaged_outcome), |(label, outcome)| {
             (Some(label), outcome)
         });
     let currency = deal
@@ -503,6 +516,7 @@ fn deal_row<'a>(
             })),
             losses,
             summary: None,
+            team: None,
         },
     )
 }

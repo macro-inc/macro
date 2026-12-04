@@ -181,6 +181,10 @@ pub(crate) type InvitationSvc = email::domain::invitations::InvitationService<
 pub(crate) struct ApiContext {
     pub gmail_push: Arc<GmailPushSvc>,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
+    /// Mail arriving in agent mailboxes, from the provider's webhook.
+    pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
+    /// The provider webhook's signing secret.
+    pub deadsimple_webhook_secret: agent_mailbox::inbound::webhook::WebhookSecret,
     pub user_inbox_deletion: Arc<UserInboxDeletionSvc>,
     pub inbox_connection: Arc<InboxConnectionSvc>,
     pub backfill_jobs: Arc<BackfillJobSvc>,
@@ -263,5 +267,17 @@ impl ApiContext {
             service: self.agent_mailboxes.clone(),
             authorization_state: self.authorization_state.clone(),
         }
+    }
+
+    /// The provider webhook's state: the arrivals service and its secret.
+    pub(crate) fn agent_mail_webhook_state(
+        &self,
+    ) -> agent_mailbox::inbound::webhook::WebhookState<
+        crate::composition::agent_mailboxes::MailArrivalsSvc,
+    > {
+        agent_mailbox::inbound::webhook::WebhookState::new(
+            self.agent_mail_arrivals.clone(),
+            self.deadsimple_webhook_secret.clone(),
+        )
     }
 }

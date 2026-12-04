@@ -4,6 +4,8 @@
 
 import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { createCacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
 import type {
   CacheChangeListener,
   CacheGenerationChange,
@@ -29,6 +31,7 @@ import {
 } from '@tanstack/solid-query';
 import {
   type Client,
+  CombinedError,
   createClient,
   type Exchange,
   makeResult,
@@ -524,6 +527,39 @@ describe('by-id reader', () => {
     expect(readsOfA()).toBe(4);
     expect(reader.outcomes().a).toBe('failed');
   });
+
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), false],
+    [
+      'a page leaving, seen through urql,',
+      () => new CombinedError({ networkError: new CacheNavigationError() }),
+      false,
+    ],
+    [
+      'a host disposed while it served',
+      () => new CacheHostDisposedError(),
+      true,
+    ],
+    ['any other failure', () => new Error('offline'), true],
+  ])(
+    'reports a failed read unless %s cancelled it',
+    async (_, failure, reported) => {
+      const report = vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+      onTestFinished(() => report.mockRestore());
+      const read = vi.fn<Read>(async () => {
+        throw failure();
+      });
+      const reader = mountReader(read);
+      reader.request('a');
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(reader.outcomes().a).toBe('failed');
+      const reports = report.mock.calls.filter(
+        ([, attributes]) => attributes?.surface === 'channel-directory-by-id'
+      );
+      expect(reports.length > 0).toBe(reported);
+    }
+  );
 
   it('keeps failed ids until a hidden tab is shown', async () => {
     const read = vi.fn<Read>(async () => {
@@ -1365,6 +1401,38 @@ describe('cached channel directory', () => {
     expect(directory.channels()).toEqual([]);
     expect(seen.flatMap((state) => state.ids)).not.toContain('theirs');
   });
+
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), false],
+    [
+      'a host disposed while it served',
+      () => new CacheHostDisposedError(),
+      true,
+    ],
+    ['any other failure', () => new Error('engine gone'), true],
+  ])(
+    'reports a failed listing unless %s cancelled it',
+    async (_, failure, reported) => {
+      const { directory, host, reopen } = mountCachedDirectory([]);
+      completeLane('g1');
+      await vi.waitFor(() => expect(directory.complete()).toBe(true));
+      const report = vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+      onTestFinished(() => report.mockRestore());
+      const listings = host.search.mock.calls.length;
+      host.search.mockRejectedValueOnce(failure());
+
+      reopen();
+      await vi.waitFor(() =>
+        expect(host.search.mock.calls.length).toBeGreaterThan(listings)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      const reports = report.mock.calls.filter(
+        ([, attributes]) => attributes?.surface === 'channel-directory-refresh'
+      );
+      expect(reports.length > 0).toBe(reported);
+    }
+  );
 
   it('retires what it read when the storage resets, and reads the new one', async () => {
     const { cache, directory, resetStorage } = mountCachedDirectory([]);
@@ -3362,8 +3430,10 @@ describe('cached channel directory', () => {
           sourceHash: 'gone-left',
         }),
     };
-    /** The checks after a departure, short enough for real timers. */
-    const RECHECKS = [50, 200];
+    /** The checks after a departure, short enough for real timers. The
+     * first leaves `comeBack` several `vi.waitFor` polls on a busy runner;
+     * at 50 ms it could pass before the channel came back. */
+    const RECHECKS = [250, 500];
 
     /** Mounts a complete directory of `kept` and `gone`, then shows the
      * viewer leaving `gone`. */

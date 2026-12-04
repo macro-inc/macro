@@ -16,6 +16,7 @@ The live call UI belongs to `features/channel/Call`, not this feature.
 - `primitives/recording-*.ts`: media playback, controls, layout, identity and recording timeline state/actions.
 - `primitives/transcript-*.ts`: mixed transcript timeline and follow/scroll behavior.
 - `core/recording-chat.ts`: visible messages and valid recording offsets.
+- `core/recording-parts.ts`: a recording's playable parts, its gaps, and where a moment falls among them.
 
 ## Boundaries
 
@@ -23,6 +24,7 @@ The live call UI belongs to `features/channel/Call`, not this feature.
 - Read discussion through `CallDiscussionHistory`'s source slot; preserve channel authorization and canonical call-chat roots.
 - Fullscreen the recording workspace to retain its video and transcript; scope the panel toggle to that fullscreen session, and keep native iOS fullscreen video-only.
 - Keep one media element across summary, transcript, chat and pinned controls; preserve idle-control visibility, menu focus and native volume state.
+- Play a recording that was stopped and resumed (`recordingParts`) one part at a time in that element (`core/recording-parts.ts`, `primitives/recording-timeline.ts`): the timeline counts from the first part's start so transcript and chat keep one clock, a seek into another part switches to it, an ended part plays the next, and each gap is a Recording paused row in the transcript.
 - Animate each control surface by its own height with 240ms transform/opacity transitions; keep controls mounted and reduce motion to the fade only.
 - Render summary Markdown unchanged; do not infer sections, chapters, tasks or events.
 - Show the summary AI icon before its tab/heading label and put attribution in a shared hover/focus tooltip, not a separate line.
@@ -48,7 +50,7 @@ The live call UI belongs to `features/channel/Call`, not this feature.
 
 From `apps/web`:
 
-- `bun run test -- src/features/block-call src/features/channel/Call/chat/CallChatHistory.test.tsx src/components/app/side-panel/SidePanel.test.tsx src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
+- `bun run test -- src/features/block-call src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
 - `bun run type-check`
 - From the repository root: `just check full`
 - Exercise desktop, 680px and 480px panes, and 390x844 touch with an authorized saved call; follow `docs/agent-guide/calls.md`.

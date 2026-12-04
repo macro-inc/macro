@@ -40,6 +40,8 @@ export function TextPart(props: {
       classList={{ '[&_[data-mention]]:text-accent': props.accentMentions }}
     >
       <StaticMarkdown
+        // A streamed reply re-renders only its growing end.
+        sections
         markdown={markdown()}
         theme={channelTheme}
         target="internal"

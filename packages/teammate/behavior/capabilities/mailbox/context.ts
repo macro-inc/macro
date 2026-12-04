@@ -1,12 +1,45 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
-import { sdkMailbox } from './macro.ts';
+import { mailArrivals, mailLedger } from './arrivals.ts';
+import { sdkMailArrivals, sdkMailbox, sdkMailEvents } from './macro.ts';
 
-/** The mailbox area's context: `mailbox`, the agent's own email. */
+/** The owner of the mailbox's state directories. */
+const owner = 'mailbox';
+/** Which messages woke the agent, and where catching up resumes: `state/run/mailbox/handled.json`. */
+const handledFile = 'handled.json';
+export const mailboxLog = 'mailbox';
+
+/**
+ * The mailbox area's context: `mailbox`, the agent's own email; `mailLedger`,
+ * the messages it was woken for; `incomingMail`, mail as it arrives.
+ */
 export const mailboxContext = ({
   macro,
   trace,
-}: Pick<Base, 'macro' | 'trace'>) =>
-  behavior().decorate({ mailbox: sdkMailbox({ macro, trace }) });
+  disk,
+  join,
+  state,
+  log,
+}: Pick<Base, 'macro' | 'trace' | 'disk' | 'join' | 'state' | 'log'>) => {
+  const mailbox = sdkMailbox({ macro, trace });
+  const ledger = mailLedger({
+    file: join(state.run(owner), handledFile),
+    disk,
+  });
+  return behavior().decorate({
+    mailbox,
+    mailLedger: ledger,
+    incomingMail: mailArrivals({
+      events: sdkMailEvents({ macro }),
+      arrivals: sdkMailArrivals({ macro }),
+      ledger,
+      failed: (error) =>
+        void log.event(mailboxLog, {
+          catch_up: 'failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        }),
+    }),
+  });
+};
 
 export type MailboxArea = ContextOf<ReturnType<typeof mailboxContext>>;

@@ -1,0 +1,17 @@
+{
+  "active": true,
+  "scope": "object_configuration:read record_permission:read user_management:read",
+  "client_id": "1e4a3f7c-8d29-4b51-9e0f-6c3a5d8b21e7",
+  "token_type": "Bearer",
+  "exp": null,
+  "iat": 1672585200,
+  "sub": "wsm_14beef7a-99f7-4534-a87e-70b564330a4c_50cf242c-7fa3-4cad-87d0-75b1af71c57b",
+  "aud": "1e4a3f7c-8d29-4b51-9e0f-6c3a5d8b21e7",
+  "iss": "attio.com",
+  "token_level": "user",
+  "authorized_by_workspace_member_id": "50cf242c-7fa3-4cad-87d0-75b1af71c57b",
+  "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+  "workspace_name": "Salarya",
+  "workspace_slug": "salarya",
+  "workspace_logo_url": null
+}

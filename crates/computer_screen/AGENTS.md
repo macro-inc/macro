@@ -12,7 +12,8 @@ agent's brain waiting while a person drives.
 - `src/domain/service.rs`: tickets (with who may get one), socket caps,
   take-over/hand-back, lapse, `hold_agent`, notices.
 - `src/domain/ports.rs`: storage (`ScreenRepo`), the guest (`DriverSignal`:
-  freeze the agent and write its driver file, thaw it after), lease changes, who may use a harness's screen
+  tell the agent a person drives, and that the drive ended), lease changes,
+  who may use a harness's screen
   (`ScreenAccess`: rollout, harness permission, the computer's agent) and who
   people are (`People`).
 - `src/outbound/pg.rs`: the `computer_screen_*` tables; every lease change
@@ -23,6 +24,9 @@ agent's brain waiting while a person drives.
 
 - Owns: `computer_screen_tickets`, `_sessions` (one per socket), `_drives` (one per
   take-over, ended `handBack`, `lapsed` or `refused`), `_driver_leases`, `_agent_notices`.
+- Read by the teammate work log: `PgScreenRepo::agent_drives_since`
+  (take-overs of agents' computers, by `computer_screen_drives.agent_user_id`,
+  on the agent's work log).
 - Not here: the WebSocket, guest tunnel, RFB gate and media relays, and the
   adapters of `ScreenAccess`/`People` →
   `services/agent_harness_service/src/computers/screen/`; the harness
@@ -49,30 +53,21 @@ agent's brain waiting while a person drives.
   at most every 15 s) or take-over. Whoever next reads it
   (`ScreenService::lease`, `hold_agent`, `take_over`) releases it, which
   records the hand-back notice and tells the guest; `ScreenService::reap`,
-  every `REAP_EVERY` on each replica, releases lapsed leases nobody read and
-  tries the owed thaws (`computer_screen_drives.thaw_*`), least recently
-  tried first so a stuck backlog never starves new rows, on the computers
-  that run (one awake read a round). A thaw settles when the guest answers,
-  after `THAW_FAILURES_BEFORE_DEAD_MAN` failures on a running computer (its
-  own timer has thawed the agent by then), or after `OWED_THAW_EXPIRES`.
-  An owed thaw doesn't keep the computer awake: the guest's timer thaws the
-  agent on resume.
-- A take-over freezes the agent for its drive (`DriverSignal::driving`,
-  fenced by `DriveId`) before it counts: when that fails, a new drive is
-  released as `Release::Refused` (no hand-back notice, and the take-over
-  notice goes), the same driver's moved drive ends as a hand-back, and the
-  caller gets `ScreenError::AgentNotPausable`. A frozen agent takes no step
-  at all; the hold on its brain requests stays, for a computer whose agent
-  restarted mid-drive. Each renewal keeps it frozen (`renewed`); the guest
-  thaws it on its own when no renewal comes. When a renewal finds it
-  unfrozen, `refreeze` freezes it again only while that drive is the live
-  one; when that fails, `freeze_lost` ends the drive as `unpaused` (with the
-  hand-back notice), and the driver is told. `deadMan` settles a thaw only
-  after failures on a running computer whose first is older than
-  `GUEST_TIMER` and a margin; a round that finds the computer asleep starts
-  them over, since the guest's timer stops while it sleeps. A release thaws it for that
-  drive, off the caller's path; the guest fences thaws by drive, so a late
-  one never undoes a newer freeze.
+  every `REAP_EVERY` on each replica, releases lapsed leases nobody read.
+- A take-over tells the agent before it counts (`DriverSignal::driving`); the
+  agent is never frozen: its runtime refuses computer use while a person
+  drives, and the guest image's display gate holds the display. When telling
+  fails, a new drive is released as `Release::Refused` (no hand-back notice,
+  and the take-over notice goes), the same driver's moved drive ends as a
+  hand-back, and the caller gets `ScreenError::AgentNotPausable`. The hold on
+  the agent's computer-driving brain requests stays for the whole drive. A
+  release tells the agent, off the caller's path.
+- `computer_screen_drives.thaw_*`, its partial index
+  `computer_screen_drives_thaw_owed` (now only written, so it grows by one
+  entry per ended drive) and the `unpaused` end reason are left from the
+  retired freeze; nothing writes them, only the take-over work log still
+  reads `unpaused` (`DriveEnd::Unpaused`) on old rows, and a later migration
+  drops them once no replica runs the freeze.
 - Notices (`computer.screen.takeOver`/`handBack`) name the driver by name
   only and go to the agent's main loop alone (the gateway decides which
   requests those are). `claim_notices` claims them for one request for

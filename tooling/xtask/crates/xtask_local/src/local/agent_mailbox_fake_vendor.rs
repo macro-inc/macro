@@ -20,6 +20,14 @@ const CONTAINER_PORT: u16 = 8080;
 pub const API_KEY_VAR: &str = "DEADSIMPLE_API_KEY";
 /// The provisioning key the fake accepts. Not a real key.
 pub const FAKE_API_KEY: &str = "dse_fake_not_live";
+/// The env var of the webhook signing secret email_service verifies.
+pub const WEBHOOK_SECRET_VAR: &str = "DEADSIMPLE_WEBHOOK_SECRET";
+/// The secret the fake signs its `message.received` deliveries with. Not a
+/// real secret.
+pub const FAKE_WEBHOOK_SECRET: &str = "fake-vendor-webhook-secret-not-live";
+/// Where the fake posts `message.received`: email_service's webhook route on
+/// the services network.
+const WEBHOOK_URL: &str = "http://email-service:8080/email/agent-mailbox/webhooks/deadsimple";
 
 /// Whether this stack runs the fake: it is self-contained, and its resolved
 /// env names no real key.
@@ -39,6 +47,10 @@ pub fn env() -> BTreeMap<String, String> {
             format!("http://{HOST}:{CONTAINER_PORT}"),
         ),
         (API_KEY_VAR.to_string(), FAKE_API_KEY.to_string()),
+        (
+            WEBHOOK_SECRET_VAR.to_string(),
+            FAKE_WEBHOOK_SECRET.to_string(),
+        ),
     ])
 }
 
@@ -50,6 +62,10 @@ pub fn command() -> Vec<String> {
         format!("0.0.0.0:{CONTAINER_PORT}"),
         "--admin-key".to_string(),
         FAKE_API_KEY.to_string(),
+        "--webhook-url".to_string(),
+        WEBHOOK_URL.to_string(),
+        "--webhook-secret".to_string(),
+        FAKE_WEBHOOK_SECRET.to_string(),
     ]
 }
 

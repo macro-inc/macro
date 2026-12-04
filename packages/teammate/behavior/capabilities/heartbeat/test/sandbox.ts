@@ -24,8 +24,16 @@ export const sandbox = async () => {
   const other = `${root}/other`;
   const remote = `${root}/remote.git`;
   const env: Record<string, string | undefined> = { ...identity };
-  const raw = (directory: string, args: readonly string[]) =>
-    shell.run(gitCommand('git', directory, args), { env });
+  const raw = (
+    directory: string,
+    args: readonly string[],
+    extra: Readonly<Record<string, string>> = {}
+  ) => {
+    const command = gitCommand('git', directory, args);
+    return shell.run(command.argv, {
+      env: { ...env, ...extra, ...command.env },
+    });
+  };
   /** Runs git, throws if it fails, and returns what it printed. */
   const git = (directory: string, ...args: readonly string[]) =>
     output(shell, ['git', '-C', directory, ...args], { env: identity });
@@ -43,6 +51,12 @@ export const sandbox = async () => {
 
   const sent: string[] = [];
   const logged: string[] = [];
+  /** Every span the code under test made: its name and what it set. */
+  const spans: {
+    readonly name: string;
+    readonly attributes: Record<string, string | number | boolean>;
+    failed?: string;
+  }[] = [];
   const merges: string[] = [];
   const marker = { sha: '' };
   const lock = { held: false };
@@ -51,7 +65,9 @@ export const sandbox = async () => {
 
   /** The live checkout as the code under test sees it. */
   const repository = (over: Partial<Repository> = {}): Repository => ({
-    git: (args, { cwd } = {}) => raw(cwd ?? live, args),
+    // TypeScript 7.1.0-beta drops this contextual type; see heartbeat/live.ts.
+    git: (args, { cwd, env: extra }: Parameters<Repository['git']>[1] = {}) =>
+      raw(cwd ?? live, args, extra),
     remote: 'origin',
     main: 'main',
     hasRemote: async () =>
@@ -80,6 +96,19 @@ export const sandbox = async () => {
     clock,
     log: async (line) => {
       logged.push(line);
+    },
+    trace: async (name, run) => {
+      const span: (typeof spans)[number] = { name, attributes: {} };
+      spans.push(span);
+      return run({
+        set: (key, value) => {
+          span.attributes[key] = value;
+        },
+        traceparent: () => undefined,
+        fail: (category) => {
+          span.failed = category;
+        },
+      });
     },
     ...over,
   });
@@ -121,6 +150,7 @@ export const sandbox = async () => {
     exists: (path: string) => disk.exists(path),
     sent,
     logged,
+    spans,
     merges,
     marker,
     lock,

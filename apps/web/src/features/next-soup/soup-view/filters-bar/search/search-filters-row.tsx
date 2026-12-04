@@ -45,7 +45,6 @@ export function SearchFilterControls(props: {
   tags?: Pick<TagFilter, 'hasTags' | 'options' | 'defByOption'>;
   typeMenuOpen?: Accessor<boolean>;
   setTypeMenuOpen?: (open: boolean) => void;
-  onPickerClose?: () => void;
 }) {
   const facets = useSearchFacets(props.controller, props.tags);
   return (
@@ -57,7 +56,6 @@ export function SearchFilterControls(props: {
         {(facet) => (
           <SearchFacetChip
             facet={facet}
-            onPickerClose={props.onPickerClose}
             open={facet.id === 'type' ? props.typeMenuOpen : undefined}
             setOpen={facet.id === 'type' ? props.setTypeMenuOpen : undefined}
           />

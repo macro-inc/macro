@@ -5,4 +5,5 @@ mod shared;
 pub mod subscription_status;
 pub mod trial_eligibility;
 
+use shared::refuse_team_member_purchase;
 pub use shared::{PaidPlan, StripeOperationError, StripePrices, StripeSessionResponse};

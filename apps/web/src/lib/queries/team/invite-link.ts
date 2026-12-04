@@ -8,7 +8,7 @@ import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { teamKeys } from './keys';
-import { invalidateUserTeams } from './teams';
+import { invalidateAfterJoiningTeam } from './teams';
 
 function fetchTeamInviteLink() {
   return throwOnErr(() => authServiceClient.getTeamInviteLink());
@@ -80,7 +80,6 @@ export function useDeleteTeamInviteLinkMutation(
       {
         onSuccess: (_data, { teamId }) => {
           setTeamInviteLink(teamId, null);
-          toast.success('Invite link turned off');
         },
         onError: (error) => {
           console.error('Failed to turn off team invite link', error);
@@ -126,7 +125,7 @@ export function useJoinTeamByInviteLinkMutation(
       throwOnErr(() => authServiceClient.joinTeamByInviteLink(token)),
 
     ...withCallbacks<JoinTeamByInviteLinkResponse, Error, { token: string }>(
-      { onSuccess: () => invalidateUserTeams() },
+      { onSuccess: () => invalidateAfterJoiningTeam() },
       callbacks
     ),
   }));

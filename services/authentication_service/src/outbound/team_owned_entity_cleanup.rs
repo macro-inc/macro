@@ -35,7 +35,7 @@ pub struct TeamOwnedEntityCleanupAdapter<B, R> {
     internal_key: String,
     harness_url: String,
     scheduled_action_url: String,
-    computers: Arc<dyn crate::domain::computer_billing::TeamComputers>,
+    computers: Arc<dyn crate::domain::team_computers::TeamComputers>,
 }
 
 impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
@@ -50,7 +50,7 @@ impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
         registry: R,
         documents: Arc<DocumentStorageServiceClient>,
         config: TeamOwnedEntityCleanupConfig,
-        computers: Arc<dyn crate::domain::computer_billing::TeamComputers>,
+        computers: Arc<dyn crate::domain::team_computers::TeamComputers>,
     ) -> Result<Self, Report> {
         Ok(Self {
             vault_metadata,

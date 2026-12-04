@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET stopped_at = $2\n             WHERE call_id = $1 AND stopped_at IS NULL\n            RETURNING egress_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "egress_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "826fdf3e57ccb10cd0dbd3891d24e4507bd481eb2eaa90ce9a3811f783494a94"
+}

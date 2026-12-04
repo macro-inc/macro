@@ -3,7 +3,7 @@
 ## What it is
 
 Part of the Documents (collaborative editing/sync) feature — the HTTP client
-for the deployed sync service (`services/sync-service`, a Cloudflare Durable
+for the deployed sync service (`services/sync_service`, a Cloudflare Durable
 Object): document CRUD, state, surfaces, and wakeup calls.
 
 ## Start here
@@ -22,21 +22,21 @@ Object): document CRUD, state, surfaces, and wakeup calls.
 
 - Owns: the HTTP contract with the sync service.
 - Not here: the sync service's own domain/ports → `crates/sync_service`;
-  the sync service implementation itself → `services/sync-service`.
+  the sync service implementation itself → `services/sync_service`.
 
 ## Boundaries
 
 - Depends on: `macro_sync_service_jwt`, `model`, `sync_service_hex`
   (`crates/sync_service`, aliased).
 - Used by: `services/document_storage_service`, `services/agent_harness_service`,
-  `services/document_upload_finalizer_handler`, `services/agent_harness_service`,
+  `services/document_upload_finalizer_service`, `services/agent_harness_service`,
   `crates/documents`, `crates/collab_surface`, `crates/ai_tools`,
   `crates/memory`, `tooling/seed_cli`.
 
 ## Recipes
 
 - Add a new endpoint: new `src/<verb>.rs` module → `pub mod` in `src/lib.rs` →
-  method on `SyncServiceClient` → matching handler in `services/sync-service`.
+  method on `SyncServiceClient` → matching handler in `services/sync_service`.
 
 ## Checks
 

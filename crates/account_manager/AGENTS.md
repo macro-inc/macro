@@ -47,6 +47,11 @@ claims a credential once. The managed account revokes it from settings.
   pairing approval, account links and merges, and account deletion. A new route
   that mints a credential that outlives its request, changes who can sign in, or
   deletes the account must use that policy too.
+- `GET /account-managers` lists only approved and active managers of the
+  caller's own account. `GET /account-managers/with/{counterparty_id}` returns
+  the newest grant between the caller and one account, in either direction and
+  any status (`{ grant: null }` when none), for a DM to show where the pair
+  stands. Reads, like `GET /{id}`, stay open to programs.
 - The card only carries the grant id, because anyone can type message markup. It
   reads everything it shows from the server, which answers only the two accounts.
 - Revocation stops the credential immediately. It doesn't undo what the manager

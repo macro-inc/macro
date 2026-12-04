@@ -87,7 +87,9 @@ fn row(
                 ImportSource::Linear
                 | ImportSource::Notion
                 | ImportSource::Slack
-                | ImportSource::Hubspot => ImportKind::Issue,
+                | ImportSource::Hubspot
+                | ImportSource::Attio
+                | ImportSource::GoogleDrive => ImportKind::Issue,
             },
             issue.title.clone(),
             Some(issue.url.clone()),

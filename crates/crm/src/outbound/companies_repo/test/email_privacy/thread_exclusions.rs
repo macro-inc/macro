@@ -18,6 +18,7 @@ async fn thread_exclusion_is_retroactive_and_population_cannot_restore_it(
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetThreadExclusion {
                 thread_id: thread,
                 excluded: true,
@@ -49,6 +50,7 @@ async fn thread_exclusion_is_retroactive_and_population_cannot_restore_it(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetThreadExclusion {
             thread_id: thread,
             excluded: false,
@@ -76,6 +78,7 @@ async fn thread_exclusion_is_retroactive_and_population_cannot_restore_it(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::AddDomain {
             scope: EmailBlockScope::Personal,
             domain: "client.example.com".into(),
@@ -85,6 +88,7 @@ async fn thread_exclusion_is_retroactive_and_population_cannot_restore_it(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetThreadExclusion {
             thread_id: thread,
             excluded: false,
@@ -125,6 +129,7 @@ async fn thread_exclusion_does_not_affect_teammates_copy_and_is_owner_only(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetThreadExclusion {
             thread_id: mine,
             excluded: true,
@@ -144,6 +149,7 @@ async fn thread_exclusion_does_not_affect_teammates_copy_and_is_owner_only(
             repo.change_email_privacy(
                 team,
                 other,
+                &EmailPolicyActor::member(),
                 EmailPrivacyChange::SetThreadExclusion {
                     thread_id: mine,
                     excluded
@@ -156,6 +162,7 @@ async fn thread_exclusion_does_not_affect_teammates_copy_and_is_owner_only(
             repo.change_email_privacy(
                 team,
                 OWNER,
+                &EmailPolicyActor::member(),
                 EmailPrivacyChange::SetThreadExclusion {
                     thread_id: theirs,
                     excluded

@@ -49,7 +49,7 @@ const searchTypes: readonly SearchType[] = [
  * @agent
  * Search is keyword search, not semantic: pass 1-3 words that would literally appear in the item, not the user's description. Whitespace-separated terms are ANDed; for documents and email each word is a prefix and terms may match different passages, while for other kinds the query is one adjacent phrase prefix, so long phrases match nothing. Quote a multi-word phrase; use matchType 'exact' for a whole word, identifier or email address. Search a person and a topic separately. To find someone's email, search their quoted address, not their name.
  *
- * Every search reads operators in the query that choose kinds and narrow them, ANDed with its words: type:doc|task|email|channel|call|folder|agent|calendar (or their plurals, documents and mail) or a file type that narrows to documents of it, type:pdf|md|docx|canvas|spreadsheet|code|image|video|snippet|skill|other, status:not_started|in_progress|in_review|completed|canceled for tasks (or the shown name in quotes, status:"in progress", and done, todo, open) or missed|attended|unattended for calls, priority:low|medium|high|urgent, assignee: and author: (who created a task) with me, an address, or a name (any of the people in the user's contacts and team whose name it names by word starts, up to 20: assignee:ana, assignee:"ana lima"; a name naming nobody matches nothing), tag:<name>, inbox:<address>, in:#<channel>, in:<name> (the channel called that and mail with that label, each by its own; in:inbox and Mail's other views stay views), and from:me, an address or a name: who sent it, so the channel messages that person posted, the call segments they spoke and the mail from them, from:me being mail from any of the user's own inboxes and a name matching mail by the sender's name, as Mail's from:ana does. Kinds with no sender drop out, and beside in:#<channel> from: keeps to that channel. OR (in any case) between two of the same operator joins them (tag:a OR tag:b); repeated without it, each must hold (tag:a OR tag:b tag:c finds items tagged c and either a or b), except type:, status: and priority:, whose repeated values are alternatives (type:task type:doc). Quote a value with a space (tag:"team offsite"): unquoted, tag:team offsite reads tag:team and the word offsite. from:a OR from:b finds messages and calls by either but no mail; two from: beside type:call, a file type beside type:task, snippet or skill without type:doc (which keeps every document), and more than 5 distinct names across from:, assignee: and author: are refused with a 400. A minus before a word or quoted phrase (-draft, -"team lunch") leaves out every result that word would match, of every kind; one inside a word (e-mail) is part of it. A query of operators or minus words alone runs only for email (from: or in:<name> alone searches the mail they reach); any other is refused with a 400: give it a word, or list tasks by status or assignee with macro.workspace.
+ * Every search reads operators in the query that choose kinds and narrow them, ANDed with its words: type:doc|task|email|channel|call|folder|agent|calendar (or their plurals, documents and mail) or a file type that narrows to documents of it, type:pdf|md|docx|canvas|spreadsheet|code|image|video|snippet|skill|other, status:not_started|in_progress|in_review|completed|canceled for tasks (or the shown name in quotes, status:"in progress", and done, todo, open) or missed|attended|unattended for calls, priority:low|medium|high|urgent, assignee: and author: (who created a task) with me, an address, or a name (any of the people in the user's contacts and team whose name it names by word starts, up to 20: assignee:ana, assignee:"ana lima"; a name naming nobody matches nothing), tag:<name>, inbox:<address>, in:#<channel>, in:<name> (the channel called that and mail with that label, each by its own; in:inbox and Mail's other views stay views), and from:me, an address or a name: who sent it, so the channel messages that person posted, the call segments they spoke and the mail from them, from:me being mail from any of the user's own inboxes and a name matching mail by the sender's name, as Mail's from:ana does. Kinds with no sender drop out, and beside in:#<channel> from: keeps to that channel. OR (in any case) between two of the same operator joins them (tag:a OR tag:b); repeated without it, each must hold (tag:a OR tag:b tag:c finds items tagged c and either a or b), except type:, status: and priority:, whose repeated values are alternatives (type:task type:doc). Quote a value with a space (tag:"team offsite"): unquoted, tag:team offsite reads tag:team and the word offsite. from:a OR from:b finds messages, calls and events by either, and mail from either when each is me or an address, beside type:email in the query too (types: ['email'] alone reads it as Mail's own search does, each sender required), but no mail when a name is among them; two from: beside type:call, a file type beside type:task, snippet or skill without type:doc (which keeps every document), and more than 5 distinct names across from:, assignee: and author: are refused with a 400. A minus before a word or quoted phrase (-draft, -"team lunch") leaves out every result that word would match, of every kind; one inside a word (e-mail) is part of it. A query of operators or minus words alone runs for email (in:<name> alone searches the mail it reaches), and from: alone also lists the sender's channel messages and the call segments they spoke, newest first; any other is refused with a 400: give it a word, or list tasks by status or assignee with macro.workspace.
  *
  * Email search reads Gmail's operators in the query, ANDed with its words: subject:word or subject:"a phrase", from: (from:me: from any of the user's own inboxes), to: (To, Cc and Bcc), cc:, bcc:, in:inbox|signal|noise|archived|sent|drafts|calendar|shared|favorites (in:trash and in:spam find nothing: the search index never holds those folders), in:<tag or label> and label:<tag or label>, is:unread|read|starred|shared, has:attachment (or has:attachments), after:2025/01/31 and before: (a day, from its midnight in timeZone), newer_than:/older_than: with 3d, 2w, 1m or 1y, and a minus before any of them to leave matching mail out (-in:inbox, -from:ana). A query with one of these operators returns email only, except from: and in:<name>, which reach channels and calls too as above. In code mode pass the user's timeZone when the query has dates.
  *
@@ -119,7 +119,10 @@ export class SearchNamespace {
 
   /**
    * Every match across every kind of item, most relevant first, auto-paginated; `maxItems` caps the total.
-   * Break a `for await` loop to stop; no further page is fetched. A query
+   * Break a `for await` loop to stop; no further page is fetched. Each item
+   * comes once: when a later page brings more matching passages for one
+   * already yielded (a thread's messages, a chat's name and content), they
+   * are added to its `hit`. A query
    * with an email operator (`subject:`, `in:sent`, `is:unread`,
    * `after:2025/01/31`) returns email only; in code mode pass the user's
    * `timeZone` when it has dates.
@@ -156,9 +159,19 @@ export class SearchNamespace {
   ): AsyncGenerator<SearchResult> {
     const scope = new WorkspaceQuery(this.client);
     const body = await this.request(scope, query, options);
+    // A page ends where its result budget runs out, so an item whose matches
+    // fall on both sides of that point comes back on the next page.
+    const yielded = new Map<string, SearchResult>();
     yield* paginate(async (cursor) => {
       const page = await this.fetch(scope, body, options, cursor);
-      return { items: page.results, nextCursor: page.nextCursor };
+      const items = page.results.filter((result) => {
+        const key = `${result.type}:${result.entity.id}`;
+        const earlier = yielded.get(key);
+        if (earlier) addMatches(earlier.hit, result.hit);
+        else yielded.set(key, result);
+        return !earlier;
+      });
+      return { items, nextCursor: page.nextCursor };
     });
   }
 
@@ -240,6 +253,77 @@ export class SearchNamespace {
       hasMore: next_cursor != null,
     };
   }
+}
+
+/** `earlier`'s matches with those of `later` it doesn't already hold. */
+function joined<T>(earlier: T[], later: T[]): T[] {
+  const held = new Set(earlier.map((match) => JSON.stringify(match)));
+  return [
+    ...earlier,
+    ...later.filter((match) => !held.has(JSON.stringify(match))),
+  ];
+}
+
+/**
+ * Adds the matching passages a later page brings for an item to its hit
+ * from an earlier page, as one page lists every match of an item.
+ */
+function addMatches(
+  earlier: UnifiedSearchResponseItem,
+  later: UnifiedSearchResponseItem,
+): void {
+  match([earlier, later])
+    .with([{ type: 'document' }, { type: 'document' }], ([into, from]) => {
+      into.document_search_results = joined(
+        into.document_search_results,
+        from.document_search_results,
+      );
+    })
+    .with([{ type: 'email' }, { type: 'email' }], ([into, from]) => {
+      into.email_message_search_results = joined(
+        into.email_message_search_results,
+        from.email_message_search_results,
+      );
+    })
+    .with([{ type: 'chat' }, { type: 'chat' }], ([into, from]) => {
+      into.chat_search_results = joined(
+        into.chat_search_results,
+        from.chat_search_results,
+      );
+    })
+    .with([{ type: 'project' }, { type: 'project' }], ([into, from]) => {
+      into.project_search_results = joined(
+        into.project_search_results,
+        from.project_search_results,
+      );
+    })
+    .with(
+      [{ type: 'calendarEvent' }, { type: 'calendarEvent' }],
+      ([into, from]) => {
+        into.calendar_event_search_results = joined(
+          into.calendar_event_search_results,
+          from.calendar_event_search_results,
+        );
+      },
+    )
+    .with([{ type: 'call' }, { type: 'call' }], ([into, from]) => {
+      into.call_search_results = joined(
+        into.call_search_results,
+        from.call_search_results,
+      );
+    })
+    .with(
+      [{ type: 'agentSession' }, { type: 'agentSession' }],
+      ([into, from]) => {
+        into.agent_session_search_results = joined(
+          into.agent_session_search_results,
+          from.agent_session_search_results,
+        );
+      },
+    )
+    // A channel's or company's name hit and a message's single hit have no
+    // passages to add.
+    .otherwise(() => undefined);
 }
 
 /** Fail on a JavaScript caller's typo before it silently broadens the search. */

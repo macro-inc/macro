@@ -74,15 +74,19 @@ where
         Ok(shared_access)
     }
 
-    #[tracing::instrument(skip(self), err)]
-    async fn current_channel_members(
+    #[tracing::instrument(
+        skip_all,
+        fields(entity_type = %entity.entity_type, entity_id = %entity.entity_id),
+        err
+    )]
+    async fn current_accessors(
         &self,
-        channel_id: &str,
+        entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
         self.service
-            .get_current_channel_users(channel_id)
+            .get_current_entity_users(entity.entity_type, entity.entity_id.as_ref())
             .await
-            .context("failed to read current channel members")
+            .context("failed to read current entity accessors")
             .map_err(Report::into_dynamic)
     }
 }

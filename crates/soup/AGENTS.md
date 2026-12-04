@@ -4,8 +4,8 @@
 
 Backs the Home, Recent, Signal/work-feed, and GraphQL Soup query surfaces.
 Soup is the amalgamated query service: callers filter across many entity
-types (documents, channels, chats, calendar events, agent sessions, database
-rows, initiatives, ...) and get back a single unified, paginated result.
+types (documents, channels, chats, calendar events, agent sessions, databases,
+forms, database rows, initiatives, ...) and get back a single unified, paginated result.
 
 ## Start here
 
@@ -18,7 +18,8 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 - `src/domain/service/favorites.rs`, `agent_metadata.rs`: entity-kind-specific
   query logic layered onto the core service.
 - `src/outbound/pg_soup_repo.rs`: the Postgres repo, split by entity kind
-  (`database_row.rs`, `calendar_event.rs`, `agent_session.rs`, `initiative.rs`,
+  (`database.rs`, `form.rs`, `database_row.rs`, `calendar_event.rs`,
+  `agent_session.rs`, `initiative.rs`,
   `harness.rs`, `team.rs`,
   `attention.rs`, `notified.rs`, `touched.rs`) and by shape
   (`expanded/` hydrated, `unexpanded/` id-only).
@@ -157,6 +158,9 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   thread mention opened stays out until someone follows it. The notified and
   work feeds, and so the ping check, share that rule through
   `notified::agent_session_gate`.
+  Every session row also carries `owner_follows` (the owner has a follower
+  row), the same for every viewer, so a client cache can tell whether a
+  hidden session belongs in its owner's lists from the record alone.
 - A source pinned to the nil id (how CRM tabs, Home, Tasks, and GraphQL
   hydration leave a source out) runs no statement: `exclusions.rs` drops the
   email, channel, channel-thread (by thread or channel id), call, and
@@ -178,6 +182,7 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 - Extend the existing dynamic query for property sorts and date-range groups; do not rebuild its source UNION in a candidate pipeline.
 - Keep property definition IDs unchecked like existing filters/grouping; enforce item visibility through the existing source access gates.
 - Order property pages by typed key with explicit ASC/DESC and NULLS LAST, then update timestamp and descending ID; keep timestamp SQL unchanged.
+- A date without a time (no `has_time`) stored at 00:00 UTC is a calendar day: given the viewer's zone, filters, property sorts and date-range groups read it as that day's midnight in the zone (`property_date_expression`). The zone rides on what reads dates, `DateRange`, `DynamicSort::Property`, `PropertyDateRanges` and the initiative due bounds (`DueBound`), set together by `read_whole_days_in`, so every renderer of a filter (flat, grouped, `source_items`, candidate gates) agrees. Without a zone the SQL is unchanged; timed values keep their instant.
 - Validate caller DATE ranges in REST/GraphQL input conversion; render typed UTC bounds with `to_rfc3339()` and map numeric range indices to caller keys in Rust.
 - Preserve projection-backed hydration, the UUID-keyed item/fact pools, and per-group total/has-more metadata through the shared grouped response.
 - Flat property sorts omit calendar events, email, channels, calls, companies, and agent sessions; grouped reads retain calendar events and timestamp queries retain their existing sources.
@@ -268,10 +273,30 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   one row comes back. Detail joins compare the bare uuid
   (`i.id = (CASE ... END)::uuid`); `i.id::text = t.id` read the table once per
   page row.
+- Databases and forms are opt-in arms for Drive (`database.rs`, `form.rs`;
+  `expanded/dynamic/{database,form}.rs`). Their visibility matches the
+  catalogs: a form by any grant on it; a database by a grant on it, or by a
+  live form over it that the viewer edits or whose responses it may view.
+  Broad listings start from the viewer's grants, so a page costs the
+  viewer's accessible databases and forms, not the table, and runs under a
+  15 s `statement_timeout` (`bound_grant_scans`) until `source_items` holds
+  them. Write that database access as one `IN (... UNION ...)`: an `OR` of
+  two `IN`s is planned as a scan of every database filtering two hashed
+  subplans. A filter that admits only ids or folders it names checks access
+  per candidate behind `OFFSET 0` (`*_ACCESS_PER_CANDIDATE`), so hydration
+  and folder pages read their own rows, not the grant set. Grouped requests
+  run these arms only for such a filter (`DynamicArms::grouped`): groups rank
+  and count every admitted row, so a broad arm would window the whole grant
+  set on every page. Trashed items and those kept
+  out of Drive (a poll's form, and the database behind it) are left out
+  unless the filter names `trashed` or `hiddenInDrive`; `by_ids` keeps the
+  trash and access gates but not the Drive gate, since an id names the item.
 - The service does not cap the page size: inbound adapters do (500 for client
   requests). An active email or CRM-contact leg caps the merged page at 500,
   because those services clamp their own pages; the other legs take any size
   (the sync stream's id lists ask for 65,535).
+- `fetch_user_sources` always reads all of the viewer's sources in one query and returns them split (`UserSources { all, direct, team_or_channel }`; direct is `user` + active DM channel, the rest team and non-DM channel). `DocumentLiteral::ShareSource` and `ProjectLiteral::ShareSource` then narrow each document and project arm's driving `source_ids` to one of those sets, keeping `TeamOrChannel` exclusion fenced with `LIMIT 1` + `array_position` (inside `kept` on item-table paths and per-candidate on `source_items`) so stale statistics cannot unnest an anti-join across the item table.
+- `DatabaseLiteral::ShareSource` and `FormLiteral::ShareSource` read the same bound arrays as a semi-join on the viewer's grants of that source (`uuid_share_source_sql`, `idx_entity_access_source_type_entity_plain`), never a per-candidate probe: a probe per candidate runs before the page limit, over every database or form the viewer can open. Provenance is the grant on the database or form itself: a database reached only through a form over it matches neither source. The arrays bind whenever any arm names a share source (`filter_uses_share_source`); without them the literal renders `FALSE`.
 
 ## Related
 

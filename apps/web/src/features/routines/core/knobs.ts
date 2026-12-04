@@ -1,8 +1,6 @@
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
-import {
-  type RoutineKnob,
-  RoutineKnobEntityType,
-} from '@service-scheduled-action/generated/schemas';
+import type { RoutineKnob } from '@service-scheduled-action/generated/schemas/routineKnob';
+import { RoutineKnobEntityType } from '@service-scheduled-action/generated/schemas/routineKnobEntityType';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 

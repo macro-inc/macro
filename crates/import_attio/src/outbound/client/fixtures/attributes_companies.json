@@ -1,0 +1,124 @@
+{
+  "data": [
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f701",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f01"
+      },
+      "title": "Name",
+      "description": null,
+      "api_slug": "name",
+      "type": "text",
+      "is_system_attribute": true,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": false,
+      "is_default_value_enabled": false,
+      "is_archived": false,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f701",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f02"
+      },
+      "title": "Domains",
+      "description": null,
+      "api_slug": "domains",
+      "type": "domain",
+      "is_system_attribute": true,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": true,
+      "is_default_value_enabled": false,
+      "is_archived": false,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f701",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f03"
+      },
+      "title": "Tier",
+      "description": null,
+      "api_slug": "tier",
+      "type": "select",
+      "is_system_attribute": false,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": false,
+      "is_default_value_enabled": false,
+      "is_archived": false,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f701",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f9a"
+      },
+      "title": "Legacy score",
+      "description": null,
+      "api_slug": "legacy_score",
+      "type": "select",
+      "is_system_attribute": false,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": false,
+      "is_default_value_enabled": false,
+      "is_archived": true,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    }
+  ]
+}

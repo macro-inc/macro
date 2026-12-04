@@ -315,3 +315,80 @@ test('without a process search limit a client sends its searches at once', async
 
   expect(seen.most).toBe(3);
 });
+
+test('yields an item whose matches continue on the next page once, with every match', async () => {
+  const message = (id: string) => ({
+    message_id: id,
+    highlight: { content: [`plan in ${id}`] },
+  });
+  serve((request) => {
+    const url = new URL(request.url);
+    if (url.searchParams.get('cursor') === 'next')
+      return Response.json({
+        results: [
+          {
+            type: 'email',
+            thread_id: 'thread',
+            id: 'thread',
+            // m2 again: a match both pages carry counts once.
+            email_message_search_results: [message('m2'), message('m3')],
+          },
+          {
+            type: 'chat',
+            chat_id: 'chat',
+            id: 'chat',
+            name: 'Plan chat',
+            chat_search_results: [{ highlight: { content: ['the plan'] } }],
+          },
+          {
+            type: 'document',
+            document_id: 'doc',
+            id: 'doc',
+            name: 'Plan',
+            document_search_results: [],
+          },
+        ],
+      });
+    return Response.json({
+      results: [
+        {
+          type: 'email',
+          thread_id: 'thread',
+          id: 'thread',
+          email_message_search_results: [message('m1'), message('m2')],
+        },
+        {
+          type: 'chat',
+          chat_id: 'chat',
+          id: 'chat',
+          name: 'Plan chat',
+          chat_search_results: [{ highlight: { name: 'Plan chat' } }],
+        },
+      ],
+      next_cursor: 'next',
+    });
+  });
+
+  const results = [];
+  for await (const result of macro().search.all('plan')) results.push(result);
+  expect(results.map((result) => `${result.type}:${result.entity.id}`)).toEqual(
+    ['email:thread', 'chat:chat', 'document:doc'],
+  );
+  const [email, chat] = results;
+  if (email?.type !== 'email') throw new Error('expected email');
+  expect(
+    email.hit.email_message_search_results.map((hit) => hit.message_id),
+  ).toEqual(['m1', 'm2', 'm3']);
+  if (chat?.type !== 'chat') throw new Error('expected chat');
+  expect(chat.hit.chat_search_results).toHaveLength(2);
+
+  // The repeated items don't count toward maxItems.
+  const capped = [];
+  for await (const result of macro().search.all('plan', { maxItems: 3 }))
+    capped.push(result);
+  expect(capped.map((result) => `${result.type}:${result.entity.id}`)).toEqual([
+    'email:thread',
+    'chat:chat',
+    'document:doc',
+  ]);
+});

@@ -49,7 +49,10 @@ export interface StartTimerOptions {
 export interface TimerStart {
   /** The timer now running. */
   timer: Timer;
-  /** The entry saved when a timer running on another task was stopped. */
+  /**
+   * The entry saved for the timer this start stopped, on this task or
+   * another; none when it ran under half a minute.
+   */
   stopped?: TimeEntry;
 }
 
@@ -134,17 +137,22 @@ export async function timeLogged(
   return totalMinutes;
 }
 
-/** @internal `task.startTimer`. */
+/**
+ * @internal `task.startTimer`, and `plannedSession.startTimer` with the
+ * session's id.
+ */
 export async function startTimer(
   client: MacroClient,
   task: Task,
   opts: StartTimerOptions = {},
+  plannedSessionId?: string,
 ): Promise<TimerStart> {
+  const method = plannedSessionId
+    ? 'plannedSession.startTimer'
+    : 'task.startTimer';
   if (typeof opts !== 'object' || opts === null)
-    throw new MacroError(
-      'task.startTimer takes an options object, { timeZone }.',
-    );
-  rejectUnknownOptions('task.startTimer', opts, {
+    throw new MacroError(`${method} takes an options object, { timeZone }.`);
+  rejectUnknownOptions(method, opts, {
     timeZone: true,
     idempotencyKey: true,
   });
@@ -154,6 +162,7 @@ export async function startTimer(
         id: opts.idempotencyKey,
         taskId: task.id,
         timeZone: opts.timeZone,
+        plannedSessionId,
       },
     }),
     (record) => Timer.from(client, record),

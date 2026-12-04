@@ -1,4 +1,5 @@
 use super::helpers::*;
+use crate::domain::email_policy_api::EmailPolicyActor;
 use crate::domain::{
     email_policy::{EmailPolicyRepository, EmailPolicyTransaction, OpenEmailPolicy},
     email_policy_work::{EmailHistoryAuthority, EmailHistoryPopulationRepository},
@@ -151,6 +152,7 @@ async fn history_scan_rejects_a_regranted_policy_generation(pool: PgPool) -> any
         repo.change_email_privacy(
             team,
             owner,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled,
                 link_id: Some(link),

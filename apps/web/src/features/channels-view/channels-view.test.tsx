@@ -57,6 +57,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@core/context/user', () => ({
   useIsAuthenticated: () => () => mocks.authenticated(),
+  useUserId: () => () => undefined,
 }));
 vi.mock('@channel/queries/prefetch-channel-target', () => ({
   prefetchChannelTarget: mocks.prefetchTarget,
@@ -72,6 +73,10 @@ vi.mock('@channel/ChannelAccessDenied', () => ({
       </button>
     </div>
   ),
+}));
+vi.mock('./primitives/teammate-dms', () => ({
+  useListedInChat: () => () => true,
+  chatListSources: (sources: unknown) => sources,
 }));
 vi.mock('./queries/channel-list-search-pool', () => ({
   useChannelListSearchPool: () => () => [],
@@ -165,6 +170,7 @@ vi.mock('@components/app/PreviewPanel', () => ({
   ),
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
+  useSplitPanel: () => undefined,
   useSplitPanelOrThrow: () => ({
     handle: {
       setDisplayName: vi.fn(),

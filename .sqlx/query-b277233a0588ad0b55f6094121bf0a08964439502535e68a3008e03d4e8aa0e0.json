@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE crm_import_requests\n        SET completed_at = now()\n        WHERE team_id = $1 AND request_id = $2 AND record_id = $3\n          AND kind = 'contact' AND made_at IS NOT NULL AND completed_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b277233a0588ad0b55f6094121bf0a08964439502535e68a3008e03d4e8aa0e0"
+}

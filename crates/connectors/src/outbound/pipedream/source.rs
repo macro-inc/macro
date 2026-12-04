@@ -4,13 +4,14 @@
 
 use crate::domain::catalog;
 use crate::domain::models::{
-    ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces, Upstream,
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces,
+    Upstream,
 };
 use crate::domain::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
 };
 use crate::outbound::hosted_connections::{
-    Grant, HostedRepo, HostedRow, Provider, RevokeGrant, revoke_replaced,
+    Grant, HostedRepo, HostedRow, Provider, Revocation, RevokeGrant, revoke_replaced,
 };
 use crate::outbound::pipedream::api::{McpUpstreamCall, PipedreamClient};
 use crate::outbound::pipedream::models::{
@@ -58,6 +59,15 @@ pub(crate) trait PipedreamVendor: RevokeGrant {
         record: &PipedreamConnection,
         request: ApiRequest,
     ) -> Result<ApiResponse, Report>;
+
+    /// [`proxy`](Self::proxy), keeping the body byte for byte and reading
+    /// no more than `limit` bytes of it.
+    async fn proxy_bytes(
+        &self,
+        record: &PipedreamConnection,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report>;
 }
 
 #[async_trait::async_trait]
@@ -107,6 +117,17 @@ impl PipedreamVendor for PipedreamClient {
         request: ApiRequest,
     ) -> Result<ApiResponse, Report> {
         PipedreamClient::proxy(self, record, request)
+            .await
+            .into_rootcause()
+    }
+
+    async fn proxy_bytes(
+        &self,
+        record: &PipedreamConnection,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        PipedreamClient::proxy_bytes(self, record, request, limit)
             .await
             .into_rootcause()
     }
@@ -213,7 +234,11 @@ impl Source for PipedreamSource {
     #[tracing::instrument(skip(self), fields(app = %app), err)]
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, Report> {
         let listed = self.vendor.app(connect_slug(app)).await?;
-        Ok(listed.map(|_| Surfaces::new(true, true)))
+        Ok(listed.map(|_| {
+            Surfaces::new(true, true)
+                .naming_account(true)
+                .downloading(true)
+        }))
     }
 
     #[tracing::instrument(skip(self), fields(app = %app), err)]
@@ -367,6 +392,28 @@ impl Source for PipedreamSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::BestEffort)
+            .await
+    }
+
+    /// As `remove`, but a failed revocation keeps the rows and fails.
+    #[tracing::instrument(skip(self, user), fields(key = %key), err)]
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::Required).await
+    }
+}
+
+impl PipedreamSource {
+    async fn remove_revoking(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        revocation: Revocation,
+    ) -> Result<(), Report> {
         let app = app_of(key)?;
         let slugs = catalog::slugs_of(app);
         let held: Vec<HostedRow> = self
@@ -378,9 +425,8 @@ impl Source for PipedreamSource {
             .collect();
 
         for row in &held {
-            let _ = self.vendor.revoke(user, &row.account_id).await.inspect_err(
-                |error| tracing::warn!(error = ?error, "failed to delete the Pipedream account"),
-            );
+            let revoked = self.vendor.revoke(user, &row.account_id).await;
+            revocation.settle(revoked, "pipedream_account")?;
         }
 
         self.repo.delete(user, &slugs).await
@@ -415,7 +461,19 @@ impl ApiConnection for PipedreamApp {
         Some(&self.record.account_id)
     }
 
+    fn downloads_bytes(&self) -> bool {
+        true
+    }
+
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
         self.vendor.proxy(&self.record, request).await
+    }
+
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        self.vendor.proxy_bytes(&self.record, request, limit).await
     }
 }

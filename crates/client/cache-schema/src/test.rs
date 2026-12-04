@@ -77,6 +77,16 @@ fn interface_possible_types() {
     assert!(
         entity
             .possible_types
+            .contains(&"GraphqlSoupDatabase".to_owned())
+    );
+    assert!(
+        entity
+            .possible_types
+            .contains(&"GraphqlSoupForm".to_owned())
+    );
+    assert!(
+        entity
+            .possible_types
             .contains(&"GraphqlSoupReminder".to_owned())
     );
     assert!(
@@ -89,7 +99,7 @@ fn interface_possible_types() {
             .possible_types
             .contains(&"GraphqlSoupTeam".to_owned())
     );
-    assert_eq!(entity.possible_types.len(), 17);
+    assert_eq!(entity.possible_types.len(), 19);
     assert!(type_matches("GraphqlSoupDocument", "GraphqlSoupEntity"));
     assert!(type_matches("GraphqlSoupInitiative", "GraphqlSoupEntity"));
     assert!(!type_matches("GraphqlSoupItem", "GraphqlSoupEntity"));

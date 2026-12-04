@@ -5,6 +5,8 @@ import { QueryClient } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { projectTemplateApplyInput } from '../../project-templates/queries/application';
+import type { ProjectCreationInput } from '../context/projects-context';
 import { createInitiativeInput, createProjectMutation } from './create-project';
 
 const mock = vi.hoisted(() => ({ refetch: vi.fn() }));
@@ -237,3 +239,151 @@ it('does not seed or refresh a create response after a storage reset', async () 
   expect(unsubscribe).toHaveBeenCalledOnce();
   cache.clear();
 });
+
+const templateInput: ProjectCreationInput = {
+  name: 'Launch',
+  description: '',
+  shareWithTeam: false,
+  properties: [{ property: due, value: { valueType: 'DATE', value: null } }],
+  templateApplication: {
+    creationId: 'creation-id',
+    template: {
+      id: 'template-id',
+      name: 'Launch template',
+      revision: 3,
+      teamId: null,
+      canManage: true,
+      contents: {
+        propertyIds: [],
+        propertyDefaults: {},
+        descriptionMarkdown: '',
+        starterTasks: [],
+      },
+    },
+  },
+};
+
+it('keeps explicit cleared values and the creation identity in template requests', () => {
+  expect(projectTemplateApplyInput(templateInput, 'UTC')).toEqual({
+    creationId: 'creation-id',
+    templateId: 'template-id',
+    revision: 3,
+    timeZone: 'UTC',
+    clearedPropertyIds: ['due'],
+    project: {
+      name: 'Launch',
+      description: '',
+      shareWithTeam: false,
+      propertyValues: [],
+    },
+  });
+});
+
+it('routes template creation through its replay-safe adapter instead of ordinary creation', async () => {
+  const cache = new QueryClient();
+  const create = vi.fn(async () => ok(detail));
+  const apply = vi.fn(async () => detail);
+  const mutation = createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createProjectMutation(
+      { create },
+      cache,
+      () => 'viewer',
+      undefined,
+      apply
+    );
+  });
+  await expect(mutation.mutateAsync(templateInput)).resolves.toMatchObject({
+    id: 'project',
+  });
+  expect(apply).toHaveBeenCalledWith(templateInput);
+  expect(create).not.toHaveBeenCalled();
+  cache.clear();
+});
+
+it('preserves partial-creation failures for retry without using ordinary creation', async () => {
+  const cache = new QueryClient();
+  const create = vi.fn(async () => ok(detail));
+  const apply = vi.fn(async () => {
+    throw new Error('Retry the same template creation');
+  });
+  const mutation = createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createProjectMutation(
+      { create },
+      cache,
+      () => 'viewer',
+      undefined,
+      apply
+    );
+  });
+  await expect(mutation.mutateAsync(templateInput)).rejects.toThrow(
+    'Retry the same template creation'
+  );
+  expect(create).not.toHaveBeenCalled();
+  expect(templateInput.templateApplication?.creationId).toBe('creation-id');
+  cache.clear();
+});
+
+it('replays the exact request when mutable form or template values have changed', () => {
+  const input = structuredClone(templateInput);
+  if (!input.templateApplication) throw new Error('Expected template intent');
+  const request = projectTemplateApplyInput(input, 'UTC');
+  input.templateApplication.request = request;
+  input.templateApplication.template.revision = 99;
+  input.name = 'Changed';
+  input.properties = [];
+  const retry = projectTemplateApplyInput(input, 'Pacific/Auckland');
+  expect(retry).toEqual(request);
+  expect(retry).not.toBe(request);
+});
+
+it.each([100, 200])(
+  'keeps post-template hydration constant with %i unrelated cache rows',
+  async (count) => {
+    const cache = new QueryClient();
+    for (let index = 0; index < count; index++)
+      cache.setQueryData(['unrelated', index], { id: index });
+    const host = { ...createNoopCacheHost(), disabled: false };
+    const write = vi.spyOn(host, 'writeQuery');
+    const hydrate = vi.fn(async () => detail);
+    const mutation = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createProjectMutation(
+        { create: async () => ok(detail) },
+        cache,
+        () => 'viewer',
+        () => host,
+        hydrate
+      );
+    });
+    const start = performance.now();
+    const result = await mutation.mutateAsync(templateInput);
+    const firstMs = performance.now() - start;
+    expect(result.id).toBe('project');
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(2);
+    cache.setQueryData(['unrelated', 0], { id: 'changed' });
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    cache.setQueryData(['initiative', 'project'], {
+      ...detail,
+      name: 'Changed',
+    });
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    if (process.env.CACHE_QUERY_REVIEW)
+      process.stdout.write(
+        JSON.stringify({
+          query: 'post-template-hydration',
+          count,
+          requestedIds: 1,
+          returned: 1,
+          rendered: 1,
+          cacheEdgeWrites: 2,
+          unrelatedWriteReads: 0,
+          oneRowUpdateReads: 0,
+          firstMs,
+        }) + '\n'
+      );
+    cache.clear();
+  }
+);

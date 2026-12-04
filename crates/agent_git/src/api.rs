@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::models::RepoToken;
+use crate::domain::profile::ProfileChange;
 use crate::domain::template::PersonaSeed;
 use crate::domain::voice::VoiceConfig;
 
@@ -36,6 +37,18 @@ pub struct SetVoiceRequest {
     pub team_id: Uuid,
     /// The new `config/voice.json`.
     pub voice: VoiceConfig,
+}
+
+/// Commit a team admin's rename or job description change to the agent's
+/// repo.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetProfileRequest {
+    /// The agent's team, already authorized by the caller.
+    pub team_id: Uuid,
+    /// What changes.
+    #[serde(flatten)]
+    pub change: ProfileChange,
 }
 
 /// Recover a missing repo with the credential saved in its computer persona.
@@ -77,4 +90,51 @@ impl std::fmt::Debug for CreatedRepoResponse {
             .field("clone_url", &self.clone_url)
             .finish_non_exhaustive()
     }
+}
+
+/// Mint a clone token for the agent's repo (a team admin's Macro credential).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateCloneTokenRequest {
+    /// The agent whose repo to clone.
+    pub agent_user_id: MacroUserIdStr<'static>,
+}
+
+/// A clone URL carrying a fresh clone token, returned once.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneTokenResponse {
+    /// `https://x:<token>@<host>/agent-git/<agent>.git`: read only, for one
+    /// clone, until `expires_at`.
+    pub clone_url: String,
+    /// When the token stops working, used or not.
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    /// The same, as seconds from now, for a client whose clock is off.
+    pub expires_in_seconds: i64,
+}
+
+impl std::fmt::Debug for CloneTokenResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CloneTokenResponse")
+            .field("expires_at", &self.expires_at)
+            .field("expires_in_seconds", &self.expires_in_seconds)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How many agents a listing returns.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnansweredQuery {
+    /// At most this many.
+    pub limit: u32,
+}
+
+/// A list of agents.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsResponse {
+    /// The agents' Macro users.
+    pub agents: Vec<MacroUserIdStr<'static>>,
 }

@@ -1,5 +1,6 @@
 import { AgentRuntime } from '@app/features/runtime-sharing/views/AgentRuntime';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
+import { getShownEmailFor } from '@core/user';
 import IconCheck from '@icon/system/regular/check.svg';
 import { debounce } from '@solid-primitives/scheduled';
 import { Surface } from '@ui';
@@ -22,14 +23,16 @@ type UserTooltipProps = UserCardTarget & {
  */
 export function UserTooltip(props: UserTooltipProps) {
   const actions = useUserCardActions(() => props);
+  const email = () => getShownEmailFor(props.id, props.email);
 
   // Determine avatar props based on what we have
   const avatarProps = () => {
     if (props.id) {
       return { id: props.id, photoUrl: props.photoUrl } as const;
     }
-    if (props.email) {
-      return { email: props.email, photoUrl: props.photoUrl } as const;
+    const shown = email();
+    if (shown) {
+      return { email: shown, photoUrl: props.photoUrl } as const;
     }
     // Fallback - use email even if empty to satisfy the union type
     return { email: '?', photoUrl: props.photoUrl } as const;
@@ -50,8 +53,10 @@ export function UserTooltip(props: UserTooltipProps) {
 
           <div class="flex-1 min-w-0">
             <div class="text-sm font-medium truncate">{props.displayName}</div>
-            <Show when={props.email && props.email !== props.displayName}>
-              <div class="text-xs opacity-60 truncate">{props.email}</div>
+            <Show when={email() !== props.displayName && email()}>
+              {(shown) => (
+                <div class="text-xs opacity-60 truncate">{shown()}</div>
+              )}
             </Show>
           </div>
         </div>

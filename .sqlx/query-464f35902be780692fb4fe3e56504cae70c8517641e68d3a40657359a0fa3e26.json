@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT computer.id FROM hosted_runtime computer\n            WHERE computer.id = $1 AND computer.agent_user_id IS NOT NULL\n              AND computer.hibernated_at IS NULL AND computer.host_id = ANY($4)\n              AND computer.state->'phase'->>'phase' = 'running'\n              AND ($2::text IS NULL OR computer.runtime_channel = $2\n                   OR ($3 AND computer.runtime_channel IS NULL))\n            FOR UPDATE OF computer\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "464f35902be780692fb4fe3e56504cae70c8517641e68d3a40657359a0fa3e26"
+}

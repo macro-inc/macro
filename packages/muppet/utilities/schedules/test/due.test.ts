@@ -76,14 +76,36 @@ describe('due', () => {
 
   test('fires what is due, misses what is too late, and reports what is broken', () => {
     const verdict = due(table, at('2026-11-09T09:30:00Z'), 'UTC');
-    expect(verdict.fire.map(({ name, due }) => `${name} ${due}`)).toEqual([
+    expect(
+      verdict.fire.map(
+        ({ name, due, late }) => `${name} ${due}${late ? ' late' : ''}`
+      )
+    ).toEqual([
       'poll 2026-11-09T09:30:00Z',
-      'caught 2026-11-09T08:00:00Z',
+      'caught 2026-11-09T08:00:00Z late',
+      'reminder 2026-11-09T06:00:00Z late',
     ]);
     expect(verdict.miss.map(({ name, due }) => `${name} ${due}`)).toEqual([
       'hourly 2026-11-09T08:00:00Z',
-      'reminder 2026-11-09T06:00:00Z',
     ]);
     expect(verdict.errors.map(({ name }) => name)).toEqual(['broken']);
+  });
+
+  test('an at within its grace fires on time; past it, late but never missed', () => {
+    const reminder = { reminder: entry({ at: '2026-11-09T09:00:00Z' }) };
+    const onTime = due(reminder, at('2026-11-09T09:59:00Z'), 'UTC');
+    expect(onTime.fire).toEqual([
+      { name: 'reminder', due: at('2026-11-09T09:00:00Z'), kind: 'once' },
+    ]);
+    const days = due(reminder, at('2026-11-12T09:00:00Z'), 'UTC');
+    expect(days.fire).toEqual([
+      {
+        name: 'reminder',
+        due: at('2026-11-09T09:00:00Z'),
+        kind: 'once',
+        late: true,
+      },
+    ]);
+    expect(days.miss).toEqual([]);
   });
 });

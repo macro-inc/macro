@@ -22,8 +22,11 @@ Email: [frontend architecture](architecture/email.md) and
 
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
+Macro computers: [architecture](architecture/macro-computers.md), the
+[setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the
-[Firecracker rollout](runbooks/firecracker-computers-rollout.md), and the
+[Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
+[agent teammates on production](runbooks/agent-teammates-prod.md).
 
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).

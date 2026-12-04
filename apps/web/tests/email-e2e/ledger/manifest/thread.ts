@@ -992,27 +992,25 @@ export const thread = {
       id: 'STL-076',
       surface: 'SL-28',
       fn: ['F-069'],
-      state: 'toast "Marked as unread" / "Failed to mark as unread"',
-      trigger: 'mark unread from thread',
+      state: 'toast "Failed to mark as unread"',
+      trigger: 'mark unread from thread fails',
       source: [READ],
       toasts: [
-        'src/features/email-thread/thread-read-adapter.ts#Marked as unread',
         'src/features/email-thread/thread-read-adapter.ts#Failed to mark as unread',
       ],
-      note: 'the unread toggle and title menu report the settled write after the thread closes, including a write queued behind the opening read; the success toast is hidden on mobile (was STL-609, STL-610)',
+      note: 'the unread toggle and title menu report a refused write after the thread closes, including a write queued behind the opening read; a write that goes through raises no notice: the thread closes (STL-611) or the envelope turns to Mark as read (STL-072) (was STL-609, STL-610)',
     },
     {
       id: 'STL-077',
       surface: 'SL-28',
       fn: ['F-068'],
-      state: 'toast "Marked as read" / "Failed to mark as read"',
-      trigger: 'mark read from thread',
+      state: 'toast "Failed to mark as read"',
+      trigger: 'mark read from thread fails',
       source: [READ],
       toasts: [
-        'src/features/email-thread/thread-read-adapter.ts#Marked as read',
         'src/features/email-thread/thread-read-adapter.ts#Failed to mark as read',
       ],
-      note: 'the success toast is hidden on mobile; the same toasts are raised from the unread toggle and the title menu (was STL-609, STL-610)',
+      note: 'the same toast is raised from the unread toggle and the title menu; a write that goes through raises no notice: the envelope turns to Mark as unread (STL-072) (was STL-609, STL-610)',
     },
     {
       id: 'STL-105',
@@ -1155,12 +1153,10 @@ export const thread = {
       id: 'STL-092',
       surface: 'SL-39',
       fn: ['F-127'],
-      state: 'toast "Download failed"',
+      state: 'toast "Unable to download file"',
       trigger: 'attachment download fails',
-      source: [ATTACHMENTS],
-      toasts: [
-        'src/features/email-message/attachment-action-adapter.ts#Download failed',
-      ],
+      // The shared file download controller raises it, outside email's code.
+      source: [ATTACHMENTS, 'src/lib/core/util/createFileDownload.ts'],
     },
     {
       id: 'STL-093',
@@ -1263,7 +1259,7 @@ export const thread = {
       trigger:
         'create an event from a thread before the first writable calendar is discovered',
       source: [
-        'src/features/calendar/components/composer/event-form-parts.tsx',
+        'src/features/calendar/components/composer/actions/ComposerSubmit.tsx',
       ],
       viewports: ['desktop'],
       providers: ['gmail'],

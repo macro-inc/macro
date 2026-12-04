@@ -42,7 +42,7 @@ export type VoiceContext = Base & { readonly voice: Voice };
  *
  * The first line it prints is `{"callId","dir"}` (unless `echo` printed
  * events first). Events from t=0 are in the call's directory, with a WAV per
- * voice and the process id. It leaves 30 s after the last human, 60 s if
+ * voice and the process id. It leaves as the last human goes, 60 s if
  * nobody came, on SIGTERM or SIGINT, when asked to hang up, and on SIGUSR2
  * after saying the line in the leave file for its pid.
  *

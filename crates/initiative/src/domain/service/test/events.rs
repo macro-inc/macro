@@ -149,3 +149,162 @@ async fn appearance_validates_and_records_only_changes() {
         }
     }
 }
+
+/// A service whose successive audience reads answer `audiences`, publishing to `events`.
+fn service_reading_audiences(
+    repo: MockInitiativeRepo,
+    audiences: Vec<Vec<MacroUserIdStr<'static>>>,
+    events: Arc<Events>,
+) -> (
+    TestService,
+    Arc<Mutex<std::collections::VecDeque<Vec<MacroUserIdStr<'static>>>>>,
+) {
+    let resources = super::reads::FakeResources::default();
+    resources.audiences.lock().unwrap().extend(audiences);
+    let remaining = resources.audiences.clone();
+    let service = InitiativeServiceImpl::new(
+        repo,
+        MockInitiativeDescriptionSurfaces::new(),
+        Arc::new(resources),
+    )
+    .with_event_publisher(events);
+    (service, remaining)
+}
+
+fn updated_lost_access(events: &Events) -> Vec<MacroUserIdStr<'static>> {
+    let recorded = events.0.lock().unwrap();
+    let [InitiativeTopicEvent::Updated(change)] = recorded.as_slice() else {
+        panic!("one update, got {recorded:?}")
+    };
+    change.lost_access.clone()
+}
+
+fn link_share_off() -> UpdateSharePermissionRequestV2 {
+    UpdateSharePermissionRequestV2 {
+        link_share: Some(None),
+        link_share_access_level: None,
+        team_share_access_level: None,
+        channel_share_permissions: None,
+    }
+}
+
+#[tokio::test]
+async fn removing_a_member_names_the_users_it_left_out() {
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_get_detail()
+        .return_once(|_| Box::pin(async { Ok(Some(detail(vec![user(MEMBER)]))) }));
+    repo.expect_update()
+        .return_once(|_| Box::pin(async { Ok(detail(Vec::new())) }));
+    let events = Arc::new(Events::default());
+    // OTHER keeps access another way (say, through the team).
+    let (service, remaining) = service_reading_audiences(
+        repo,
+        vec![
+            vec![user(OWNER), user(MEMBER), user(OTHER)],
+            vec![user(OWNER), user(OTHER)],
+        ],
+        events.clone(),
+    );
+
+    service
+        .update(
+            owner_edit_receipt(),
+            UpdateInitiativeRequest {
+                member_ids: Some(Vec::new()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("updated");
+
+    assert_eq!(updated_lost_access(&events), vec![user(MEMBER)]);
+    assert!(
+        remaining.lock().unwrap().is_empty(),
+        "read before and after"
+    );
+}
+
+#[tokio::test]
+async fn unsharing_names_every_viewer_it_left_out() {
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_update()
+        .withf(|args| args.share_permission == Some(link_share_off()))
+        .return_once(|_| Box::pin(async { Ok(detail(Vec::new())) }));
+    let events = Arc::new(Events::default());
+    let (service, _) = service_reading_audiences(
+        repo,
+        vec![
+            vec![user(OWNER), user(MEMBER), user(OTHER)],
+            vec![user(OWNER)],
+        ],
+        events.clone(),
+    );
+
+    service
+        .update(
+            owner_edit_receipt(),
+            UpdateInitiativeRequest {
+                share_permission: Some(link_share_off()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("updated");
+
+    assert_eq!(
+        updated_lost_access(&events),
+        vec![user(MEMBER), user(OTHER)]
+    );
+}
+
+#[tokio::test]
+async fn a_rename_reads_no_audience_and_names_no_one() {
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_update()
+        .return_once(|_| Box::pin(async { Ok(detail(vec![user(MEMBER)])) }));
+    let events = Arc::new(Events::default());
+    let (service, remaining) =
+        service_reading_audiences(repo, vec![vec![user(OWNER)]], events.clone());
+
+    service
+        .update(
+            edit_receipt(),
+            UpdateInitiativeRequest {
+                name: Some("Renamed".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("updated");
+
+    assert!(updated_lost_access(&events).is_empty());
+    assert_eq!(remaining.lock().unwrap().len(), 1, "no audience read");
+}
+
+#[tokio::test]
+async fn an_unreadable_audience_still_saves_and_names_no_one() {
+    // The read after the write fails: nobody is named, since anyone in the
+    // first read may still have access.
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_get_detail()
+        .return_once(|_| Box::pin(async { Ok(Some(detail(vec![user(MEMBER)]))) }));
+    repo.expect_update()
+        .times(1)
+        .return_once(|_| Box::pin(async { Ok(detail(Vec::new())) }));
+    let events = Arc::new(Events::default());
+    let (service, _) =
+        service_reading_audiences(repo, vec![vec![user(OWNER), user(MEMBER)]], events.clone());
+
+    service
+        .update(
+            owner_edit_receipt(),
+            UpdateInitiativeRequest {
+                member_ids: Some(Vec::new()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("the write does not depend on the audience");
+
+    assert!(updated_lost_access(&events).is_empty());
+}

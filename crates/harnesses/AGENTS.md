@@ -104,8 +104,9 @@ before acting"); paired machines keep it off until their owner turns it on.
   `ComputerTeamAgents` port (hosted_runtimes' `PgComputerAgents`). The usable
   list, the directory and a patch's answer set `team_agent_user_id`, and
   `HarnessTeamAgents::harness_team_agent` (trusted) answers for one harness;
-  bots and the session opener refuse such a harness. It stays in the listings,
-  where Connect Claude plan finds it by `computer_id`.
+  bots and the session opener refuse such a harness. `authorize_harness` sets
+  it too, so the Claude sign-in routes refuse an agent teammate's computer. It
+  stays in the listings, where the DM banner finds it by `computer_id`.
 
 ## Recipes
 

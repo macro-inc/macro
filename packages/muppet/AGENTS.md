@@ -25,7 +25,9 @@ fails isn't run.
   of typed functions, and how scripts run (in the agent's process, or each in
   its own with `inSubprocess`).
 - `utilities/scripts/index.ts`: the type checker and loader for
-  scripts.
+  scripts; checking a script apart from running it (`scriptCheck`,
+  `sourceHash`); and a checker served on another thread
+  (`serveChecker`, `checkerClient`).
 - `utilities/greeting/index.ts`: a new agent's first hello, and the model
   for a utility that is a behavior with every port injected.
 - `examples/`: two small agents that run without credentials.
@@ -34,7 +36,8 @@ fails isn't run.
 
 - Owns: the behavior, event, hook, capability and runtime mechanisms; the
   Claude Code agent; utilities any agent can use (schedules, jobs,
-  credentials, browser (a running Chromium's tab over CDP), Macro chat, failures, time,
+  credentials, browser (a running Chromium's tab over CDP), Macro chat, failures,
+  telemetry (the agent's own recent spans, kept in memory), time,
   greeting (a new agent's first hello to its owner, from the agent's own prompt file)).
 - Not here: any particular agent's prompts, memory or product logic →
   the agent's own repository, started from `../starter-agent`, running the
@@ -64,8 +67,8 @@ in `packages/sdk`:
 - Follow `STYLE.md`: no type casts, no classes, pure functions with every
   dependency injected, and no path that isn't a variable.
 - The library does no IO of its own and holds no paths: an agent's context
-  provides both. A program a utility needs on the system (chromium, ffmpeg,
-  sops) is provided by the agent's image (`nix/macro-box`), not by a flake
+  provides both. A program a utility needs on the system (chromium,
+  ffmpeg) is provided by the agent's image (`nix/macro-box`), not by a flake
   here.
 - Temporal comes from `temporal-polyfill`, installed by `utilities/time` and
   each package's `bunfig.toml` preload: the repo's Bun (1.3) has none. A new
@@ -75,10 +78,10 @@ in `packages/sdk`:
 - A capability is a module of ordinary typed functions: the context first,
   then one input object. There are no input or output schemas; zod is only
   for data another program produced.
-- Credentials: `sopsCredentials` (self-hosted), `envFileCredentials` over
-  `parseEnvFile` (a hosted agent's enrollment file, read-only), and
-  `withheldCredentials` (names only, for a script's own process).
-- The Claude Code tools are `RunCapabilityScript` and `DescribeCapabilities`
+- Credentials: `envFileCredentials` over `parseEnvFile` (the enrollment's
+  credentials file, read-only: the only source), and `withheldCredentials`
+  (names only, for a script's own process).
+- The code-mode tools are `RunCapabilityScript` and `DescribeCapabilities`
   (`agents/code-tools.ts`): never Macro's own MCP tool names (`ExecuteCode`,
   `DescribeCodeTools`, `ReadCodeDocs`), which an agent may also be given. An
   agent passes both sets to the greeting's `unsayable` as its own words.
@@ -89,9 +92,10 @@ in `packages/sdk`:
   a change to an exported function is a breaking change for every agent.
 - `apiLevel` in `package.json` is the API an agent's code may rely on, and
   `api.json` records what each level exports (`core/test/api.test.ts` checks
-  it). The API only grows: a level keeps everything the one before had, so
-  code that needs a level runs on any image at or above it, and a removal is
-  never allowed. The snapshot holds names, not signatures: a changed signature
+  it). A released level's entry never changes. A name nothing uses (the
+  teammate package, the starter, the examples) may leave at a new level:
+  agents' own code builds on the teammate package, not on muppet directly.
+  The snapshot holds names, not signatures: a changed signature
   is a breaking change it doesn't catch. Raise `apiLevel` with any change to
   what the library exports, in its own change, ahead of the
   `packages/teammate` change that uses it: the teammate package declares

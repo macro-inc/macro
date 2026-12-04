@@ -28,6 +28,7 @@ import type {
 import { match } from 'ts-pattern';
 import {
   isTaskDateSort,
+  searchKeepsTaskSort,
   taskPropertySort,
   taskSortDirection,
 } from '../constants';
@@ -126,6 +127,11 @@ export type BuildTaskQueryOptions = {
   dueDate?: TaskDatePredicate;
   startDate?: TaskDatePredicate;
   calendar?: DateBucketBoundaries;
+  /**
+   * The viewer's zone, sent while whole days are on so the server reads a
+   * date without a time held at 00:00 UTC as that day there.
+   */
+  timeZone?: string;
   searching?: boolean;
   /** Only tasks whose property references this entity. */
   reference?: TaskReferenceScope;
@@ -149,12 +155,17 @@ function taskSoupSort(options: BuildTaskQueryOptions): TaskSoupSort {
   const primarySort = options.sort[0];
   const requestedSort = primarySort?.id ?? 'updated_at';
   const featureSort =
-    (options.searching || options.nameContains) && isTaskDateSort(requestedSort)
+    (options.searching || options.nameContains) &&
+    !searchKeepsTaskSort(requestedSort)
       ? 'updated_at'
       : requestedSort;
   const propertySort = taskPropertySort(featureSort);
   let sortDirection = SORT_DIRECTIONS[taskSortDirection(featureSort)];
-  if (primarySort?.reversed && !isTaskDateSort(featureSort)) {
+  if (
+    primarySort?.reversed &&
+    featureSort === requestedSort &&
+    !isTaskDateSort(featureSort)
+  ) {
     sortDirection = sortDirection === 'ASC' ? 'DESC' : 'ASC';
   }
   const sortMethod = match(featureSort)
@@ -195,6 +206,7 @@ export function buildFlatTaskSoupInput(
     sortPropertyDefinitionId,
     sortDirection,
     filters: buildTaskSoupFilters(options),
+    ...(options.timeZone && { timeZone: options.timeZone }),
   };
 }
 
@@ -216,6 +228,7 @@ export function buildTaskSoupInput(
     sortPropertyDefinitionId,
     sortDirection,
     filters: buildTaskSoupFilters(options),
+    ...(options.timeZone && { timeZone: options.timeZone }),
   };
 }
 

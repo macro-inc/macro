@@ -1,10 +1,9 @@
 import {
   Company,
+  CompanyRecordActions,
   type CompanySection,
   CompanyTabs,
-  CompanyVisibilityButton,
 } from '@app/features/crm/crm-company';
-import { CrmCopyLinkButton } from '@app/features/crm/crm-link';
 import { useOpenMergedRecord } from '@app/features/crm/crm-merged-record';
 import {
   type CrmRecordBlockProps,
@@ -13,7 +12,6 @@ import {
   mergedRecordBlockContent,
   recordLocationOpener,
 } from '@app/features/crm/crm-record-block';
-import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { CollapsibleHeaderItem } from '@components/app/split-layout/components/CollapsibleItem';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
@@ -99,11 +97,8 @@ export function CompanyBlockAdapter(props: CrmRecordBlockProps) {
           </CollapsibleHeaderItem>
         </SplitHeaderLeft>
         <SplitHeaderRight>
-          <HeaderIsland class="p-0">
-            <HeaderActionGroup label="Company actions">
-              <CrmCopyLinkButton grouped type="company" id={companyId} />
-              <CompanyVisibilityButton grouped companyId={companyId} />
-            </HeaderActionGroup>
+          <HeaderIsland class="flex items-center gap-2 p-0">
+            <CompanyRecordActions companyId={companyId} />
           </HeaderIsland>
         </SplitHeaderRight>
       </Show>
@@ -111,6 +106,7 @@ export function CompanyBlockAdapter(props: CrmRecordBlockProps) {
         <Company
           companyId={companyId}
           section={section()}
+          onShowEmails={() => setSection('emails')}
           onMerged={(id) => openMerged({ type: 'company', id })}
         />
       </ParamsProvider>

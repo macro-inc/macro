@@ -147,6 +147,8 @@ export type ChannelRailActivationMetadata = {
 export type ChannelsRailContext = {
   railId: string;
   list: ListController<ChannelRailRow, ChannelRailActivationMetadata>;
+  /** Gives the list the keyboard back on its focused row. */
+  focusList: () => void;
   sectionsEnabled: Accessor<boolean>;
   tab: Accessor<ChannelsTab>;
   selectTab: (tab: ChannelsTab) => void;

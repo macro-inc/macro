@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import ts from 'typescript6';
 import type { SearchPage } from '../src/features/documentation/core/page-search';
 import { FEATURE_PAGES } from '../src/features/marketing/core/navigation';
 import { workspaceFeatures } from '../src/features/marketing/core/workspace-features';

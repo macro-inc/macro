@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.provider_id, m.provider_thread_id,\n                  s.send_time AS \"send_time?\", s.sent AS \"sent?\", s.delivery_status AS \"delivery_status?\"\n           FROM email_messages m\n           LEFT JOIN email_scheduled_messages s ON s.link_id = m.link_id AND s.message_id = m.id\n           WHERE m.id = $1 AND m.link_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "provider_thread_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "send_time?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "sent?",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "delivery_status?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ca1aa24d0ac0ef84762b211be1978bd5a050c14350c803abd44c6799de1450c6"
+}

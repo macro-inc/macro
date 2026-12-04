@@ -148,13 +148,15 @@ async fn activity_updates_streams_content_free_invalidation() {
         .finish();
     let mut responses = Box::pin(schema.execute_stream(
         async_graphql::Request::new(
-            "subscription { activityUpdates { __typename ... on GraphqlActivityInvalidation { refresh } } }",
+            "subscription { activityUpdates { __typename ... on GraphqlActivityInvalidation { refresh entityIds } } }",
         )
         .data(user_id),
     ));
 
     sender
-        .send(ActivitySubscriptionUpdate::Invalidated)
+        .send(ActivitySubscriptionUpdate::Invalidated {
+            entity_ids: Some(vec!["doc-1".to_owned()]),
+        })
         .await
         .expect("subscription remains open");
 
@@ -168,6 +170,10 @@ async fn activity_updates_streams_content_free_invalidation() {
         "GraphqlActivityInvalidation"
     );
     assert_eq!(data["activityUpdates"]["refresh"], true);
+    assert_eq!(
+        data["activityUpdates"]["entityIds"],
+        serde_json::json!(["doc-1"])
+    );
 }
 
 #[tokio::test]

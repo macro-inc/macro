@@ -11,7 +11,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { unreadFilterFn } from '@entity/utils/filter';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { children, createSignal, type JSX, Show } from 'solid-js';
 import { AgentCreateMenu } from '../../components/AgentsSidebar';
 import { AgentsSidebarFooter } from '../../components/agents-sidebar/footer';
 import { AgentsSidebarHeader } from '../../components/agents-sidebar/header';
@@ -38,12 +38,15 @@ import { createConversationList } from '../../primitives/conversation-list';
 import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
+import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   ownerId?: string;
   sort: ConversationSort;
   onSortChange: (sort: ConversationSort) => void;
   activePage?: AgentsPage;
+  /** The team's agent teammates, above the conversation lists. */
+  teammates?: JSX.Element;
   onOpenPage: (page: AgentsPage) => void;
   onCreateAgent: (kind: AgentKind) => void;
   onCreateRoutine: () => void;
@@ -69,6 +72,7 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
 
 export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const panel = useSplitPanelOrThrow();
+  const teammates = children(() => props.teammates);
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [conversationsOpen, setConversationsOpen] = createSignal(true);
   const [favoritesOpen, setFavoritesOpen] = createSignal(true);
@@ -123,7 +127,12 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     getKey: (row) => row.id,
     isSelectable: () => false,
   });
-  const list = toEntityActionListState({ controller, getEntity: (row) => row });
+  let rowsRoot: HTMLDivElement | undefined;
+  const list = toEntityActionListState({
+    controller,
+    getEntity: (row) => row,
+    restoreFocus: (id) => focusConversationRow(rowsRoot, id),
+  });
   const changeSearchOpen = (open: boolean) => {
     setSearchOpen(open);
     if (!open) props.onSearchChange('');
@@ -194,9 +203,19 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
           />
         </ViewSidebar.Primary>
         <ViewSidebar.Content
-          class="gap-2 overflow-hidden pt-2"
+          ref={(element) => {
+            rowsRoot = element;
+          }}
+          tabIndex={-1}
+          // With teammates above, the content scrolls as a whole so they can
+          // all show and the lists below stay in reach.
+          class={cn(
+            'gap-2 pt-2 outline-none',
+            teammates() ? 'overflow-y-auto' : 'overflow-hidden'
+          )}
           style={{ '--pinned-section-cap': pinnedSectionCap() }}
         >
+          {teammates()}
           <Show when={listState.waiting().length > 0}>
             <section
               class="flex min-h-0 max-h-(--pinned-section-cap) shrink-0 flex-col"
@@ -280,7 +299,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onOpenChange={setConversationsOpen}
             class={cn(
               'flex min-h-0 flex-col',
-              conversationsOpen() ? 'flex-1' : 'shrink-0'
+              conversationsOpen() ? 'flex-1' : 'shrink-0',
+              // Room for a few conversations however tall the teammates grow.
+              teammates() && conversationsOpen() && 'min-h-56'
             )}
           >
             <CollapsibleSection.Header>

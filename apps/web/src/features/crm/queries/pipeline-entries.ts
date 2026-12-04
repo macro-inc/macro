@@ -1,5 +1,8 @@
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
-import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import {
+  buildGraphqlCrmContactSoupInput,
+  buildGraphqlEntitySoupInput,
+} from '@queries/soup/graphql/entity-input';
 import {
   type CrmPipelineEntryFieldsFragment,
   CrmRecordPipelineEntriesDocument,
@@ -127,26 +130,13 @@ export function toPipelineEntry(
   };
 }
 
-const NIL_ENTITY_ID = '00000000-0000-0000-0000-000000000000';
-
 /** A one-record soup query for a company or a contact. */
 export function pipelineEntriesInput(
   record: PipelineEntryRecord
 ): SoupInput | undefined {
-  if (record.type === 'company')
-    return buildGraphqlEntitySoupInput('COMPANY', record.id);
-  // Contacts join soup only through their opt-in filter, so start from a query that excludes every other item.
-  const input = buildGraphqlEntitySoupInput('COMPANY', NIL_ENTITY_ID);
-  if (!input?.initial) return undefined;
-  return {
-    initial: {
-      ...input.initial,
-      filters: {
-        ...input.initial.filters,
-        crmContactFilter: { literal: { id: record.id } },
-      },
-    },
-  };
+  return record.type === 'company'
+    ? buildGraphqlEntitySoupInput('COMPANY', record.id)
+    : buildGraphqlCrmContactSoupInput(record.id);
 }
 
 /**

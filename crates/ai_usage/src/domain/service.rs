@@ -116,6 +116,7 @@ where
             entity: event.entity,
             agent_api_key_id: event.agent_api_key_id,
             agent_session_id: event.agent_session_id,
+            agent_user_id: event.agent_user_id,
             cost,
         };
 

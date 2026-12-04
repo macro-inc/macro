@@ -2,10 +2,6 @@
 
 use super::*;
 
-/// How long a pending item change may still be in flight at the provider
-/// (well past its client timeout) before another guard holder settles it.
-pub(super) const PENDING_SETTLE_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
 impl CustomerRepositoryImpl {
     pub(super) async fn billing_guard(
         locks: &sqlx::PgPool,
@@ -22,46 +18,16 @@ impl CustomerRepositoryImpl {
         Ok(guard)
     }
 
-    /// Serialize a mutation of subscription `id` with every other one. A
-    /// change an earlier holder left pending (its outcome never learned) is
-    /// finished first, so it can never wedge the subscription. Its sender no
-    /// longer holds the guard, but its request may outlive it (a dropped
-    /// request future, or a sender that died mid-send), so a change younger
-    /// than [`PENDING_SETTLE_AFTER`] is not abandoned: its exact request is
-    /// sent again under its own `Idempotency-Key` (see
-    /// [`Self::finish_in_flight_locked`]). An older one is settled by the
-    /// provider's marker. `operation` is the caller's own change, which it
-    /// replays.
+    /// Serialize a mutation of subscription `id` with every other one.
     pub(super) async fn subscription_guard(
         &self,
         id: &stripe::SubscriptionId,
-        operation: Option<&str>,
     ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, CustomerError> {
-        let guard = Self::billing_guard(
+        Self::billing_guard(
             &self.subscription_locks,
             &format!("subscription-billing:{id}"),
         )
-        .await?;
-        let pending = sqlx::query!(
-            "SELECT idempotency_key, created_at > now() - make_interval(secs => $2) AS \"in_flight!\" FROM subscription_item_change WHERE subscription_id = $1 AND outcome = 'pending'",
-            id.as_str(),
-            PENDING_SETTLE_AFTER.as_secs_f64(),
-        ).fetch_all(&self.pool).await.map_err(|error| CustomerError::StorageLayerError(error.into()))?;
-        for row in pending {
-            let key = row.idempotency_key;
-            if Some(key.as_str()) == operation {
-                continue;
-            }
-            let Some(change) = self.item_change(&key).await? else {
-                continue;
-            };
-            if row.in_flight {
-                self.finish_in_flight_locked(&key, change).await?;
-            } else {
-                self.settle_pending_locked(&key, change).await?;
-            }
-        }
-        Ok(guard)
+        .await
     }
 
     pub(super) async fn read_pending(
@@ -149,7 +115,6 @@ impl CustomerRepositoryImpl {
         mut current: serde_json::Value,
         pending: PendingChanges,
         proration: &str,
-        idempotency_key: Option<&str>,
     ) -> Result<(), CustomerError> {
         current["end_date"] = pending.at.into();
         let mut next = current.clone();
@@ -160,9 +125,9 @@ impl CustomerRepositoryImpl {
         next["iterations"] = 1.into();
         next["proration_behavior"] = "none".into();
         let mut quantities = phase_quantities(&current)?;
-        let cadence = payment_terms::terms_of(subscription)?.interval;
-        // Count the seats on each move. A BTreeMap keeps the order, and so the
-        // request, the same on every retry of this change.
+        let cadence = subscription_terms::terms_of(subscription)?.interval;
+        // Count the seats on each move. A BTreeMap keeps the request's order
+        // stable.
         let mut moves: std::collections::BTreeMap<SeatDowngrade, u64> = Default::default();
         for seat in pending.members.values() {
             *moves.entry(seat.downgrade()).or_default() += 1;
@@ -226,7 +191,7 @@ impl CustomerRepositoryImpl {
         sqlx::query!("INSERT INTO subscription_plan_schedule (id, subscription_id, effective_at, member_plans) VALUES ($1, $2, $3, $4)", record_id, subscription.id.as_str(), effective_at, members).execute(&self.pool).await.map_err(|e| CustomerError::StorageLayerError(e.into()))?;
         let encoded = record_id.to_string();
         next["metadata"][APPLIED_KEY] = encoded.clone().into();
-        let mut request = ScheduleUpdate {
+        let request = ScheduleUpdate {
             phases: vec![current, next],
             proration_behavior: proration,
             end_behavior: "release",
@@ -235,21 +200,6 @@ impl CustomerRepositoryImpl {
                 (PENDING_KEY.to_string(), encoded),
             ]),
         };
-        if let Some(key) = idempotency_key {
-            request
-                .metadata
-                .insert(ITEM_CHANGE_KEY.to_owned(), key.to_owned());
-            let request = serde_json::to_value(request)
-                .map_err(|error| CustomerError::StorageLayerError(error.into()))?;
-            return self
-                .send_item_change(
-                    &subscription.id,
-                    key,
-                    format!("/subscription_schedules/{}", schedule.id),
-                    request,
-                )
-                .await;
-        }
         self.client
             .post_form::<stripe::SubscriptionSchedule, _>(
                 &format!("/subscription_schedules/{}", schedule.id),
@@ -284,7 +234,6 @@ impl CustomerRepositoryImpl {
             pool,
             team_locks,
             subscription_locks,
-            catalog_prices: CatalogPrices::default(),
         }
     }
 
@@ -317,7 +266,7 @@ impl CustomerRepositoryImpl {
             return Err(CustomerError::SubscriptionNotActive);
         }
 
-        let cadence = payment_terms::terms_of(&subscription)?.interval;
+        let cadence = subscription_terms::terms_of(&subscription)?.interval;
         let items: HashMap<SeatPlan, SeatItem> = subscription
             .items
             .data
@@ -379,7 +328,6 @@ impl CustomerRepositoryImpl {
         &self,
         subscription_id: &stripe::SubscriptionId,
         items: Vec<UpdateSubscriptionItems>,
-        options: ItemUpdateOptions<'_>,
     ) -> Result<(), CustomerError> {
         let subscription = traced(
             stripe_span!("stripe.subscription.retrieve", subscription_id = %subscription_id),
@@ -387,15 +335,13 @@ impl CustomerRepositoryImpl {
         )
         .await
         .map_err(storage)?;
-        self.update_retrieved_items(subscription, items, options)
-            .await
+        self.update_retrieved_items(subscription, items).await
     }
 
     pub(super) async fn update_retrieved_items(
         &self,
         subscription: stripe::Subscription,
         items: Vec<UpdateSubscriptionItems>,
-        options: ItemUpdateOptions<'_>,
     ) -> Result<(), CustomerError> {
         let subscription_id = &subscription.id;
         let end_trial = subscription.status == stripe::SubscriptionStatus::Trialing
@@ -446,18 +392,8 @@ impl CustomerRepositoryImpl {
                     }
                 }
                 replace_quantities(&mut phase, &quantities);
-                self.write_schedule(
-                    &schedule,
-                    &subscription,
-                    phase,
-                    pending,
-                    match options.proration {
-                        ItemProration::InvoiceNow => "always_invoice",
-                        ItemProration::NoProration => "none",
-                    },
-                    options.idempotency_key,
-                )
-                .await?;
+                self.write_schedule(&schedule, &subscription, phase, pending, "always_invoice")
+                    .await?;
                 return Ok(());
             }
             // The scheduled phase already became effective. Release it before
@@ -466,14 +402,9 @@ impl CustomerRepositoryImpl {
         }
         let mut update_params = UpdateSubscription {
             items: Some(items),
-            proration_behavior: Some(match options.proration {
-                ItemProration::InvoiceNow => {
-                    stripe::generated::billing::subscription::SubscriptionProrationBehavior::AlwaysInvoice
-                }
-                ItemProration::NoProration => {
-                    stripe::generated::billing::subscription::SubscriptionProrationBehavior::None
-                }
-            }),
+            proration_behavior: Some(
+                stripe::generated::billing::subscription::SubscriptionProrationBehavior::AlwaysInvoice,
+            ),
             ..Default::default()
         };
         if end_trial {
@@ -483,33 +414,12 @@ impl CustomerRepositoryImpl {
             update_params.trial_end = Some(stripe::Scheduled::now());
             update_params.billing_cycle_anchor = Some(stripe::SubscriptionBillingCycleAnchor::Now);
         }
-        if options.error_if_incomplete {
-            update_params.payment_behavior =
-                Some(stripe::generated::billing::subscription::SubscriptionPaymentBehavior::ErrorIfIncomplete);
-        }
-        if let Some(key) = options.idempotency_key {
-            update_params.metadata = Some(HashMap::from([(
-                ITEM_CHANGE_KEY.to_owned(),
-                key.to_owned(),
-            )]));
-            let request = serde_json::to_value(update_params)
-                .map_err(|error| CustomerError::StorageLayerError(error.into()))?;
-            return self
-                .send_item_change(
-                    subscription_id,
-                    key,
-                    format!("/subscriptions/{subscription_id}"),
-                    request,
-                )
-                .await;
-        }
-
         traced(
             stripe_span!("stripe.subscription.update", subscription_id = %subscription_id),
             stripe::Subscription::update(&self.client, subscription_id, update_params),
         )
         .await
-        .map_err(|error| update_error(error, options.error_if_incomplete))?;
+        .map_err(storage)?;
 
         Ok(())
     }

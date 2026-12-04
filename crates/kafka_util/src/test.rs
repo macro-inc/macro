@@ -329,3 +329,58 @@ async fn a_position_past_the_log_is_reset_and_counted() {
         "the warning still reaches the inner context"
     );
 }
+
+#[test]
+fn a_record_hands_on_its_producers_trace_context_and_drops_a_malformed_one() {
+    use opentelemetry::trace::TraceContextExt as _;
+    use rdkafka::message::{OwnedMessage, Timestamp};
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let record = |headers: Option<OwnedHeaders>| {
+        OwnedMessage::new(
+            None,
+            None,
+            "macro.messages".to_string(),
+            Timestamp::NotAvailable,
+            0,
+            0,
+            headers,
+        )
+    };
+    let traceparent = |value: &str| {
+        Some(OwnedHeaders::new().insert(Header {
+            key: "traceparent",
+            value: Some(value),
+        }))
+    };
+
+    let context = record_trace_context(&record(traceparent(
+        "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    )))
+    .expect("a valid context");
+    let span = context.span();
+    let parent = span.span_context();
+    assert_eq!(
+        parent.trace_id().to_string(),
+        "0af7651916cd43dd8448eb211c80319c"
+    );
+    assert_eq!(parent.span_id().to_string(), "b7ad6b7169203331");
+    assert!(record_trace_context(&record(traceparent("not-a-trace"))).is_none());
+    assert!(record_trace_context(&record(None)).is_none());
+
+    // A span current on this thread is not the producer's: a malformed
+    // header still gives nothing.
+    let ambient = opentelemetry::Context::new().with_remote_span_context(
+        opentelemetry::trace::SpanContext::new(
+            opentelemetry::trace::TraceId::from_hex("4bf92f3577b34da6a3ce929d0e0e4736").unwrap(),
+            opentelemetry::trace::SpanId::from_hex("00f067aa0ba902b7").unwrap(),
+            opentelemetry::trace::TraceFlags::SAMPLED,
+            true,
+            opentelemetry::trace::TraceState::default(),
+        ),
+    );
+    let _attached = ambient.attach();
+    assert!(record_trace_context(&record(traceparent("not-a-trace"))).is_none());
+}

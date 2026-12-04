@@ -7,7 +7,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 const BASE_NAME = 'document-text-extractor';
 const ZIP_FOLDER_NAME = 'document_text_extractor';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${ZIP_FOLDER_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/document_text_extractor_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${ZIP_FOLDER_NAME}/bootstrap.zip`;
 
 export type DocumentTextExtractorLambdaEnvVars = {

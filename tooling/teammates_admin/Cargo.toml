@@ -1,0 +1,49 @@
+[package]
+edition = "2024"
+name = "teammates_admin"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "teammates_admin"
+path = "src/main.rs"
+
+[features]
+default = ["mail"]
+# `mail` reaches the mail provider and MacroDB directly, which pulls in
+# Kafka's C library; the Agent runtime rollout workflow builds a static
+# binary without it.
+mail = [
+  "dep:agent_credentials",
+  "dep:agent_mailbox",
+  "dep:feature_flags",
+  "dep:sqlx",
+]
+
+[dependencies]
+agent_credentials = { path = "../../crates/agent_credentials", optional = true, features = ["postgres"] }
+agent_mailbox = { path = "../../crates/agent_mailbox", optional = true, features = ["outbound"] }
+chrono = { workspace = true }
+clap = { workspace = true }
+feature_flags = { path = "../../crates/feature_flags", optional = true }
+hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = ["inbound"] }
+macro_authorization = { path = "../../crates/macro_authorization", default-features = false, features = ["axum"] }
+macro_env_var = { path = "../../crates/macro_env_var" }
+macro_service_urls = { path = "../../crates/macro_service_urls" }
+macro_tower_layers = { path = "../../crates/macro_tower_layers" }
+macro_user_id = { path = "../../crates/macro_user_id" }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+zeroize = { workspace = true }
+
+[package.metadata.cargo-shear]
+# `macro_env_var` macros expand to `#[tracing::instrument]`.
+ignored = ["tracing"]

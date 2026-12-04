@@ -27,6 +27,7 @@ import {
   viewerCloseReason,
 } from '../transports/attempt-telemetry';
 import type {
+  ScreenActivity,
   ScreenError,
   ScreenErrorCode,
   ScreenFrameSize,
@@ -36,6 +37,7 @@ import type {
   ScreenState,
   ScreenTransportKind,
 } from '../transports/types';
+import { holdTabDrive, tabDrives } from './tab-drives';
 
 /** A connection that drops sooner than this after going live is flapping. */
 const FLAPPING_MS = 10_000;
@@ -70,6 +72,12 @@ export type ScreenSessionOptions = {
    */
   accessKnown: Accessor<boolean>;
   /**
+   * The harness list had this computer and has since dropped it: it was
+   * deleted. The session ends as `deleted` without minting a ticket, and
+   * drops a connection it has.
+   */
+  deleted?: Accessor<boolean>;
+  /**
    * This view takes over from another view of the same viewer that was
    * driving (a pop-out): once live, take the lease it left behind.
    */
@@ -78,6 +86,8 @@ export type ScreenSessionOptions = {
   parentSpan?: () => Span;
   transport: Accessor<ScreenTransportKind>;
   capabilities: ScreenCapabilities;
+  /** The guest's clipboard changed while this viewer drives (`createGuestClipboard`). */
+  onGuestClipboard?: (text: string) => void;
 };
 
 type SessionStore = {
@@ -373,6 +383,10 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   async function connect(attempt: number) {
     if (disposed || !element) return;
+    if (options.deleted?.()) {
+      showDeleted();
+      return;
+    }
     const current = ++generation;
     const target = element;
     forgetServer();
@@ -418,6 +432,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
     if (current !== generation || disposed) return;
     if (ticket.isErr()) {
       connectSpan.setAttr('screen.ticket_failure', ticket.error);
+      // Unknown to the harness: deleted, filtered like the list's drop.
+      if (ticket.error === 'notFound') markDeletedOnView();
       trace.finish('ticket_failed');
       endConnectionSpan(`ticket_${ticket.error}`);
       apply(
@@ -484,6 +500,12 @@ export function createScreenSession(options: ScreenSessionOptions) {
           },
           onFrameSize: (size) => {
             if (current === generation) setStore('frame', size);
+          },
+          onClipboard: (text) => {
+            // The harness sends it only to the driver; a late one from a
+            // drive that just ended goes nowhere.
+            if (current === generation && drivingMe())
+              options.onGuestClipboard?.(text);
           },
           onError: (error) => {
             if (current !== generation) return;
@@ -652,6 +674,31 @@ export function createScreenSession(options: ScreenSessionOptions) {
   };
   window.addEventListener('pagehide', handBackOnPageHide);
 
+  /** One outcome on the view's load flow for every way of finding it deleted. */
+  function markDeletedOnView() {
+    options.parentSpan?.().setAttr('computer.screen.outcome', 'deleted');
+  }
+
+  /**
+   * The computer is gone: nothing to connect to again. Ends what is open
+   * (the connection's outcome says why), a retry waiting to run, and a
+   * connect in flight.
+   */
+  function showDeleted() {
+    if (disposed) return;
+    if (store.status.kind === 'ended' && store.status.reason === 'deleted')
+      return;
+    clearTimeout(retryTimer);
+    generation += 1;
+    teardown();
+    markDeletedOnView();
+    batch(() => {
+      setStore('server', undefined);
+      apply({ kind: 'show', status: { kind: 'ended', reason: 'deleted' } }, 0);
+    });
+    endConnectionSpan('deleted');
+  }
+
   function retry() {
     clearTimeout(retryTimer);
     pendingHandBack = undefined;
@@ -678,6 +725,15 @@ export function createScreenSession(options: ScreenSessionOptions) {
       (ready, wasReady) => {
         if (ready && !wasReady)
           fireAndForget(connect(0), 'agent-screen.connect');
+      }
+    )
+  );
+
+  createEffect(
+    on(
+      () => options.deleted?.() ?? false,
+      (deleted) => {
+        if (deleted) showDeleted();
       }
     )
   );
@@ -709,11 +765,27 @@ export function createScreenSession(options: ScreenSessionOptions) {
   const leaseOnOtherSocket = () =>
     ownLease() && store.server?.drivingHere === false;
 
+  // Tell this tab's other views of the computer that the drive is here.
+  createEffect(() => {
+    const lease = drivingMe() ? store.server?.leaseId : undefined;
+    if (lease) onCleanup(holdTabDrive(lease));
+  });
+
+  /**
+   * We hold the lease from another view of this tab (the teammate panel's
+   * picture beside the screen's split): still this tab, never "another tab".
+   */
+  const drivingInThisTab = () => {
+    const lease = store.server?.leaseId;
+    return leaseOnOtherSocket() && !!lease && tabDrives(lease);
+  };
+
   /**
    * We hold the lease from another tab. Not while resuming: then the other
    * socket is this tab's own dropped one, and the lease is about to move here.
    */
-  const drivingElsewhere = () => leaseOnOtherSocket() && !resumingDrive();
+  const drivingElsewhere = () =>
+    leaseOnOtherSocket() && !resumingDrive() && !drivingInThisTab();
 
   /**
    * This tab was driving when its connection ended (a drop, a reload of the
@@ -814,10 +886,34 @@ export function createScreenSession(options: ScreenSessionOptions) {
     };
   };
 
+  /**
+   * The agent's status line, while the picture is live: a dropped connection's
+   * line may be old by the time it comes back.
+   */
+  const activity = (): ScreenActivity | undefined => {
+    if (store.status.kind !== 'live') return undefined;
+    return store.server?.activity ?? undefined;
+  };
+
+  /**
+   * Nobody drives and this viewer may: a click or key on the picture offers
+   * to take over (`createTakeOverPrompt`).
+   */
+  const offersTakeOver = () =>
+    store.status.kind === 'live' &&
+    !!store.server &&
+    store.server.driver === null &&
+    !store.takingOver &&
+    !resumingDrive() &&
+    options.canDrive();
+
   return {
     store,
+    activity,
     drivingMe,
     drivingElsewhere,
+    drivingInThisTab,
+    offersTakeOver,
     controlLost,
     holdsKeyboard,
     resumingDrive,

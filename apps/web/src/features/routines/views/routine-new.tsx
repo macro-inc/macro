@@ -4,13 +4,17 @@ import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
 import type { ComponentProps } from 'solid-js';
 import { type Component, createSignal, For, Show } from 'solid-js';
 import { RoutineEditor } from '../components/routine-editor';
+import { TemplateMissingValues } from '../components/template-missing';
+import { TemplateReview } from '../components/template-review';
 import type { RoutineEditorSlots } from '../context/routine-slots';
 import type {
   RoutineCreatorSource,
   RoutineDraftStorage,
 } from '../context/routine-sources';
-import type { CreatedRoutineItem } from '../core/draft';
+import type { CreatedRoutineItem, ScheduleDraft } from '../core/draft';
 import { withNewDraftSteps } from '../core/routine-draft';
+import { routineTexts } from '../core/template';
+import { templateReview, withPickedItemsShared } from '../core/template-draft';
 import { createRoutineComposer } from '../primitives/routine-composer';
 import { routineSections } from './routine-sections';
 
@@ -46,19 +50,92 @@ export function RoutineNewView(props: {
   decisionsEnabled: boolean;
   /** One item AI created while drafting, by name. */
   CreatedItem: Component<{ item: CreatedRoutineItem }>;
+  /** A person's name, for the author of a template the draft came from. */
+  nameOf(userId: string): string;
   onCreated(id: string): void;
   onCancel(): void;
 }) {
   const connected = props.slots.createConnectedApps();
-  const { draft, change, attempted, formError, submitError, create, discard } =
-    createRoutineComposer(
-      props.source,
-      props.storage,
-      props.defaultModel,
-      props.onCreated,
-      connected
-    );
+  const {
+    draft,
+    change: changeDraft,
+    attempted,
+    formError,
+    submitError,
+    create,
+    discard,
+  } = createRoutineComposer(
+    props.source,
+    props.storage,
+    props.defaultModel,
+    props.onCreated,
+    connected
+  );
   const pending = () => props.source.pending();
+  // In a draft from a template, an item picked in one place fills every other
+  // place the author's same item was. Filling a placeholder in the
+  // instructions remounts the step editors, which read their text only when
+  // they mount.
+  const [version, setVersion] = createSignal(0);
+  const change = (update: (current: ScheduleDraft) => ScheduleDraft) =>
+    changeDraft((current) => {
+      const edited = update(current);
+      const shared = withPickedItemsShared(current, edited, new Date());
+      if (routineTexts(shared).join() !== routineTexts(edited).join())
+        setVersion((value) => value + 1);
+      return shared;
+    });
+  // A draft opened from a shared template: the values it still needs before
+  // it can be created. Everything else it filled in is taken as it is.
+  const review = () => templateReview(draft(), new Date());
+  const missing = () => review()?.missing ?? [];
+  let page: HTMLDivElement | undefined;
+  /**
+   * Creates the routine; a refusal shows under the page, so a Create pressed
+   * from the card above brings it into view.
+   */
+  const createRoutine = () =>
+    fireAndForget(
+      (async () => {
+        await create();
+        const refusal = (attempted() && formError()) || submitError();
+        if (!refusal) return;
+        page
+          ?.querySelector<HTMLElement>('[data-create-refusal]')
+          ?.scrollIntoView({ block: 'center' });
+      })(),
+      'routines'
+    );
+  /** Scrolls to a missing value's first field and flashes each of them. */
+  const showField = (fields: readonly string[]) => {
+    const elements = fields.flatMap(
+      (field) =>
+        page?.querySelector<HTMLElement>(
+          `[data-missing-field="${CSS.escape(field)}"]`
+        ) ?? []
+    );
+    const [first] = elements;
+    if (!first) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    first.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    for (const element of elements)
+      element.animate(
+        [
+          {
+            backgroundColor: 'var(--color-failure-bg)',
+            boxShadow: '0 0 0 3px var(--color-failure)',
+          },
+          {
+            backgroundColor: 'transparent',
+            boxShadow: '0 0 0 3px transparent',
+          },
+        ],
+        { duration: reduced ? 0 : 1800, easing: 'ease-out' }
+      );
+  };
   const leave = () => {
     discard();
     props.onCancel();
@@ -79,86 +156,121 @@ export function RoutineNewView(props: {
   };
   return (
     <>
-      <RoutineEditor
-        mobile={isTouchDevice()}
-        mobileHeader={props.mobileHeader}
-        {...routineSections({
-          draft,
-          onChange: change,
-          withSteps: withNewDraftSteps,
-          // A new start remounts the whole page (routine-new.tsx), so the
-          // steps never need replacing in place.
-          version: () => 0,
-          slots: props.slots,
-          defaultModel: props.defaultModel,
-          decisionsEnabled: props.decisionsEnabled,
-          connected,
-          runsAs: () => 'You',
-          runsAsDescription: 'Steps and AI act with your access.',
-        })}
-        creating
-        draft={draft()}
-        appearance={draft().appearance}
-        onChange={change}
-        disabled={pending()}
-        tab="settings"
-        onTab={() => {}}
-        onBack={cancel}
-        meta={
-          <ToggleSwitch
-            class="flex-row-reverse"
-            label="Enabled"
-            labelClass="text-sm font-medium text-ink"
-            checked={draft().enabled ?? true}
-            disabled={pending()}
-            onChange={(enabled) =>
-              change((current) => ({ ...current, enabled }))
-            }
-          />
-        }
-        feedback={
-          <>
-            <CreatedItems
-              label="Created for this routine:"
-              items={(draft().created ?? []).filter((item) => item.used)}
-              Item={props.CreatedItem}
-            />
-            <CreatedItems
-              label="Created, not used by this routine:"
-              items={(draft().created ?? []).filter((item) => !item.used)}
-              Item={props.CreatedItem}
-            />
-            <Show when={attempted() && formError()}>
-              {(message) => (
-                <p role="alert" class="text-sm text-failure">
-                  {message()}
-                </p>
+      {/* A box for the page alone, to find a missing value's field in. */}
+      <div ref={page} class="contents">
+        <RoutineEditor
+          mobile={isTouchDevice()}
+          mobileHeader={props.mobileHeader}
+          {...routineSections({
+            draft,
+            onChange: change,
+            withSteps: withNewDraftSteps,
+            // A new start remounts the whole page (routine-new.tsx); within
+            // a page only an item filled into the instructions does.
+            version,
+            slots: props.slots,
+            defaultModel: props.defaultModel,
+            decisionsEnabled: props.decisionsEnabled,
+            connected,
+            runsAs: () => 'You',
+            runsAsDescription: 'Steps and AI act with your access.',
+            missing: () => ({
+              triggers: review()?.triggers ?? [],
+              knobs: review()?.knobs ?? [],
+              agents: review()?.agents ?? [],
+            }),
+          })}
+          creating
+          draft={draft()}
+          appearance={draft().appearance}
+          off={draft().enabled === false}
+          onChange={change}
+          disabled={pending()}
+          tab="settings"
+          onTab={() => {}}
+          onBack={cancel}
+          notice={
+            <Show when={draft().template && review()}>
+              {(state) => (
+                <TemplateReview
+                  authorName={props.nameOf(draft().template?.author ?? '')}
+                  total={state().total}
+                  asked={state().asked}
+                  missing={state().missing}
+                  pending={pending()}
+                  onCreate={createRoutine}
+                  onShow={showField}
+                />
               )}
             </Show>
-            <Show when={submitError()}>
-              {(message) => (
-                <p role="alert" class="text-sm text-failure">
-                  {message()}
-                </p>
-              )}
-            </Show>
-          </>
-        }
-        footer={
-          <>
-            <Button variant="ghost" disabled={pending()} onClick={cancel}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
+          }
+          meta={
+            <ToggleSwitch
+              class="flex-row-reverse"
+              label="Enabled"
+              labelClass="text-sm font-medium text-ink"
+              checked={draft().enabled ?? true}
               disabled={pending()}
-              onClick={() => fireAndForget(create(), 'routines')}
-            >
-              {pending() ? 'Creating…' : 'Create routine'}
-            </Button>
-          </>
-        }
-      />
+              onChange={(enabled) =>
+                change((current) => ({ ...current, enabled }))
+              }
+            />
+          }
+          feedback={
+            <>
+              <CreatedItems
+                label="Created for this routine:"
+                items={(draft().created ?? []).filter((item) => item.used)}
+                Item={props.CreatedItem}
+              />
+              <CreatedItems
+                label="Created, not used by this routine:"
+                items={(draft().created ?? []).filter((item) => !item.used)}
+                Item={props.CreatedItem}
+              />
+              <Show when={attempted() && formError()}>
+                {(message) => (
+                  <p
+                    role="alert"
+                    class="text-sm text-failure"
+                    data-create-refusal
+                  >
+                    {message()}
+                  </p>
+                )}
+              </Show>
+              <Show when={missing().length}>
+                <TemplateMissingValues missing={missing()} onShow={showField} />
+              </Show>
+              <Show when={submitError()}>
+                {(message) => (
+                  <p
+                    role="alert"
+                    class="text-sm text-failure"
+                    data-create-refusal
+                  >
+                    {message()}
+                  </p>
+                )}
+              </Show>
+            </>
+          }
+          footer={
+            <>
+              <Button variant="ghost" disabled={pending()} onClick={cancel}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={pending() || missing().length > 0}
+                onClick={createRoutine}
+              >
+                {pending() ? 'Creating…' : 'Create routine'}
+              </Button>
+            </>
+          }
+        />
+      </div>
       <ConfirmDialog
         open={confirming()}
         onOpenChange={setConfirming}

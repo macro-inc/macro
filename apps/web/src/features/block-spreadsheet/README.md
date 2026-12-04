@@ -758,13 +758,13 @@ Native iOS handle drags/swipes and physical-device behavior remain separate chec
 
 ### Sync worker integration
 
-`services/sync-service/tests/spreadsheet.test.ts` runs the compiled Rust worker
+`services/sync_service/tests/spreadsheet.test.ts` runs the compiled Rust worker
 in Miniflare with distinct user tokens and real WebSockets. It covers concurrent
 cells/format/layout, conflicting values, offline reconnect, reopening, independent
 document copies, edit/view permission transitions on reconnect, and process
 restart with persisted storage. It uses isolated temporary data, not hosted files.
 
-From `services/sync-service`, after installing its locked npm dependencies:
+From `services/sync_service`, after installing its locked npm dependencies:
 
 ```sh
 worker-build --profile sync-service-release

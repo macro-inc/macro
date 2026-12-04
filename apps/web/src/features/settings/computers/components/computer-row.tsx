@@ -10,7 +10,6 @@ import {
   computerDotState,
   computerSpecs,
   computerStatusLabel,
-  formatComputerDate,
   isProvisioning,
 } from '../core/computer-display';
 import { setupFailureReason } from '../core/setup-progress';
@@ -70,26 +69,9 @@ function ComputerSubtitle(props: {
     if (status().tone !== 'success') return status().label;
     return claudeText(props.claude);
   };
-  // Past due, a pending cancellation, or how long a released computer's
-  // disk is kept.
-  const billing = () => {
-    const computer = props.computer;
-    if (computer.billing === 'past_due') return t('computers.pastDue');
-    if (computer.cancelsAt)
-      return t('computers.cancels', {
-        date: formatComputerDate(computer.cancelsAt),
-      });
-    if (computer.retainedUntil)
-      return t('computers.keptUntil', {
-        date: formatComputerDate(computer.retainedUntil),
-      });
-    return undefined;
-  };
   return (
     <span>
-      {[computerSpecs(props.computer), state(), billing()]
-        .filter(Boolean)
-        .join(' · ')}
+      {[computerSpecs(props.computer), state()].filter(Boolean).join(' · ')}
       <Show when={!state() && props.claude.kind === 'loading'}>
         {' · '}
         <ListSkeleton.Bar class="inline-block h-2.5 w-28 rounded-full align-middle" />

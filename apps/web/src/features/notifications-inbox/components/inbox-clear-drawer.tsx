@@ -2,13 +2,15 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import ChecksIcon from '@icon/system/regular/checks.svg';
 import { Button } from '@ui';
-import { createSignal, For, type JSX } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { InboxClearChoice } from '../core/inbox-filters';
 import {
-  CLEARABLE_KINDS,
   clearAllLabel,
+  clearByKindLabel,
+  clearByKindOptions,
   clearTodayLabel,
   type InboxClearMenuProps,
+  InboxClearScope,
 } from './inbox-clear-menu';
 
 function DrawerRow(props: { onClick: () => void; children: JSX.Element }) {
@@ -40,6 +42,7 @@ export function InboxClearDrawer(props: InboxClearMenuProps) {
       finalFocusEl={trigger()}
     >
       <MobileDrawer.Trigger
+        disabled={props.disabled}
         ref={setTrigger}
         as={Button}
         aria-label={t('notificationsInbox.clear')}
@@ -60,28 +63,35 @@ export function InboxClearDrawer(props: InboxClearMenuProps) {
           <h2 class="truncate px-6 pb-2 text-lg font-semibold text-ink">
             {t('notificationsInbox.clear')}
           </h2>
+          <Show when={props.filteredKinds.length > 0}>
+            <p class="-mt-1 flex items-center gap-2 px-6 pb-3 text-sm text-ink-muted">
+              <InboxClearScope kinds={props.filteredKinds} iconClass="size-4" />
+            </p>
+          </Show>
           <MobileDrawer.ScrollBody>
             <DrawerRow onClick={() => choose({ kind: 'today' })}>
-              {clearTodayLabel(props.unreadOnly)}
+              {clearTodayLabel(props)}
             </DrawerRow>
             <DrawerRow onClick={() => choose({ kind: 'all' })}>
-              {clearAllLabel(props.unreadOnly)}
+              {clearAllLabel(props)}
             </DrawerRow>
-            <p class="px-6 pt-4 pb-1 text-sm text-ink-muted">
-              {t('notificationsInbox.clearByKind')}
-            </p>
-            <For each={CLEARABLE_KINDS.filter(({ id }) => props.isShown(id))}>
-              {(option) => (
-                <DrawerRow
-                  onClick={() =>
-                    choose({ kind: 'category', category: option.id })
-                  }
-                >
-                  {option.icon?.()}
-                  <span class="min-w-0 truncate">{option.label}</span>
-                </DrawerRow>
-              )}
-            </For>
+            <Show when={clearByKindOptions(props).length > 0}>
+              <p class="px-6 pt-4 pb-1 text-sm text-ink-muted">
+                {clearByKindLabel(props)}
+              </p>
+              <For each={clearByKindOptions(props)}>
+                {(option) => (
+                  <DrawerRow
+                    onClick={() =>
+                      choose({ kind: 'category', category: option.id })
+                    }
+                  >
+                    {option.icon?.()}
+                    <span class="min-w-0 truncate">{option.label}</span>
+                  </DrawerRow>
+                )}
+              </For>
+            </Show>
           </MobileDrawer.ScrollBody>
         </MobileDrawer.Content>
       </MobileDrawer.Portal>

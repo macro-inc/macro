@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT snapshot AS \"snapshot!: Json<Snapshot>\", project_created, completed_tasks\n               FROM project_template_application WHERE creation_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "snapshot!: Json<Snapshot>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 1,
+        "name": "project_created",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "completed_tasks",
+        "type_info": "UuidArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "93b10d974e34c9b657fca3db9d2116ae76440b8e2f1a259fac8867a1b7d4b686"
+}

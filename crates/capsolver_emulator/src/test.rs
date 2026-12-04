@@ -288,3 +288,45 @@ async fn a_large_image_is_taken_and_kept_only_as_its_size() {
     assert_eq!(kept["body"], format!("<{} base64 chars>", 3 * 1024 * 1024));
     assert_eq!(kept["module"], "common");
 }
+
+#[tokio::test]
+async fn a_proxy_task_needs_its_proxy_and_never_keeps_the_password() {
+    let emulator = CapsolverEmulator::start().await.unwrap();
+
+    let (status, refused) = create(&emulator, "ReCaptchaV3EnterpriseTask", "site").await;
+    let (_, created) = post(
+        &emulator,
+        "createTask",
+        json!({
+            "clientKey": "key",
+            "task": {
+                "type": "ReCaptchaV2EnterpriseTask",
+                "websiteURL": "https://example.com/login",
+                "websiteKey": "site",
+                "proxyType": "http",
+                "proxyAddress": "gate.example",
+                "proxyPort": 8000,
+                "proxyLogin": "user-session-1",
+                "proxyPassword": "proxy-s3cret",
+                "userAgent": "Mozilla/5.0 Agent",
+            },
+        }),
+    )
+    .await;
+    let task_id = created["taskId"].as_str().unwrap();
+    let (_, ready) = result(&emulator, task_id).await;
+
+    assert_eq!(status, 400);
+    assert_eq!(refused["errorCode"], "ERROR_INVALID_TASK_DATA");
+    assert_eq!(ready["status"], "ready");
+    let tasks = emulator.created_tasks();
+    assert!(!tasks[0].proxy_password_sent);
+    assert!(tasks[1].proxy_password_sent);
+    assert_eq!(tasks[1].task["proxyLogin"], "user-session-1");
+    assert!(tasks[1].task.get("proxyPassword").is_none());
+    assert!(
+        !serde_json::to_string(&tasks)
+            .unwrap()
+            .contains("proxy-s3cret")
+    );
+}

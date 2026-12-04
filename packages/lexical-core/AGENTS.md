@@ -77,6 +77,11 @@ an indented line, and the image importers attach an indented image line after a
 list to its last item. Add it to any new transformer set that has image
 transformers.
 
+A pipe table indented under a list item imports as a top-level table after
+that item (`E_TABLE_NODE` and `isolatePipeTables` accept indented rows): it
+ends the list, and the items after it start a new list whose `start` keeps
+the numbering. Lexical has no tables inside list items.
+
 Notion database blocks resolve through `NotionLinks.databases`, a page-local
 array keyed by dashless container ID from the URL path and zero-based ordinal
 per container. Each target selects a database/table/optional view for the

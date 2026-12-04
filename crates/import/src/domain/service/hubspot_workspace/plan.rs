@@ -150,6 +150,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
                     .as_ref()
                     .map(|id| key(portal, "pipeline", id.as_str())),
                 stage: deal.stage.as_ref().map(|id| id.as_str().to_owned()),
+                unstaged_outcome: DealOutcome::Open,
                 amount: deal.amount,
                 currency: deal.currency.clone(),
                 close_date: deal.close_date.clone(),

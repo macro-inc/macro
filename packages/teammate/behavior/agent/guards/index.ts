@@ -5,6 +5,7 @@ import { browserDevtools } from './browser.ts';
 import { desktopSetup } from './desktop-setup.ts';
 import { ghIdentityGuard } from './gh-identity.ts';
 import { gitIdentityGuard } from './git-identity.ts';
+import { libraryStateGuard } from './library-state.ts';
 import { noEmail } from './no-email.ts';
 import { replyRunGuard } from './reply-run.ts';
 
@@ -12,6 +13,7 @@ import { replyRunGuard } from './reply-run.ts';
 export const guards: readonly Guard[] = [
   ghIdentityGuard,
   gitIdentityGuard,
+  libraryStateGuard,
   noEmail,
   // The areas that drive the computer: never in a reply run.
   replyRunGuard({

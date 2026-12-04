@@ -222,12 +222,13 @@ impl McpCredentials for SpyCredentials {
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        agent: BotId,
-        _session: uuid::Uuid,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
-        self.agents.lock().expect("lock").push(agent);
+        if let McpCaller::Session { agent, .. } = caller {
+            self.agents.lock().expect("lock").push(agent);
+        }
         self.selections
             .lock()
             .expect("lock")
@@ -956,6 +957,91 @@ async fn addresses_the_request_at_the_resolved_upstream_and_passes_the_status_ba
         service.forward.forwarded(|parts| parts.uri.to_string()),
         "https://mcp.example.com/mcp"
     );
+}
+
+/// An upstream that answers the MCP event stream's GET with something other
+/// than a stream (a web page) is answered 405, the status an MCP server gives
+/// when it offers no stream. An MCP client reads any 2xx as a stream, sees it
+/// end with no response, and reopens it at once for as long as its session
+/// lives.
+#[tokio::test]
+async fn an_event_stream_answered_with_a_page_is_refused_as_not_offered() {
+    for content_type in [
+        Some("text/html; charset=utf-8"),
+        Some("text/event-streaming"),
+        Some("text/event-stream-ish; charset=utf-8"),
+        Some("text/event-stream, text/html"),
+        None,
+    ] {
+        let headers: Vec<(&str, &str)> = content_type
+            .map(|value| vec![("content-type", value)])
+            .unwrap_or_default();
+        let service = EgressServiceImpl::new(
+            StubSessions::granting(),
+            SpyCredentials::knowing(),
+            SpyGithubTokens::default(),
+            SpyForwarder::answering(&headers),
+        );
+
+        let response = service
+            .proxy(
+                &SessionToken::new("token"),
+                datadog(),
+                request(Method::GET, &[]),
+            )
+            .await
+            .expect("answered");
+
+        assert!(service.forward.was_called(), "{content_type:?}");
+        assert_eq!(
+            response.status(),
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{content_type:?}"
+        );
+        assert_eq!(
+            response.headers().get(http::header::ALLOW),
+            Some(&http::HeaderValue::from_static("POST, DELETE")),
+            "{content_type:?}"
+        );
+        let body = response.into_body().collect().await.expect("body");
+        assert!(body.to_bytes().is_empty(), "{content_type:?}");
+    }
+}
+
+/// Only the event stream's GET is checked: a real stream passes through, and
+/// so does any other request, whatever its content type.
+#[tokio::test]
+async fn a_real_event_stream_and_other_requests_pass_through() {
+    for (method, content_type) in [
+        (Method::GET, "text/event-stream"),
+        (Method::GET, "text/event-stream; charset=utf-8"),
+        (Method::GET, "Text/Event-Stream; charset=utf-8"),
+        (Method::GET, " text/event-stream ;charset=utf-8"),
+        (Method::POST, "text/html; charset=utf-8"),
+        (Method::DELETE, "text/html; charset=utf-8"),
+    ] {
+        let service = EgressServiceImpl::new(
+            StubSessions::granting(),
+            SpyCredentials::knowing(),
+            SpyGithubTokens::default(),
+            SpyForwarder::answering(&[("content-type", content_type)]),
+        );
+
+        let response = service
+            .proxy(
+                &SessionToken::new("token"),
+                datadog(),
+                request(method.clone(), &[]),
+            )
+            .await
+            .expect("proxied");
+
+        assert_eq!(
+            response.status(),
+            StatusCode::ACCEPTED,
+            "{method} {content_type}"
+        );
+    }
 }
 
 /// The whole point of the service: the sandbox's credential for us must not
@@ -1831,5 +1917,6 @@ async fn a_public_web_search_in_a_gated_turn_goes_straight_through() {
     assert!(service.approvals.held.lock().unwrap().is_empty());
 }
 
+mod account;
 mod actor;
 mod telemetry;

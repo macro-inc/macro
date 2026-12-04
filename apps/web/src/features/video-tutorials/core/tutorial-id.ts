@@ -17,7 +17,6 @@ export const TUTORIAL_IDS = [
   'calendar',
   'calls',
   'agents',
-  'macrod',
   'github',
   'scheduling',
   'whatsapp',

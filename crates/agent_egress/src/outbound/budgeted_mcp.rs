@@ -19,7 +19,7 @@
 
 use crate::domain::{
     error::EgressError,
-    model::{AgentSessionId, UpstreamCall},
+    model::{McpCaller, UpstreamCall},
     ports::ActorMcpTransport,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -323,19 +323,19 @@ impl BudgetedMcpTransport {
 impl ActorMcpTransport for BudgetedMcpTransport {
     async fn exchange(
         &self,
-        session: AgentSessionId,
+        caller: McpCaller,
         actor: MacroUserIdStr<'static>,
         upstream: UpstreamCall,
         request: Value,
     ) -> Result<Value, EgressError> {
         if request["method"] != "tools/call" {
-            return self.inner.exchange(session, actor, upstream, request).await;
+            return self.inner.exchange(caller, actor, upstream, request).await;
         }
         let lane = BudgetLane::of(actor.clone(), &upstream);
         self.budget
             .run(lane, || {
                 self.inner
-                    .exchange(session, actor.clone(), upstream.clone(), request.clone())
+                    .exchange(caller, actor.clone(), upstream.clone(), request.clone())
             })
             .await
     }

@@ -3,8 +3,14 @@
  * browser to put a page in front. Built once; every call's sharing is made
  * from them.
  */
+
+import {
+  waitForDisplay,
+  waitForSound,
+} from '../../../context/desktop-ready.ts';
 import type { Base } from '../../../context/index.ts';
 import { browserPorts } from '../../browser/context.ts';
+import { refusal } from '../../browser/driver.ts';
 import { makeShare, type SharePorts } from '../share.ts';
 import type { MakeShare } from '../types.ts';
 import { desktop } from './desktop.ts';
@@ -17,18 +23,29 @@ export const sharePorts = (base: Base): SharePorts => {
   const display = process.env[displayVariable] ?? '';
   const browser = browserPorts(base);
   return {
-    show: (url) =>
-      browser.withTab(async (tab) => {
+    // Opening a page drives the browser: not while a person has the screen.
+    // Sharing the desktop as it is (frames, sound) only reads it.
+    show: async (url) => {
+      const refused = refusal(await browser.driving.driver());
+      if (refused !== undefined) throw new Error(refused);
+      await browser.withTab(async (tab) => {
         await tab.goto(url);
         await tab.fullscreen();
-      }),
+      });
+    },
+    // The image may still be starting the desktop (see desktop-ready.ts).
+    ready: () => waitForDisplay(display),
     frames: () => {
       if (display === '') throw new Error('no DISPLAY to share');
       return workerFrames(display);
     },
     // LiveKit's native library loads with the first share, never in the agent's main process.
-    sound: async (room) =>
-      (await import('./share-sound.ts')).recordSound(desktop(display))(room),
+    sound: async (room) => {
+      await waitForSound(process.env.PULSE_SERVER);
+      return (await import('./share-sound.ts')).recordSound(desktop(display))(
+        room
+      );
+    },
     trace: base.trace,
   };
 };

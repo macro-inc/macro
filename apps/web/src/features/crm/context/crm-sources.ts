@@ -1,7 +1,16 @@
-import type { Property } from '@property/types';
 import type { Accessor } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
+import type {
+  RemovalDone,
+  RemovalPreview,
+  RemovalResult,
+  RestoreDone,
+  SharedMailbox,
+  TrashRecord,
+  TrashRemoval,
+  TrashRemovalDetail,
+} from '../core/mailbox-removal';
 import type { CrmListConfig } from '../core/navigation';
 import type { CrmViewConfig } from '../core/saved-view';
 import type {
@@ -94,6 +103,31 @@ export type BlockedDomainsSource = {
   isError: Accessor<boolean>;
   setBlocked: CrmMutation<{ domain: string; blocked: boolean }>;
 };
+/**
+ * Removing what only one mailbox added, and the Trash it goes to. Each
+ * `create*` read runs only while its `enabled` is true.
+ */
+export type MailboxRemovalSource = {
+  /** Every mailbox that shares or has shared with the team; admins only. */
+  createSharedMailboxes(enabled: Accessor<boolean>): CrmQuery<SharedMailbox[]>;
+  /** Every removal for an admin, the caller's own for a member. */
+  createTrash(enabled: Accessor<boolean>): CrmQuery<TrashRemoval[]>;
+  /** `null` once the removal is gone: restored, deleted, or not the caller's. */
+  createTrashRemoval(
+    removalId: Accessor<string | undefined>
+  ): CrmQuery<TrashRemovalDetail | null>;
+  preview(linkId: string): Promise<RemovalResult<RemovalPreview>>;
+  /** Removes what `preview` counted; `requestKey` stays the same for retries. */
+  remove(input: {
+    preview: RemovalPreview;
+    requestKey: string;
+  }): Promise<RemovalResult<RemovalDone>>;
+  /** Restores the records named, or every record of the removal. */
+  restore(input: {
+    removalId: string;
+    records?: TrashRecord[];
+  }): Promise<RemovalResult<RestoreDone>>;
+};
 export type CrmCapabilities = {
   role: Accessor<CrmTeamRole | undefined>;
   permissions: Accessor<CrmPermissions>;
@@ -106,20 +140,6 @@ export type CrmCapabilities = {
 
 import type { DealStage } from '../core/stages';
 
-export type { DealStage } from '../core/stages';
-export type DealStages = {
-  stages: Accessor<DealStage[]>;
-  filterStages: Accessor<DealStage[]>;
-  isCustomized: Accessor<boolean>;
-  stageDefinitionId: Accessor<string>;
-  stageProperty: Accessor<Property>;
-  resolveStage: (company: {
-    properties?: { definition: { id: string }; value?: unknown }[] | null;
-  }) => string | undefined;
-  stageLabel: (id: string) => string | undefined;
-  isLoading: Accessor<boolean>;
-  isError: Accessor<boolean>;
-};
 export type PersonalCrmView = {
   id: string;
   name: string;
@@ -181,22 +201,18 @@ export type ItemListSource = {
   fetchNextPage(): Promise<unknown>;
   refetch(): Promise<unknown>;
 };
-export type CompanyPropertySave = {
-  properties: {
-    entityId: string;
-    entityType: 'COMPANY';
-    property: Property;
-    apiValues: import('@property/types').PropertyApiValues;
-  }[];
-};
-export type PropertyCommands = {
-  mutate(value: CompanyPropertySave): void;
-  mutateAsync(value: CompanyPropertySave): Promise<void>;
-};
 export type CrmStageInput = { id?: string | null; label: string };
 export type CrmStagesResult = {
-  definition_id: string;
+  customized: boolean;
   stages: { id: string; label: string }[];
+};
+/** The stages the team's new pipelines start with. */
+export type DefaultStagesSource = {
+  stages: Accessor<DealStage[]>;
+  isCustomized: Accessor<boolean>;
+  isLoading: Accessor<boolean>;
+  isError: Accessor<boolean>;
+  retry: () => Promise<void>;
 };
 export type ExportDefinition = {
   definition: { id: string; display_name: string; is_metadata: boolean };

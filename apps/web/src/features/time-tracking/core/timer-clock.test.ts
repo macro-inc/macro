@@ -3,6 +3,7 @@ import {
   elapsedSeconds,
   formatClock,
   formatCompactClock,
+  loggedMinutes,
   serverOffset,
 } from './timer-clock';
 
@@ -50,5 +51,19 @@ describe('formatCompactClock', () => {
     [6130, '1:42:10'],
   ])('%i seconds read %s', (seconds, text) => {
     expect(formatCompactClock(seconds)).toBe(text);
+  });
+});
+
+describe('loggedMinutes', () => {
+  it('rounds to the nearest minute and logs nothing under half a minute', () => {
+    expect(
+      [5, 29, 30, 89, 90].map((seconds) => [seconds, loggedMinutes(seconds)])
+    ).toEqual([
+      [5, 0],
+      [29, 0],
+      [30, 1],
+      [89, 1],
+      [90, 2],
+    ]);
   });
 });

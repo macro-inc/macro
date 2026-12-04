@@ -35,6 +35,7 @@ import { debounce } from '@solid-primitives/scheduled';
 import { Button, cn, inputClasses } from '@ui';
 import * as EmailValidator from 'email-validator';
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
@@ -43,6 +44,12 @@ import {
   Show,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
+import {
+  addressedPeople,
+  completeAddress,
+  createAddressLookup,
+  type TypedAddress,
+} from './address-lookup';
 import {
   createEntityCreationOffer,
   EntityCreationRow,
@@ -85,6 +92,14 @@ type EntityInputProps = {
   presentation?: 'sheet';
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
+};
+
+type AddressRow = {
+  email: string;
+  label: string;
+  /** A multiselect picker checks it, as it would a listed person. */
+  checkbox: boolean;
+  choose: () => void;
 };
 
 const MAX_LIST_HEIGHT = 192;
@@ -333,22 +348,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     await Promise.all(requests);
   };
 
-  const isLoadingEntities = createMemo(() => {
-    if (props.config.users) return false;
-    if (needsEmailSearch()) {
-      return (
-        emailsQuery.isLoading ||
-        emailsQuery.isPending ||
-        emailSearchQuery.isFetching ||
-        contactSearchPending() ||
-        companySearchPending()
-      );
-    }
-    return (
-      isQuickAccessLoading() || contactSearchPending() || companySearchPending()
-    );
-  });
-
   // An explicit user pool replaces Quick Access options.
   const scopedUserEntities = createMemo(() => {
     if (props.config.specificEntityType !== 'USER' || !props.config.users) {
@@ -445,6 +444,38 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return userToEntity({ id: emailToId(email), email, name: email });
   };
 
+  // Only a picker built for it looks addresses up.
+  const typedAddress: Accessor<TypedAddress | undefined> = props.config
+    .addressLookup
+    ? createAddressLookup({
+        enabled: () => true,
+        text: inputValue,
+        listed: (address) =>
+          entities().some(
+            (entity) =>
+              entity.kind === 'user' &&
+              entity.data.email.toLowerCase() === address
+          ),
+      })
+    : () => undefined;
+
+  const isLoadingEntities = createMemo(() => {
+    if (typedAddress()?.t === 'pending') return true;
+    if (props.config.users) return false;
+    if (needsEmailSearch()) {
+      return (
+        emailsQuery.isLoading ||
+        emailsQuery.isPending ||
+        emailSearchQuery.isFetching ||
+        contactSearchPending() ||
+        companySearchPending()
+      );
+    }
+    return (
+      isQuickAccessLoading() || contactSearchPending() || companySearchPending()
+    );
+  });
+
   const rosterSearch = createRosterSearch(currentUserDomain, currentUserId);
   const entitySearch = createFreshSearch<CombinedEntity>({
     config: createEntitySearchConfig(currentUserDomain, currentUserId),
@@ -478,17 +509,20 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           !(getEntityType(e) === currentEntityType && e.id === blockId)
       : () => true;
 
-    const address = inputValue().trim();
-    if (props.config.allowCustomEmail && EmailValidator.validate(address)) {
+    const address = completeAddress(inputValue());
+    if (
+      address &&
+      (props.config.allowCustomEmail || props.config.addressLookup)
+    ) {
       // A complete address is an identity, not a display-name alias. It must
-      // never redirect a calendar invitation to another person's mailbox.
-      return allEntities
-        .filter(excludeFilter)
-        .filter(
-          (entity) =>
-            entity.kind === 'user' &&
-            entity.data.email.toLowerCase() === address.toLowerCase()
-        );
+      // never redirect a calendar invitation to another person's mailbox, nor
+      // assign someone else. Someone the picker doesn't list joins it once
+      // their account is found.
+      return addressedPeople(
+        allEntities.filter(excludeFilter),
+        address,
+        typedAddress()
+      );
     }
 
     if (props.config.specificEntityType === 'USER' && !props.config.users) {
@@ -624,7 +658,51 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     }
   }
 
-  const listedCount = () => sortedEntities().length + (customEmail() ? 1 : 0);
+  // The row after the listed people for a typed address: a calendar guest
+  // to add, or someone without a Macro account to invite instead.
+  const addressRow = createMemo((): AddressRow | undefined => {
+    const email = customEmail();
+    if (email) {
+      return {
+        email,
+        label: t('viewMenus.addAddress', { email }),
+        checkbox: true,
+        choose: () => {
+          const entity = customEmailEntity();
+          if (entity) toggleEntity(entity, true);
+        },
+      };
+    }
+
+    const typed = typedAddress();
+    const invite = props.config.addressLookup?.invite;
+    if (typed?.t !== 'no-account' || !invite) return undefined;
+    return {
+      email: typed.address,
+      label: t('viewMenus.inviteAddress', { email: typed.address }),
+      checkbox: false,
+      // Leaves the picker as Escape does: a popover saves its picks, a
+      // sheet drops them, since only Done applies a sheet's picks.
+      choose: () => {
+        (props.onCancel ?? props.onClose)?.();
+        invite(typed.address);
+      },
+    };
+  });
+  const addressMessage = () => {
+    const typed = typedAddress();
+    if (typed?.t === 'failed') {
+      return t('viewMenus.addressLookupFailed', { email: typed.address });
+    }
+    if (typed?.t === 'no-account') {
+      return t('viewMenus.addressWithoutAccountDescription', {
+        email: typed.address,
+      });
+    }
+    return undefined;
+  };
+
+  const listedCount = () => sortedEntities().length + (addressRow() ? 1 : 0);
   const creation = createEntityCreationOffer({
     creation: () => props.config.creation,
     rowIndex: listedCount,
@@ -734,8 +812,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       const entity = sortedEntities()[index];
       if (entity) toggleEntity(entity);
     } else if (index < listedCount()) {
-      const entity = customEmailEntity();
-      if (entity) toggleEntity(entity, true);
+      addressRow()?.choose();
     } else {
       fireAndForget(creation.choose(), 'property-picker');
     }
@@ -883,25 +960,21 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               </Show>
             </div>
           </Show>
-          <Show when={customEmail()}>
-            {(email) => {
+          <Show when={addressRow()}>
+            {(row) => {
               const rowIndex = () => sortedEntities().length;
-              const entity = () => customEmailEntity();
               return (
                 <div
                   class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
                   classList={{
                     'bg-hover': rowIndex() === selectedIndex(),
                   }}
-                  onClick={() => {
-                    const next = entity();
-                    if (next) toggleEntity(next, true);
-                  }}
+                  onClick={() => row().choose()}
                   onMouseEnter={() => {
                     if (!keyboardMode()) setSelectedIndex(rowIndex());
                   }}
                 >
-                  <Show when={props.config.isMultiSelect}>
+                  <Show when={props.config.isMultiSelect && row().checkbox}>
                     <div class="shrink-0">
                       <OptionCheckBox checked={false} multiselect />
                     </div>
@@ -909,14 +982,14 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   <div class="flex items-center gap-2 flex-1 min-w-0">
                     <div class="size-4 shrink-0 flex items-center">
                       <UserIcon
-                        id={emailToId(email())}
-                        name={email()}
+                        id={emailToId(row().email)}
+                        name={row().email}
                         size="sm"
                         isDeleted={false}
                         suppressClick={true}
                       />
                     </div>
-                    <span class="truncate min-w-0">Add {email()}</span>
+                    <span class="truncate min-w-0">{row().label}</span>
                   </div>
                 </div>
               );
@@ -939,7 +1012,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               when={!isLoadingEntities() && !hasMore()}
               fallback={<span>Loading...</span>}
             >
-              {props.config.emptyMessage ??
+              {addressMessage() ??
+                props.config.emptyMessage ??
                 `No ${getEntityTypePluralLabel(props.config.specificEntityType)} found`}
             </Show>
           </div>

@@ -7,6 +7,7 @@ import {
   getFreePlanCheckoutRequest,
   resolvePlanTier,
 } from './billing-state';
+import { formatBillingAmount } from './format-billing-amount';
 
 const baseline: BillingInput = {
   hasPaid: false,
@@ -67,7 +68,7 @@ describe('billing presentation policy', () => {
     }
   );
 
-  it.each([undefined, 'owner', 'member'] as const)(
+  it.each([undefined, 'owner'] as const)(
     'allows a confirmed payer with role %s, but still requires subscription permission',
     (teamRole) => {
       const input: BillingInput = {
@@ -80,6 +81,23 @@ describe('billing presentation policy', () => {
         getBillingState({ ...input, canManageSubscription: false })
           .canChangePlan
       ).toBe(false);
+    }
+  );
+
+  it.each<PlanTier>(['free', 'premium'])(
+    'never offers a plan to a member who is not the owner, even one paying for themself (%s)',
+    (tier) => {
+      // A free team's member is their own payer, as is a member still on a
+      // personal plan; only the owner buys for the team.
+      const state = getBillingState({
+        ...baseline,
+        teamRole: 'member',
+        hasPaid: tier !== 'free',
+        summary: { tier, canManageBilling: true },
+      });
+      expect(state.canChangePlan).toBe(false);
+      expect(state.canManageBilling).toBe(true);
+      expect(state.billedThroughTeam).toBe(false);
     }
   );
 
@@ -127,3 +145,16 @@ describe('billing presentation policy', () => {
     );
   });
 });
+
+it.each([
+  ['usd', 12345, '$123.45'],
+  ['jpy', 3000, '¥3,000'],
+  ['kwd', 1234, 'KWD\u00a01.234'],
+  ['isk', 100000, 'ISK\u00a01,000'],
+  ['ugx', 100000, 'UGX\u00a01,000'],
+] as const)(
+  'formats %s provider amounts in their real units',
+  (currency, amount, expected) => {
+    expect(formatBillingAmount(amount, currency, 'en-US')).toBe(expected);
+  }
+);

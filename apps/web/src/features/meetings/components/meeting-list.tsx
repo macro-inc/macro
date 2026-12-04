@@ -1,4 +1,5 @@
-import { Button } from '@ui';
+import CopyIcon from '@icon/system/regular/copy.svg';
+import { Button, CopyButton } from '@ui';
 import { For, Show } from 'solid-js';
 
 export type ManagedMeeting = {
@@ -14,7 +15,8 @@ export function MeetingList(props: {
   revokingId?: string;
   confirmId?: string;
   onJoin: (meeting: ManagedMeeting) => void;
-  onCopy: (meeting: ManagedMeeting) => void;
+  /** Resolves to whether the link was copied; the button checks in place. */
+  onCopy: (meeting: ManagedMeeting) => Promise<boolean>;
   onRequestRevoke: (id: string | undefined) => void;
   onRevoke: (id: string) => void;
 }) {
@@ -47,13 +49,14 @@ export function MeetingList(props: {
                   >
                     Join call
                   </Button>
-                  <Button
+                  <CopyButton
                     size="sm"
                     variant="secondary"
                     onClick={() => props.onCopy(meeting)}
+                    icon={<CopyIcon class="size-4" />}
                   >
                     Copy link
-                  </Button>
+                  </CopyButton>
                   <Button
                     size="sm"
                     variant="ghost"

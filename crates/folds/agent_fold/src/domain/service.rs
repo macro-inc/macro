@@ -11,6 +11,7 @@
 use crate::domain::log::AgentSessionId;
 use crate::domain::model::{FoldedMessage, TurnId};
 use crate::domain::ports::{FoldSession, FoldedMessageRepo};
+use agent_runtime_protocol::domain::action::AgentActionId;
 
 /// Serves [`FoldedMessageRepo`] queries by delegating to a [`FoldSession`].
 #[derive(Debug, Clone)]
@@ -37,7 +38,11 @@ where
         self.sessions.fold_session(session).await
     }
 
-    async fn next_turn_id(&self, session: AgentSessionId) -> Result<TurnId, rootcause::Report> {
-        self.sessions.next_turn_id(session).await
+    async fn next_turn_id(
+        &self,
+        session: AgentSessionId,
+        action: Option<AgentActionId>,
+    ) -> Result<TurnId, rootcause::Report> {
+        self.sessions.next_turn_id(session, action).await
     }
 }

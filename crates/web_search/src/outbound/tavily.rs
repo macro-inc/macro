@@ -105,6 +105,23 @@ impl TavilyClient {
     }
 }
 
+/// What one basic-depth call costs: Tavily bills a basic search 1 credit and
+/// a basic extract of one URL 1 credit (https://docs.tavily.com/documentation/api-credits).
+const BASIC_CALL_CREDITS: u64 = 1;
+
+/// The credits Tavily reported, or, when it left `usage` out of an answer, the
+/// price of the basic call we made, so a paid call is never recorded as free.
+fn credits_or_floor(path: &str, usage: Option<Usage>) -> u64 {
+    usage.map(|usage| usage.credits).unwrap_or_else(|| {
+        tracing::warn!(
+            path,
+            credits = BASIC_CALL_CREDITS,
+            "tavily reported no usage; recording the basic call's credits"
+        );
+        BASIC_CALL_CREDITS
+    })
+}
+
 #[async_trait]
 impl SearchProvider for TavilyClient {
     fn pricing_model(&self) -> &'static str {
@@ -117,7 +134,7 @@ impl SearchProvider for TavilyClient {
     ) -> Result<Billed<Vec<WebSearchResult>>, ProviderError> {
         let response: SearchResponse = self.post("/search", &SearchRequest::from(query)).await?;
         Ok(Billed {
-            credits: response.usage.map(|usage| usage.credits),
+            credits: Some(credits_or_floor("/search", response.usage)),
             value: response
                 .results
                 .into_iter()
@@ -144,7 +161,7 @@ impl SearchProvider for TavilyClient {
                 },
             )
             .await?;
-        let credits = response.usage.map(|usage| usage.credits);
+        let credits = Some(credits_or_floor("/extract", response.usage));
         match response.results.into_iter().next() {
             Some(page) => Ok(Billed {
                 credits,

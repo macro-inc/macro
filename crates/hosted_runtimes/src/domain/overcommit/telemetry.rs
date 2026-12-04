@@ -94,6 +94,12 @@ pub enum WakeReason {
     Dispatch,
     /// The overcommit pass retried a wake asked for earlier.
     Retry,
+    /// Something its agent teammate must hear about arrived (a message,
+    /// a mention, mail).
+    Event,
+    /// Its agent teammate has something scheduled soon (a reminder, a 9:00
+    /// wake).
+    Schedule,
 }
 
 /// How a wake ended.

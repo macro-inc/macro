@@ -9,12 +9,11 @@ fn missing_macrod_uses_fleet_status_and_only_restarts_the_daemon() {
             None,
         ] {
             for misses in 0..=MAX_MACROD_MISSES {
-                let mut state = billed(Phase::Stopped);
+                let mut state = running_on(Phase::Stopped);
                 state.phase = phase.clone();
                 state.macrod_misses = misses;
                 let context = Context {
                     host: HOST,
-                    policy: policy(),
                     now: now(),
                     host_has_room: true,
                     enrollment_generation: Default::default(),
@@ -70,12 +69,11 @@ fn missing_macrod_uses_fleet_status_and_only_restarts_the_daemon() {
 
 #[test]
 fn reconnect_resets_misses_and_stale_timer_cannot_restart_macrod() {
-    let mut state = billed(Phase::Stopped);
+    let mut state = running_on(Phase::Stopped);
     state.phase = Phase::Booting;
     state.macrod_misses = MAX_MACROD_MISSES;
     let context = Context {
         host: HOST,
-        policy: policy(),
         now: now(),
         host_has_room: true,
         enrollment_generation: Default::default(),
@@ -97,11 +95,10 @@ fn reconnect_resets_misses_and_stale_timer_cannot_restart_macrod() {
 
 #[test]
 fn early_macrod_connection_survives_replayed_creation_completion() {
-    let mut state = billed(Phase::Stopped);
+    let mut state = running_on(Phase::Stopped);
     state.phase = Phase::Provisioning { start: true };
     let context = Context {
         host: HOST,
-        policy: policy(),
         now: now(),
         host_has_room: true,
         enrollment_generation: Default::default(),

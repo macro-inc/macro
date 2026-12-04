@@ -17,7 +17,12 @@ shape grants no access: the owning service still verifies hashes and ownership.
 `AgentCreators` port (fail closed). Its only persistence is `PgAgentCreators`
 (`postgres` feature), one read of `team_agents.created_by`, falling back to the
 team's `owner_id` when the creator's account is gone; `FakeAgentCreators` is
-for tests. Wired by agent_harness_service and authentication_service.
+for tests. `PgAgentCreators::seat_of` answers the same read with the agent's
+team (`AgentSeat`): the brain authenticator bills an agent's model calls to
+that creator, so rollout and billing share the one rule. Wired by
+agent_harness_service, authentication_service and email_service (agent
+mailboxes, through `agent_mailbox`). Its `agent_teammates.rollout` span
+records the agent and the outcome, or why it failed closed.
 
 ## Checks
 

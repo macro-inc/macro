@@ -82,8 +82,10 @@ const OPENAI_STANDARD_TIERS: &[&str] = &["auto", "default"];
 /// Search, code execution, URL context and the rest bill outside the token
 /// meter.
 const GEMINI_FUNCTION_TOOLS: &str = "functionDeclarations";
-/// The only inline media a Gemini call may carry.
+/// Inline media any Gemini call may carry.
 const GEMINI_IMAGE_MIME: &str = "image/";
+/// Inline media only a model that bills audio as text may carry.
+const GEMINI_AUDIO_MIME: &str = "audio/";
 /// The one query a Gemini call takes: a stream as server-sent events.
 const GEMINI_SSE_QUERY: &str = "alt=sse";
 
@@ -275,7 +277,7 @@ fn gemini(
         ));
     }
     if let Some(Value::Array(contents)) = body.get("contents") {
-        gemini_parts(contents)?;
+        gemini_parts(contents, model)?;
     }
     let Value::Object(body) = body else {
         return Err(Rejection::invalid("request body must be a JSON object"));
@@ -295,9 +297,10 @@ fn gemini_field<'body>(object: &'body Value, camel: &str, proto: &str) -> Option
 }
 
 /// Refuse parts Gemini would read from files uploaded to Macro's Google
-/// project, and inline media other than images, whose tokens bill at other
-/// rates than text.
-fn gemini_parts(contents: &[Value]) -> Result<(), Rejection> {
+/// project, and inline media other than images and, for a model that bills
+/// audio as text, audio: other media bill at rates the token meter doesn't
+/// know.
+fn gemini_parts(contents: &[Value], model: BrainModel) -> Result<(), Rejection> {
     let parts = contents
         .iter()
         .filter_map(|content| content.get("parts").and_then(Value::as_array))
@@ -310,12 +313,14 @@ fn gemini_parts(contents: &[Value]) -> Result<(), Rejection> {
         }
         let inline = gemini_field(part, "inlineData", "inline_data").filter(|inline| set(inline));
         if let Some(inline) = inline {
-            let image = gemini_field(inline, "mimeType", "mime_type")
-                .and_then(Value::as_str)
-                .is_some_and(|mime| mime.starts_with(GEMINI_IMAGE_MIME));
-            if !image {
+            let mime = gemini_field(inline, "mimeType", "mime_type").and_then(Value::as_str);
+            let metered = mime.is_some_and(|mime| {
+                mime.starts_with(GEMINI_IMAGE_MIME)
+                    || (model.bills_audio_as_text() && mime.starts_with(GEMINI_AUDIO_MIME))
+            });
+            if !metered {
                 return Err(Rejection::invalid(
-                    "only images may go inline; other media bill at rates the gateway does not meter",
+                    "only images (and audio, on a model that bills it as text) may go inline; other media bill at rates the gateway does not meter",
                 ));
             }
         }

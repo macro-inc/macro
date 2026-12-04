@@ -11,13 +11,19 @@ use uuid::Uuid;
 use crate::domain::git_slots::GitSlots;
 use crate::domain::jobs::{IndexOutcome, index_row};
 use crate::domain::models::{
-    AgentGitError, AuthorizedRepo, CreatedRepo, GitAccess, GitBody, GitCredential, GitEndpoint,
-    GitHold, GitRequest, GitResponse, GitService, PushFinished, RepoLimits, RepoToken,
+    AgentGitError, AuthorizedRepo, CLONE_TOKEN_TTL, CloneToken, CreatedRepo, GitAccess, GitBody,
+    GitCredential, GitEndpoint, GitHold, GitRequest, GitResponse, GitService, MintedCloneToken,
+    PushFinished, RepoLimits, RepoToken,
 };
 use crate::domain::ports::{
     AgentGitService, GitBackend, PushRateLimiter, RepoRepository, RepoStore, TeamAdmins,
 };
-use crate::domain::template::{PersonaSeed, RenderError, WorkspaceTemplate};
+use crate::domain::profile::{
+    JOB_COMMIT_MESSAGE, ProfileChange, RENAME_COMMIT_MESSAGE, persona_with_job, renamed_settings,
+};
+use crate::domain::template::{
+    PERSONA_PATH, PersonaSeed, RenderError, SETTINGS_PATH, WorkspaceTemplate,
+};
 use crate::domain::voice::{VOICE_PATH, VoiceConfig};
 
 /// The adapters [`AgentGitServiceImpl`] runs on.
@@ -340,12 +346,118 @@ where
             .map_err(internal)
     }
 
+    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.profile.set", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id, rename = change.name.is_some(), job_description = change.job_description.is_some()), err))]
+    async fn set_profile(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &ProfileChange,
+    ) -> Result<(), AgentGitError> {
+        // Serialized with delete, pushes and voice changes on every replica,
+        // so an edit never revives a repo. Each file is read and written back
+        // with one key changed; a push between the two may be overwritten in
+        // that file, which an admin's edit is meant to win anyway.
+        let _lock = self
+            .adapters
+            .repos
+            .lock_repo(agent_user_id)
+            .await
+            .map_err(internal)?;
+        self.team_repo(agent_user_id, team_id).await?;
+
+        if let Some(name) = &change.name {
+            let settings = self
+                .adapters
+                .store
+                .read_file(agent_user_id, SETTINGS_PATH)
+                .await
+                .map_err(internal)?;
+            let contents = renamed_settings(settings.as_deref(), name).map_err(internal)?;
+            self.adapters
+                .store
+                .commit_file(
+                    agent_user_id,
+                    SETTINGS_PATH,
+                    &contents,
+                    RENAME_COMMIT_MESSAGE,
+                )
+                .await
+                .map_err(internal)?;
+        }
+
+        if let Some(job_description) = &change.job_description {
+            let persona = self
+                .adapters
+                .store
+                .read_file(agent_user_id, PERSONA_PATH)
+                .await
+                .map_err(internal)?;
+            let contents =
+                persona_with_job(persona.as_deref(), job_description).map_err(internal)?;
+            self.adapters
+                .store
+                .commit_file(agent_user_id, PERSONA_PATH, &contents, JOB_COMMIT_MESSAGE)
+                .await
+                .map_err(internal)?;
+        }
+
+        Ok(())
+    }
+
+    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.clone_token.mint", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), minted_by = %agent_credentials::telemetry_id(minted_by.as_ref())), err))]
+    async fn mint_clone_token(
+        &self,
+        minted_by: &MacroUserIdStr<'_>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<MintedCloneToken, AgentGitError> {
+        let repo = self
+            .adapters
+            .repos
+            .find_repo(agent_user_id)
+            .await
+            .map_err(internal)?
+            .ok_or(AgentGitError::NotFound)?;
+        let is_admin = self
+            .adapters
+            .admins
+            .is_team_admin(repo.team_id, minted_by)
+            .await
+            .map_err(internal)?;
+        // Like a read with the admin's own credential: to anyone else, and
+        // with the rollout off, the repo is missing.
+        if !is_admin || !self.rollout_on(agent_user_id).await {
+            return Err(AgentGitError::NotFound);
+        }
+
+        let token = CloneToken::generate();
+        let expires_at =
+            chrono::Utc::now() + chrono::Duration::from_std(CLONE_TOKEN_TTL).map_err(internal)?;
+        self.adapters
+            .repos
+            .insert_clone_token(agent_user_id, &token.hash(), minted_by, expires_at)
+            .await
+            .map_err(internal)?;
+        Ok(MintedCloneToken { token, expires_at })
+    }
+
     async fn serve_git(
         &self,
         credential: GitCredential,
         agent_user_id: &MacroUserIdStr<'_>,
         mut request: GitRequest,
     ) -> Result<GitResponse, AgentGitError> {
+        // A clone token is looked up before the repo, so a missing repo and
+        // an existing one cost an unauthenticated caller the same queries.
+        let stored_clone_token = match &credential {
+            GitCredential::CloneToken(token) => Some(
+                self.adapters
+                    .repos
+                    .find_clone_token(&token.hash())
+                    .await
+                    .map_err(internal)?,
+            ),
+            _ => None,
+        };
         let repo = self
             .adapters
             .repos
@@ -357,11 +469,34 @@ where
         let access = request.endpoint.access();
 
         let is_repo_token = matches!(credential, GitCredential::RepoToken(_));
+        let mut clone_token = None;
         match credential {
             GitCredential::RepoToken(token) => {
                 if !repo.token_hash.matches(&token.hash()) {
                     return Err(AgentGitError::InvalidToken);
                 }
+            }
+            GitCredential::CloneToken(token) => {
+                let Some(stored) = stored_clone_token.flatten() else {
+                    return Err(AgentGitError::InvalidToken);
+                };
+                if stored.agent_user_id.as_ref() != agent_user_id.as_ref() {
+                    return Err(AgentGitError::InvalidToken);
+                }
+                if !stored.usable_for(agent_user_id, chrono::Utc::now()) {
+                    return Err(AgentGitError::CloneTokenUsed);
+                }
+                // Only while its minter is still an admin of the repo's team.
+                let still_admin = self
+                    .adapters
+                    .admins
+                    .is_team_admin(repo.team_id, &stored.minted_by)
+                    .await
+                    .map_err(internal)?;
+                if !still_admin {
+                    return Err(AgentGitError::InvalidToken);
+                }
+                clone_token = Some(token.hash());
             }
             GitCredential::User(user_id) => {
                 let is_admin = self
@@ -402,6 +537,28 @@ where
             .slots
             .try_acquire(agent_user_id.as_ref())
             .ok_or(AgentGitError::ServerBusy)?;
+
+        // A clone token is spent by the clone's upload-pack, taken as the
+        // request starts (after its process slot, so a busy answer spends
+        // nothing): of two racing, one wins, and a clone that fails after it
+        // needs a new token. Its requests speak protocol v0, where a
+        // fresh clone is the ref advertisement and then one upload-pack
+        // (protocol v2 lists refs with an upload-pack of its own).
+        if let Some(hash) = &clone_token {
+            request.git_protocol = None;
+            if request.endpoint == GitEndpoint::Rpc(GitService::UploadPack) {
+                let spent = self
+                    .adapters
+                    .repos
+                    .spend_clone_token(agent_user_id, hash)
+                    .await
+                    .map_err(internal)?;
+                if !spent {
+                    return Err(AgentGitError::CloneTokenUsed);
+                }
+            }
+        }
+
         if request.endpoint == GitEndpoint::Rpc(GitService::UploadPack) {
             request.body = limit_body(
                 request.body,
@@ -510,7 +667,7 @@ where
         let Some(listing) = self
             .adapters
             .store
-            .job_digests(agent_user_id)
+            .job_files(agent_user_id)
             .await
             .map_err(internal)?
         else {

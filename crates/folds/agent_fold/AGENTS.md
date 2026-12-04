@@ -112,6 +112,11 @@ the error's message plus the readable detail in its `data` (a string, or a
 with a bare `-32603 "Internal error"`. A `data` that is a `FailureNotice`
 becomes the notice instead.
 
+A prompt the harness resends after a failed delivery and reconnect carries
+the same action id; `begin_turn` reopens the unanswered turn the first send
+opened (`reopen_resent_turn`) instead of showing the prompt twice. Runtime
+request ids restart per connection and never match this way.
+
 Terminal failures remain `TurnState::Failed` until a new turn starts; the existing
 session projection carries that state to list rows without loading transcripts.
 
@@ -126,10 +131,15 @@ session projection carries that state to list rows without loading transcripts.
 
 ## Gotchas
 
+- Serializing a `Message` applies `redact_stored_frame` (`domain/log.rs`): only
+  allowlisted server-to-runtime methods keep their params, and session-opening
+  requests keep an empty `mcpServers`. Deserialize raw frames for runtime use as
+  `ToRuntimeMessage`, never through `Message`.
 - A frame the fold can't account for is logged at `WARN` via `FoldError`, not
   returned as an error — `fold` must stay total (see `domain/fold.rs` docs).
 - `scripts/sanitize_recording.py` strips real-session fixtures before they
-  land under `fixtures/real/`; never commit an unsanitized recording.
+  land under `fixtures/real/`; never commit an unsanitized recording. Its
+  shape pass is `crates/secret_masking`'s (`secret_shapes` binary).
 - A user-issued `set_model` closes the open turn so later agent output gets
   a new turn id and sorts below the control line. A `set_model` with no
   `user_id` is the session applying its own model (create/resume) and draws

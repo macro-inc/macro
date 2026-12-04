@@ -4,7 +4,7 @@ use crate::domain::runtime_update::{
     RuntimeUpdates,
 };
 
-/// A running agent computer on a host with a connection.
+/// A running agent computer on a Firecracker host, one with a connection.
 async fn running_agent_computer(pool: &PgPool, repo: &PgComputerRepo) -> (ComputerId, HostId) {
     insert_team(pool).await;
     let agent = super::agents::insert_agent(pool).await;
@@ -20,7 +20,7 @@ async fn running_agent_computer(pool: &PgPool, repo: &PgComputerRepo) -> (Comput
     purchase.agent = Some(agent);
     let reservation = reserve(repo, purchase).await;
     let computer = repo
-        .convert_reservation(reservation.id, active(1), now())
+        .convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
@@ -41,12 +41,12 @@ fn bundle(version: &str) -> RuntimeBundle {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let to = "c".repeat(40);
     let from = "a".repeat(40);
     let id = repo
-        .request_runtime_update(computer, &bundle(&to))
+        .request_runtime_update(computer, &bundle(&to), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -133,10 +133,10 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let older = repo
-        .request_runtime_update(computer, &bundle(&"c".repeat(40)))
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -160,7 +160,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
             .await
             .unwrap()
     );
-    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)))
+    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -175,10 +175,10 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let update = repo
-        .request_runtime_update(computer, &bundle(&"e".repeat(40)))
+        .request_runtime_update(computer, &bundle(&"e".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -211,4 +211,1390 @@ async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
             .unwrap(),
         None
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_busy_or_incompatible_update_is_recorded_as_such(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    for outcome in [
+        RuntimeUpdateOutcome::Busy,
+        RuntimeUpdateOutcome::Incompatible,
+    ] {
+        let update = repo
+            .request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
+            .await
+            .unwrap()
+            .unwrap();
+        let holder = Uuid::now_v7();
+        repo.claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            repo.finish_runtime_update(holder, update, outcome)
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            repo.runtime_update_outcome(update).await.unwrap(),
+            Some(outcome)
+        );
+    }
+}
+
+/// Another running agent computer like `first`, for teammate `n`.
+async fn another_agent_computer(pool: &PgPool, first: ComputerId, n: u128) -> ComputerId {
+    let user = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_1000 + n);
+    let email = format!("agent-{n}@agents.macro.invalid");
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $3)",
+        user,
+        email,
+        format!("cus_agent_{n}"),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id, "isAgent") VALUES ($1, $2, $3, TRUE)"#,
+        format!("macro|{email}"),
+        email,
+        user,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let id = ComputerId::new_from_uuid(Uuid::from_u128(
+        0x0000_0000_0000_7000_9000_0000_0000_0000 + n,
+    ));
+    sqlx::query!(
+        r#"
+        INSERT INTO hosted_runtime (id, team_id, name, size, vcpus, memory_gib, disk_gib,
+            catalog_entry, purchase_key, host_id, awake, state, created_by, agent_user_id)
+        SELECT $2, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+               $3, host_id, awake, state, created_by, $4
+        FROM hosted_runtime WHERE id = $1
+        "#,
+        first.as_uuid(),
+        id.as_uuid(),
+        format!("purchase-{n}"),
+        format!("macro|{email}"),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+/// The default channel `stable` and the named channel `canary`, both
+/// rolling `1.1.0`.
+async fn channels_rolling(pool: &PgPool) -> crate::outbound::pg::PgReleaseChannels {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{
+        ChannelName, ChannelSettings, NewReleaseChannel, RuntimeMajor,
+    };
+    let channels = crate::outbound::pg::PgReleaseChannels::new(pool.clone());
+    for (name, is_default) in [("stable", true), ("canary", false)] {
+        let name = ChannelName::try_new(name).unwrap();
+        channels
+            .create(
+                NewReleaseChannel {
+                    name: name.clone(),
+                    major: RuntimeMajor::try_new(1).unwrap(),
+                    settings: ChannelSettings {
+                        is_default,
+                        ..ChannelSettings::default()
+                    },
+                },
+                now(),
+            )
+            .await
+            .unwrap();
+        channels
+            .set_candidate(&name, &semver::Version::parse("1.1.0").unwrap(), now())
+            .await
+            .unwrap();
+    }
+    channels
+}
+
+/// `channel`'s rollout of 1.1.0, as a pass that read the channel now plans it.
+async fn scope(pool: &PgPool, channel: &str) -> crate::domain::release_rollout::RolloutScope {
+    let revision = sqlx::query_scalar!(
+        "SELECT updated_at FROM release_channel WHERE channel = $1",
+        channel
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    crate::domain::release_rollout::RolloutScope {
+        channel: crate::domain::release_channel::ChannelName::try_new(channel).unwrap(),
+        version: semver::Version::parse("1.1.0").unwrap(),
+        revision,
+    }
+}
+
+/// A start of `computer` in `batch`, planned from its newest attempt of
+/// `scope`'s rollout as it is now.
+async fn start(
+    pool: &PgPool,
+    scope: &crate::domain::release_rollout::RolloutScope,
+    computer: ComputerId,
+    batch: u8,
+) -> crate::domain::release_rollout::RolloutStart {
+    let after = sqlx::query_scalar!(
+        r#"
+        SELECT id FROM agent_runtime_update
+        WHERE channel = $1 AND release_version = $2 AND computer_id = $3
+        ORDER BY id DESC LIMIT 1
+        "#,
+        scope.channel.as_str(),
+        scope.version.to_string(),
+        computer.as_uuid(),
+    )
+    .fetch_optional(pool)
+    .await
+    .unwrap();
+    crate::domain::release_rollout::RolloutStart {
+        computer,
+        batch,
+        bundle: bundle(&"c".repeat(40)),
+        after,
+    }
+}
+
+/// Finish `computer`'s unsettled update with `outcome`, as the update pass
+/// does.
+async fn settle(
+    repo: &PgComputerRepo,
+    microvm: HostId,
+    computer: ComputerId,
+    outcome: RuntimeUpdateOutcome,
+) {
+    let holder = Uuid::now_v7();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.computer, computer);
+    assert!(
+        repo.finish_runtime_update(holder, claimed.id, outcome)
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{ChannelName, PauseReason};
+    use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch};
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (first, microvm) = running_agent_computer(&pool, &repo).await;
+    let second = another_agent_computer(&pool, first, 2).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+
+    // A batch holding its computers takes no new one; one in flight at a
+    // time stops the rest.
+    assert!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            0,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            2,
+            1,
+            &[
+                start(&pool, &scope(&pool, "stable").await, first, 1).await,
+                start(&pool, &scope(&pool, "stable").await, second, 1).await
+            ],
+            &[microvm]
+        )
+        .await
+        .unwrap(),
+        vec![first]
+    );
+    // A channel rolling another release starts nothing.
+    let other_release = crate::domain::release_rollout::RolloutScope {
+        version: semver::Version::parse("1.2.0").unwrap(),
+        ..scope(&pool, "stable").await
+    };
+    assert!(
+        repo.request_rollout_updates(
+            &other_release,
+            2,
+            4,
+            &[start(&pool, &other_release, second, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    settle(&repo, microvm, first, RuntimeUpdateOutcome::Busy).await;
+
+    // A retry of a computer the rollout holds is not a new one.
+    let retried = repo
+        .request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm],
+        )
+        .await
+        .unwrap();
+    assert_eq!(retried, vec![first]);
+    let attempts = repo.rollout_attempts(&stable, &release).await.unwrap();
+    assert_eq!(attempts.len(), 2);
+    let busy = attempts
+        .iter()
+        .find(|attempt| attempt.outcome.is_some())
+        .unwrap();
+    assert_eq!(
+        busy,
+        &RolloutAttempt {
+            id: busy.id,
+            computer: first,
+            batch: 1,
+            outcome: Some(RuntimeUpdateOutcome::Busy),
+            finished_at: busy.finished_at,
+            fenced_at: None,
+            back_online_at: None,
+            deferred: false,
+            superseded: false,
+        }
+    );
+    assert!(busy.finished_at.is_some());
+    // The claimed update names its rollout.
+    let holder = Uuid::now_v7();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        claimed.rollout,
+        Some(RolloutBatch {
+            channel: stable.clone(),
+            version: release.clone(),
+            batch: 1,
+        })
+    );
+    repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied)
+        .await
+        .unwrap();
+
+    // A computer that left the channel no longer fills its batch: with the
+    // first pinned elsewhere, the second fits a one-computer batch.
+    channels
+        .set_computer_channel(first, Some(&ChannelName::try_new("canary").unwrap()))
+        .await
+        .unwrap();
+    // Nor does it start on this channel any more.
+    assert!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            9,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, second, 2).await],
+            &[microvm]
+        )
+        .await
+        .unwrap(),
+        vec![second]
+    );
+    settle(&repo, microvm, second, RuntimeUpdateOutcome::Applied).await;
+
+    // A paused channel starts nothing, even a retry.
+    channels
+        .pause(&stable, &PauseReason::try_new("halted").unwrap(), now())
+        .await
+        .unwrap();
+    assert!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            9,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, second, 2).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rollout_starts_recheck_the_channel_under_their_locks(pool: PgPool) {
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (first, microvm) = running_agent_computer(&pool, &repo).await;
+    let second = another_agent_computer(&pool, first, 2).await;
+    let _channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap(),
+        vec![first]
+    );
+    settle(&repo, microvm, first, RuntimeUpdateOutcome::Applied).await;
+
+    // A later update of the computer (here the CLI's) supersedes what the
+    // rollout applied.
+    assert!(!repo.rollout_attempts(&stable, &release).await.unwrap()[0].superseded);
+    repo.request_runtime_update(first, &bundle(&"d".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    settle(&repo, microvm, first, RuntimeUpdateOutcome::Applied).await;
+    assert!(repo.rollout_attempts(&stable, &release).await.unwrap()[0].superseded);
+    let own = repo
+        .computer_rollout_attempts(&stable, &release, first)
+        .await
+        .unwrap();
+    assert_eq!(own.len(), 1);
+    assert!(own[0].superseded);
+    assert!(
+        repo.computer_rollout_attempts(&stable, &release, second)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // A computer being destroyed no longer fills its batch.
+    sqlx::query!(
+        r#"UPDATE hosted_runtime SET state = jsonb_set(state, '{phase}', '{"phase": "destroying"}') WHERE id = $1"#,
+        first.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Once the default moved to another channel, a computer without a
+    // channel no longer starts on this one, whatever the plan read.
+    sqlx::query!("UPDATE release_channel SET is_default = FALSE WHERE channel = 'stable'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("UPDATE release_channel SET is_default = TRUE WHERE channel = 'canary'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, second, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    sqlx::query!("UPDATE release_channel SET is_default = FALSE WHERE channel = 'canary'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("UPDATE release_channel SET is_default = TRUE WHERE channel = 'stable'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, second, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap(),
+        vec![second]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+    use crate::domain::release_rollout::ChannelComputer;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (first, microvm) = running_agent_computer(&pool, &repo).await;
+    let second = another_agent_computer(&pool, first, 2).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let canary = ChannelName::try_new("canary").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    let sorted = |mut computers: Vec<ChannelComputer>| {
+        computers.sort_by_key(|computer| computer.id.as_uuid());
+        computers
+    };
+
+    channels
+        .set_computer_channel(second, Some(&canary))
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE hosted_runtime SET hibernated_at = now() WHERE id = $1",
+        second.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sorted(
+            channels
+                .channel_computers(&stable, true, &[microvm])
+                .await
+                .unwrap()
+        ),
+        vec![ChannelComputer {
+            id: first,
+            runtime_version: None,
+            ready: true,
+            driven: true,
+            held_since: None,
+        }]
+    );
+    assert_eq!(
+        channels
+            .channel_computers(&canary, false, &[microvm])
+            .await
+            .unwrap(),
+        vec![ChannelComputer {
+            id: second,
+            runtime_version: None,
+            ready: false,
+            driven: true,
+            held_since: None,
+        }]
+    );
+
+    // Work is pending while a running computer is not on the release; the
+    // canary's only computer sleeps, so it has none.
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels
+            .rollout_pending(&canary, false, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+    on_release(&pool, first, &release).await;
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+    // An unsettled update of the rollout is work too.
+    repo.request_rollout_updates(
+        &scope(&pool, "stable").await,
+        1,
+        4,
+        &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+
+    // An update left unsettled 30 minutes past its deadline holds the
+    // computer, as does a needs_operator outcome until it is cleared.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET deadline_at = now() - interval '31 minutes' WHERE computer_id = $1",
+        first.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stuck = channels
+        .channel_computers(&stable, true, &[microvm])
+        .await
+        .unwrap()[0]
+        .held_since;
+    assert!(stuck.is_some_and(|since| since < chrono::Utc::now()));
+    settle(&repo, microvm, first, RuntimeUpdateOutcome::NeedsOperator).await;
+    // Settled as needs_operator, it is still the hold that began when it
+    // got stuck.
+    let held_since = channels
+        .channel_computers(&stable, true, &[microvm])
+        .await
+        .unwrap()[0]
+        .held_since;
+    assert_eq!(held_since, stuck);
+    // A hold is work for the steady-state check until the channel resumes
+    // after it.
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, held_since, &[microvm])
+            .await
+            .unwrap()
+    );
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET cleared_at = now() WHERE computer_id = $1",
+        first.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .held_since,
+        None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    // Finished updates of the release, oldest first: how each ended, and
+    // whether the control plane deferred it.
+    let finished = |n: u128, outcome: &'static str, deferred: bool| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query!(
+                r#"
+                INSERT INTO agent_runtime_update (id, computer_id, version, digest, outcome,
+                    channel, release_version, batch, finished_at, deferred_at)
+                VALUES ($1, $2, $3, $4, $5, 'stable', '1.1.0', 1, now(), $6)
+                "#,
+                Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0000 + n),
+                computer.as_uuid(),
+                "c".repeat(40),
+                "d".repeat(64),
+                outcome,
+                deferred.then(chrono::Utc::now),
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    finished(1, "refused", false).await;
+    finished(2, "refused", false).await;
+    // A refusal the guest never saw (the computer slept) is no try.
+    finished(3, "refused", true).await;
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+
+    finished(4, "refused", false).await;
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+
+    // A later busy ends the run of refusals; an incompatible after it skips
+    // the computer again.
+    finished(5, "busy", false).await;
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+    finished(6, "incompatible", false).await;
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deferred_refusal_is_marked_on_its_update(pool: PgPool) {
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    channels_rolling(&pool).await;
+    repo.request_rollout_updates(
+        &scope(&pool, "stable").await,
+        1,
+        4,
+        &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    let holder = Uuid::now_v7();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        !repo
+            .defer_runtime_update(Uuid::now_v7(), claimed.id)
+            .await
+            .unwrap()
+    );
+    assert!(repo.defer_runtime_update(holder, claimed.id).await.unwrap());
+
+    let attempts = repo
+        .rollout_attempts(
+            &ChannelName::try_new("stable").unwrap(),
+            &semver::Version::parse("1.1.0").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0].outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(attempts[0].deferred);
+    assert!(attempts[0].finished_at.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    repo.request_rollout_updates(
+        &scope(&pool, "stable").await,
+        1,
+        4,
+        &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    // Unsettled 31 minutes past its deadline: held since a minute ago, which
+    // paused the channel; the operator then resumed it.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET deadline_at = now() - interval '31 minutes' WHERE computer_id = $1",
+        computer.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stuck = channels
+        .channel_computers(&stable, true, &[microvm])
+        .await
+        .unwrap()[0]
+        .held_since;
+    let resumed_at = chrono::Utc::now();
+    assert!(stuck.is_some_and(|since| since < resumed_at));
+
+    // Settlement gives up on it after the resume: the same incident. The
+    // computer is on the release otherwise, so the hold is the only work.
+    on_release(&pool, computer, &release).await;
+    settle(
+        &repo,
+        microvm,
+        computer,
+        RuntimeUpdateOutcome::NeedsOperator,
+    )
+    .await;
+
+    assert_eq!(
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .held_since,
+        stuck
+    );
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, Some(resumed_at), &[microvm])
+            .await
+            .unwrap()
+    );
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    // On the release already, with a stuck update the CLI recorded: the
+    // planner does not count it a member of the rollout, so it never halts.
+    on_release(&pool, computer, &release).await;
+    repo.request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET deadline_at = now() - interval '31 minutes' WHERE computer_id = $1",
+        computer.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_queued_rollout_update_is_claimed_halted_once_its_channel_pauses_or_moves_on(
+    pool: PgPool,
+) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{ChannelName, PauseReason};
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let hosts = [microvm];
+    let claim = |holder| repo.claim_runtime_update(holder, Duration::minutes(15), &hosts);
+
+    // While its channel rolls its release, a queued update is not halted.
+    repo.request_rollout_updates(
+        &scope(&pool, "stable").await,
+        1,
+        4,
+        &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    let rolling = claim(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(!rolling.halted);
+
+    // Paused, the same update (claimed again once its lease lapses) is.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET lease_until = now() WHERE id = $1",
+        rolling.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    channels
+        .pause(&stable, &PauseReason::try_new("halted").unwrap(), now())
+        .await
+        .unwrap();
+    let paused = claim(Uuid::now_v7()).await.unwrap().unwrap();
+    assert_eq!(paused.id, rolling.id);
+    assert!(paused.halted);
+
+    // Unpaused but rolling another release, it still is.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET lease_until = now() WHERE id = $1",
+        rolling.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    channels.unpause(&stable, now()).await.unwrap();
+    channels
+        .set_candidate(&stable, &semver::Version::parse("1.0.0").unwrap(), now())
+        .await
+        .unwrap();
+    assert!(claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
+}
+
+/// Only the hosts a control plane drives claim updates, so only computers on
+/// them are requested and driven from here: the local Docker home host has no endpoint
+/// yet is driven, and a host no control plane drives gets none.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, home) = running_agent_computer(&pool, &repo).await;
+    // Registered as the Docker fleet registers its home host.
+    sqlx::query!(
+        "UPDATE hosted_runtime_host SET endpoint = NULL, server_certificate_pem = NULL WHERE id = $1",
+        home.into_inner(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    let elsewhere = HostId::new(Uuid::now_v7());
+
+    assert_eq!(
+        repo.request_runtime_update(computer, &bundle(&"c".repeat(40)), &[elsewhere])
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        !channels
+            .channel_computers(&stable, true, &[elsewhere])
+            .await
+            .unwrap()[0]
+            .driven
+    );
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None, &[elsewhere])
+            .await
+            .unwrap()
+    );
+    assert!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+            &[elsewhere]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    assert!(
+        channels
+            .channel_computers(&stable, true, &[home])
+            .await
+            .unwrap()[0]
+            .driven
+    );
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[home])
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+            &[home]
+        )
+        .await
+        .unwrap(),
+        vec![computer]
+    );
+    settle(&repo, home, computer, RuntimeUpdateOutcome::Applied).await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_queued_rollout_update_is_claimed_halted_once_its_computer_leaves_the_channel(
+    pool: PgPool,
+) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let canary = ChannelName::try_new("canary").unwrap();
+    let hosts = [microvm];
+    let claim = |holder| repo.claim_runtime_update(holder, Duration::minutes(15), &hosts);
+    let lapse = |id: Uuid| {
+        sqlx::query!(
+            "UPDATE agent_runtime_update SET lease_until = now() WHERE id = $1",
+            id
+        )
+        .execute(&pool)
+    };
+
+    // Pinned to canary, its canary update is queued and not halted.
+    channels
+        .set_computer_channel(computer, Some(&canary))
+        .await
+        .unwrap();
+    repo.request_rollout_updates(
+        &scope(&pool, "canary").await,
+        1,
+        4,
+        &[start(&pool, &scope(&pool, "canary").await, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    let queued = claim(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(!queued.halted);
+
+    // Repinned to stable before the claim, canary's bundle no longer runs
+    // on it, though canary still rolls that release.
+    lapse(queued.id).await.unwrap();
+    channels
+        .set_computer_channel(computer, Some(&ChannelName::try_new("stable").unwrap()))
+        .await
+        .unwrap();
+    assert!(claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
+
+    // Unpinned, it follows the default: halted while stable is the default,
+    // not once canary is.
+    lapse(queued.id).await.unwrap();
+    channels.set_computer_channel(computer, None).await.unwrap();
+    assert!(claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
+    lapse(queued.id).await.unwrap();
+    sqlx::query!("UPDATE release_channel SET is_default = FALSE WHERE channel = 'stable'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("UPDATE release_channel SET is_default = TRUE WHERE channel = 'canary'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
+
+    // And the default moving away again halts it.
+    lapse(queued.id).await.unwrap();
+    sqlx::query!("UPDATE release_channel SET is_default = FALSE WHERE channel = 'canary'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("UPDATE release_channel SET is_default = TRUE WHERE channel = 'stable'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{BatchPlan, ChannelName, ChannelSettings};
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    // A pass plans with the channel as it reads it.
+    let planned = scope(&pool, "stable").await;
+
+    // The operator makes its batches smaller meanwhile.
+    let read = channels.get(&stable).await.unwrap().unwrap().settings;
+    channels
+        .update_settings(
+            &stable,
+            &read,
+            &ChannelSettings {
+                batches: BatchPlan::try_new(vec![1, 100]).unwrap(),
+                is_default: true,
+                ..ChannelSettings::default()
+            },
+            now() + Duration::minutes(1),
+        )
+        .await
+        .unwrap();
+    assert!(
+        repo.request_rollout_updates(
+            &planned,
+            1,
+            4,
+            &[start(&pool, &planned, computer, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    // The next pass reads it again and starts.
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap(),
+        vec![computer]
+    );
+}
+
+/// Record `computer` as running `release`, as an applied update of it does.
+async fn on_release(pool: &PgPool, computer: ComputerId, release: &semver::Version) {
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
+        computer.as_uuid(),
+        release.to_string(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn no_rollout_update_is_claimed_while_its_channels_pass_holds_the_lock(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let rollout = scope(&pool, "stable").await;
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+
+    // One pass at a time: a second holder is refused.
+    let pass = channels.lock_rollout(&stable).await.unwrap().unwrap();
+    assert!(channels.lock_rollout(&stable).await.unwrap().is_none());
+    // Another channel's lock is its own.
+    let canary = ChannelName::try_new("canary").unwrap();
+    assert!(channels.lock_rollout(&canary).await.unwrap().is_some());
+
+    // While the pass runs, its channel's update is not claimed.
+    assert!(
+        repo.claim_runtime_update(Uuid::now_v7(), Duration::minutes(15), &[microvm])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Once it ends (here dropped, as a failed pass's guard is), it is.
+    drop(pass);
+    let claimed = repo
+        .claim_runtime_update(Uuid::now_v7(), Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!claimed.halted);
+    assert!(channels.lock_rollout(&stable).await.unwrap().is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: PgPool) {
+    use crate::domain::ports::{ComputerRepo, ReleaseChannels};
+    use crate::domain::release_channel::{ChannelName, PauseReason};
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let marker = || async {
+        sqlx::query_scalar!(
+            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
+            computer.as_uuid()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    // B (1.1.0) applies after the channel paused; the operator has already
+    // rolled it back to A (1.0.0). What runs is B, recorded with B's outcome.
+    on_release(&pool, computer, &semver::Version::parse("1.0.0").unwrap()).await;
+    let rollout = scope(&pool, "stable").await;
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    let holder = Uuid::now_v7();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    channels
+        .pause(
+            &stable,
+            &PauseReason::try_new("rolling back").unwrap(),
+            now(),
+        )
+        .await
+        .unwrap();
+    channels
+        .set_candidate(&stable, &semver::Version::parse("1.0.0").unwrap(), now())
+        .await
+        .unwrap();
+    assert!(
+        repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied)
+            .await
+            .unwrap()
+    );
+    assert_eq!(marker().await.as_deref(), Some("1.1.0"));
+
+    // An outcome that changes nothing leaves it.
+    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    settle(&repo, microvm, computer, RuntimeUpdateOutcome::Busy).await;
+    assert_eq!(marker().await.as_deref(), Some("1.1.0"));
+
+    // The CLI's bundle is no release.
+    repo.request_runtime_update(computer, &bundle(&"e".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    settle(&repo, microvm, computer, RuntimeUpdateOutcome::Applied).await;
+    assert_eq!(marker().await, None);
+
+    // A new image boots its own runtime; the same image keeps the release.
+    on_release(&pool, computer, &semver::Version::parse("1.1.0").unwrap()).await;
+    let image = sqlx::query_scalar!(
+        "SELECT image FROM hosted_runtime WHERE id = $1",
+        computer.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    if let Some(image) = image {
+        repo.record_image(
+            computer,
+            &crate::domain::image::GuestImage::try_new(&image).unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(marker().await.as_deref(), Some("1.1.0"));
+    }
+    repo.record_image(
+        computer,
+        &crate::domain::image::GuestImage::try_new("macro-box-agent/2099-01-01").unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(marker().await, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_retry_planned_from_an_older_attempt_is_not_started(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    channels_rolling(&pool).await;
+    let rollout = scope(&pool, "stable").await;
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+    settle(&repo, microvm, computer, RuntimeUpdateOutcome::Busy).await;
+    // A pass plans its retry from the busy attempt...
+    let planned = start(&pool, &rollout, computer, 1).await;
+    // ...while another pass retries it and the guest says it is
+    // incompatible: the first pass's retry is stale and starts nothing.
+    repo.request_rollout_updates(&rollout, 1, 4, std::slice::from_ref(&planned), &[microvm])
+        .await
+        .unwrap();
+    settle(&repo, microvm, computer, RuntimeUpdateOutcome::Incompatible).await;
+    assert!(
+        repo.request_rollout_updates(&rollout, 1, 4, &[planned], &[microvm])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn finishing_an_update_and_starting_the_next_never_deadlock(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    // Both take the computer's row before the one-unsettled-request entry,
+    // so whichever waits, waits on the other's commit, not in a cycle.
+    let hosts = [microvm];
+    for round in 0..20_u8 {
+        let to = format!("{round:0>40}");
+        repo.request_runtime_update(computer, &bundle(&to), &[microvm])
+            .await
+            .unwrap()
+            .unwrap();
+        let holder = Uuid::now_v7();
+        let claimed = repo
+            .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+            .await
+            .unwrap()
+            .unwrap();
+        let next = bundle(&format!("{:f>40}", round));
+        let (finished, started) = tokio::join!(
+            repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied),
+            repo.request_runtime_update(computer, &next, &hosts),
+        );
+        assert!(finished.unwrap(), "round {round}");
+        // The next starts only once the first settled; either way, no error.
+        if let Some(id) = started.unwrap() {
+            sqlx::query!(
+                "UPDATE agent_runtime_update SET outcome = 'refused', source_url = NULL, finished_at = now() WHERE id = $1",
+                id
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn what_a_computer_runs_is_forgotten_only_under_the_updates_lease(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    on_release(&pool, computer, &semver::Version::parse("1.0.0").unwrap()).await;
+    let id = repo
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = Uuid::now_v7();
+    repo.claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let marker = || async {
+        sqlx::query_scalar!(
+            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
+            computer.as_uuid()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    assert!(
+        !repo
+            .forget_runtime_version(Uuid::now_v7(), id)
+            .await
+            .unwrap()
+    );
+    assert_eq!(marker().await.as_deref(), Some("1.0.0"));
+    assert!(repo.forget_runtime_version(holder, id).await.unwrap());
+    assert_eq!(marker().await, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_after_a_pass_halted_the_channel_sees_the_halt(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{ChannelName, PauseReason};
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let rollout = scope(&pool, "stable").await;
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
+
+    // A pass takes the lock, halts the channel, and ends.
+    let pass = channels.lock_rollout(&stable).await.unwrap().unwrap();
+    let read = channels.get(&stable).await.unwrap().unwrap();
+    assert!(
+        repo.claim_runtime_update(Uuid::now_v7(), Duration::minutes(15), &[microvm])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        channels
+            .halt(&read, &PauseReason::try_new("rolled back").unwrap(), now())
+            .await
+            .unwrap()
+    );
+    drop(pass);
+
+    // The claim reads the channel after taking the lock: halted.
+    let claimed = repo
+        .claim_runtime_update(Uuid::now_v7(), Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(claimed.halted);
 }

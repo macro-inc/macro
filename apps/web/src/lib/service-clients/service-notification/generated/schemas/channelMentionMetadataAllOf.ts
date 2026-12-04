@@ -9,6 +9,9 @@ import type { ChannelMentionMetadataAllOfSenderProfilePictureUrl } from './chann
 import type { ChannelMentionMetadataAllOfThreadId } from './channelMentionMetadataAllOfThreadId';
 
 export type ChannelMentionMetadataAllOf = {
+  /** Whether the message includes attachments. Stored with the notification
+so a message that is only an attachment still has a preview. */
+  hasAttachments?: boolean;
   /** The message content */
   messageContent: string;
   /** The message you were mentioned in */

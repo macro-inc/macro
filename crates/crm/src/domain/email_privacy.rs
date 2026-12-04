@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::{
     auth::CrmTeamReceipt,
+    email_policy_api::EmailPolicyActor,
     model::{CrmError, MailboxDomainConflict},
 };
 
@@ -166,11 +167,13 @@ pub trait EmailPrivacyRepository: Clone + Send + Sync + 'static {
     /// Persist a change atomically with its backfill request. Thread changes
     /// must verify mailbox ownership by this member within that transaction.
     /// Domain additions must apply the domain mailbox guard to current primary
-    /// connected mailboxes in the affected scope before writing.
+    /// connected mailboxes in the affected scope before writing. A withdrawal
+    /// that stops sharing records it in the sharing history as `actor`'s.
     fn change_email_privacy(
         &self,
         team: Uuid,
         user: &str,
+        actor: &EmailPolicyActor,
         change: EmailPrivacyChange,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
@@ -216,9 +219,11 @@ pub trait EmailPrivacyService: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<EmailPrivacySettings, CrmError>> + Send;
 
     /// Members may add team blocks; only team admins/owners may remove them.
+    /// `actor` is the verified provenance a withdrawal is recorded with.
     fn change_email_privacy(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        actor: &EmailPolicyActor,
         change: EmailPrivacyChange,
     ) -> impl Future<Output = Result<EmailPrivacySettings, CrmError>> + Send;
 }

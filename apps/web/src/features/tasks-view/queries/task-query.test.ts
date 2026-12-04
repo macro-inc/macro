@@ -311,6 +311,21 @@ it.each([
     ).toBe(reversed);
   }
 );
+it('sends the whole-day zone with grouped and flat inputs only when given one', () => {
+  for (const groupBy of ['status', 'none'] as const) {
+    const zoned = buildTaskSoupInput({
+      ...options,
+      groupBy,
+      timeZone: 'Europe/Berlin',
+    });
+    expect('groupBy' in zoned).toBe(groupBy !== 'none');
+    expect(zoned.timeZone).toBe('Europe/Berlin');
+    expect(buildTaskSoupInput({ ...options, groupBy })).not.toHaveProperty(
+      'timeZone'
+    );
+  }
+});
+
 describe('start dates', () => {
   it('groups by Start Date with its own past and missing buckets, filters and sorts on it', () => {
     const startDate = taskStartDatePredicate({ type: 'started' }, calendar);
@@ -949,5 +964,19 @@ describe('Project task filters', () => {
     expect(materializeTaskSavedView(partial.config).facets.project).toEqual([
       projectIds[0],
     ]);
+  });
+});
+
+it('searches a date sort by Updated, newest first, whatever direction it carries', () => {
+  const query = taskQuery({
+    ...options,
+    facets: {},
+    crm: { type: 'contact', id: 'contact-1' },
+    nameContains: 'renewal',
+    sort: [{ id: 'due_date_earliest', reversed: true }],
+  });
+  expect(query.sort).toMatchObject({
+    sortMethod: 'UPDATED_AT',
+    sortDirection: 'DESC',
   });
 });

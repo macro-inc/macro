@@ -3,12 +3,11 @@ import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
 import { isMobile } from '@core/mobile/isMobile';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { useCopyLink } from '@core/util/useCopyLink';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import { Dialog } from '@kobalte/core/dialog';
-import { Button, Panel } from '@ui';
+import { CopyButton, Panel } from '@ui';
 import { type Accessor, createSignal, Show } from 'solid-js';
 
 interface PrShareModalProps {
@@ -59,15 +58,13 @@ function PrShareModal(props: PrShareModalProps) {
                 submitPermissionInfo={undefined}
               />
               <div class="px-4 py-3 border-t border-edge-muted">
-                <Button
+                <CopyButton
                   variant="secondary"
-                  onClick={() =>
-                    fireAndForget(props.copyLink(), 'pr-share-modal')
-                  }
+                  onClick={() => props.copyLink()}
+                  icon={<CopyIcon class="size-4" />}
                 >
-                  <CopyIcon class="size-4" />
                   <span>Copy Link</span>
-                </Button>
+                </CopyButton>
               </div>
             </MobileDrawer.Content>
           </MobileDrawer.Portal>
@@ -119,15 +116,13 @@ function PrShareModal(props: PrShareModalProps) {
                       Anyone with access to the PR on GitHub can view it in
                       Macro
                     </span>
-                    <Button
+                    <CopyButton
                       variant="secondary"
-                      onClick={() =>
-                        fireAndForget(props.copyLink(), 'pr-share-modal')
-                      }
+                      onClick={() => props.copyLink()}
+                      icon={<CopyIcon class="size-4" />}
                     >
-                      <CopyIcon class="size-4" />
                       <span>Copy Link</span>
-                    </Button>
+                    </CopyButton>
                   </div>
                 </Panel.Body>
               </Panel>

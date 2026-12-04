@@ -12,6 +12,7 @@ import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { Tooltip } from '@ui';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
+import { searchKeepsTaskSort } from '../../constants';
 import { useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
 import { type TaskGridColumnId, taskGridTemplate } from './task-grid-template';
@@ -27,10 +28,18 @@ type SortableHeaderProps = Omit<
 const SEARCH_SORT: SortSelection<TaskSortId> = { id: 'updated_at' };
 function SortableHeader(props: SortableHeaderProps) {
   const { state, source, setPrimarySort } = useTasksView();
-  const keepsSearchOrder = () =>
-    Boolean(state.search.trim()) && !source.sortsSearchResults;
-  const shownSort = () => (keepsSearchOrder() ? SEARCH_SORT : state.sort[0]);
-  const sortable = () => !keepsSearchOrder() && props.sortId !== undefined;
+  const searching = () => Boolean(state.search.trim());
+  // A search keeps the service's order, or reruns the list's query, which
+  // keeps every sort but a date sort.
+  const sortsSearch = (id: TaskSortId) =>
+    source.sortsSearchResults && searchKeepsTaskSort(id);
+  const shownSort = () => {
+    const selected = state.sort[0];
+    if (!searching()) return selected;
+    return selected && sortsSearch(selected.id) ? selected : SEARCH_SORT;
+  };
+  const sortable = () =>
+    props.sortId !== undefined && (!searching() || sortsSearch(props.sortId));
   const active = () => {
     const id = shownSort()?.id;
     return (
@@ -42,6 +51,12 @@ function SortableHeader(props: SortableHeaderProps) {
     (shownSort()?.id === props.reverseSortId || shownSort()?.reversed === true);
   const sort = () => {
     if (!props.sortId) return;
+    // Shown in place of a sort the search doesn't keep, it turns from what it shows.
+    const shown = shownSort();
+    if (shown?.id === props.sortId && state.sort[0]?.id !== props.sortId) {
+      setPrimarySort(props.sortId, !shown.reversed);
+      return;
+    }
     if (props.reverseSortId && state.sort[0]?.id === props.sortId) {
       setPrimarySort(props.reverseSortId);
       return;
@@ -89,12 +104,14 @@ export function TaskListHeader(props: {
           narrowIcon={<ProjectIcon class="size-4" />}
         />
       </Show>
-      <SortableHeader
-        label="Assignees"
-        area="assignees"
-        class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
-        narrowIcon={<UsersIcon class="size-4" />}
-      />
+      <Show when={props.columns.includes('assignees')}>
+        <SortableHeader
+          label="Assignees"
+          area="assignees"
+          class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
+          narrowIcon={<UsersIcon class="size-4" />}
+        />
+      </Show>
       <SortableHeader
         label="Updated"
         area="timestamp"

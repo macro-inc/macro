@@ -99,6 +99,7 @@ fn reports_keep_the_newest_and_drain_once() {
             duration_ms: 0,
             current_version: "1.0.0".into(),
             bundle_location: None,
+            check_trigger: None,
             outcome: Outcome::UpToDate,
         });
     }
@@ -120,6 +121,7 @@ fn a_launch_on_the_target_version_reports_the_install() {
             duration_ms: 0,
             current_version: "2026.1119.1".into(),
             bundle_location: Some(BundleLocation::Applications),
+            check_trigger: None,
             outcome: Outcome::Installed {
                 from_version: "2026.1106.1".into(),
                 target_version: "2026.1119.1".into(),
@@ -218,6 +220,7 @@ fn reports_serialize_to_the_frontend_contract() {
         duration_ms: 1200,
         current_version: "2026.1106.1".into(),
         bundle_location: Some(BundleLocation::Translocated),
+        check_trigger: Some(CheckTrigger::Focus),
         outcome: Outcome::DownloadFailed {
             target_version: "2026.1119.1".into(),
             download_ms: 900,
@@ -236,6 +239,7 @@ fn reports_serialize_to_the_frontend_contract() {
             "durationMs": 1200,
             "currentVersion": "2026.1106.1",
             "bundleLocation": "translocated",
+            "checkTrigger": "focus",
             "outcome": {
                 "kind": "download_failed",
                 "target_version": "2026.1119.1",

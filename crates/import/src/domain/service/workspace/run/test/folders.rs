@@ -67,7 +67,19 @@ async fn write_plan_rows(service: &Service, owner: &MacroUserIdStr<'static>, row
     };
     assert_eq!(
         service
-            .try_write_plan(owner, &set, &JobControl::new(CancellationToken::new()))
+            .try_write_plan(
+                owner,
+                &set,
+                &JobControl::new(
+                    CancellationToken::new(),
+                    crate::domain::ports::RunLease {
+                        owner: Uuid::nil(),
+                        epoch: 0,
+                        review: None,
+                        attempt: uuid::Uuid::nil(),
+                    }
+                )
+            )
             .await
             .unwrap(),
         0

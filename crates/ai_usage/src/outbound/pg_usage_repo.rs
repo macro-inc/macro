@@ -116,11 +116,11 @@ impl UsageRepo for PgUsageRepo {
                 price_per_million_in, price_per_million_out,
                 price_per_million_cache_read, price_per_million_cache_write,
                 price_per_audio_minute, price_per_provider_credit, total,
-                count_usage, agent_api_key_id, agent_session_id
+                count_usage, agent_api_key_id, agent_session_id, agent_user_id
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-                $19, $20, $21
+                $19, $20, $21, $22
             )
             "#,
             id,
@@ -144,6 +144,7 @@ impl UsageRepo for PgUsageRepo {
             count_usage,
             usage.agent_api_key_id,
             usage.agent_session_id,
+            usage.agent_user_id.as_ref().map(|agent| agent.as_ref()),
         )
         .execute(&self.inner)
         .await?;
@@ -284,6 +285,7 @@ impl UsageRepo for PgUsageRepo {
                 entity,
                 agent_api_key_id,
                 agent_session_id,
+                agent_user_id,
                 model,
                 input_tokens,
                 output_tokens,
@@ -346,6 +348,11 @@ impl UsageRepo for PgUsageRepo {
                     entity: r.entity,
                     agent_api_key_id: r.agent_api_key_id,
                     agent_session_id: r.agent_session_id,
+                    agent_user_id: r
+                        .agent_user_id
+                        .map(MacroUserIdStr::try_from)
+                        .transpose()
+                        .map_err(|e| UsageError::Other(anyhow::anyhow!("invalid agent id: {e}")))?,
                     cost: Usage {
                         amount: match (r.audio_seconds, r.provider_credits) {
                             (Some(seconds), _) => UsageAmount::Audio {

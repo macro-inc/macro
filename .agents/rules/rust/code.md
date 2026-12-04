@@ -35,7 +35,10 @@ Type design, idioms, errors and observability, performance, and tests.
 - **CS-21** Wire usage metering on every invocation path — MCP-triggered tool
   calls count too, not just the primary path.
 - **CS-22** When adding `#[tracing::instrument]`, include `err` on `Result`
-  functions and omit it on other return types. Never set `level = "info"` on the
+  functions and omit it on other return types, unless the error's message
+  or any of its causes can quote user content (names, addresses, URLs,
+  labels): then omit `err` and emit `tracing::error!` with a fixed
+  error-kind field instead. Never set `level = "info"` on the
   attribute. Log errors as structured fields (`tracing::error!(error=?e,
   "msg")`); prefer `.inspect_err` over `if let Err(e)` for logging.
 - **CS-40** Repeated literals become named consts.

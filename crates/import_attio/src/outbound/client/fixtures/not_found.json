@@ -1,0 +1,6 @@
+{
+  "status_code": 404,
+  "type": "invalid_request_error",
+  "code": "not_found",
+  "message": "Attribute with slug/ID \"stage\" not found."
+}

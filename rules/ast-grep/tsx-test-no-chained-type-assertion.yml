@@ -1,0 +1,17 @@
+id: tsx-test-no-chained-type-assertion
+language: tsx
+# Twin of ts-test-no-chained-type-assertion — ast-grep rules are single-language.
+severity: warning
+message: Do not launder types with `as unknown as T` or `as any as T` in unit tests. Construct typed fixtures or narrow the function's input contract.
+note: |-
+  Rule FE-77 in .agents/rules/web/testing.md. Chained casts let tests fabricate
+  incomplete mock objects that drift silently from production types.
+files:
+  - apps/web/**/*.test.tsx
+  - packages/**/*.test.tsx
+rule:
+  any:
+    - pattern: $EXPR as unknown as $TYPE
+    - pattern: $EXPR as any as $TYPE
+    - pattern: ($EXPR as unknown) as $TYPE
+    - pattern: ($EXPR as any) as $TYPE

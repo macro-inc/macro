@@ -24,10 +24,15 @@ use uuid::Uuid;
 use crate::domain::{
     events::{TimeEntryEventPublisher, TimeEntryMacroEvent, TimeEntryTopicEvent},
     models::{EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor},
+    planned::{
+        DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, ReplacedSession,
+        SessionRange, SessionSpan,
+    },
     ports::{
-        Clock, DeleteEntryOutcome, InsertEntryOutcome, StartTimerOutcome, StopTimerOutcome,
-        TimeTrackingChange, TimeTrackingRepository, TimeTrackingRollout, TimeTrackingUpdates,
-        UpdateEntryOutcome,
+        Clock, DeleteEntryOutcome, InsertEntryOutcome, InsertSessionOutcome, LogSessionOutcome,
+        MoveSessionOutcome, PlannedSessionRepository, PreviousTimer, RemoveSessionOutcome,
+        StartTimerOutcome, StopTimerOutcome, TimeTrackingChange, TimeTrackingRepository,
+        TimeTrackingRollout, TimeTrackingUpdates, UpdateEntryOutcome,
     },
 };
 
@@ -51,10 +56,14 @@ pub(crate) fn noon() -> DateTime<Utc> {
 #[derive(Default)]
 struct RepoState {
     entries: HashMap<Uuid, TimeEntry>,
+    sessions: HashMap<Uuid, PlannedSession>,
     timers: HashMap<String, RunningTimer>,
     live_tasks: HashSet<String>,
+    closed_tasks: HashMap<String, DateTime<Utc>>,
     timer_changes_before_start: u8,
     edit_before_next_update: Option<u16>,
+    stop_elsewhere_before_next_discard: Option<NewEntryRow>,
+    move_before_next_logs: u8,
 }
 
 /// An in-memory repository that keeps each task's total as the sum of its entries.
@@ -76,6 +85,15 @@ impl FakeRepo {
         self.0.lock().unwrap().live_tasks.remove(task_id);
     }
 
+    /// The task's Status became Completed or Canceled at `at`.
+    pub(crate) fn close(&self, task_id: &str, at: DateTime<Utc>) {
+        self.0
+            .lock()
+            .unwrap()
+            .closed_tasks
+            .insert(task_id.to_string(), at);
+    }
+
     pub(crate) fn put_timer(&self, user_id: &str, timer: RunningTimer) {
         self.0
             .lock()
@@ -92,6 +110,30 @@ impl FakeRepo {
     /// The next `count` starts find the person's timer changed.
     pub(crate) fn change_timer_before_next_starts(&self, count: u8) {
         self.0.lock().unwrap().timer_changes_before_start = count;
+    }
+
+    /// Another device stops the timer and saves `row` as its entry just
+    /// before the next discard reaches the store.
+    pub(crate) fn stop_elsewhere_before_next_discard(&self, row: NewEntryRow) {
+        self.0.lock().unwrap().stop_elsewhere_before_next_discard = Some(row);
+    }
+
+    /// Another device moves the session a minute later just before each of
+    /// the next `count` logs reaches the store.
+    pub(crate) fn move_elsewhere_before_next_logs(&self, count: u8) {
+        self.0.lock().unwrap().move_before_next_logs = count;
+    }
+
+    pub(crate) fn stored_session(&self, id: Uuid) -> Option<PlannedSession> {
+        self.0.lock().unwrap().sessions.get(&id).cloned()
+    }
+
+    pub(crate) fn stored_entry(&self, id: Uuid) -> Option<TimeEntry> {
+        self.0.lock().unwrap().entries.get(&id).cloned()
+    }
+
+    pub(crate) fn put_entry(&self, row: &NewEntryRow) {
+        store(&mut self.0.lock().unwrap(), row);
     }
 
     pub(crate) fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
@@ -260,7 +302,8 @@ impl TimeTrackingRepository for FakeRepo {
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
-        previous: Option<&NewEntryRow>,
+        previous: Option<PreviousTimer<'_>>,
+        restore: Option<SessionSpan>,
     ) -> Result<StartTimerOutcome, Infallible> {
         let mut state = self.0.lock().unwrap();
         if state.timer_changes_before_start > 0 {
@@ -274,14 +317,53 @@ impl TimeTrackingRepository for FakeRepo {
             return Ok(StartTimerOutcome::IdTaken);
         }
         let current = state.timers.get(user_id.as_ref()).map(|timer| timer.id);
-        if current != previous.map(|row| row.id) {
+        if current != previous.map(|previous| previous.timer_id()) {
             return Ok(StartTimerOutcome::TimerChanged);
         }
-        let stopped = previous.map(|row| store(&mut state, row));
+        let previous_session = state
+            .timers
+            .get(user_id.as_ref())
+            .and_then(|timer| timer.planned_session_id);
+        let (stopped, replaced_session) = match previous {
+            Some(PreviousTimer::Stop(row)) => (
+                Some(store(&mut state, row)),
+                replace_session(&mut state, previous_session),
+            ),
+            Some(PreviousTimer::Drop(_)) | None => (None, None),
+        };
+        if let (Some(session_id), Some(span)) = (timer.planned_session_id, restore)
+            && !state.sessions.contains_key(&session_id)
+        {
+            if state.entries.contains_key(&session_id) {
+                return Ok(StartTimerOutcome::SessionUnavailable);
+            }
+            let restored = PlannedSession {
+                id: session_id,
+                task_id: timer.task_id.clone(),
+                user_id: user_id.clone().into_owned(),
+                starts_at: span.starts_at(),
+                ends_at: span.ends_at(),
+                minutes: span.minutes(),
+                created_at: timer.started_at,
+                updated_at: timer.started_at,
+            };
+            state.sessions.insert(session_id, restored);
+        }
+        if let Some(session_id) = timer.planned_session_id {
+            let usable = state.sessions.get(&session_id).is_some_and(|session| {
+                session.user_id.as_ref() == user_id.as_ref() && session.task_id == timer.task_id
+            });
+            if !usable {
+                return Ok(StartTimerOutcome::SessionUnavailable);
+            }
+        }
         state
             .timers
             .insert(user_id.as_ref().to_string(), timer.clone());
-        Ok(StartTimerOutcome::Started(stopped))
+        Ok(StartTimerOutcome::Started {
+            stopped,
+            replaced_session,
+        })
     }
 
     async fn stop_timer(&self, row: &NewEntryRow) -> Result<StopTimerOutcome, Infallible> {
@@ -293,24 +375,282 @@ impl TimeTrackingRepository for FakeRepo {
         if !running {
             return Ok(StopTimerOutcome::TimerGone);
         }
-        state.timers.remove(row.user_id.as_ref());
-        Ok(StopTimerOutcome::Stopped(store(&mut state, row)))
+        let session_id = state
+            .timers
+            .remove(row.user_id.as_ref())
+            .and_then(|timer| timer.planned_session_id);
+        let logged = store(&mut state, row);
+        Ok(StopTimerOutcome::Stopped {
+            logged,
+            replaced_session_id: replace_session(&mut state, session_id)
+                .map(|replaced| replaced.id),
+        })
     }
 
     async fn discard_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer_id: Uuid,
-    ) -> Result<(), Infallible> {
+    ) -> Result<bool, Infallible> {
         let mut state = self.0.lock().unwrap();
-        if state
+        if let Some(row) = state.stop_elsewhere_before_next_discard.take() {
+            state.timers.remove(row.user_id.as_ref());
+            store(&mut state, &row);
+        }
+        let running = state
             .timers
             .get(user_id.as_ref())
-            .is_some_and(|timer| timer.id == timer_id)
-        {
+            .is_some_and(|timer| timer.id == timer_id);
+        if running {
             state.timers.remove(user_id.as_ref());
         }
-        Ok(())
+        Ok(running)
+    }
+}
+
+fn session_from(row: &NewSessionRow) -> PlannedSession {
+    PlannedSession {
+        id: row.id,
+        task_id: row.task_id.clone(),
+        user_id: row.user_id.clone(),
+        starts_at: row.span.starts_at(),
+        ends_at: row.span.ends_at(),
+        minutes: row.span.minutes(),
+        created_at: noon(),
+        updated_at: noon(),
+    }
+}
+
+/// The session a stopped timer's entry replaces, removed.
+fn replace_session(state: &mut RepoState, session_id: Option<Uuid>) -> Option<ReplacedSession> {
+    let removed = delete_session(state, session_id?)?;
+    Some(ReplacedSession {
+        id: removed.id,
+        starts_at: removed.starts_at,
+        ends_at: removed.ends_at,
+    })
+}
+
+/// Remove a session, unlinking timers started from it as the foreign key does.
+fn delete_session(state: &mut RepoState, session_id: Uuid) -> Option<PlannedSession> {
+    for timer in state.timers.values_mut() {
+        if timer.planned_session_id == Some(session_id) {
+            timer.planned_session_id = None;
+        }
+    }
+    state.sessions.remove(&session_id)
+}
+
+fn sorted_sessions(mut sessions: Vec<PlannedSession>, limit: u16) -> Vec<PlannedSession> {
+    sessions.sort_by_key(|session| (session.starts_at, session.id));
+    sessions.truncate(usize::from(limit));
+    sessions
+}
+
+impl PlannedSessionRepository for FakeRepo {
+    type Err = Infallible;
+
+    async fn session(&self, id: Uuid) -> Result<Option<PlannedSession>, Infallible> {
+        Ok(self.stored_session(id))
+    }
+
+    async fn task_sessions(
+        &self,
+        task_id: &str,
+        user_id: &MacroUserIdStr<'_>,
+        limit: u16,
+        after: Option<PlannedSessionCursor>,
+        from: Option<DateTime<Utc>>,
+    ) -> Result<Vec<PlannedSession>, Infallible> {
+        let state = self.0.lock().unwrap();
+        let sessions = state
+            .sessions
+            .values()
+            .filter(|session| {
+                session.task_id == task_id && session.user_id.as_ref() == user_id.as_ref()
+            })
+            .filter(|session| {
+                after.is_none_or(|cursor| {
+                    (session.starts_at, session.id) > (cursor.starts_at, cursor.id)
+                })
+            })
+            .filter(|session| from.is_none_or(|from| session.ends_at > from))
+            .cloned()
+            .collect();
+        Ok(sorted_sessions(sessions, limit))
+    }
+
+    async fn sessions_between(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        range: SessionRange,
+        limit: u16,
+    ) -> Result<Vec<PlannedSession>, Infallible> {
+        let state = self.0.lock().unwrap();
+        let sessions = state
+            .sessions
+            .values()
+            .filter(|session| {
+                session.user_id.as_ref() == user_id.as_ref()
+                    && state.live_tasks.contains(&session.task_id)
+                    && session.starts_at < range.to()
+                    && session.ends_at > range.from()
+            })
+            .cloned()
+            .collect();
+        Ok(sorted_sessions(sessions, limit))
+    }
+
+    async fn entries_between(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        days: DayRange,
+        limit: u16,
+    ) -> Result<Vec<TimeEntry>, Infallible> {
+        let state = self.0.lock().unwrap();
+        let mut entries: Vec<TimeEntry> = state
+            .entries
+            .values()
+            .filter(|entry| {
+                entry.user_id.as_ref() == user_id.as_ref()
+                    && state.live_tasks.contains(&entry.task_id)
+                    && (days.from()..=days.to()).contains(&entry.date)
+            })
+            .cloned()
+            .collect();
+        entries.sort_by_key(|entry| (entry.date, entry.id));
+        entries.truncate(usize::from(limit));
+        Ok(entries)
+    }
+
+    async fn insert_session(
+        &self,
+        row: &NewSessionRow,
+    ) -> Result<InsertSessionOutcome, Infallible> {
+        let mut state = self.0.lock().unwrap();
+        if !state.live_tasks.contains(&row.task_id) {
+            return Ok(InsertSessionOutcome::TaskUnavailable);
+        }
+        if let Some(existing) = state.sessions.get(&row.id) {
+            return Ok(InsertSessionOutcome::Existing(existing.clone()));
+        }
+        if state.entries.contains_key(&row.id) {
+            return Ok(InsertSessionOutcome::Logged);
+        }
+        let session = session_from(row);
+        state.sessions.insert(session.id, session.clone());
+        Ok(InsertSessionOutcome::Inserted(session))
+    }
+
+    async fn move_session(
+        &self,
+        id: Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        span: SessionSpan,
+    ) -> Result<MoveSessionOutcome, Infallible> {
+        let mut state = self.0.lock().unwrap();
+        let Some(session) = state
+            .sessions
+            .get(&id)
+            .filter(|session| session.user_id.as_ref() == user_id.as_ref())
+            .cloned()
+        else {
+            return Ok(MoveSessionOutcome::SessionMissing);
+        };
+        if !state.live_tasks.contains(&session.task_id) {
+            return Ok(MoveSessionOutcome::TaskUnavailable);
+        }
+        let moved = PlannedSession {
+            starts_at: span.starts_at(),
+            ends_at: span.ends_at(),
+            minutes: span.minutes(),
+            updated_at: session.updated_at + chrono::TimeDelta::seconds(1),
+            ..session
+        };
+        state.sessions.insert(id, moved.clone());
+        Ok(MoveSessionOutcome::Moved(moved))
+    }
+
+    async fn remove_session(
+        &self,
+        id: Uuid,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<RemoveSessionOutcome, Infallible> {
+        let mut state = self.0.lock().unwrap();
+        let Some(task_id) = state
+            .sessions
+            .get(&id)
+            .filter(|session| session.user_id.as_ref() == user_id.as_ref())
+            .map(|session| session.task_id.clone())
+        else {
+            return Ok(RemoveSessionOutcome::SessionMissing);
+        };
+        if !state.live_tasks.contains(&task_id) {
+            return Ok(RemoveSessionOutcome::TaskUnavailable);
+        }
+        delete_session(&mut state, id);
+        Ok(RemoveSessionOutcome::Removed)
+    }
+
+    async fn log_session(
+        &self,
+        session: &PlannedSession,
+        row: &NewEntryRow,
+    ) -> Result<LogSessionOutcome, Infallible> {
+        let mut state = self.0.lock().unwrap();
+        if state.move_before_next_logs > 0 {
+            state.move_before_next_logs -= 1;
+            if let Some(stored) = state.sessions.get_mut(&session.id) {
+                stored.starts_at += chrono::TimeDelta::minutes(1);
+                stored.ends_at += chrono::TimeDelta::minutes(1);
+                stored.updated_at += chrono::TimeDelta::seconds(1);
+            }
+        }
+        if !state.live_tasks.contains(&session.task_id) {
+            return Ok(LogSessionOutcome::TaskUnavailable);
+        }
+        let Some(stored) = state
+            .sessions
+            .get(&session.id)
+            .filter(|stored| stored.user_id == session.user_id)
+        else {
+            return Ok(LogSessionOutcome::SessionMissing);
+        };
+        if stored.updated_at != session.updated_at {
+            return Ok(LogSessionOutcome::Changed);
+        }
+        if state.entries.contains_key(&row.id) {
+            return Ok(LogSessionOutcome::IdTaken);
+        }
+        delete_session(&mut state, session.id);
+        Ok(LogSessionOutcome::Logged(store(&mut state, row)))
+    }
+
+    async fn release_sessions(
+        &self,
+        task_id: &str,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Infallible> {
+        let mut state = self.0.lock().unwrap();
+        let Some(&closed_since) = state.closed_tasks.get(task_id) else {
+            return Ok(Vec::new());
+        };
+        let after = after.max(closed_since);
+        let released: Vec<Uuid> = state
+            .sessions
+            .values()
+            .filter(|session| session.task_id == task_id && session.starts_at > after)
+            .map(|session| session.id)
+            .collect();
+        let mut people: Vec<MacroUserIdStr<'static>> = Vec::new();
+        for id in released {
+            if let Some(session) = delete_session(&mut state, id)
+                && !people.contains(&session.user_id)
+            {
+                people.push(session.user_id);
+            }
+        }
+        Ok(people)
     }
 }
 

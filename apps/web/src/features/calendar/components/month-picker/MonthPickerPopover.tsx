@@ -3,6 +3,7 @@ import { ScopedPortal } from '@core/component/ScopedPortal';
 import { Popover } from '@kobalte/core/popover';
 import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
+import { closeMenuWithoutCreatingEvent } from '../../utils/open-event-outside-press';
 import { MonthYearPicker, type MonthYearPickerProps } from './MonthPicker';
 
 export type MonthYearPickerPopoverProps = Omit<
@@ -44,6 +45,7 @@ export function MonthYearPickerPopover(props: MonthYearPickerPopoverProps) {
             class="menu-surface z-action-menu w-74 max-w-[calc(100vw-1rem)] p-3"
             onOpenAutoFocus={(event) => event.preventDefault()}
             onEscapeKeyDown={(event) => event.preventDefault()}
+            onPointerDownOutside={closeMenuWithoutCreatingEvent}
           >
             <Popover.Title class="sr-only">
               {t('calendar.chooseMonth')}

@@ -315,6 +315,7 @@ fn the_kill_spares_a_pid_the_guest_gave_another_program() {
 
 #[tokio::test]
 async fn the_relay_records_where_the_guest_stream_ended() {
+    use super::super::clipboard_secrets::ClearClipboard;
     use super::super::media::{DrivingUntil, MediaContext, ScreenMedia, ToViewer, VncMedia};
     use super::super::telemetry::{CloseReason, RelayOutcome, RelayProgress};
     use tokio::sync::{mpsc, watch};
@@ -397,7 +398,10 @@ async fn the_relay_records_where_the_guest_stream_ended() {
         let (_lease, driving) = watch::channel(DrivingUntil::default());
         let progress = Arc::new(RelayProgress::new(span.clone()));
         let tasks = TaskTracker::new();
-        let run = VncMedia.run(MediaContext {
+        let run = VncMedia {
+            clipboard: Arc::new(ClearClipboard),
+        }
+        .run(MediaContext {
             computer_id: COMPUTER,
             tunnel: Arc::new(FleetTunnel::new(exec, tasks.clone())),
             to_viewer,

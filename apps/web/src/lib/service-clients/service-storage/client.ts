@@ -36,6 +36,7 @@ import type { AccessiblePipeline as PipelineResponse } from './generated/schemas
 import type { AccessLevel } from './generated/schemas/accessLevel';
 import type { AccountManagerDecision } from './generated/schemas/accountManagerDecision';
 import type { AccountManagerGrant } from './generated/schemas/accountManagerGrant';
+import type { AccountManagerPair } from './generated/schemas/accountManagerPair';
 import type { AccountManagersList } from './generated/schemas/accountManagersList';
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
 import type { AddPinRequest } from './generated/schemas/addPinRequest';
@@ -113,6 +114,8 @@ import type { GetAttachmentReferencesResponse } from './generated/schemas/getAtt
 import type { GetBatchChannelPreviewRequest } from './generated/schemas/getBatchChannelPreviewRequest';
 import type { GetBatchChannelPreviewResponse } from './generated/schemas/getBatchChannelPreviewResponse';
 import type { GetBatchProjectPreviewResponse } from './generated/schemas/getBatchProjectPreviewResponse';
+import type { GetCompanyByDomainParams } from './generated/schemas/getCompanyByDomainParams';
+import type { GetCompanyByDomainResponse } from './generated/schemas/getCompanyByDomainResponse';
 import type { GetContactByEmailParams } from './generated/schemas/getContactByEmailParams';
 import type { GetContactByEmailResponse } from './generated/schemas/getContactByEmailResponse';
 import type { GetDocumentPermissionsResponseDataV2 } from './generated/schemas/getDocumentPermissionsResponseDataV2';
@@ -162,6 +165,7 @@ import type { SearchContactsResponse } from './generated/schemas/searchContactsR
 import type { SetChannelPictureRequest } from './generated/schemas/setChannelPictureRequest';
 import type { SetContactCompanyRequest } from './generated/schemas/setContactCompanyRequest';
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
+import type { SetContactLinkedinRequest } from './generated/schemas/setContactLinkedinRequest';
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
@@ -955,6 +959,14 @@ export const storageServiceClient = {
         method: 'GET',
       })
     ).map((result) => result.grants);
+  },
+
+  /** The newest grant between the caller and `counterpartyId`, either way round, in any status. */
+  async getAccountManagerPair(args: { counterpartyId: string }) {
+    return await dssFetch<AccountManagerPair>(
+      `/account-managers/with/${encodeURIComponent(args.counterpartyId)}`,
+      { method: 'GET' }
+    );
   },
 
   async getAccountManagerGrant(args: { id: string }) {
@@ -2618,9 +2630,13 @@ export const storageServiceClient = {
       ).map((result) => result.data);
     },
   },
-  async getDeletedItems() {
+  async getDeletedItems(params) {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.cursor) query.set('cursor', params.cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : '';
     return (
-      await dssFetch<TypedSuccessResponse>('/recents/deleted', {
+      await dssFetch<TypedSuccessResponse>(`/recents/deleted${suffix}`, {
         method: 'GET',
       })
     ).map((result) => result.data);
@@ -2704,6 +2720,16 @@ export const storageServiceClient = {
     return await dssFetch<CrmCompanyResponse>(
       `/crm/companies/${companyId}${query}`,
       { method: 'GET' }
+    );
+  },
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
+    const query = new URLSearchParams({ domain });
+    return await dssFetch<GetCompanyByDomainResponse>(
+      `/crm/companies/by-domain?${query.toString()}`,
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({
@@ -2803,6 +2829,25 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+  },
+  async setContactLinkedin({
+    contactId,
+    ...body
+  }: { contactId: string } & SetContactLinkedinRequest) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: contactEditErrorHandler,
+      }
+    );
+  },
+  async removeContactLinkedin({ contactId }: { contactId: string }) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      { method: 'DELETE', errorResponseHandler: contactEditErrorHandler }
+    );
   },
   async setContactEmail({
     contactId,
@@ -2910,6 +2955,12 @@ export const storageServiceClient = {
     return await dssFetch<CrmTeamSettingsResponse>('/crm/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
+    });
+  },
+  async getCrmTeamStages() {
+    return await dssFetch<CrmStagesResponse>('/crm/stages', {
+      method: 'GET',
+      cache: 'no-store',
     });
   },
   async replaceCrmTeamStages(body: ReplaceCrmStagesRequest) {

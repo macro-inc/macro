@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                count(*) FILTER (\n                    WHERE status = 'healthy' AND (expires_at IS NULL OR expires_at > now())\n                ) AS \"usable!\",\n                count(*) FILTER (\n                    WHERE status = 'healthy' AND (expires_at IS NULL OR expires_at > now())\n                      AND lease_agent_id IS NOT NULL\n                ) AS \"leased!\",\n                count(*) FILTER (WHERE status = 'bad') AS \"bad!\",\n                count(*) FILTER (WHERE status = 'lapsed') AS \"lapsed!\",\n                (\n                    SELECT count(*)\n                    FROM team_agents\n                    WHERE browser_proxy_waiting_since IS NOT NULL\n                ) AS \"waiting!\",\n                (\n                    SELECT count(*)\n                    FROM team_agents\n                    WHERE browser_proxy_waiting_since IS NOT NULL\n                      AND browser_network_asked_at > now() - $1::bigint * interval '1 second'\n                ) AS \"waiting_asking!\"\n            FROM agent_browser_proxies\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "usable!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "leased!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "bad!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "lapsed!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "waiting!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "waiting_asking!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "974318dd27a5ed3ef2e5ff0d380ef4ffd366b0ead6431ff799bc3003993ea221"
+}

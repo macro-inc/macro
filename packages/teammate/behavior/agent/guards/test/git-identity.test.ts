@@ -16,12 +16,11 @@ const USER = {};
 const bash = (
   command: string,
   environment: Readonly<Record<string, string | undefined>> = AGENT
-) => gitIdentity({ tool: 'Bash', input: { command }, cwd: '/w', environment });
+) => gitIdentity({ tool: 'bash', input: { command }, cwd: '/w', environment });
 const edit = (
-  file_path: string,
+  path: string,
   environment: Readonly<Record<string, string | undefined>> = AGENT
-) =>
-  gitIdentity({ tool: 'Edit', input: { file_path }, cwd: '/w', environment });
+) => gitIdentity({ tool: 'edit', input: { path }, cwd: '/w', environment });
 
 test("the agent's sessions can't write identity or credentials at any scope", () => {
   for (const command of [
@@ -120,8 +119,8 @@ test('other ways into a shared config file', () => {
   expect(edit('/home/owner/project/src/config')).toBeUndefined();
   expect(
     gitIdentity({
-      tool: 'Write',
-      input: { file_path: '/home/owner/.gitconfig', content: '[user]' },
+      tool: 'write',
+      input: { path: '/home/owner/.gitconfig', content: '[user]' },
       cwd: '/w',
       environment: AGENT,
     })
@@ -138,7 +137,7 @@ test('other ways into a shared config file', () => {
 test("the guard reads who it is from the call's environment", () => {
   const check = (environment: Record<string, string>) =>
     gitIdentityGuard.check({
-      tool: 'Bash',
+      tool: 'bash',
       input: { command: 'git config user.email x@y' },
       cwd: '/w',
       environment,

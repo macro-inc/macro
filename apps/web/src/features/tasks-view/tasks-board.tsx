@@ -25,7 +25,7 @@ import { TaskBoardView } from './views/task-board-view';
 /** Connects the task view to query adapters and app navigation. */
 export function TasksBoard(props: { ref?: (element: HTMLDivElement) => void }) {
   const context = useTasksView();
-  const { state, source, openTask, calendar } = context;
+  const { state, source, openTask, calendar, wholeDayZone } = context;
   const panel = useSplitPanelOrThrow();
   const notificationSource = useGlobalNotificationSource();
   const layout = useSplitLayout();
@@ -38,6 +38,7 @@ export function TasksBoard(props: { ref?: (element: HTMLDivElement) => void }) {
     facets: () => state.facets,
     sort: () => state.sort,
     calendar,
+    timeZone: wholeDayZone,
     dueDate: () => taskDueDatePredicate(state.dueDate, calendar()),
   });
   const startDates = useFeatureFlag(enableTaskStartDate);

@@ -18,8 +18,10 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Ran } from '../../context/shell.ts';
+import type { TestLine } from '../jobs/tests.ts';
 import { commitLocked, syncMain } from './commit.ts';
 import { branchRef, type Repository } from './repository.ts';
+import { changesOf, summaryOf, untestedProblems } from './test-gates.ts';
 
 export type CheckRun = {
   readonly name: string;
@@ -239,7 +241,10 @@ export const worktreeCheck =
     checkouts,
     run,
     check,
+    prepare,
     failed,
+    tested,
+    now,
   }: {
     readonly repository: Pick<Repository, 'git' | 'main'>;
     readonly checkouts: LandDeps['scratch'];
@@ -249,8 +254,17 @@ export const worktreeCheck =
       options: { readonly cwd: string }
     ) => Promise<Ran>;
     readonly check: readonly string[];
+    /**
+     * Lays the checkout's own patches over the packages the check runs on,
+     * as a boot would: why one of them doesn't apply, or undefined.
+     */
+    readonly prepare: (checkout: string) => Promise<string | undefined>;
     /** Told the check's output when it fails. */
     readonly failed: (sha: string, output: string) => Promise<void>;
+    /** Told how the tests came out, for Activity: every check, and a branch refused for a missing test. */
+    readonly tested: (line: TestLine) => Promise<void>;
+    /** The time of a line. */
+    readonly now: () => string;
   }) =>
   async (sha: string): Promise<CiState> => {
     const checkout = await checkouts.make();
@@ -282,9 +296,49 @@ export const worktreeCheck =
         await failed(sha, needsImage);
         return 'dependencies';
       }
+      const tip = (await git(['log', '-1', '--format=%B', sha])).stdout;
+      const untested = untestedProblems(
+        changesOf((await git(['diff', '--name-status', main, sha])).stdout),
+        tip
+      );
+      if (untested.length > 0) {
+        await failed(sha, untested.join('\n'));
+        await tested({
+          sha,
+          outcome: 'untested',
+          pass: 0,
+          fail: 0,
+          skip: 0,
+          failing: [],
+          reason: untested.join(' '),
+          at: now(),
+        });
+        return 'red';
+      }
+      const unpatched = await prepare(checkout);
+      if (unpatched !== undefined) {
+        await failed(sha, unpatched);
+        return 'red';
+      }
       const checked = await run(check, { cwd: checkout });
+      const output = `${checked.stdout}\n${checked.stderr}`;
+      const summary = summaryOf(output);
+      await tested({
+        sha,
+        outcome: checked.code === 0 ? 'passed' : 'failed',
+        ...(summary === undefined
+          ? {
+              pass: 0,
+              fail: 0,
+              skip: 0,
+              failing: [],
+              reason: `no test summary: ${output.trim().split('\n').slice(-3).join(' ')}`,
+            }
+          : { ...summary, failing: summary.failing.slice(0, 20) }),
+        at: now(),
+      });
       if (checked.code === 0) return 'green';
-      await failed(sha, `${checked.stdout}\n${checked.stderr}`);
+      await failed(sha, output);
       return 'red';
     } finally {
       await git(['worktree', 'remove', '--force', checkout]);
@@ -337,9 +391,10 @@ const landHeld = async (
   if (held === undefined) return refuse('the git lock stayed busy; rerun.');
   try {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      // Anything uncommitted goes on main first, and main takes in the
-      // remote's, so the branch lands on top of both. A pull that conflicts
-      // leaves main local: a branch that settles the conflict lands all the same.
+      // What the library wrote goes on main first (never the agent's own
+      // uncommitted work), and main takes in the remote's, so the branch
+      // lands on top of both. A pull that conflicts leaves main local: a
+      // branch that settles the conflict lands all the same.
       await commitLocked(repository, `land: state before ${branch}`);
 
       const onMain = await git([
@@ -426,7 +481,8 @@ const landHeld = async (
           deps.mergedPollMs,
           deps.mergedTimeoutMs
         ));
-      if (merged) await git(['push', '-q', remote, '--delete', branch]);
+      if (merged)
+        await git(['push', '-q', remote, '--delete', branchRef(branch)]);
       else
         await repository.log(
           `land: PR #${pr.number} isn't marked merged yet; its branch stays on GitHub.`
@@ -443,7 +499,7 @@ const landHeld = async (
       return { status: 'landed', sha, pr: pr.number, merged, restarting };
     }
     return refuse(
-      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. Look at its uncommitted changes.`
+      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. It has uncommitted changes in files ${branch} changes: commit them with git's commit (or undo them), then land again.`
     );
   } finally {
     held.release();

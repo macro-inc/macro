@@ -5,10 +5,15 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { StoppedTimerLogged } from './stoppedTimerLogged';
+import type { StoppedTimerReplacedSessionId } from './stoppedTimerReplacedSessionId';
 
 /**
- * The entry a stop saved, or none when the timer was discarded.
+ * The entry a stop saved; none when the timer was discarded or ran under half a minute.
  */
 export interface StoppedTimer {
   logged?: StoppedTimerLogged;
+  /** The planned session the entry replaced, when the timer was started
+from one. A stop sent again after the first saved the entry leaves it
+out. */
+  replacedSessionId?: StoppedTimerReplacedSessionId;
 }

@@ -128,6 +128,21 @@ export class Api {
     );
   }
 
+  /**
+   * The one direct message with `person`, made the first time, as the app's
+   * own "Message" does. `createChannel({ type: 'direct_message' })` makes a
+   * new one each time, which leaves a person several.
+   */
+  async directMessage(person: Person): Promise<{ id: string }> {
+    const answer = await answered<{ channel_id: string }>(
+      await this.http.post('/dss/channels/get_or_create_dm', {
+        data: { recipient_id: person.userId },
+      }),
+      'get or create direct message'
+    );
+    return { id: answer.channel_id };
+  }
+
   async rename(channelId: string, name: string): Promise<void> {
     await done(
       await this.http.patch(`/dss/channels/${channelId}`, {

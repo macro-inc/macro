@@ -309,6 +309,16 @@ where
             .await
             .map_err(|error| anyhow::Error::from(error).into_rootcause())
     }
+
+    /// Closing is removing: the grant lives only in the deleted row, with no
+    /// provider to revoke it at.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove(user, key).await
+    }
 }
 
 /// One stored server, dialed with its own grant.

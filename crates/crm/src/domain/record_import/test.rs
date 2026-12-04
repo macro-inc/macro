@@ -40,9 +40,9 @@ fn deal_entries_are_keyed_by_source_link_within_their_pipeline() {
 
 #[test]
 fn a_pipeline_whose_stages_cannot_all_be_options_is_refused_before_it_exists() {
-    // The pipeline is created before its stages are set, so a stage the
-    // database refuses afterwards would leave a pipeline behind, and the next
-    // import would make another. Every stage is checked first.
+    // The pipeline is provisioned with its stages in one transaction; a stage
+    // the database would refuse is refused here, before anything is written,
+    // with a message naming it.
     let fits = |stages: &[&str]| {
         new_deal_pipeline(
             "Sales",

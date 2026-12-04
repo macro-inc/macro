@@ -5,6 +5,7 @@ import {
   compareDateDesc,
   convertIsoString,
   formatDate,
+  formatTimeZoneAbbreviation,
 } from '../util/date';
 
 // Use June 14, 2025 at 10:15 AM New York time (EDT/UTC-4) as a reference time.
@@ -465,5 +466,15 @@ describe('Date Utilities (core/utils/date.ts)', () => {
       expect(result).toBeInstanceOf(Date);
       expect(result!.getTime()).toBe(NaN);
     });
+  });
+});
+
+describe('formatTimeZoneAbbreviation', () => {
+  it('names the zone in effect at the instant, across daylight saving', () => {
+    const summer = new Date('2026-07-01T16:00:00Z');
+    const winter = new Date('2027-01-03T16:00:00Z');
+    expect(formatTimeZoneAbbreviation(summer, 'America/New_York')).toBe('EDT');
+    expect(formatTimeZoneAbbreviation(winter, 'America/New_York')).toBe('EST');
+    expect(formatTimeZoneAbbreviation(winter, 'UTC')).toBe('UTC');
   });
 });

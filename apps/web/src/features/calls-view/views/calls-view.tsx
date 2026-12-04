@@ -91,6 +91,7 @@ export function CallsView() {
       renderContent={(rows) => (
         <CollectionPanes
           hasDetail={!!params.callId}
+          returnToList={openList}
           list={
             <MobileListLayout header={<MobileSoupViewTabs />}>
               {rows()}

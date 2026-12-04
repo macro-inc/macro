@@ -495,6 +495,32 @@ test.describe('tablet device', () => {
   });
 });
 
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
+  test(`${viewport.name}: an editor sees an item's agent host pin and clears it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    test.setTimeout(360_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(
+      '/src/features/passwords/browser-test/vault.html?focus=019a0000-0000-7000-8000-0000000000dd',
+      { timeout: 240_000 }
+    );
+    const pin = page.getByRole('region', { name: 'Agent use' });
+    await expect(pin).toBeVisible();
+    await pin.getByRole('button', { name: 'Clear agent hosts' }).click();
+    await page
+      .getByRole('button', { name: 'Clear', exact: true })
+      .filter({ visible: true })
+      .click();
+    await expect(pin).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Slack bot token' })
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
 test('retained agent access remains removable after approval is removed', async ({
   page,
 }) => {

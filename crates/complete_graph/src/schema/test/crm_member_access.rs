@@ -101,7 +101,7 @@ async fn open_graphql_subscription_rechecks_crm_access_after_revocation_and_regr
         }
         set_access(&access, enabled, false);
         sender
-            .send(ActivitySubscriptionUpdate::Invalidated)
+            .send(ActivitySubscriptionUpdate::Invalidated { entity_ids: None })
             .await
             .unwrap();
         let response = responses.next().await.unwrap();

@@ -71,11 +71,11 @@ async fn a_computer_harness_is_visible_to_its_team_not_its_buyers_teammates(
         VALUES ('aaaaaaaa-0000-0000-0000-0000000000c1', 'computer', 'macro|user-1@example.com',
             'macro|user-1@example.com', 'cccccccc-0000-0000-0000-000000000001');
         INSERT INTO hosted_runtime (
-            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry,
             purchase_key, host_id, state, harness_id, created_by
         )
         VALUES ('cccccccc-0000-0000-0000-000000000001', '77777777-cccc-cccc-cccc-cccccccccccc',
-            'computer', 'standard', 2, 8, 40, 'standard-v1', 'buy-1',
+            'computer', 2, 8, 40, 'standard-v1', 'buy-1',
             'bbbbbbbb-0000-0000-0000-000000000001', '{}',
             'aaaaaaaa-0000-0000-0000-0000000000c1', 'macro|user-1@example.com');
         "#,

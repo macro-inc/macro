@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { entitySearch } from '../search/options';
@@ -41,7 +42,9 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_company', entity: this },
@@ -58,7 +61,11 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** Favorites identify CRM companies as `crm_company`. */
   readonly entityType = 'crm_company';
 
-  /** The properties service identifies CRM companies as `COMPANY`. */
+  /**
+   * The properties service identifies CRM companies as `COMPANY`. A company
+   * takes the team's custom properties; a deal's Stage, Owner and Revenue
+   * live on pipeline entries.
+   */
   protected readonly propertyEntityType = 'COMPANY';
 
   protected async fetch(): Promise<CompanyDetail> {

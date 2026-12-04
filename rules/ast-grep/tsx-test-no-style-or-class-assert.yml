@@ -1,0 +1,43 @@
+id: tsx-test-no-style-or-class-assert
+language: tsx
+severity: warning
+message: Do not assert CSS classes or inline styles in .test.tsx unit tests. Verify visual/layout behavior in Playwright browser-test/ or assert accessible roles/state.
+note: |-
+  Rule FE-55 in .agents/rules/web/testing.md and the writing-typescript-unit-tests
+  skill. jsdom does not run real CSS layout or computed styling, so class/style
+  assertions couple tests to Tailwind markup without proving rendered appearance.
+files:
+  - apps/web/**/*.test.tsx
+  - packages/**/*.test.tsx
+rule:
+  any:
+    - pattern: expect($$$).toHaveClass($$$)
+    - pattern: expect($$$).not.toHaveClass($$$)
+    - pattern: expect($$$).toHaveStyle($$$)
+    - pattern: expect($$$).not.toHaveStyle($$$)
+    - pattern: expect($$$).toHaveAttribute('class', $$$)
+    - pattern: expect($$$).toHaveAttribute("class", $$$)
+    - pattern: expect($$$).toHaveAttribute('style', $$$)
+    - pattern: expect($$$).toHaveAttribute("style", $$$)
+    - pattern: expect($X.className)
+    - pattern: expect($X?.className)
+    - pattern: expect($X.classList.$M($$$))
+    - pattern: expect($X?.classList.$M($$$))
+    - pattern: expect($X.classList)
+    - pattern: expect($X?.classList)
+    - pattern: expect($X.style.$PROP)
+    - pattern: expect($X?.style.$PROP)
+    - pattern: expect(getComputedStyle($$$))
+    - pattern: expect(getComputedStyle($$$).$PROP)
+    - pattern: expect(getComputedStyle($$$)[$KEY])
+    - pattern: expect(window.getComputedStyle($$$))
+    - pattern: expect(window.getComputedStyle($$$).$PROP)
+    - pattern: expect(window.getComputedStyle($$$)[$KEY])
+    - pattern: expect($X.getAttribute('class'))
+    - pattern: expect($X.getAttribute("class"))
+    - pattern: expect($X?.getAttribute('class'))
+    - pattern: expect($X?.getAttribute("class"))
+    - pattern: expect($X.getAttribute('style'))
+    - pattern: expect($X.getAttribute("style"))
+    - pattern: expect($X?.getAttribute('style'))
+    - pattern: expect($X?.getAttribute("style"))

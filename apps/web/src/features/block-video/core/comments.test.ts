@@ -5,6 +5,7 @@ import {
   inPlaybackOrder,
   isAtPlayhead,
   regionFromDrag,
+  regionOpacity,
   timelineMarkers,
   type VideoCommentThread,
 } from './comments';
@@ -102,6 +103,20 @@ describe('isAtPlayhead', () => {
     expect(isAtPlayhead(at, 12_999)).toBe(true);
     expect(isAtPlayhead(at, 13_000)).toBe(false);
     expect(isAtPlayhead(thread('whole', null), 0)).toBe(false);
+  });
+});
+
+describe('regionOpacity', () => {
+  it('fades in over the two seconds before the moment and out over the two after', () => {
+    const at = thread('a', 10_000);
+
+    expect(regionOpacity(at, 7000)).toBe(0);
+    expect(regionOpacity(at, 8000)).toBe(0);
+    expect(regionOpacity(at, 9000)).toBe(0.5);
+    expect(regionOpacity(at, 10_000)).toBe(1);
+    expect(regionOpacity(at, 11_500)).toBe(0.25);
+    expect(regionOpacity(at, 12_000)).toBe(0);
+    expect(regionOpacity(thread('whole', null), 0)).toBe(0);
   });
 });
 

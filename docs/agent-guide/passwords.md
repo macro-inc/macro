@@ -82,7 +82,10 @@ not answer (offline, or a gateway returning 502 or 504) the banner, the username
 row and a notice above the list read "Can't reach Macro. Check your connection.";
 when the service answers 503 they read "Passwords is temporarily unavailable.
 Try again in a minute." Either notice's Retry reloads the list and the selected
-username. Missing provider username slots read as
+username. The list follows changes other people make (new, renamed, moved,
+shared or deleted items and folders) without a reload; a star, move, share,
+delete or folder change made offline shows at once and waits in the app's
+queue. Saves and values always need a connection. Missing provider username slots read as
 empty without requiring a re-import. Any signed-in team member with
 access can reveal and copy the password, notes and verification code; there is
 no separate re-sign-in step. Revealed values and codes clear on Lock
@@ -108,8 +111,17 @@ that changed meanwhile shows the latest state with a notice after a successful
 refresh. The section loads inside the item pane using a local skeleton; a
 failed read offers Retry, and obsolete actions stay hidden until that retry
 succeeds. The section is
-hidden when the agent vault is off or the viewer can't review, and ordinary
+hidden when the agent vault is off (it needs both `enable-agent-teammates` and
+`enable-passwords-v1`) or the viewer can't review, and ordinary
 sharing never lists agents.
+
+An item an agent pinned for credential use shows an Agent use row to everyone
+who can see the item: "Agents may send this to: slack.com (Bearer)", or the
+header name in place of Bearer. People who can edit the item see Clear ("Clear
+agent hosts"), which asks in a confirmation dialog (a drawer on phones) and
+then removes the pin; the next agent to use the item pins hosts again. A
+refused clear closes the dialog, keeps the row and shows the failure at the
+top of the pane.
 
 ## Importing from 1Password or Bitwarden
 

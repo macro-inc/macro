@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH cursor AS MATERIALIZED (\n                SELECT created_at, id FROM project_template\n                WHERE id = $3 AND (user_id = $1 OR team_id = $2)\n            ), page AS (\n                (SELECT id, user_id, team_id, creator_id, name, configuration, revision, created_at, updated_at\n                 FROM project_template\n                 WHERE user_id = $1\n                 AND (created_at, id) > (\n                     COALESCE((SELECT created_at FROM cursor), CASE WHEN $3::uuid IS NULL THEN '-infinity'::timestamptz ELSE 'infinity'::timestamptz END),\n                     COALESCE($3, '00000000-0000-0000-0000-000000000000'::uuid))\n                 ORDER BY created_at, id LIMIT 100)\n                UNION ALL\n                (SELECT id, user_id, team_id, creator_id, name, configuration, revision, created_at, updated_at\n                 FROM project_template\n                 WHERE team_id = $2\n                 AND (created_at, id) > (\n                     COALESCE((SELECT created_at FROM cursor), CASE WHEN $3::uuid IS NULL THEN '-infinity'::timestamptz ELSE 'infinity'::timestamptz END),\n                     COALESCE($3, '00000000-0000-0000-0000-000000000000'::uuid))\n                 ORDER BY created_at, id LIMIT 100)\n            )\n            SELECT id AS \"id!\", user_id, team_id, creator_id, name AS \"name!\",\n                configuration AS \"configuration!: Json<ProjectTemplateConfiguration>\",\n                revision AS \"revision!\", created_at AS \"created_at!\", updated_at AS \"updated_at!\"\n            FROM page ORDER BY created_at, id LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "creator_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "configuration!: Json<ProjectTemplateConfiguration>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "revision!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ddfcebb4d9278239faaba6215ec309d66123cc982427398539f92d1da94716f5"
+}

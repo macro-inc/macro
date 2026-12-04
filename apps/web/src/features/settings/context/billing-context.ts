@@ -13,6 +13,8 @@ export type BillingContext = {
     { plan: PlanTier; effectiveAt: string } | undefined
   >;
   hasPaid: Accessor<boolean>;
+  /** The subscription is in its Pro trial. */
+  trialing?: Accessor<boolean>;
   trialEligible?: Accessor<boolean | undefined>;
   aiUsageBilling: Accessor<boolean>;
   teamRole: Accessor<'owner' | 'member' | undefined>;

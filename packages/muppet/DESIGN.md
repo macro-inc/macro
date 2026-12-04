@@ -76,7 +76,7 @@ its DM, its facts, the clock, and where it keeps that it has greeted.
 ### Credential Management
 
 This is a good example of separation of interface and implementation. This utility will have a single interface but
-may have many implementations. To start we will use a SOPS implementation, but may soon add a Doppler implementation.
+may have many implementations. An agent's come from its enrollment's credentials file; tests use memory.
 
 # The agent (`/agent`)
 

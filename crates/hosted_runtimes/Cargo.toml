@@ -38,14 +38,10 @@ outbound = [
 ports = []
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
-runtime-update-cli = ["outbound", "dep:clap", "tokio/macros"]
-# The `release-channel` binary operators use to manage release channels.
-release-channel-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
 schema = ["dep:utoipa"]
 
 [dependencies]
-async-stripe = { workspace = true, default-features = false }
 aws-sdk-s3 = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }
@@ -92,6 +88,7 @@ opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace
 tracing-subscriber = { workspace = true }
 clap = { workspace = true }
 macro_db_migrator = { path = "../macro_db_migrator" }
+macro_service_urls = { path = "../macro_service_urls" }
 model_user = { path = "../model_user" }
 proptest = { workspace = true }
 tempfile = { workspace = true }
@@ -107,13 +104,3 @@ required-features = ["outbound"]
 name = "image-upgrade"
 path = "src/bin/image_upgrade.rs"
 required-features = ["image-upgrade-cli"]
-
-[[bin]]
-name = "agent-runtime-update"
-path = "src/bin/agent_runtime_update.rs"
-required-features = ["runtime-update-cli"]
-
-[[bin]]
-name = "release-channel"
-path = "src/bin/release_channel.rs"
-required-features = ["release-channel-cli"]

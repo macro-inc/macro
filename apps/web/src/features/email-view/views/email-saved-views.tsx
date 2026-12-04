@@ -581,6 +581,7 @@ function EmailSavedViewRows(props: {
   const empty = () =>
     !savedViewCreation?.current() &&
     !savedViewsList?.loading() &&
+    !savedViewsList?.error() &&
     savedViewsList?.items()?.length === 0;
   const rows = (draggable: boolean): JSX.Element => (
     <SavedViewListEntries

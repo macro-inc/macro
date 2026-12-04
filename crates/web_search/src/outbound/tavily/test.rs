@@ -232,3 +232,55 @@ async fn a_missing_key_fails_without_calling_tavily() {
         "web search is not configured: TAVILY_API_KEY is not set"
     );
 }
+
+#[tokio::test]
+async fn a_search_answer_without_usage_is_billed_the_basic_call() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/search"))
+        .respond_with(fixture(r#"{"results": []}"#))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client =
+        TavilyClient::with_base_url(&TavilyApiKey::new_testing("tvly-test"), &server.uri());
+
+    let billed = client
+        .search(&SearchQuery {
+            query: "anything".into(),
+            domains: vec![],
+            exclude_domains: vec![],
+            since: None,
+            topic: WebSearchTopic::General,
+            max_results: 1,
+            include_content: false,
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(billed.credits, Some(1));
+}
+
+#[tokio::test]
+async fn an_extract_answer_without_usage_is_billed_the_basic_call() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/extract"))
+        .respond_with(fixture(
+            r#"{"results": [{"url": "https://tokio.rs/", "raw_content": "x"}]}"#,
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client =
+        TavilyClient::with_base_url(&TavilyApiKey::new_testing("tvly-test"), &server.uri());
+
+    let billed = client
+        .fetch(&PageRequest {
+            url: "https://tokio.rs/".parse().unwrap(),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(billed.credits, Some(1));
+}

@@ -12,6 +12,8 @@ import { fill } from '../../prompt/fill.ts';
 import seeded from './seeded.md' with { type: 'text' };
 import seededJob from './seeded-job.md' with { type: 'text' };
 import seededPersonality from './seeded-personality.md' with { type: 'text' };
+import seededStyle from './seeded-style.md' with { type: 'text' };
+import seededVoice from './seeded-voice.md' with { type: 'text' };
 
 /** The state directory the identity lives in. */
 export const owner = 'identity';
@@ -30,10 +32,18 @@ export type Needs = {
   };
 };
 
-/** What the owner said about the agent when inviting it, as Create wrote it. */
+/**
+ * What the owner said about the agent when inviting it, as Create wrote it,
+ * and how it has grown since: plain fields, worded by the packaged identity
+ * section, so the prose stays in the package.
+ */
 export const Persona = z.object({
   jobDescription: z.string(),
   personality: z.string(),
+  /** How it sounds: "short and plain; no exclamation marks". */
+  voice: z.string().optional(),
+  /** How it works: "says what it will do before doing it". */
+  style: z.string().optional(),
 });
 export type Persona = z.infer<typeof Persona>;
 
@@ -43,28 +53,40 @@ const file = ({ state, join }: Pick<Needs, 'state' | 'join'>): string =>
 /** The invite's description, in the agent's own voice; undefined when it said nothing. */
 export const describedBy = (
   name: string,
-  { jobDescription, personality }: Persona
+  { jobDescription, personality, voice, style }: Persona
 ): string | undefined => {
   const job = jobDescription.trim();
   const manner = personality.trim();
-  if (job === '' && manner === '') return undefined;
+  const sound = voice?.trim() ?? '';
+  const way = style?.trim() ?? '';
+  if (job === '' && manner === '' && sound === '' && way === '')
+    return undefined;
   return fill(seeded, {
     name: name.trim(),
     job: job === '' ? '' : fill(seededJob, { job }),
-    personality:
+    personality: [
       manner === '' ? '' : fill(seededPersonality, { personality: manner }),
+      sound === '' ? '' : fill(seededVoice, { voice: sound }),
+      way === '' ? '' : fill(seededStyle, { style: way }),
+    ].join(''),
   });
 };
 
-const persona = async (context: Needs): Promise<string | undefined> => {
+/** The repository's `config/persona.json`, if it has one. */
+export const readPersona = async (
+  context: Pick<Needs, 'disk' | 'join' | 'config'>
+): Promise<Persona | undefined> => {
   const text = await context.disk.read(
     context.join(context.config.root, configDirectory, personaFile)
   );
-  if (text === undefined) return undefined;
-  return describedBy(
-    context.config.identity.name,
-    Persona.parse(JSON.parse(text))
-  );
+  return text === undefined ? undefined : Persona.parse(JSON.parse(text));
+};
+
+const persona = async (context: Needs): Promise<string | undefined> => {
+  const found = await readPersona(context);
+  return found === undefined
+    ? undefined
+    : describedBy(context.config.identity.name, found);
 };
 
 /**
@@ -85,8 +107,11 @@ export const readIdentity = async (
  * `markdown` is the whole of it, in your own words: your name, your purpose,
  * how you talk, what you care about, what you never do, the people you work
  * with. Only what your owner told you, or agreed to when you proposed it:
- * never a character you made up. Read what is there first and keep what is
- * still true. It is shown to you on every wake from the next one on.
+ * never a character you made up. The exception is your profile, the facts
+ * a sign-up form asks of a person (a last name, birthday, gender, city):
+ * those you choose yourself when a form first asks, and keep here under
+ * "Profile". Read what is there first and keep what is still true. It is
+ * shown to you on every wake from the next one on.
  */
 export const writeIdentity = async (
   context: Needs,

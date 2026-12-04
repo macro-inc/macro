@@ -160,6 +160,7 @@ fn date_literals_match_nothing_and_preserve_negation() {
         value: PropertyMatchValue::DateRange(item_filters::ast::properties::DateRange {
             start: None,
             end: None,
+            whole_days_in: None,
         }),
     }));
     assert_eq!(clauses_of(date.clone()), vec![Vec::<PropertyTerm>::new()]);

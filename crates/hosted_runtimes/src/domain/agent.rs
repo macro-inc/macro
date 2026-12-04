@@ -113,8 +113,48 @@ impl Drop for AgentEnv {
 pub struct AgentEnrollment {
     /// The agent's Macro account.
     pub agent_user_id: MacroUserIdStr<'static>,
-    /// The environment the guest's brain runs with.
+    /// The environment the guest's brain runs with. Never the computer's
+    /// browser network key: a caller that forwards it whole hands it to the
+    /// agent on an image that installs it whole.
     pub env: AgentEnv,
+    /// The computer's browser network key, apart from `env` so only a
+    /// caller that knows it reads it: the agent harness adds it to the
+    /// environment of a runtime whose image keeps it from the agent
+    /// (`agent_runtime_protocol`'s `ACCEPTS_BROWSER_NETWORK_KEY`). An older
+    /// caller ignores the field, so its computers get no key and browse
+    /// directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_network_key: Option<AgentSecret>,
+}
+
+/// A credential for the computer, apart from the agent's environment.
+/// Debug never shows it, and it is wiped when dropped.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AgentSecret(String);
+
+impl AgentSecret {
+    /// Wrap a credential.
+    pub fn new(value: String) -> Self {
+        Self(value)
+    }
+
+    /// The credential itself, for the computer only.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for AgentSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AgentSecret(..)")
+    }
+}
+
+impl Drop for AgentSecret {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
 }
 
 /// Issuing an agent enrollment failed. Never carries a credential.
@@ -145,6 +185,16 @@ pub trait AgentEnrollmentSource: Send + Sync + 'static {
         computer: ComputerId,
         generation: EnrollmentGeneration,
     ) -> AgentEnrollmentFuture<'_>;
+
+    /// [`Self::issue`] again for the running guest of `generation`, to hand
+    /// the agent a changed environment
+    /// ([`agent_redelivery`](crate::domain::agent_redelivery)): the agent's
+    /// current API key keeps working until it reports online with the new one.
+    fn redeliver(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> AgentEnrollmentFuture<'_>;
 }
 
 /// For deployments without agent teammates: every computer enrolls without
@@ -154,6 +204,10 @@ pub struct NoAgentEnrollment;
 
 impl AgentEnrollmentSource for NoAgentEnrollment {
     fn issue(&self, _: ComputerId, _: EnrollmentGeneration) -> AgentEnrollmentFuture<'_> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn redeliver(&self, _: ComputerId, _: EnrollmentGeneration) -> AgentEnrollmentFuture<'_> {
         Box::pin(async { Ok(None) })
     }
 }
@@ -183,4 +237,11 @@ pub trait ComputerAgents: Send + Sync + 'static {
         team_id: uuid::Uuid,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// The live computer (bought, not being destroyed) that runs this agent,
+    /// in whichever team: an agent account belongs to one team.
+    fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ComputerId>, Self::Error>> + Send;
 }

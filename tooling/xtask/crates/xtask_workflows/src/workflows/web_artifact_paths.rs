@@ -27,6 +27,17 @@ pub const WEB_ARTIFACT_PATHS: &[RepoGlob<'static>] = &[
     RepoGlob::new("crates/password_import/**"),
     RepoGlob::new("crates/password_import_wasm/**"),
     RepoGlob::new("static_assets/schema.graphql"),
+    // `apps/web/tsconfig.json` includes it and the app imports it.
+    RepoGlob::new("crates/agent_harness/sandbox_sizes.json"),
+    RepoGlob::new("Cargo.toml"),
+    RepoGlob::new("Cargo.lock"),
+    RepoGlob::new("rust-toolchain.toml"),
+];
+
+/// The workspace manifests and toolchain, which change the web artifact only
+/// through the wasm packages it compiles. Typecheck and Biome compile none (the
+/// wasm types are mirrored in TypeScript), so these never change their result.
+pub const RUST_BUILD_PATHS: &[RepoGlob<'static>] = &[
     RepoGlob::new("Cargo.toml"),
     RepoGlob::new("Cargo.lock"),
     RepoGlob::new("rust-toolchain.toml"),
@@ -34,8 +45,22 @@ pub const WEB_ARTIFACT_PATHS: &[RepoGlob<'static>] = &[
 
 /// Render the shared paths as a YAML sequence at the requested indentation.
 pub fn yaml_list(indent: &str) -> String {
-    WEB_ARTIFACT_PATHS
-        .iter()
+    render(WEB_ARTIFACT_PATHS.iter(), indent)
+}
+
+/// [`yaml_list`] without [`RUST_BUILD_PATHS`]: the inputs of the checks that
+/// read the web sources but build no wasm.
+pub fn yaml_list_without_rust_build(indent: &str) -> String {
+    render(
+        WEB_ARTIFACT_PATHS
+            .iter()
+            .filter(|path| !RUST_BUILD_PATHS.contains(path)),
+        indent,
+    )
+}
+
+fn render<'a>(paths: impl Iterator<Item = &'a RepoGlob<'static>>, indent: &str) -> String {
+    paths
         .map(|path| format!("{indent}- '{}'\n", path.as_str()))
         .collect()
 }

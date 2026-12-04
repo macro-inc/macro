@@ -31,7 +31,8 @@
                 'databaseId', row_table.database_id,
                 'position', r.position,
                 'createdBy', r.created_by
-            ) as "database_row"
+            ) as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         -- Keep the indexed UUID column bare. Other Soup kinds can have legacy text ids.
         INNER JOIN database_rows r ON r.id = (CASE WHEN t.item_type = 'database_row' THEN t.id END)::uuid

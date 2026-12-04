@@ -113,3 +113,25 @@ it.each(['email_thread', 'document'] as const)(
     }
   }
 );
+
+it.each(['entity_access_requested', 'entity_access_granted'] as const)(
+  'reads nothing for a %s notification: its access_requests_changed push does',
+  async (tag) => {
+    const { queryClient } = await import('@queries/client');
+    const notification = {
+      id: 'access-1',
+      entity_id: '0198a805-3e22-75b2-97eb-d9c6b91accb0',
+      entity_type: 'document',
+      created_at: '2026-11-13T09:00:00Z',
+      updated_at: '2026-11-13T09:00:00Z',
+      state: 'unseen',
+      sent: true,
+      notification_event_type: tag,
+      notification_metadata: { tag },
+    } as unknown as UnifiedNotification;
+
+    handleNotificationUpdate(notification);
+
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
+  }
+);

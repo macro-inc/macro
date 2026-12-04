@@ -18,7 +18,7 @@ use entity_access::domain::models::{
     AccessError, BotAccessScope, EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole,
     OwnerAccessLevel, ViewAccessLevel,
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access::domain::ports::{EntityAccessService, EntityAudienceLookup};
 use macro_user_id::user_id::MacroUserIdStr;
 use model::document::{ContentType, DocumentBasic, DocumentMetadata, FileType};
 use model_owner::{CreationPrincipal, Owner};
@@ -506,6 +506,36 @@ pub async fn credited_task_edit_receipt<A: EntityAccessService>(
             tracing::info!(error = ?error, "task status change left uncredited");
         })
         .unwrap_or_else(|_| access.clone())
+}
+
+/// Who can see a document now: the audience its realtime updates reach.
+///
+/// Object-safe, with a boxed future, so the service can hold one as an
+/// optional `Arc<dyn DocumentAudience>`.
+pub trait DocumentAudience: Send + Sync + 'static {
+    /// The users with access to `document_id` as of this read.
+    fn users<'a>(
+        &'a self,
+        document_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>, DocumentError>> + Send + 'a>,
+    >;
+}
+
+impl<E: EntityAudienceLookup> DocumentAudience for E {
+    fn users<'a>(
+        &'a self,
+        document_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>, DocumentError>> + Send + 'a>,
+    > {
+        // Read now: the cached audience can still hold the pre-write answer.
+        Box::pin(async move {
+            self.get_current_entity_users(EntityType::Document, document_id)
+                .await
+                .map_err(|error| DocumentError::Internal(anyhow::Error::new(error)))
+        })
+    }
 }
 
 /// Marks a document ready as soon as the service that uploaded its bytes says

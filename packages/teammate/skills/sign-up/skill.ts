@@ -1,0 +1,110 @@
+/**
+ * Makes an account on a site with the agent's own email address: a new
+ * login goes into the vault first, with a strong password made there, so
+ * the password is pasted and never seen; then the email is confirmed by its
+ * link or code from the agent's own mailbox.
+ */
+import { z } from 'zod';
+import { skill } from '../../behavior/capabilities/skills/skill.ts';
+import {
+  domainOf,
+  hasField,
+  hostOf,
+  nameOf,
+  onSite,
+  reach,
+  VaultItem,
+} from '../common.ts';
+import guidance from './guidance.md' with { type: 'text' };
+
+/** Password fields a sign-up form may show in a row: the password, and its confirmation. */
+const mostPasswordFields = 2;
+
+export const signUp = skill({
+  name: 'sign-up',
+  version: 2,
+  useWhen:
+    'Use when you must make a new account on a website for yourself, with your own email address, and confirm that email.',
+  input: z.object({
+    site: z.url(),
+    /** The plan to pick when the site asks, by its name on the site: "Free". */
+    plan: z.string().min(1).optional(),
+  }),
+  output: z.object({ item: VaultItem }),
+  needs: { browser: true, secrets: ['copy', 'write'], mailbox: ['read'] },
+  guidance,
+  run: async (s, { site, plan }) => {
+    const host = hostOf(site);
+    const address = await s.mailbox.address();
+    const created = await s.vault.newLogin({
+      name: host,
+      url: site,
+      username: address,
+    });
+    const item = {
+      teamId: created.teamId,
+      itemId: created.itemId,
+      name: created.name,
+      kind: 'login' as const,
+    };
+    const since = s.now();
+    await s.open(site);
+    let step = await reach(
+      s,
+      {
+        goal: `Open the sign-up form of ${host} ("Sign up", "Create account", "Get started")${plan === undefined ? '' : `, choosing the ${plan} plan if it asks`}, and fill it in with the email ${address}; stop when it asks for a password, asks for a code, or the account is made.`,
+      },
+      ['secret_field']
+    );
+    for (
+      let pasted = 0;
+      step.reason === 'secret_field' && pasted < mostPasswordFields;
+      pasted += 1
+    ) {
+      // The field it stopped at, by its name on the page: a code waits for mail.
+      if (!hasField(step.page, /password/i)) break;
+      await s.paste(
+        { item, field: 'password' },
+        pasted === 0
+          ? 'the password field'
+          : 'the empty password confirmation field'
+      );
+      step = await reach(
+        s,
+        {
+          goal: 'Go on with the sign-up (submit the form); stop when it asks for another password, a code, or the account is made.',
+        },
+        ['secret_field']
+      );
+    }
+    // Only the site's own mail, and only a link to the site itself. A code
+    // field still on the page wants the emailed code (the fast loop types
+    // one itself, so its page has none left); otherwise a confirmation link
+    // may still come, and a site that sends none is checked as it is.
+    const mail = { from: nameOf(host), since };
+    if (hasField(step.page, /code/i)) {
+      const code = await s.mailbox.code(mail);
+      if (code === undefined)
+        return s.chat.ask(
+          `I signed up to ${host} as ${address}, but no confirmation code came. Should I try again later?`
+        );
+      await s.enter(code, 'the verification code field');
+      await reach(s, {
+        goal: 'Submit the code; stop when the account shows.',
+      });
+    } else {
+      const found = await s.mailbox.link(mail);
+      if (found !== undefined && onSite(found, host)) {
+        await s.open(found);
+        await reach(s, {
+          goal: 'Confirm the email if the page asks you to press a button; stop when it says the email is confirmed or shows the account.',
+        });
+      }
+    }
+    return s.verify(
+      'signed up',
+      { urlIncludes: domainOf(host), noFields: ['password', 'code'] },
+      { item }
+    );
+  },
+});

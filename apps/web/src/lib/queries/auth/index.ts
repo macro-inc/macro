@@ -5,6 +5,7 @@ export {
   useUserInfo,
 } from '@core/context/user';
 export {
+  fetchAiBillingSummary,
   invalidateAiBillingSummary,
   invalidateSubscriptionStatus,
   useAiBillingPlansQuery,

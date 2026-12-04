@@ -16,8 +16,8 @@ import {
   splitProps,
   type ValidComponent,
 } from 'solid-js';
+import { copyFromMenu } from '../utils/announce-copied';
 import { cn } from '../utils/classname';
-import { createCopyState } from '../utils/create-copy-state';
 import {
   addCtrlJKMenuNavigation,
   highlightFirstMenuItemOnOpen,
@@ -28,7 +28,6 @@ import {
   type SelectionDismissal,
 } from '../utils/selectionDismissal';
 import { Button, type ButtonProps } from './Button';
-import { CopyFeedback } from './CopyButton';
 import { MultiSelectItemContent } from './MultiSelectItemContent';
 import { Surface, type SurfaceProps } from './Surface';
 import { Tooltip } from './Tooltip';
@@ -129,13 +128,15 @@ export type DropdownMultiSelectItemProps = Omit<
   label: string;
   onChange: (checked: boolean) => void;
   onOnly: () => void;
+  onlyLabel?: string;
+  onlyAriaLabel?: string;
 };
 export type DropdownSubProps = ComponentProps<typeof KobalteDropdownMenu.Sub>;
 
 // Text size is inherited from `Dropdown.Content` (defaults to `text-sm`) so a
 // menu can be resized by passing a `text-*` class to the content.
 const ROW_CLASS =
-  'group rounded-lg w-full flex items-center gap-1.5 p-1.5 px-2 text-left font-normal cursor-default outline-none data-highlighted:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed';
+  'group menu-row-icon rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left font-normal cursor-default outline-none data-highlighted:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed';
 
 function resolvePortalMount(
   searchRef: HTMLElement | undefined,
@@ -436,6 +437,8 @@ function DropdownMultiSelectItem(props: DropdownMultiSelectItemProps) {
     'label',
     'onChange',
     'onOnly',
+    'onlyLabel',
+    'onlyAriaLabel',
     'class',
     'children',
     'ref',
@@ -465,6 +468,8 @@ function DropdownMultiSelectItem(props: DropdownMultiSelectItemProps) {
         label={local.label}
         disabled={rest.disabled}
         onOnly={local.onOnly}
+        onlyLabel={local.onlyLabel}
+        onlyAriaLabel={local.onlyAriaLabel}
       >
         {local.children}
       </MultiSelectItemContent>
@@ -544,17 +549,13 @@ function DropdownCopyItem(props: DropdownCopyItemProps) {
     'ref',
     'icon',
   ]);
-  const { copy, copied } = createCopyState();
   return (
     <DropdownItem
       {...rest}
       ref={local.ref}
-      closeOnSelect={false}
-      onSelect={() => copy(local.onCopy)}
+      onSelect={() => copyFromMenu(local.onCopy)}
     >
-      <CopyFeedback copied={copied()}>
-        {local.icon ?? <CopyIcon class="size-4 shrink-0" />}
-      </CopyFeedback>
+      {local.icon ?? <CopyIcon class="size-4 shrink-0" />}
       {local.children}
     </DropdownItem>
   );

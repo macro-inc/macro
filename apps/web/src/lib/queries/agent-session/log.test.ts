@@ -281,7 +281,7 @@ describe('watchAgentSessionLog', () => {
     query.next(fromNetwork(logData([1, 2])));
     await watch.fetched;
     host.readQuery.mockResolvedValue({ kind: 'hit', data: logData([1, 2]) });
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(5_000);
 
     expect(host.writeQuery).toHaveBeenCalledOnce();
     const written = host.writeQuery.mock.calls[0]?.[0]
@@ -289,6 +289,32 @@ describe('watchAgentSessionLog', () => {
     expect(
       written.user.agentSession?.log.entries.map((written) => written.id)
     ).toEqual([entry(1).id, entry(2).id, entry(3).id]);
+    watch.stop();
+  });
+
+  it('waits for the stream to pause before writing to the cache', async () => {
+    const watch = watchAgentSessionLog(SESSION, 'cache-and-network', {
+      rows: () => undefined,
+      gap: () => undefined,
+    });
+    query.next(fromNetwork(logData([1])));
+    await watch.fetched;
+    host.readQuery.mockResolvedValue({ kind: 'hit', data: logData([1]) });
+
+    // A streaming turn: the harness flushes a run every 1.5 s. Each write
+    // copies the whole cached log, so none may happen while runs arrive.
+    for (const id of [2, 3, 4, 5, 6]) {
+      appended.next(fromNetwork({ agentSessionLogAppended: [entry(id)] }));
+      await vi.advanceTimersByTimeAsync(1_500);
+    }
+    expect(host.readQuery).not.toHaveBeenCalled();
+    expect(host.writeQuery).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(host.writeQuery).toHaveBeenCalledOnce();
+    const written = host.writeQuery.mock.calls[0]?.[0]
+      .data as AgentSessionLogQuery;
+    expect(written.user.agentSession?.log.entries).toHaveLength(6);
     watch.stop();
   });
 

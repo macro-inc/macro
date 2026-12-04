@@ -37,6 +37,44 @@ it('leaves typed search operators out of the phone Search length', () => {
   ).toBe(false);
 });
 
+it('leaves operators the search reads as words out of the composer length', () => {
+  // `from:` doesn't narrow documents, so beside `type:doc` the senders are
+  // words to find, but they are still operators, not a request.
+  expect(
+    shouldUseUniversalInputForSearch(
+      'type:doc from:someone@example.com OR from:me'
+    )
+  ).toBe(false);
+  expect(
+    shouldUseUniversalInputForSearch(
+      'type:doc from:someone.with.a.long.name@example.com'
+    )
+  ).toBe(false);
+  // A quoted value is one token, spaces and all.
+  expect(
+    shouldUseUniversalInputForSearch(
+      'type:doc subject:"quarterly planning review for the board meeting"'
+    )
+  ).toBe(false);
+  expect(
+    shouldUseUniversalInputForSearch(
+      'type:doc from:"Ana Smith" OR from:"Bob Jones" OR from:"Cat Lee" OR from:"Dan Wu"'
+    )
+  ).toBe(false);
+  // A quoted phrase that isn't an operator still counts.
+  expect(
+    shouldUseUniversalInputForSearch(
+      'type:doc "quarterly planning review for the board"'
+    )
+  ).toBe(true);
+  // A name the search doesn't know is a word, as it is to the search.
+  expect(
+    shouldUseUniversalInputForSearch(
+      'type:doc form:someone@example.com OR form:me'
+    )
+  ).toBe(true);
+});
+
 it('keeps a shorter edited draft in composer mode until cleared', () => {
   expect(shouldUseUniversalInput('email julia', true)).toBe(true);
   expect(shouldUseUniversalInput(' \n ', true)).toBe(false);

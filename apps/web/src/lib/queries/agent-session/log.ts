@@ -143,8 +143,16 @@ function toSnapshot(sessionId: string, log: LogData): SessionLogSnapshot {
   };
 }
 
-/** How long appended rows wait for company before they are written. */
-const CACHE_WRITE_DEBOUNCE_MS = 1_000;
+/**
+ * How long the follow must stay quiet before appended rows are written.
+ * Each write reads the whole cached log and writes it back, both copied
+ * across the cache worker's boundary on the main thread, so it costs time
+ * in proportion to the log: about 150-250 ms for a log of 40-50k rows. While
+ * the agent streams, the harness flushes a run every 1.5 s, so a write
+ * scheduled per run blocked typing anywhere in the app every second or two.
+ * Waiting for a pause writes once when the turn settles instead.
+ */
+const CACHE_WRITE_QUIET_MS = 5_000;
 
 /**
  * Watch one session's log: the cached copy first when there is one, then
@@ -401,12 +409,13 @@ function createAppender(sessionId: string): Appender {
       }
     );
   };
+  // Restarted by every run, so rows are written once the stream pauses.
   const schedule = () => {
-    if (timer !== undefined) return;
+    clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
       write();
-    }, CACHE_WRITE_DEBOUNCE_MS);
+    }, CACHE_WRITE_QUIET_MS);
   };
   const currentBatch = (current: string) => {
     if (current === generation) return;

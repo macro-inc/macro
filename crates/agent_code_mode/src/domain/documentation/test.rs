@@ -66,7 +66,8 @@ async fn one_bounded_request_expands_only_selected_entities() {
         Guidance::Inline,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
     // Unrouted turns carry area guidance in their prompt, not here.
     assert!(!result.contains(entity_guide("documents").unwrap()));
     assert!(result.contains("\n## ai\n"));
@@ -99,7 +100,8 @@ async fn errors_and_absent_provider_retain_catalog() {
         Guidance::Inline,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
     assert_eq!(
         select_documentation(
             &user(),
@@ -111,7 +113,8 @@ async fn errors_and_absent_provider_retain_catalog() {
             Guidance::Inline,
             &CancellationToken::new()
         )
-        .await,
+        .await
+        .render(),
         fallback
     );
     assert!(fallback.ends_with("</macro_sdk>\n"));
@@ -134,7 +137,8 @@ async fn deadline_and_cancellation_fall_back_without_waiting_for_provider() {
         Guidance::Inline,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
     let result = tokio::time::timeout(
         Duration::from_millis(1500),
         select_documentation(
@@ -149,7 +153,8 @@ async fn deadline_and_cancellation_fall_back_without_waiting_for_provider() {
         ),
     )
     .await
-    .unwrap();
+    .unwrap()
+    .render();
     assert_eq!(result, fallback);
     let cancel = CancellationToken::new();
     cancel.cancel();
@@ -167,7 +172,8 @@ async fn deadline_and_cancellation_fall_back_without_waiting_for_provider() {
         ),
     )
     .await
-    .unwrap();
+    .unwrap()
+    .render();
     assert_eq!(result, fallback);
 }
 
@@ -310,7 +316,8 @@ async fn routed_turns_bring_each_selected_entitys_guidance_with_its_index() {
         Guidance::Selected,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
     assert!(result.contains("\n## databases\n"));
     assert!(result.contains(entity_guide("databases").unwrap()));
     assert!(!result.contains(entity_guide("crm").unwrap()));
@@ -384,7 +391,8 @@ async fn entities_past_the_first_32_route_in_another_parallel_call() {
         Guidance::Inline,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
 
     let sizes: Vec<usize> = classifier
         .requests
@@ -468,7 +476,8 @@ async fn a_routed_routine_request_brings_the_compose_routines_skill() {
         Guidance::Selected,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
     assert!(result.contains(&system_skills::compose_routines::CODE.to_string()));
 }
 
@@ -497,7 +506,8 @@ async fn the_attached_skill_leaves_byte_budgets_to_the_entities() {
         Guidance::Selected,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
     assert!(routed.contains(&skill));
     let loaded = sdk_documentation()
         .iter()
@@ -608,7 +618,8 @@ async fn a_follow_up_keeps_the_previous_requests_entities() {
         Guidance::Inline,
         &CancellationToken::new(),
     )
-    .await;
+    .await
+    .render();
 
     assert!(result.contains("\n## calendar\n"));
 }

@@ -106,7 +106,7 @@ function linkEntityType(link: NotificationLink): PingLink['entityType'] {
 }
 
 /**
- * @routing Use when reading notifications, marking them seen, or notifying people about an item; not sending messages.
+ * @routing Use when reading notifications, marking them seen, or notifying people about an item: pinging or reminding someone, yourself included, about a document, task, channel, email or other item, now or from a routine's code; not sending messages.
  */
 export class NotificationNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -139,6 +139,13 @@ export class NotificationNamespace {
    * Routines should use this to report back, linking the document or listed
    * session the run produced; links to routines, databases and forms are
    * refused because the inbox would never show them.
+   *
+   * A request to ping or remind someone about an item ("ping me on this
+   * document", "remind me about the launch task") is this call, with `link`
+   * the item they named: now, call it directly, with no routine; at a later
+   * time, create a routine with a `once` trigger (a `cron` one when it
+   * repeats) whose code step calls it, the item in an `entity` knob, never an
+   * Ask AI step that messages them.
    *
    * Nobody is given access, and nobody gets a ping their inbox would not
    * show: a recipient who cannot open `link` is returned in `skipped` with

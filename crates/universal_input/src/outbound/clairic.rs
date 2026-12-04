@@ -137,6 +137,9 @@ impl ClairicFieldExtractor {
                 })
             })?;
         tracing::Span::current().record("http.response.status_code", response.status().as_u16());
+        if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(extraction_failure(ExtractionFailure::RateLimited));
+        }
         if !response.status().is_success() {
             return Err(extraction_failure(ExtractionFailure::HttpStatus));
         }

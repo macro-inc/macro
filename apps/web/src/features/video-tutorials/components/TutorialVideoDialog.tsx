@@ -57,6 +57,8 @@ export function TutorialVideoDialog(props: {
    * can leave the video paused and closed behind it.
    */
   footer?: (close: () => void) => JSX.Element;
+  /** Where the keyboard goes once the dialog has closed; it has no trigger to return to. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [started, setStarted] = createSignal(false);
   const [ended, setEnded] = createSignal(false);
@@ -112,6 +114,7 @@ export function TutorialVideoDialog(props: {
     <Dialog
       open={props.open}
       onOpenChange={changeOpen}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       position="center"
       animate
       class="w-[80vw] max-w-[80vw]"

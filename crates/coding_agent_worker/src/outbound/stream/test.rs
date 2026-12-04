@@ -317,6 +317,56 @@ async fn a_heartbeat_that_arrived_while_the_caller_was_busy_is_not_a_stall() {
 
 /// New server, old macrod: the heartbeat's `{}` data does not decode as a
 /// trigger envelope, which older macrod skips with a debug log.
+/// A newer service adds a top-level `traceparent` to an agent teammate's
+/// events; macrod reads the trigger envelope around it unchanged.
+#[tokio::test]
+async fn a_trigger_with_a_traceparent_still_decodes() {
+    use agent_trigger::domain::broker_events::{
+        AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
+    };
+
+    let event: crate::trigger::TriggerEvent =
+        macro_event_broker::Event::new(AgentTriggerTopicEvent::New(
+            NewAgentSessionEvent::Requested(AgentSessionRequestedEvent {
+                repo_url: None,
+                bot_id: bot_id::BotId::TEST_A,
+                session_id: agent_session::domain::model::AgentSessionId::new_from_uuid(
+                    macro_uuid::Uuid::now_v7(),
+                ),
+                owner: "macro|requester@example.com".to_owned(),
+                origin: trigger_context::TriggerOrigin::Unknown,
+                context: None,
+                runtime_user: None,
+            }),
+        ));
+    let mut data = serde_json::to_value(&event).expect("serializable");
+    data.as_object_mut().expect("an object").insert(
+        "traceparent".to_owned(),
+        "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01".into(),
+    );
+    let response: &'static str = Box::leak(
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n\
+             id: evt-1\nevent: agent_trigger.new\ndata: {data}\n\n"
+        )
+        .into_boxed_str(),
+    );
+    let (url, _) = serve(vec![TEAM_HARNESS, response]).await;
+    let mut stream = test_client(&url)
+        .connect::<crate::trigger::TriggerEvent>(
+            &[WebhookFilter {
+                events: vec!["agent_trigger.new".to_owned()],
+                ids: None,
+            }],
+            None,
+        )
+        .await
+        .expect("open the stream");
+
+    let decoded = stream.next_event().await.expect("read").expect("an event");
+    assert_eq!(decoded, StreamNext::Event(event));
+}
+
 #[test]
 fn a_heartbeat_is_not_a_trigger_envelope() {
     assert!(serde_json::from_str::<crate::trigger::TriggerEvent>("{}").is_err());

@@ -42,6 +42,9 @@ shows them with `MessageThread`, and posts through
 
 ## Gotchas
 
+- On touch the review pads for the pane's floating header and bottom bar
+  (`--mobile-content-inset-top` and `-bottom`) and zeroes them inside, so a
+  host never pads for them; the `?pane` fixture checks it.
 - The look follows the saved call's recording and transcript
   (`features/block-call`): a `rounded-2xl bg-panel` player card, a
   `Layer offset={1}` `bg-surface` comments card (480px beside the player from
@@ -58,6 +61,10 @@ shows them with `MessageThread`, and posts through
 - A region is stored as fractions of the frame, and `RegionLayer` covers
   exactly the drawn frame (`frameRect`), not the letterboxed stage. Position
   anything on the frame through it.
+- A thread's region fades in `REGION_FADE_MS` before its moment and out as
+  long after (`regionOpacity`). Which regions are on the frame changes only at
+  the edges of a fade; each one's opacity is an accessor read as playback
+  moves, so a box keeps its element. Below half opacity it takes no press.
 - A drawn region remembers the frame it was drawn on (`DraftRegion.timeMs`);
   the comment is posted there even if playback has moved.
 - Playback state is `block-call`'s `createRecordingPlayback`; it accepts only

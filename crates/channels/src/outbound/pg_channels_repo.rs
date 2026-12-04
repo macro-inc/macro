@@ -10,6 +10,7 @@ mod tests;
 mod access_requests;
 mod agent_dm;
 mod channel_agents;
+mod one_to_one_dms;
 
 #[cfg(feature = "attachment")]
 use crate::domain::ports::ChannelAttachmentRepo;

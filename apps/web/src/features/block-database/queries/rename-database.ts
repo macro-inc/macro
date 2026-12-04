@@ -1,5 +1,6 @@
 import { queryClient } from '@queries/client';
 import { invalidatePreview } from '@queries/preview';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { invalidateDatabase } from '@queries/storage/databases';
 import { databasesKeys, formsKeys } from '@queries/storage/keys';
 import type { DatabaseDetail } from '@service-storage/generated/schemas/databaseDetail';
@@ -83,6 +84,7 @@ export function renameDatabase(
         queryClient.invalidateQueries({
           queryKey: databasesKeys.list.queryKey,
         });
+        refreshCatalogSoupLists('database-rename');
         // Qualified SQL names include the database name; open reads rerun
         // against the reloaded catalog.
         await invalidateDatabase(databaseId);

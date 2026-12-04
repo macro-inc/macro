@@ -15,6 +15,10 @@ payloads.
 - `src/domain/turn.rs` / `src/domain/action.rs`: turn and action framing.
 - `src/domain/tool_approval.rs`: the approval message shapes used by owner
   approval flows.
+- `src/domain/credential.rs`: the external-runtime credential extensions
+  (`_session/credential`, `_session/credential_stale`, the
+  `macro.dev/sessionCredential` capability). `PresentedCredential` redacts
+  `Debug` and wipes on drop; never log one.
 - `src/domain/ports.rs`: the transport-agnostic wire port.
 - `src/outbound/websocket.rs`: the WebSocket transport adapter (behind the
   `transport` feature).

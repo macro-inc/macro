@@ -33,18 +33,12 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 166 monitors, 127 are ported, 15 were Grafana rules already and 24 are not ported.
+Of 160 monitors, 121 are ported, 15 were Grafana rules already and 24 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
-| `computer-billing-removal-abandoned-prod` | not deployed | page | ported, 1 rule |
-| `computer-purchase-refund-abandoned-prod` | not deployed | page | ported, 1 rule |
-| `computer-purchase-refund-unmatched-prod` | not deployed | page | ported, 1 rule |
 | `computer-needs-operator-prod` | not deployed | page | ported, 1 rule |
 | `computer-agent-invite-undo-abandoned-prod` | not deployed | notify | ported, 1 rule |
-| `computer-billing-removal-abandoned-dev` | not deployed | silent | ported, 1 rule |
-| `computer-purchase-refund-abandoned-dev` | not deployed | silent | ported, 1 rule |
-| `computer-purchase-refund-unmatched-dev` | not deployed | silent | ported, 1 rule |
 | `computer-agent-invite-undo-abandoned-dev` | not deployed | silent | ported, 1 rule |
 | `computer-needs-operator-dev` | not deployed | silent | ported, 1 rule |
 | `stripe-inbox-dead-letter-prod` | not deployed | page | ported, 1 rule |
@@ -208,39 +202,6 @@ Of 166 monitors, 127 are ported, 15 were Grafana rules already and 24 are not po
 
 Rule group `Datadog computers` (every 1m).
 
-### `computer-billing-removal-abandoned-prod`
-
-[PROD] Computers: billing item removal abandoned for {{computer_id.name}} · Datadog not deployed · pages in Datadog
-
-Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
-
-- Rules: `dd-17d988283a01-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
-- Value: `$lines`.
-- Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
-
-### `computer-purchase-refund-abandoned-prod`
-
-[PROD] Computers: purchase refund abandoned for {{computer_id.name}} · Datadog not deployed · pages in Datadog
-
-Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
-
-- Rules: `dd-e3b51c4b8009-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
-- Value: `$lines`.
-- Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
-
-### `computer-purchase-refund-unmatched-prod`
-
-[PROD] Computers: no purchase found to refund for {{computer_id.name}} · Datadog not deployed · pages in Datadog
-
-Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
-
-- Rules: `dd-97f742477089-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
-- Value: `$lines`.
-- Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
-
 ### `computer-needs-operator-prod`
 
 [PROD] Computers: {{computer_id.name}} needs an operator · Datadog not deployed · pages in Datadog
@@ -262,39 +223,6 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
-
-### `computer-billing-removal-abandoned-dev`
-
-[DEV] Computers: billing item removal abandoned for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
-
-Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
-
-- Rules: `dd-8c6a191970d6-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
-- Value: `$lines`.
-- Translation: Datadog's log query in Loki, on dev's logs.
-
-### `computer-purchase-refund-abandoned-dev`
-
-[DEV] Computers: purchase refund abandoned for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
-
-Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
-
-- Rules: `dd-d03642d943ce-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
-- Value: `$lines`.
-- Translation: Datadog's log query in Loki, on dev's logs.
-
-### `computer-purchase-refund-unmatched-dev`
-
-[DEV] Computers: no purchase found to refund for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
-
-Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
-
-- Rules: `dd-7c08a86d3892-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
-- Value: `$lines`.
-- Translation: Datadog's log query in Loki, on dev's logs.
 
 ### `computer-agent-invite-undo-abandoned-dev`
 

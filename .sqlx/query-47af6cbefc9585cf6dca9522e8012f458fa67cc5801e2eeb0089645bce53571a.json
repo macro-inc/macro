@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_browser_proxies\n            SET status = 'lapsed', lease_agent_id = NULL, leased_at = NULL,\n                lease_renewed_at = NULL\n            WHERE id = ANY($1)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47af6cbefc9585cf6dca9522e8012f458fa67cc5801e2eeb0089645bce53571a"
+}

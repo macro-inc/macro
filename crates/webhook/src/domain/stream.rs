@@ -28,18 +28,22 @@
 mod test;
 
 use crate::domain::models::{NormalizedWebhookEvent, WebhookFilters, WebhookScope};
-use crate::domain::ports::{WebhookContactChecker, WebhookWorkspaceResolver};
+use crate::domain::ports::{
+    WebhookContactChecker, WebhookTeamAgentChecker, WebhookWorkspaceResolver,
+};
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{AccessError, EntityType};
 use entity_access::domain::ports::EntityAccessService;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use macro_user_id::user_id::MacroUserIdStr;
-use std::collections::VecDeque;
+use opentelemetry::trace::TraceContextExt as _;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::broadcast;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use uuid::Uuid;
 
 /// Number of events retained for each active subscriber before it falls
@@ -264,20 +268,33 @@ pub struct StreamCandidateEvent {
     pub event: NormalizedWebhookEvent,
     /// Whose access decides visibility.
     pub audience: StreamAudience,
+    /// The trace context of the broker record it came from. A delivery to an
+    /// agent teammate continues it (see [`DeliveredEvent`]); persisted
+    /// webhooks never carry it.
+    pub trace_context: Option<opentelemetry::Context>,
 }
 
 /// What a subscriber's stream yields.
 #[derive(Debug, Clone)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "nearly every item is an event; boxing it would allocate per event to shrink the rare heartbeat"
-)]
 pub enum StreamItem {
     /// A matching event the subscriber may see.
-    Event(NormalizedWebhookEvent),
+    Event(DeliveredEvent),
     /// The feed is alive: every event published before it was already
     /// considered for this subscriber.
     Heartbeat,
+}
+
+/// One event delivered to one subscriber.
+#[derive(Debug, Clone)]
+pub struct DeliveredEvent {
+    /// The event, shared with the feed.
+    pub candidate: Arc<StreamCandidateEvent>,
+    /// The W3C `traceparent` of this delivery's `webhook.stream.deliver`
+    /// span, a child of the publisher's: only for a subscriber that is an
+    /// agent teammate, so the agent's answer joins the sender's trace. Other
+    /// subscribers, people and third-party listeners, never get the sender's
+    /// trace and span ids.
+    pub traceparent: Option<String>,
 }
 
 /// Webhook event stream error.
@@ -315,37 +332,41 @@ pub trait WebhookEventStreamService: Clone + Send + Sync + 'static {
 }
 
 /// Webhook event stream service implementation.
-pub struct WebhookEventStreamServiceImpl<A, R, C> {
+pub struct WebhookEventStreamServiceImpl<A, R, C, T> {
     feed: StreamFeed,
     entity_access_service: Arc<A>,
     workspace_resolver: R,
     contact_checker: C,
+    team_agent_checker: T,
 }
 
-impl<A, R: Clone, C: Clone> Clone for WebhookEventStreamServiceImpl<A, R, C> {
+impl<A, R: Clone, C: Clone, T: Clone> Clone for WebhookEventStreamServiceImpl<A, R, C, T> {
     fn clone(&self) -> Self {
         Self {
             feed: self.feed.clone(),
             entity_access_service: self.entity_access_service.clone(),
             workspace_resolver: self.workspace_resolver.clone(),
             contact_checker: self.contact_checker.clone(),
+            team_agent_checker: self.team_agent_checker.clone(),
         }
     }
 }
 
-impl<A, R, C> WebhookEventStreamServiceImpl<A, R, C> {
+impl<A, R, C, T> WebhookEventStreamServiceImpl<A, R, C, T> {
     /// Create a webhook event stream service.
     pub fn new(
         feed: StreamFeed,
         entity_access_service: Arc<A>,
         workspace_resolver: R,
         contact_checker: C,
+        team_agent_checker: T,
     ) -> Self {
         Self {
             feed,
             entity_access_service,
             workspace_resolver,
             contact_checker,
+            team_agent_checker,
         }
     }
 }
@@ -362,6 +383,9 @@ struct StreamState<A, R, C> {
     workspace_resolver: R,
     contact_checker: C,
     subscriber: MacroUserIdStr<'static>,
+    /// Whether the subscriber is an agent teammate, so its deliveries carry
+    /// the publisher's trace.
+    traced: bool,
     scope: WebhookScope,
     filters: WebhookFilters,
 }
@@ -508,7 +532,16 @@ where
                 continue;
             }
             match self.subscriber_in_audience(&candidate.audience).await {
-                Ok(true) => return Some(StreamItem::Event(candidate.event.clone())),
+                Ok(true) => {
+                    let traceparent = match &candidate.trace_context {
+                        Some(parent) if self.traced => delivery_traceparent(&candidate, parent),
+                        _ => None,
+                    };
+                    return Some(StreamItem::Event(DeliveredEvent {
+                        candidate,
+                        traceparent,
+                    }));
+                }
                 Ok(false) => continue,
                 Err(error) => {
                     tracing::error!(error = ?error, "webhook event stream access check failed; ending stream");
@@ -532,15 +565,48 @@ fn validate_filters(filters: &WebhookFilters) -> Result<(), WebhookStreamError> 
     })
 }
 
-impl<A, R, C> WebhookEventStreamService for WebhookEventStreamServiceImpl<A, R, C>
+/// Opens this delivery's `webhook.stream.deliver` span as a child of the
+/// publisher's context and returns the span's W3C `traceparent`: the
+/// inject-on-send half of the stream hop. `None` when no tracer records it.
+fn delivery_traceparent(
+    candidate: &StreamCandidateEvent,
+    parent: &opentelemetry::Context,
+) -> Option<String> {
+    let span = tracing::info_span!(
+        "webhook.stream.deliver",
+        otel.kind = "producer",
+        macro.event.id = %candidate.event.event_id,
+        macro.event.type = %candidate.event.event_name,
+        macro.entity.id = %candidate.event.entity_id,
+    );
+    // Before the span is entered or read, or it keeps an empty parent.
+    let _ = span.set_parent(parent.clone());
+    let context = span.context();
+    if !context.span().span_context().is_valid() {
+        return None;
+    }
+
+    let mut carrier = HashMap::new();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject_context(&context, &mut carrier);
+    });
+    carrier.remove("traceparent")
+}
+
+impl<A, R, C, T> WebhookEventStreamService for WebhookEventStreamServiceImpl<A, R, C, T>
 where
     A: EntityAccessService,
     R: WebhookWorkspaceResolver,
     C: WebhookContactChecker,
+    T: WebhookTeamAgentChecker,
 {
     #[tracing::instrument(
         skip(self, filters),
-        fields(filter_count = filters.len(), replayed = tracing::field::Empty)
+        fields(
+            filter_count = filters.len(),
+            replayed = tracing::field::Empty,
+            traced = tracing::field::Empty
+        )
     )]
     async fn open_stream(
         &self,
@@ -569,6 +635,20 @@ where
             }
         }
 
+        // Decided once: an account doesn't become an agent mid-stream. A
+        // failed lookup sends no trace context, never the sender's ids to
+        // someone who isn't an agent.
+        let traced = self
+            .team_agent_checker
+            .is_team_agent(subscriber.clone())
+            .await
+            .unwrap_or_else(|error| {
+                let error: anyhow::Error = error.into();
+                tracing::warn!(error = ?error, "failed to check whether the subscriber is an agent teammate");
+                false
+            });
+        tracing::Span::current().record("traced", traced);
+
         let (replay, receiver) = self.feed.subscribe_after(after);
         tracing::Span::current().record("replayed", replay.len());
         let state = StreamState {
@@ -579,6 +659,7 @@ where
             workspace_resolver: self.workspace_resolver.clone(),
             contact_checker: self.contact_checker.clone(),
             subscriber,
+            traced,
             scope,
             filters,
         };

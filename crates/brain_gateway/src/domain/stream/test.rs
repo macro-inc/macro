@@ -58,6 +58,7 @@ async fn a_caller_that_stops_reading_counts_as_hung_up_and_the_answer_is_still_m
     let caller = BrainCaller {
         agent: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
         team_id: uuid::Uuid::nil(),
+        payer: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
         telemetry_id: "agent-telemetry".to_owned(),
     };
     let mut meter = UsageMeter::begin(
@@ -65,6 +66,7 @@ async fn a_caller_that_stops_reading_counts_as_hung_up_and_the_answer_is_still_m
         &caller,
         BrainModel::Gpt62Sol,
         RunId::default(),
+        None,
         tasks.clone(),
         tracing::Span::none(),
     )

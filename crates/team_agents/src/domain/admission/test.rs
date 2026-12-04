@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
+use agent_credentials::FakeAgentCreators;
 use hosted_runtimes::domain::ids::ComputerId;
 
 const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
@@ -36,6 +37,7 @@ struct Down;
 struct FakeAccounts {
     facts: Option<AgentAccountFacts>,
     down: bool,
+    reads: Arc<Mutex<u32>>,
 }
 
 impl AgentAccounts for FakeAccounts {
@@ -45,6 +47,7 @@ impl AgentAccounts for FakeAccounts {
         &self,
         _: &MacroUserIdStr<'_>,
     ) -> Result<Option<AgentAccountFacts>, Down> {
+        *self.reads.lock().unwrap() += 1;
         if self.down {
             return Err(Down);
         }
@@ -81,13 +84,20 @@ impl ComputerAgents for FakeComputers {
         }
         Ok(self.live)
     }
+
+    async fn live_computer_of_agent(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Down> {
+        unreachable!("admission asks only whether one is live")
+    }
 }
 
 fn admission(
     accounts: FakeAccounts,
     computers: FakeComputers,
-) -> AgentAdmission<FakeAccounts, FakeComputers> {
-    AgentAdmission::new(accounts, computers)
+) -> AgentAdmission<FakeAccounts, FakeComputers, FakeAgentCreators> {
+    AgentAdmission::new(accounts, computers, FakeAgentCreators::default())
 }
 
 fn running() -> FakeComputers {
@@ -103,6 +113,7 @@ async fn an_agent_of_the_team_with_a_running_computer_is_admitted_with_its_creat
         FakeAccounts {
             facts: Some(facts()),
             down: false,
+            reads: Arc::default(),
         },
         running(),
     )
@@ -122,8 +133,9 @@ async fn an_agent_of_the_team_with_a_running_computer_is_admitted_with_its_creat
 
 #[test]
 fn each_missing_fact_is_its_own_refusal() {
-    let decided =
-        |account: Option<AgentAccountFacts>, live: bool| decide(&agent(), TEAM, account, live);
+    let decided = |account: Option<AgentAccountFacts>, live: bool| {
+        decide(&agent(), TEAM, account, None, live)
+    };
     let ready = true;
     let cases = [
         (None, ready, NotAdmitted::NotAnAgent),
@@ -184,6 +196,7 @@ async fn an_account_that_is_not_admitted_is_refused_before_any_computer_lookup()
                 ..facts()
             }),
             down: false,
+            reads: Arc::default(),
         },
         computers.clone(),
     )
@@ -202,12 +215,14 @@ async fn any_dependency_failing_is_unavailable_never_admitted() {
     let up = FakeAccounts {
         facts: Some(facts()),
         down: false,
+        reads: Arc::default(),
     };
     let cases = [
         (
             FakeAccounts {
                 facts: Some(facts()),
                 down: true,
+                reads: Arc::default(),
             },
             running(),
         ),
@@ -229,7 +244,11 @@ async fn any_dependency_failing_is_unavailable_never_admitted() {
 
 #[tokio::test]
 async fn resolving_an_account_admits_it_to_its_own_team_or_finds_no_agent() {
-    let up = |facts: Option<AgentAccountFacts>| FakeAccounts { facts, down: false };
+    let up = |facts: Option<AgentAccountFacts>| FakeAccounts {
+        facts,
+        down: false,
+        reads: Arc::default(),
+    };
 
     let resolved = admission(up(Some(facts())), running())
         .resolve(&agent())
@@ -262,7 +281,8 @@ async fn resolving_an_account_admits_it_to_its_own_team_or_finds_no_agent() {
         admission(
             FakeAccounts {
                 facts: Some(facts()),
-                down: true
+                down: true,
+                reads: Arc::default(),
             },
             running()
         )
@@ -270,4 +290,105 @@ async fn resolving_an_account_admits_it_to_its_own_team_or_finds_no_agent() {
         .await,
         Err(AdmissionError::Unavailable)
     ));
+}
+
+#[tokio::test]
+async fn resolving_reads_the_account_once() {
+    let accounts = FakeAccounts {
+        facts: Some(facts()),
+        down: false,
+        reads: Arc::default(),
+    };
+    let reads = accounts.reads.clone();
+
+    let resolved = admission(accounts, running()).resolve(&agent()).await;
+
+    assert!(matches!(resolved, Ok(Some(_))));
+    assert_eq!(*reads.lock().unwrap(), 1);
+}
+
+fn owner() -> MacroUserIdStr<'static> {
+    user("macro|owner@example.com")
+}
+
+fn creator_deleted() -> FakeAccounts {
+    FakeAccounts {
+        facts: Some(AgentAccountFacts {
+            created_by: None,
+            ..facts()
+        }),
+        down: false,
+        reads: Arc::default(),
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_creator_leaves_the_team_owner_answering_for_the_agent() {
+    let mut creators = FakeAgentCreators::default();
+    creators.set(agent(), owner());
+
+    let resolved = AgentAdmission::new(creator_deleted(), running(), creators)
+        .resolve(&agent())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        resolved,
+        Some(AdmittedAgent {
+            agent_user_id: agent(),
+            team_id: TEAM,
+            responsible_human_user_id: owner(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_deleted_creator_and_no_team_owner_is_not_admitted() {
+    let resolved = AgentAdmission::new(creator_deleted(), running(), FakeAgentCreators::default())
+        .resolve(&agent())
+        .await
+        .unwrap();
+
+    assert_eq!(resolved, None);
+}
+
+#[tokio::test]
+async fn an_agent_creator_is_not_replaced_by_the_team_owner() {
+    let mut creators = FakeAgentCreators::default();
+    creators.set(agent(), owner());
+    let accounts = FakeAccounts {
+        facts: Some(AgentAccountFacts {
+            created_by_is_agent: true,
+            ..facts()
+        }),
+        down: false,
+        reads: Arc::default(),
+    };
+
+    let resolved = AgentAdmission::new(accounts, running(), creators)
+        .resolve(&agent())
+        .await
+        .unwrap();
+
+    assert_eq!(resolved, None);
+}
+
+struct DownCreators;
+
+impl AgentCreators for DownCreators {
+    async fn creator_of(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Option<MacroUserIdStr<'static>>, rootcause::Report> {
+        Err(rootcause::report!("storage is down"))
+    }
+}
+
+#[tokio::test]
+async fn a_failed_team_owner_read_is_unavailable() {
+    let resolved = AgentAdmission::new(creator_deleted(), running(), DownCreators)
+        .resolve(&agent())
+        .await;
+
+    assert!(matches!(resolved, Err(AdmissionError::Unavailable)));
 }

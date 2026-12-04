@@ -6,6 +6,7 @@ import { createRoot, createSignal, untrack } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { describe, expect, it, vi } from 'vitest';
 import { emailTabFilterState } from './filters/email-saved-view';
+import { normalizeInboxSelection } from './inbox-selection';
 import {
   type CreateEmailViewPersistenceOptions,
   createEmailViewPersistence,
@@ -390,5 +391,18 @@ describe('two tabs of one browser', () => {
       expect(fresh.state.inboxIds).toEqual(['inbox-b']);
       fresh.dispose();
     }
+  });
+});
+
+describe('inbox selection', () => {
+  it('keeps every chosen inbox once, without changing the input', () => {
+    const saved = ['inbox-b', 'inbox-a', 'inbox-b'];
+    expect(normalizeInboxSelection(saved)).toEqual(['inbox-b', 'inbox-a']);
+    expect(saved).toEqual(['inbox-b', 'inbox-a', 'inbox-b']);
+  });
+
+  it('restores All inboxes for empty or cleared selections', () => {
+    expect(normalizeInboxSelection([])).toBeUndefined();
+    expect(normalizeInboxSelection(undefined)).toBeUndefined();
   });
 });

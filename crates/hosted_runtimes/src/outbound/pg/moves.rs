@@ -239,7 +239,7 @@ impl ComputerMoves for PgComputerRepo {
         )
         .execute(&mut *tx)
         .await?;
-        Self::apply_locked(&mut tx, moved.computer_id, &Event::Moved, now, self.policy).await?;
+        Self::apply_locked(&mut tx, moved.computer_id, &Event::Moved, now).await?;
         sqlx::query!(
             "UPDATE computer_move SET stage = $2, flipped_at = $3, updated_at = $3 WHERE id = $1",
             moved.id.into_inner(),

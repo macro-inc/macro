@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT hit.property_definition_id AS \"property_definition_id!\", hit.values AS \"values: serde_json::Value\"\n        FROM unnest($1::uuid[]) AS ids(property_definition_id)\n        CROSS JOIN LATERAL (\n            SELECT ep.entity_id, ep.entity_type, ep.property_definition_id, ep.values\n            FROM entity_properties ep\n            WHERE (ep.entity_id, ep.entity_type, ep.property_definition_id)\n                >= ($2::text, $3::property_entity_type, ids.property_definition_id)\n            ORDER BY ep.entity_id, ep.entity_type, ep.property_definition_id\n            LIMIT 1\n        ) hit\n        WHERE hit.entity_id = $2::text\n          AND hit.entity_type = $3::property_entity_type\n          AND hit.property_definition_id = ids.property_definition_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "property_definition_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "values: serde_json::Value",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        {
+          "Custom": {
+            "name": "property_entity_type",
+            "kind": {
+              "Enum": [
+                "CHANNEL",
+                "CHAT",
+                "DOCUMENT",
+                "PROJECT",
+                "THREAD",
+                "USER",
+                "COMPANY",
+                "TASK",
+                "CALL_RECORD",
+                "CALENDAR_EVENT",
+                "INITIATIVE",
+                "CONTACT",
+                "DATABASE_ROW"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "cdef5ca503408566ecb3d21a344a22c1126bd0091e6e7c345ba167709f33e2c6"
+}

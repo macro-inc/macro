@@ -85,7 +85,7 @@ let
   checksHeight = (builtins.length checks + 1) / 2 * 8;
   contextY = 1 + checksHeight + 1;
 
-  # What the checks don't show: volume, the database and the event stream.
+  # What the checks don't show: volume and the database.
   context = [
     (timeseries 101 "Enrolled inboxes" "Inboxes whose owner is in the rollout, at each minute's look."
       "short"
@@ -188,28 +188,6 @@ let
         queryMode = "Metrics";
       }
     ])
-    (timeseries 107 "Event stream lag"
-      "Offsets the email-focus consumer group is behind on its topic, from MSK. Empty if MSK does not report the group."
-      "short"
-      [
-        {
-          refId = "A";
-          region = "us-east-1";
-          namespace = "AWS/Kafka";
-          metricName = "SumOffsetLag";
-          statistic = "Maximum";
-          dimensions = {
-            "Cluster Name" = [ "${env}-macro-event-kafka-cluster" ];
-            "Consumer Group" = [ "email-focus" ];
-          };
-          period = "300";
-          matchExact = false;
-          metricQueryType = 0;
-          metricEditorMode = 0;
-          queryMode = "Metrics";
-        }
-      ]
-    )
     {
       id = 108;
       title = "Tab opens";
@@ -251,7 +229,7 @@ let
       from = "now-2d";
       to = "now";
     };
-    description = "The Email Focus rollout's go/stop numbers, from the worker's CloudWatch metrics (Macro/EmailFocus) in us-east-1. Hold the next rollout step while any is orange or red. Runbook: docs/runbooks/email-focus.md.";
+    description = "The Email Focus rollout's go/stop numbers, from the worker's CloudWatch metrics (Macro/EmailFocus) and MSK's lag for its consumer group (AWS/Kafka) in us-east-1. Hold the next rollout step while any is orange or red. Runbook: docs/runbooks/email-focus.md.";
     templating.list = [
       {
         name = "env";

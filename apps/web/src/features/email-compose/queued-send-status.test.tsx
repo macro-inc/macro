@@ -1,6 +1,13 @@
+import {
+  noteQueuedSends,
+  resetDepartedSends,
+} from '@queries/email/departed-sends';
 import type { EmailSendIntent } from '@queries/email/send-queue';
 import {
+  refreshServerEmailSends,
+  type ServerEmailSend,
   serverEmailSends,
+  serverEmailSendsError,
   setServerSendSession,
 } from '@queries/email/server-sends';
 import { readPendingEmailSends } from '@service-storage/email-send';
@@ -15,8 +22,8 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { type ComponentProps, createSignal } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { batch, type ComponentProps, createSignal } from 'solid-js';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { QueuedSendStatus } from './queued-send-status';
 
 const mocks = vi.hoisted(() => ({
@@ -54,6 +61,7 @@ vi.mock('@ui', () => ({
 afterEach(() => {
   cleanup();
   setServerSendSession(undefined);
+  resetDepartedSends();
 });
 beforeEach(() => {
   vi.clearAllMocks();
@@ -171,6 +179,28 @@ it.each([
   expect(screen.getByRole('status').textContent).toContain('Cancel');
 });
 
+it('says a started send that cannot reach the server is waiting for a connection', () => {
+  mocks.intents = [
+    {
+      ...queuedIntent('ACCEPTED'),
+      phase: 'pending',
+      submissionStarted: true,
+      response: undefined,
+      dispatch: {
+        generation: 3,
+        leaseUntil: 0,
+        nextAttemptAt: 0,
+        failures: 3,
+        error: 'Waiting for a connection.',
+      },
+    },
+  ];
+  render(() => <QueuedSendStatus />);
+  expect(screen.getByRole('status').textContent).toBe(
+    'Waiting for a connection.'
+  );
+});
+
 it('says why a send made on another device failed', async () => {
   vi.mocked(readPendingEmailSends).mockResolvedValue({
     id: 'owner',
@@ -235,36 +265,193 @@ it('shows a status refresh error and permits checking again', async () => {
   expect(mocks.cancel).not.toHaveBeenCalled();
 });
 
-it('rereads server sends when a send leaves this device, so a sent message stops showing', async () => {
-  const listed = {
-    linkId: 'inbox',
-    attempt: {
-      attemptId: 'attempt',
-      status: 'ACCEPTED' as const,
-      message: null,
-      threadId: 'thread',
-      sendTime: '2026-10-24T12:00:05.000Z',
-    },
-  };
+/** An immediate send as the server lists it during its undo window. */
+const LISTED_IN_UNDO_WINDOW = {
+  linkId: 'inbox',
+  attempt: {
+    attemptId: 'attempt',
+    status: 'ACCEPTED' as const,
+    message: null,
+    threadId: 'thread',
+    sendTime: '2026-10-24T12:00:05.000Z',
+  },
+};
+const UNCONFIRMED_AFTER_UNDO_WINDOW = {
+  ...LISTED_IN_UNDO_WINDOW,
+  attempt: {
+    ...LISTED_IN_UNDO_WINDOW.attempt,
+    status: 'DELIVERY_UNCONFIRMED' as const,
+  },
+};
+
+function listing(...attempts: ServerEmailSend[]) {
+  return { id: 'owner', pendingEmailSends: { nextCursor: null, attempts } };
+}
+
+/** Stands in for the shared send list, which notes each snapshot it reads. */
+function queuedSends(...intents: EmailSendIntent[]) {
+  const [local, setLocal] = createSignal(intents);
+  mocks.readIntents = local;
+  noteQueuedSends(intents.map((intent) => intent.uuid));
+  return (next: EmailSendIntent[]) =>
+    batch(() => {
+      setLocal(next);
+      noteQueuedSends(next.map((intent) => intent.uuid));
+    });
+}
+
+it('rereads server sends when a send leaves this device, and never shows the sent message meanwhile', async () => {
+  const reread =
+    Promise.withResolvers<Awaited<ReturnType<typeof readPendingEmailSends>>>();
   vi.mocked(readPendingEmailSends)
     .mockResolvedValueOnce({
       id: 'owner',
-      pendingEmailSends: { nextCursor: null, attempts: [listed] },
+      pendingEmailSends: {
+        nextCursor: null,
+        attempts: [LISTED_IN_UNDO_WINDOW],
+      },
     })
-    .mockResolvedValue({
-      id: 'owner',
-      pendingEmailSends: { nextCursor: null, attempts: [] },
-    });
+    .mockReturnValueOnce(reread.promise);
   setServerSendSession('owner');
-  await waitFor(() => expect(serverEmailSends()).toEqual([listed]));
-  const [local, setLocal] = createSignal([queuedIntent('ACCEPTED')]);
-  mocks.readIntents = local;
+  await waitFor(() =>
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
+  );
+  const setLocal = queuedSends(queuedIntent('ACCEPTED'));
   render(() => <QueuedSendStatus />);
   expect(screen.queryByLabelText('Queued email sends')).toBeNull();
 
   setLocal([]);
   await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(2));
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  reread.resolve({
+    id: 'owner',
+    pendingEmailSends: { nextCursor: null, attempts: [] },
+  });
+  await waitFor(() => expect(serverEmailSends()).toEqual([]));
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+});
+
+it('keeps a sent message hidden through a failed reread, and shows what a later read lists', async () => {
+  vi.mocked(readPendingEmailSends)
+    .mockResolvedValueOnce({
+      id: 'owner',
+      pendingEmailSends: {
+        nextCursor: null,
+        attempts: [LISTED_IN_UNDO_WINDOW],
+      },
+    })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      id: 'owner',
+      pendingEmailSends: {
+        nextCursor: null,
+        attempts: [
+          {
+            ...LISTED_IN_UNDO_WINDOW,
+            attempt: {
+              ...LISTED_IN_UNDO_WINDOW.attempt,
+              status: 'DELIVERY_UNCONFIRMED' as const,
+            },
+          },
+        ],
+      },
+    });
+  setServerSendSession('owner');
   await waitFor(() =>
-    expect(screen.queryByLabelText('Queued email sends')).toBeNull()
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
   );
+  const setLocal = queuedSends(queuedIntent('ACCEPTED'));
+  render(() => <QueuedSendStatus />);
+
+  setLocal([]);
+  await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(serverEmailSendsError()).toBeDefined());
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  await refreshServerEmailSends();
+  expect(
+    (await screen.findByLabelText('Queued email sends')).textContent
+  ).toContain('Delivery unconfirmed');
+});
+
+it('keeps a sent message hidden while being offline skips the reread', async () => {
+  vi.mocked(readPendingEmailSends)
+    .mockResolvedValueOnce(listing(LISTED_IN_UNDO_WINDOW))
+    .mockResolvedValueOnce(listing(UNCONFIRMED_AFTER_UNDO_WINDOW));
+  setServerSendSession('owner');
+  await waitFor(() =>
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
+  );
+  const setLocal = queuedSends(queuedIntent('ACCEPTED'));
+  render(() => <QueuedSendStatus />);
+  const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  onTestFinished(() => offline.mockRestore());
+
+  setLocal([]);
+  await refreshServerEmailSends();
+  expect(readPendingEmailSends).toHaveBeenCalledTimes(1);
+  expect(serverEmailSendsError()).toBeUndefined();
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  offline.mockRestore();
+  await refreshServerEmailSends();
+  expect(
+    (await screen.findByLabelText('Queued email sends')).textContent
+  ).toContain('Delivery unconfirmed');
+});
+
+it('keeps a sent message hidden while a read from before it left lands, and shows it once a later read still lists it', async () => {
+  const older =
+    Promise.withResolvers<Awaited<ReturnType<typeof readPendingEmailSends>>>();
+  const later =
+    Promise.withResolvers<Awaited<ReturnType<typeof readPendingEmailSends>>>();
+  vi.mocked(readPendingEmailSends)
+    .mockResolvedValueOnce(listing(LISTED_IN_UNDO_WINDOW))
+    .mockReturnValueOnce(older.promise)
+    .mockReturnValueOnce(later.promise);
+  setServerSendSession('owner');
+  await waitFor(() =>
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
+  );
+  const setLocal = queuedSends(queuedIntent('ACCEPTED'));
+  render(() => <QueuedSendStatus />);
+  const poll = refreshServerEmailSends();
+  await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(2));
+
+  setLocal([]);
+  older.resolve(listing(LISTED_IN_UNDO_WINDOW));
+  await poll;
+  await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(3));
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  later.resolve(listing(UNCONFIRMED_AFTER_UNDO_WINDOW));
+  expect(
+    (await screen.findByLabelText('Queued email sends')).textContent
+  ).toContain('Delivery unconfirmed');
+});
+
+it('keeps a sent message hidden from a panel that reopens while the reread is out, and shows what that reread lists', async () => {
+  const reread =
+    Promise.withResolvers<Awaited<ReturnType<typeof readPendingEmailSends>>>();
+  vi.mocked(readPendingEmailSends)
+    .mockResolvedValueOnce(listing(LISTED_IN_UNDO_WINDOW))
+    .mockReturnValueOnce(reread.promise);
+  setServerSendSession('owner');
+  await waitFor(() =>
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
+  );
+  const setLocal = queuedSends(queuedIntent('ACCEPTED'));
+  const panel = render(() => <QueuedSendStatus />);
+
+  setLocal([]);
+  await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(2));
+  panel.unmount();
+  render(() => <QueuedSendStatus />);
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  reread.resolve(listing(UNCONFIRMED_AFTER_UNDO_WINDOW));
+  expect(
+    (await screen.findByLabelText('Queued email sends')).textContent
+  ).toContain('Delivery unconfirmed');
 });

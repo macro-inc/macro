@@ -3,7 +3,12 @@
 // Block sender, sender to Noise and to Signal. Each is another way into a
 // function the list or a menu also reaches. For a Gmail and an Outlook inbox.
 
-import { graphqlOperation, loadAppSteadily } from './harness/drafts';
+import {
+  graphqlOperation,
+  isReadMark,
+  loadAppSteadily,
+  READ_MARKS,
+} from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { trashFolder } from './harness/journeys';
 import { focusRow, rowIds, sentOperations, watchRowIds } from './harness/list';
@@ -50,8 +55,9 @@ for (const provider of PROVIDERS) {
       await openFromList(page, ids.Star, 'About Star.');
       await page.keyboard.press('s');
       did('AL-144', 'F-073');
+      // An open thread shows no star: the favorite is checked where it is
+      // kept.
       await expect.poll(() => favorites(mailbox)).toEqual([ids.Star]);
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
       await page.keyboard.press('s');
       did('AL-144', 'F-074');
       await expect.poll(() => favorites(mailbox)).toEqual([]);
@@ -123,7 +129,7 @@ for (const provider of PROVIDERS) {
       const ids = await deliverEach(mailbox, ['Bin', 'Stays']);
       await mailbox.open();
       const sent = sentOperations(page);
-      const marks = await holdOperation(page, 'MarkEmailThreadSeen', (body) =>
+      const marks = await holdOperation(page, READ_MARKS, (body) =>
         body.includes(ids.Bin)
       );
 
@@ -142,7 +148,7 @@ for (const provider of PROVIDERS) {
       const settledRead = page.waitForResponse((response) => {
         const request = response.request();
         return (
-          graphqlOperation(request) === 'MarkEmailThreadSeen' &&
+          isReadMark(graphqlOperation(request)) &&
           request.postData()?.includes(ids.Bin) === true
         );
       });
@@ -194,11 +200,10 @@ for (const provider of PROVIDERS) {
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(false);
-      await expect(notice(page, 'Marked as unread')).toBeVisible();
       await expect(toggle).toHaveAccessibleName('Mark as read');
       await page.keyboard.press('Shift+U');
       did('AL-140');
-      await expect(notice(page, 'Marked as read')).toBeVisible();
+      await expect(toggle).toHaveAccessibleName('Mark as unread');
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(true);
@@ -272,10 +277,7 @@ test.describe('a reload just after a thread was opened, in an Outlook inbox', ()
     });
     let cutOff = 0;
     await page.route(/\/graphql$/, async (route) => {
-      if (
-        cutOff > 0 ||
-        graphqlOperation(route.request()) !== 'MarkEmailThreadSeen'
-      )
+      if (cutOff > 0 || !isReadMark(graphqlOperation(route.request())))
         return route.fallback();
       cutOff += 1;
       await route.fetch();

@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH written AS (\n                INSERT INTO team_agent_activity AS stored\n                    (user_id, line, kind, listening_until, updated_at)\n                VALUES ($1, $2, $3, $6, now())\n                ON CONFLICT (user_id) DO UPDATE\n                SET line = EXCLUDED.line,\n                    kind = EXCLUDED.kind,\n                    listening_until = EXCLUDED.listening_until,\n                    updated_at = EXCLUDED.updated_at\n                WHERE (stored.line, stored.kind, stored.listening_until)\n                    IS DISTINCT FROM (EXCLUDED.line, EXCLUDED.kind, EXCLUDED.listening_until)\n                RETURNING user_id, line, kind, listening_until, updated_at\n            )\n            SELECT written.line, written.kind AS \"kind: ActivityKind\", written.updated_at,\n                   written.listening_until\n            FROM written\n            CROSS JOIN LATERAL pg_notify(\n                $4,\n                json_build_object(\n                    'user_id', written.user_id,\n                    'activity', json_build_object(\n                        'line', written.line,\n                        'kind', written.kind,\n                        'at', written.updated_at,\n                        'listeningUntil', written.listening_until\n                    ),\n                    'traceparent', $5::text\n                )::text\n            ) AS notified\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: ActivityKind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "listening_until",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "77eed078531bc96dca7d44568899d870326977123d6b5139d5fcbabe0ed89a45"
+}

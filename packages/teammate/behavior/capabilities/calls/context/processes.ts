@@ -121,7 +121,7 @@ export const startJoin =
     sandbox,
   }: {
     readonly shell: Pick<Shell, 'start'>;
-    /** What the join runs under, its brain's Claude Code and all: `Base.sandbox`. */
+    /** What the join runs under, its brain's tool host and all: `Base.sandbox`. */
     readonly sandbox: readonly string[];
     /** What makes the join's process the agent's, reaching Macro through its relay. */
     readonly relayed: () => Promise<Readonly<Record<string, string>>>;

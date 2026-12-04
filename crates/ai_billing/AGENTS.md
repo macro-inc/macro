@@ -51,6 +51,13 @@ provider cost (plus markup for overage).
 
 ## Gotchas
 
+- `pg_usage_reader/daily_cost.sql` (`DailyUsageCostReader`, one agent
+  teammate's cost per UTC day, for its Costs pane) repeats `usage.sql`'s
+  cost expression and fallback prices: change the two together. It reads
+  the agent's calls billed to its creator (`agent_user_id`) plus its older
+  calls recorded as its own (`user_id`, `agent_user_id` NULL), sums every
+  row and, separately, the `count_usage = TRUE` rows; it charges no one.
+
 - Usage is cost cents; credits/charges/caps/packs are customer cents — only
   `AiPricing`'s conversions cross that boundary; never multiply/compare the
   two directly.

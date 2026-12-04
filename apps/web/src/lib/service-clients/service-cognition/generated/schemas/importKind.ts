@@ -29,6 +29,10 @@ export const ImportKind = {
   hubspot_company: 'hubspot_company',
   hubspot_contact: 'hubspot_contact',
   hubspot_deal: 'hubspot_deal',
+  attio_pipeline: 'attio_pipeline',
+  attio_company: 'attio_company',
+  attio_person: 'attio_person',
+  attio_deal: 'attio_deal',
   asana_task: 'asana_task',
   asana_project: 'asana_project',
   clickup_workspace: 'clickup_workspace',
@@ -36,4 +40,7 @@ export const ImportKind = {
   clickup_folder: 'clickup_folder',
   clickup_list: 'clickup_list',
   clickup_task: 'clickup_task',
+  drive_folder: 'drive_folder',
+  drive_document: 'drive_document',
+  drive_file: 'drive_file',
 } as const;

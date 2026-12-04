@@ -101,7 +101,17 @@ pub(crate) fn resolve(
             }
             ConnectorKey::Server(_) => false,
         };
-        let surfaces = Surfaces::new(connection.mcp.is_some(), provides_api);
+        let names_account = connection
+            .api
+            .as_ref()
+            .is_some_and(|api| api.credential_identity().is_some());
+        let downloads = connection
+            .api
+            .as_ref()
+            .is_some_and(|api| api.downloads_bytes());
+        let surfaces = Surfaces::new(connection.mcp.is_some(), provides_api)
+            .naming_account(names_account)
+            .downloading(downloads);
 
         let usable = status == Status::Connected;
         let mcp = match (&connection.mcp, usable) {

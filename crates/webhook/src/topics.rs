@@ -6,6 +6,7 @@
 //! different topic sets.
 
 use crate::domain::events::WebhookMacroEvent;
+use agent_mail_events::AgentMailMacroEvent;
 use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
 use agent_trigger::domain::broker_events::AgentSessionMacroEvent;
 use call::domain::notification_events::CallNotificationMacroEvent;
@@ -25,4 +26,5 @@ macro_event_broker::declare_topics!(
     AgentSessionLifecycleMacroEvent,
     UserMacroEvent,
     PasswordMacroEvent,
+    AgentMailMacroEvent,
 );

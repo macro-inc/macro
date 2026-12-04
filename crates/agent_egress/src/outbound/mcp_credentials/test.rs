@@ -55,13 +55,7 @@ async fn resolve(
     destination: &McpDestination,
 ) -> Result<McpResolution, EgressError> {
     credentials(fake)
-        .resolve(
-            &owner(),
-            BotId::TEST_A,
-            uuid::Uuid::nil(),
-            selection,
-            destination,
-        )
+        .resolve(&owner(), McpCaller::Account, selection, destination)
         .await
 }
 

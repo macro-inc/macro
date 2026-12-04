@@ -57,6 +57,11 @@ function setup(initial: NativeCallSnapshot | null = first) {
         participantId: 'macro|test@example.com',
         started: false,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       })),
       startCall: vi.fn(async () => ({
         ...identity(first),
@@ -66,6 +71,11 @@ function setup(initial: NativeCallSnapshot | null = first) {
         participantId: 'macro|test@example.com',
         started: true,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       })),
       connect: vi.fn(async () => {}),
       disconnect: vi.fn<
@@ -117,6 +127,21 @@ describe('native snapshot events and call ownership', () => {
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     vi.useRealTimers();
+  });
+
+  it('leaves a native meeting call to its meeting session', () => {
+    const meeting: NativeCallSnapshot = {
+      ...first,
+      channelId: 'meeting:call-3',
+      callId: 'CALL-3',
+    };
+    const { native, lifecycle, ports } = setup(meeting);
+    expect(lifecycle.getState().t).toBe('idle');
+    native.setSnapshot(null);
+    native.setSnapshot(meeting);
+    expect(lifecycle.getState().t).toBe('idle');
+    expect(ports.watch).not.toHaveBeenCalled();
+    expect(ports.onJoined).not.toHaveBeenCalled();
   });
 
   it('adopts an existing native call at setup and preserves its watcher through media updates', () => {
@@ -535,6 +560,11 @@ describe('native snapshot events and call ownership', () => {
           participantId: 'macro|test@example.com',
           started: false,
           shareToken: null,
+          recordingEnabled: true,
+          consentRequired: false,
+          canStopRecording: false,
+          recordingStopped: false,
+          canResumeRecording: false,
         };
       });
       ports.connect.mockReturnValueOnce(connection.promise);
@@ -593,6 +623,11 @@ describe('native snapshot events and call ownership', () => {
       participantId: 'macro|test@example.com',
       started: false,
       shareToken: null,
+      recordingEnabled: true,
+      consentRequired: false,
+      canStopRecording: false,
+      recordingStopped: false,
+      canResumeRecording: false,
     });
     native.setSnapshot(first);
     cleanup.resolve();
@@ -669,6 +704,11 @@ describe('native snapshot events and call ownership', () => {
         participantId: 'macro|test@example.com',
         started: false,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       };
     });
     ports.disconnect.mockImplementationOnce(async (options) => {

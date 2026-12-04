@@ -11,7 +11,7 @@ the website.
 - Pages are MDX files with YAML frontmatter; navigation lives in `docs.json`.
 - Preview with `bun run dev` in `apps/marketing` and visit `/docs`.
 - Run the marketing build to validate MDX, links, assets, and prerendered pages.
-- The app links to pages and headings here (`https://docs.macro.com/<page>#<heading>`), and `apps/web/src/lib/constants/docs-links.test.ts` fails when one of them is missing. CI runs it with the web tests, which a docs-only change doesn't start, so run it from `apps/web` (`bunx vitest run src/lib/constants/docs-links.test.ts`) when you rename, move or remove a page or heading, and change the app's link in the same change.
+- Update app links to `https://docs.macro.com/<page>#<heading>` in the same change when you rename, move, or remove a page or heading.
 - Component adapters and document styles live in `apps/marketing/src/features/documentation`.
 - Keep the retired MCP tool reference unpublished; redirect its old URLs to MCP setup.
 - Keep billing guidance on `/pricing`; redirect the retired billing guide there. Keep the keyboard shortcut reference in the app and redirect its retired web guide to Support.

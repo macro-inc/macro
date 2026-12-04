@@ -141,6 +141,7 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Share | `../share.svg` |
 | Download | `regular/download-simple.svg` |
 | Delete / Trash | `regular/trash-simple.svg` |
+| Discard draft | `regular/x-circle.svg` |
 | Favorite / Unfavorite | `regular/star.svg` |
 | Change icon | `regular/paint-brush.svg` |
 | Add tag | `regular/tag.svg` |
@@ -154,17 +155,25 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Mark done | `regular/check-circle.svg` |
 | Mark not done | `regular/arrow-counter-clockwise.svg` |
 | Mark read | `regular/envelope-open.svg` |
-| Mark unread | `regular/envelope.svg` |
+| Mark unread | `regular/envelope-dot.svg` |
 | Mute notifications | `regular/bell-slash.svg` |
 | Unmute notifications / Remind me | `regular/bell-simple.svg` |
 | Sender to Signal | `regular/wave-sine.svg` |
 | Sender to Noise | `regular/waveform.svg` |
 | Block sender | `regular/prohibit.svg` |
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
+| Stop a call's recording | `regular/stop.svg` |
+| Resume a call's recording | `regular/play.svg` |
+
+Mark unread's `envelope-dot` opens the envelope's top-right corner around a
+filled dot, so the action shows the unread state it sets. The dot is part of
+the glyph, in `currentColor` like the envelope; the gap around it is drawn,
+not a colored cutout.
 
 Notification mute icons describe the offered action: use the slashed bell for
 Mute and the unslashed bell for Unmute. Keep mute-duration choices text-only.
-Copy actions replace their action icon with the shared plain green check after
+A copy action in a menu closes the menu like any other action. A copy button
+that stays on screen replaces its icon with the shared plain green check after
 success; this feedback does not change the resting icon.
 
 Use the fixed In Progress and High glyphs for Set status and Set priority menu

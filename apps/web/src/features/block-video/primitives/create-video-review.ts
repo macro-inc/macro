@@ -13,6 +13,7 @@ import {
   filterThreads,
   inPlaybackOrder,
   isAtPlayhead,
+  regionOpacity,
   timelineMarkers,
   type VideoCommentAnchor,
   type VideoCommentThread,
@@ -51,6 +52,11 @@ export interface ShownRegion {
   threadId: string | undefined;
   region: VideoRegion;
   open: boolean;
+  /**
+   * From 0 to 1, read as playback moves: a region fades in before its
+   * thread's moment and out after it; an open thread's or the draft's is 1.
+   */
+  opacity: () => number;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>
@@ -101,16 +107,19 @@ export function createVideoReview(options: {
     timelineMarkers(listed(), playback.duration() * 1000, MARKER_MIN_GAP)
   );
 
-  // Which threads show their region changes only as playback crosses a
-  // comment, not on every tick, so the boxes on the frame keep their
-  // elements (and a press on one lasts until it is released).
+  // Which threads show their region changes only as playback enters or
+  // leaves a comment's fade, not on every tick, so the boxes on the frame keep
+  // their elements (and a press on one lasts until it is released). Their
+  // opacity is read separately, as playback moves.
   const regionThreadIds = createMemo(
     () => {
       const now = timeMs();
       return listed()
         .filter((thread) => {
           if (!thread.anchor?.region) return false;
-          return thread.id === state.openThread || isAtPlayhead(thread, now);
+          return (
+            thread.id === state.openThread || regionOpacity(thread, now) > 0
+          );
         })
         .map((thread) => thread.id);
     },
@@ -130,12 +139,27 @@ export function createVideoReview(options: {
       const region = byId().get(threadId)?.anchor?.region;
       if (!region) continue;
 
-      shown.push({ threadId, region, open: threadId === state.openThread });
+      const open = threadId === state.openThread;
+      shown.push({
+        threadId,
+        region,
+        open,
+        opacity: () => {
+          if (open) return 1;
+          const thread = byId().get(threadId);
+          return thread ? regionOpacity(thread, timeMs()) : 0;
+        },
+      });
     }
 
     const draft = state.region;
     if (draft && draftRegionShown()) {
-      shown.push({ threadId: undefined, region: draft.region, open: true });
+      shown.push({
+        threadId: undefined,
+        region: draft.region,
+        open: true,
+        opacity: () => 1,
+      });
     }
 
     return shown;

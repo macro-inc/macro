@@ -1,3 +1,4 @@
+import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
@@ -8,12 +9,17 @@ vi.mock(
       people: [],
       tags: ['Q3 launch'],
       inboxes: [],
+      ownInboxes: [],
       channels: [],
     }),
   })
 );
 
-import { createMobileSearchSuggestions } from './MobileSearchStarters';
+import {
+  createMobileSearchSuggestions,
+  MobileSearchStarters,
+} from './MobileSearchStarters';
+import { SEARCH_DATE_SPANS } from './search-starters';
 
 const suggest = (initial: string) => {
   const [query, setQuery] = createSignal(initial);
@@ -56,4 +62,97 @@ it('offers spans and a picked date for a date operator', () => {
     expect(suggestions.typesDate()).toBe(false);
     dispose();
   });
+});
+
+it('walks the rows from the field with a keyboard, ArrowUp first to the last row', () => {
+  createRoot((dispose) => {
+    const { query, setQuery, suggestions } = suggest('launch tag:');
+    const key = (key: string, init: KeyboardEventInit = {}) =>
+      suggestions.takeKey(new KeyboardEvent('keydown', { key, ...init }));
+    const count = suggestions.rows().length;
+    expect(count).toBeGreaterThan(0);
+    expect(suggestions.active()).toBe(-1);
+    // With none highlighted, Enter is the field's: it runs the search.
+    expect(key('Enter')).toBe(false);
+
+    expect(key('ArrowUp')).toBe(true);
+    expect(suggestions.active()).toBe(count - 1);
+    expect(key('ArrowUp', { shiftKey: true })).toBe(false);
+    expect(key('Enter', { shiftKey: true })).toBe(false);
+    expect(suggestions.active()).toBe(count - 1);
+
+    for (let step = 0; step < count; step++) key('ArrowUp');
+    expect(suggestions.active()).toBe(-1);
+    expect(key('ArrowDown')).toBe(true);
+    expect(suggestions.active()).toBe(0);
+
+    // An edit starts the rows over with none highlighted.
+    setQuery('launch tag:Q');
+    expect(suggestions.active()).toBe(-1);
+    // Even one that brings the same text back.
+    key('ArrowUp');
+    setQuery('launch tag:Qx');
+    setQuery('launch tag:Q');
+    expect(suggestions.active()).toBe(-1);
+    key('ArrowUp');
+    suggestions.clearHighlight();
+    expect(suggestions.active()).toBe(-1);
+    // A composing input method's keys are its own.
+    expect(key('ArrowUp', { isComposing: true })).toBe(false);
+    key('ArrowUp');
+    expect(key('Enter')).toBe(true);
+    expect(query()).toBe('launch tag:"Q3 launch" ');
+    expect(key('ArrowUp')).toBe(false);
+    dispose();
+  });
+});
+
+it('walks a date operator spans after its rows and Tab takes the highlighted one', () => {
+  createRoot((dispose) => {
+    const { query, suggestions } = suggest('launch newer_than:');
+    const key = (key: string) =>
+      suggestions.takeKey(new KeyboardEvent('keydown', { key }));
+    expect(key('ArrowUp')).toBe(true);
+    expect(suggestions.active()).toBe(
+      suggestions.rows().length + SEARCH_DATE_SPANS.length - 1
+    );
+    expect(key('Tab')).toBe(true);
+    expect(query()).toBe('launch newer_than:1y ');
+    dispose();
+  });
+});
+
+it('names both ORed types on the Type pill and keeps them when it is tapped', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const [query, setQuery] = createSignal('budget type:task OR type:meeting');
+  render(() => <MobileSearchStarters query={query} setQuery={setQuery} />);
+  const pill = screen.getByRole('button', { name: 'Tasks or Calendar' });
+  fireEvent.click(pill);
+  expect(query()).toBe('budget type:task OR type:meeting type:');
+});
+
+it('names both ORed senders on the From pill and keeps them when it is tapped', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const [query, setQuery] = createSignal(
+    'from:me OR from:pat@example.com budget'
+  );
+  render(() => <MobileSearchStarters query={query} setQuery={setQuery} />);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'You or pat@example.com' })
+  );
+  expect(query()).toBe('budget from:me OR from:pat@example.com OR from:');
 });

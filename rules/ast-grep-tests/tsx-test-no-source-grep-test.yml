@@ -1,0 +1,9 @@
+id: tsx-test-no-source-grep
+valid:
+  - |
+    const fixture = JSON.parse(readFileSync(resolve(cwd, 'data.json'), 'utf8'));
+invalid:
+  - |
+    const src = readFileSync(resolve(dir, 'CalendarView.tsx'), 'utf8');
+  - |
+    const css = readFileSync(join(dir, 'styles.css'), 'utf8');

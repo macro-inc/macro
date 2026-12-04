@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)\n               SELECT $1, 'company', c.id, jsonb_build_object(\n                   'company', to_jsonb(c.*),\n                   'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)\n                                        FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb))\n               FROM crm_companies c WHERE c.id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22d5bdb1dfc2d6092dda71adcf544224d67c439781721e1fa50c87c3f156ffd8"
+}
