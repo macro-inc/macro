@@ -516,14 +516,7 @@ export default {
     toastRestoredFromTrash: '휴지통에서 복원했습니다',
     toastRestoreFromTrashFailed: '휴지통에서 복원하지 못했습니다',
     toastMoveToTrashFailed: '휴지통으로 이동하지 못했습니다',
-    toastDeleted: '삭제했습니다',
-    toastDeletedCount: {
-      other: '항목 {{count}}개를 삭제했습니다',
-    },
     toastDeleteFailed: '삭제하지 못했습니다',
-    toastPropertySet: {
-      other: '{{property}}: 항목 {{count}}개에 설정했습니다',
-    },
     toastAddedToFavorites: '즐겨찾기에 추가했습니다',
     toastAddedCountToFavorites: {
       other: '항목 {{count}}개를 즐겨찾기에 추가했습니다',
@@ -541,19 +534,11 @@ export default {
         '항목 {{count}}개 중 {{succeeded}}개를 즐겨찾기에서 삭제했습니다. {{failed}}개는 실패했습니다',
     },
     toastFavoritesUpdateFailed: '즐겨찾기를 업데이트하지 못했습니다',
-    toastMuted: '알림을 껐습니다',
-    toastMutedCount: {
-      other: '항목 {{count}}개의 알림을 껐습니다',
-    },
     toastMutedSome: {
       other:
         '항목 {{count}}개 중 {{succeeded}}개의 알림을 껐습니다. {{failed}}개는 실패했습니다',
     },
     toastMuteFailed: '알림을 끄지 못했습니다',
-    toastUnmuted: '알림을 켰습니다',
-    toastUnmutedCount: {
-      other: '항목 {{count}}개의 알림을 켰습니다',
-    },
     toastUnmutedSome: {
       other:
         '항목 {{count}}개 중 {{succeeded}}개의 알림을 켰습니다. {{failed}}개는 실패했습니다',
@@ -587,29 +572,14 @@ export default {
     },
     toastNotificationsNotRestored: '일부 알림을 복원하지 못했습니다.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: '읽음으로 표시했습니다',
-    toastMarkedReadCount: {
-      other: '항목 {{count}}개를 읽음으로 표시했습니다',
-    },
     toastMarkReadFailed: '읽음으로 표시하지 못했습니다',
-    toastMarkedUnread: '읽지 않음으로 표시했습니다',
-    toastMarkedUnreadCount: {
-      other: '항목 {{count}}개를 읽지 않음으로 표시했습니다',
-    },
     toastMarkUnreadFailed: '읽지 않음으로 표시하지 못했습니다',
     toastMovedToFolder: '폴더로 이동했습니다',
     toastMovedCount: {
       other: '항목 {{count}}개를 이동했습니다',
     },
     toastMoveToFolderFailed: '폴더로 이동하지 못했습니다',
-    toastRemovedFromFolder: '폴더에서 제거했습니다',
-    toastRemovedCountFromFolder: {
-      other: '항목 {{count}}개를 폴더에서 제거했습니다',
-    },
     toastRenamed: '이름을 바꿨습니다',
-    toastRenamedCount: {
-      other: '항목 {{count}}개의 이름을 바꿨습니다',
-    },
     toastRenameFailed: '이름을 바꾸지 못했습니다',
     toastFolderUpdateFailed: '폴더를 업데이트하지 못했습니다',
   },
@@ -1127,7 +1097,6 @@ export default {
     turnOffPending: '캘린더를 끄고 동기화된 일정을 삭제하는 중…',
     turnOffConfirm: '끄기',
     turnOffConfirming: '끄는 중…',
-    turnOffDone: '캘린더를 껐습니다',
     turnOffFailed: '캘린더를 끄지 못했습니다. 다시 시도하세요.',
     promotionHeadline: '캘린더 더 연결하기',
     promotionPitch:
