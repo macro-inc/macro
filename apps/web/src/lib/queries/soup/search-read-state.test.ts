@@ -7,6 +7,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   followSearchReadStates,
+  forgetChangedReadStates,
   NO_SEARCH_READ_STATES,
   readStatesAtFetch,
   type SearchReadStates,
@@ -151,6 +152,24 @@ it("keeps the search's state where the cache's has not changed since the search 
 
   expect(rows[0]).toBe(read);
   expect(rows[1]).toBe(notCached);
+});
+
+it('keeps following the cache once it moves off the state recorded, even back to it', () => {
+  const row = email('stale', true);
+  const pages = [{ readStatesAtFetch: { stale: false, other: true } }];
+
+  const opened = forgetChangedReadStates(pages, new Map([['stale', true]]));
+  expect(opened).toEqual([{ readStatesAtFetch: { other: true } }]);
+  expect(
+    withCachedReadStates(
+      [row],
+      opened?.[0].readStatesAtFetch,
+      new Map([['stale', false]])
+    )
+  ).toEqual([{ ...row, isRead: false }]);
+  expect(
+    forgetChangedReadStates(pages, new Map([['stale', false]]))
+  ).toBeUndefined();
 });
 
 it('records the read state the cache holds for the threads a page lists', async () => {

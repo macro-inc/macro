@@ -105,6 +105,29 @@ export function withCachedReadStates<T extends EntityData>(
 }
 
 /**
+ * A search's pages without the fetch-time states the cache has since moved
+ * off, or `undefined` when it has moved off none. From then on the cache's
+ * state is the row's, even once it returns to the state recorded.
+ */
+export function forgetChangedReadStates<
+  P extends { readStatesAtFetch?: ReadStatesAtFetch },
+>(pages: readonly P[], states: SearchReadStates): P[] | undefined {
+  let changed = false;
+  const next = pages.map((page) => {
+    const atFetch = page.readStatesAtFetch;
+    if (!atFetch) return page;
+    const kept = Object.entries(atFetch).filter(
+      ([id, isRead]) =>
+        states.get(id) === undefined || states.get(id) === isRead
+    );
+    if (kept.length === Object.keys(atFetch).length) return page;
+    changed = true;
+    return { ...page, readStatesAtFetch: Object.fromEntries(kept) };
+  });
+  return changed ? next : undefined;
+}
+
+/**
  * Keeps `setStates` on the cache's read state of the email threads among
  * `entities`, read again on each change to the cache's mail. Call it under an
  * owner.
