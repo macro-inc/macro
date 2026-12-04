@@ -280,6 +280,9 @@ let
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
     # Where its browser capability marks the browser busy.
     MUPPET_BROWSER_BUSY_DIRECTORY = browserBusy;
+    # Root's snapshot of the network the browser started on, for the
+    # runtime's spans (`browser.exit`).
+    MUPPET_BROWSER_NETWORK_FILE = browserNetworkApplied;
     LIVEKIT_FFMPEG_PATH = lib.getExe pkgs.ffmpeg-headless;
     # LiveKit's native modules link libstdc++.
     LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
