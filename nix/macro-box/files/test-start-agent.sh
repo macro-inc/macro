@@ -336,13 +336,13 @@ check 'B12 a malformed deployment is ignored' bash -c "[[ \$(cat '$root/bun.depl
 # --- B15: the runtime gets the image this boot runs --------------------------
 fresh
 start
-check 'B15 without the image file the runtime gets none' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
+check 'B16 without the image file the runtime gets none' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
 echo 'macro-box-agent/2026-12-03f' >"$root/case/image"
 start
-check 'B15 with it the runtime gets the image' bash -c "[[ \$(cat '$root/bun.image') == macro-box-agent/2026-12-03f ]]"
+check 'B16 with it the runtime gets the image' bash -c "[[ \$(cat '$root/bun.image') == macro-box-agent/2026-12-03f ]]"
 echo 'macro-box-agent/x; rm -rf /' >"$root/case/image"
 start
-check 'B15 a malformed one is ignored' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
+check 'B16 a malformed one is ignored' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
 
 # --- B13: the runtime gets the times of start-agent's steps -------------------
 step='[0-9]{16}:[0-9]{16}'
