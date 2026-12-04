@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14021
 title: "fix(agents): make Back work on an Agents page with nothing behind it"
 date: 2026-12-04
 area: "agents"
@@ -15,7 +15,7 @@ source: written
 
 # fix(agents): make Back work on an Agents page with nothing behind it
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14021](https://github.com/macro-inc/macro/pull/14021), merged YYYY-MM-DD.
 
 ## Symptom
 
