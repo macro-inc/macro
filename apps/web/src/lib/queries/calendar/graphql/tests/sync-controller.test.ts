@@ -16,6 +16,7 @@ import { recordCalendarDirectAnswer } from '../readiness';
 import {
   type CalendarChangesPage,
   CalendarSyncController,
+  type CalendarSyncControllerOptions,
   DELTA_RETRY_BASE_MS,
   FALLBACK_DELTA_MS,
   MAX_DELTA_RETRIES,
@@ -124,7 +125,11 @@ function setup(
   watermark: Array<{ linkId: string; seq: string }> | null = [
     { linkId: 'link-1', seq: '1' },
     { linkId: 'link-2', seq: '7' },
-  ]
+  ],
+  options: Pick<
+    CalendarSyncControllerOptions,
+    'onPassScheduled' | 'fallbackOffsetMs'
+  > = {}
 ) {
   const host = {
     calendarRange: vi.fn(async () => syncState(watermark)),
@@ -144,6 +149,8 @@ function setup(
     fetchChanges,
     refetchCalendars,
     debounceMs: 50,
+    fallbackOffsetMs: 0,
+    ...options,
   });
   return { host, fetchChanges, refetchCalendars, controller };
 }
@@ -584,6 +591,57 @@ describe('CalendarSyncController fallback pass', () => {
     gate.resolve();
     await joined;
     expect(triggers(spans)).toEqual(['reconnect', 'notice']);
+    controller.dispose();
+  });
+
+  it('puts the fallback off a full interval when another tab starts a pass', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    controller.pollWhile(() => true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    controller.passRanElsewhere();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
+    expect(fetchChanges).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    controller.dispose();
+  });
+
+  it('runs one fallback pass per interval across tabs that hear of each other', async () => {
+    const tabs: ReturnType<typeof setup>[] = [];
+    const announceFrom = (index: number) => () => {
+      for (const [other, tab] of tabs.entries())
+        if (other !== index) tab.controller.passRanElsewhere();
+    };
+    const pages = () => Array.from({ length: 4 }, () => changes());
+    tabs.push(
+      setup(pages(), undefined, {
+        fallbackOffsetMs: 0,
+        onPassScheduled: announceFrom(0),
+      }),
+      setup(pages(), undefined, {
+        fallbackOffsetMs: 1_000,
+        onPassScheduled: announceFrom(1),
+      })
+    );
+    for (const tab of tabs) tab.controller.pollWhile(() => true);
+
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 3 + 1_000);
+
+    expect(tabs.map((tab) => tab.fetchChanges.mock.calls.length)).toEqual([
+      3, 0,
+    ]);
+    for (const tab of tabs) tab.controller.dispose();
+  });
+
+  it('tells other tabs of every pass it schedules or starts', async () => {
+    const onPassScheduled = vi.fn();
+    const { controller } = setup([changes(), changes()], undefined, {
+      onPassScheduled,
+    });
+    controller.markStale('reconnect');
+    await vi.advanceTimersByTimeAsync(50);
+    await controller.runDelta();
+    expect(onPassScheduled).toHaveBeenCalledTimes(3);
     controller.dispose();
   });
 });

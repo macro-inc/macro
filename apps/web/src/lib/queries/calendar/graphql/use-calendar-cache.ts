@@ -1,3 +1,4 @@
+import { createCrossTabBus } from '@core/cross-tab/cross-tab-bus';
 import { createTabLeaderSignal } from '@core/cross-tab/tab-leader';
 import { createReconnectEffect } from '@macro-inc/collaboration/websocket';
 import { queryClient } from '@queries/client';
@@ -12,6 +13,7 @@ import {
   createSignal,
   onCleanup,
 } from 'solid-js';
+import { match, P } from 'ts-pattern';
 import { calendarKeys } from '../keys';
 import {
   calendarOccurrencesObserved,
@@ -42,6 +44,27 @@ const DAY_MS = 86_400_000;
  * reconnect. Longer, the browser may have frozen the tab, so it resyncs.
  */
 const VISIBLE_RESYNC_AFTER_HIDDEN_MS = 5 * 60_000;
+
+type DeltaPassMessage = { tab: string; sentAt: number };
+
+const THIS_TAB = crypto.randomUUID();
+
+/**
+ * Tells the browser's other tabs when this one schedules or starts a delta.
+ * They share the cache, so its pass brings their views forward too and puts
+ * off their fallback passes.
+ */
+const DELTA_PASSES = createCrossTabBus<DeltaPassMessage>({
+  channelName: 'graphql-calendar-delta-pass',
+  storageKey: 'macro.graphql-calendar-delta-pass',
+  parse: (value) =>
+    match(value)
+      .with({ tab: P.string, sentAt: P.number }, ({ tab, sentAt }) => ({
+        tab,
+        sentAt,
+      }))
+      .otherwise(() => null),
+});
 
 /**
  * Reads the server's viewer-wide ingestion state. Viewports already in the
@@ -78,9 +101,9 @@ function startSyncStatusRefresh(owner: CalendarSyncController): void {
  * server is still syncing. Starting, and each of those except pokes, also
  * reads the server's sync status, so a reload whose viewports are all cached
  * still learns that a first import is running. While calendar events are on
- * screen, a delta also runs 30 s after the last one, so a change whose poke
- * was lost shows within that. The cross-tab leader also widens coverage in
- * the background.
+ * screen, a delta also runs about 30 s after the last one in any tab of the
+ * browser, so a change whose poke was lost shows within that. The cross-tab
+ * leader also widens coverage in the background.
  */
 /** Keeps the calendar cache in sync while `active`, i.e. once a user is signed in. */
 export function useCalendarCache(active: Accessor<boolean>): void {
@@ -94,6 +117,11 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     // A reset drops the covered months the backfill lane already filled.
     const controller = new CalendarSyncController(cacheHost, {
       onReset: () => setGeneration((value) => value + 1),
+      onPassScheduled: () =>
+        DELTA_PASSES.publish({ tab: THIS_TAB, sentAt: Date.now() }),
+    });
+    const unsubscribePasses = DELTA_PASSES.subscribe(({ tab }) => {
+      if (tab !== THIS_TAB) controller.passRanElsewhere();
     });
     setActiveCalendarSyncController(controller);
     const resync = (reason: CalendarStaleReason) => {
@@ -138,6 +166,7 @@ export function useCalendarCache(active: Accessor<boolean>): void {
       resync('syncing');
     }, SYNCING_POLL_MS);
     onCleanup(() => {
+      unsubscribePasses();
       clearInterval(poll);
       removeVisibility();
       removeOnline();

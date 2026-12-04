@@ -50,6 +50,10 @@ export interface CalendarSyncControllerOptions {
   refetchCalendars?: () => Promise<unknown>;
   /** Called once a delta has dropped the cached calendar. */
   onReset?: () => void;
+  /** Called when a pass is scheduled or starts, for other tabs to hear of it. */
+  onPassScheduled?: () => void;
+  /** Added to this tab's fallback interval; random below `FALLBACK_OFFSET_MS` by default. */
+  fallbackOffsetMs?: number;
   debounceMs?: number;
 }
 
@@ -68,6 +72,11 @@ export const MAX_DELTA_RETRIES = 3;
  * interval of the REST calendar list's Outlook poll.
  */
 export const FALLBACK_DELTA_MS = 30_000;
+/**
+ * The most a tab's fallback interval is lengthened, so that of two tabs armed
+ * together one fires first and the other hears of its pass before it fires.
+ */
+export const FALLBACK_OFFSET_MS = 5_000;
 
 /**
  * What a read about to answer from the cache did first. `current`: the cache
@@ -146,7 +155,10 @@ export const refetchCalendarList = () =>
  * first. A failed run is retried on its own a few times with backoff.
  *
  * A notice can be lost, so while `pollWhile`'s condition holds a pass also
- * runs `FALLBACK_DELTA_MS` after the last one started, whatever started it.
+ * runs `FALLBACK_DELTA_MS` (plus this tab's offset) after the last one
+ * started, whatever started it. Tabs of a browser share the cache, so a pass
+ * another tab started counts too (`passRanElsewhere`): one fallback pass runs
+ * per browser, not per tab.
  */
 export class CalendarSyncController {
   private running: Promise<void> | undefined;
@@ -170,6 +182,8 @@ export class CalendarSyncController {
   private readonly fetchChanges: FetchCalendarChanges;
   private readonly refetchCalendars: () => Promise<unknown>;
   private readonly onReset: () => void;
+  private readonly onPassScheduled: () => void;
+  private readonly fallbackDelayMs: number;
   private readonly debounceMs: number;
 
   constructor(
@@ -179,6 +193,10 @@ export class CalendarSyncController {
     this.fetchChanges = options.fetchChanges ?? fetchCalendarChanges;
     this.refetchCalendars = options.refetchCalendars ?? refetchCalendarList;
     this.onReset = options.onReset ?? (() => {});
+    this.onPassScheduled = options.onPassScheduled ?? (() => {});
+    this.fallbackDelayMs =
+      FALLBACK_DELTA_MS +
+      (options.fallbackOffsetMs ?? Math.random() * FALLBACK_OFFSET_MS);
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
   }
 
@@ -202,11 +220,22 @@ export class CalendarSyncController {
         console.warn('Calendar delta sync failed', error);
       });
     }, this.debounceMs);
+    this.passComing();
   }
 
   /**
-   * Runs a pass `FALLBACK_DELTA_MS` after the last one started whenever `due`
-   * holds then, and checks again that much later when it does not.
+   * Another tab of this browser scheduled or started a pass. It brings the
+   * shared cache, and so this tab's views, forward, so this tab's fallback
+   * waits its full interval again.
+   */
+  passRanElsewhere(): void {
+    this.armFallback();
+  }
+
+  /**
+   * Runs a pass this tab's fallback interval after the last one started here
+   * or in another tab whenever `due` holds then, and checks again that much
+   * later when it does not.
    */
   pollWhile(due: () => boolean): void {
     this.fallbackDue = due;
@@ -342,6 +371,11 @@ export class CalendarSyncController {
     this.rerunTrigger = trigger;
   }
 
+  private passComing(): void {
+    this.armFallback();
+    this.onPassScheduled();
+  }
+
   private armFallback(): void {
     if (this.disposed || !this.fallbackDue) return;
     if (this.fallbackTimer !== undefined) clearTimeout(this.fallbackTimer);
@@ -349,7 +383,7 @@ export class CalendarSyncController {
       this.fallbackTimer = undefined;
       if (this.fallbackDue?.()) this.markStale('fallback');
       else this.armFallback();
-    }, FALLBACK_DELTA_MS);
+    }, this.fallbackDelayMs);
   }
 
   private notices(): number {
@@ -393,7 +427,7 @@ export class CalendarSyncController {
   private applyChanges(
     trigger: CalendarDeltaTrigger
   ): Promise<number | undefined> {
-    this.armFallback();
+    this.passComing();
     return Telemetry.span('calendar.delta_sync', async (span) => {
       span.setAttr('calendar.delta.trigger', trigger);
       const pass = await ResultAsync.fromPromise(

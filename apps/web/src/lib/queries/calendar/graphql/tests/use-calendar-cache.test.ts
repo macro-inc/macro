@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(async () => {}),
   markStale: vi.fn(),
   pollWhile: vi.fn(),
+  passRanElsewhere: vi.fn(),
+  controllerOptions: undefined as { onPassScheduled?: () => void } | undefined,
   trackCreates: vi.fn(),
   untrackCreates: vi.fn(),
   activeController: undefined as unknown,
@@ -39,6 +41,10 @@ vi.mock('../sync-controller', () => ({
   CalendarSyncController: class {
     markStale = mocks.markStale;
     pollWhile = mocks.pollWhile;
+    passRanElsewhere = mocks.passRanElsewhere;
+    constructor(_host: unknown, options: { onPassScheduled?: () => void }) {
+      mocks.controllerOptions = options;
+    }
     dispose() {}
   },
   activeCalendarSyncController: () => mocks.activeController,
@@ -283,6 +289,21 @@ describe('useCalendarCache fallback pass', () => {
     visibility = 'visible';
     unobserve();
     expect(due()).toBe(false);
+  });
+
+  it("puts it off for another tab's pass, not for this tab's own", () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'macro.graphql-calendar-delta-pass',
+        newValue: JSON.stringify({ tab: 'another-tab', sentAt: 1 }),
+      })
+    );
+    expect(mocks.passRanElsewhere).toHaveBeenCalledOnce();
+
+    mocks.controllerOptions?.onPassScheduled?.();
+    expect(mocks.passRanElsewhere).toHaveBeenCalledOnce();
   });
 });
 
