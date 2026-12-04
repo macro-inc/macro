@@ -32,6 +32,9 @@ export function useCrmDefaultStages(
     isCustomized: () => loaded()?.customized ?? false,
     isLoading: () => query.isPending,
     isError: () => query.isLoadingError,
+    retry: async () => {
+      await query.refetch();
+    },
   };
 }
 

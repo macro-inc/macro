@@ -239,6 +239,7 @@ export type DefaultStagesSource = {
   isCustomized: Accessor<boolean>;
   isLoading: Accessor<boolean>;
   isError: Accessor<boolean>;
+  retry: () => Promise<void>;
 };
 export type ExportDefinition = {
   definition: { id: string; display_name: string; is_metadata: boolean };

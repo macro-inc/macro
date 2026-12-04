@@ -392,9 +392,25 @@ function StagesSection() {
       <SettingsCard>
         <Switch>
           <Match when={failed()}>
-            <div class="px-4 py-4 text-sm text-ink-muted">
-              Stages could not be loaded. Reload to try again.
-            </div>
+            <SettingsRow
+              label={
+                <span role="alert" class="text-failure">
+                  Stages could not be loaded.
+                </span>
+              }
+            >
+              <Show when={defaultStages.isError()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    fireAndForget(defaultStages.retry(), 'crm-default-stages')
+                  }
+                >
+                  {t('crm.tryAgain')}
+                </Button>
+              </Show>
+            </SettingsRow>
           </Match>
           <Match when={loading()}>
             <div class="px-4 py-4">
