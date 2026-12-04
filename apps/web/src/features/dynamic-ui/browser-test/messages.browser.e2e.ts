@@ -40,9 +40,9 @@ for (const width of [1100, 390, 320]) {
 
     // A message the viewer can't read is not a button and shows none of it.
     await expect(page.getByText("You don't have access")).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Open Message', exact: true })).toHaveCount(
-      0
-    );
+    await expect(
+      page.getByRole('button', { name: 'Open Message', exact: true })
+    ).toHaveCount(0);
 
     // Pressing a row's words (inert Markdown) presses the row.
     const words = await long.first().locator('.markdown-content').boundingBox();

@@ -90,7 +90,12 @@ describe('messageRow', () => {
   it('shows nothing of a message the viewer cannot read, or one that is gone', () => {
     expect(
       messageRow(
-        { id: 'channel-1', type: 'channel', loading: false, access: 'no_access' },
+        {
+          id: 'channel-1',
+          type: 'channel',
+          loading: false,
+          access: 'no_access',
+        },
         'message-1',
         userName
       )
