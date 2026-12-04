@@ -38,7 +38,10 @@ export function notice(page: Page, text: string | RegExp): Locator {
  * closes with no check and no notice (`announceCopied`): "Copied".
  */
 export function copiedAnnouncement(page: Page): Locator {
-  return page.locator('[data-copy-announcer]');
+  // A polite status region, or a screen reader would not say it.
+  return page
+    .getByRole('status')
+    .and(page.locator('[data-copy-announcer][aria-live="polite"]'));
 }
 
 /** The editor of the composer open in the thread. */
