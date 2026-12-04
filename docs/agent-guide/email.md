@@ -9,17 +9,18 @@ the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
 On desktop, a thread's Back arrow and Escape step back to whatever the split
-showed before it (Search, Home, a document), as the split's Back does; with
-Mail or nothing before it, they open the Mail list
-(`threadBackStepsThroughHistory`). Phone web Back opens the Mail list. A thread
-is reached from Mail when Mail's list opened it (`openedFromList`, which also
-covers the reading pane, whose cursor replaces Mail's history entry), or when
-Mail or nothing came before it (in the native app, the pane behind it). Only
-such a thread walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the up and down
-controls, the next thread after Done or a reminder, and the row an undone Trash
-returns to; its Trash, Mark unread and a send queued offline return to the Mail
-list. Any other thread, such as one opened from Search, has none of these, as a
-task opened from Search has none, and those exits step back instead.
+showed before it (Search, Home, a document), as the split's Back does; with Mail
+or nothing before it, they open the Mail list (`threadBackStepsThroughHistory`).
+On a phone, Search opens a mail as the email block (`/app/email/<id>`), whose
+Back returns to Search. A thread is reached from Mail when Mail's list opened it
+(`openedFromList`, which also covers the reading pane, whose cursor replaces
+Mail's history entry), or when Mail or nothing came before it (in the native
+app, the pane behind it). Only such a thread walks Mail's list:
+<kbd>j</kbd>/<kbd>k</kbd>, the up and down controls, the next thread after Done
+or a reminder, and the row an undone Trash returns to; its Trash, Mark unread
+and a send queued offline return to the Mail list. Any other thread, such as one
+opened from Search, has none of these, as a task opened from Search has none,
+and those exits step back instead.
 
 ## Thread motion
 
