@@ -3015,6 +3015,11 @@ async fn run_server() -> anyhow::Result<()> {
             initiative_service.clone(),
             entity_access_service.clone(),
         ),
+        // The vault's metadata reads the primary through its own services.
+        graphql_passwords_context: graphql_passwords::PasswordsGraphqlContext {
+            vault: passwords_state.service.clone(),
+            agents: passwords_agent_state.service.clone(),
+        },
         // Time tracking reads the primary: an entry list is read right after
         // the write that changed it.
         graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext::new(

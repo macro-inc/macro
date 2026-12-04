@@ -89,7 +89,7 @@ export function DesktopDateGroup(props: { pinned?: boolean }) {
       <div class="flex min-h-8 items-center gap-2">
         <ToggleSwitch
           size="compact"
-          label={t('calendar.allDay')}
+          label={t('calendar.composerAllDay')}
           labelClass="text-sm text-ink-muted"
           checked={model.state().allDay}
           disabled={model.fieldIsDisabled('allDay')}

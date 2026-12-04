@@ -111,14 +111,16 @@ the highlighted row, and Escape hides them until the next edit. As in Mail's
 field, every edit counts, the same text typed again included: the rows come
 back after Escape and open with none highlighted. Focus coming back to the
 field also opens them unhighlighted, but leaves rows hidden with Escape
-hidden. In the Search view Escape closes one thing per press: open rows (or
-the @ people menu), then what is typed, keeping the cursor in the field, and
-in an empty field the field itself (`escapeClears`, a hotkey on a scope of
-the field's box with `TOKENS.soup.clearSearch`, which the clear button's
-**Clear search** tooltip shows and Command K lists). A key clears only while
-focus is in the field or on its clear button, since the scope stays active
-when focus drops to the page (Enter) or moves to the sidebar rail; Escape in
-the results never clears the query.
+hidden. In the Search view Escape never clears: it closes open rows (or the
+@ people menu), then leaves the field for the results with what is typed
+kept (`leaveToResults`, which focuses the split's panel without moving its
+highlighted row). The clear button (tooltip **Clear**) and, on a Mac,
+Cmd+Backspace clear the whole field as one edit that Cmd+Z in the field
+undoes (`clearCommand`, a hotkey on a scope of the field's box with
+`TOKENS.soup.clearSearch`, which Command K lists as **Clear search** on every
+system; elsewhere Ctrl+Backspace keeps deleting a word). The key clears only
+while focus is in the field or on its clear button, since the scope stays
+active when focus drops to the page (Enter) or moves to the sidebar rail.
 Command K's **Search for** and find in a channel keep their own Escape. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever

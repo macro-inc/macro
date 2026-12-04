@@ -694,14 +694,17 @@ due flag's does, its time, Start timer (or the running count with Stop), `Log
 while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
 (`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
-(`replacedSessionId`, or `stoppedReplacedSessionId` when a start on another
+(`replacedSessionId`, or `stoppedReplacedSession` when a start on another
 task stops it) turns the block logged at once, by editing the cached planned
 and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still
-reads them again. A server older than that field refuses it, and so does the
-server for a session gone since the page read it; the start then goes again
-without it (`running-timer.ts`). A server from before planned sessions refuses
-a document selecting the replaced session, and the write goes again without it
-(`StopTimerWithoutSession`, `StartTimerWithoutSession`).
+reads them again. Undo on that switch plans the block again
+(`restoreSession`), and the restart's reply puts it back on the cached planned
+windows and its task's list the same way. A server older than that field
+refuses it, and so does the server for a session gone since the page read it;
+the start then goes again without it (`running-timer.ts`). A server from
+before the replaced session was in replies refuses a document selecting it,
+and the write goes again without it (`StopTimerWithoutSession`,
+`StartTimerWithoutSession`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 
@@ -754,6 +757,13 @@ not be loaded. Please retry or contact the host.` with **Try again** where the
 times go. Try again reads that day again and leaves the keyboard on Refresh; a
 503 or a refused read says so at once.
 The private confirmation shows the meeting, date, timezone, location, and guest.
+A booking page shown in a language other than English has a **Language** switch
+(a radiogroup) at the end of the Macro brand's row: the visitor's language, named
+in itself as Settings names it (`Deutsch`, `简体中文`), and `English`. The choice
+is kept in the browser (`booking-page-language-v1`) for every booking page, the
+receipt, rescheduling and cancelling included; the owner's page name, description
+and meeting names stay as written. Embedded booking dialogs have no switch and
+stay in the visitor's language.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
 the app through the router without reloading, including while the page is loading

@@ -1,6 +1,7 @@
 import {
   EntityDetail,
   entityDetailBlockType,
+  entityDetailHostsSplitHeader,
   entityDetailOpensMarkdown,
 } from '@app/components/entity-detail/EntityDetail';
 import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
@@ -25,6 +26,7 @@ import { useDriveDetailNavigation } from '../drive-detail-navigation';
 import { FileDetailBreadcrumbItem } from '../views/FileDetailBreadcrumbItem';
 import { DetailErrorBoundary, MarkdownDetail } from '../views/MarkdownDetail';
 import { DriveBreadcrumbsOutlet } from './DriveBreadcrumbs';
+import { FileDetailUnavailableHeader } from './FileDetail';
 
 function DriveDetailAncestorBreadcrumbs(props: { orderOffset: number }) {
   const navigationStack = useDriveDetailNavigation();
@@ -234,6 +236,8 @@ export function DriveDetailView() {
           drive.sidebar.folders()
         ).length
       : 0;
+  const activeOrder = () =>
+    breadcrumbOrderOffset() + navigationStack.entries().length - 1;
   const activeHasBlockHeader = () => {
     const target = navigationStack.active()?.data;
     return target !== undefined && hasBlockHeader(target);
@@ -256,14 +260,20 @@ export function DriveDetailView() {
                 entityType={entry().data.type}
                 entityId={entry().data.id}
               >
-                <StackEntityDetail
-                  entry={entry()}
-                  order={
-                    breadcrumbOrderOffset() +
-                    navigationStack.entries().length -
-                    1
-                  }
-                />
+                <FileDetailUnavailableHeader
+                  value={() => (
+                    // Only the entry's own file view, not one nested in a block.
+                    <Show when={entityDetailHostsSplitHeader(entry().data)}>
+                      <EntityDetailBreadcrumbItem
+                        entry={entry()}
+                        order={activeOrder()}
+                        setsSplitDisplayName
+                      />
+                    </Show>
+                  )}
+                >
+                  <StackEntityDetail entry={entry()} order={activeOrder()} />
+                </FileDetailUnavailableHeader>
               </DetailErrorBoundary>
             )}
           </Show>
