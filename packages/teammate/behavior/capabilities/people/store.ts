@@ -1,7 +1,7 @@
 /**
- * People's records: one JSON file each, on this machine only and never in
- * git. Feelings are never stored: they're computed from the events on every
- * read.
+ * People's records: one JSON file each, in the private bucket, committed and
+ * pushed with the rest of the agent's state. Feelings are never stored:
+ * they're computed from the events on every read.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
@@ -24,12 +24,24 @@ export const Reflection = z.object({
 });
 export type Reflection = z.infer<typeof Reflection>;
 
+/** When the agent has dealt with them: every interaction counts, notable or not. */
+export const Seen = z.object({
+  first: At,
+  last: At,
+  count: z.number(),
+});
+export type Seen = z.infer<typeof Seen>;
+
 export const Person = z.object({
   id: z.string(),
   name: z.string(),
+  /** Older records have none: they were made only by an event. */
+  seen: Seen.optional(),
   events: z.array(Event),
   details: z.array(Detail),
   reflection: Reflection.optional(),
+  /** When they last had the agent forget them; older records have none. */
+  forgottenAt: At.optional(),
 });
 export type Person = z.infer<typeof Person>;
 

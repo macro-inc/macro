@@ -184,8 +184,14 @@ export const At = z.string().refine((text) => {
   }
 });
 
+/** Where something happened: a chat message, a call, or mail. */
+export const Channel = z.enum(['chat', 'call', 'mail']);
+export type Channel = z.infer<typeof Channel>;
+
 export const Event = z.object({
   at: At,
+  /** Older events have none. */
+  channel: Channel.optional(),
   act: ActNameSchema,
   importance: Importance,
   /** What happened, specifically, from the agent's side. Empty once forgotten. */
@@ -202,9 +208,13 @@ const dayHours = 24;
 
 const when = (at: string): Temporal.Instant => Temporal.Instant.from(at);
 
-/** Days from one instant to a later one; negative if it is earlier. */
+const hourNanoseconds = 3_600_000_000_000;
+
+/** Days from one instant to a later one; negative if it is earlier. By the epoch: `since` is far slower, and a card or the owner's view weighs every event many times. */
 const daysBetween = (from: Temporal.Instant, to: Temporal.Instant): number =>
-  to.since(from).total('hours') / dayHours;
+  Number(to.epochNanoseconds - from.epochNanoseconds) /
+  hourNanoseconds /
+  dayHours;
 
 /** Oldest first. */
 export const byTime = (
@@ -216,15 +226,21 @@ export const byTime = (
 export const dayOf = (at: string): string =>
   when(at).toZonedDateTimeISO('UTC').toPlainDate().toString();
 
+const left = (
+  { act, importance }: Pick<Event, 'act' | 'importance'>,
+  at: Temporal.Instant,
+  now: Temporal.Instant
+): number => {
+  const halfLife = actOf(act).halfLife * lasting[importance];
+  if (halfLife === 0) return 0;
+  return 0.5 ** (Math.max(0, daysBetween(at, now)) / halfLife);
+};
+
 /** How much of an event is left, 0..1. */
 export const faded = (
   event: Pick<Event, 'at' | 'act' | 'importance'>,
   now: Temporal.Instant
-): number => {
-  const halfLife = actOf(event.act).halfLife * lasting[event.importance];
-  if (halfLife === 0) return 0;
-  return 0.5 ** (Math.max(0, daysBetween(when(event.at), now)) / halfLife);
-};
+): number => left(event, when(event.at), now);
 
 export type Weighed = { readonly event: Event; readonly weight: number };
 
@@ -234,18 +250,22 @@ export const weights = (
   now: Temporal.Instant
 ): readonly Weighed[] => {
   const seen = new Map<ActName, readonly Temporal.Instant[]>();
-  return [...events].sort(byTime).map((event) => {
-    const at = when(event.at);
-    const before = (seen.get(event.act) ?? []).filter(
-      (earlier) => daysBetween(earlier, at) < stackDays
-    );
-    seen.set(event.act, [...before, at]);
-    return {
-      event,
-      weight:
-        (strength[event.importance] * faded(event, now)) / (before.length + 1),
-    };
-  });
+  // Each date read once: parsing is the slow part.
+  return events
+    .map((event) => ({ event, at: when(event.at) }))
+    .sort((a, b) => Temporal.Instant.compare(a.at, b.at))
+    .map(({ event, at }) => {
+      const before = (seen.get(event.act) ?? []).filter(
+        (earlier) => daysBetween(earlier, at) < stackDays
+      );
+      seen.set(event.act, [...before, at]);
+      return {
+        event,
+        weight:
+          (strength[event.importance] * left(event, at, now)) /
+          (before.length + 1),
+      };
+    });
 };
 
 export type Feeling = Readonly<Record<Dimension, number>>;

@@ -1,12 +1,13 @@
 /**
  * People: what the agent can do with its relationships. How it works is DESIGN.md,
- * next to this file. Everything here stays on this machine: nothing these
+ * next to this file. Everything here is the agent's own: nothing these
  * return goes in notes, tasks, issues, PRs, commits, or Macro docs.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { Said } from './appraise.ts';
 import { card } from './card.ts';
 import type { PeopleContext } from './context.ts';
 import { forgotten, forgottenReply, remembered } from './memory.ts';
@@ -80,12 +81,16 @@ export const whatIRemember = async (
  * conversation history.
  */
 export const forgetPerson = async (
-  { keeping: { store, who, authorOf } }: Pick<PeopleContext, 'keeping'>,
+  {
+    keeping: { store, who, authorOf },
+    clock,
+  }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { channelId, messageId }: Asking
 ): Promise<string> => {
   const author = await authorOf(channelId, messageId);
   if (!isPerson(author.id, who)) throw new Error('not a person');
-  await store.update(author.id, '', forgotten);
+  const at = isoText(clock.now());
+  await store.update(author.id, '', (person) => forgotten(person, at));
   return forgottenReply;
 };
 
@@ -122,6 +127,9 @@ export const peopleReport = async (
     : { feeling: feel(person.events, clock.now()), person };
 };
 
+/** What was said on a call is recorded as the call's. */
+const onCall = (said: Said): Said => ({ ...said, via: 'call' });
+
 /** A call's event log is written by the call's own process: what it holds is parsed, not assumed. */
 const CallEvents = z.array(CallEvent);
 
@@ -154,14 +162,14 @@ export const appraiseCall = async (
   const events = CallEvents.parse(input.events);
   const said = callSaid(events, callId, isoText(clock.now()), who);
   return said !== undefined && worthAppraising(said.messages)
-    ? appraise(said.messages, said.context)
+    ? appraise(said.messages.map(onCall), said.context)
     : [];
 };
 
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it stays on this machine.',
+    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: {
     personCard,

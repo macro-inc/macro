@@ -234,14 +234,21 @@ test("remembering and forgetting act for the message's author by Macro's record,
   expect(told).toContain('Oslo');
   expect(told).not.toContain('Lima');
   expect(told).not.toMatch(/like|trust|respect/);
-  expect(await forgetPerson({ keeping }, asking)).toMatch(/^Forgotten/);
+  expect(await forgetPerson({ keeping, clock }, asking)).toMatch(/^Forgotten/);
   expect(JSON.stringify(await store.load(ada))).not.toContain('Oslo');
   expect(JSON.stringify(await store.load('macro|bo@example.com'))).toContain(
     'Lima'
   );
   // An id is required from Macro's record: input without the message is refused.
   expect(
-    (await invoke(peopleModule, 'forgetPerson', { keeping }, { id: ada })).kind
+    (
+      await invoke(
+        peopleModule,
+        'forgetPerson',
+        { keeping, clock },
+        { id: ada }
+      )
+    ).kind
   ).toBe('invalid');
 });
 
@@ -256,7 +263,7 @@ test("forgetting refuses anyone who isn't a person", async () => {
       await invoke(
         peopleModule,
         'forgetPerson',
-        { keeping: bot },
+        { keeping: bot, clock },
         { channelId: 'c', messageId: 'm' }
       )
     ).kind
