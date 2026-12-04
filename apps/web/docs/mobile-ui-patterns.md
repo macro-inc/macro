@@ -65,8 +65,9 @@ read their code, and follow that pattern rather than inventing a new one.
   press fires (`touchHandler`, the mobile canvas), and `hapticImpact('light')`
   as a swipe row (`SwipableRow`) or pull to refresh crosses its threshold and
   backs off it, as a dock reorder drag starts, and as each reorder (drag or
-  arrow key) moves a view. Taps and sends stay silent. Navigation acts on click so held or cancelled touches do
-  nothing. Touch `glass` and `island` surfaces draw a flat hairline edge.
+  arrow key) moves a view. Taps and sends stay silent. Navigation acts on click so
+  held or cancelled touches do nothing. Touch `glass` and `island` surfaces draw a flat
+  hairline edge.
 
 ## Sheets, menus, and dialogs
 
@@ -163,7 +164,8 @@ read their code, and follow that pattern rather than inventing a new one.
 - Size against the keyboard with `var(--dvh,1dvh)` and
   `var(--virtual-keyboard-height,0px)`, fallback included (Android leaves it
   unset); in JS read `virtualKeyboardVisible()`. Sheets with inputs call
-  `scrollToFocusedInput` from the scroll body's `onFocusIn` to reveal only covered fields, never to reposition visible fields or scroll the sheet's chrome.
+  `scrollToFocusedInput` from the scroll body's `onFocusIn` to reveal only covered
+  fields, never to reposition visible fields or scroll the sheet's chrome.
   Native iOS viewport clearance must be remeasured on fold/rotation even when
   the keyboard does not emit another show event.
 - Never remount a focused editor (keys on content ids, Suspense around it).

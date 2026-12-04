@@ -39,8 +39,8 @@ alwaysApply: false
   shared by many components.
 - Skeletons sit at the loaded content's position and size, menus and pickers
   included; the Macro-logo `LoadingSpinner` is for branded loading surfaces.
-- Menu actions use one shared glyph per action across header, context, and
-  mobile menus ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons)),
+- Menu actions use one shared glyph per action across header, context, and mobile menus
+  ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons)),
   drawn in the normal icon color (accent only for a state, like a set
   reminder). Copy items follow the
   [copy rules](../../../apps/web/docs/design-system-reference.md#copy-actions-and-menu-icons).
