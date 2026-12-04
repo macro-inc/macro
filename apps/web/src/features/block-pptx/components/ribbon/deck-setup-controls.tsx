@@ -115,7 +115,7 @@ export function SlideSizeGroup() {
             placement="bottom-end"
           >
             {(close) => (
-              <div class="flex w-56 flex-col">
+              <div class="flex min-w-56 flex-col">
                 <PopoverItem
                   label="Standard (4:3)"
                   icon={<AspectIcon ratio={4 / 3} />}
@@ -180,7 +180,7 @@ export function SectionMenu() {
             testId="pptx-section-menu"
           >
             {(close) => (
-              <div class="flex w-52 flex-col">
+              <div class="flex min-w-52 flex-col">
                 <PopoverItem
                   label="Add Section"
                   testId="pptx-section-add"

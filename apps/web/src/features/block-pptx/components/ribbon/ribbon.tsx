@@ -95,6 +95,8 @@ export interface RibbonEnv {
   notesVisible: () => boolean;
   toggleNotes: () => void;
   download: () => void;
+  /** Gives the keyboard back to the text being edited, or else the slide. */
+  refocus: () => void;
   /** Fonts picked recently, most recent first. */
   recentFonts: () => string[];
   /** Extra tabs (tables, charts) contributed by the view. */
@@ -154,7 +156,7 @@ function byPosition(a: RibbonGroupEntry, b: RibbonGroupEntry): number {
     : 1;
 }
 
-function createRibbonFit() {
+function createRibbonFit(refocus: () => void) {
   const [row, setRow] = createSignal<HTMLDivElement>();
   const [groups, setGroups] = createSignal<readonly RibbonGroupEntry[]>([]);
   let next = 0;
@@ -168,6 +170,7 @@ function createRibbonFit() {
     watchContent: true,
   });
   const layout: RibbonLayout = {
+    refocus,
     register(label, element) {
       const group = { id: `${label}#${next++}`, element };
       setGroups((all) => [...all, group]);
@@ -206,7 +209,7 @@ export function Ribbon(props: {
   const current = () =>
     props.tabs.find((t) => t.id === (props.active ?? active())) ??
     props.tabs[0];
-  const { setRow, layout } = createRibbonFit();
+  const { setRow, layout } = createRibbonFit(() => props.env.refocus());
   // A narrow strip scrolls: keep the open tab in view, however it was chosen
   // (a contextual tab opens for the selection). Only the strip scrolls.
   createEffect(

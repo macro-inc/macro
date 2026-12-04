@@ -26,6 +26,7 @@ import {
 } from '../../core/animation-catalog';
 import {
   NumberField,
+  PopoverItem,
   PopoverLabel,
   RibbonButton,
   RibbonGroup,
@@ -212,22 +213,20 @@ export function AnimationsTab() {
           testId="pptx-animation-options"
         >
           {(close) => (
-            <div class="flex w-56 flex-col">
+            <div class="flex min-w-56 flex-col">
               <Show when={info()?.options}>
                 {(options) => (
                   <>
                     <PopoverLabel>Direction</PopoverLabel>
                     <For each={options()}>
                       {(o) => (
-                        <button
-                          type="button"
-                          class="rounded-md px-2 py-1.5 text-left text-ink text-xs hover:bg-ink/5"
-                          classList={{
-                            'bg-accent-bg text-accent':
-                              (current()?.direction ?? options()[0].value) ===
-                              o.value,
-                          }}
-                          data-testid={`pptx-animation-option-${o.value}`}
+                        <PopoverItem
+                          label={o.label}
+                          active={
+                            (current()?.direction ?? options()[0].value) ===
+                            o.value
+                          }
+                          testId={`pptx-animation-option-${o.value}`}
                           onClick={() => {
                             close();
                             fireAndForget(
@@ -237,9 +236,7 @@ export function AnimationsTab() {
                               'pptx-editor'
                             );
                           }}
-                        >
-                          {o.label}
-                        </button>
+                        />
                       )}
                     </For>
                   </>
@@ -249,10 +246,9 @@ export function AnimationsTab() {
                 {(shape) => (
                   <>
                     <PopoverLabel>Sequence</PopoverLabel>
-                    <button
-                      type="button"
-                      class="rounded-md px-2 py-1.5 text-left text-ink text-xs hover:bg-ink/5"
-                      data-testid="pptx-animation-sequence-object"
+                    <PopoverItem
+                      label="As One Object"
+                      testId="pptx-animation-sequence-object"
                       onClick={() => {
                         close();
                         fireAndForget(
@@ -260,13 +256,10 @@ export function AnimationsTab() {
                           'pptx-editor'
                         );
                       }}
-                    >
-                      As One Object
-                    </button>
-                    <button
-                      type="button"
-                      class="rounded-md px-2 py-1.5 text-left text-ink text-xs hover:bg-ink/5"
-                      data-testid="pptx-animation-sequence-paragraph"
+                    />
+                    <PopoverItem
+                      label="By Paragraph"
+                      testId="pptx-animation-sequence-paragraph"
                       onClick={() => {
                         close();
                         fireAndForget(
@@ -274,9 +267,7 @@ export function AnimationsTab() {
                           'pptx-editor'
                         );
                       }}
-                    >
-                      By Paragraph
-                    </button>
+                    />
                   </>
                 )}
               </Show>

@@ -125,7 +125,7 @@ export function EditShapeMenu() {
           <Show
             when={gallery()}
             fallback={
-              <div class="flex w-48 flex-col">
+              <div class="flex min-w-48 flex-col">
                 <PopoverItem
                   label="Change Shape"
                   icon={<ShapesIcon />}
@@ -190,7 +190,7 @@ export function MergeShapesMenu() {
       testId="pptx-merge-shapes"
     >
       {(close) => (
-        <div class="flex w-44 flex-col">
+        <div class="flex min-w-44 flex-col">
           <PopoverLabel>Merge Shapes</PopoverLabel>
           <For each={MERGES}>
             {(m) => (
