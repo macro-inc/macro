@@ -16,6 +16,7 @@ import {
   $isElementNode,
   $isRangeSelection,
   $isRootNode,
+  $onUpdate,
   type BaseSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_NORMAL,
@@ -23,11 +24,12 @@ import {
   type LexicalCommand,
   type LexicalEditor,
   type RangeSelection,
+  SELECT_ALL_COMMAND,
   SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { batch } from 'solid-js';
 import { $elementNodeToMarkdown } from '../../utils';
-import { mapRegisterDelete } from '../shared';
+import { mapRegisterDelete, registerRootEventListener } from '../shared';
 import type { EnhancedSelection } from './types';
 
 export const POPUP_REPLACE_TEXT: LexicalCommand<string> =
@@ -42,6 +44,15 @@ export const REMOVE_HIGHLIGHT_SELECTED_NODES: LexicalCommand<void> =
 
 export const RECOMPUTE_SELECTION_RECT: LexicalCommand<void> = createCommand(
   'RECOMPUTE_SELECTION_RECT'
+);
+
+/**
+ * Sent just before code selects text the person did not select, such as a
+ * restored draft's: the popup stays closed for that selection until the
+ * person next presses a key or the pointer in the editor.
+ */
+export const SELECTION_FROM_CODE_COMMAND: LexicalCommand<void> = createCommand(
+  'SELECTION_FROM_CODE_COMMAND'
 );
 
 type PopupPluginProps = {
@@ -173,6 +184,12 @@ function $updateDomRectInSelction(
 
 function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
   let cachedLastSelection: EnhancedSelection | null = null;
+  // `held` while a selection made by code is current and the person has not
+  // acted; `released` once they have, until the selection next changes.
+  let selectionFromCode: 'held' | 'released' | undefined;
+  const release = () => {
+    if (selectionFromCode === 'held') selectionFromCode = 'released';
+  };
 
   function $validateAndSetSelection(selection: BaseSelection) {
     if ($isTableSelection(selection)) {
@@ -199,11 +216,39 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
 
   return mergeRegister(
     editor.registerCommand(
+      SELECTION_FROM_CODE_COMMAND,
+      () => {
+        selectionFromCode = 'held';
+        props.setIsPopupVisible(false);
+        cachedLastSelection = null;
+        return false;
+      },
+      COMMAND_PRIORITY_NORMAL
+    ),
+    registerRootEventListener(editor, 'keydown', release, true),
+    registerRootEventListener(editor, 'pointerdown', release, true),
+    // Selecting all of a selection made by code changes nothing, so no
+    // selection change would follow to show the popup.
+    editor.registerCommand(
+      SELECT_ALL_COMMAND,
+      () => {
+        if (selectionFromCode === undefined) return false;
+        selectionFromCode = undefined;
+        $onUpdate(() =>
+          editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined)
+        );
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    ),
+    editor.registerCommand(
       SELECTION_CHANGE_COMMAND,
       () => {
         return batch(() => {
           props.setIsPopupVisible(false);
           cachedLastSelection = null;
+          if (selectionFromCode === 'held') return false;
+          selectionFromCode = undefined;
           const selection = $getSelection();
           if (!selection) return false;
 

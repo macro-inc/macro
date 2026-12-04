@@ -351,8 +351,9 @@ extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure), and a draft closed with
 Escape coming back selected, an edited **Search for** included, until a result
 uses it (a replacing edit, paste or input method composition starting it over,
-and closing during that composition keeping none of the replaced text),
-are in the same suite's `command-drafts.browser.e2e.ts`; its input method tests
+and closing during that composition keeping none of the replaced text), without
+the format menu until the person selects its text (`SELECTION_FROM_CODE_COMMAND`
+in `popupPlugin.ts`), are in the same suite's `command-drafts.browser.e2e.ts`; its input method tests
 set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 `composer.browser.e2e.ts` drives a real Chromium composition over CDP
 (`Input.imeSetComposition`) to check that committing it asks for no extra

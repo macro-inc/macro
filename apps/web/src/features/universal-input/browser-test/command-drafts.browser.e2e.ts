@@ -230,6 +230,33 @@ test("keeps a restored draft's fields when its selected text is formatted", asyn
   await expect(query).toHaveText('type:channel budget from:');
 });
 
+test('keeps the format bar closed over a restored composer until the person selects its text', async ({
+  page,
+}) => {
+  const { input } = await reopenEditedDraft(page);
+  // The bar is portaled outside the modal dialog, so it is not in the
+  // accessibility tree.
+  const bold = page.locator('button[aria-label="Bold"]');
+  // The bar follows a selection after 100 ms.
+  await page.waitForTimeout(500);
+  await expect(bold).toBeHidden();
+
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(bold).toBeVisible();
+
+  await page.keyboard.press('End');
+  await expect(bold).toBeHidden();
+  const box = await input.boundingBox();
+  if (!box) throw new Error('The composer has no box');
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect(bold).toBeVisible();
+});
+
 test('opens a cleared restored composer afresh when the same text comes back', async ({
   page,
 }) => {

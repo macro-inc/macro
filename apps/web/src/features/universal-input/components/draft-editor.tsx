@@ -1,5 +1,6 @@
 import type { EditorConfigBuilder } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { ComposerEditor } from '@core/component/LexicalMarkdown/component/ComposerEditor';
+import { SELECTION_FROM_CODE_COMMAND } from '@core/component/LexicalMarkdown/plugins';
 import {
   $createRangeSelection,
   $getRoot,
@@ -113,6 +114,7 @@ export function DraftEditor(props: {
           );
           const selection = props.initialSelection;
           if (selection) {
+            editor.dispatchCommand(SELECTION_FROM_CODE_COMMAND, undefined);
             editor.update(
               () => {
                 const nodes = $getRoot().getAllTextNodes();
