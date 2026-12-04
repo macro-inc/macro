@@ -1,0 +1,39 @@
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_6baea7a586accb 108-125
+  s_003d465c02c1f5::t_a24bda5dcbec41 127
+  s_003d465c02c1f5::t_13fef0a527060a 22,29-31,181,183-186,192,202-207,243,253,313,336-337
+  s_003d465c02c1f5::t_3c0f4c0d97b22e 7,10,15-17,19,23,26,39-47,55-76,101-104,107,128-130,132-180,182,187-191,193,198-201,236-242,244-247,254-272,275-278,283,285-287,292-295,297-309,311-312,314-316,325,327-328,330-332,334-335,339-352,356,363-373,375-418
+  s_003d465c02c1f5::t_9aecc62603e383 48-54,317,324,326,329,333
+  s_003d465c02c1f5::t_7e0b4191a4fdca 105,227,357-361
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_003d465c02c1f5::t_24c2f5c32ae3de 88-93,243-245,321,324,327,344,418
+apps/web/src/features/channel/Call/CallControls/CallControls.tsx
+  s_003d465c02c1f5::t_95cdf2c348e17d 14-15,32,58
+apps/web/src/features/channel/Call/CallControls/CallControlsDefaultAndPanelRow.tsx
+  s_003d465c02c1f5::t_95cdf2c348e17d 10,37
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_003d465c02c1f5::t_b34d4bc144eba0 37,39-40,179-182,753,782-787,789
+  s_003d465c02c1f5::t_e60f427aeaaff8 38,178,470-486,754-781
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_003d465c02c1f5::t_502a2ed99ee45a 104,106,112
+  s_003d465c02c1f5::t_6baea7a586accb 113
+apps/web/src/features/meetings/meeting-route.tsx
+  s_003d465c02c1f5::t_6ad5754c77c5f5 241
+  s_003d465c02c1f5::t_502a2ed99ee45a 110-114,246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81aa4bec69727b9dc910b03a768685a67cbb0966",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
