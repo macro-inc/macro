@@ -146,6 +146,40 @@ describe('scrollToRenderedTarget', () => {
     expect(viewport.scrollTop).toBe(2850);
   });
 
+  it('lands a target above a panel about to cover the window bottom', () => {
+    // A phone's comment thread drawer opens over the bottom half.
+    vi.stubGlobal('innerHeight', 400);
+    const { top, render } = setupDocument(3000);
+    const target = render();
+
+    jumpToLinkedElement(target, 0.5);
+
+    expect(top()).toBe(50);
+  });
+
+  it('moves a target in view that the panel will cover', () => {
+    vi.stubGlobal('innerHeight', 400);
+    const { viewport, top, render } = setupDocument(3000);
+    const target = render();
+    viewport.scrollTop = 2750;
+
+    jumpToLinkedElement(target, 0.5);
+
+    expect(top()).toBe(50);
+  });
+
+  it('leaves a target above where the panel will cover where it is', () => {
+    vi.stubGlobal('innerHeight', 400);
+    const { viewport, render } = setupDocument(3000);
+    const target = render();
+    viewport.scrollTop = 2950;
+
+    jumpToLinkedElement(target, 0.5);
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(viewport.scrollTop).toBe(2950);
+  });
+
   it('lands a target taller than a scroller at its start', () => {
     const onSettled = vi.fn();
     // A phone's half-height Discussion sheet, its thread ending 8px above the

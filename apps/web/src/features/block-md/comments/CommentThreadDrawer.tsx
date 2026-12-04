@@ -28,6 +28,7 @@ import {
   useContext,
 } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { THREAD_DRAWER_HEIGHT } from './commentLayout';
 
 /**
  * `baseCommentTheme` minus its `select-text` on message text. The drawer is
@@ -233,7 +234,7 @@ export function CommentThreadDrawer() {
           // Viewing a thread opens at a fixed half-screen height — short
           // threads leave space, long ones scroll inside. A new-comment
           // draft is just the composer, so it fits its content instead.
-          targetHeight={activeRoot()?.isNew ? undefined : 50}
+          targetHeight={activeRoot()?.isNew ? undefined : THREAD_DRAWER_HEIGHT}
           // select-none: a press-and-hold on message text would start an
           // iOS text-selection gesture (magnifier loupe), which claims the
           // touch and cancels corvu's drag-to-dismiss (corvu aborts drags
