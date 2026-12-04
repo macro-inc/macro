@@ -7,6 +7,7 @@ crates:
   - "docs"
   - "web"
 paths:
+  - ".agents/rules/web/solid.md"
   - "apps/web/src/components/app/split-layout/project-back-navigation.ts"
   - "apps/web/src/components/app/split-layout/tests/project-back-navigation.test.ts"
   - "apps/web/src/features/block-initiative/component/InitiativeBlock.tsx"
@@ -71,8 +72,10 @@ post-await read. `project-back-navigation.test.ts` drives the real split
 router and checks where the pane lands and that no pane's history still shows
 the deleted project, including a touch device's initiative link. The
 initiative block's prop is not unit tested: mounting it needs the whole project
-view, so it was checked on the PR preview at phone width; the existing Solid
-rule against hooks in JSX props covers it.
+view, so it was checked on the PR preview at phone width. The Solid rule
+against hooks in JSX props (`.agents/rules/web/solid.md`), which only gave
+repeated queries as its reason, now also names this throw; it is a review rule
+with no automated check.
 
 ## Prior art
 
