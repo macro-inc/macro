@@ -815,6 +815,7 @@ pub const CHANNEL_TIMELINE: TimelineSelection = TimelineSelection::new(
         ActionTag::ParticipantRemoved,
         ActionTag::CallEnded,
         ActionTag::AccessRequested,
+        ActionTag::AgentRequested,
     ],
     &[],
 );

@@ -10,7 +10,7 @@ import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from './macro-call-link';
-import { eventRecurrenceDescription } from './recurrence';
+import { eventRecurrenceDescriptionInEnglish } from './recurrence';
 
 /** What an event is called in a file name or an email subject. */
 export function eventDisplayTitle(event: Pick<CalendarEvent, 'title'>) {
@@ -41,7 +41,7 @@ export function eventForwardSummary(
         parseCalendarDate(event.start),
         parseCalendarDate(event.end),
       ]);
-  const recurrence = eventRecurrenceDescription(event);
+  const recurrence = eventRecurrenceDescriptionInEnglish(event);
   const location = content.location.trim();
   const organizer = findOrganizer(event);
   const lines = [

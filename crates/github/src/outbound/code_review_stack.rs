@@ -1,165 +1,136 @@
-//! Native GitHub stacks behind the provider-neutral review-stack port.
+//! Complete native stack reads for installation-authorized background sync.
 
-use crate::domain::{
-    models::GithubError,
-    ports::{GithubSyncClient, GithubSyncRepo},
-    service::InstallationTokenService,
+use crate::domain::models::GithubError;
+use github_pull_requests::domain::models::{
+    CodeReviewReference, CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource,
+    CodeReviewStackStatus, RepositorySlug,
 };
-use github_pull_requests::domain::{
-    models::{
-        CodeReviewReference, CodeReviewStack, CodeReviewStackError, CodeReviewStackItem,
-        CodeReviewStackSource, CodeReviewStackStatus, RepositorySlug,
-    },
-    ports::CodeReviewStackProvider,
-};
-use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
-use std::{collections::BTreeSet, future::Future, pin::Pin, time::Duration};
+use std::{collections::BTreeSet, time::Duration};
+use upstream_error::{UpstreamError, UpstreamFailure};
 
 const QUERY: &str = "query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){stackEntry{position} stack{id size entries(first:100,after:$after){nodes{position pullRequest{id number title state isDraft url}}pageInfo{hasNextPage endCursor}}}}}}";
 
-/// Reads only repositories the current actor can reach through the App installation.
-pub struct GithubCodeReviewStackClient<R, C> {
-    tokens: InstallationTokenService<R, C>,
-    http: reqwest::Client,
+/// Reuse the installation token already acquired by the sync operation.
+#[tracing::instrument(name = "github.code_review_stack", skip_all, fields(items = tracing::field::Empty), err)]
+pub(crate) async fn read_stack(
+    http: &reqwest::Client,
+    api_base_url: &str,
+    token: &str,
+    review: &CodeReviewReference,
+) -> Result<Option<CodeReviewStack>, GithubError> {
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        read_pages(http, api_base_url, token, review),
+    )
+    .await
+    .map_err(|_| upstream(UpstreamFailure::Unavailable))?
 }
 
-impl<R: GithubSyncRepo, C: GithubSyncClient> GithubCodeReviewStackClient<R, C> {
-    /// Reuse repository-scoped token authorization; no installation-wide token fallback.
-    pub fn new(tokens: InstallationTokenService<R, C>) -> Self {
-        Self {
-            tokens,
-            http: reqwest::Client::new(),
+async fn read_pages(
+    http: &reqwest::Client,
+    api_base_url: &str,
+    token: &str,
+    review: &CodeReviewReference,
+) -> Result<Option<CodeReviewStack>, GithubError> {
+    let repository =
+        RepositorySlug::parse(&review.repository).ok_or(GithubError::RepositoryUnavailable)?;
+    let mut after: Option<String> = None;
+    let mut seen_cursors = BTreeSet::new();
+    let mut combined: Option<Stack> = None;
+    let mut position = None;
+    loop {
+        let mut headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        let response = http.post(format!("{api_base_url}/graphql"))
+            .headers(headers).bearer_auth(token)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "Macro-Code-Review-Stack")
+            .header("X-GitHub-Api-Version", "2026-03-10")
+            .timeout(Duration::from_secs(15))
+            .json(&serde_json::json!({"query":QUERY,"variables":{"owner":repository.owner,"repo":repository.name,"number":review.number,"after":after}}))
+            .send().await.map_err(|error| upstream(UpstreamFailure::from_transport(&error)))?;
+        if let Some(failure) = UpstreamFailure::from_status(response.status(), response.headers()) {
+            return Err(upstream(failure));
         }
-    }
-
-    #[tracing::instrument(name = "github.code_review_stack", skip_all, fields(items = tracing::field::Empty), err)]
-    async fn read(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        review: &CodeReviewReference,
-    ) -> Result<Option<CodeReviewStack>, CodeReviewStackError> {
-        let repository =
-            RepositorySlug::parse(&review.repository).ok_or(CodeReviewStackError::Unavailable)?;
-        let token = self
-            .tokens
-            .for_repository(
-                user,
-                &repository.owner,
-                &repository.name,
-                &[("pull_requests", "read")],
-            )
+        if matches!(response.status().as_u16(), 401 | 403 | 404) {
+            return Err(GithubError::RepositoryUnavailable);
+        }
+        let response = response
+            .error_for_status()
+            .map_err(|error| upstream(UpstreamFailure::from_transport(&error)))?;
+        let result: Response = response
+            .json()
             .await
-            .map_err(|error| match error {
-                GithubError::RepositoryUnavailable => CodeReviewStackError::Unavailable,
-                other => CodeReviewStackError::Other(anyhow::anyhow!(
-                    "stack authorization failed: {other}"
-                )),
-            })?;
-        let mut after: Option<String> = None;
-        let mut seen_cursors = BTreeSet::new();
-        let mut combined: Option<Stack> = None;
-        let mut position = None;
-        loop {
-            let mut headers = reqwest::header::HeaderMap::new();
-            macro_tower_layers::inject_trace_headers(&mut headers);
-            let response = self.http.post("https://api.github.com/graphql")
-                .headers(headers).bearer_auth(&token.token)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "Macro-Code-Review-Stack")
-                .header("X-GitHub-Api-Version", "2026-03-10")
-                .timeout(Duration::from_secs(15))
-                .json(&serde_json::json!({"query":QUERY,"variables":{"owner":repository.owner,"repo":repository.name,"number":review.number,"after":after}}))
-                .send().await.map_err(|error| CodeReviewStackError::Other(error.into()))?;
-            if matches!(response.status().as_u16(), 401 | 403 | 404) {
-                return Err(CodeReviewStackError::Unavailable);
-            }
-            let response = response
-                .error_for_status()
-                .map_err(|error| CodeReviewStackError::Other(error.into()))?;
-            let result: Response = response
-                .json()
-                .await
-                .map_err(|error| CodeReviewStackError::Other(error.into()))?;
-            if !result.errors.is_empty() {
-                return Err(invalid("GitHub returned a partial stack response"));
-            }
-            let pull_request = result
-                .data
-                .and_then(|data| data.repository)
-                .and_then(|repo| repo.pull_request)
-                .ok_or(CodeReviewStackError::Unavailable)?;
-            let Some(mut page) = pull_request.stack.0 else {
-                if combined.is_some() || pull_request.stack_entry.is_some() {
-                    return Err(invalid("stack disappeared during pagination"));
-                }
-                return Ok(None);
-            };
-            let current_position = pull_request
-                .stack_entry
-                .ok_or_else(|| invalid("stack position is missing"))?
-                .position;
-            if position.is_some_and(|value| value != current_position) {
-                return Err(invalid("stack position changed during pagination"));
-            }
-            position = Some(current_position);
-            let next = page.entries.page_info.clone();
-            match &mut combined {
-                None => combined = Some(page),
-                Some(stack) => {
-                    if stack.id != page.id || stack.size != page.size {
-                        return Err(invalid("stack changed during pagination"));
-                    }
-                    stack.entries.nodes.append(&mut page.entries.nodes);
-                }
-            }
-            let count = combined
-                .as_ref()
-                .map_or(0, |stack| stack.entries.nodes.len());
-            if count > 1000 {
-                return Err(invalid("stack exceeds the complete-read limit"));
-            }
-            if !next.has_next_page {
-                break;
-            }
-            let cursor = next
-                .end_cursor
-                .ok_or_else(|| invalid("stack pagination cursor is missing"))?;
-            if count == 0 || seen_cursors.len() >= 9 || !seen_cursors.insert(cursor.clone()) {
-                return Err(invalid("stack pagination did not advance"));
-            }
-            after = Some(cursor);
+            .map_err(|error| upstream(UpstreamFailure::from_transport(&error)))?;
+        if !result.errors.is_empty() {
+            return Err(invalid("GitHub returned a partial stack response"));
         }
-        let stack = combined.ok_or_else(|| invalid("stack response is missing"))?;
-        let result = stack.into_domain(
-            review.number,
-            position.ok_or_else(|| invalid("stack position is missing"))?,
-        )?;
-        tracing::Span::current().record("items", result.items.len() as i64);
-        Ok(Some(result))
+        let pull_request = result
+            .data
+            .and_then(|data| data.repository)
+            .and_then(|repo| repo.pull_request)
+            .ok_or(GithubError::RepositoryUnavailable)?;
+        let Some(mut page) = pull_request.stack.0 else {
+            if combined.is_some() || pull_request.stack_entry.is_some() {
+                return Err(invalid("stack disappeared during pagination"));
+            }
+            return Ok(None);
+        };
+        let current_position = pull_request
+            .stack_entry
+            .ok_or_else(|| invalid("stack position is missing"))?
+            .position;
+        if position.is_some_and(|value| value != current_position) {
+            return Err(invalid("stack position changed during pagination"));
+        }
+        position = Some(current_position);
+        let next = page.entries.page_info.clone();
+        match &mut combined {
+            None => combined = Some(page),
+            Some(stack) => {
+                if stack.id != page.id || stack.size != page.size {
+                    return Err(invalid("stack changed during pagination"));
+                }
+                stack.entries.nodes.append(&mut page.entries.nodes);
+            }
+        }
+        let count = combined
+            .as_ref()
+            .map_or(0, |stack| stack.entries.nodes.len());
+        if count > 1000 {
+            return Err(invalid("stack exceeds the complete-read limit"));
+        }
+        if !next.has_next_page {
+            break;
+        }
+        let cursor = next
+            .end_cursor
+            .ok_or_else(|| invalid("stack pagination cursor is missing"))?;
+        if count == 0 || seen_cursors.len() >= 9 || !seen_cursors.insert(cursor.clone()) {
+            return Err(invalid("stack pagination did not advance"));
+        }
+        after = Some(cursor);
     }
+    let stack = combined.ok_or_else(|| invalid("stack response is missing"))?;
+    let result = stack.into_domain(
+        review.number,
+        position.ok_or_else(|| invalid("stack position is missing"))?,
+    )?;
+    tracing::Span::current().record("items", result.items.len() as i64);
+    Ok(Some(result))
 }
 
-impl<R: GithubSyncRepo, C: GithubSyncClient> CodeReviewStackProvider
-    for GithubCodeReviewStackClient<R, C>
-{
-    fn read_stack<'a>(
-        &'a self,
-        user: &'a MacroUserIdStr<'static>,
-        review: &'a CodeReviewReference,
-    ) -> Pin<
-        Box<dyn Future<Output = Result<Option<CodeReviewStack>, CodeReviewStackError>> + Send + 'a>,
-    > {
-        Box::pin(async move {
-            tokio::time::timeout(Duration::from_secs(30), self.read(user, review))
-                .await
-                .map_err(|_| invalid("stack read timed out"))?
-        })
-    }
+fn invalid(message: &str) -> GithubError {
+    tracing::warn!(reason = message, "invalid native stack response");
+    upstream(UpstreamFailure::InvalidResponse)
 }
 
-fn invalid(message: &str) -> CodeReviewStackError {
-    CodeReviewStackError::Other(anyhow::anyhow!("{message}"))
+fn upstream(failure: UpstreamFailure) -> GithubError {
+    GithubError::Upstream(UpstreamError {
+        service: "GitHub",
+        failure,
+    })
 }
 
 #[derive(Deserialize)]
@@ -230,7 +201,7 @@ impl Stack {
         self,
         number: u64,
         position: u32,
-    ) -> Result<CodeReviewStack, CodeReviewStackError> {
+    ) -> Result<CodeReviewStack, GithubError> {
         if self.id.is_empty()
             || self.size == 0
             || self.size > 1000

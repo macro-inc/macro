@@ -59,7 +59,13 @@ export async function fetchCrmContacts() {
 // This fixture verifies REST/UI integration; normalized-cache fencing has separate exchange tests.
 export const prepareCrmVisibilityWrite = () => ({
   isCurrent: () => true,
-  async commit() {},
+  async commit() {
+    if (!holdRefresh) return;
+    holdRefresh = false;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  },
   async invalidate() {},
 });
 export const prepareCrmContactEdit = prepareCrmVisibilityWrite;
@@ -70,9 +76,16 @@ export const [selectedContact, selectContact] = createSignal('contact-1');
 export const [role, setRole] = createSignal('admin');
 export const [writes, setWrites] = createSignal(0);
 export const [message, setMessage] = createSignal('');
+const said: string[] = [];
+function say(text: string) {
+  said.push(text);
+  setMessage(text);
+}
 let failNext = false;
 let release: (() => void) | undefined;
 let hold = false;
+// The refresh after a save, which keeps the change pending once it has landed.
+let holdRefresh = false;
 const params = new URLSearchParams(location.search);
 let company: CrmCompanyResponse = {
   id: 'company-1',
@@ -561,7 +574,7 @@ export const useCrmContext = () => ({
       .split(' ')
       .map((part) => part[0])
       .join(''),
-  feedback: { success: setMessage, failure: setMessage },
+  feedback: { success: say, failure: say },
   openCreateContact() {},
   openEmailComposer(recipient?: string | readonly string[]) {
     const recipients = typeof recipient === 'string' ? [recipient] : recipient;
@@ -593,6 +606,9 @@ Object.assign(window, {
     holdNext() {
       hold = true;
     },
+    holdRefresh() {
+      holdRefresh = true;
+    },
     release() {
       release?.();
     },
@@ -600,6 +616,7 @@ Object.assign(window, {
     selectContact,
     writes,
     emailReads: () => emailReads,
+    said: () => [...said],
     opened,
     snapshot: () => ({ company, contacts }),
   },
@@ -619,11 +636,13 @@ declare global {
     archiveFixture: {
       failNext(): void;
       holdNext(): void;
+      holdRefresh(): void;
       release(): void;
       setRole(value: string): void;
       selectContact(value: string): void;
       writes(): number;
       emailReads(): number;
+      said(): string[];
       opened(): OpenedAction[];
       snapshot(): {
         company: CrmCompanyResponse;

@@ -33,7 +33,7 @@ threads, pins, recents, notifications, folders, activity.
   The websocket upgrade's `graphql.websocket.upgrade` span records the
   socket's opaque `viewer.id` (never the email-bearing Macro user id); the web
   checks each socket's account with `query SocketViewer { user { id } }`.
-- PR detail stack reads use the neutral provider port with the repository-scoped GitHub App adapter; related Macro record IDs remain source-authorized and optional.
+- PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL, resolving optional Macro record IDs within the source; never call GitHub to populate a stack during a read.
 - `src/api/graphql_soup/stream.rs`: `POST /soup/graphql/stream` (streamed
   cache sync): plans a pass's lanes from the client's saved lane state, runs
   their paged Soup and calendar queries with the `/soup/graphql` request
@@ -281,7 +281,10 @@ account classification and membership, including session-shaped agent accounts.
 Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, the
 vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
 human creator or, once it is deleted, the team owner; live computer), read from
-the primary pool on every call.
+the primary pool on every call. Agent credential requests check where an agent
+may ask through `src/outbound/passwords_channels.rs` (current
+`comms_channel_participants`); `passwords_cleanup::deliver_credential_requests`
+publishes their outbox to `macro.passwords` every 2 seconds.
 `src/outbound/passwords_vault_changes.rs` is the vault's `VaultChangeSink`: it
 publishes committed metadata changes to `macro.password_vault` (key = vault id,
 ids only, at most 500 per event) without awaiting delivery; a failed publish is
@@ -291,6 +294,8 @@ domain services (`ApiContext::graphql_passwords_context`).
 `api/graphql_soup.rs` `passwords_viewer` gives HTTP and websocket requests a
 vault actor only for a person's own session (`CredentialOrigin::Session`, the
 `User` variant), so API keys, programs, bots and internal callers read no vault.
+`password_realtime`'s consumer runs on `consumer_tracker` with a restart loop and
+feeds `passwordVaultUpdates` (`ApiContext::graphql_password_vault_hints`).
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

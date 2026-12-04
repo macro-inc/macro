@@ -28,6 +28,14 @@ export type CanvasDocumentProps = {
   shared?: boolean;
   canEdit: boolean;
   isNested?: boolean;
+  /** Opened as a deck (the Slides block): it opens on its slides. */
+  deck?: boolean;
+  /**
+   * Whether decks are offered: the Slides view and importing Claude decks.
+   * Off keeps the canvas on its board. Undefined while that is not known yet;
+   * a canvas that would open on its slides waits for it.
+   */
+  decks: boolean | undefined;
   view?: CanvasView;
   locationParams?: Record<string, string | string[] | undefined>;
   registerMethods?: (methods: Partial<CanvasDocumentMethods>) => void;

@@ -9,7 +9,7 @@ import {
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { useItemIdentity } from '@queries/preview';
 import type { ItemEntity } from '@queries/preview/types';
-import { Show } from 'solid-js';
+import { type JSX, Show } from 'solid-js';
 import { DocumentTitleHoverCard } from './DocumentTitleHoverCard';
 import type {
   EntityDetailNavigationEntry,
@@ -53,6 +53,7 @@ function BreadcrumbItem(props: {
   name: string;
   setsSplitDisplayName?: boolean;
   appearance?: EntityAppearance | null;
+  fileMenu?: JSX.Element;
 }) {
   useSplitDisplayName(() =>
     props.setsSplitDisplayName ? props.name : undefined
@@ -90,19 +91,31 @@ function BreadcrumbItem(props: {
       metadata={props.entry.data}
       order={props.order}
     >
-      {(item) => (
-        <Show
-          when={props.entry.data.type === 'document'}
-          fallback={button(item)}
-        >
-          <DocumentTitleHoverCard
-            documentId={props.entry.data.id}
-            name={props.name}
+      {(item) => {
+        const title = () => (
+          <Show
+            when={props.entry.data.type === 'document'}
+            fallback={button(item)}
           >
-            {button(item)}
-          </DocumentTitleHoverCard>
-        </Show>
-      )}
+            <DocumentTitleHoverCard
+              documentId={props.entry.data.id}
+              name={props.name}
+            >
+              {button(item)}
+            </DocumentTitleHoverCard>
+          </Show>
+        );
+        return (
+          <Show when={props.fileMenu} fallback={title()}>
+            {(fileMenu) => (
+              <div class="flex min-w-0 items-center">
+                {title()}
+                <div class="shrink-0">{fileMenu()}</div>
+              </div>
+            )}
+          </Show>
+        );
+      }}
     </ViewBreadcrumbs.Item>
   );
 }
@@ -112,6 +125,7 @@ function LiveBreadcrumbItem(props: {
   order: number;
   previewItem: ItemEntity;
   setsSplitDisplayName?: boolean;
+  fileMenu?: JSX.Element;
 }) {
   const accessible = useItemIdentity(() => props.previewItem);
   const name = () => {
@@ -128,6 +142,7 @@ function LiveBreadcrumbItem(props: {
       name={name()}
       appearance={accessible()?.appearance}
       setsSplitDisplayName={props.setsSplitDisplayName ?? false}
+      fileMenu={props.fileMenu}
     />
   );
 }
@@ -136,6 +151,8 @@ export function EntityDetailBreadcrumbItem(props: {
   entry: EntityDetailNavigationEntry;
   order: number;
   setsSplitDisplayName?: boolean;
+  /** Beside the title, as a loaded file's breadcrumb shows its menu. */
+  fileMenu?: JSX.Element;
 }) {
   return (
     <LiveBreadcrumbItem
@@ -148,6 +165,7 @@ export function EntityDetailBreadcrumbItem(props: {
           : props.entry.data.type,
       }}
       setsSplitDisplayName={props.setsSplitDisplayName ?? false}
+      fileMenu={props.fileMenu}
     />
   );
 }

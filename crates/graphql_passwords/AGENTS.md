@@ -19,6 +19,9 @@ Values never have a type here.
   `PasswordAgentAccessRequest` (entities) and their embedded values.
 - `src/mutation.rs`: `PasswordsMutationRoot`; replies carry the changed records
   with their ids, deletions as `GraphqlCacheDeletion`.
+- `src/subscription.rs`: `PasswordsSubscriptionRoot` (`passwordVaultUpdates`)
+  and `PasswordVaultHints`, the process's fan-out from `password_realtime`.
+  `VaultReads` is the seam its tests stand in for.
 - `src/lib.rs`: error codes the web reads (`retryable` only for contention and
   outages).
 
@@ -32,14 +35,16 @@ Values never have a type here.
 
 ## Boundaries
 
-- Depends on: `passwords` (domain only), `graphql_common`.
+- Depends on: `passwords` (domain only), `graphql_common`, `password_events`,
+  `password_realtime` (without its `kafka` feature), `broadcast`.
 - Used by: `complete_graph`, `document_storage_service` (request data).
 
 ## Checks
 
 - `cargo test -p graphql_passwords`
 - `cargo test -p complete_graph --lib passwords`: the exact metadata field
-  allowlist and the secret-name check over every `Password*` type.
+  allowlist, `passwordVaultUpdates`' arguments, and the secret-name check over
+  every `Password*` type.
 
 ## Gotchas
 
@@ -47,5 +52,8 @@ Values never have a type here.
   the vault's tables here.
 - A new field fails `complete_graph`'s allowlist test on purpose: review that
   it is metadata, then add it there.
+- A vault hint is only ids: every id is re-read as the subscriber's `Actor`,
+  and one they can't see goes out as a deletion. Never put a hint's contents
+  in a payload.
 - `canGrantToAgent` reads the directory once per agent per vault read
   (`GrantTargets`), not per item.

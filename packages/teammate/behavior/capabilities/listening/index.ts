@@ -7,6 +7,7 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { fill } from '../../prompt/fill.ts';
+import { limits } from './config.ts';
 import type { ListeningContext } from './context.ts';
 import docs from './prompt.md' with { type: 'text' };
 import type { Now, Result, Start } from './wire.ts';
@@ -17,7 +18,7 @@ type Needs = Pick<ListeningContext, 'listening'>;
 
 /**
  * Starts listening to your computer's sound (its desktop and browser) for
- * `purpose`, until you stop or 10 minutes pass (or `until`, if sooner). You
+ * `purpose`, until you stop or its time limit is up (or `until`, if sooner). You
  * are woken when `listenFor` is heard, when your name is said, and at the
  * end. Refused while a session runs. Returns the session.
  */
@@ -42,9 +43,11 @@ export const listeningNow = async (
 
 export const listeningModule = module({
   name: 'listening',
-  summary:
-    "Hear your computer's sound for up to 10 minutes: speech transcribed, music and other sounds described, woken when what you listen for is heard.",
-  docs: fill(docs),
+  summary: `Hear your computer's sound for up to ${limits.mostMinutes} minutes: speech transcribed, music and other sounds described, woken when what you listen for is heard.`,
+  docs: fill(docs, {
+    mostMinutes: String(limits.mostMinutes),
+    wakesPerSession: String(limits.wakesPerSession),
+  }),
   file: import.meta.path,
   functions: { startListening, stopListening, listeningNow },
 });

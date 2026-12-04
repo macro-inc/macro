@@ -6,7 +6,14 @@ import { MobileDiscussion } from './mobile-discussion';
 
 let unmount: (() => void) | undefined;
 let motionStyles: HTMLStyleElement;
+/** The linked messages the sheet scrolled to, in order. */
+let jumps: string[];
+const scrollIntoView = Element.prototype.scrollIntoView;
 beforeEach(() => {
+  jumps = [];
+  Element.prototype.scrollIntoView = function (this: HTMLElement) {
+    if (this.dataset.messageId) jumps.push(this.dataset.messageId);
+  };
   // The sheet waits for its open and close transitions, which jsdom never ends.
   motionStyles = document.createElement('style');
   motionStyles.textContent =
@@ -27,6 +34,7 @@ afterEach(() => {
   unmount = undefined;
   motionStyles.remove();
   vi.unstubAllGlobals();
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 
 function openAtComment() {
@@ -41,7 +49,12 @@ function openAtComment() {
         unavailable: () => false,
         failed: () => false,
         retry: () => {},
-        content: () => <p>Linked comment</p>,
+        content: () => (
+          <>
+            <p data-message-id="comment">Linked comment</p>
+            <p data-message-id="reply">Another comment</p>
+          </>
+        ),
       }}
       parent={{ type: 'document', id: 'task' }}
       canWrite={false}
@@ -69,5 +82,33 @@ describe('MobileDiscussion and Back', () => {
 
     await waitFor(() => expect(sheet?.hasAttribute('data-closed')).toBe(true));
     expect(splitBackInterceptor()).toBeNull();
+  });
+});
+
+describe('MobileDiscussion and a linked comment', () => {
+  it('lands on the comment once the sheet has finished opening', async () => {
+    // Keep the open transition running, as it does on a phone until the
+    // sheet reaches its height.
+    motionStyles.remove();
+    openAtComment().linkTo('comment');
+    const sheet = (await screen.findByText('Linked comment')).closest(
+      '[data-corvu-drawer-content]'
+    );
+    await waitFor(() => expect(sheet?.hasAttribute('data-opening')).toBe(true));
+    expect(jumps).toEqual([]);
+
+    sheet?.dispatchEvent(new Event('transitionend'));
+
+    await waitFor(() => expect(jumps).toEqual(['comment']));
+  });
+
+  it('lands on a new link at once while the sheet rests open', async () => {
+    const discussion = openAtComment();
+    discussion.linkTo('comment');
+    await waitFor(() => expect(jumps).toEqual(['comment']));
+
+    discussion.linkTo('reply');
+
+    await waitFor(() => expect(jumps).toEqual(['comment', 'reply']));
   });
 });

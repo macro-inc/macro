@@ -1,32 +1,46 @@
 /**
  * Settings: the parts of how you behave that your code decides, which you
- * can read and change yourself (`config/behavior.json`, `registry.ts`).
+ * can read and change yourself (`registry.ts`): the behavior settings in
+ * `config/behavior.json`, and your call voice in `config/voice.json`.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { match, P } from 'ts-pattern';
 import { z } from 'zod';
-import type { Trace } from '../../agent/trace.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
+import { voiceFile } from '../calls/config.ts';
+import { defaultVoice } from '../calls/voices.ts';
 import { type CommitOutcome, commit as commitChanges } from '../git/git.ts';
 import { limits } from '../heartbeat/config.ts';
 import { type RepositoryNeeds, repositoryOf } from '../heartbeat/live.ts';
-import type { BehaviorSettingsPorts, SettingsContext } from './context.ts';
+import type { ProfileContext } from '../profile/context.ts';
+import { setVoice, type VoiceNeeds } from '../profile/index.ts';
+import type {
+  BehaviorSettingsPorts,
+  SettingsContext,
+  VoiceSettingPorts,
+} from './context.ts';
 import {
+  type BehaviorSettingKey,
   BehaviorSettings,
   behaviorFile,
   behaviorText,
   defaultSettings,
+  isBehaviorSettingKey,
   SettingKey,
   type SettingValue,
   settingDocs,
+  voiceSettingKey,
 } from './registry.ts';
 
-type Needs = {
+type Needs = VoiceNeeds & {
   readonly behaviorSettings: BehaviorSettingsPorts;
+  readonly voiceSetting: VoiceSettingPorts;
   readonly trace: Trace;
 };
 
-/** What a setting takes, for a refusal: a boolean, or a whole number in its bounds. */
-const valueKind = (key: SettingKey): string => {
+/** What a behavior setting takes, for a refusal: a boolean, or a whole number in its bounds. */
+const valueKind = (key: BehaviorSettingKey): string => {
   const shape = BehaviorSettings.shape[key].unwrap();
   if (shape instanceof z.ZodNumber)
     return `a whole number from ${shape.minValue} to ${shape.maxValue}`;
@@ -41,105 +55,173 @@ export type SettingLine = {
   readonly description: string;
 };
 
+type VoiceRead =
+  | { readonly kind: 'read'; readonly model: string }
+  | { readonly kind: 'invalid'; readonly why: string };
+
+const readVoice = (voiceSetting: VoiceSettingPorts): Promise<VoiceRead> =>
+  voiceSetting.current().then(
+    (model): VoiceRead => ({ kind: 'read', model }),
+    (error): VoiceRead => ({ kind: 'invalid', why: String(error) })
+  );
+
 /**
  * Every setting of how you behave that your code decides, with its value now,
- * its default and what it does. `problem` says why `config/behavior.json`
- * wasn't wholly used, when it wasn't.
+ * its default and what it does: the behavior settings and your call `voice`.
+ * `problem` says why `config/behavior.json` wasn't wholly used, or why
+ * `config/voice.json` isn't a voice, when that is so.
  */
 export const mySettings = ({
   behaviorSettings,
+  voiceSetting,
   trace,
-}: Needs): Promise<{
+}: Pick<Needs, 'behaviorSettings' | 'voiceSetting' | 'trace'>): Promise<{
   readonly settings: readonly SettingLine[];
   readonly problem?: string;
 }> =>
   trace('agent.settings.read', async (span) => {
-    const { settings, problem } = await behaviorSettings.read();
-    span.set('agent.settings.problem', problem !== undefined);
-    const lines = SettingKey.options.map((key) => ({
-      key,
-      value: settings[key],
-      default: defaultSettings[key],
-      description: settingDocs[key].description,
-    }));
-    return problem === undefined
+    const [{ settings, problem }, voice] = await Promise.all([
+      behaviorSettings.read(),
+      readVoice(voiceSetting),
+    ]);
+    const problems = [
+      ...(problem === undefined ? [] : [problem]),
+      ...(voice.kind === 'invalid'
+        ? [`${voiceFile}: ${voice.why}; calls fail until you set the voice`]
+        : []),
+    ];
+    span.set('agent.settings.problem', problems.length > 0);
+    const lines = SettingKey.options.map(
+      (key): SettingLine =>
+        match(key)
+          .with(voiceSettingKey, (voiceKey) => ({
+            key: voiceKey,
+            value: voice.kind === 'read' ? voice.model : defaultVoice,
+            default: defaultVoice,
+            description: settingDocs[voiceKey].description,
+          }))
+          .with(P.when(isBehaviorSettingKey), (behaviorKey) => ({
+            key: behaviorKey,
+            value: settings[behaviorKey],
+            default: defaultSettings[behaviorKey],
+            description: settingDocs[behaviorKey].description,
+          }))
+          .exhaustive()
+    );
+    return problems.length === 0
       ? { settings: lines }
-      : { settings: lines, problem };
+      : { settings: lines, problem: problems.join('; ') };
   });
 
 /** How a setting's change was committed: git's `commit` on `config/behavior.json` alone. */
 type CommitSetting = (subject: string) => Promise<CommitOutcome>;
 
-/** One setting changed: the value now in force, the one before, and its commit. */
-export type SettingChanged = {
-  readonly key: SettingKey;
-  readonly value: SettingValue;
-  readonly previous: SettingValue;
-  /**
-   * The change's own commit, `chore(settings): set <key> to <value>`, of
-   * `config/behavior.json` only: `committed` with its SHA, `nothing-to-commit`
-   * when the value was already this, or `locked`/`failed` when it is left
-   * uncommitted (commit it with git's `commit` before applying a migration).
-   */
-  readonly commit: CommitOutcome;
+/** One setting changed: the value now in force and the one before. */
+export type SettingChanged =
+  | {
+      readonly key: BehaviorSettingKey;
+      readonly value: SettingValue;
+      readonly previous: SettingValue;
+      /**
+       * The change's own commit, `chore(settings): set <key> to <value>`, of
+       * `config/behavior.json` only: `committed` with its SHA, `nothing-to-commit`
+       * when the value was already this, or `locked`/`failed` when it is left
+       * uncommitted (commit it with git's `commit` before applying a migration).
+       */
+      readonly commit: CommitOutcome;
+    }
+  | {
+      readonly key: typeof voiceSettingKey;
+      /** The model your next call speaks with, committed to `config/voice.json` by Macro. */
+      readonly value: string;
+      /** Undefined when `config/voice.json` wasn't a voice. */
+      readonly previous: string | undefined;
+    };
+
+type SettingInput = { readonly key: SettingKey; readonly value: SettingValue };
+
+/** The voice, through the profile's `setVoice`: checked against `listVoices`, resolved once Macro has committed `config/voice.json`. */
+const changeVoice = async (
+  context: Needs,
+  span: TraceSpan,
+  value: SettingValue
+): Promise<SettingChanged> => {
+  if (typeof value !== 'string')
+    throw new Error(
+      `voice takes a model from listVoices, not ${JSON.stringify(value)}`
+    );
+  const before = await readVoice(context.voiceSetting);
+  const previous = before.kind === 'read' ? before.model : undefined;
+  const { model } = await setVoice(context, { voice: value });
+  span.set('agent.settings.changed', model !== previous);
+  return { key: voiceSettingKey, value: model, previous };
+};
+
+const changeBehavior = async (
+  {
+    behaviorSettings,
+    commit,
+  }: Pick<Needs, 'behaviorSettings'> & { readonly commit: CommitSetting },
+  span: TraceSpan,
+  key: BehaviorSettingKey,
+  input: SettingValue
+): Promise<SettingChanged> => {
+  const before = await behaviorSettings.read();
+  const next = BehaviorSettings.safeParse({
+    ...before.settings,
+    [key]: input,
+  });
+  if (input === undefined || !next.success)
+    throw new Error(
+      `${key} takes ${valueKind(key)}, not ${JSON.stringify(input)}`
+    );
+  await behaviorSettings.write(behaviorText(next.data));
+
+  // The confirmation is what the readers will read, not what was written.
+  const after = await behaviorSettings.read();
+  const value = after.settings[key];
+  span.set('agent.settings.changed', value !== before.settings[key]);
+  if (value !== input) {
+    span.fail?.('not_applied');
+    throw new Error(
+      `${key} still reads ${value}: ${after.problem ?? 'the file did not take the change'}`
+    );
+  }
+  // Its own commit, so a settings change never leaves the brain dirty (a
+  // migration that touches the file would refuse to run).
+  const committed = await commit(`set ${key} to ${String(value)}`);
+  span.set('agent.settings.commit', committed.result);
+  return { key, value, previous: before.settings[key], commit: committed };
 };
 
 /** `setMySetting`'s work, with the commit given: the capability commits through the agent's own git. */
 export const changeSetting = (
-  {
-    behaviorSettings,
-    trace,
-    commit,
-  }: Needs & { readonly commit: CommitSetting },
-  input: { readonly key: SettingKey; readonly value: SettingValue }
+  context: Needs & { readonly commit: CommitSetting },
+  input: SettingInput
 ): Promise<SettingChanged> =>
-  trace('agent.settings.set', async (span) => {
+  context.trace('agent.settings.set', async (span) => {
     const key = SettingKey.safeParse(input.key);
     if (!key.success)
       throw new Error(
         `no setting ${JSON.stringify(input.key)}: the settings are ${SettingKey.options.join(', ')}`
       );
     span.set('agent.settings.key', key.data);
-
-    const before = await behaviorSettings.read();
-    const next = BehaviorSettings.safeParse({
-      ...before.settings,
-      [key.data]: input.value,
-    });
-    if (input.value === undefined || !next.success)
-      throw new Error(
-        `${key.data} takes ${valueKind(key.data)}, not ${JSON.stringify(input.value)}`
-      );
-    await behaviorSettings.write(behaviorText(next.data));
-
-    // The confirmation is what the readers will read, not what was written.
-    const after = await behaviorSettings.read();
-    const value = after.settings[key.data];
-    span.set('agent.settings.changed', value !== before.settings[key.data]);
-    if (value !== input.value) {
-      span.fail?.('not_applied');
-      throw new Error(
-        `${key.data} still reads ${value}: ${after.problem ?? 'the file did not take the change'}`
-      );
-    }
-    // Its own commit, so a settings change never leaves the brain dirty (a
-    // migration that touches the file would refuse to run).
-    const committed = await commit(`set ${key.data} to ${String(value)}`);
-    span.set('agent.settings.commit', committed.result);
-    return {
-      key: key.data,
-      value,
-      previous: before.settings[key.data],
-      commit: committed,
-    };
+    return match(key.data)
+      .with(voiceSettingKey, () => changeVoice(context, span, input.value))
+      .with(P.when(isBehaviorSettingKey), (behaviorKey) =>
+        changeBehavior(context, span, behaviorKey, input.value)
+      )
+      .exhaustive();
   });
 
 /**
- * Changes one setting (`mySettings` lists them) and confirms it: writes
- * `config/behavior.json`, reads it back, commits that file alone
- * (`chore(settings): set <key> to <value>`; it doesn't push), and returns
- * the value now in force, the one before and the commit. Throws for a key
- * that isn't a setting or a value it can't take.
+ * Changes one setting (`mySettings` lists them) and confirms it, returning
+ * the value now in force and the one before. A behavior setting is written
+ * to `config/behavior.json`, read back and committed alone
+ * (`chore(settings): set <key> to <value>`; it doesn't push), with the
+ * commit returned. `voice` takes a `model` from `listVoices` and is saved as
+ * `setVoice` saves it: Macro commits `config/voice.json`, and this resolves
+ * once it has. Throws for a key that isn't a setting or a value it can't take.
  *
  * When your owner asks you to behave differently, record the instruction as
  * always (`AGENT.md`'s standing instructions, your notes); if a setting
@@ -148,11 +230,13 @@ export const changeSetting = (
  */
 export const setMySetting = (
   context: Needs & RepositoryNeeds,
-  input: { readonly key: SettingKey; readonly value: SettingValue }
+  input: SettingInput
 ): Promise<SettingChanged> =>
   changeSetting(
     {
       behaviorSettings: context.behaviorSettings,
+      voiceSetting: context.voiceSetting,
+      profile: context.profile,
       trace: context.trace,
       commit: (subject) =>
         commitChanges(
@@ -167,11 +251,11 @@ export const setMySetting = (
 export const settingsModule = module({
   name: 'settings',
   summary:
-    'How you behave where your code decides it (greeting on calls, the typing indicator, mail reports, how fast you type in the browser): read your settings and change one when your owner asks.',
+    'How you behave where your code decides it (greeting on calls, the typing indicator, mail reports, how fast you type in the browser, your call voice): read your settings and change one when your owner asks.',
   file: import.meta.path,
   functions: { mySettings, setMySetting },
 });
 
 export const settingsCapabilities = behavior<
-  SettingsContext & RepositoryNeeds
+  SettingsContext & ProfileContext & RepositoryNeeds
 >().capability(settingsModule);

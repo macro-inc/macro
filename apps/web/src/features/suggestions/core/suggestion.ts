@@ -166,6 +166,72 @@ export function draftOrigin(
   return undefined;
 }
 
+/**
+ * `feed` with the draft `draftId` gone from the cards that link it, as the
+ * server answers once the draft is deleted or sent.
+ */
+export function withoutDraft(
+  feed: SuggestionFeed,
+  draftId: string
+): SuggestionFeed {
+  return {
+    ...feed,
+    suggestions: feed.suggestions.map((suggestion) => {
+      if (suggestion.kind !== 'entity' || suggestion.draft?.partId !== draftId)
+        return suggestion;
+      const { draft: _gone, ...rest } = suggestion;
+      return rest;
+    }),
+  };
+}
+
+/** A draft change Mail publishes, as For you reads it. */
+export type MailDraftChange = {
+  draftId: string;
+  deleted?: boolean;
+  queued?: boolean;
+  sent?: boolean;
+  restoration?: { originalDraftId: string };
+};
+
+export type DraftChangeEffect =
+  | { kind: 'none' }
+  | { kind: 'read' }
+  | {
+      kind: 'drop';
+      feed: SuggestionFeed;
+      read: 'now' | 'not-yet' | 'until-answered';
+      suggestionId: string;
+    };
+
+/**
+ * What a draft change in Mail does to For you. A deleted or sent draft leaves
+ * the card that links it at once, and the feed is read once the server has
+ * the change: not for a delete still queued behind an earlier write, which the
+ * read would find, and after a send until the server closes its suggestion.
+ * Scheduling and unscheduling leave a draft unsent, so they change nothing.
+ */
+export function draftChangeEffect(
+  feed: SuggestionFeed,
+  change: MailDraftChange
+): DraftChangeEffect {
+  if (change.restoration) {
+    const linked =
+      draftOrigin(feed, change.restoration.originalDraftId) ??
+      draftOrigin(feed, change.draftId);
+    return linked ? { kind: 'read' } : { kind: 'none' };
+  }
+  if (!change.deleted && !change.sent) return { kind: 'none' };
+  const origin = draftOrigin(feed, change.draftId);
+  if (!origin) return { kind: 'none' };
+  return {
+    kind: 'drop',
+    feed: withoutDraft(feed, change.draftId),
+    read: change.sent ? 'until-answered' : change.queued ? 'not-yet' : 'now',
+    suggestionId: origin.suggestion.id,
+  };
+}
+
 /** How long someone has waited, in whole hours or days; nothing under an hour. */
 export function waitingFor(
   since: string,

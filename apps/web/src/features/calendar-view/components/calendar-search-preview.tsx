@@ -33,7 +33,7 @@ export function formatEventWhen(
   if (time.kind === 'allDay') {
     const date = parseLocalDate(time.startDate);
     return date
-      ? `${formatDateLabel(date)} · ${t('calendar.searchAllDay')}`
+      ? t('calendar.upcomingAllDay', { day: formatDateLabel(date) })
       : '';
   }
   const start = new Date(time.startsAt);
@@ -114,7 +114,7 @@ export function CalendarEventPreviewContent(props: {
               <RepeatIcon
                 aria-hidden={false}
                 class="size-3 shrink-0 text-ink-muted"
-                aria-label={t('calendar.composerRepeats')}
+                aria-label={t('calendar.searchRepeats')}
               />
             </Show>
           </div>
