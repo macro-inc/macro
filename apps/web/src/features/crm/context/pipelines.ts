@@ -15,7 +15,7 @@ export type PipelinesSource = {
   pipelines: Accessor<Pipeline[]>;
   loading: Accessor<boolean>;
   error: Accessor<boolean>;
-  /** When the listed pipelines were read from the server; unset until a list is ready. */
+  /** When the listed pipelines were read from the server; unset until the server has returned a list. */
   readAt: Accessor<number | undefined>;
   refresh(): Promise<void>;
   create(input: NewPipeline): Promise<Pipeline>;

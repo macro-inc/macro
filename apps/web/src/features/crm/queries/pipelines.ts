@@ -70,7 +70,8 @@ export function createHasPipelines(
 
 /**
  * Writes a local change to a cached pipeline list. It keeps the read time of
- * the list it changes, so `readAt` moves only when the server is read.
+ * the list it changes, so `readAt` moves only when the server is read; a list
+ * the server has not returned yet keeps none.
  */
 export function patchPipelineList(
   client: QueryClient,
@@ -78,7 +79,7 @@ export function patchPipelineList(
   change: (before: Pipeline[] | undefined) => Pipeline[] | undefined
 ) {
   client.setQueryData<Pipeline[]>(queryKey, change, {
-    updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt,
+    updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt ?? 0,
   });
 }
 
@@ -122,7 +123,10 @@ export function createPipelinesSource(
     pipelines: () => (queryReadyGate(query) ? query.data : []),
     loading: () => query.isLoading,
     error: () => query.isError,
-    readAt: () => (queryReadyGate(query) ? query.dataUpdatedAt : undefined),
+    readAt: () =>
+      queryReadyGate(query) && query.dataUpdatedAt > 0
+        ? query.dataUpdatedAt
+        : undefined,
     refresh,
     create: async (input) => {
       const canCache = captureQueryAuthorization();

@@ -163,3 +163,40 @@ it.each(['create', 'rename', 'trash', 'share'] as const)(
     expect(client.getQueryData(key)).not.toEqual([pipeline]);
   }
 );
+
+it('gives a list the server has not returned yet no read time, even once a create fills it', async () => {
+  const read =
+    Promise.withResolvers<
+      Awaited<ReturnType<typeof storageServiceClient.listCrmPipelines>>
+    >();
+  vi.mocked(storageServiceClient.listCrmPipelines).mockReturnValue(
+    read.promise
+  );
+  vi.mocked(storageServiceClient.createCrmPipeline).mockResolvedValue(
+    ok({ ...pipeline, id: 'created', name: 'Created' })
+  );
+  const reset = client.resetQueries({ queryKey: key });
+  await source.create({
+    name: 'Created',
+    recordType: 'company',
+    sharing: 'private',
+  });
+  await vi.waitFor(() =>
+    expect(source.pipelines().map(({ id }) => id)).toEqual(['created'])
+  );
+  expect(source.readAt()).toBeUndefined();
+  read.resolve(ok([pipeline]));
+  await reset;
+  await vi.waitFor(() => expect(source.readAt()).toBeGreaterThan(0));
+
+  const unopened = crmKeys.pipelines('other-team').queryKey;
+  vi.mocked(storageServiceClient.createCrmPipeline).mockResolvedValue(
+    ok({ ...pipeline, id: 'elsewhere', teamId: 'other-team' })
+  );
+  await source.create({
+    name: 'Elsewhere',
+    recordType: 'company',
+    sharing: 'private',
+  });
+  expect(client.getQueryState(unopened)?.dataUpdatedAt).toBe(0);
+});
