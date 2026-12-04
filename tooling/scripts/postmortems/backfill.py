@@ -67,6 +67,8 @@ WORKSPACE_LINK = re.compile(
 )
 MENTION = re.compile(r"(?<![\w`/.@])@([A-Za-z0-9][A-Za-z0-9-]*)(?![\w/.-])")
 ALLOWED_MENTIONS = frozenset({"mention", "mentions", "coderabbitai", "dependabot", "github-actions", "copilot", "claude", "cursor"})
+# The shared PII scan allows the company domain; a postmortem names no one.
+COMPANY_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@macro\.(?:com|local)\b", re.IGNORECASE)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 BOT_BLOCK = re.compile(r"<!--\s*CURSOR_SUMMARY\s*-->.*?<!--\s*/CURSOR_SUMMARY\s*-->", re.DOTALL)
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)|<img[^>]*>|<video[^>]*>.*?</video>", re.DOTALL | re.IGNORECASE)
@@ -265,6 +267,9 @@ def scrub(text: str, exceptions: scan.Exceptions) -> tuple[str, bool]:
             text = text.replace(finding.value, replacement)
             changed = True
 
+    text, count = COMPANY_EMAIL.subn("user@example.com", text)
+    changed |= count > 0
+
     def mention(match: re.Match[str]) -> str:
         nonlocal changed
         if match.group(1).lower() in ALLOWED_MENTIONS:
@@ -277,7 +282,7 @@ def scrub(text: str, exceptions: scan.Exceptions) -> tuple[str, bool]:
 
 
 def unsafe(text: str, exceptions: scan.Exceptions) -> bool:
-    return bool(scan.scan_text(text, exceptions) or SUPPORT_LINK.search(text) or WORKSPACE_LINK.search(text))
+    return bool(COMPANY_EMAIL.search(text) or scan.scan_text(text, exceptions) or SUPPORT_LINK.search(text) or WORKSPACE_LINK.search(text))
 
 
 def truncate(text: str, url: str) -> str:
