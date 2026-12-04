@@ -54,12 +54,17 @@ overflow count, with a shared tooltip naming every option and screen-reader
 text naming the rest; a long first option keeps a few letters however short
 the line. Each side leads with an option the other side lacks, so adding one
 option names it rather than the oldest pick. The screen's property name now
-gives way first, as the panel's does.
+gives way first, as the panel's does. The phrase's words sit in the line
+itself rather than in a box of their own, so on a narrow line each keeps its
+floor (the name 3ch, a long value 6ch) and the line clips at its right edge;
+an earlier version let the phrase box shrink below its words, and a long
+single option drew over the "on" after it.
 
 ## How it was found
 
 The dev check of #13639, with a throwaway multi-select of four long options on
-a person.
+a person. The overlap came from this PR's own dev walk: a long property name
+with a long single option on a phone's Activity screen.
 
 ## Prevention
 
@@ -69,7 +74,10 @@ Activity screen shows the first option's letters and a whole "+3" whose
 tooltip names every option, and names an added option; a narrow screen (a
 phone, a 400px split) lists the options under the line and keeps a single
 value whole while a long property name gives way; a narrow AI tool card keeps
-the first option's letters. Each fails on main.
+the first option's letters; a long single option keeps its letters on a 390px
+and a 360px screen. Each fails on main. A last test narrows the screen, the
+split and the card step by step (to 300px and 260px) and checks that no word of
+any line draws over the next.
 
 ## Prior art
 
