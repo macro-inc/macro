@@ -347,6 +347,16 @@ the gateway `/email` prefix.
   (`pubsub::util::sqlstate`).
 - gmail_ops moves transient Gmail failures to the retry queue like rate limits;
   the primary queue dead-letters after three receives.
+- gmail_ops records why an operation goes back to the retry queue as
+  `retry_reason` (`turn_wait`, `local_quota`, `provider_rate_limited`,
+  `unavailable`, `credentials_unavailable`) on its `inner_process_message`
+  span and on the info event for the move, with `queue` (`primary` or
+  `retry`). Each send of an INBOX, TRASH or SPAM write logs one info event,
+  `Gmail folder label write sent`, with whether a newer write on another of
+  those labels of its messages was already staged (`newer_folder_write`,
+  `newer_labels`): nothing orders writes on different labels, so such a send
+  can reach Gmail after the newer write. Both are unsampled counts; keep them
+  to opaque ids.
 - Every contacts producer (address-book sync, inbox sync, the backfill's sent
   seed and contacts step, the Outlook projection, `bin/backfill_contacts`)
   publishes through `composition::ContactsProducer`: the legacy
