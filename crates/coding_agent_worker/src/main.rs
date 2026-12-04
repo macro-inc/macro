@@ -33,6 +33,7 @@ mod handoff;
 mod harness;
 #[cfg(unix)]
 mod herdr;
+mod legacy_models;
 mod log_file;
 mod outbound;
 mod profiles;

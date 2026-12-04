@@ -54,6 +54,55 @@ async fn connected_probe_initializes_and_opens_without_prompting() {
 }
 
 #[tokio::test]
+async fn connected_probe_reads_a_legacy_model_catalog() {
+    // An agent that predates config options lists its models only in the
+    // unstable `models` field.
+    let (client_channel, agent_channel) = Channel::duplex();
+    let agent = tokio::spawn(
+        Agent
+            .builder()
+            .on_receive_request(
+                async |request: InitializeRequest, responder, _connection| {
+                    responder.respond(InitializeResponse::new(request.protocol_version))
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_request(
+                async |_: OpenSession, responder, _connection| {
+                    responder.respond(serde_json::json!({
+                        "sessionId": "probe",
+                        "models": {
+                            "availableModels": [
+                                {"modelId": "fast", "name": "Fast"},
+                                {"modelId": "good", "name": "Good"}
+                            ],
+                            "currentModelId": "good"
+                        }
+                    }))
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .connect_to(agent_channel),
+    );
+
+    let options = probe_channel(
+        client_channel,
+        Path::new("/workspace"),
+        Duration::from_secs(1),
+    )
+    .await
+    .expect("probe should complete");
+
+    let category = agent_client_protocol::schema::v1::SessionConfigOptionCategory::Model;
+    let expected: Vec<SessionConfigOption> = model_options("good")
+        .into_iter()
+        .map(|option| option.category(category.clone()))
+        .collect();
+    assert_eq!(options, expected);
+    agent.abort();
+}
+
+#[tokio::test]
 async fn connected_probe_is_bounded() {
     let (client_channel, _silent_peer) = Channel::duplex();
 

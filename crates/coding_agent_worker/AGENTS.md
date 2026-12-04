@@ -60,6 +60,14 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   (`src/harness.rs`) prefixes to each new session's first prompt — macrod
   version, workspace, forwarded MCP servers, permission bypass, listing only
   what the session has. General Macro guidance stays in the `SelfKnowledge` tool.
+- `src/legacy_models.rs`: agents that predate session config options (Hermes
+  0.21, for one) list their models only in the unstable `models` catalog of a
+  session's opening answer and switch them with `session/set_model`. For such
+  a session the bridge adds a `model` select built from that catalog (the
+  model probe does too), sends Macro's `set_config_option` for it as
+  `session/set_model`, and answers with the full options, the chosen model
+  current. An agent that advertises its own `model` option passes through
+  untouched.
 - `src/codex_policy.rs`: the bridge rewrites Codex's refusal of a sandbox
   mode its host policy forbids (JSON-RPC -32603 whose `data.details` is
   Codex's ``invalid value for `sandbox_mode` `` constraint error) into a
