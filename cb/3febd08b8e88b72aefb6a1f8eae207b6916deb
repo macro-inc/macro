@@ -1,0 +1,62 @@
+apps/web/tauri/desktop-cef/AGENTS.md
+  s_5112c4619e2dd5::t_ef262eec38b790 91-97
+checks/tests/test_native_build_inputs.py
+  s_5112c4619e2dd5::t_f716702eb1da90 1-151
+checks/checks/python/native_build_inputs.py
+  s_5112c4619e2dd5::t_e84af55ef93410 1-299
+  s_db2cff0e3940ac::t_f733618f4e9a25 300-330
+.github/workflows/pr-ci.yml
+  s_43ab34a2e1da95::t_2dbd9ecdd6208a 511
+nix/tauri-desktop.nix
+  s_975b3cf6328b3d::t_57fbc219e3cc45 510-512
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_conventions.rs
+  s_931fae5e9af16d::t_4c89771bd44e99 29-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cb3febd08b8e88b72aefb6a1f8eae207b6916deb",
+  "prompts": {},
+  "sessions": {
+    "s_43ab34a2e1da95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "821dd7ba-4044-463c-bf2f-7b1c4804bfb0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5112c4619e2dd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec1750de-f4f7-4d0c-9a79-ff29199bca9a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_931fae5e9af16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0afa8e06-672e-4aa7-80f8-3618e4de7242",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_975b3cf6328b3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dfd4d19-38de-4064-8b5f-7e02e73ba573",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

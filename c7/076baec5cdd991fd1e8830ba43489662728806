@@ -1,0 +1,18 @@
+apps/web/src/features/call-settings/call-settings.tsx
+  h_659b58cf3b37bf 13
+apps/web/src/lib/core/constant/settingsTabsConfig.tsx
+  h_659b58cf3b37bf 35,437
+docs/agent-guide/settings.md
+  h_659b58cf3b37bf 211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c7076baec5cdd991fd1e8830ba43489662728806",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

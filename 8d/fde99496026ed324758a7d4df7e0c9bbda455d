@@ -1,0 +1,45 @@
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx
+  s_7f8574b2e66784::t_37b1ca9cf5b582 74,94,1415,1423,1425-1450,1464-1513
+  s_7f8574b2e66784::t_1f42607e95533f 1451-1463
+  s_7f8574b2e66784::t_ebad58453433f8 1514
+  s_7f8574b2e66784::t_8e5456042452a6 1278-1283,1304-1313,1416-1422,1424
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.test.tsx
+  s_7f8574b2e66784::t_38d281c461e13c 457-494,496-508,510-523
+  s_7f8574b2e66784::t_8e5456042452a6 495,509
+apps/web/src/lib/core/component/LexicalMarkdown/utils/markdown-sections.test.ts
+  s_81a84d80138e34::t_9fe5ac31a881c2 1-52,56-80
+  s_7f8574b2e66784::t_53773bbebb18e4 53-55
+apps/web/src/lib/core/component/LexicalMarkdown/utils/markdown-sections.ts
+  s_81a84d80138e34::t_35a4d5629ec740 1-90
+docs/agent-guide/ai-chat.md
+  s_7f8574b2e66784::t_6af91b6f742774 2415-2419,2421-2423
+  s_7f8574b2e66784::t_0a20e0211284d6 2420
+apps/web/src/features/block-agent/component/parts/TextPart.tsx
+  s_7f8574b2e66784::t_8e5456042452a6 3,42-44
+apps/web/src/features/block-agent/component/parts/TextPart.test.tsx
+  s_7f8574b2e66784::t_8e5456042452a6 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8dfde99496026ed324758a7d4df7e0c9bbda455d",
+  "prompts": {},
+  "sessions": {
+    "s_7f8574b2e66784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f531f61-566f-4b84-bd3c-c78260ba6419",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_81a84d80138e34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0fed2560-2947-47e5-9896-88a8b76d936c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

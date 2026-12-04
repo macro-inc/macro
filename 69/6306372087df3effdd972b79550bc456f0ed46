@@ -1,0 +1,29 @@
+.agents/skills/git/SKILL.md
+  s_e7c146f8110fa4::t_f29ed4ea246510 79
+  s_e7c146f8110fa4::t_e345be6ad3173f 68-69
+  s_e7c146f8110fa4::t_355b9f97399870 80-82
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/pr_privacy_check.sh
+  s_e7c146f8110fa4::t_f29ed4ea246510 2-6,52,54-55,84-87,90
+  s_e7c146f8110fa4::t_e345be6ad3173f 53
+.github/workflows/pr-privacy-check.yml
+  s_e7c146f8110fa4::t_36a170526729fa 30-34,80-83,112-115,118
+tooling/xtask/crates/xtask_workflows/src/workflows/pr_privacy_check.rs
+  s_e7c146f8110fa4::t_f29ed4ea246510 3
+  s_e7c146f8110fa4::t_e345be6ad3173f 4-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "696306372087df3effdd972b79550bc456f0ed46",
+  "prompts": {},
+  "sessions": {
+    "s_e7c146f8110fa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd52abe7-479d-4345-b21a-2435a4a73ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

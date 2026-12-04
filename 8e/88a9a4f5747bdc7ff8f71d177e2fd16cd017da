@@ -1,0 +1,25 @@
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createPrivateLink.ts
+  s_e87f320bdf3bbc::t_f42e2b9f358f64 18
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_e87f320bdf3bbc::t_b0dd892313571f 84200
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_e87f320bdf3bbc::t_dfedac8451c0d7 41227
+packages/sdk/specs/storage.json
+  s_e87f320bdf3bbc::t_b519b68a0a2555 41227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8e88a9a4f5747bdc7ff8f71d177e2fd16cd017da",
+  "prompts": {},
+  "sessions": {
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

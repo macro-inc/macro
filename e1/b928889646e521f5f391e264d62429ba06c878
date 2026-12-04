@@ -1,0 +1,183 @@
+crates/agent_monitor/src/outbound/transcripts.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-697
+crates/agent_monitor/src/outbound/git.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-656
+crates/agent_monitor/src/client.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-200
+crates/agent_monitor/src/domain/pricing.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-185
+crates/agent_monitor/src/outbound/transcripts/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-60
+crates/agent_monitor/src/domain/model.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1207
+crates/agent_monitor/src/outbound/macrod_sessions/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-43
+crates/agent_monitor/proto/agent_monitor.proto
+  s_7653959566160f::t_39ad5d37949ed7 1-427
+crates/agent_monitor/src/outbound/github/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-476
+crates/agent_monitor/src/inbound/grpc.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-341
+crates/agent_monitor/src/domain/clock.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-21
+crates/agent_monitor/src/outbound/local.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-111
+crates/agent_monitor/src/outbound/hc/parse.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-338
+deny.toml
+  s_7653959566160f::t_ed16972d29feff 139-141,223
+crates/agent_monitor/src/outbound/git/assemble/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-450
+crates/agent_monitor/src/outbound/git/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-564
+crates/agent_monitor/AGENTS.md
+  s_7653959566160f::t_39ad5d37949ed7 1-133
+crates/agent_monitor/src/outbound/pr_create/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-44
+crates/agent_monitor/src/outbound/demo/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-108
+crates/agent_monitor/src/outbound/tail/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-112
+crates/agent_monitor/src/outbound/watch/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-22
+Cargo.toml
+  s_7653959566160f::t_ed16972d29feff 30,421,539-541
+crates/agent_monitor/fixtures/github/response.json
+  s_7653959566160f::t_39ad5d37949ed7 1-35
+crates/agent_monitor/src/outbound/transcript_feed/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-197
+crates/agent_monitor/src/lib.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-22
+crates/agent_monitor/src/outbound/test_support.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-96
+crates/agent_monitor/src/outbound/macrod_sessions.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-142
+crates/agent_monitor/fixtures/codex/2030/01/01/rollout-2030-01-01T10-00-00-0aaaaaaa-1111-7222-8333-444444444444.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-9
+crates/agent_monitor/src/outbound/pr_create.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-223
+crates/agent_monitor/src/domain/pricing/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-102
+crates/agent_monitor/src/domain/source.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-125
+crates/agent_monitor/fixtures/feed/rollout-2026-01-02T10-00-00-00000000-0000-7000-8000-000000000001.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-8
+crates/agent_monitor/src/proto.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1094
+crates/agent_monitor/src/domain/supervisor.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-83
+crates/agent_monitor/src/outbound/demo.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1423
+crates/agent_monitor/src/outbound/transcript_feed.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-495
+crates/agent_monitor/src/outbound/run_records.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-167
+crates/agent_monitor/src/outbound/demo/repo.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-506
+crates/agent_monitor/src/outbound/git/backend.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-340
+crates/agent_monitor/src/outbound/watch.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-91
+crates/agent_monitor/src/outbound/codex_rollouts/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-172
+crates/agent_monitor/examples/monitor.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-223
+crates/agent_monitor/src/outbound/claude_registry/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-94
+crates/agent_monitor/src/domain/model/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-19
+crates/agent_monitor/Cargo.toml
+  s_7653959566160f::t_39ad5d37949ed7 1-55
+crates/agent_monitor/src/inbound.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-3
+crates/agent_monitor/src/outbound/managers/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-79
+crates/agent_monitor/build.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-17
+crates/agent_monitor/fixtures/codex_legacy/rollout-2029-01-01T00-00-00-0bbbbbbb-1111-7222-8333-444444444444.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-4
+crates/agent_monitor/src/domain/join/repos.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-193
+crates/agent_monitor/src/outbound.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-26
+crates/agent_monitor/src/outbound/run_records/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-58
+crates/agent_monitor/src/outbound/github.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-503
+crates/agent_monitor/fixtures/claude/proj-alpha/s-1/subagents/agent-abc.meta.json
+  s_7653959566160f::t_39ad5d37949ed7 1
+crates/agent_monitor/fixtures/claude_prs/proj-beta/s-pr.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-15
+crates/agent_monitor/src/domain/join.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1522
+crates/agent_monitor/src/domain/store.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1052
+crates/agent_monitor/fixtures/codex_prs/2030/01/02/rollout-2030-01-02T10-00-00-0ccccccc-1111-7222-8333-444444444444.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-13
+crates/agent_monitor/src/outbound/tail.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-153
+crates/agent_monitor/fixtures/hc_events.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-12
+crates/agent_monitor/src/trace_context.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-78
+crates/agent_monitor/src/outbound/git/assemble.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-487
+crates/agent_monitor/src/outbound/hc/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-281
+crates/agent_monitor/src/outbound/git/gather.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-112
+crates/agent_monitor/src/domain/join/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1528
+crates/agent_monitor/src/outbound/claude_transcripts.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-519
+crates/agent_monitor/src/domain/store/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-313
+crates/agent_monitor/src/domain.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-10
+crates/agent_monitor/src/outbound/github/query.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-313
+crates/agent_monitor/src/outbound/hc.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-200
+crates/agent_monitor/src/outbound/codex_rollouts.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-373
+crates/agent_monitor/src/domain/observation.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-435
+crates/agent_monitor/src/outbound/records.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-326
+crates/agent_monitor/examples/sources_dump.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-323
+crates/agent_monitor/src/outbound/claude_transcripts/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-323
+crates/agent_monitor/fixtures/claude/proj-alpha/s-1.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-10
+crates/agent_monitor/tests/rpc.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-372
+crates/agent_monitor/src/outbound/managers.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-159
+crates/agent_monitor/fixtures/claude/proj-alpha/s-1/subagents/agent-abc.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-2
+crates/agent_monitor/src/outbound/claude_registry.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-138
+crates/agent_monitor/fixtures/feed/session.jsonl
+  s_7653959566160f::t_39ad5d37949ed7 1-9
+crates/agent_monitor/src/outbound/git/parse.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-155
+crates/agent_monitor/CLAUDE.md
+  s_7653959566160f::t_6cb7849bf42801 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e1b928889646e521f5f391e264d62429ba06c878",
+  "prompts": {},
+  "sessions": {
+    "s_7653959566160f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057b8a1-c39c-4daf-8508-14259b472906",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

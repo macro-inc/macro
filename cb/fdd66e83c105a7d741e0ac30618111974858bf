@@ -1,0 +1,69 @@
+crates/import/src/domain/service/workspace/run/test/fusion.rs
+  s_1ca10a523b18cd::t_b529a13a848440 1-492
+crates/import/Cargo.toml
+  s_1ca10a523b18cd::t_15b780ee1c4058 29,34
+crates/import/src/domain/ports.rs
+  s_1ca10a523b18cd::t_233daf80fda772 1046-1064
+  s_1ca10a523b18cd::t_15b780ee1c4058 73-76
+  s_ef596909423db9::t_67d350e0c1b645 1065
+crates/import/src/domain/service/fusion_workspace/plan/test.rs
+  s_1ca10a523b18cd::t_56a7d471ce243c 289-308,332
+  s_1ca10a523b18cd::t_94984b53b815ac 1-288,309-331,333-361
+crates/import/src/domain/service/fusion_workspace.rs
+  s_1ca10a523b18cd::t_db2d654f9bbdd8 1-226,228-385
+  s_1ca10a523b18cd::t_348b4dfe54bebc 227
+crates/import/src/domain/service/fusion_workspace/plan.rs
+  s_1ca10a523b18cd::t_f6ece31daea952 1-312
+crates/import/src/domain/service/fusion_workspace/test.rs
+  s_1ca10a523b18cd::t_d8b2f0d4ba9193 1-2,4-55
+  s_ef596909423db9::t_1fb5fc96bde491 3
+crates/import/src/domain/service.rs
+  s_1ca10a523b18cd::t_7729254ede2eab 36,327,378,409,438,494-503,557
+  s_ef596909423db9::t_5da90130459f7b 824-825,831,1495-1499
+Cargo.lock
+  s_ef596909423db9::t_bf8a83a42d6afd 11778,11787
+crates/import/src/domain/service/crm_workspace.rs
+  s_ef596909423db9::t_0202efb946816d 222-223
+crates/import/src/domain/service/notion_workspace.rs
+  s_ef596909423db9::t_6202c09cf8fac3 207-209,1001,1077-1095
+crates/import/src/domain/service/notion_workspace/report.rs
+  s_ef596909423db9::t_29baff3c87363b 228-229,242-243,275-276
+crates/import/src/domain/service/notion_workspace/write/database/test.rs
+  s_ef596909423db9::t_e6efde236b80fc 191-202
+crates/import/src/domain/service/tracker_workspace/plan.rs
+  s_ef596909423db9::t_6fb2f77fabbf64 91-92
+crates/import/src/domain/service/workspace.rs
+  s_ef596909423db9::t_c853f725c3483a 133-134,266,287
+crates/import/src/domain/service/workspace/events.rs
+  s_ef596909423db9::t_72a419f533e317 241-244
+crates/import/src/domain/service/workspace/run/test.rs
+  s_ef596909423db9::t_d655687bf8a73f 1094
+crates/import/src/domain/service/workspace/run/test/writer.rs
+  s_ef596909423db9::t_ca62c7ee0a8b36 77-90,111-115,152-174
+crates/import/src/outbound/pg_import_repo/plan.rs
+  s_ef596909423db9::t_75a1b8c3ebc019 659-676
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbfdd66e83c105a7d741e0ac30618111974858bf",
+  "prompts": {},
+  "sessions": {
+    "s_1ca10a523b18cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08628e1a-9935-47cf-97eb-862fcb753364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ef596909423db9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57f290d7-44aa-4f09-ac64-5a605b2eabdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

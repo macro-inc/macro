@@ -1,0 +1,25 @@
+apps/web/src/lib/core/component/AI/constant/model-label.ts
+  s_95990048167d90::t_c3c1cd51aa866d 52-55,57,63-74
+apps/web/src/lib/core/component/AI/constant/model-channels.test.ts
+  s_95990048167d90::t_63750bcd938e3c 72,81-82,87-88,93-94,99-100,108-143
+  s_95990048167d90::t_8cfae9dc1f06b8 1-71,73-80,83-86,89-92,95-98,101-107,144-187
+apps/web/src/lib/core/component/AI/constant/model-channels.ts
+  s_95990048167d90::t_237d49102fd0eb 1-122,126-176,179-303,305-310
+  s_95990048167d90::t_63750bcd938e3c 123-125,177-178,304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2589e6475b7a221af4dbf769a400de524fb9e39a",
+  "prompts": {},
+  "sessions": {
+    "s_95990048167d90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8aa08d4-d98f-408f-a3ad-d1f890f29bbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

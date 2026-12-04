@@ -1,0 +1,45 @@
+.github/kafka-cluster-topics.json
+  s_aee122229f4cfb::t_320c9074048021 22
+crates/macro_event_topics/src/lib.rs
+  s_aee122229f4cfb::t_729cb972b1a41f 113-114
+crates/macro_event_topics/src/test.rs
+  s_aee122229f4cfb::t_ce972a48fddb4b 44
+Cargo.lock
+  s_aee122229f4cfb::t_eaf70e140bb128 762,12225-12245
+Cargo.toml
+  s_aee122229f4cfb::t_86c8f16ce66d41 12-13
+crates/integration_events/AGENTS.md
+  s_aee122229f4cfb::t_a1e0234e3737e0 1-33
+crates/integration_events/CLAUDE.md
+  s_aee122229f4cfb::t_6a12483ac936c4 1
+crates/integration_events/Cargo.toml
+  s_aee122229f4cfb::t_f674d5b81e9fb3 1-15
+crates/integration_events/src/lib.rs
+  s_aee122229f4cfb::t_8c2dda693e4871 1-97
+crates/integration_events/src/test.rs
+  s_aee122229f4cfb::t_b4b5359f94e61c 1-49
+crates/integration_realtime/Cargo.toml
+  s_aee122229f4cfb::t_ab0ba108dd647c 1-10
+crates/integration_realtime/src/lib.rs
+  s_aee122229f4cfb::t_17c513ca0fc5c8 1-4
+services/agent_harness_service/Cargo.toml
+  s_aee122229f4cfb::t_adb71e86cca8d1 141
+static_assets/schema.graphql
+  s_aee122229f4cfb::t_77aa228545fb3f 853-895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d729dac79e921acf22c3e89fea7c7f3be2516631",
+  "prompts": {},
+  "sessions": {
+    "s_aee122229f4cfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f70aa9d-18c0-40fb-8cfb-6d2ad02f8db0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

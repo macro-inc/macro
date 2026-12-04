@@ -1,0 +1,44 @@
+packages/teammate/behavior/capabilities/calls/join.ts
+  s_b06d8e24377092::t_6a4f310cdc4256 133-134,440,493-494,585
+packages/teammate/behavior/capabilities/calls/test/session.test.ts
+  s_b06d8e24377092::t_76b25aebcc5a89 16
+  s_b06d8e24377092::t_d92d3d0b375061 499,512,521,656-663,673-675,681-702
+  s_b06d8e24377092::t_97e20742880fb4 498,500-511,513-520,522
+packages/teammate/behavior/capabilities/calls/test/join.test.ts
+  s_b06d8e24377092::t_6a4f310cdc4256 279-281,325
+  s_b06d8e24377092::t_653bcadab7a951 603-604
+  s_b06d8e24377092::t_96fbd3dad8f02e 146
+packages/teammate/behavior/capabilities/calls/test/news.test.ts
+  s_b06d8e24377092::t_76b25aebcc5a89 213-217,233-239
+  s_b06d8e24377092::t_d30ea43ae035ed 5,10,177-212,218-232,240-263
+packages/teammate/behavior/capabilities/calls/session.ts
+  s_b06d8e24377092::t_635e48d7e607f3 203,216-217,279,313-316,323-339,374,376-378,383-413,462,470,474-475,503,507
+packages/teammate/behavior/capabilities/chat/test/links.test.ts
+  s_b06d8e24377092::t_76b25aebcc5a89 52-71
+packages/teammate/behavior/capabilities/calls/news.ts
+  s_b06d8e24377092::t_825c7983e8eae4 112,128,133,136,140,147-210,243-245,262-264,287-288,290,293-303
+  s_b06d8e24377092::t_76b25aebcc5a89 246-260
+packages/teammate/behavior/capabilities/chat/links.ts
+  s_b06d8e24377092::t_9c851bd672bb55 98-107,110-111,117-118
+  s_b06d8e24377092::t_76b25aebcc5a89 116
+packages/teammate/behavior/capabilities/calls/context/voiceLive.ts
+  s_b06d8e24377092::t_122ed7c64576fa 93-94,99,107-108,110,366-374,379-398,401,413-417,452,491-494,497
+  s_b06d8e24377092::t_6a4f310cdc4256 31
+  s_b06d8e24377092::t_76b25aebcc5a89 42-48,375-378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "59a05e3ab47cb3077be5b287aed57a135c001638",
+  "prompts": {},
+  "sessions": {
+    "s_b06d8e24377092": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33948024-498f-4d48-a6fe-23641fd35a9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

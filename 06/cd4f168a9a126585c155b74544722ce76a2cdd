@@ -1,0 +1,23 @@
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_003d465c02c1f5::t_4777b53128e329 9-13,20-21
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_003d465c02c1f5::t_4777b53128e329 8
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_4777b53128e329 24-25,248,273-274,279-282,296,310,318-322,338
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "06cd4f168a9a126585c155b74544722ce76a2cdd",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

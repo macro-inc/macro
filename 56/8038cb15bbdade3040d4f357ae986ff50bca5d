@@ -1,0 +1,45 @@
+.sqlx/query-0a81a75b24c12de70c3a0e852ff1bcca6e83aa31da7e0b713e6ccc5e686d85c5.json
+  s_d945af0b541199::t_03b0d1eb124e4c 1-23
+.sqlx/query-af837cf547c61effe2f6a03388493f84ec654ed80c68b6f16bdb6b43ef673585.json
+  s_d945af0b541199::t_840419cd61c118 3,8-9,73
+crates/agent_harness/src/domain/service/test.rs
+  s_d945af0b541199::t_bbb0fb1f4f1811 299,584,677-678
+crates/agent_harness/src/domain/service/test/reattach.rs
+  s_d945af0b541199::t_b3177f077c1f12 298
+crates/agent_session/AGENTS.md
+  s_d945af0b541199::t_5bc7e5c5f19037 150-153,251-253
+crates/agent_session/src/domain/work_registration.rs
+  s_d945af0b541199::t_9e0cc8cf1ed5ad 204-210,505-506,509,511,513,518-521,524,531-537,541-558,560,565,568,580,589,596
+crates/agent_session/src/domain/work_registration/test.rs
+  s_d945af0b541199::t_e211ea613e5ccf 83-90
+crates/agent_session/src/outbound/postgres/test/work_registration.rs
+  s_d945af0b541199::t_2a8a9b472cbe15 359-363,398-403
+crates/agent_session/src/outbound/postgres/warm.rs
+  s_d945af0b541199::t_bdf0b38f060941 41,49,52,81
+crates/agent_session/src/outbound/postgres/work_registration.rs
+  s_d945af0b541199::t_e2a3fffccd6c73 220-241
+crates/soup_realtime/AGENTS.md
+  s_d945af0b541199::t_eadc0cf6bd0546 6-7,39,93-95
+crates/soup_realtime/README.md
+  s_d945af0b541199::t_bab0d140b0b3bb 3,5
+crates/soup_realtime/src/outbound/agent_sessions.rs
+  s_d945af0b541199::t_ef37ec3c56dc82 2
+services/agent_harness_service/src/lib.rs
+  s_d945af0b541199::t_93936747bffdbe 128,372-373,450,458,980,985,2184,2189,2708,2713
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "568038cb15bbdade3040d4f357ae986ff50bca5d",
+  "prompts": {},
+  "sessions": {
+    "s_d945af0b541199": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b464fcca-a428-4306-ad2f-bb7d6a2923a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

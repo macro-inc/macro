@@ -1,0 +1,25 @@
+crates/prompt/src/code_mode.rs
+  s_121c9dceb020da::t_024778a79e4c7a 8
+crates/folds/agent_fold/src/domain/model/segment/test.rs
+  s_121c9dceb020da::t_c1832528940f35 463
+crates/scheduled_action/bench/arms.ts
+  s_121c9dceb020da::t_21522b8ddc63f6 144
+docs/agent-guide/ai-chat.md
+  s_121c9dceb020da::t_d984ad0425d207 1772
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "34d99193f4bd13c2ca6162c9b3e1ef1dfc9148b9",
+  "prompts": {},
+  "sessions": {
+    "s_121c9dceb020da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75bf7602-ce24-4880-92c2-f7859172a314",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

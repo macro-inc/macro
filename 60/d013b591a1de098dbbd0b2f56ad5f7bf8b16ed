@@ -1,0 +1,23 @@
+crates/agent_inmem/src/domain/agent.rs
+  s_c43dd95e4ae3f2::t_a950db90b1b15b 1079-1085,1162,1244-1247,1249,1255-1258,1261-1264
+crates/agent_inmem/src/domain/agent/test.rs
+  s_c43dd95e4ae3f2::t_a950db90b1b15b 2747-2751,2775-2777,2780-2805,2807-2819,2845-2846
+apps/web/src/features/block-agent/debug/Gallery.tsx
+  s_c43dd95e4ae3f2::t_c2267004a888da 1289-1297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "60d013b591a1de098dbbd0b2f56ad5f7bf8b16ed",
+  "prompts": {},
+  "sessions": {
+    "s_c43dd95e4ae3f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85b8cf81-3e22-4bf6-b590-219fd1499292",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

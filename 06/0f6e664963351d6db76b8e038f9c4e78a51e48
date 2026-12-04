@@ -1,0 +1,80 @@
+crates/dynamic_ui/src/lib.rs
+  s_6a0da74a55e580::t_3183344e2f7564 80,85-104
+  s_6a0da74a55e580::t_b8540ce718c40b 105-106
+  s_6a0da74a55e580::t_f37a7f26d0f72f 26
+services/agent_harness_service/src/lib.rs
+  s_6a0da74a55e580::t_7aee29960896e1 1833-1834
+crates/dynamic_ui/src/decode.rs
+  s_6a0da74a55e580::t_9a60ba6eee9e23 11,16-17,19-26,28-30,38,44-49,126,141-144,220-229
+  s_6a0da74a55e580::t_97c317d5dd6bb0 27
+crates/agent_code_mode/src/domain/reviews/views.rs
+  s_6a0da74a55e580::t_97c317d5dd6bb0 84-89
+crates/prompt/src/code_mode.rs
+  s_6a0da74a55e580::t_6a1856c88594b2 31
+crates/ai_tools/src/generative_ui.rs
+  s_6a0da74a55e580::t_9a60ba6eee9e23 2-4
+  s_6a0da74a55e580::t_ccb7eaf1c5638f 6
+crates/agent_code_mode/src/inbound/toolset/session/present_generative_ui.md
+  s_6a0da74a55e580::t_6a1856c88594b2 1
+crates/agent_code_mode/src/domain.rs
+  s_6a0da74a55e580::t_ccb7eaf1c5638f 15-17
+crates/ai_tools/src/generative_ui/test.rs
+  s_6a0da74a55e580::t_9a60ba6eee9e23 2
+crates/dynamic_ui/src/present_view.md
+  s_6a0da74a55e580::t_74ef0bedc59981 1,4-5
+  s_6a0da74a55e580::t_411b379cb9c9c4 6
+crates/dynamic_ui/src/view.rs
+  s_6a0da74a55e580::t_6a1856c88594b2 237-242
+  s_6a0da74a55e580::t_7b84f38086619e 10,190-191,193
+  s_6a0da74a55e580::t_57c18a71970041 264-266,268-270,275-276
+crates/ai_tools/src/lib.rs
+  s_6a0da74a55e580::t_ccb7eaf1c5638f 75
+  s_6a0da74a55e580::t_8d993b4fb7ab09 66
+crates/ai_tools/src/display_results.rs
+  s_6a0da74a55e580::t_9a60ba6eee9e23 46
+crates/folds/agent_fold/src/domain/model/search.rs
+  s_6a0da74a55e580::t_7b84f38086619e 9,395
+crates/agent_code_mode/src/domain/generative_ui.rs
+  s_6a0da74a55e580::t_ccb7eaf1c5638f 1-30
+crates/dynamic_ui/src/offer.rs
+  s_6a0da74a55e580::t_7b84f38086619e 56
+crates/agent_code_mode/src/inbound/toolset.rs
+  s_6a0da74a55e580::t_3183344e2f7564 79-81,109-114,117
+crates/agent_code_mode/src/domain/reviews.rs
+  s_6a0da74a55e580::t_97c317d5dd6bb0 337-339,353,356-365
+  s_6a0da74a55e580::t_3e80cc0c798144 366
+crates/ai_tools/src/display_results/generative_description.md
+  s_6a0da74a55e580::t_f940f2b32599ab 3
+  s_6a0da74a55e580::t_ff94f9063c5931 2
+  s_6a0da74a55e580::t_1f43bfa8de2d2e 4
+crates/dynamic_ui/src/widgets.rs
+  s_6a0da74a55e580::t_7b84f38086619e 54,57,270
+apps/web/src/features/dynamic-ui/generated/types.ts
+  s_6a0da74a55e580::t_006fcab4c9d3cf 773-775,1385-1386,1388,1524-1529,1579-1581,1586-1588,1592-1595,2210-2211,2213,2349-2354,2404-2406,2411-2413,2417-2420
+apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts
+  s_6a0da74a55e580::t_f9a9493b26fbc7 3287-3289,4927-4928,4930,5066-5071,5121-5123,5128-5130,5134-5137,5752-5753,5755,5891-5896,5946-5948,5953-5955,5959-5962
+crates/dynamic_ui/src/snapshots/dynamic_ui__test__the_generative_ui_schema_is_pinned.snap
+  s_6a0da74a55e580::t_73e370e0485f12 1571-1582,2027,2030-2037,2141,2189,2192,2210,2335,2337-2347,2351
+crates/dynamic_ui/src/test.rs
+  s_6a0da74a55e580::t_d8e51ab357ae75 672-714
+packages/lexical-core/generated/dynamic-ui.ts
+  s_6a0da74a55e580::t_7ac42210b165cc 773-775,1385-1386,1388,1524-1529,1579-1581,1586-1588,1592-1595,2210-2211,2213,2349-2354,2404-2406,2411-2413,2417-2420
+packages/sdk/generated/agent-fold/index.ts
+  s_6a0da74a55e580::t_d2170571e72f1a 2563-2565,3372-3373,3375,3399-3404,3418-3420,3424-3426,3429-3432,3580-3581,3583,3607-3612,3626-3628,3632-3634,3637-3640
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "060f6e664963351d6db76b8e038f9c4e78a51e48",
+  "prompts": {},
+  "sessions": {
+    "s_6a0da74a55e580": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f477ea5-cace-44a1-81d5-784354fa318b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
