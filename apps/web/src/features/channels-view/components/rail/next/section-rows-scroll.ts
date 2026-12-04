@@ -135,10 +135,13 @@ function readStart({ viewport, railRoot }: SectionPlace) {
 export function createSectionRowsScroll(options: {
   /** The section's own viewport. */
   viewport: Accessor<HTMLDivElement | undefined>;
-  /** The rail's scroll root. */
+  /** The rail's scroll root, which holds the viewport for as long as the section lives. */
   railRoot: Accessor<HTMLDivElement | undefined>;
   railScroll: Accessor<boolean>;
-  /** Changes whenever the section may have moved in the rail. */
+  /**
+   * Changes whenever the section may have moved in the rail: nothing else
+   * tells a placed section that its viewport sits somewhere new.
+   */
   moved: Accessor<unknown>;
 }) {
   const machine = createSolidMachine({
