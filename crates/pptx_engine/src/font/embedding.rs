@@ -166,13 +166,19 @@ pub fn embedding(sfnt: &[u8]) -> Embedding {
         Ok(font) if crate::font::has_usable_face(sfnt) => font,
         _ => return Embedding::Restricted,
     };
-    let fs_type = if font.table_data(Tag::new(b"OS/2")).is_none() {
-        0
-    } else {
+    let os2_tag = Tag::new(b"OS/2");
+    let has_os2 = font
+        .table_directory
+        .table_records()
+        .iter()
+        .any(|record| record.tag() == os2_tag);
+    let fs_type = if has_os2 {
         match font.os2() {
             Ok(os2) => os2.fs_type(),
             Err(_) => return Embedding::Restricted,
         }
+    } else {
+        0
     };
     if fs_type & BITMAP_ONLY != 0 {
         Embedding::Restricted

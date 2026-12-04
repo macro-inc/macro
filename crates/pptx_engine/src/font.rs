@@ -188,7 +188,11 @@ pub(crate) fn has_usable_face(data: &[u8]) -> bool {
 fn parse_face(data: &[u8], index: u32) -> Option<FontRef<'_>> {
     let font = FontRef::from_index(data, index).ok()?;
     let upem = font.head().ok()?.units_per_em();
-    (font.hhea().is_ok() && font.maxp().is_ok() && (16..=16384).contains(&upem)).then_some(font)
+    (font.hhea().is_ok()
+        && font.maxp().is_ok()
+        && font.hmtx().is_ok()
+        && (16..=16384).contains(&upem))
+    .then_some(font)
 }
 
 fn units_per_em(font: &FontRef<'_>) -> f32 {

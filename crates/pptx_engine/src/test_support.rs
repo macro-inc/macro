@@ -123,7 +123,8 @@ fn build_deck(slides: &[&str], media: &[(&str, &[u8])], fonts: &[EmbeddedFontPar
     ));
     let mut typefaces: Vec<(&str, String)> = Vec::new();
     for (n, (typeface, slot, file, _)) in fonts.iter().enumerate() {
-        let rid = format!("rId{}", 100 + n);
+        // After the slides' and the theme's ids.
+        let rid = format!("rId{}", slides.len() + 3 + n);
         pres_rels.push((rid.clone(), "font".into(), format!("fonts/{file}")));
         let slot = format!(r#"<p:{slot} r:id="{rid}"/>"#);
         match typefaces.iter_mut().find(|(t, _)| t == typeface) {

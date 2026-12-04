@@ -270,3 +270,30 @@ fn missing_fonts_ignore_an_overlay_built_on_another_database() {
     // Another database, which has Carlito, does not inherit that.
     assert!(!pres.missing_fonts(fonts()).iter().any(|m| m == "Carlito"));
 }
+
+#[test]
+fn a_family_the_host_registers_later_is_no_longer_missing() {
+    let bytes = deck_with_embedded_fonts(
+        &[&format!(
+            "{}{}",
+            slide("Brand Serif"),
+            text_box(
+                3,
+                457200,
+                3000000,
+                8229600,
+                1828800,
+                r#"<a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Carlito"/></a:rPr><a:t>x</a:t></a:r></a:p>"#
+            )
+        )],
+        &[("Brand Serif", "regular", "font1.fntdata", CALADEA)],
+    );
+    let mut host = FontDb::new();
+    host.register(CALADEA_BOLD.to_vec());
+    let mut pres = Presentation::open(bytes).unwrap();
+    pres.render_slide(0, 240, &host).unwrap();
+    assert!(pres.missing_fonts(&host).iter().any(|m| m == "Carlito"));
+    host.register(include_bytes!("../../../fonts/Carlito-Regular.ttf").to_vec());
+    pres.render_slide(0, 240, &host).unwrap();
+    assert!(!pres.missing_fonts(&host).iter().any(|m| m == "Carlito"));
+}

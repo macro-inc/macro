@@ -168,9 +168,15 @@ impl Presentation {
             return None;
         }
         let db = Arc::new(base.with_document_faces(&faces));
-        // Keep what the previous database found missing until it is drawn again.
+        // Keep what the previous database found missing until it is drawn
+        // again, less what the host has registered since.
         if let Some((_, previous)) = &self.document_fonts.overlay {
-            db.note_missing_all(&previous.missing_families());
+            let still_missing: Vec<String> = previous
+                .missing_families()
+                .into_iter()
+                .filter(|family| !db.has_family(family))
+                .collect();
+            db.note_missing_all(&still_missing);
         }
         self.document_fonts.overlay = Some((revision, Arc::clone(&db)));
         Some(db)
