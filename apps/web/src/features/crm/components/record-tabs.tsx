@@ -35,13 +35,19 @@ const STEPS: Record<string, (index: number, count: number) => number> = {
 };
 
 /**
- * Arrow keys move focus between the picker's sections and Tab leaves it, as
- * in a radio group. Choosing switches the section and closes the drawer, so
- * moving doesn't choose; Enter or Space does.
+ * Arrow keys move focus between the picker's sections, as in a radio group.
+ * Choosing switches the section and closes the drawer, so moving doesn't
+ * choose; Enter or Space does. The group is the drawer's only Tab stop, so
+ * Tab stays on the focused section: the drawer's focus trap only catches Tab
+ * on the chosen one, and Tab from a section the arrows reached would leave.
  */
 function moveBetweenSections(
   event: KeyboardEvent & { currentTarget: HTMLElement }
 ) {
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    return;
+  }
   const step = STEPS[event.key];
   if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
   const radios = [
