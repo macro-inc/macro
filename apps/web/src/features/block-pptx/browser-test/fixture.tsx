@@ -8,6 +8,7 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   CollabEntries,
   EditOp,
@@ -15,6 +16,10 @@ import type {
 } from '@core/pptx-engine/types';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import {
+  DesktopEditorLayout,
+  EditorLayoutContext,
+} from '../components/editor-layout';
 import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import {
   type PptxEditorContext,
@@ -23,6 +28,7 @@ import {
   type PresentationPeer,
 } from '../context/pptx-editor-context';
 import { openWorkerPresentation } from '../queries/presentation-engine';
+import { PhoneEditorLayout } from '../views/mobile/editor-layout';
 import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { CollabFixture } from './collab-fixture';
@@ -217,9 +223,15 @@ function Fixture() {
             <PaneFrameContext.Provider
               value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
             >
-              <PptxEditorProvider context={context(e)}>
-                <PptxEditor />
-              </PptxEditorProvider>
+              <EditorLayoutContext.Provider
+                value={
+                  params.has('phone') ? PhoneEditorLayout : DesktopEditorLayout
+                }
+              >
+                <PptxEditorProvider context={context(e)}>
+                  <PptxEditor />
+                </PptxEditorProvider>
+              </EditorLayoutContext.Provider>
             </PaneFrameContext.Provider>
           )}
         </Show>
@@ -229,6 +241,9 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// As the app's boot does, so `touch:` styles apply under touch emulation.
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+
 render(
   () =>
     params.has('socket') ? (

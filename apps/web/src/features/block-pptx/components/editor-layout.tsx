@@ -1,0 +1,62 @@
+/**
+ * How the editor's regions are arranged. The editor builds its regions (the
+ * ribbon, the slide rail or filmstrip, the stage, the right-side panes,
+ * notes and the status bar) and a layout places them: the desktop layout
+ * here, PowerPoint's arrangement, or the phone's (`views/mobile`), chosen
+ * by the block's entry.
+ */
+
+import { type Component, createContext, type JSX } from 'solid-js';
+import type { RibbonEnv, RibbonTab } from './ribbon/ribbon';
+
+export interface EditorLayoutProps {
+  env: RibbonEnv;
+  /** The ribbon's tabs, for a layout that shows them elsewhere. */
+  tabs: RibbonTab[];
+  readonly: boolean;
+  /** The slide sorter replaces the stage. */
+  sorterActive: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  ribbon: JSX.Element;
+  /** The slide rail (or the master rail in Slide Master view). */
+  rail: JSX.Element;
+  /** The slides as one scrolling row. */
+  strip: JSX.Element;
+  /** The slide sorter, when it is on. */
+  sorter: JSX.Element;
+  stage: JSX.Element;
+  /** The right-side pane, when one is open. */
+  panes: JSX.Element;
+  notes: JSX.Element;
+  status: JSX.Element;
+}
+
+/** PowerPoint's arrangement: ribbon, rail, stage with its pane, notes, status bar. */
+export function DesktopEditorLayout(props: EditorLayoutProps) {
+  return (
+    <>
+      {props.ribbon}
+      <div class="flex min-h-0 flex-1">
+        {props.rail}
+        <div class="flex min-w-0 flex-1 flex-col">
+          {props.sorter}
+          <div
+            class="relative flex min-h-0 flex-1"
+            classList={{ hidden: props.sorterActive }}
+          >
+            {props.stage}
+            {props.panes}
+          </div>
+          {props.notes}
+          {props.status}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export const EditorLayoutContext =
+  createContext<Component<EditorLayoutProps>>(DesktopEditorLayout);
