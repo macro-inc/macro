@@ -72,13 +72,38 @@ pub struct CodeReviewStack {
     pub items: Vec<CodeReviewStackItem>,
 }
 
-/// A stack cannot be read; absence is not proof that a review stands alone.
-#[derive(Debug, thiserror::Error)]
-pub enum CodeReviewStackError {
-    /// The current actor cannot read the repository through the provider.
-    #[error("code-review stack is unavailable")]
-    Unavailable,
-    /// Provider, configuration, or malformed-result failure.
-    #[error(transparent)]
-    Other(#[from] anyhow::Error),
+/// A complete stack snapshot for a stored pull request; `None` confirms it is standalone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubPullRequestStackUpdate {
+    /// The existing pull request row to update.
+    pub github_key: String,
+    /// Canonical stack data, without source-specific Macro record IDs.
+    pub stack: Option<CodeReviewStack>,
+}
+
+impl CodeReviewStack {
+    /// Derive source-scoped lookup keys from the stored anchor key, not from provider URLs.
+    pub fn github_keys(&self, github_key: &str) -> Vec<String> {
+        let Some((repository, _)) = github_key.rsplit_once("/pull/") else {
+            return Vec::new();
+        };
+        self.items
+            .iter()
+            .map(|item| format!("{repository}/pull/{}", item.number))
+            .collect()
+    }
+
+    /// Use only database-resolved source IDs, discarding any IDs in the stored snapshot.
+    pub fn set_macro_ids(
+        &mut self,
+        keys: &[String],
+        ids: &std::collections::BTreeMap<String, Uuid>,
+    ) {
+        for item in &mut self.items {
+            item.macro_pr_id = None;
+        }
+        for (item, key) in self.items.iter_mut().zip(keys) {
+            item.macro_pr_id = ids.get(key).copied();
+        }
+    }
 }

@@ -64,6 +64,21 @@ const pr: GithubPullRequestEntity = {
       { reviewerGithubUserId: '8', reviewerLogin: 'Dan', state: 'dismissed' },
       { reviewerGithubUserId: '2', reviewerLogin: null, state: 'approved' },
     ],
+    stack: {
+      id: 'stack-1',
+      source: 'provider_native',
+      position: 1,
+      items: [
+        {
+          providerId: 'PR_7',
+          macroPrId: 'pr-id',
+          number: 7,
+          title: 'Update',
+          status: 'open',
+          url: 'https://github.com/owner/repo/pull/7',
+        },
+      ],
+    },
   },
 };
 
@@ -95,6 +110,7 @@ describe('Soup PR detail mapping', () => {
       submittedAt: '2026-11-03T00:00:00Z',
     });
     expect(result.baseIsDefault).toBe(true);
+    expect(result.stack).toEqual(pr.metadata.stack);
   });
 
   it('keeps omitted reviewer and branch collections unknown instead of asserting empty state', () => {
@@ -105,12 +121,14 @@ describe('Soup PR detail mapping', () => {
         reviews: undefined,
         requestedReviewerGithubUserIds: undefined,
         defaultBranch: undefined,
+        stack: undefined,
       },
     });
     expect(result.reviewers).toBeUndefined();
     expect(result.requestedReviewers).toBeUndefined();
     expect(result.pullRequest.reviews).toBeUndefined();
     expect(result.baseIsDefault).toBeUndefined();
+    expect(result.stack).toBeUndefined();
   });
 });
 
