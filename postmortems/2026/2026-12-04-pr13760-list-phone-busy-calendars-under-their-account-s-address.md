@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13760
 title: "fix(calendar): list phone Busy calendars under their account's address"
 date: 2026-12-04
 area: "calendar"
@@ -14,14 +14,14 @@ paths:
   - "apps/web/src/features/calendar/browser-test/busy-calendars.tsx"
   - "apps/web/src/features/calendar/browser-test/vite.config.ts"
   - "docs/agent-guide/calendar.md"
-  - "postmortems/2026/2026-12-04-pr0-list-phone-busy-calendars-under-their-account-s-address.md"
+  - "postmortems/2026/2026-12-04-pr13760-list-phone-busy-calendars-under-their-account-s-address.md"
 severity: user-facing
 source: written
 ---
 
 # fix(calendar): list phone Busy calendars under their account's address
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13760](https://github.com/macro-inc/macro/pull/13760), merged 2026-12-04.
 
 ## Symptom
 
