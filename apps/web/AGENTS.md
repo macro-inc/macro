@@ -1021,8 +1021,9 @@ Shift+Tab back, Tab past the last on to the next chip, Enter pressing a
 button (Ask to join, whose button turns into Requested, leaves the keyboard on
 the control now in its place), Escape in the card or on the chip closing it
 with the keyboard left on the chip, and a scroll closing the card around the
-keyboard leaving it on the chip without the card opening again (HoverCard's
-`keyboard` option, `createHoverCardKeyboard`). Parts they share with the email
+keyboard leaving it on the chip without the card opening again, and the card
+mounting once per open (HoverCard's `keyboard` option,
+`createHoverCardKeyboard`). Parts they share with the email
 invitation card take an `english` option there (`inEnglishWhen`; Add to
 calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real

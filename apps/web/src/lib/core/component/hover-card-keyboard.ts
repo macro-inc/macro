@@ -1,6 +1,6 @@
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { createFocusManager } from '@kobalte/utils';
-import { type Accessor, createEffect, onCleanup } from 'solid-js';
+import { type Accessor, createEffect, onCleanup, untrack } from 'solid-js';
 import { isFocusable, tabbable } from 'tabbable';
 
 type HoverCardKeyboardOptions = {
@@ -76,11 +76,14 @@ export function createHoverCardKeyboard(options: HoverCardKeyboardOptions) {
     },
   });
 
-  const returnFocusOnClose = () => {
-    const content = options.content();
-    if (!content?.contains(document.activeElement)) return;
-    options.trigger()?.focus({ preventScroll: true });
-  };
+  // Untracked: the card's own open effect calls it, and must not rerun as
+  // the content mounts.
+  const returnFocusOnClose = () =>
+    untrack(() => {
+      const content = options.content();
+      if (!content?.contains(document.activeElement)) return;
+      options.trigger()?.focus({ preventScroll: true });
+    });
 
   const returnToTrigger = () => {
     options.trigger()?.focus();

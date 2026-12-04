@@ -96,8 +96,9 @@ it walks the card by keyboard over the app's hotkey engine, in a stand-in
 message list whose Escape returns to the list as a channel's does: Tab into
 each button and on to the next chip, Shift+Tab back, Enter on Ask to join,
 Escape in the card and on the chip, the keyboard staying in the card when
-Ask to join turns into Requested, and a scroll closing the card around the
-keyboard. Each fails on the code before this fix.
+Ask to join turns into Requested, a scroll closing the card around the
+keyboard, and the card mounting once per open. Each fails on the code before
+this fix.
 
 ## Prior art
 

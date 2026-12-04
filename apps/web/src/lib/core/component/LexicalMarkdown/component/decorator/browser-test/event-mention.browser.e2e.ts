@@ -474,6 +474,32 @@ test.describe("a mentioned meeting's card from the keyboard", () => {
     await expect(card).toHaveCount(0);
   });
 
+  // Class web-hover-card-keyboard: when this fails, opening a mention's card
+  // closes it and builds it again in the same frame.
+  test('opens the card once', async ({ page }) => {
+    await page.addInitScript(() => {
+      let opened = 0;
+      new MutationObserver((records) => {
+        for (const record of records)
+          for (const node of record.addedNodes)
+            if (
+              node instanceof Element &&
+              (node.matches('[data-popper-positioner]') ||
+                node.querySelector('[data-popper-positioner]'))
+            )
+              document.documentElement.dataset.cardsOpened = String(++opened);
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await stubServices(page);
+    const { card } = await tabOntoSharedSeries(page);
+    await expect(card).toContainText(titleOf('Shared series'));
+
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-cards-opened',
+      '1'
+    );
+  });
+
   // Class web-hover-card-keyboard: when this fails, Escape in a mention's
   // card closes it with the keyboard nowhere.
   test('Escape in the card returns the keyboard to the mention', async ({
