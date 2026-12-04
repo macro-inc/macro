@@ -77,6 +77,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
             <ComposerDropTarget
               bounds={bounds()}
               active={drag.state.overTarget}
+              english
             />
           )}
         </Show>

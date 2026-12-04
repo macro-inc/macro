@@ -1065,6 +1065,7 @@ export default {
       one: '{{count}} vecka före',
       other: '{{count}} veckor före',
     },
+    pinHere: 'Fäst här',
     agendaEvents: 'Händelser i agendan',
     agendaStarting: 'Agenda från {{date}}',
     agendaSignIn: 'Logga in för att se händelser.',

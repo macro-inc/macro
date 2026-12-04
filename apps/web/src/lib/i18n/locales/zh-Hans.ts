@@ -988,6 +988,7 @@ export default {
     reminderHoursBefore: { other: '{{count}} 小时前' },
     reminderDaysBefore: { other: '{{count}} 天前' },
     reminderWeeksBefore: { other: '{{count}} 周前' },
+    pinHere: '固定到此处',
     agendaEvents: '议程中的日程',
     agendaStarting: '从 {{date}} 开始的议程',
     agendaSignIn: '登录以查看日程。',

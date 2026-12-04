@@ -1064,6 +1064,7 @@ export default {
       one: '{{count}} uge før',
       other: '{{count}} uger før',
     },
+    pinHere: 'Fastgør her',
     agendaEvents: 'Begivenheder i agendaen',
     agendaStarting: 'Agenda fra {{date}}',
     agendaSignIn: 'Log ind for at se begivenheder.',

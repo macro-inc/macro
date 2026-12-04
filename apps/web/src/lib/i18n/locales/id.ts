@@ -1030,6 +1030,7 @@ export default {
     reminderHoursBefore: { other: '{{count}} jam sebelumnya' },
     reminderDaysBefore: { other: '{{count}} hari sebelumnya' },
     reminderWeeksBefore: { other: '{{count}} minggu sebelumnya' },
+    pinHere: 'Sematkan di sini',
     agendaEvents: 'Acara agenda',
     agendaStarting: 'Agenda mulai {{date}}',
     agendaSignIn: 'Masuk untuk melihat acara.',

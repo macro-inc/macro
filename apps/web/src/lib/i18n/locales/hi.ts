@@ -1053,6 +1053,7 @@ export default {
       one: '{{count}} हफ़्ता पहले',
       other: '{{count}} हफ़्ते पहले',
     },
+    pinHere: 'यहाँ पिन करें',
     agendaEvents: 'एजेंडा के इवेंट',
     agendaStarting: '{{date}} से शुरू होने वाला एजेंडा',
     agendaSignIn: 'इवेंट देखने के लिए साइन इन करें।',

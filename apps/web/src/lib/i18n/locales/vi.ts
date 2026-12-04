@@ -1024,6 +1024,7 @@ export default {
     reminderHoursBefore: { other: 'Trước {{count}} giờ' },
     reminderDaysBefore: { other: 'Trước {{count}} ngày' },
     reminderWeeksBefore: { other: 'Trước {{count}} tuần' },
+    pinHere: 'Ghim tại đây',
     agendaEvents: 'Sự kiện trong lịch biểu',
     agendaStarting: 'Lịch biểu từ {{date}}',
     agendaSignIn: 'Đăng nhập để xem sự kiện.',

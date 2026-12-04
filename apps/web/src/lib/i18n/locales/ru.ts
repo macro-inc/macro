@@ -1138,6 +1138,7 @@ export default {
       many: 'За {{count}} недель',
       other: 'За {{count}} недели',
     },
+    pinHere: 'Закрепить здесь',
     agendaEvents: 'События расписания',
     agendaStarting: 'Расписание с {{date}}',
     agendaSignIn: 'Войдите, чтобы увидеть события.',

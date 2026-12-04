@@ -1067,6 +1067,7 @@ export default {
       one: '{{count}} week van tevoren',
       other: '{{count}} weken van tevoren',
     },
+    pinHere: 'Hier vastzetten',
     agendaEvents: 'Afspraken in de agenda',
     agendaStarting: 'Agenda vanaf {{date}}',
     agendaSignIn: 'Log in om afspraken te bekijken.',

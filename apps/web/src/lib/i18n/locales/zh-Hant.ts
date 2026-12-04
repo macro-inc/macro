@@ -996,6 +996,7 @@ export default {
     reminderHoursBefore: { other: '{{count}} 小時前' },
     reminderDaysBefore: { other: '{{count}} 天前' },
     reminderWeeksBefore: { other: '{{count}} 週前' },
+    pinHere: '釘選到此處',
     agendaEvents: '議程中的活動',
     agendaStarting: '從 {{date}} 開始的議程',
     agendaSignIn: '登入以查看活動。',

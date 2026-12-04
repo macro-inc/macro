@@ -1110,6 +1110,7 @@ export default {
       many: '{{count}} de semaines avant',
       other: '{{count}} semaines avant',
     },
+    pinHere: 'Épingler ici',
     agendaEvents: 'Événements de l’agenda',
     agendaStarting: 'Agenda à partir du {{date}}',
     agendaSignIn: 'Connectez-vous pour voir les événements.',

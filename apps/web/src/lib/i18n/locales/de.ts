@@ -1076,6 +1076,7 @@ export default {
       one: '{{count}} Woche vorher',
       other: '{{count}} Wochen vorher',
     },
+    pinHere: 'Hier anheften',
     agendaEvents: 'Termine in der Agenda',
     agendaStarting: 'Agenda ab {{date}}',
     agendaSignIn: 'Melden Sie sich an, um Termine zu sehen.',

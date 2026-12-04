@@ -1002,6 +1002,7 @@ export default {
     reminderHoursBefore: { other: 'ก่อน {{count}} ชั่วโมง' },
     reminderDaysBefore: { other: 'ก่อน {{count}} วัน' },
     reminderWeeksBefore: { other: 'ก่อน {{count}} สัปดาห์' },
+    pinHere: 'ปักหมุดที่นี่',
     agendaEvents: 'กิจกรรมในกำหนดการ',
     agendaStarting: 'กำหนดการตั้งแต่ {{date}}',
     agendaSignIn: 'ลงชื่อเข้าใช้เพื่อดูกิจกรรม',

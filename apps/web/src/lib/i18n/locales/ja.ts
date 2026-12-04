@@ -1023,6 +1023,7 @@ export default {
     reminderHoursBefore: { other: '{{count}}時間前' },
     reminderDaysBefore: { other: '{{count}}日前' },
     reminderWeeksBefore: { other: '{{count}}週間前' },
+    pinHere: 'ここに固定',
     agendaEvents: 'アジェンダの予定',
     agendaStarting: '{{date}}からのアジェンダ',
     agendaSignIn: '予定を表示するにはサインインしてください。',

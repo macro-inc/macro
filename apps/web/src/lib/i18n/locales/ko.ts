@@ -1019,6 +1019,7 @@ export default {
     reminderHoursBefore: { other: '{{count}}시간 전' },
     reminderDaysBefore: { other: '{{count}}일 전' },
     reminderWeeksBefore: { other: '{{count}}주 전' },
+    pinHere: '여기에 고정',
     agendaEvents: '일정 목록',
     agendaStarting: '{{date}}부터의 일정 목록',
     agendaSignIn: '일정을 보려면 로그인하세요.',

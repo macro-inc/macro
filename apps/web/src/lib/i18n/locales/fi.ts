@@ -1067,6 +1067,7 @@ export default {
       one: '{{count}} viikko ennen',
       other: '{{count}} viikkoa ennen',
     },
+    pinHere: 'Kiinnitä tähän',
     agendaEvents: 'Agendan tapahtumat',
     agendaStarting: 'Agenda alkaen {{date}}',
     agendaSignIn: 'Kirjaudu sisään nähdäksesi tapahtumat.',
