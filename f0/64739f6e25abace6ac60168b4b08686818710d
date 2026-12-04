@@ -1,0 +1,35 @@
+crates/agent_language/src/parser/patterns.rs
+  s_63213cb608e169::t_5b6045f29bdbc0 5,240
+crates/agent_language/src/parser/types.rs
+  s_63213cb608e169::t_5b6045f29bdbc0 5,33,68,246
+crates/agent_language/src/parser.rs
+  s_63213cb608e169::t_c10880f9baa946 110
+  s_63213cb608e169::t_96cf5ca7a2c62c 155-165
+  s_63213cb608e169::t_627c50dd76af10 111-113,191-193,240,386-392,409-412,421-433
+crates/agent_language/src/parser/statements.rs
+  s_63213cb608e169::t_96cf5ca7a2c62c 437,454,482,600,729
+  s_63213cb608e169::t_5b6045f29bdbc0 5,328-329,332,357-358,375,386,400,436,438,458,462,472,475,479,483,535-540,544,563,572,581,599,605,645,649,722,727-728
+crates/agent_language/src/parser/expressions.rs
+  s_63213cb608e169::t_5b6045f29bdbc0 5,234,375,406-408,463,483,530,570,609,618,803,811-812,865,899,906,1014,1044,1051,1104,1114-1115,1138,1172-1173
+crates/agent_language/src/parser/lexical.rs
+  s_63213cb608e169::t_5b6045f29bdbc0 10
+  s_63213cb608e169::t_71f6a79ea1698b 596
+Cargo.toml
+  s_63213cb608e169::t_ccb00be2b34eb8 669-674
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f064739f6e25abace6ac60168b4b08686818710d",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
