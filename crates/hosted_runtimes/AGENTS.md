@@ -36,10 +36,9 @@ channels, the release rollout and runtime updates.
   (`finish_runtime_update`, same transaction, computer row first) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
-- Channel storage never checks versions against the release catalog:
-  `ChannelAdmin` does. A rollout pass writes (`promote_candidate`, `halt`) only
-  while the channel is unpaused and unchanged since it read it, so it never
-  undoes an operator's pause or rollback.
+- Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
+  (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
+  picks the major's newest release (`followed` span); `max_unavailable` is stored only.
 - A pass holds the transaction advisory lock `release-rollout:<channel>`, and
   the update claim tries the same key; S3 calls never run under it.
 - A pause pages once: `mark_pause_notified` first; only the marking replica

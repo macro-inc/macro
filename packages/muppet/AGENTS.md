@@ -23,15 +23,14 @@ After `bun install` at the root and `bun run build` in `packages/sdk`:
 - A capability is a module of typed functions taking the context, then one
   input object. No input or output schemas; zod only for data another program
   produced.
-- Credentials come only from `envFileCredentials` and `withheldCredentials`;
-  `sopsCredentials` is deprecated and goes at the next major.
+- Credentials come only from `envFileCredentials` and `withheldCredentials`.
 - The code-mode tools are `RunCapabilityScript` and `DescribeCapabilities`,
   never Macro's MCP tool names.
 - Overlapping typing in one channel goes through `typingIndicators`.
 - Agents import this library from source (no build), so changing an export
-  breaks every agent. The API only grows: `apiLevel` in `package.json` and
-  `api.json` record each level's exports (`core/test/api.test.ts`); a removal
-  is never allowed.
+  breaks every agent. `apiLevel` in `package.json` and `api.json` record each
+  level's exports (`core/test/api.test.ts`): released levels never change; a
+  name nothing uses may leave at a new level (agents build on `teammate`).
 - Raise `apiLevel` with any export change, in its own change, before the
   `packages/teammate` change that uses it; `nix/macro-box/_agent-runtime.nix`
   asserts the teammate's `muppetApi` fits its muppet.

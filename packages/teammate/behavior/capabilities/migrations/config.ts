@@ -19,6 +19,8 @@ export const settings = {
   /** The owner of the area's state: when each pending migration was raised and asked about. */
   owner: 'migrations',
   notes: 'pending.json',
+  /** What the owner is yet to be told, under the area's run state: answers the agent made itself (`tell.ts`). */
+  outbox: 'tell-owner.jsonl',
   /** The stream the area logs what went wrong to. */
   log: 'migrations',
   /** The standing schedule that looks for pending migrations once a day. */
