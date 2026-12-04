@@ -30,7 +30,7 @@ never numbers.
   their own audio are read: the main session tags a line with whoever it is linked to as the
   turn ends, which a hand-over or someone leaving can make the wrong person (calls/DESIGN.md,
   "Hearing a group"). A call is private only when one person spoke.
-  Mail: the sender of mail that woke the agent, keyed `macro|<address>`, the shape Macro gives
+  Mail: the sender of mail that woke the agent (not a no-reply or notification address), keyed `macro|<address>`, the shape Macro gives
   its users, so one person is one record. Each person in it gets an entry on their first
   interaction and `seen` (first, last, count) bumped on every one, with no model: nobody the
   agent deals with is missing. Then, if there are 20 characters worth reading, one call to a

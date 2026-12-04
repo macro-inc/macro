@@ -209,6 +209,29 @@ test("mail: its sender is seen under their Macro id; never the agent's own, and 
       ago(0)
     )
   ).toBeUndefined();
+  // No person reads from a no-reply or notification address.
+  for (const from of [
+    'noreply@vendor.example',
+    'Vendor <no-reply@vendor.example>',
+    'do-not-reply@vendor.example',
+    'notifications@github.example',
+    'notification+abc@vendor.example',
+    'MAILER-DAEMON@mail.example',
+    'bounces.123@vendor.example',
+  ])
+    expect(
+      mailSaid(mail({ untrusted: { ...mail().untrusted, from } }), own, ago(0))
+    ).toBeUndefined();
+  // A person whose name merely starts so is still one.
+  expect(
+    mailSaid(
+      mail({
+        untrusted: { ...mail().untrusted, from: 'notley@vendor.example' },
+      }),
+      own,
+      ago(0)
+    )?.sender_id
+  ).toBe('macro|notley@vendor.example');
 });
 
 test('mail that wakes the agent makes its sender an entry and counts it, with no model: From is only a claim', async () => {

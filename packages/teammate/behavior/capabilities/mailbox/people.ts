@@ -6,6 +6,9 @@ import type { Said } from '../people/appraise.ts';
 import type { MailWithBody } from './macro.ts';
 
 const inbound = 'inbound';
+/** A sender no person reads from: no-reply, notification and bounce addresses. */
+const machine =
+  /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|mailer-daemon|postmaster|bounces?)([+._-].*)?$/i;
 const angled = /^\s*"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>\s*$/;
 const bare = /^\s*<?([^<>\s]+@[^<>\s]+)>?\s*$/;
 
@@ -27,8 +30,9 @@ export const fromHeader = (
 
 /**
  * The person a mail came from, keyed `macro|<address>` as Macro keys its
- * users, so one person is one record. Undefined for the agent's own mail and
- * anything sent from its mailbox. The From header is the sender's claim, so
+ * users, so one person is one record. Undefined for the agent's own mail,
+ * anything sent from its mailbox, and a no-reply or notification sender,
+ * which is no person. The From header is the sender's claim, so
  * the people area only sees and counts them (`unproven`); it never reads
  * the text for what they did.
  */
@@ -39,7 +43,11 @@ export const mailSaid = (
 ): Said | undefined => {
   if (mail.direction !== inbound) return undefined;
   const sender = fromHeader(mail.untrusted.from);
-  if (sender === undefined || sender.address === own.toLowerCase())
+  if (
+    sender === undefined ||
+    sender.address === own.toLowerCase() ||
+    machine.test(sender.address.split('@')[0] ?? '')
+  )
     return undefined;
   return {
     id: `mail:${mail.id}`,
