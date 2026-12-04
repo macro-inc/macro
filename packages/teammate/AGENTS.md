@@ -82,6 +82,12 @@ in `packages/sdk`:
   counts only). The "What you are" section shows today's spend from the
   ledger and the last 30 days from the meter as last read: a read older than
   10 minutes is refreshed behind the wake, so no wake waits on it.
+  `myCapabilities` is the agent's own library (`library.ts`): each
+  capability it wrote (`capabilities/<name>/`, the modules `context/own.ts`
+  loaded), its functions, its test files, which are untested, and the
+  latest land check from the tests digest (span `agent.about.capabilities`,
+  counts only); `aboutMe` names them with a tested flag, and its skills
+  include the packaged guides (`write-brain-tests`).
 
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),

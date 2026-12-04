@@ -376,6 +376,7 @@ export const landDepsOf = async (
         output: text.trim().slice(-2000),
       }),
     now: () => isoText(clock.now()),
+    trace: context.trace,
     tested: async (line) => {
       await recordTests(
         disk,
