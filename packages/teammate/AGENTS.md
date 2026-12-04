@@ -92,7 +92,7 @@ in `packages/sdk`:
   prompt's `<current_time>` reads it again (at most every 5 minutes,
   `agent/pi/time.ts`). The agent can't set it: while Macro knows none, the
   prompt has it ask its owner once and point them to Settings › Calendar ›
-  Time zone. Migration 05 drops the old `timeZone` key; `Settings` still
+  Time zone. Migration 06 drops the old `timeZone` key; `Settings` still
   accepts it, ignored, like `model` and `thinking`.
 
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
