@@ -342,49 +342,64 @@ where
             .ok_or(TeamAgentError::NotFound)
     }
 
+    /// Take back what a failed invite made. Deleting the account cascades the
+    /// rows that name the agent's keys and repository, so when one of those
+    /// can't be released the account stays, listed on its team, and removing
+    /// the agent releases it.
     #[tracing::instrument(
         name = "team_agents.invite.undo",
         skip_all,
-        fields(repo = undo.repo, joined_team = undo.joined_team)
+        fields(repo = undo.repo, joined_team = undo.joined_team, outcome)
     )]
     async fn undo(&self, receipt: EntityAccessReceipt<AdminTeamRole>, undo: Undo) {
         let Some(agent) = &undo.account else {
             return;
         };
+        if let Err(error) = self.undo_holdings(agent, &undo).await {
+            tracing::error!(
+                error = ?error,
+                "could not release a partly invited agent's holdings; keeping it on its team for removal"
+            );
+            tracing::Span::current().record("outcome", "kept");
+            return;
+        }
+        // Deleting the account cascades its membership too.
+        if undo.joined_team
+            && let Err(error) = self.membership.undo_add_agent(receipt, agent).await
+        {
+            tracing::error!(error = ?error, "could not take a partly invited agent off its team");
+        }
+        // With its holdings gone, an account left over holds nothing, and
+        // removing the agent finishes.
+        let outcome = match self.repository.delete_account(agent).await {
+            Ok(()) => "undone",
+            Err(error) => {
+                tracing::error!(error = ?error, "could not delete a partly invited agent's account");
+                "kept"
+            }
+        };
+        tracing::Span::current().record("outcome", outcome);
+    }
+
+    /// What a failed invite gave the agent beyond its account: its keys,
+    /// mailbox and repository.
+    async fn undo_holdings(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        undo: &Undo,
+    ) -> Result<(), TeamAgentError> {
         if undo.credentials {
-            let _ = self.api_keys.revoke_all(agent).await.inspect_err(|error| {
-                tracing::error!(error = ?error, "could not revoke a partly invited agent's keys");
-            });
-            let _ = self
-                .repository
+            self.api_keys.revoke_all(agent).await?;
+            self.repository
                 .set_browser_network_key(agent, None)
                 .await
-                .inspect_err(|error| {
-                    tracing::error!(error = ?error, "could not revoke a partly invited agent's browser network key");
-                });
+                .map_err(TeamAgentError::internal)?;
             self.release_mailbox(agent).await;
         }
         if undo.repo {
-            let _ = self.repos.delete(agent).await.inspect_err(|error| {
-                tracing::error!(error = ?error, "could not delete a partly invited agent's repository");
-            });
+            self.repos.delete(agent).await?;
         }
-        if undo.joined_team {
-            let _ = self
-                .membership
-                .undo_add_agent(receipt, agent)
-                .await
-                .inspect_err(|error| {
-                    tracing::error!(error = ?error, "could not take a partly invited agent off its team");
-                });
-        }
-        let _ = self
-            .repository
-            .delete_account(agent)
-            .await
-            .inspect_err(|error| {
-                tracing::error!(error = ?error, "could not delete a partly invited agent's account");
-            });
+        Ok(())
     }
 
     /// The agent's account, recorded in `undo`; the rest of the invite runs
