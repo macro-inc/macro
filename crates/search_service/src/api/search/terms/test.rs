@@ -85,7 +85,10 @@ fn a_quoted_term_is_searched_without_its_quotes() {
     assert_eq!(as_searched("OR".to_string()), "OR");
     assert_eq!(as_searched(r#""from:me""#.to_string()), "from:me");
     assert_eq!(as_searched(r#""-plan""#.to_string()), "-plan");
-    assert_eq!(as_searched(r#""tea or coffee""#.to_string()), "tea or coffee");
+    assert_eq!(
+        as_searched(r#""tea or coffee""#.to_string()),
+        "tea or coffee"
+    );
     assert_eq!(as_searched("from:me".to_string()), "from:me");
 }
 

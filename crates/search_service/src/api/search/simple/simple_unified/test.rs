@@ -1951,7 +1951,10 @@ fn a_term_typed_in_quotes_is_text_to_find_never_an_operator_or_a_minus() {
 
     assert_eq!(quoted.terms, ["launch", "from:me", "type:doc", "-plan"]);
     assert_eq!(quoted.typed.operators, 0);
-    assert!(quoted.excluded_terms.is_empty(), "a quoted minus leaves nothing out");
+    assert!(
+        quoted.excluded_terms.is_empty(),
+        "a quoted minus leaves nothing out"
+    );
     assert_eq!(quoted.from_me, None);
     assert!(quoted.include_crm, "nothing was read as a condition");
     assert!(quoted.conditions.excluded_sub_types.is_empty());
@@ -1967,7 +1970,11 @@ fn a_term_typed_in_quotes_is_text_to_find_never_an_operator_or_a_minus() {
     let mut filters = every_kind_and_sessions();
     let alone = read(&mut filters, "\"-plan\"").unwrap();
 
-    assert_eq!(alone.terms, ["-plan"], "a quoted minus alone is a word to find");
+    assert_eq!(
+        alone.terms,
+        ["-plan"],
+        "a quoted minus alone is a word to find"
+    );
 
     let mut filters = every_kind_and_sessions();
     let values = read(&mut filters, "from:\"Ana Lima\" launch -\"team lunch\"").unwrap();
