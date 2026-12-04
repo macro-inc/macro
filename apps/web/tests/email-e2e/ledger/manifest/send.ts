@@ -726,9 +726,12 @@ export const send = {
       id: 'STC-039',
       surface: 'SC-18',
       fn: ['F-132'],
-      state: 'toast: Email failed to send. No recipients provided',
+      state: 'under To: Please select at least one recipient',
       trigger: 'reply send with no recipients',
-      source: ['src/features/email-compose/primitives/reply-composer.ts'],
+      source: [
+        'src/features/email-compose/primitives/reply-composer.ts',
+        'src/features/email-compose/views/reply-envelope.tsx',
+      ],
     },
     {
       id: 'STC-040',

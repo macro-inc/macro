@@ -65,9 +65,10 @@ for (const provider of PROVIDERS) {
     test.beforeEach(({ page }) => loadAppSteadily(page));
 
     // When this fails, a reply that only partly worked says nothing: a
-    // forward with no recipient seems to go, a scheduled reply leaves its
-    // thread in the inbox without saying so, or Undo leaves the thread out
-    // of the inbox while the user believes it is back.
+    // forward with no recipient does not say under To that it needs one, a
+    // scheduled reply leaves its thread in the inbox without saying so, or
+    // Undo leaves the thread out of the inbox while the user believes it is
+    // back.
     test('a forward to no one, a thread not marked done and a thread not put back say so', async ({
       page,
       mailbox,
@@ -82,7 +83,9 @@ for (const provider of PROVIDERS) {
       await replyEditor(page).pressSequentially('See below.');
       await page.getByRole('button', { name: 'Send email' }).click();
       await expect(
-        notice(page, 'Email failed to send. No recipients provided')
+        page
+          .getByRole('alert')
+          .filter({ hasText: 'Please select at least one recipient' })
       ).toBeVisible();
       saw('STC-039');
 
