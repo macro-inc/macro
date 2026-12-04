@@ -76,6 +76,14 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   Access pane's row replaces them.
 - Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
   agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- An opened message's body is `components/mail-body.tsx` (`MailBody`), which
+  takes a plain `MailBodyContent` (`html`, `replylessHtml`, `text`) and knows
+  nothing of the read; `mail-pane.tsx`'s `mailBody` is the one place a
+  `TeamAgentMail` becomes it. HTML goes only through
+  `@macro-inc/email-renderer` with `remote: 'block'` (`core/mail-body.ts`):
+  agent mail is untrusted, and no Show images override exists. Inline
+  (`cid:`) images are removed, since nothing here resolves them through an
+  authenticated path.
 
 ## Checks
 

@@ -47,6 +47,25 @@ export class ImagesNamespace {
   }
 
   /**
+   * Download an image's bytes as the caller. The response is returned
+   * unread, so a caller can cap how much of it to read; check `ok` first.
+   * Pass `signal` to stop a slow download.
+   *
+   * @example
+   * const response = await macro.images.download(image);
+   * if (response.ok) await Bun.write('image.png', response);
+   *
+   * @readonly
+   * @mcp-exclude Returns the raw bytes; MCP calls carry JSON only.
+   */
+  download(
+    image: StaticImage,
+    options?: { signal?: AbortSignal },
+  ): Promise<Response> {
+    return this.client.fetchAs(image.url, options?.signal);
+  }
+
+  /**
    * Generate or edit an image with Google's Nano Banana model and store it as
    * a static file. Takes several seconds. Post it with
    * `channel.send(text, { images: [image] })`; the returned width and height

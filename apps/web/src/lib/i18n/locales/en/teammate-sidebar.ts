@@ -67,6 +67,7 @@ export default {
   mailSent: 'Sent',
   mailDate: 'Date',
   mailMore: 'Show older mail',
+  mailShowQuoted: 'Show quoted text',
   copyAddress: 'Copy address',
 
   passwords: 'Passwords',

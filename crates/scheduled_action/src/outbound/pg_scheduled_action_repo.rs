@@ -25,6 +25,7 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{ScheduledActionRepo, SubRoutines};
 use crate::domain::routine_limit::RoutineLimit;
+use crate::outbound::stored_json::without_nul;
 
 mod sub_routines;
 
@@ -729,7 +730,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             record.start_time,
             record.end_time,
             record.is_success,
-            record.result,
+            without_nul(record.result),
         )
         .execute(&self.pool)
         .await?;

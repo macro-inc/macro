@@ -122,6 +122,12 @@ enforced by the ordinary backend APIs.
   no access request lets someone change another person's entry; a 409
   `timer_over_limit` is `TimerOverLimitError` carrying the timer to resolve
   when the refusal names one; check `timer` before using it.
+  `PlannedSession` (`entities/time/planned-session.ts`: `task.planTime`,
+  `task.plannedSessions`, `macro.time.plannedSessions` over a span) is the
+  caller's own block of time on a task, over DSS `/time/planned`: `move`,
+  `remove`, `log` (the entry keeps the session's id) and `startTimer`, which
+  sends `plannedSessionId` so the timer's entry replaces the session
+  (`Timer.plannedSession`). Unlike an entry, a session has a single read.
   Reports are `macro.time.summary` / `exportCsv` (`scope: 'mine' | 'team'`)
   and `initiative.timeSummary` / `exportTimeCsv` for a project, over DSS
   `/time/summary` and `/time/export` (`entities/time/report.ts`); totals come

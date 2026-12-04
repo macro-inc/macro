@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { GenerateImageRequest } from '../../../generated/cognition/types.gen';
 import type { EntityMessageCreateData } from '../../../generated/storage/types.gen';
-import type { MacroClient } from '../../utils/client';
+import { MacroClient } from '../../utils/client';
 import { Channel } from '../channels/channel';
 import { Document } from '../documents/document';
 import { StaticImage } from './image';
@@ -60,6 +60,39 @@ describe('images.generate', () => {
       sizeBytes: 2048,
       note: undefined,
     });
+  });
+});
+
+describe('images.download', () => {
+  test('reads an image as the caller, so a proxy that needs their key passes it', async () => {
+    const seen: (string | null)[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => {
+        const key = request.headers.get('x-macro-user-api-key');
+        seen.push(key);
+        return key === 'mak_test'
+          ? new Response(new Uint8Array([137, 80, 78, 71]))
+          : new Response('the relay needs its capability', { status: 401 });
+      },
+    });
+    try {
+      const client = new MacroClient({
+        auth: { type: 'user', apiKey: 'mak_test' },
+        hosts: { 'static-files': `http://127.0.0.1:${server.port}` },
+      });
+      const images = new ImagesNamespace(client);
+      const response = await images.download(images.byId('shot'));
+
+      expect(response.status).toBe(200);
+      expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([
+        137, 80, 78, 71,
+      ]);
+      expect(seen).toEqual(['mak_test']);
+    } finally {
+      server.stop(true);
+    }
   });
 });
 

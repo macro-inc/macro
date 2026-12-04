@@ -360,6 +360,27 @@ pub enum ActionPolicyError {
         /// What is wrong.
         reason: String,
     },
+    /// A NUL character in the routine, which the store can't hold
+    /// (`nul_characters`). The place, for its author, is told to the caller
+    /// alone ([`ActionPolicyError::for_caller`]): it can name a knob or key
+    /// the author wrote, and this text is recorded on spans.
+    #[error("the routine contains a NUL character (U+0000), which a routine can't store")]
+    NulCharacter(String),
+}
+
+impl ActionPolicyError {
+    /// What the caller is told: the error, and for a NUL character where it
+    /// is and how to fix it.
+    pub fn for_caller(&self) -> String {
+        match self {
+            Self::NulCharacter(place) => format!(
+                "{place} contains a NUL character (U+0000), which a routine can't store: remove \
+                 it, or where code needs one, write it as the six characters \\u0000 in the \
+                 code's text"
+            ),
+            other => other.to_string(),
+        }
+    }
 }
 
 /// Most active sub-routines one routine can have; finished one-time ones
@@ -382,6 +403,7 @@ impl SubRoutineKey {
         if key.is_empty() || key.chars().count() > MAX_KEY_CHARS {
             return Err(ActionPolicyError::InvalidKey);
         }
+        super::nul_characters::refuse_nul_in_key(key)?;
         Ok(Self(key.to_owned()))
     }
 

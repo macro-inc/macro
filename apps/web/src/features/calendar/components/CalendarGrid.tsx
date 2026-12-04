@@ -3,7 +3,7 @@ import {
   type FullCalendarContextValue,
   useFullCalendar,
 } from '@app/lib/fullcalendar-solid';
-import { formatLocale, t } from '@app/lib/i18n';
+import { formatLocale, type PluralKey, t } from '@app/lib/i18n';
 import type {
   CalendarOptions,
   DateSelectArg,
@@ -68,7 +68,7 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
-import { TaskDueChip } from './tasks/TaskDueChip';
+import { TaskDueChip, TaskDueFlag } from './tasks/TaskDueChip';
 import '../calendar.css';
 
 const TASK_DUE_RANK = 'taskDueRank';
@@ -89,6 +89,17 @@ function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
     if (value === undefined) el.style.removeProperty(name);
     else el.style.setProperty(name, value);
   }
+}
+
+/**
+ * A count message FullCalendar can format while it renders, outside Solid.
+ * Reading the message here, in the memo that passes it on, makes a new
+ * function when the language or its loaded messages change, so the option
+ * resets and the links redraw.
+ */
+function countMessage(key: PluralKey): (count: number) => string {
+  t(key, { count: 0 });
+  return (count) => t(key, { count });
 }
 
 function CurrentTimeAxisIndicator(props: {
@@ -297,6 +308,10 @@ export function CalendarGrid(props: CalendarGridProps) {
       if (event) setCalendarEventColor(el, event);
     }
   });
+  const moreLinkText = createMemo(() => countMessage('calendar.moreEvents'));
+  const moreLinkHint = createMemo(() =>
+    countMessage('calendar.showMoreEvents')
+  );
   const views = createMemo(() => ({
     dayGridMonth: { dayMaxEvents: true },
     timeGrid: { dayMaxEventRows: ALL_DAY_ROW_MAX_LANES },
@@ -392,6 +407,9 @@ export function CalendarGrid(props: CalendarGridProps) {
       fixedWeekCount={false}
       views={views()}
       moreLinkClick="popover"
+      moreLinkText={moreLinkText()}
+      moreLinkHint={moreLinkHint()}
+      closeHint={t('common.close')}
       eventOrder={EVENT_ORDER}
       handleWindowResize={false}
       eventClassNames={({ view }) =>
@@ -591,6 +609,27 @@ export function CalendarGrid(props: CalendarGridProps) {
           );
         }}
       </FullCalendar.EventContent>
+
+      <FullCalendar.MoreLinkContent>
+        {({ text, shortText }) => (
+          <span class="calendar-more-link-content">
+            <span class="calendar-more-text">{text}</span>
+            <span class="calendar-more-short-text" aria-hidden="true">
+              {shortText}
+            </span>
+            <TaskDueFlag
+              overdue={false}
+              label={t('calendar.moreIncludesTasksDue')}
+              class="calendar-more-due-flag size-[1em]"
+            />
+            <TaskDueFlag
+              overdue
+              label={t('calendar.moreIncludesOverdueTasks')}
+              class="calendar-more-overdue-flag size-[1em]"
+            />
+          </span>
+        )}
+      </FullCalendar.MoreLinkContent>
 
       <FullCalendar.NowIndicatorContent>
         {({ isAxis }) => {

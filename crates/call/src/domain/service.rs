@@ -334,6 +334,24 @@ impl<
         publish_call_notification(&self.event_broker, event);
     }
 
+    /// Best-effort: a record still reads without its recording URL.
+    async fn presign_recording_url(&self, recording_key: Option<&str>) -> Option<String> {
+        self.recording_storage
+            .presign_recording_url(recording_key?)
+            .await
+            .inspect_err(|e| tracing::error!(error=?e, "failed to presign recording URL"))
+            .ok()
+    }
+
+    /// Best-effort: a record still reads without its preview URL.
+    async fn presign_recording_preview_url(&self, preview_key: Option<&str>) -> Option<String> {
+        self.recording_storage
+            .presign_recording_preview_url(preview_key?)
+            .await
+            .inspect_err(|e| tracing::error!(error=?e, "failed to presign recording preview URL"))
+            .ok()
+    }
+
     /// Authorize an explicit (`teamShareAccessLevel`) or legacy (`shareWithTeam`)
     /// canonical team-share change on an archived call against the persisted
     /// creator.
@@ -412,7 +430,7 @@ impl<
                 duration_ms: Some(archived.duration_ms),
                 participant_count: archived.participants.len(),
                 participants,
-                has_recording: archived.has_recording,
+                has_recording: archived.egress_id.is_some(),
                 archive_reason,
                 channel_thread: archived.channel_thread,
             },
@@ -430,7 +448,7 @@ impl<
                 },
             ));
         }
-        if archived.has_recording {
+        if archived.egress_id.is_some() {
             self.publish_call_notification(CallNotificationEvent::RecordingReady(
                 CallNotificationMetadata::new(archived.call_id, None),
             ));
@@ -493,28 +511,14 @@ impl<
         message_type: &str,
         message: &serde_json::Value,
     ) {
-        let participants = match self.repo.get_participants(call_id).await {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::error!(error=?e, "failed to fetch call participants for event");
-                return;
-            }
-        };
-
-        let users: Vec<MacroUserIdStr<'static>> = participants
-            .into_iter()
-            .filter_map(|p| {
-                MacroUserIdStr::parse_from_str(&p.user_id)
-                    .map(CowLike::into_owned)
-                    .ok()
-            })
-            .collect();
-
-        let _ = self
-            .connection_service
-            .send_channel_message(&users, message_type, message.clone())
-            .await
-            .inspect_err(|e| tracing::error!(error=?e, message_type, "failed to send call participant event"));
+        send_participant_event(
+            &self.repo,
+            self.connection_service.as_ref(),
+            call_id,
+            message_type,
+            message,
+        )
+        .await;
     }
 
     /// Notify a user's own connections that they answered a call (best-effort).
@@ -1749,9 +1753,22 @@ impl<
         })
     }
 
-    #[tracing::instrument(err, skip(self, body, auth_token))]
+    #[tracing::instrument(
+        err,
+        skip(self, body, auth_token),
+        fields(
+            webhook.event = tracing::field::Empty,
+            call.room = tracing::field::Empty,
+            call.id = tracing::field::Empty,
+        )
+    )]
     async fn process_webhook_event(&self, body: &str, auth_token: &str) -> Result<(), CallError> {
         let event = self.rtc_client.receive_webhook(body, auth_token)?;
+        let span = tracing::Span::current();
+        span.record("webhook.event", event.event.as_str());
+        if let Some(room_name) = &event.room_name {
+            span.record("call.room", room_name.as_str());
+        }
         if matches!(event.event.as_str(), "egress_started" | "egress_ended") {
             self.link_meeting_recording_webhook(
                 event.room_name.as_deref(),
@@ -1792,8 +1809,9 @@ impl<
                         .await
                         .map_err(|e| CallError::Internal(e.into()))?
                 {
+                    record_webhook_call(&call);
                     tracing::info!(call_id = %call.id, room_name, "archiving call on room_finished");
-                    let archived = self.repo.archive_call(&call.id).await?;
+                    let archived = self.repo.archive_call(&call.id, &call.room_name).await?;
                     self.publish_archived_call_event(&archived, CallArchiveReason::RoomFinished);
 
                     // Fire-and-forget summarization now that the
@@ -1838,6 +1856,7 @@ impl<
                         .map_err(|e| CallError::Internal(e.into()))?
                     {
                         Some(call) => {
+                            record_webhook_call(&call);
                             self.repo.reconcile_guest(&call.id, *identity, true).await?;
                             let mut metadata =
                                 CallNotificationMetadata::new(call.id, call.channel_id);
@@ -1879,6 +1898,7 @@ impl<
                         )
                         .await;
                 };
+                record_webhook_call(&call);
 
                 // Reconcile: idempotent upsert (handles reconnect/race conditions).
                 // UserAlreadyActive means our DB has the user active in
@@ -1945,6 +1965,7 @@ impl<
                     // Call already archived, nothing to do.
                     return Ok(());
                 };
+                record_webhook_call(&call);
 
                 if let Some(participant_identity) = &event.participant_identity {
                     self.repo
@@ -2020,17 +2041,13 @@ impl<
                     .await
                     .map_err(|e| CallError::Internal(e.into()))?;
 
-                // Find the archived call record by egress_id and update the recording key.
+                // The record's own recorder: its first session's.
                 if let Some((call_id, channel_id)) = self
                     .repo
-                    .get_call_record_by_egress_id(egress_id)
+                    .set_recording_key_by_egress_id(egress_id, recording_key)
                     .await
                     .map_err(|e| CallError::Internal(e.into()))?
                 {
-                    self.repo
-                        .set_recording_key(&call_id, recording_key)
-                        .await
-                        .map_err(|e| CallError::Internal(e.into()))?;
                     self.publish_call_event(&CallMacroEvent::recording_ready(
                         CallRecordingReadyMetadata {
                             call_id,
@@ -2087,38 +2104,17 @@ impl<
             .get_authenticated_user()
             .map_err(|_| CallError::Auth)?;
 
-        if let Some(recording_key) = &record.recording_key {
-            record.recording_url = self
-                .recording_storage
-                .presign_recording_url(recording_key)
-                .await
-                .inspect_err(|e| tracing::error!(error=?e, "failed to presign recording URL"))
-                .ok();
-        }
+        record.recording_url = self
+            .presign_recording_url(record.recording_key.as_deref())
+            .await;
+        record.recording_preview_url = self
+            .presign_recording_preview_url(record.preview_key.as_deref())
+            .await;
 
         for part in &mut record.recording_parts {
-            let Some(recording_key) = &part.recording_key else {
-                continue;
-            };
             part.recording_url = self
-                .recording_storage
-                .presign_recording_url(recording_key)
-                .await
-                .inspect_err(
-                    |e| tracing::error!(error=?e, part = part.index, "failed to presign a recording part's URL"),
-                )
-                .ok();
-        }
-
-        if let Some(preview_key) = &record.preview_key {
-            record.recording_preview_url = self
-                .recording_storage
-                .presign_recording_preview_url(preview_key)
-                .await
-                .inspect_err(
-                    |e| tracing::error!(error=?e, "failed to presign recording preview URL"),
-                )
-                .ok();
+                .presign_recording_url(part.recording_key.as_deref())
+                .await;
         }
 
         // Only active calls keep decline rows; archived calls drop them with
@@ -2197,11 +2193,7 @@ impl<
             None => Vec::new(),
         };
 
-        let storage_keys = self
-            .repo
-            .delete_call_record(&call_id)
-            .await
-            .map_err(|e| CallError::Internal(e.into()))?;
+        let storage_keys = self.repo.delete_call_record(&call_id).await?;
 
         if storage_keys.is_some()
             && let Some(channel_id) = channel_id
@@ -2340,7 +2332,7 @@ impl<
         };
 
         self.repo
-            .create_transcript_segment(&call.id, &segment, voice_id)
+            .create_transcript_segment(&call.id, &call.room_name, &segment, voice_id)
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
 
@@ -2606,6 +2598,10 @@ impl<
             return Ok(());
         };
 
+        let Some(ended_at) = summarizable_end(&record) else {
+            return Ok(());
+        };
+
         if record.transcript.is_empty() {
             tracing::info!(%call_id, "call has empty transcript; skipping summarization");
             return Ok(());
@@ -2627,12 +2623,16 @@ impl<
             return Ok(());
         };
 
-        let summary_persisted = self
+        let persisted = self
             .repo
-            .insert_call_summary(call_id, &summary)
+            .insert_call_summary(call_id, ended_at, &summary)
             .await
             .inspect_err(|e| tracing::error!(error=?e, %call_id, "failed to persist call summary"))
             .map_err(|e| CallError::Internal(e.into()))?;
+        if !persisted {
+            tracing::info!(%call_id, "call record changed or is gone; summary not persisted");
+            return Ok(());
+        }
 
         let ai_name_generated = generate_and_persist_call_name(
             &self.repo,
@@ -2643,18 +2643,16 @@ impl<
         )
         .await;
 
-        if summary_persisted {
-            self.publish_call_event(&CallMacroEvent::record_summarized(
-                CallRecordSummarizedMetadata {
-                    call_id: *call_id,
-                    channel_id: record.channel_id,
-                    ai_name_generated,
-                },
-            ));
-            self.publish_call_notification(CallNotificationEvent::Summarized(
-                CallNotificationMetadata::new(*call_id, None),
-            ));
-        }
+        self.publish_call_event(&CallMacroEvent::record_summarized(
+            CallRecordSummarizedMetadata {
+                call_id: *call_id,
+                channel_id: record.channel_id,
+                ai_name_generated,
+            },
+        ));
+        self.publish_call_notification(CallNotificationEvent::Summarized(
+            CallNotificationMetadata::new(*call_id, None),
+        ));
 
         Ok(())
     }
@@ -2730,6 +2728,10 @@ impl<
                 }
             };
 
+            let Some(ended_at) = summarizable_end(&record) else {
+                return;
+            };
+
             if record.transcript.is_empty() {
                 tracing::info!(%call_id, "call has empty transcript; skipping summarization");
                 return;
@@ -2756,13 +2758,17 @@ impl<
                 }
             };
 
-            let summary_persisted = match repo.insert_call_summary(&call_id, &summary).await {
-                Ok(persisted) => persisted,
+            match repo.insert_call_summary(&call_id, ended_at, &summary).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::info!(%call_id, "call record changed or is gone; summary not persisted");
+                    return;
+                }
                 Err(e) => {
                     tracing::error!(error=?e, %call_id, "failed to persist call summary");
                     return;
                 }
-            };
+            }
 
             let ai_name_generated = generate_and_persist_call_name(
                 &repo,
@@ -2773,20 +2779,18 @@ impl<
             )
             .await;
 
-            if summary_persisted {
-                publish_call_event(
-                    &event_broker,
-                    &CallMacroEvent::record_summarized(CallRecordSummarizedMetadata {
-                        call_id,
-                        channel_id: record.channel_id,
-                        ai_name_generated,
-                    }),
-                );
-                publish_call_notification(
-                    &event_broker,
-                    CallNotificationEvent::Summarized(CallNotificationMetadata::new(call_id, None)),
-                );
-            }
+            publish_call_event(
+                &event_broker,
+                &CallMacroEvent::record_summarized(CallRecordSummarizedMetadata {
+                    call_id,
+                    channel_id: record.channel_id,
+                    ai_name_generated,
+                }),
+            );
+            publish_call_notification(
+                &event_broker,
+                CallNotificationEvent::Summarized(CallNotificationMetadata::new(call_id, None)),
+            );
         });
     }
 
@@ -2988,6 +2992,26 @@ async fn enroll_stable_speaker_voices_for_call_record<R: CallRepository, Vr: Voi
     );
 }
 
+/// The end of the archived record a summary is written for, or `None` when
+/// there is nothing to summarize yet. A record that reads as live is a resumed
+/// scheduled meeting: its next session's archive summarizes the whole call.
+fn summarizable_end(record: &CallRecord) -> Option<chrono::DateTime<chrono::Utc>> {
+    if record.is_active {
+        tracing::info!(call_id = %record.call_id, "call resumed; the next session's archive summarizes it");
+        return None;
+    }
+    let ended_at = record.ended_at;
+    if ended_at.is_none() {
+        tracing::info!(call_id = %record.call_id, "call record has no end; skipping summarization");
+    }
+    ended_at
+}
+
+/// Names the live call a webhook event acts on, on the event's span.
+fn record_webhook_call(call: &Call) {
+    tracing::Span::current().record("call.id", tracing::field::display(call.id));
+}
+
 /// Extract the recording key from a full S3 URL.
 ///
 /// Given `https://bucket.s3.amazonaws.com/calls/UUID/TIMESTAMP.mp4`,
@@ -3168,4 +3192,39 @@ impl<R: CallRepository> CallRecordReader for CallRecordQueryServiceImpl<R> {
     ) -> Result<CallRecord, CallError> {
         authorized_call_record(&self.repo, &receipt).await
     }
+}
+
+/// Send an event to the active participants of a call (best-effort): see
+/// `CallServiceImpl::send_call_participant_event`. Work that outlives the
+/// request (a recording change) sends through this with its own handles.
+async fn send_participant_event<R: CallRepository, Cn: ConnectionService>(
+    repo: &R,
+    connection: &Cn,
+    call_id: &Uuid,
+    message_type: &str,
+    message: &serde_json::Value,
+) {
+    let participants = match repo.get_participants(call_id).await {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::error!(error=?e, "failed to fetch call participants for event");
+            return;
+        }
+    };
+
+    let users: Vec<MacroUserIdStr<'static>> = participants
+        .into_iter()
+        .filter_map(|p| {
+            MacroUserIdStr::parse_from_str(&p.user_id)
+                .map(CowLike::into_owned)
+                .ok()
+        })
+        .collect();
+
+    let _ = connection
+        .send_channel_message(&users, message_type, message.clone())
+        .await
+        .inspect_err(
+            |e| tracing::error!(error=?e, message_type, "failed to send call participant event"),
+        );
 }

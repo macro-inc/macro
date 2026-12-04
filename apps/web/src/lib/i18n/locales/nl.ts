@@ -1043,4 +1043,14 @@ export default {
     confirmNewTime: 'Nieuwe tijd bevestigen',
     keepCurrentTime: 'Huidige tijd behouden',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} meer',
+      other: '+{{count}} meer',
+    },
+    showMoreEvents: {
+      one: 'Nog {{count}} afspraak tonen',
+      other: 'Nog {{count}} afspraken tonen',
+    },
+  },
 } satisfies PartialDictionary;

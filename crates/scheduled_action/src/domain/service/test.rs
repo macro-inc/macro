@@ -2,6 +2,7 @@ mod admission;
 mod appearance;
 mod check;
 mod inboxes;
+mod nul_characters;
 mod owned_purge;
 mod routine_limit;
 mod stop;
@@ -818,8 +819,8 @@ fn assert_policy<T: std::fmt::Debug>(result: Result<T>, expected: ActionPolicyEr
             .unwrap_err()
             .downcast_ref::<ActionPolicyError>()
             .unwrap()
-            .to_string(),
-        expected.to_string()
+            .for_caller(),
+        expected.for_caller()
     );
 }
 
