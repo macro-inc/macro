@@ -19,11 +19,13 @@
     )
 )]
 
+pub mod analyze;
 pub mod ast;
 pub mod diagnostic;
 pub mod kinds;
 pub mod table;
 
+pub use analyze::{Analysis, CallSite, Outcome, SiteKind, analyze_module};
 pub use ast::Module;
 pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 pub use kinds::{Kind, Receiver};
