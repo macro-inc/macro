@@ -1,16 +1,13 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
-import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isAgentAccount, tryMacroId } from '@core/user';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
-import { useCurrentTeamQuery } from '@queries/team/teams';
+import { useTeamAgent } from '@queries/team-agents/current-team-agents';
 import { teamAgentKeys } from '@queries/team-agents/keys';
-import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { computersClient } from '@service-auth/computers';
 import type { TeamAgent, TeamAgentActivity } from '@service-auth/team-agents';
 import { type Accessor, createSignal } from 'solid-js';
@@ -40,19 +37,7 @@ export function useDmAgentAccount(channelId: () => string) {
  * teammates.
  */
 export function useTeamAgentStatus(userId: Accessor<string | undefined>) {
-  const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () => !!userId() && !flag().loading && flag().enabled;
-  const team = useCurrentTeamQuery(enabled);
-  const agents = useTeamAgentsQuery(
-    // No team (null) has no agents; the query stays off without an id.
-    () => (team.isSuccess ? (team.data?.team.id ?? '') : ''),
-    enabled
-  );
-
-  const agent = (): TeamAgent | undefined => {
-    if (!enabled() || !agents.isSuccess) return undefined;
-    return agents.data.agents.find((item) => item.userId === userId());
-  };
+  const agent = useTeamAgent(userId);
 
   const state = (): TeamAgentRunState | undefined => {
     const current = agent();
