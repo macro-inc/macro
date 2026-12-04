@@ -14,8 +14,8 @@ const workspaceDirectory = fileURLToPath(
   new URL('../../../../../../../', import.meta.url)
 );
 
-// Each module the header reads app state through, and the stand-in that
-// answers instead. A stand-in re-exports the rest of its module.
+// Each module the header and its Search read app state through, and the
+// stand-in that answers instead. A stand-in re-exports the rest of its module.
 const STUBS: Record<string, string> = {
   'components/view-shell/index.ts': 'view-shell.tsx',
   'lib/split-router/index.ts': 'split-router.ts',
@@ -24,7 +24,12 @@ const STUBS: Record<string, string> = {
   'features/calendar/hooks/use-calendar-ui-flag.ts': 'calendar-ui-flag.ts',
   'features/calendar/components/CalendarViewContext.tsx':
     'calendar-view-context.ts',
-  'features/calendar-view/components/CalendarSearch.tsx': 'calendar-search.tsx',
+  'features/calendar/hooks/use-calendar-occurrence-data.ts':
+    'calendar-occurrence-data.ts',
+  'features/calendar-view/components/use-open-event-composer.ts':
+    'open-event-composer.ts',
+  'lib/queries/soup/search.ts': 'soup-search.ts',
+  'lib/queries/calendar/mention-preview.ts': 'calendar-mention-preview.ts',
 };
 const stubFor = new Map(
   Object.entries(STUBS).map(([real, stub]) => [

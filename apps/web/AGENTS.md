@@ -812,7 +812,12 @@ runs the desktop header's case (`calendar-view/browser-test/header`, its own Vit
 server): the whole month and year on one row in 1100–1920px windows, a header
 that never moves while paging months, a loading skeleton that collapses and wraps
 where the header does in every view, labels that, once dropped, stay dropped
-in every narrower pane, and an open Search that hides the controls it covers. The details fixture
+in every narrower pane, an open Search that hides the controls it covers, and
+Escape from Search leaving the keyboard on the Search icon (or the field)
+through the measure that follows, with Tab and Shift+Tab going on from there.
+It mounts the real Search, its queries stubbed (`header/stubs`); keep both of
+its faces mounted, since the measure starts again from nothing collapsed and a
+remounted icon drops the focus. The details fixture
 aliases the `src/lib/queries/calendar` modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
 Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
