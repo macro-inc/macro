@@ -2,9 +2,10 @@ import type { ExternalLocation } from '../routes/types';
 import {
   createForgottenEntries,
   createList,
+  createPassOver,
+  type HistorySlice,
   hostPath,
   normalizeBase,
-  passOver,
   readSlice,
   revertChange,
   sessionStorageOf,
@@ -30,6 +31,7 @@ export function createBrowserHistory(
   const base = normalizeBase(options.base);
   const listeners = createList<(change: ExternalChange) => void>();
   const forgotten = createForgottenEntries(sessionStorageOf(win));
+  const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
 
@@ -67,15 +69,32 @@ export function createBrowserHistory(
     last = previous;
   };
 
+  /** Back found nothing before a forgotten entry: it shows `previous` from now on, keeping its own index. */
+  const standIn = (landed: HistorySlice, previous: Position) => {
+    const stillThere = readSlice(win.history.state)?.index === landed.index;
+    if (!stillThere) return;
+
+    const state = stateForWrite({
+      index: landed.index,
+      location: previous.location,
+      replace: true,
+      current: win.history.state,
+    });
+    win.history.replaceState(state, '', href(previous.location));
+    last = position(landed.index);
+  };
+
   const onPopState = () => {
+    passing.landed();
     const landed = readSlice(win.history.state);
     const previous = last;
     if (landed) furthest = Math.max(furthest, landed.index);
 
     if (landed && forgotten.shows(read())) {
-      passOver(landed, previous.index, furthest, {
+      passing.passOver(landed, previous.index, furthest, {
         go: (delta) => win.history.go(delta),
         replace: () => putBack(previous),
+        stay: () => standIn(landed, previous),
       });
       return;
     }

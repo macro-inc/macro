@@ -382,6 +382,8 @@ export function createPaneNavigation(options: {
     pane: PaneId,
     predicate: (entry: Entry) => boolean
   ): MaybePromise<boolean> {
+    // Host entries can show it under ids no pane holds, whatever this pane holds.
+    url.passOverShowing(predicate);
     const snapshot = panes.read(pane);
     if (!snapshot) return false;
 
@@ -407,7 +409,7 @@ export function createPaneNavigation(options: {
     const forgetRemoved = (result: NavigationResult) => {
       if (!isCommitted(result)) return false;
 
-      url.forget(removedIds, predicate);
+      url.forget(removedIds);
 
       return true;
     };

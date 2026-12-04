@@ -14,10 +14,10 @@ import type { MaybePromise } from '../utils';
 import {
   createForgottenEntries,
   createList,
+  createPassOver,
   type HistorySlice,
   hostPath,
   normalizeBase,
-  passOver,
   readSlice,
   revertChange,
   sessionStorageOf,
@@ -106,6 +106,7 @@ export function createSolidRouterHistory(
   const forgotten = createForgottenEntries(
     options.storage ?? sessionStorageOf(window)
   );
+  const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
   const landedState = options.landedState ?? (() => window.history.state);
@@ -209,9 +210,13 @@ export function createSolidRouterHistory(
     if (landed) furthest = Math.max(furthest, landed.index);
 
     if (landed && forgotten.shows(next)) {
-      passOver(landed, previous.index, furthest, {
+      passing.passOver(landed, previous.index, furthest, {
         go: (delta) => navigate(delta),
         replace: () => navigateTo(previous.location, previous.index, true),
+        stay: () => {
+          const stillThere = ownSlice()?.index === landed.index;
+          if (stillThere) navigateTo(previous.location, landed.index, true);
+        },
       });
       return;
     }
@@ -227,6 +232,7 @@ export function createSolidRouterHistory(
   };
 
   const onLocationChange = () => {
+    passing.landed();
     reportChange();
     settleReverts();
   };
@@ -305,6 +311,15 @@ export function createSolidRouterHistory(
     fireAndForget(settleIntercept(verdict, event), 'split-router');
   };
 
+  /** `HashRouter` asks about Forward with the path it landed on, not a delta; the entry it landed on tells. */
+  const traversedForward = () => {
+    if (options.mode !== 'hash') return false;
+
+    const landed = readSlice(landedState());
+
+    return landed !== undefined && landed.index !== last.index;
+  };
+
   const interceptLeave = (
     handler: InterceptHandler,
     event: SolidBeforeLeaveEvent
@@ -313,7 +328,7 @@ export function createSolidRouterHistory(
     if (ignored) return;
 
     const { to } = event;
-    if (typeof to === 'number') {
+    if (typeof to === 'number' || traversedForward()) {
       interceptTraversal(handler, event);
       return;
     }

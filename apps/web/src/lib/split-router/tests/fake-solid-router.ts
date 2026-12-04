@@ -19,11 +19,16 @@ export function createFakeSolidRouter(
   initial: string,
   /** Host paths after the current entry, as if the user had gone back. */
   ahead: readonly string[] = [],
-  /** Like `HashRouter`, report no state after Back or Forward. */
-  options: { traversalState?: boolean } = {}
+  /**
+   * Like `HashRouter`: no state after Back or Forward, before-leave listeners
+   * hear of Forward by the path it landed on, and `navigate(delta)` asks them
+   * as `history.go` does.
+   */
+  options: { hash?: boolean } = {}
 ) {
+  const hashRouter = options.hash ?? false;
   const traversalState = (entry: HistoryEntry) =>
-    options.traversalState === false ? undefined : entry.state;
+    hashRouter ? undefined : entry.state;
   const first = parseLocation(initial);
   const [pathname, setPathname] = createSignal(first.path);
   const [search, setSearch] = createSignal(first.search);
@@ -48,9 +53,11 @@ export function createFakeSolidRouter(
   };
 
   const traverse = (delta: number) => {
-    index += delta;
-    const entry = entries[index]!;
+    const entry = entries[index + delta];
+    // Like `history.go`, a step past either end does nothing.
+    if (!entry) return;
 
+    index += delta;
     show(entry.path, traversalState(entry));
   };
 
@@ -72,7 +79,10 @@ export function createFakeSolidRouter(
     calls.push([to, options]);
 
     if (typeof to === 'number') {
-      queueMicrotask(() => traverse(to));
+      queueMicrotask(() => {
+        if (!hashRouter) traverse(to);
+        else if (entries[index + to]) pop(to);
+      });
       return;
     }
 
@@ -102,7 +112,8 @@ export function createFakeSolidRouter(
   /** A browser Back or Forward: the URL moves, then before-leave listeners may send it back. */
   const pop = (delta: number) => {
     index += delta;
-    const event = leave(delta);
+    const forwardPath = hashRouter && delta > 0;
+    const event = leave(forwardPath ? entries[index]!.path : delta);
 
     if (event.defaultPrevented) {
       index -= delta;

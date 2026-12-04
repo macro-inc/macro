@@ -76,17 +76,22 @@ export function createUrl(options: {
       lastKnown = next;
     },
 
-    /**
-     * Entries dropped from the panes' histories, which Back and Forward pass
-     * over, and `showed`, what they showed: for the rest of the session a host
-     * entry showing that under an id no pane holds (one the router's own Back
-     * rewrote, from before a reload, or of a closed pane) is passed over too.
-     */
-    forget(entryIds: readonly string[], showed: (entry: Entry) => boolean) {
+    /** Entries dropped from the panes' histories, which Back and Forward pass over. */
+    forget(entryIds: readonly string[]) {
       if (entryIds.length === 0) return;
 
-      removals = [...removals, showed].slice(-REMOVALS_LIMIT);
       history.forget?.(entryIds);
+    },
+
+    /**
+     * For the rest of the session, Back and Forward also pass over a host entry
+     * showing what `showed` matches under an id no pane holds: one the
+     * router's own Back rewrote, one from before a reload, or one of a closed pane.
+     */
+    passOverShowing(showed: (entry: Entry) => boolean) {
+      if (removals.includes(showed)) return;
+
+      removals = [...removals, showed].slice(-REMOVALS_LIMIT);
     },
 
     /** Whether `location` shows something removed under an id no pane holds. */

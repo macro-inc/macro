@@ -1640,7 +1640,8 @@ Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, it toasts `Deleted` and its pane goes back to what was open before
 the project (the Projects list when nothing was), and neither the app's nor
 the browser's Back and Forward reach it again in any split, after a reload
-too.
+too, except a browser entry the pane's own Back had already left behind, which
+a reload lets through.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open
