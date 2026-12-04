@@ -367,6 +367,7 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
             owner: Uuid::nil(),
             epoch: 0,
             review: None,
+            attempt: uuid::Uuid::nil(),
         },
     );
     let (result, ()) = tokio::join!(service.try_write_plan(&owner, &set, &control), async {

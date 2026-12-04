@@ -5,6 +5,8 @@ import { BookingPageFallback } from '../components/booking-page-fallback';
 import { BookingReceiptView } from '../views/booking-receipt-view';
 import { FixtureCalendars } from './calendars';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/roboto-mono';
+import '@fontsource-variable/playfair-display';
 import '../../../index.css';
 import { ViewShell } from '@app/components/view-shell';
 import { interfaceLanguageReady } from '@app/lib/i18n';
@@ -131,7 +133,7 @@ function Fixture() {
     me: NO_CALENDAR
       ? {
           id: '00000000-0000-4000-8000-000000000001',
-          name: 'My calendar',
+          name: 'Alex Morgan',
           description: '',
           schedules: [],
           eventTypes: [],

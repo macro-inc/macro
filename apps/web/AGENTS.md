@@ -511,10 +511,15 @@ the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
 at desktop and 390px widths, that Escape in a reply hands the keyboard back to
 the message it answers (keeping a draft with text, closing an empty one, after
 an open emoji search takes the first Escape), that `n` and `p` pass over an
-open reply, and that Up in an empty reply selects the last message. Every
-page mounts `thread-fixture.tsx`, which attaches the global hotkey scope to
-the body as `Layout` does: without it, focus moving into the reply never
-makes the reply's own keys active.
+open reply, and that Up in an empty reply selects the last message.
+`thread-selection.browser.e2e.ts` checks that after a click on a message, or
+Escape from a reply, the arrows and `n`/`p` move the selected card
+(`data-selected`) and return the keyboard to the thread, and that Escape
+unselecting a message leaves no card focused. Every page mounts
+`thread-fixture.tsx`, which attaches the global hotkey scope to the body as
+`Layout` does (without it, focus moving into the reply never makes the
+reply's own keys active) and registers the thread's Enter and Escape as
+`EmailBlockAdapter` does.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -585,10 +590,15 @@ Recording resumed, back in its box from before the stop and on top of the
 stage, and the Join or Disconnect notice again for whoever never agreed; a
 resume that fails after the room heard of it leaving the owner on Resume) runs
 in the full call host. The confirm closes at once and the owner's pill flips
-with a spinner until the server answers (`createCallRecording`'s `pending`),
+with a spinner, in a box the dot's size, until the server answers
+(`createCallRecording`'s `pending`),
 going back with a toast when it refuses or when the room later says a resume
 failed (`resumeFailed`); `recordingLatency=<ms>` sets the fixture server's
-answer time: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+answer time. The chip sits on an opaque backing so nothing behind it shows
+through, the closed confirm hands focus back to the chip or the More button,
+and on phones the stage starts below the chip while the call is recorded, so
+it covers no tile action:
+`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -673,7 +683,8 @@ A task's phone Time sheet (the real `TaskTimeSheet` over entries held in
 memory) has a backend-free light/dark regression: every entry, one's own
 swipeable rows and a teammate's, sits on the sheet's glass at rest with no
 swipe action showing, and a row fills only while it is swiped and still opens
-to edit:
+to edit; Start timer and Stop and log close the sheet, so one tap on Edit in the
+Logged toast opens the entry:
 `bunx playwright test --config src/features/time-tracking/browser-test/playwright.config.ts`.
 
 Phone sheets stacked on each other (Connect email over Settings, Add guests,
@@ -887,6 +898,11 @@ language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
 language's messages arrive switches once they load:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
+Dragging out a new event names it in the interface language
+(`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
+speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
+states, and the controls that show the rest of a long list and hide it again,
+by mouse and keyboard, in the same suite.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -915,6 +931,9 @@ without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
 included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+The booking link editor's Duration hours and minutes boxes, new and edited,
+show their value and three typed digits in Inter, Playfair Display, Roboto Mono
+and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
@@ -2625,7 +2644,8 @@ The same suite opens a tool group in the real `Transcript` while a reply streams
 below it (`transcript.browser.e2e.ts`): the press must land and the group must
 stay put, which `ThreadList`'s `holdOnDisclosure` provides.
 
-Reuse the responsive import review for Notion, Linear, Jira, Asana and ClickUp; scope report
+Reuse the responsive import review for Notion, Linear, Jira, HubSpot, Asana,
+ClickUp and Google Drive; scope report
 queries and cancellation to the saved draft source. Compare edits with the latest
 queued draft, including a reversion to the saved value while a save is in flight.
 Approval flushes those edits before submitting their acknowledged revision; keep
