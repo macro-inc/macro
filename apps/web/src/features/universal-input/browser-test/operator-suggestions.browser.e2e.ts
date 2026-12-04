@@ -151,6 +151,36 @@ test('the arrows move the highlighted row and leave the cursor where it was', as
   expect(await cursorOffset(field)).toBe(4);
 });
 
+test('ArrowUp with no row highlighted highlights the last row and leaves the cursor', async ({
+  page,
+}) => {
+  const field = await openField(page);
+  const rows = page.getByRole('option');
+  await expect(rows.first()).toBeVisible();
+  const last = await rows.last().textContent();
+  await expect.poll(() => cursorOffset(field)).toBe(5);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  expect(await cursorOffset(field)).toBe(5);
+
+  // As reported: rows closed with Escape, opened again by an edit.
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await expect(rows.first()).toBeVisible();
+  await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  expect(await cursorOffset(field)).toBe(5);
+});
+
 test('a word typed right after a picked value starts a new term', async ({
   page,
 }) => {

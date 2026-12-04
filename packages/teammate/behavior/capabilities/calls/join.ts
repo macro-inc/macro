@@ -17,7 +17,12 @@ import type { Disk } from '../../context/disk.ts';
 import type { Digest } from '../jobs/digest.ts';
 import { type BehaviorFiles, readBehavior } from '../settings/registry.ts';
 import { ringMs } from './arbiter.ts';
-import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';
+import {
+  type Brain,
+  type BrainNeeds,
+  rejoinedNote,
+  uninvitedNote,
+} from './brain.ts';
 import { type CallsPaths, placePrefix } from './config.ts';
 import {
   chatPollMs,
@@ -66,6 +71,8 @@ import {
 
 /** Said when a call with only agents on it reaches its cap. */
 export const agentCapLine = "We're out of time, so I'll hang up here. Bye.";
+/** Said as it comes back on a call it left to change its voice: the first words in the new one. */
+export const backLine = "I'm back. This is my new voice.";
 /** What the agent says as it comes in, so people know it's there. */
 export const greeting = (name: string): string => `Hi, it's ${name}.`;
 /** On a call it chose to join: one line saying who it is, then its name only. */
@@ -90,6 +97,8 @@ const goodbyePollMs = 100;
 const aloneCheckMs = 250;
 /** The exit code of a join that failed for a reason Macro didn't name. */
 export const failedExit = 1;
+/** The exit code of a join that left to come straight back (a new voice): the watcher starts it again at once. */
+export const rejoinExit = 81;
 
 /** A join's input, parsed again from a join process's arguments by the watcher. */
 export const JoinInput = z.object({
@@ -104,6 +113,8 @@ export const JoinInput = z.object({
   onOtherCall: z.literal('switch').optional(),
   /** Disconnect a connection this identity already has. Only when no join of its own is alive. */
   replace: z.boolean().optional(),
+  /** It just left this call to come back with a new voice: no hello, it says it's back. */
+  rejoined: z.literal(true).optional(),
   /** Also print every event. */
   echo: z.boolean().optional(),
 });
@@ -458,18 +469,20 @@ export const joinCall = async (
     ports.record({ callId, channelId, events: said });
   };
 
-  const finish = async (why: string): Promise<void> => {
+  /** Leaves the call; `code` is what the process exits with (`rejoinExit` to come straight back). */
+  const finish = async (why: string, code = 0): Promise<void> => {
     if (finished) return;
     finished = true;
     await ports.trace('calls.leave', async (span) => {
       span.set('call.id', callId);
       span.set('call.leave_reason', why);
       span.set('call.human_joined', humanHere);
-      await leaving(why);
+      if (code === rejoinExit) span.set('call.rejoin', true);
+      await leaving(why, code);
     });
   };
 
-  const leaving = async (why: string): Promise<void> => {
+  const leaving = async (why: string, code: number): Promise<void> => {
     emit('call.leave', { why });
     clearInterval(aloneCheck);
     clearInterval(chatWatch);
@@ -495,9 +508,10 @@ export const joinCall = async (
     for (const recorder of recorders.values()) recorder.close();
     emit('call.end');
     log.close();
-    await appraise().catch(ignore);
+    // Coming straight back: the join that ends the call records it.
+    if (code !== rejoinExit) await appraise().catch(ignore);
     await kit?.dispose().catch(ignore);
-    over.resolve({ ...where, code: 0, why });
+    over.resolve({ ...where, code, why });
   };
 
   const aloneCheck = setInterval(() => {
@@ -538,14 +552,39 @@ export const joinCall = async (
     emit,
   });
 
-  const leaveAfterGoodbye = async (why = 'hang_up tool') => {
-    session?.bye();
-    await hungUp.add(callId).catch(ignore);
+  /** Once what it's saying has played: out for good (told to hang up), or out to come straight back. */
+  const leaveAfterSaying = async (why: string, code: number) => {
     const until = monotonic() + goodbyeMostMs;
     await clock.sleep(goodbyeStartMs);
     while (monotonic() < until && session?.busy() === true)
       await clock.sleep(goodbyePollMs);
-    await finish(why);
+    await finish(why, code);
+  };
+  const leaveAfterGoodbye = async (why = 'hang_up tool') => {
+    session?.bye();
+    await hungUp.add(callId).catch(ignore);
+    await leaveAfterSaying(why, 0);
+  };
+  /**
+   * Its voice changed: a call speaks with the voice it joined with, so it
+   * leaves and the watcher brings it straight back in the new one. Only
+   * with a person here to come back to: a call it placed would ring again,
+   * and an agent left alone hangs up.
+   */
+  const rejoinForVoice = (): boolean => {
+    const speech = session;
+    if (
+      placed !== undefined ||
+      speech === undefined ||
+      speech.agentsOnly() ||
+      (room?.humans().length ?? 0) === 0
+    ) {
+      emit('call.voice_next_call');
+      return false;
+    }
+    emit('call.voice_rejoin');
+    void leaveAfterSaying('new voice', rejoinExit);
+    return true;
   };
   /** The other agent said it's done: no answer, just out once anything in flight has played. */
   const leaveAfterPeer = async () => {
@@ -648,13 +687,19 @@ export const joinCall = async (
             opening: ports.openingLine(placed.reason),
           },
     note:
-      input.uninvited === undefined
-        ? undefined
-        : uninvitedNote(input.uninvited),
+      [
+        input.uninvited === undefined
+          ? undefined
+          : uninvitedNote(input.uninvited),
+        input.rejoined === true ? rejoinedNote : undefined,
+      ]
+        .filter((line) => line !== undefined)
+        .join(' ') || undefined,
     speaker,
     share,
     emit,
     onHangUp: () => void leaveAfterGoodbye(),
+    onVoiceChanged: rejoinForVoice,
   });
   const warm = brain
     .start()
@@ -804,6 +849,7 @@ export const joinCall = async (
   started = true;
   if (finished) return over.promise;
   if (placed !== undefined) open();
+  else if (input.rejoined === true) void voice.say(backLine).catch(ignore);
   else if (uninvited)
     void voice.say(uninvitedGreeting(ports.name)).catch(ignore);
   // Called by another agent: it opens with why it called, so no greeting over it.

@@ -8,6 +8,8 @@ import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { agentLedger, type CreditsTold, dayAt } from '../../agent/budget.ts';
 import { devToolsAnswer } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
+import { voiceFile } from '../calls/config.ts';
+import { parseVoice } from '../calls/voices.ts';
 import { readIdentity } from '../identity/index.ts';
 import type { JobStore } from '../jobs/store.ts';
 import type { Mailbox } from '../mailbox/macro.ts';
@@ -84,6 +86,12 @@ export const aboutPorts = (base: Base, sources: AboutSources): AboutPorts => ({
     (await sources.skills.list())
       .filter(({ off }) => off === undefined)
       .map(({ skill }) => skill.name),
+  voice: async () => {
+    const { voice, language } = parseVoice(
+      await base.disk.read(base.join(base.config.root, voiceFile))
+    );
+    return `aura-2-${voice}-${language}`;
+  },
 });
 
 /** What is known of the agent without asking anything. */

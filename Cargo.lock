@@ -5299,6 +5299,7 @@ dependencies = [
  "graphql_registered_work",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "graphql_work_feed",
  "item_filters",
@@ -7282,6 +7283,7 @@ dependencies = [
  "graphql_initiative",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "harnesses",
  "hex",
@@ -10402,6 +10404,23 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "uuid",
+]
+
+[[package]]
+name = "graphql_team_agent_mail"
+version = "0.1.0"
+dependencies = [
+ "async-graphql",
+ "base64 0.22.1",
+ "chrono",
+ "entity_access",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "team_agents",
+ "tokio",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -16250,6 +16269,7 @@ dependencies = [
  "agent_wake",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags",
  "futures",
@@ -19393,6 +19413,7 @@ dependencies = [
  "lazy-regex",
  "proptest",
  "regex",
+ "rootcause",
  "serde",
  "serde_json",
  "strum 0.27.2",
@@ -21818,6 +21839,9 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "agent_mail_events",
+ "agent_mailbox",
+ "ai_billing",
  "aws-sdk-kms",
  "axum",
  "bot_id",
@@ -21857,9 +21881,11 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "url",
+ "urlencoding",
  "user_api_key",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
  "zeroize",
 ]

@@ -18,6 +18,7 @@ import {
 } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
 import { elapsedSeconds, serverOffset } from '../core/timer-clock';
+import type { TimerListsHost } from '../queries/planned-sessions';
 import { refreshOnTimeTrackingChanges } from '../queries/time-tracking-changes';
 import {
   createRunningTimerQuery,
@@ -33,6 +34,8 @@ export type RunningTimerDependencies = {
   client: Accessor<Client>;
   /** Whether time tracking is on for this person. */
   enabled: Accessor<boolean>;
+  /** The cache whose planned and logged lists a stop's reply edits. */
+  host?: Accessor<TimerListsHost | undefined>;
 };
 
 const OFFLINE = {
@@ -154,24 +157,29 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     return ok({ kind: 'committed', data: undefined });
   }
 
+  const writes = () => ({
+    client: dependencies.client(),
+    host: dependencies.host?.(),
+  });
+
   const ops: TimerOps = {
     start: async (args) => {
       const id = args.id ?? uuidv7();
-      const client = { client: dependencies.client() };
-      const started = await startTimer({ ...args, id }, client);
+      const timerWrites = writes();
+      const started = await startTimer({ ...args, id }, timerWrites);
       // Without a session it can use, start the task's timer on its own.
       const result =
         args.plannedSessionId && refusesSession(started)
           ? await startTimer(
               { ...args, id, plannedSessionId: undefined },
-              client
+              timerWrites
             )
           : started;
       return settle(result, (timer) => timer?.id === id);
     },
     stop: async (args) =>
       settle(
-        await stopTimer(args, { client: dependencies.client() }),
+        await stopTimer(args, writes()),
         (timer) => timer?.id !== args.timerId
       ),
     discard: async (timerId) =>

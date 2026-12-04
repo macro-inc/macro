@@ -58,6 +58,9 @@ owns the legacy host.
   (`core/calendar-session.ts`) stay out of event selection/colors/chip registry;
   due flags sort after events (`EVENT_ORDER`) and read due days via `startDueOf`,
   while planned/logged blocks write only through `createPlannedSessionWrites`.
+  `TaskSidebarList` holds a pressed row ticked until the open-task query drops
+  it (unticking on `onRefused`) and hands `:focus-visible` focus to its
+  neighbour or panel heading.
 - **Desktop header & draft seeding:** Use `createLabelCollapse` (sizing title
   to the year's widest month); keep both Search faces mounted across measure.
   Seed async defaults only into untouched drafts and rebase initial state.

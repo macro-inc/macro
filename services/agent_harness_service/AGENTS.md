@@ -358,7 +358,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   test keys once each through the real adapter, and fails when
   `CAPSOLVER_API_KEY` is unset or blank.
 - `src/voice_gateway.rs`: `GET /voices` and `GET /voices/{model}/sample` for
-  team admins behind `enable-agent-teammates` (`team_agents::domain::voice`).
+  team admins behind `enable-agent-teammates`, and for an agent teammate
+  choosing its own voice under its creator's rollout (`PgAgentCreators`);
+  plain members are refused (`team_agents::domain::voice`).
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
