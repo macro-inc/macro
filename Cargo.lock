@@ -22573,7 +22573,6 @@ dependencies = [
  "model_user",
  "models_properties",
  "properties",
- "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
