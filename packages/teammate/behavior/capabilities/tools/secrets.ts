@@ -88,11 +88,3 @@ export const printedValue = (stdout: string): string => {
     return text;
   }
 };
-
-const redacted = '[redacted]';
-
-/** `text` with every one of `secrets` cut out, so a program that echoes what it was given doesn't hand it to the model. */
-export const redact = (text: string, secrets: readonly string[]): string =>
-  secrets
-    .filter((secret) => secret !== '')
-    .reduce((clean, secret) => clean.replaceAll(secret, redacted), text);

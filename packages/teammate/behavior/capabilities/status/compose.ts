@@ -6,10 +6,10 @@
  */
 import type { Status as ScheduleStatus } from '@macro-inc/muppet/utilities/schedules';
 import { fill } from '../../prompt/fill.ts';
+import { maskSecrets } from '../../redaction/index.ts';
 import { conversationsSource } from '../chat/entry.ts';
 import { internalWordingIn } from '../chat/outgoing.ts';
 import type { Digest } from '../jobs/digest.ts';
-import { redact } from '../tools/secrets.ts';
 import factsText from './facts.md' with { type: 'text' };
 import type { View, WakeView } from './signals.ts';
 import systemText from './system.md' with { type: 'text' };
@@ -27,16 +27,9 @@ export const idleRefreshMs = 60_000;
 /** The model's system prompt. */
 export const statusSystem = fill(systemText);
 
-/**
- * Credential values shorter than this aren't looked for in a line: a
- * value like `1` or `true` would turn every line down. Real secrets are
- * longer; the shortest the agent stores itself is 16 characters.
- */
-const shortestSecret = 6;
-
-/** The values a line is checked against. */
-export const secretsToCheck = (values: readonly string[]): readonly string[] =>
-  values.filter((value) => value.length >= shortestSecret);
+/** `text` with the teammate's credentials and anything shaped like a secret masked. */
+const masked = (text: string, secrets: readonly string[]) =>
+  maskSecrets(text, { known: secrets.map((value) => ({ value })) });
 
 /** One line, whitespace collapsed. */
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -104,7 +97,7 @@ export const checkLine = (
     .trim();
   if (line === '') return { kind: 'rejected', reason: 'empty' };
   if (hasControl(line)) return { kind: 'rejected', reason: 'multiline' };
-  if (redact(line, secretsToCheck(secrets)) !== line)
+  if (masked(line, secrets).count > 0)
     return { kind: 'rejected', reason: 'secret' };
   if (webAddress.test(line) || emailAddress.test(line))
     return { kind: 'rejected', reason: 'address' };
@@ -127,7 +120,7 @@ const subject = (
     readonly toolNames: Iterable<string>;
   }
 ): string => {
-  const clean = oneLine(redact(text, secretsToCheck(guard.secrets)));
+  const clean = oneLine(masked(text, guard.secrets).value);
   if (
     clean === '' ||
     hasControl(clean) ||
@@ -187,9 +180,8 @@ export const statusFacts = (
   view: Pick<View, 'wakes' | 'job'>,
   secrets: readonly string[]
 ): string => {
-  const hidden = secretsToCheck(secrets);
   const clean = (text: string, characters: number): string =>
-    cut(redact(text, hidden), characters);
+    cut(masked(text, secrets).value, characters);
   const lines = [
     ...(view.job === undefined ? [] : [`- Task: ${clean(view.job, 200)}`]),
     ...view.wakes.flatMap((wake) => [
