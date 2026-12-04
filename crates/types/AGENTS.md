@@ -17,7 +17,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_session_id`](agent_session_id/AGENTS.md) | Part of agent sessions: `AgentSessionId`, the identity of an agent session, and `ReplicaId`/`ManagerFence`, the harness replica that manages a live session and the … |
 | [`bearer_token`](bearer_token/AGENTS.md) | Shared infrastructure for agent sessions and auth: the SHA-256 digest and display prefix of the bearer tokens Macro mints for bots (`mbot_…`) and harnesses (`mhns_…`). |
 | `bot_id` |  |
-| `bot_token` |  |
 | `bulk_upload_types` |  |
 | [`calendar_event_id`](calendar_event_id/AGENTS.md) | Shared type for Calendar: `CalendarEventId`, the id of a calendar event row Macro stores, a `uuid_id!` newtype (CS-10). |
 | [`channel_id`](channel_id/AGENTS.md) | Shared type for Channels: `ChannelId`, the id of a Macro channel, a transparent `Uuid` newtype (CS-10). |
@@ -45,7 +44,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`forms_types`](forms_types/AGENTS.md) | Part of Macro Forms. |
 | `grouping_types` |  |
 | `harness_id` |  |
-| `harness_token` |  |
 | [`id_newtype`](id_newtype/AGENTS.md) | Shared infrastructure: `uuid_id!`, the one way to declare a UUID-backed id newtype (CS-10). |
 | `macro_sync_service_jwt` |  |
 | [`macro_user_id`](macro_user_id/AGENTS.md) | Shared infrastructure: the identity type used across the whole backend. |

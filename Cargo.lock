@@ -5267,14 +5267,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bot_token"
-version = "0.1.0"
-dependencies = [
- "bearer_token",
- "workspace-hack",
-]
-
-[[package]]
 name = "bots_core"
 version = "0.1.0"
 dependencies = [
@@ -14266,14 +14258,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "harness_token"
-version = "0.1.0"
-dependencies = [
- "bearer_token",
  "workspace-hack",
 ]
 
