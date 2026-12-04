@@ -313,9 +313,9 @@ Undo-restored editor disabled. Each send owns its mentions, completion target,
 and undo handle; sending again must preserve the earlier notification's undo
 action. Standalone compose marks completion before its navigation callback, so
 disposal cannot autosave or resend the successful message. Discard navigates
-first instead. It pauses autosave and cancels the pending edit, leaves, then
-finishes the in-flight save, the local flush, and the deletion in the
-background. A queued write can wait out the mutation queue's request and
+first instead. It pauses autosave and cancels the pending edit, leaves,
+records the discard beside the working copy (`requestDiscard`), then finishes
+the in-flight save, the local flush, and the deletion in the background. A queued write can wait out the mutation queue's request and
 delivery timeouts, and the optimistic delete empties a draft-only thread
 around the composer, so leaving cannot wait on either. A host that fails to
 leave is reported, and the deletion still runs.
@@ -331,8 +331,15 @@ therefore not queued, and logs `email_draft.save_yielded_to_discard`: a composer
 that closes flushes its last edit behind any save still on the wire, and that
 flush can run after the draft was reopened and discarded. The check is not
 atomic with the enqueue, so a save already past it can still land after the
-delete. A request whose delete never reached the queue keeps saves of that
-revision out until the next edit. A discard on its way to the server is never
+delete. A request whose delete never reached the queue, because its tab closed
+first or its cache never answered, is queued by the next tab's queue recovery
+under the attempt it recorded, unless a send owns the copy; a tab still
+discarding queues the same attempt, and the two coalesce. Only the server's
+refusal withdraws a request: a cache read that gives up, or an enqueue the
+cache does not take, leaves it for the next start. Until then it keeps saves of
+that revision out.
+The list's Discard draft queues the deletes of working copies on this device
+while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the
 queue lost (`delete-failed`); every copy that starts needing a retry logs
 `email_draft.sync_failed` with its status, cause and error code.
@@ -442,6 +449,13 @@ sanitization/color helpers delegate to the package through `@core/email`.
    target owns a new composer lifetime, including on mobile. That lifetime binds
    its target, draft seed, form, and thread identity before disposal can observe
    the next target. Flushing an old editor must never retarget its body.
+   A draft save pushes nothing to open threads, so a reply editor nobody has
+   edited reads its thread again when the person comes back to it (tab shown
+   or split activated, at most once per return) and when an agent session
+   started from the draft's Rewrite finishes a turn
+   (`primitives/draft-refresh.ts`); a newer version remounts it. A working
+   copy with unsent edits stays the thread's draft through those reads.
+   `thread-draft-refresh.app.e2e.ts` checks both with the real editor.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and
    an older owner's cleanup cannot unregister a newer owner. Recovery history is
@@ -638,7 +652,10 @@ the server still holds that message as a draft and refuses a reply to a draft.
 So a reply to a message this device is still delivering waits for it: the
 dispatcher submits the reply's send only once the target is delivered,
 cancelled or failed, and `draft-queue.ts` keeps the reply's latest save off the
-mutation queue until then.
+mutation queue until then. Both then name the target by the draft handle it was
+written under; the server resolves a reply target through the caller-scoped
+draft handle mapping, as it does the draft's own handle, and a sent message
+keeps its binding.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation
@@ -718,7 +735,10 @@ document-scoped journal snapshot (`queries/email/queued-sends.ts`). The outbox
 session reads it at sign-in and clears it on account change, the first mounted
 observer starts its watcher and poll, and Send refreshes it before the thread
 opens, so that thread mounts with the send already projected instead of its
-draft.
+draft. The journal drops a send once it is delivered, which can happen between
+two reads of the snapshot; a send the outbox listed that leaves before it was
+read delivered stays listed until one status check says how it ended, and a
+delivered one is listed once more as delivered under the server's message id.
 
 Deploy schema/migrations and all generation-aware backend writers before
 releasing this frontend, including before applying `ios-update`: that workflow

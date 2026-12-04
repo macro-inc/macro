@@ -1,11 +1,16 @@
+import { moveSuggestionHighlight } from '@app/components/view-shell/list-search-keys';
 import { SearchOperatorOverlay } from '@app/components/view-shell/search-operator-text';
+import { SearchTipsSheet } from '@app/components/view-shell/search-tips';
+import { EMAIL_SEARCH_DOCS_URL } from '@app/constants/docs-links';
 import { t } from '@app/lib/i18n';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
+import InfoIcon from '@icon/system/regular/info.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, CommandMenuSearchInput } from '@ui';
-import { onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { EmailSearchSuggestionList } from '../../components/EmailSearchSuggestionList';
+import { emailSearchTips } from '../../components/EmailSearchTips';
 import type { EmailSearchSuggestions } from '../../search/create-email-search-suggestions';
 import { emailSearchTextParts } from '../../search/email-search-scope';
 
@@ -20,15 +25,21 @@ export function EmailMobileSearchField(props: {
   suggestions: EmailSearchSuggestions;
   /** Clears the search and returns to the mailbox. */
   onCancel: () => void;
+  /** Returns to the mailbox, keeping the search for the next opening. */
+  onLeave: () => void;
+  /** The page opened on a kept search: focusing it first selects it. */
+  restored?: boolean;
   ref: (input: HTMLInputElement) => void;
 }) {
   let input: HTMLInputElement | undefined;
+  const [tipsOpen, setTipsOpen] = createSignal(false);
+  let selectOnFocus = untrack(() => props.restored ?? false);
 
-  // Escape leaves the page, as Cancel does, from the field and after Search
-  // has dropped its focus, since a hardware keyboard can still press it.
-  // Android Back arrives as this Escape, so it is marked handled or the app
-  // would also go back. A menu or sheet holds focus while open and keeps its
-  // own Escape.
+  // Escape leaves the page, keeping the search, from the field and after
+  // Search has dropped its focus, since a hardware keyboard can still press
+  // it. Android Back arrives as this Escape, so it is marked handled or the
+  // app would also go back. A menu or sheet holds focus while open and keeps
+  // its own Escape.
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -36,7 +47,7 @@ export function EmailMobileSearchField(props: {
       if (event.target !== input && event.target !== document.body) return;
 
       event.preventDefault();
-      props.onCancel();
+      props.onLeave();
     };
     document.addEventListener('keydown', onKeyDown);
     onCleanup(() => document.removeEventListener('keydown', onKeyDown));
@@ -49,15 +60,9 @@ export function EmailMobileSearchField(props: {
   // does.
   const moveInSuggestions = (event: KeyboardEvent) => {
     const suggestions = props.suggestions;
+    if (moveSuggestionHighlight(suggestions, event)) return true;
+
     const active = suggestions.active();
-    if (event.key === 'ArrowDown' && active < suggestions.count() - 1) {
-      suggestions.setActive(active + 1);
-      return true;
-    }
-    if (event.key === 'ArrowUp' && active >= 0) {
-      suggestions.setActive(active - 1);
-      return true;
-    }
     if (event.key !== 'Enter' || active < 0) return false;
 
     const editsQuery = suggestions.editsQuery?.(active) ?? false;
@@ -95,7 +100,13 @@ export function EmailMobileSearchField(props: {
             class="text-base text-transparent caret-ink [&::-webkit-search-cancel-button]:hidden"
             value={props.search}
             onInput={(event) => props.setSearch(event.currentTarget.value)}
-            onFocus={() => props.suggestions.setFocused(true)}
+            onFocus={(event) => {
+              props.suggestions.setFocused(true);
+              if (!selectOnFocus) return;
+
+              selectOnFocus = false;
+              event.currentTarget.select();
+            }}
             onBlur={() => props.suggestions.setFocused(false)}
             onKeyDown={(event) => {
               if (isComposing(event)) return;
@@ -104,11 +115,26 @@ export function EmailMobileSearchField(props: {
                 return;
               }
               // Search drops the keyboard to show the results.
-              if (event.key === 'Enter') input?.blur();
+              if (event.key !== 'Enter') return;
+              props.suggestions.commit();
+              input?.blur();
             }}
           />
         </div>
-        <Show when={props.search}>
+        {/* The empty field offers its tips where the X clears typed text. */}
+        <Show
+          when={props.search}
+          fallback={
+            <Button
+              aria-label={t('searchOperators.tips')}
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setTipsOpen(true)}
+            >
+              <InfoIcon class="size-4" />
+            </Button>
+          }
+        >
           <Button
             aria-label={t('emailViews.clearSearch')}
             variant="ghost"
@@ -126,6 +152,12 @@ export function EmailMobileSearchField(props: {
           {t('common.cancel')}
         </Button>
       </MobileHeader.Island>
+      <SearchTipsSheet
+        tips={emailSearchTips()}
+        docsUrl={EMAIL_SEARCH_DOCS_URL}
+        open={tipsOpen()}
+        onOpenChange={setTipsOpen}
+      />
     </div>
   );
 }

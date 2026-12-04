@@ -19,6 +19,10 @@ const parameters = new URLSearchParams(location.search);
 const treatment = parameters.get('treatment') === 'true';
 const scope =
   parameters.get('scope') ?? `cache-lifecycle-${crypto.randomUUID()}`;
+/** The coordinator's first name answers nobody, as after a Firefox crash. */
+const unanswered = parameters.get('unanswered') === 'true';
+const UNANSWERED_TIMEOUT_MS = 2_000;
+const FIRST_COORDINATOR_NAME = /^graphql-cache-coordinator:[^:]+:\d+$/;
 const NativeWorker = globalThis.Worker;
 const NativeSharedWorker = globalThis.SharedWorker;
 const engineWorkers: Worker[] = [];
@@ -36,6 +40,10 @@ globalThis.Worker = new Proxy(NativeWorker, {
 globalThis.SharedWorker = new Proxy(NativeSharedWorker, {
   construct(target, args: ConstructorParameters<typeof SharedWorker>) {
     constructedWorkerUrls.push(String(args[0]));
+    const [, options] = args;
+    const name = typeof options === 'string' ? options : options?.name;
+    if (unanswered && FIRST_COORDINATOR_NAME.test(name ?? ''))
+      return { port: new MessageChannel().port1 };
     return Reflect.construct(target, args) as SharedWorker;
   },
 });
@@ -51,6 +59,8 @@ let watchingNavigation = false;
 let mutationRunner: Client | undefined;
 let mutationReplays = 0;
 const settledMutations: string[] = [];
+const acceptedWrites: string[] = [];
+let queueingStopped = false;
 addEventListener('pageshow', (event: PageTransitionEvent) => {
   if (event.persisted) pageRestores += 1;
 });
@@ -99,6 +109,7 @@ async function startOwner(registerForLogout = false): Promise<void> {
   owner = createWorkerCacheHost({
     scope,
     requestTimeoutMs: 20_000,
+    ...(unanswered ? { initializationTimeoutMs: UNANSWERED_TIMEOUT_MS } : {}),
     rolloutCohort: 'treatment',
   });
   if (registerForLogout) unregisterOwner = registerCacheHost(owner);
@@ -235,6 +246,63 @@ const api = {
     );
     return queued.transactionId;
   },
+  /** Queues writes back to back until stopped, noting those accepted. */
+  async queueWrites(): Promise<string[]> {
+    const host = requireOwner();
+    const { generation } = await host.authority!.current();
+    const refusals: string[] = [];
+    while (!queueingStopped) {
+      const uuid = crypto.randomUUID();
+      const nowMs = Date.now();
+      try {
+        await host.enqueueOptimisticMutation(
+          {
+            generation,
+            uuid,
+            query: `mutation KeptWrite($input: SetEntityPropertyInput!) {
+              setEntityProperty(input: $input) { id displayName }
+            }`,
+            variables: {
+              input: {
+                entityType: 'DOCUMENT',
+                entityId: uuid,
+                propertyDefinitionId: 'definition',
+                value: { string: uuid },
+              },
+            },
+            data: { setEntityProperty: { id: uuid, displayName: uuid } },
+          },
+          {
+            owner: 'browser-test',
+            nowMs,
+            leaseExpiresAtMs: nowMs + 300_000,
+          }
+        );
+      } catch (error) {
+        refusals.push(
+          String((error as { errorCode?: unknown }).errorCode ?? error)
+        );
+        continue;
+      }
+      acceptedWrites.push(uuid);
+    }
+    return refusals;
+  },
+  stopQueueing(): void {
+    queueingStopped = true;
+  },
+  acceptedWriteCount(): number {
+    return acceptedWrites.length;
+  },
+  acceptedWrites(): string[] {
+    return acceptedWrites;
+  },
+  async queuedWrites(): Promise<string[]> {
+    return (await requireOwner().inspectMutations!()).map(({ uuid }) => uuid);
+  },
+  async storageGeneration(): Promise<string> {
+    return await requireOwner().currentStorageGeneration();
+  },
   async seedRetryBudget(): Promise<string[]> {
     const host = requireOwner();
     const nowMs = Date.now();
@@ -359,8 +427,11 @@ const api = {
     limit = 1
   ): Promise<void> {
     const host = requireOwner();
+    // Asking a suspended host would wait for the page to come back.
+    const authority =
+      host.authority!.snapshot() ?? (await host.authority!.current());
     await host.writeQuery({
-      generation: (await host.authority!.current()).generation,
+      generation: authority.generation,
       query: query('CacheLifecycleQuery'),
       operationName: 'CacheLifecycleQuery',
       variables: variables(limit),

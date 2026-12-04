@@ -524,6 +524,44 @@ async fn recipients_whose_inbox_would_not_list_the_link_are_skipped(pool: Pool<P
     );
 }
 
+/// A hidden session its owner follows is listed for them, so a ping linking it
+/// is delivered and shows in their inbox and on Home, like the session's turn
+/// notifications: a session a task assignment opens is followed by its owner
+/// from creation, so the agent working on the task can ping them about it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("ping_links"))
+)]
+async fn a_hidden_session_its_owner_follows_is_delivered(pool: Pool<Postgres>) {
+    let notifications = notifications(&pool);
+    sqlx::query!(
+        "INSERT INTO agent_session_follower (agent_session_id, user_id) VALUES ($1::text::uuid, $2)",
+        HIDDEN_SESSION,
+        USER_1,
+    )
+    .execute(&pool)
+    .await
+    .expect("follow the hidden session");
+
+    let outcome = send(
+        &notifications,
+        draft(
+            None,
+            EntityType::AgentSession.with_entity_string(HIDDEN_SESSION.to_string()),
+        ),
+    )
+    .await
+    .expect("send the ping");
+
+    assert_eq!(outcome.notified, [user(USER_1)], "{outcome:?}");
+    assert!(outcome.skipped.is_empty(), "{outcome:?}");
+    let session =
+        HashSet::from([EntityType::AgentSession.with_entity_string(HIDDEN_SESSION.to_string())]);
+    let (inbox, home) = listed_pings(&pool, USER_1).await;
+    assert_eq!(inbox, session, "the inbox lists the followed session");
+    assert_eq!(home, session, "Home lists the followed session");
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("ping_links"))

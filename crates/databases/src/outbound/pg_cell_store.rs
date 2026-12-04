@@ -82,6 +82,16 @@ pub enum PgCellStoreError {
     MissingImportFingerprint(TableId),
 }
 
+impl PgCellStoreError {
+    /// Whether Postgres aborted the batch to break a deadlock or a
+    /// serialization conflict, so running it again may succeed: found
+    /// anywhere in the error's cause chain, whichever adapter (properties,
+    /// repository, cells) wrapped it.
+    fn is_conflict(&self) -> bool {
+        pg_conflict_retry::caused_by_conflict(self)
+    }
+}
+
 /// The unique index on a table's view names.
 const VIEW_NAME_CONSTRAINT: &str = "database_views_table_name_key";
 /// The primary key of `database_views`.
@@ -191,16 +201,26 @@ where
         Ok(cells)
     }
 
-    #[tracing::instrument(err, skip(self, writes), fields(writes = writes.writes.len()))]
+    #[tracing::instrument(
+        err,
+        skip(self, writes),
+        fields(writes = writes.writes.len(), conflict_retries = tracing::field::Empty)
+    )]
     async fn apply_writes(&self, writes: &Writes) -> Result<WritesOutcome, Self::Error> {
-        // Returning before the commit drops the transaction, which rolls
-        // everything back.
-        let mut transaction = self.pool.begin().await?;
-
-        if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
-            return Ok(missing_database(writes));
+        // A table delete cascades through the table's rows, views and sync,
+        // and can cross another delete's cascade; a deadlock Postgres
+        // resolves against it is tried again. Other batches run once.
+        let deletes_a_table = writes
+            .writes
+            .iter()
+            .any(|write| matches!(write, Write::DeleteTable { .. }));
+        if !deletes_a_table {
+            return self.apply_writes_once(writes).await;
         }
-        self.apply_in(transaction, writes).await
+        pg_conflict_retry::retry_conflicts(PgCellStoreError::is_conflict, || {
+            self.apply_writes_once(writes)
+        })
+        .await
     }
 }
 
@@ -221,15 +241,42 @@ where
         + Sync
         + 'static,
 {
+    /// One attempt at a batch, in its own transaction.
+    async fn apply_writes_once(&self, writes: &Writes) -> Result<WritesOutcome, PgCellStoreError> {
+        // Returning before the commit drops the transaction, which rolls
+        // everything back.
+        let mut transaction = self.pool.begin().await?;
+
+        if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
+            return Ok(missing_database(writes));
+        }
+        self.apply_in(transaction, writes).await
+    }
+
     /// Commit a core storage batch; the app wrapper takes its entity lock first.
     async fn apply_in(
         &self,
         mut transaction: Transaction<'static, Postgres>,
         writes: &Writes,
     ) -> Result<WritesOutcome, PgCellStoreError> {
+        let outcome = self.apply_within(&mut transaction, writes).await?;
+        if matches!(outcome, WritesOutcome::Applied { .. }) {
+            transaction.commit().await?;
+        }
+        Ok(outcome)
+    }
+
+    /// Apply a core storage batch in the caller's transaction. Any outcome
+    /// other than `Applied` may leave some of the batch's writes in it, so the
+    /// caller must roll back instead of committing.
+    pub(super) async fn apply_within(
+        &self,
+        transaction: &mut Transaction<'static, Postgres>,
+        writes: &Writes,
+    ) -> Result<WritesOutcome, PgCellStoreError> {
         // Parent locks precede table locks, as every writer takes them.
         if !schema::lock_database(
-            &mut transaction,
+            &mut *transaction,
             writes.database_id,
             writes.changes_tables(),
         )
@@ -284,7 +331,7 @@ where
             .filter(|table| !required.contains(table) && !created.contains(table))
             .collect();
         let locked: Vec<TableId> = required.iter().chain(&related).copied().collect();
-        let live = schema::lock_table_versions(&mut transaction, &locked).await?;
+        let live = schema::lock_table_versions(&mut *transaction, &locked).await?;
         if let Some(gone) = required.iter().find(|table| !live.contains_key(table)) {
             return Ok(WritesOutcome::TableNotFound(*gone));
         }
@@ -311,7 +358,7 @@ where
                 return Ok(WritesOutcome::SchemaMoved(table));
             }
         }
-        let before = self.before_image(&mut transaction, writes).await?;
+        let before = self.before_image(&mut *transaction, writes).await?;
 
         let mut minted: Vec<(usize, OptionId)> = Vec::new();
         for (index, write) in writes.writes.iter().enumerate() {
@@ -328,7 +375,7 @@ where
         let existing = self
             .properties
             .existing_option_ids_in(
-                &mut transaction,
+                &mut *transaction,
                 &minted
                     .iter()
                     .map(|(_, id)| id.into_uuid())
@@ -349,7 +396,7 @@ where
         let mut inserted = Vec::with_capacity(writes.writes.len());
         for (index, write) in writes.writes.iter().enumerate() {
             let outcome = self
-                .apply_write(&mut transaction, writes, index, write)
+                .apply_write(&mut *transaction, writes, index, write)
                 .await?;
             match outcome {
                 Applied::Rows(rows) => inserted.push(rows),
@@ -361,14 +408,14 @@ where
         // its version, unless another write changed it.
         let mut rederived = Vec::new();
         for derivation in &writes.derivations {
-            let rows = journal::table_rows(&mut *transaction, derivation.table_id()).await?;
-            if self.derive(&mut transaction, derivation, &rows).await? {
+            let rows = journal::table_rows(&mut **transaction, derivation.table_id()).await?;
+            if self.derive(&mut *transaction, derivation, &rows).await? {
                 rederived.push(derivation.table_id());
             }
         }
 
         if let Some(missing) = self
-            .check_required_cells(&mut transaction, writes, &inserted)
+            .check_required_cells(&mut *transaction, writes, &inserted)
             .await?
         {
             return Ok(missing);
@@ -382,7 +429,7 @@ where
             }
         }
         for (table, named) in &grouped {
-            let held = rows::hold_rows(&mut *transaction, *table, named).await?;
+            let held = rows::hold_rows(&mut **transaction, *table, named).await?;
             if let Some(row) = named.iter().find(|row| !held.contains(row)) {
                 return Ok(WritesOutcome::MissingRelatedRow(*row));
             }
@@ -407,7 +454,7 @@ where
         changed.dedup();
         let mut table_versions = HashMap::new();
         for table in changed {
-            let version = rows::bump_table_version(&mut *transaction, table).await?;
+            let version = rows::bump_table_version(&mut **transaction, table).await?;
             table_versions.insert(table, version);
         }
         let mut stamped: Vec<RowId> = inserted.iter().flatten().copied().collect();
@@ -418,10 +465,10 @@ where
         }));
         stamped.sort();
         stamped.dedup();
-        journal::stamp_rows(&mut *transaction, &stamped, writes.created_by.as_ref()).await?;
+        journal::stamp_rows(&mut **transaction, &stamped, writes.created_by.as_ref()).await?;
         let entries = crate::domain::journal::entries(writes, &before, &inserted, &table_versions);
         let changes = journal::record(
-            &mut transaction,
+            &mut *transaction,
             &JournalActor {
                 user: Some(writes.created_by.to_string()),
                 acting_bot: writes.journal.acting_bot,
@@ -429,7 +476,6 @@ where
             &entries,
         )
         .await?;
-        transaction.commit().await?;
         Ok(WritesOutcome::Applied {
             inserted,
             table_versions,

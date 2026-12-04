@@ -209,4 +209,6 @@ pub enum WebhookEvent {
     User(user_events::UserTopicEvent),
     /// Vault facts addressed to one account from the `macro.passwords` topic.
     Password(password_events::PasswordTopicEvent),
+    /// Agent mailbox facts addressed to one agent from the `macro.agent_mail` topic.
+    AgentMail(agent_mail_events::AgentMailWebhookEvent),
 }

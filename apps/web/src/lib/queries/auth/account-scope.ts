@@ -11,15 +11,19 @@ import { channelKeys } from '../channel/keys';
 import { forgetOwnChannelWrites } from '../channel/own-writes';
 import { queryClient } from '../client';
 import { emailKeys } from '../email/keys';
+import { storageKeys } from '../storage/keys';
 import { authKeys } from './keys';
 
 const ACCOUNT_SOURCE_PREFIXES = [
   channelKeys.directory._def,
+  channelKeys.joinedNames._def,
   channelKeys.quickAccessGraphql._def,
   emailKeys.links._def,
   emailKeys.linksHealthProbe._def,
+  emailKeys.userLabels._def,
   authKeys.userNameSelf._def,
   scheduledActionKeys.draftJobs.queryKey,
+  storageKeys.deleted.list.queryKey,
 ];
 
 /** Captured before async work; a new login fences even a return to the same account. */

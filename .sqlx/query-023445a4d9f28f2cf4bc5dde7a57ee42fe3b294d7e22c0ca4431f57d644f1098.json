@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"UserApiKey\" AS older\n            USING \"UserApiKey\" AS kept\n            WHERE kept.hash = $3\n              AND kept.user_id = $1\n              AND kept.name = $2\n              AND older.user_id = $1\n              AND older.name = $2\n              AND older.created_at < kept.created_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "023445a4d9f28f2cf4bc5dde7a57ee42fe3b294d7e22c0ca4431f57d644f1098"
+}

@@ -1,191 +1,245 @@
-import CrmIcon from '@icon/system/regular/building-office.svg';
-import CalendarIcon from '@icon/system/regular/calendar.svg';
+import CrmIcon from '@icon/system/regular/buildings.svg';
+import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
+import BookingIcon from '@icon/system/regular/calendar-check.svg';
+import ChatIcon from '@icon/system/regular/chats-circle.svg';
+import DatabaseIcon from '@icon/system/regular/database.svg';
 import EmailIcon from '@icon/system/regular/envelope.svg';
 import DocsIcon from '@icon/system/regular/file.svg';
 import DriveIcon from '@icon/system/regular/folder-simple.svg';
-import BookingIcon from '@icon/system/regular/link.svg';
+import GitHubIcon from '@icon/system/regular/git-pull-request.svg';
+import HomeIcon from '@icon/system/regular/house.svg';
 import TasksIcon from '@icon/system/regular/list-checks.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import CallsIcon from '@icon/system/regular/phone-call.svg';
 import AgentsIcon from '@icon/system/regular/sparkle.svg';
-import SheetsIcon from '@icon/wide-spreadsheet.svg';
-import ChatIcon from '@phosphor/chats-circle.svg';
+import SheetsIcon from '@icon/system/regular/table.svg';
 import { For } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import agentsScreen from '../../../assets/homepage/agents.webp';
+import agentsScreenLight from '../../../assets/homepage/agents-light.webp';
 import calendarScreen from '../../../assets/homepage/calendar.webp';
+import calendarScreenLight from '../../../assets/homepage/calendar-light.webp';
 import callsScreen from '../../../assets/homepage/calls.webp';
+import callsScreenLight from '../../../assets/homepage/calls-light.webp';
 import chatScreen from '../../../assets/homepage/chat-thread.webp';
+import chatScreenLight from '../../../assets/homepage/chat-thread-light.webp';
 import crmScreen from '../../../assets/homepage/crm.webp';
+import crmScreenLight from '../../../assets/homepage/crm-light.webp';
 import docsScreen from '../../../assets/homepage/docs-split.webp';
+import docsScreenLight from '../../../assets/homepage/docs-split-light.webp';
 import inboxScreen from '../../../assets/homepage/inbox.webp';
+import inboxScreenLight from '../../../assets/homepage/inbox-light.webp';
 import mailScreen from '../../../assets/homepage/mail-thread.webp';
+import mailScreenLight from '../../../assets/homepage/mail-thread-light.webp';
 import pullRequestScreen from '../../../assets/homepage/pull-request.webp';
-import tasksScreen from '../../../assets/homepage/tasks-board.webp';
+import pullRequestScreenLight from '../../../assets/homepage/pull-request-light.webp';
+import tasksScreen from '../../../assets/homepage/tasks.webp';
+import tasksScreenLight from '../../../assets/homepage/tasks-light.webp';
+import databaseScreen from '../assets/screens/databases-mention-picker.webp';
+import databaseScreenLight from '../assets/screens/databases-mention-picker-light.webp';
 import type { TutorialVideoId } from '../core/tutorial-videos';
 import { FeaturePageSection } from './FeaturePage';
+import { HomepageBlog } from './HomepageBlog';
 import { HomepageClosing } from './HomepageClosing';
 import {
   HomepageFeatureDetails,
   type ProductPagePath,
 } from './HomepageFeatureDetails';
+import { HomepageTestimonials } from './HomepageTestimonials';
 import { HomepageScreen } from './homepage/HomepageScreen';
-import { ProductCopy } from './ProductMention';
 import './homepage/homepage-sections.css';
 
 type Section = {
   id: string;
+  product: string;
+  icon: typeof HomeIcon;
   title: string;
   description: string;
-  caption: readonly string[];
   tutorial: TutorialVideoId;
   screen: string;
   alt: string;
+  /** The light palette's capture, from the website's sample workspace. */
+  light: { screen: string; alt: string };
   fit?: 'bleed' | 'full';
-  page?: { title: string; path: ProductPagePath };
+  page?: { title: string; path: ProductPagePath | '/docs/product/home' };
 };
 
-// Use the product pages' hero copy above each capture. The captions explain
-// why we built each block and how it fits with the others.
 const SECTIONS: readonly Section[] = [
   {
     id: 'home',
-    title: 'One inbox for your work.',
+    product: 'Macro Home',
+    icon: HomeIcon,
+    title: 'Replace 27 tabs with one inbox.',
     description:
-      'Home puts the work that needs your attention in one place. Catch up on your email, team chat, tasks, and replies from an agent in the same list.',
-    caption: [
-      'When our last startup grew to twenty people, engineering, sales, and marketing each had their own tools.',
-      'We wanted one place to catch up on a customer email, a doc we’d been editing, or a pull request waiting for review.',
-    ],
+      'Home pulls your @messages, @emails, and @tasks into one prioritized inbox so you can triage everything with keyboard shortcuts instead of hopping between tabs.',
     tutorial: 'home',
     screen: inboxScreen,
     alt: 'Macro Home with a pull request open beside the list: its description, status and a review request',
+    light: {
+      screen: inboxScreenLight,
+      alt: 'Macro Home with an email open beside the list of chats, channels, emails and tasks',
+    },
+    page: { title: 'Home', path: '/docs/product/home' },
   },
   {
     id: 'email',
-    title: 'Organized and prioritized email.',
+    product: 'Macro Mail',
+    icon: EmailIcon,
+    title: 'Email, organized and prioritized.',
     description:
-      'Macro Mail brings all your accounts into one inbox. Use the same keys you use in Superhuman and share a live email thread with your team in chat.',
-    caption: [
-      'We wanted the speed of Superhuman, the multitasking of Outlook, and a single inbox for all our accounts.',
-      'When we share a customer’s email in chat, the next reply shows up there too.',
-    ],
+      'Move through all your accounts in one inbox, share any thread straight to a Macro Chat channel, turn it into a @Task in one click, and keep your Macro CRM updated automatically.',
     tutorial: 'mail',
     screen: mailScreen,
     alt: 'An email open in Macro Mail, with a task just created from it',
+    light: {
+      screen: mailScreenLight,
+      alt: 'An email thread open in Macro Mail, with its participants and a reply box',
+    },
     page: { title: 'Email', path: '/email' },
   },
   {
     id: 'chat',
-    title: 'Chat for people and agents.',
+    product: 'Macro Chat',
+    icon: ChatIcon,
+    title: 'Chat with your team and agents.',
     description:
-      'Macro Chat puts your team and its agents in the same channels. Tag an agent in a thread and it can read what led up to the task before it gets to work.',
-    caption: [
-      'Slack was where we talked about the work we did in other apps.',
-      'We wanted to share a customer email in a channel, talk it through, and turn the message into a task right there.',
-    ],
+      'Bring teammates, customers, and Macro Agents into the same channels and DMs. @mention an agent in a thread or turn messages into linked @tasks without leaving chat.',
     tutorial: 'chat',
     screen: chatScreen,
     alt: 'The launch-team channel with a thread showing its first replies inline, and a task created from a message',
+    light: {
+      screen: chatScreenLight,
+      alt: 'The launch channel in Macro Chat with a thread’s replies inline and a reply being written',
+    },
     page: { title: 'Chat', path: '/channels' },
   },
   {
     id: 'tasks',
+    product: 'Macro Tasks',
+    icon: TasksIcon,
     title: 'Turn conversations into tasks.',
     description:
-      'Create a task from a team chat or a customer email. Pass the task to a teammate or an agent. The linked pull request keeps the task up to date.',
-    caption: [
-      'We used Linear and really tried to keep it up to date, but the conversation that moved the work forward was happening in chat.',
-      'Now we make the task from the message so whoever picks it up can read the original discussion.',
-    ],
+      'Macro takes inspiration from Linear and builds tasks around Macro Chat. Turn threads or @emails into tasks and assign them to an agent with the conversation attached.',
     tutorial: 'tasks',
     screen: tasksScreen,
-    alt: 'Tasks as a board grouped by priority',
+    alt: 'Tasks listed by priority with due dates, projects, and assignees',
+    light: {
+      screen: tasksScreenLight,
+      alt: 'Macro Tasks: all tasks in a list with status, priority and assignee',
+    },
     page: { title: 'Tasks', path: '/tasks' },
   },
   {
     id: 'docs',
+    product: 'Macro Docs',
+    icon: DocsIcon,
     title: 'High speed agentic documents.',
     description:
-      'Docs keep a version history of your markdown and link back to the work you mention. Edit alongside an agent and see its cursor move as you work.',
-    caption: [
-      'We liked the simplicity of Obsidian, the mentions in Notion, and being able to edit a plain markdown file with our own agents.',
-      'We wanted all of that in the same editor with live collaboration.',
-    ],
+      'Write in plain markdown and edit live with teammates and agents. @mention anything in your workspace, from a task to a call, so readers can jump straight to the source.',
     tutorial: 'docs',
     screen: docsScreen,
     alt: 'A requirements doc on the left mentioning a task, with the task open in a split on the right',
+    light: {
+      screen: docsScreenLight,
+      alt: 'A rollout plan in Macro Docs with tags, next steps and a discussion below',
+    },
     fit: 'full',
     page: { title: 'Docs', path: '/documents' },
   },
   {
     id: 'calendar',
-    title: 'A really fast calendar, with agents that do the scheduling.',
+    product: 'Macro Calendar',
+    icon: CalendarIcon,
+    title: 'A really fast calendar with agents that do the scheduling.',
     description:
-      'See your calendars from Google and Microsoft together in one place. Ask an agent to find a time that works for your team and put it on the calendar.',
-    caption: [
-      'We liked being able to send someone a Calendly link.',
-      'We wanted to see what they wrote on the booking form alongside their company record and the emails leading up to the call.',
-    ],
+      'Manage your Google and Microsoft calendars in one view and let Macro Agents find times and send invites. Share Macro Booking Links to collect guest answers in Macro CRM.',
     tutorial: 'calendar',
     screen: calendarScreen,
     alt: 'A week view in Macro Calendar with upcoming events in the sidebar',
+    light: {
+      screen: calendarScreenLight,
+      alt: 'Macro Calendar: a week view with upcoming events in the sidebar',
+    },
     page: { title: 'Calendar', path: '/calendar' },
   },
   {
     id: 'calls',
-    title: 'Calls that feed into team memory.',
+    product: 'Macro Calls',
+    icon: CallsIcon,
+    title: 'Calls feed into team memory.',
     description:
-      'You can start a call in any channel or DM. Save both the recording and the transcript so you and your agents can find a detail that came up on the call.',
-    caption: [
-      'We wanted the ease of a Slack huddle and the option to send a guest a link, like Google Meet.',
-      'We run standups in our engineering channel so an agent can read the transcript afterward and write up the tasks we agreed on.',
-    ],
+      'Start a call in Macro Chat or invite guests with a link. Built-in recordings and transcripts let Macro Agents turn conversations into Macro Tasks, notes in Macro Docs, and Macro CRM updates.',
     tutorial: 'calls',
     screen: callsScreen,
     alt: 'A list of recorded calls, each with a one-line summary',
+    light: {
+      screen: callsScreenLight,
+      alt: 'A channel’s Calls tab in Macro listing recorded calls with their summaries and attendees',
+    },
     page: { title: 'Calls', path: '/calls' },
   },
   {
     id: 'crm',
+    product: 'Macro CRM',
+    icon: CrmIcon,
     title: 'CRM that keeps itself up to date.',
     description:
-      'Macro CRM keeps up with the work your team does in email and chat. Open a company record to see who spoke to the customer last and what they said.',
-    caption: [
-      'We could open a deal in HubSpot or Salesforce and still have to ask the person working on it what was actually going on.',
-      'In Macro we can open the company record and read the emails and call notes ourselves.',
-    ],
+      'Each company record brings together Macro Mail threads, transcripts from Macro Calls, and responses from Macro Booking Links. Macro Agents keep deal stages up to date as conversations progress.',
     tutorial: 'crm',
     screen: crmScreen,
     alt: 'Companies grouped into Lead, Demo, Customer and Churned, with owner and revenue',
+    light: {
+      screen: crmScreenLight,
+      alt: 'A company record in Macro CRM with its description and a team discussion',
+    },
     page: { title: 'CRM', path: '/crm' },
   },
   {
+    id: 'databases',
+    product: 'Macro Databases',
+    icon: DatabaseIcon,
+    title: 'Dear Notion, meet big data.',
+    description:
+      'Build tables, boards, or timelines with live @mentions of people, Macro Tasks, Macro Docs, Macro Mail threads, and Macro CRM records. Collect entries through Macro Forms or ask Macro Agents to update rows in bulk.',
+    tutorial: 'databases',
+    screen: databaseScreen,
+    alt: 'A vendor table with linked owners, tasks, contracts, emails, and companies',
+    light: {
+      screen: databaseScreenLight,
+      alt: 'A vendor table with linked owners, tasks, contracts, emails, and companies',
+    },
+    page: { title: 'Databases', path: '/databases' },
+  },
+  {
     id: 'agents',
+    product: 'Macro Agents',
+    icon: AgentsIcon,
     title: 'Agents with omniscient context.',
     description:
-      'Agents share one memory of your team’s email, chat, docs, and CRM. Start a chat with an agent, tag one in a thread, or ask it to take on a task.',
-    caption: [
-      'We wanted to ask an agent about a customer and have it remember the conversations our teammates had with them, too.',
-      'It can read the earlier emails and call notes before it drafts a reply.',
-    ],
+      'Your agents share team memory across channels, emails, docs, and calls. Bring your own coding agent or @mention one in Macro Chat to pick up a task where you left off.',
     tutorial: 'agents',
     screen: agentsScreen,
     alt: 'A channel where a teammate mentions Cursor and the agent replies with the change it made',
+    light: {
+      screen: agentsScreenLight,
+      alt: 'A channel where a teammate mentions the Cursor agent and it replies in the thread',
+    },
     page: { title: 'Agents', path: '/agents' },
   },
   {
     id: 'coding',
-    title: 'From bug report to merged pull request.',
+    product: 'Macro GitHub',
+    icon: GitHubIcon,
+    title: 'From bug report to merged PR.',
     description:
-      'Review the code beside the task and the thread that started it. Read the diff and merge the fix in the same thread. GitHub comments go to your inbox.',
-    caption: [
-      'We wanted to review a GitHub fix in the channel where someone reported the bug.',
-      'You can open the diff beside the original discussion and merge the pull request from there.',
-    ],
+      'Open a Macro GitHub pull request beside the thread that started it. Review the diff, discuss fixes in Macro Chat, and merge without switching tabs.',
     tutorial: 'github',
     screen: pullRequestScreen,
     alt: 'An engineering channel with a pull request open in a split: description, review comments and a Merge button',
+    light: {
+      screen: pullRequestScreenLight,
+      alt: 'A pull request in Macro with its description and discussion beside the changed files',
+    },
     page: { title: 'pull requests', path: '/github' },
   },
 ];
@@ -197,6 +251,7 @@ const MODULES = [
   { label: 'Tasks', href: '/tasks', icon: TasksIcon },
   { label: 'Calendar', href: '/calendar', icon: CalendarIcon },
   { label: 'Calls', href: '/calls', icon: CallsIcon },
+  { label: 'Databases', href: '/databases', icon: DatabaseIcon },
   { label: 'CRM', href: '/crm', icon: CrmIcon },
   { label: 'Agents', href: '/agents', icon: AgentsIcon },
   { label: 'Booking links', href: '/booking-links', icon: BookingIcon },
@@ -204,35 +259,6 @@ const MODULES = [
   { label: 'Drive', href: '/drive', icon: DriveIcon },
   { label: 'Sheets', href: '/spreadsheets', icon: SheetsIcon },
 ];
-
-function SectionCaption(props: { sentences: readonly string[] }) {
-  return (
-    <p class="homepage-section-caption">
-      <ProductCopy text={props.sentences.join(' ')} />
-    </p>
-  );
-}
-
-function Shortcuts() {
-  return (
-    <ul class="homepage-shortcuts" aria-label="Keyboard shortcuts">
-      <li>
-        <kbd>J</kbd>
-        <kbd>K</kbd>
-        Move
-      </li>
-      <li>
-        <kbd>E</kbd>
-        Done
-      </li>
-      <li>
-        <kbd>⌘</kbd>
-        <kbd>K</kbd>
-        Search
-      </li>
-    </ul>
-  );
-}
 
 /** Everything below the homepage introduction: one section per product. */
 export function HomepageSections() {
@@ -245,23 +271,17 @@ export function HomepageSections() {
             aura={section.tutorial}
             title={section.title}
             description={section.description}
-            more={
-              section.page && (
-                <HomepageFeatureDetails
-                  title={section.page.title}
-                  path={section.page.path}
-                />
-              )
-            }
           >
             <HomepageScreen
+              product={section.product}
+              icon={section.icon}
               tutorial={section.tutorial}
               src={section.screen}
               alt={section.alt}
+              light={{ src: section.light.screen, alt: section.light.alt }}
               fit={section.fit}
+              page={section.page}
             />
-            <SectionCaption sentences={section.caption} />
-            {section.id === 'home' && <Shortcuts />}
           </FeaturePageSection>
         )}
       </For>
@@ -269,7 +289,7 @@ export function HomepageSections() {
         id="pricing"
         aura="home"
         title="One plan for all your work."
-        description="Start free and get more AI usage and storage on a paid plan."
+        description="Start free. Get every module for $40 a seat, including $20 of AI."
         more={<HomepageFeatureDetails title="pricing" path="/pricing" />}
       >
         <ul class="homepage-modules" aria-label="Included modules">
@@ -284,13 +304,9 @@ export function HomepageSections() {
             )}
           </For>
         </ul>
-        <SectionCaption
-          sentences={[
-            'At our last startup we paid for Slack, Linear, Notion, HubSpot, and Superhuman.',
-            'We liked those tools, but each new subscription came with another place for work to get stuck.',
-          ]}
-        />
       </FeaturePageSection>
+      <HomepageTestimonials />
+      <HomepageBlog />
       <HomepageClosing />
     </>
   );

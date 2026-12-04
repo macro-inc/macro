@@ -1,7 +1,10 @@
 mod admission;
 mod appearance;
 mod check;
+mod inboxes;
+mod nul_characters;
 mod owned_purge;
+mod routine_limit;
 mod stop;
 mod sub_routines;
 mod user_cleanup;
@@ -53,7 +56,15 @@ pub(crate) struct FakeRepo {
     records: Mutex<Vec<ActionExecutionRecord>>,
     /// Runs in progress, as claims would show them.
     running: Mutex<Vec<RunningRun>>,
+    /// A change another request commits between a spawn's replace and the
+    /// write that records its run.
+    before_spawning_run: Mutex<Option<SpawnRace>>,
+    /// A change another request commits between a read and the update
+    /// written from it.
+    before_update: Mutex<Option<SpawnRace>>,
 }
+
+type SpawnRace = Box<dyn FnOnce(&mut Vec<ScheduledAction>) + Send>;
 
 impl SubRoutines for FakeRepo {
     async fn running_run(&self, routine: &Uuid) -> Result<Option<RunningRun>> {
@@ -117,6 +128,28 @@ impl SubRoutines for FakeRepo {
             .cloned())
     }
 
+    async fn record_spawning_run(&self, child: &ScheduledAction, run: &Uuid) -> Result<bool> {
+        let Some(written) = &child.sub_routine else {
+            return Ok(false);
+        };
+        let mut actions = self.actions.lock().unwrap();
+        if let Some(race) = self.before_spawning_run.lock().unwrap().take() {
+            race(&mut actions);
+        }
+        let link = actions
+            .iter_mut()
+            .find(|action| {
+                action.id == child.id
+                    && action.configuration_revision == child.configuration_revision
+            })
+            .and_then(|action| action.sub_routine.as_mut())
+            .filter(|link| {
+                link.created_by_run_id == written.created_by_run_id
+                    && link.created_by_run_id != *run
+            });
+        Ok(link.map(|link| link.created_by_run_id = *run).is_some())
+    }
+
     async fn detach(&self, id: &Uuid) -> Result<Option<ScheduledAction>> {
         let mut actions = self.actions.lock().unwrap();
         let stored = actions.iter_mut().find(|action| action.id == Some(*id));
@@ -146,6 +179,26 @@ impl SubRoutines for FakeRepo {
             })
             .collect())
     }
+}
+
+fn check_active_limit(
+    actions: &[ScheduledAction],
+    action: &ScheduledAction,
+    activation: Option<RoutineLimit>,
+) -> Result<()> {
+    let Some(limit) = activation else {
+        return Ok(());
+    };
+    let active = actions
+        .iter()
+        .filter(|stored| {
+            stored.owner == action.owner && stored.id != action.id && stored.is_active()
+        })
+        .count();
+    if active >= limit.max_active() as usize {
+        return Err(ActionPolicyError::RoutineLimitReached(limit).into());
+    }
+    Ok(())
 }
 
 impl ScheduledActionRepo for FakeRepo {
@@ -185,9 +238,15 @@ impl ScheduledActionRepo for FakeRepo {
         })
     }
 
-    async fn create_action(&self, mut action: ScheduledAction) -> Result<ScheduledAction> {
+    async fn create_action(
+        &self,
+        mut action: ScheduledAction,
+        activation: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
+        let mut actions = self.actions.lock().unwrap();
+        check_active_limit(&actions, &action, activation)?;
         action.id = Some(generate_uuid_v7());
-        self.actions.lock().unwrap().push(action.clone());
+        actions.push(action.clone());
         Ok(action)
     }
 
@@ -220,12 +279,35 @@ impl ScheduledActionRepo for FakeRepo {
             .cloned())
     }
 
-    async fn update_action(&self, action: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        action: ScheduledAction,
+        activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
+    ) -> Result<ScheduledAction> {
         let mut actions = self.actions.lock().unwrap();
+        if let Some(race) = self.before_update.lock().unwrap().take() {
+            race(&mut actions);
+        }
+        check_active_limit(&actions, &action, activation)?;
         let stored = actions.iter_mut().find(|a| a.id == action.id).unwrap();
         if stored.configuration_revision.next()? != action.configuration_revision {
             return Err(ActionPolicyError::UpdateConflict.into());
         }
+        // As the row's `updated_at = now()`, and its link as stored but for
+        // the run that spawned it again.
+        let mut action = action;
+        action.updated_at = chrono::Utc::now();
+        action.sub_routine = stored.sub_routine.clone().map(|mut link| {
+            link.paused_by_parent = action
+                .sub_routine
+                .as_ref()
+                .is_some_and(|link| link.paused_by_parent);
+            if let Some(run) = spawned_by {
+                link.created_by_run_id = run;
+            }
+            link
+        });
         *stored = action.clone();
         Ok(action)
     }
@@ -440,6 +522,25 @@ pub(crate) fn service(enabled: bool) -> Arc<TestService> {
             grants(&repo),
         )
         .with_event_routines(Rollout(Some(enabled))),
+    )
+}
+
+/// A service with event routines on that checks inbox filters against `inboxes`.
+pub(crate) fn inbox_service(
+    inboxes: Arc<dyn crate::domain::ports::OwnerInboxes>,
+) -> Arc<TestService> {
+    let repo = Arc::new(FakeRepo::default());
+    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    Arc::new(
+        ScheduledActionServiceImpl::new(
+            Arc::clone(&repo),
+            Arc::new(FakeExecutor::default()),
+            tx,
+            grants(&repo),
+        )
+        .with_event_routines(Rollout(Some(true)))
+        .with_owner_inboxes(inboxes),
     )
 }
 
@@ -718,8 +819,8 @@ fn assert_policy<T: std::fmt::Debug>(result: Result<T>, expected: ActionPolicyEr
             .unwrap_err()
             .downcast_ref::<ActionPolicyError>()
             .unwrap()
-            .to_string(),
-        expected.to_string()
+            .for_caller(),
+        expected.for_caller()
     );
 }
 
@@ -2212,4 +2313,68 @@ async fn only_a_person_makes_a_routine_write_as_them() {
         .await,
         ActionPolicyError::OwnerIdentityNeedsPerson,
     );
+}
+
+#[tokio::test]
+async fn email_label_triggers_need_their_own_rollout() {
+    let enabled = service(true);
+    let mut config = configuration(true);
+    config.trigger = serde_json::from_value(json!({
+        "type": "events",
+        "filters": [{ "events": ["email.labeled"], "labels": [Uuid::now_v7()] }],
+    }))
+    .unwrap();
+    let labels_off = ScheduledActionServiceImpl::new(
+        enabled.repo.clone(),
+        enabled.executor.clone(),
+        enabled.dispatcher_tx.clone(),
+        grants(&enabled.repo),
+    )
+    .with_event_routines(crate::domain::event_runs::test_support::EmailLabelsOff);
+    assert_policy(
+        labels_off
+            .create_action(&user_principal(), config.clone())
+            .await,
+        ActionPolicyError::EmailLabelsDisabled,
+    );
+    labels_off
+        .create_action(&user_principal(), configuration(true))
+        .await
+        .unwrap();
+    enabled
+        .create_action(&user_principal(), config)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn task_date_triggers_need_their_own_rollout() {
+    let enabled = service(true);
+    let mut config = configuration(true);
+    config.trigger = serde_json::from_value(json!({
+        "type": "events",
+        "filters": [{ "events": ["task.due", "task.starting"] }],
+    }))
+    .unwrap();
+    let task_dates_off = ScheduledActionServiceImpl::new(
+        enabled.repo.clone(),
+        enabled.executor.clone(),
+        enabled.dispatcher_tx.clone(),
+        grants(&enabled.repo),
+    )
+    .with_event_routines(crate::domain::event_runs::test_support::TaskDatesOff);
+    assert_policy(
+        task_dates_off
+            .create_action(&user_principal(), config.clone())
+            .await,
+        ActionPolicyError::TaskDatesDisabled,
+    );
+    task_dates_off
+        .create_action(&user_principal(), configuration(true))
+        .await
+        .unwrap();
+    enabled
+        .create_action(&user_principal(), config)
+        .await
+        .unwrap();
 }

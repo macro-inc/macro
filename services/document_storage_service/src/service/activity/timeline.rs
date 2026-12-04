@@ -77,7 +77,7 @@ impl activity::domain::ports::ActivityRealtimePublisher for TimelinePublisher {
     }
 
     /// Purges accompany entity deletion; no timeline remains to update.
-    async fn publish_invalidated(&self) {}
+    async fn publish_purged(&self, _purged: &activity::PurgedActivity) {}
 }
 
 fn by_parent(

@@ -2,7 +2,7 @@ use super::*;
 
 use crate::search::builder::updated_at_sort;
 use chrono::Utc;
-use models_search_cursor::SearchMethodCursor;
+use models_search_cursor::{MISSING_HIT_ID, SearchMethodCursor};
 use opensearch_query_builder::ToOpenSearchJson;
 
 #[test]
@@ -531,6 +531,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         ]
         .into_iter()
         .collect(),
+        excluded_terms: Vec::new(),
         user_id: "user".to_string(),
         page: 1,
         page_size: 20,
@@ -545,6 +546,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         },
         email_search_args: UnifiedEmailSearchArgs {
             terms: vec!["test".to_string()],
+            inbox_link_ids: vec!["inbox1".to_string()],
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             link_ids: vec!["id1".to_string(), "id2".to_string()],
             sender: vec!["id1".to_string(), "id2".to_string()],
@@ -559,6 +561,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             mentions: vec!["id1".to_string(), "id2".to_string()],
             sender_ids: vec!["id1".to_string(), "id2".to_string()],
+            ..Default::default()
         },
         chat_search_args: UnifiedChatSearchArgs {
             terms: vec!["test".to_string()],
@@ -574,6 +577,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         cursor: SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id,
             updated_at: time,
+            hit_id: None,
         })),
     };
 
@@ -586,14 +590,14 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         DocumentQueryBuilder::from(DocumentSearchArgs::from(unified_search_args.clone()));
     let doc_should = {
         let mut builder = doc_query_builder.build_bool_query()?;
-        builder.name(OpenSearchEntityType::Documents.query_name());
+        builder.filter(entity_name_clause(&OpenSearchEntityType::Documents));
         QueryType::from(builder.build()).to_json()
     };
     let chat_query_builder =
         ChatQueryBuilder::from(ChatSearchArgs::from(unified_search_args.clone()));
     let chat_should = {
         let mut builder = chat_query_builder.build_bool_query()?;
-        builder.name(OpenSearchEntityType::Chats.query_name());
+        builder.filter(entity_name_clause(&OpenSearchEntityType::Chats));
         QueryType::from(builder.build()).to_json()
     };
 
@@ -604,6 +608,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
       "highlight": {
         "fields": {
           "content": { "number_of_fragments": 1, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
+          "links": { "number_of_fragments": 1, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
           "document_name": { "number_of_fragments": 0, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
           "name": { "number_of_fragments": 0, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
           "source_names": { "number_of_fragments": 0, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
@@ -638,8 +643,8 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
                           }
                         },
                         {
-                          "term": {
-                            "user_id": "user"
+                          "terms": {
+                            "link_id": ["inbox1"]
                           }
                         }
                       ]
@@ -746,9 +751,14 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
                         }
                       ]
                     }
+                  },
+                  {
+                    "bool": {
+                      "filter": [{ "term": { "_index": "emails" } }],
+                      "_name": "emails"
+                    }
                   }
                 ],
-                "_name": "emails",
                 "must": [
                   {
                     "bool": {
@@ -808,9 +818,14 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
                     "terms": {
                       "sender_id": ["id1", "id2"]
                     }
+                  },
+                  {
+                    "bool": {
+                      "filter": [{ "term": { "_index": "channels" } }],
+                      "_name": "channels"
+                    }
                   }
                 ],
-                "_name": "channels",
                 "must": [
                   {
                     "bool": {
@@ -819,7 +834,8 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
                         {
                           "bool": {"minimum_should_match": 1, "should": [
                             {"match_phrase": {"content": "test"}},
-                            {"match_phrase": {"imported_author": "test"}}
+                            {"match_phrase": {"imported_author": "test"}},
+                            {"match_phrase": {"links": "test"}}
                           ]}
                         }
                       ]
@@ -832,7 +848,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
           ]
         }
       },
-      "search_after": [time.timestamp_millis(), entity_id.to_string()],
+      "search_after": [time.timestamp_millis(), entity_id.to_string(), MISSING_HIT_ID],
       "size": 21,
       "sort": updated_at_sort().iter().map(|s| s.to_json()).collect::<Vec<_>>(),
     });
@@ -848,6 +864,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         ]
         .into_iter()
         .collect(),
+        excluded_terms: Vec::new(),
         user_id: "user".to_string(),
         page: 1,
         page_size: 20,
@@ -862,6 +879,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         },
         email_search_args: UnifiedEmailSearchArgs {
             terms: vec!["test".to_string()],
+            inbox_link_ids: vec!["inbox1".to_string()],
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             link_ids: vec!["id1".to_string(), "id2".to_string()],
             sender: vec!["id1".to_string(), "id2".to_string()],
@@ -876,6 +894,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             mentions: vec!["id1".to_string(), "id2".to_string()],
             sender_ids: vec!["id1".to_string(), "id2".to_string()],
+            ..Default::default()
         },
         chat_search_args: UnifiedChatSearchArgs {
             terms: vec!["test".to_string()],
@@ -891,6 +910,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         cursor: SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id,
             updated_at: time,
+            hit_id: None,
         })),
     };
 
@@ -928,7 +948,7 @@ fn test_build_unified_search_request_single_index() -> anyhow::Result<()> {
         DocumentQueryBuilder::from(DocumentSearchArgs::from(unified_search_args.clone()));
     let doc_should = {
         let mut builder = doc_query_builder.build_bool_query()?;
-        builder.name(OpenSearchEntityType::Documents.query_name());
+        builder.filter(entity_name_clause(&OpenSearchEntityType::Documents));
         QueryType::from(builder.build()).to_json()
     };
 
@@ -940,6 +960,7 @@ fn test_build_unified_search_request_single_index() -> anyhow::Result<()> {
       "highlight": {
         "fields": {
           "content": { "number_of_fragments": 1, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
+          "links": { "number_of_fragments": 1, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
           "document_name": { "number_of_fragments": 0, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
           "name": { "number_of_fragments": 0, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
           "source_names": { "number_of_fragments": 0, "post_tags": ["</macro_em>"], "pre_tags": ["<macro_em>"], "type": "plain" },
@@ -1355,14 +1376,17 @@ fn a_mixed_response_routes_every_entity_to_its_own_type() -> anyhow::Result<()> 
 }
 
 /// Searching every index must name every clause, or a hit from an unnamed one
-/// would come back with no discriminator and be dropped.
+/// would come back with no discriminator and be dropped. The name sits on a
+/// filter on the entity's own index and nowhere else: OpenSearch rewrites every
+/// named clause again in the fetch phase, and a named clause holding the search
+/// reruns each of its `has_child` joins there.
 #[test]
-fn every_searched_index_contributes_a_named_clause() -> anyhow::Result<()> {
+fn every_searched_index_is_named_by_a_filter_on_its_own_index() -> anyhow::Result<()> {
     use strum::IntoEnumIterator as _;
 
     let args = UnifiedSearchArgs {
         search_indices: OpenSearchEntityType::iter().collect(),
-        agent_session_search_args: super::super::agent_sessions::AgentSessionSearchArgs {
+        agent_session_search_args: crate::search::agent_sessions::AgentSessionSearchArgs {
             terms: vec!["test".into()],
             session_ids: vec![uuid::Uuid::from_u128(1).to_string()],
             ..Default::default()
@@ -1409,10 +1433,58 @@ fn every_searched_index_contributes_a_named_clause() -> anyhow::Result<()> {
         .as_array()
         .expect("a should clause per searched index");
 
-    let names: std::collections::HashSet<&str> = should
-        .iter()
-        .filter_map(|clause| clause["bool"]["_name"].as_str())
-        .collect();
+    fn named_clauses(value: &serde_json::Value, found: &mut Vec<serde_json::Value>) {
+        match value {
+            serde_json::Value::Object(fields) => {
+                if fields.contains_key("_name") {
+                    found.push(value.clone());
+                }
+                for field in fields.values() {
+                    named_clauses(field, found);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    named_clauses(item, found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut names = std::collections::HashSet::new();
+    for clause in should {
+        let mut named = Vec::new();
+        named_clauses(clause, &mut named);
+        let [name_clause] = named.as_slice() else {
+            panic!("an entity clause must name exactly one clause, named {named:?}");
+        };
+        let name = name_clause["_name"]
+            .as_str()
+            .expect("a clause name is a string");
+        let entity: OpenSearchEntityType = name.parse()?;
+        assert_eq!(
+            name_clause,
+            &serde_json::json!({
+                "filter": [{ "term": { "_index": entity.index_name() } }],
+                "_name": name,
+            }),
+            "{name} must be named by a filter on its own index"
+        );
+        let own_filters = clause["bool"]["filter"]
+            .as_array()
+            .expect("an entity clause filters");
+        assert!(
+            own_filters.contains(&serde_json::json!({ "bool": name_clause })),
+            "{name} must sit in the filter of the clause it names"
+        );
+        assert!(
+            own_filters.contains(&serde_json::json!({ "term": { "_index": entity.index_name() } })),
+            "{name} must name the clause that searches {}",
+            entity.index_name()
+        );
+        names.insert(entity.query_name());
+    }
 
     for entity in OpenSearchEntityType::iter() {
         assert!(
@@ -1562,4 +1634,220 @@ async fn a_unified_search_asks_for_its_phase_timings_and_tolerates_missing_indic
     );
     assert!(hits.is_empty());
     assert!(matches!(cursor, SearchCursorOption::Done));
+}
+
+#[test]
+fn every_index_leaves_out_what_a_left_out_term_matches() -> anyhow::Result<()> {
+    let terms = vec!["budget".to_string()];
+    let args = UnifiedSearchArgs {
+        search_indices: [
+            OpenSearchEntityType::AgentSessions,
+            OpenSearchEntityType::Documents,
+            OpenSearchEntityType::Emails,
+            OpenSearchEntityType::Channels,
+            OpenSearchEntityType::Chats,
+            OpenSearchEntityType::CallRecords,
+            OpenSearchEntityType::Projects,
+            OpenSearchEntityType::CalendarEvents,
+        ]
+        .into_iter()
+        .collect(),
+        excluded_terms: vec!["draft".to_string()],
+        user_id: "macro|ana@example.com".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        agent_session_search_args: crate::search::agent_sessions::AgentSessionSearchArgs {
+            terms: terms.clone(),
+            session_ids: vec!["session-1".to_string()],
+            mode: crate::search::agent_sessions::AgentSessionSearchMode::NameContent,
+        },
+        document_search_args: UnifiedDocumentSearchArgs {
+            terms: terms.clone(),
+            mode: DocumentSearchMode::NameContent,
+            ..Default::default()
+        },
+        email_search_args: UnifiedEmailSearchArgs {
+            terms: terms.clone(),
+            inbox_link_ids: vec!["link-1".to_string()],
+            ..Default::default()
+        },
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            terms: terms.clone(),
+            channel_ids: vec!["channel-1".to_string()],
+            ..Default::default()
+        },
+        chat_search_args: UnifiedChatSearchArgs {
+            terms: terms.clone(),
+            ..Default::default()
+        },
+        call_record_search_args: UnifiedCallRecordSearchArgs {
+            terms: terms.clone(),
+            call_ids: vec!["call-1".to_string()],
+            ids_only: true,
+            mode: CallRecordSearchMode::NameContent,
+            ..Default::default()
+        },
+        project_search_args: UnifiedProjectSearchArgs {
+            terms: terms.clone(),
+            ..Default::default()
+        },
+        calendar_event_search_args: UnifiedCalendarEventSearchArgs {
+            terms,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let clauses = json["query"]["bool"]["should"]
+        .as_array()
+        .expect("one clause per index");
+    assert_eq!(clauses.len(), 8);
+    for clause in clauses {
+        let name = &clause["bool"]["_name"];
+        let left_out = clause["bool"]["must_not"].to_string();
+        assert!(
+            left_out.contains("draft"),
+            "{name} must leave out what `draft` matches: {left_out}"
+        );
+        let searched = clause["bool"]["must"].to_string() + &clause["bool"]["should"].to_string();
+        assert!(
+            !searched.contains("draft"),
+            "{name} must not search for `draft`: {searched}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sender_with_no_word_lists_their_messages_in_the_callers_channels() -> anyhow::Result<()> {
+    let args = UnifiedSearchArgs {
+        search_indices: vec![OpenSearchEntityType::Channels].into_iter().collect(),
+        user_id: "user".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            channel_ids: vec!["channel-1".to_string()],
+            sender_ids: vec!["macro|ana@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let channel = &json["query"]["bool"]["should"][0]["bool"];
+    let filters = channel["filter"].to_string();
+    assert!(
+        filters.contains("channel-1"),
+        "only the caller's channels: {filters}"
+    );
+    assert!(filters.contains("macro|ana@example.com"), "{filters}");
+    assert!(channel.get("must").is_none(), "no word to match: {channel}");
+    assert_eq!(
+        json["highlight"]["fields"]["content"]["no_match_size"],
+        super::super::SENDERS_ALONE_CONTENT_CHARS
+    );
+
+    let mut with_a_word = args.clone();
+    with_a_word.channel_message_search_args.terms = vec!["budget".to_string()];
+    let json = build_unified_search_request(&with_a_word)?.to_json();
+    assert!(
+        json["highlight"]["fields"]["content"]
+            .get("no_match_size")
+            .is_none()
+    );
+
+    let mut no_sender = args;
+    no_sender.channel_message_search_args.sender_ids.clear();
+    assert!(
+        build_unified_search_request(&no_sender).is_err(),
+        "still needs a word"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sender_left_out_with_no_word_lists_everyone_elses_messages() -> anyhow::Result<()> {
+    let args = UnifiedSearchArgs {
+        search_indices: vec![OpenSearchEntityType::Channels].into_iter().collect(),
+        user_id: "user".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            channel_ids: vec!["channel-1".to_string()],
+            excluded_sender_ids: vec!["macro|ana@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let channel = &json["query"]["bool"]["should"][0]["bool"];
+    assert!(channel.get("must").is_none(), "no word to match: {channel}");
+    assert_eq!(
+        channel["must_not"],
+        serde_json::json!([{"terms": {"sender_id": ["macro|ana@example.com"]}}])
+    );
+    assert!(
+        channel["filter"].to_string().contains("channel-1"),
+        "only the caller's channels: {channel}"
+    );
+    assert_eq!(
+        json["highlight"]["fields"]["content"]["no_match_size"],
+        super::super::SENDERS_ALONE_CONTENT_CHARS
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sender_with_no_word_still_leaves_out_what_a_minus_word_names() -> anyhow::Result<()> {
+    let args = UnifiedSearchArgs {
+        search_indices: vec![OpenSearchEntityType::Channels].into_iter().collect(),
+        user_id: "user".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        excluded_terms: vec!["draft".to_string()],
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            channel_ids: vec!["channel-1".to_string()],
+            sender_ids: vec!["macro|ana@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let channel = &json["query"]["bool"]["should"][0]["bool"];
+    assert!(
+        channel["must_not"].to_string().contains("draft"),
+        "{channel}"
+    );
+    Ok(())
+}
+
+#[test]
+fn mail_listed_beside_a_sender_alone_keeps_no_unmatched_text() {
+    let hit = |entity_type| SearchHit {
+        entity_id: uuid::Uuid::nil(),
+        entity_type,
+        score: None,
+        highlight: crate::search::model::Highlight {
+            content: vec!["the start of the body".to_string()],
+            ..Default::default()
+        },
+        goto: None,
+        updated_at: None,
+    };
+    let mut results = vec![
+        hit(SearchEntityType::Emails),
+        hit(SearchEntityType::Channels),
+    ];
+
+    drop_unmatched_mail_text(&mut results);
+
+    assert!(results[0].highlight.content.is_empty());
+    assert_eq!(results[1].highlight.content, ["the start of the body"]);
 }

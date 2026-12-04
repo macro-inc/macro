@@ -1,10 +1,11 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { plural } from '@core/util/string';
 import { Button, Dialog, Panel } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import type { EventReplacementController } from '../context/event-replacement-source';
 import type { EventReplacementPreview } from '../core/event-replacement';
 import type { CalendarTimeFormat } from '../types';
-import { formatEventSchedule } from '../utils/event-schedule';
+import { formatEventScheduleInEnglish } from '../utils/event-schedule';
 
 function ReplacementConfirmation(props: {
   preview: EventReplacementPreview;
@@ -16,7 +17,9 @@ function ReplacementConfirmation(props: {
     <>
       <p>
         The old invitation will be cancelled and a new invitation sent to{' '}
-        {props.preview.attendeeCount} guest(s). Everyone must respond again.
+        {props.preview.attendeeCount}{' '}
+        {plural('guest', props.preview.attendeeCount)}. Everyone must respond
+        again.
         {props.preview.removeConference
           ? ' The replacement will have no online meeting.'
           : ' A Teams meeting, if present, gets a new link.'}
@@ -86,7 +89,7 @@ export function EventReplacementDialog(props: {
                     {preview().title || '(Untitled event)'}
                   </p>
                   <p>
-                    {formatEventSchedule(
+                    {formatEventScheduleInEnglish(
                       {
                         start: preview().startsAt,
                         end: preview().endsAt,

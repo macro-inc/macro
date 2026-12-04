@@ -147,6 +147,17 @@ impl CreatePropertyDefinitionRequest {
     /// Validate all property definition constraints
     pub fn validate(&self) -> Result<(), PropertyDefinitionValidationError> {
         self.validate_display_name()?;
+        self.validate_seed_options()?;
+        Ok(())
+    }
+
+    /// Refuse a blank seed option, as adding one later is refused.
+    pub fn validate_seed_options(&self) -> Result<(), PropertyDefinitionValidationError> {
+        if let PropertyDataType::SelectString { options, .. } = &self.data_type
+            && options.iter().any(|option| option.value.trim().is_empty())
+        {
+            return Err(PropertyDefinitionValidationError::EmptyOptionValue);
+        }
         Ok(())
     }
 }
@@ -254,6 +265,11 @@ pub enum SetPropertyValue {
         value: DateTime<Utc>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         has_time: bool,
+        /// The writer's time zone, which only the GraphQL input carries. In
+        /// it, a whole Start or Due Date compares with the other by calendar
+        /// day, so a start at any time on a whole day's due date is kept.
+        #[serde(skip)]
+        time_zone: Option<chrono_tz::Tz>,
     },
     /// Date range value
     DateRange { value: DateRange },

@@ -1,4 +1,5 @@
 import { MAX_RECONCILIATION_BASELINE } from '@app/lib/graphql-cache/protocol';
+import { match } from 'ts-pattern';
 
 /** What reconciliation reads of a Soup record, whichever selection it came from. */
 type SoupRecord = { __typename: string; id: string };
@@ -7,17 +8,69 @@ type SoupRecord = { __typename: string; id: string };
 export const soupItemKey = (item: SoupRecord): string =>
   `${item.__typename}:${item.id}`;
 
+/** A sort the local index can order a Soup list by. */
+export type LocalSoupSort = 'CREATED_AT' | 'UPDATED_AT' | 'VIEWED_UPDATED';
+
+/** The sorts the local cache can order a list by; any other reads the network only.
+ * Only CRM records carry `VIEWED_UPDATED` evidence (see `soupSortTimestamp`). */
+export const isLocallySortable = (
+  sortMethod: string | null | undefined
+): sortMethod is LocalSoupSort =>
+  sortMethod === 'CREATED_AT' ||
+  sortMethod === 'UPDATED_AT' ||
+  sortMethod === 'VIEWED_UPDATED';
+
+/** The server sorts contacts by interaction, not by record lifecycle times. */
+const SORT_FIELDS: Readonly<Record<string, readonly [string, string]>> = {
+  GraphqlSoupCrmCompany: ['createdAt', 'updatedAt'],
+  GraphqlSoupCrmContact: ['firstInteraction', 'lastInteraction'],
+};
+
+/** The server's sort key of `record`, as the local index stores it. */
+function soupSortTimestamp(
+  record: SoupRecord,
+  sortMethod: LocalSoupSort
+): string | undefined {
+  const fields: Record<string, unknown> = record;
+  const text = (field: string) => {
+    const value = fields[field];
+    return typeof value === 'string' ? value : undefined;
+  };
+  if (record.__typename === 'GraphqlSoupCall') {
+    // Match Soup's call ordering. Only an explicit null end time permits
+    // falling back to the start time.
+    return match(sortMethod)
+      .with('CREATED_AT', () => text('startedAt'))
+      .with('UPDATED_AT', () =>
+        fields.endedAt === null ? text('startedAt') : text('endedAt')
+      )
+      .with('VIEWED_UPDATED', () => undefined)
+      .exhaustive(() => undefined);
+  }
+  const [created, updated] = SORT_FIELDS[record.__typename] ?? [
+    'createdAt',
+    'updatedAt',
+  ];
+  return match(sortMethod)
+    .with('CREATED_AT', () => text(created))
+    .with('UPDATED_AT', () => text(updated))
+    .with('VIEWED_UPDATED', () =>
+      // The viewer's last view, else the update key; only CRM lists index it.
+      record.__typename in SORT_FIELDS && 'viewedAt' in fields
+        ? (text('viewedAt') ?? text(updated))
+        : undefined
+    )
+    .exhaustive(() => undefined);
+}
+
 /** Same-query server membership and sort evidence; filtering stays in Rust. */
 export function soupReconciliationBaseline(
   records: readonly SoupRecord[],
-  sortMethod: 'CREATED_AT' | 'UPDATED_AT'
+  sortMethod: LocalSoupSort
 ): Array<{ key: string; sortTimestamp: string }> | undefined {
   const entries = new Map<string, { key: string; sortTimestamp: string }>();
   for (const record of records) {
-    const sortTimestamp =
-      sortMethod === 'CREATED_AT'
-        ? 'createdAt' in record && record.createdAt
-        : 'updatedAt' in record && record.updatedAt;
+    const sortTimestamp = soupSortTimestamp(record, sortMethod);
     // Do not silently drop baseline rows whose sort evidence is unavailable.
     if (typeof sortTimestamp !== 'string') return undefined;
     const key = soupItemKey(record);
@@ -45,19 +98,46 @@ export function unreconciledServerRecords<Item extends SoupRecord>(
   });
 }
 
+/** The server lists one CRM contact per email address, trimmed of spaces and
+ * lower-cased; contacts without one never collapse. */
+function contactEmailKey(record: SoupRecord): string | undefined {
+  if (record.__typename !== 'GraphqlSoupCrmContact') return;
+  const email = (record as { contactEmail?: unknown }).contactEmail;
+  return typeof email === 'string'
+    ? email.replace(/^ +| +$/g, '').toLowerCase()
+    : undefined;
+}
+
 /** Materialize only reconciled survivors, preserving baseline display data if
- * a selected record is incomplete. Unrenderable new candidates are omitted. */
+ * a selected record is incomplete. Unrenderable new candidates are omitted.
+ * Of contacts sharing an email only the first is kept: contact lists compile
+ * only by latest interaction, first (`item_filter_index` `crm.rs`), so it is
+ * the one the server keeps. The server drops them before its limit and the
+ * index after, so a window that dropped one (`droppedDuplicates`) can be
+ * short of rows the server would list. */
 export function materializeReconciledSoup<Item extends SoupRecord>(
   keys: readonly string[],
   selected: readonly { recordKey: string; record: Item }[],
   baseline: readonly Item[]
-): Item[] {
+): { records: Item[]; droppedDuplicates: boolean } {
   const records = new Map(
     baseline.map((record) => [soupItemKey(record), record])
   );
   for (const { recordKey, record } of selected) records.set(recordKey, record);
-  return [...new Set(keys)].flatMap((key) => {
+  const emails = new Set<string>();
+  let droppedDuplicates = false;
+  const materialized = [...new Set(keys)].flatMap((key) => {
     const record = records.get(key);
-    return record ? [record] : [];
+    if (!record) return [];
+    const email = contactEmailKey(record);
+    if (email !== undefined) {
+      if (emails.has(email)) {
+        droppedDuplicates = true;
+        return [];
+      }
+      emails.add(email);
+    }
+    return [record];
   });
+  return { records: materialized, droppedDuplicates };
 }

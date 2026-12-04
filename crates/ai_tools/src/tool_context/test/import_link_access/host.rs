@@ -8,7 +8,9 @@ use wiremock::{
 
 pub(super) struct Host {
     pub creator: crate::ToolEntityCreator,
-    _http: MockServer,
+    /// The sync service the documents above were initialized through.
+    pub sync: sync_service_client::SyncServiceClient,
+    pub http: MockServer,
 }
 
 pub(super) async fn host(pool: &PgPool) -> Host {
@@ -96,7 +98,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
         documents.service.clone(),
         documents::outbound::markdown_init::LexicalSyncMarkdownInitializer::new(
             lexical.clone(),
-            sync,
+            sync.clone(),
         ),
         documents::outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
         documents::domain::ports::mentions::NoOpDocumentMentionTracker,
@@ -129,6 +131,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     );
     Host {
         creator: crate::ToolEntityCreator {
+            notion_link_editor: None,
             document_creator: documents.creator,
             document_service: documents.service,
             entity_access_service: access.clone(),
@@ -149,6 +152,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
             project_service,
             databases_service: databases.service,
         },
-        _http: http,
+        sync,
+        http,
     }
 }

@@ -12,21 +12,16 @@ async fn capacity_wait_is_visible_before_and_after_first_enrollment() {
                 sold_units: 9,
                 ..FakeRepo::default()
             },
-            FakeBilling::default(),
+            FakePlan::default(),
             FixedClock,
             StaticFleetAttachment(FleetAttachment::Attached),
         );
         let id = service
             .purchase(PurchaseRequest {
-                billing: PurchaseBilling::Comped {
-                    reason: "capacity test".to_owned(),
-                },
                 purchase_key: key("buy-dialog-1"),
                 team_id: TEAM,
                 created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-                size: ComputerSize::Standard,
                 name: None,
-                extra_items: vec![],
             })
             .await
             .unwrap()

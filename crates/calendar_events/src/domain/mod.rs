@@ -4,6 +4,8 @@ pub mod invitations;
 
 /// The clicker's owned inboxes.
 pub mod acting;
+/// A person's own color for a calendar.
+pub mod calendar_color;
 /// What a viewer may do with an event, following Google's guest permissions.
 pub mod capabilities;
 /// The per-email-link calendar change log.
@@ -44,3 +46,5 @@ pub mod outlook;
 pub mod team;
 /// Coverage-aware personal availability from authorized team sources.
 pub mod team_availability;
+/// A person's time zone: their own setting, else their primary calendar's.
+pub mod time_zone;

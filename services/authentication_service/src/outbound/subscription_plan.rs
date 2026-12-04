@@ -2,6 +2,7 @@
 use crate::service::subscription_plan::{
     PersonalSubscription, PlanAction, PlanChangeError, PlanGateway,
 };
+use crate::service::subscription_status::billing::BillingInterval;
 use crate::service::subscription_status::{SubscriptionPlanFacts, SubscriptionStatusGateway};
 use ai_billing::domain::SubscriptionScope;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -9,25 +10,25 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use teams::domain::{
     customer_repo::CustomerRepository,
-    model::{SeatPlan, SeatPrices},
+    model::{SeatDowngrade, SeatPlan, SeatPrices},
 };
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
-pub struct StripePlanGateway<Customers, Teams, Computers> {
+pub struct StripePlanGateway<Customers, Teams> {
     db: PgPool,
     stripe: Arc<stripe::Client>,
     prices: SeatPrices,
     customer: Customers,
-    billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+    billing: super::subscription_billing::StripeBillingReader<Teams>,
 }
-impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers> {
+impl<Customers, Teams> StripePlanGateway<Customers, Teams> {
     /// Inject customer storage, provider client and billing domain capabilities.
     pub fn new(
         db: PgPool,
         stripe: Arc<stripe::Client>,
         prices: SeatPrices,
         customer: Customers,
-        billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+        billing: super::subscription_billing::StripeBillingReader<Teams>,
     ) -> Self {
         Self {
             db,
@@ -81,11 +82,8 @@ impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers>
         Ok(found)
     }
 }
-impl<
-    Customers: CustomerRepository,
-    Teams: teams::domain::team_repo::TeamRepository,
-    Computers: hosted_runtimes::domain::ports::ComputerRepo,
-> PlanGateway for StripePlanGateway<Customers, Teams, Computers>
+impl<Customers: CustomerRepository, Teams: teams::domain::team_repo::TeamRepository> PlanGateway
+    for StripePlanGateway<Customers, Teams>
 {
     async fn personal_subscription(
         &self,
@@ -129,14 +127,18 @@ impl<
         target: SeatPlan,
         action: PlanAction,
     ) -> Result<(), PlanChangeError> {
-        self.prices
-            .price_id(target)
-            .map_err(|_| PlanChangeError::PlanUnavailable)?;
+        if !self.prices.is_sold(target) {
+            return Err(PlanChangeError::PlanUnavailable);
+        }
         let id = subscription.id.parse().map_err(anyhow::Error::from)?;
         match action {
             PlanAction::ScheduleDowngrade => {
+                let downgrade = SeatDowngrade {
+                    from: subscription.plan,
+                    to: target,
+                };
                 self.customer
-                    .schedule_seat_plan(&id, user, Some(target))
+                    .schedule_seat_plan(&id, user, Some(downgrade))
                     .await
             }
             PlanAction::KeepCurrent => self.customer.schedule_seat_plan(&id, user, None).await,
@@ -146,16 +148,20 @@ impl<
                     .await
             }
         }
-        .map_err(anyhow::Error::from)?;
+        .map_err(|error| match error {
+            // Not sold at the subscription's interval: Premium on an annual
+            // subscription.
+            teams::domain::model::CustomerError::PlanUnavailable(_) => {
+                PlanChangeError::PlanUnavailable
+            }
+            error => anyhow::Error::from(error).into(),
+        })?;
         Ok(())
     }
 }
 
-impl<
-    Customers: CustomerRepository,
-    Teams: teams::domain::team_repo::TeamRepository,
-    Computers: hosted_runtimes::domain::ports::ComputerRepo,
-> SubscriptionStatusGateway for StripePlanGateway<Customers, Teams, Computers>
+impl<Customers: CustomerRepository, Teams: teams::domain::team_repo::TeamRepository>
+    SubscriptionStatusGateway for StripePlanGateway<Customers, Teams>
 {
     async fn billing_access(
         &self,
@@ -186,9 +192,25 @@ impl<
                 .map_err(anyhow::Error::from)?,
             None => None,
         };
+        let interval = subscription
+            .items
+            .data
+            .iter()
+            .find_map(|item| item.price.as_ref()?.recurring.as_ref())
+            .and_then(|recurring| match recurring.interval {
+                stripe::RecurringInterval::Month => Some(BillingInterval::Month),
+                stripe::RecurringInterval::Year => Some(BillingInterval::Year),
+                stripe::RecurringInterval::Day | stripe::RecurringInterval::Week => None,
+            });
+        let trial_end = (subscription.status == stripe::SubscriptionStatus::Trialing)
+            .then_some(subscription.trial_end)
+            .flatten()
+            .and_then(|end| chrono::DateTime::from_timestamp(end, 0));
         Ok(Some(SubscriptionPlanFacts {
             period_end,
+            interval,
             scheduled_change,
+            trial_end,
             billing: if read_billing {
                 self.billing
                     .read(&self.stripe, &subscription, scope, user)

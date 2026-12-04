@@ -7,6 +7,7 @@ mod lifecycle;
 mod meetings;
 mod preparations;
 mod property_clauses;
+mod recording;
 mod team_share;
 
 #[cfg(test)]
@@ -30,14 +31,16 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::meetings::{
-    GuestId, Meeting, MeetingPreparation, MeetingToken, UpdateMeetingRequest,
+    GuestId, Meeting, MeetingCallAllocation, MeetingPreparation, MeetingToken, UpdateMeetingRequest,
 };
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
-    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CustomSpeakerAssignment,
+    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingPart,
+    CallRecordingSettings, CallRecordingState, CustomSpeakerAssignment,
     DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
-    TranscriptSegmentRequest, WithCallId,
+    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
+    StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -336,9 +339,11 @@ impl CallRepository for PgCallRepo {
     async fn archive_call_if_program_only(
         &self,
         call_id: &Uuid,
+        room_name: &str,
     ) -> Result<Option<ArchivedCall>, CallError> {
         self.archive_session(
             call_id,
+            room_name,
             false,
             Some(Utc::now() - chrono::TimeDelta::seconds(60)),
         )
@@ -415,8 +420,70 @@ impl CallRepository for PgCallRepo {
         &self,
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
-    ) -> Result<(Call, bool), CallError> {
-        self.allocate_meeting_call(meeting_id, candidate_call_id)
+        recording: CallRecordingSettings,
+    ) -> Result<MeetingCallAllocation, CallError> {
+        self.allocate_meeting_call(meeting_id, candidate_call_id, recording)
+            .await
+    }
+    async fn get_recording_settings(
+        &self,
+        user_id: &str,
+    ) -> Result<CallRecordingSettings, Self::Err> {
+        self.read_recording_settings(user_id).await
+    }
+    async fn set_recording_settings(
+        &self,
+        user_id: &str,
+        settings: CallRecordingSettings,
+    ) -> Result<(), Self::Err> {
+        self.write_recording_settings(user_id, settings).await
+    }
+    async fn get_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<CallRecordingState>, Self::Err> {
+        self.read_call_recording(call_id).await
+    }
+    async fn mark_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<StoppedCallRecording>, Self::Err> {
+        self.write_recording_stopped(call_id).await
+    }
+    async fn resume_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<ResumedCallRecording>, Self::Err> {
+        self.write_recording_resumed(call_id).await
+    }
+    async fn attach_recording_part(
+        &self,
+        call_id: &Uuid,
+        part_index: i16,
+        egress_id: &str,
+    ) -> Result<bool, Self::Err> {
+        self.write_recording_part_egress(call_id, part_index, egress_id)
+            .await
+    }
+    async fn claim_recording_change(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        PgCallRepo::claim_recording_change(self, call_id).await
+    }
+    async fn release_recording_change(
+        &self,
+        call_id: &Uuid,
+        until: DateTime<Utc>,
+    ) -> Result<(), Self::Err> {
+        PgCallRepo::release_recording_change(self, call_id, until).await
+    }
+    async fn set_recording_part_key(
+        &self,
+        egress_id: &str,
+        recording_key: &str,
+    ) -> Result<Option<RecordingPartFile>, Self::Err> {
+        self.write_recording_part_key(egress_id, recording_key)
             .await
     }
     async fn add_guest(
@@ -444,6 +511,7 @@ impl CallRepository for PgCallRepo {
         room_name: &str,
         created_by: MacroUserIdStr<'_>,
         channel_thread: bool,
+        recording: CallRecordingSettings,
     ) -> Result<Option<Call>, CallError> {
         let mut tx = self.pool.begin().await?;
 
@@ -507,10 +575,11 @@ impl CallRepository for PgCallRepo {
         // team and public channels start shared.
         let row = sqlx::query!(
             r#"
-            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team)
+            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, recording_enabled, require_consent)
             VALUES (
                 $1, $2, $3, $4, $5,
-                (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2)
+                (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2),
+                $6, $7
             )
             ON CONFLICT (channel_id) DO NOTHING
             RETURNING id, channel_id, room_name, created_by, created_at, egress_id
@@ -520,6 +589,8 @@ impl CallRepository for PgCallRepo {
             room_name,
             created_by.as_ref(),
             share_permission_id,
+            recording.recording_enabled,
+            recording.require_consent,
         )
         .fetch_optional(tx.as_mut())
         .await?;
@@ -1057,6 +1128,14 @@ impl CallRepository for PgCallRepo {
         )
         .execute(tx.as_mut())
         .await?;
+        // Archival moves a call by deleting its `calls` row, so only this
+        // delete, which drops the call outright, takes its parts with it.
+        sqlx::query!(
+            "DELETE FROM call_recording_parts WHERE call_id = $1",
+            call_id,
+        )
+        .execute(tx.as_mut())
+        .await?;
 
         entity_access_db_utils::delete_entity_access_rows(
             &mut tx,
@@ -1097,26 +1176,95 @@ impl CallRepository for PgCallRepo {
     async fn attach_meeting_recording(
         &self,
         call_id: &Uuid,
+        room_name: &str,
         egress_id: &str,
     ) -> Result<bool, Self::Err> {
-        // This UPDATE takes the same row lock as archival. If it wins, archival
-        // copies the egress ID. If archival wins, the second statement sees the
-        // committed archived record under READ COMMITTED.
-        let active = sqlx::query!(
+        // Each statement matches the room, so a recorder that started for an
+        // earlier session of a resumed meeting never takes over the live
+        // session's egress. A recorder that started after the owner stopped
+        // the recording is never attached, so the caller stops it and nothing
+        // it captured reaches the record.
+
+        // A resumed meeting's session records into the part its resume
+        // opened (it starts with the session). Like a stop, archival ends
+        // that part under its row lock, so the recorder is either attached
+        // first and stopped by the archive, or refused here.
+        let resumed_part = sqlx::query!(
             r#"
-            UPDATE calls SET egress_id = $2 WHERE id = $1
+            UPDATE call_recording_parts p
+               SET egress_id = $3
+              FROM calls c
+             WHERE c.id = $1 AND c.room_name = $2
+               AND p.call_id = c.id
+               AND p.started_at = c.created_at
+               AND p.stopped_at IS NULL
+               AND p.egress_id IS NULL
             "#,
             call_id,
+            room_name,
             egress_id,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        // The call's own row names its live session's recorder, for the
+        // archive's teardown. This UPDATE takes the same row lock as
+        // archival: if it wins, archival copies the egress ID. Without a
+        // resumed part, it attaches only to a call never stopped (no parts):
+        // each later part attaches its own recorder (`attach_recording_part`).
+        let active = sqlx::query!(
+            r#"
+            UPDATE calls SET egress_id = $3
+             WHERE id = $1 AND room_name = $2
+               AND recording_stopped_at IS NULL
+               AND ($4 OR NOT EXISTS (SELECT 1 FROM call_recording_parts WHERE call_id = $1))
+            "#,
+            call_id,
+            room_name,
+            egress_id,
+            resumed_part.rows_affected() > 0,
         )
         .execute(&self.pool)
         .await?;
         if active.rows_affected() > 0 {
             return Ok(true);
         }
-        sqlx::query!(
-            "UPDATE call_records SET egress_id = $2 WHERE id = $1",
+
+        // If archival won, the later statements see the committed archived
+        // session under READ COMMITTED: the call's first session is the
+        // record's own row.
+        let first = sqlx::query!(
+            r#"
+            UPDATE call_records SET egress_id = $3
+             WHERE id = $1 AND room_name = $2
+               AND recording_stopped_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM call_recording_parts WHERE call_id = $1)
+            "#,
             call_id,
+            room_name,
+            egress_id,
+        )
+        .execute(&self.pool)
+        .await?;
+        if first.rows_affected() > 0 {
+            return Ok(false);
+        }
+
+        // A later session's part, which its archive ended with the session,
+        // so its file still reaches the record.
+        sqlx::query!(
+            r#"
+            UPDATE call_recording_parts p
+               SET egress_id = $3
+              FROM call_record_sessions s
+             WHERE s.room_name = $2 AND s.call_record_id = $1
+               AND p.call_id = $1
+               AND p.started_at = s.started_at
+               AND p.stopped_at >= s.ended_at
+               AND p.egress_id IS NULL
+            "#,
+            call_id,
+            room_name,
             egress_id,
         )
         .execute(&self.pool)
@@ -1149,50 +1297,63 @@ impl CallRepository for PgCallRepo {
         Ok((row.share_with_team, row.channel_id))
     }
 
-    async fn archive_call(&self, call_id: &Uuid) -> Result<ArchivedCall, CallError> {
-        self.archive_session(call_id, false, None)
+    async fn archive_call(
+        &self,
+        call_id: &Uuid,
+        room_name: &str,
+    ) -> Result<ArchivedCall, CallError> {
+        self.archive_session(call_id, room_name, false, None)
             .await?
             .ok_or_else(|| CallError::NotFound(call_id.to_string()))
     }
     async fn archive_call_if_empty(
         &self,
         call_id: &Uuid,
+        room_name: &str,
     ) -> Result<Option<ArchivedCall>, CallError> {
-        self.archive_session(call_id, true, None).await
+        self.archive_session(call_id, room_name, true, None).await
     }
 
     #[tracing::instrument(err, skip(self))]
-    async fn set_recording_key(
-        &self,
-        call_record_id: &Uuid,
-        recording_key: &str,
-    ) -> Result<(), Self::Err> {
-        sqlx::query!(
-            r#"
-            UPDATE call_records SET recording_key = $2 WHERE id = $1
-            "#,
-            call_record_id,
-            recording_key,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    #[tracing::instrument(err, skip(self))]
-    async fn get_call_record_by_egress_id(
+    async fn set_recording_key_by_egress_id(
         &self,
         egress_id: &str,
+        recording_key: &str,
     ) -> Result<Option<(Uuid, Option<Uuid>)>, Self::Err> {
-        let record = sqlx::query!(
+        let first = sqlx::query!(
             r#"
-            SELECT id, channel_id FROM call_records WHERE egress_id = $1
+            UPDATE call_records SET recording_key = $2 WHERE egress_id = $1
+            RETURNING id, channel_id
             "#,
             egress_id,
+            recording_key,
         )
         .fetch_optional(&self.pool)
         .await?;
-        Ok(record.map(|record| (record.id, record.channel_id)))
+        Ok(first.map(|record| (record.id, record.channel_id)))
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn get_ended_session_call(&self, room_name: &str) -> Result<Option<Uuid>, Self::Err> {
+        // A call's first session ran in a room named after the call id; its
+        // later sessions are found by room name.
+        let first_session_call_id = Uuid::parse_str(room_name).ok();
+        sqlx::query_scalar!(
+            r#"
+            SELECT ended.id AS "id!"
+            FROM (
+                SELECT cr.id FROM call_records cr WHERE cr.id = $2 AND cr.room_name = $1
+                UNION ALL
+                SELECT s.call_record_id FROM call_record_sessions s WHERE s.room_name = $1
+            ) ended
+            WHERE NOT EXISTS (SELECT 1 FROM calls WHERE room_name = $1)
+            LIMIT 1
+            "#,
+            room_name,
+            first_session_call_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -1219,6 +1380,19 @@ impl CallRepository for PgCallRepo {
         egress_id: &str,
         started_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, Self::Err> {
+        // A part's recorder; part 0's is also the call's own, below.
+        let part = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET recording_started_at = $2
+             WHERE egress_id = $1
+               AND recording_started_at IS NULL
+            "#,
+            egress_id,
+            started_at,
+        )
+        .execute(&self.pool)
+        .await?;
         let active = sqlx::query!(
             r#"
             UPDATE calls
@@ -1249,24 +1423,29 @@ impl CallRepository for PgCallRepo {
         )
         .execute(&self.pool)
         .await?;
-        Ok(archived.rows_affected() > 0)
+        Ok(archived.rows_affected() > 0 || part.rows_affected() > 0)
     }
 
     #[tracing::instrument(err, skip(self, segment))]
     async fn create_transcript_segment(
         &self,
         call_id: &Uuid,
+        room_name: &str,
         segment: &TranscriptSegmentRequest,
         voice_id: Option<Uuid>,
     ) -> Result<(), Self::Err> {
+        // Only while the session in this room is live: once it is archived
+        // (and perhaps resumed in another room) the line belongs to nothing.
         sqlx::query!(
             r#"
             INSERT INTO call_transcripts (call_id, segment_id, speaker_id, diarized_speaker_id, content, started_at, ended_at, voice_id, sequence_num)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (
+            SELECT $1, $2, $3, $4, $5, $6, $7, $8, (
                 SELECT COALESCE(MAX(sequence_num), 0) + 1
                 FROM call_transcripts
                 WHERE call_id = $1
-            ))
+            )
+            FROM calls
+            WHERE id = $1 AND room_name = $9
             ON CONFLICT (call_id, segment_id) DO NOTHING
             "#,
             call_id,
@@ -1277,6 +1456,7 @@ impl CallRepository for PgCallRepo {
             segment.started_at,
             segment.ended_at,
             voice_id,
+            room_name,
         )
         .execute(&self.pool)
         .await?;
@@ -1290,12 +1470,19 @@ impl CallRepository for PgCallRepo {
         //     the webhook, which stores `from_timestamp(secs, 0)`), OR
         //   - the new value is earlier than the existing agent value
         //     (across multiple participants, take the earliest first-audio).
+        //
+        // A call stopped and resumed anchors each part on its own recorder:
+        // the agent dispatched at a resume starts with that part, so its first
+        // audio frame goes to the part it falls in, and never to the call's
+        // own value, which is part 0's.
         if let Some(stream_started_at) = segment.stream_started_at {
-            let active = sqlx::query!(
+            sqlx::query!(
                 r#"
-                UPDATE calls
+                UPDATE call_recording_parts
                 SET recording_started_at = $1
-                WHERE id = $2
+                WHERE call_id = $2
+                  AND started_at <= $1
+                  AND (stopped_at IS NULL OR $1 < stopped_at)
                   AND (
                     recording_started_at IS NULL
                     OR recording_started_at = date_trunc('second', recording_started_at)
@@ -1307,18 +1494,44 @@ impl CallRepository for PgCallRepo {
             )
             .execute(&self.pool)
             .await?;
+            let active = sqlx::query!(
+                r#"
+                UPDATE calls
+                SET recording_started_at = $1
+                WHERE id = $2 AND room_name = $3
+                  AND NOT EXISTS (
+                    SELECT 1 FROM call_recording_parts
+                     WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                  )
+                  AND (
+                    recording_started_at IS NULL
+                    OR recording_started_at = date_trunc('second', recording_started_at)
+                    OR $1 < recording_started_at
+                  )
+                "#,
+                stream_started_at,
+                call_id,
+                room_name,
+            )
+            .execute(&self.pool)
+            .await?;
 
-            // Race fallback: if `archive_call` moved the row to `call_records`
-            // between transcript-ingest's lookup and now, the active UPDATE
-            // affects 0 rows. Apply the same conditional update to the
-            // archived row (same id is reused on archive). Mirrors
+            // Race fallback: if `archive_call` moved the session to the
+            // archive between transcript-ingest's lookup and now, the active
+            // UPDATE affects 0 rows. Apply the same conditional update to the
+            // record's own row when it was the call's first session; a later
+            // session of a resumed meeting is a part, anchored above. Mirrors
             // `set_recording_started_at_by_egress_id`.
             if active.rows_affected() == 0 {
                 sqlx::query!(
                     r#"
                     UPDATE call_records
                     SET recording_started_at = $1
-                    WHERE id = $2
+                    WHERE id = $2 AND room_name = $3
+                      AND NOT EXISTS (
+                        SELECT 1 FROM call_recording_parts
+                         WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                      )
                       AND (
                         recording_started_at IS NULL
                         OR recording_started_at = date_trunc('second', recording_started_at)
@@ -1327,6 +1540,7 @@ impl CallRepository for PgCallRepo {
                     "#,
                     stream_started_at,
                     call_id,
+                    room_name,
                 )
                 .execute(&self.pool)
                 .await?;
@@ -1385,7 +1599,7 @@ impl CallRepository for PgCallRepo {
         // Try active `calls` first.
         if let Some(active) = sqlx::query!(
             r#"
-            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,
+            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled, c.recording_stopped_at,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
                    ce.discussion,
@@ -1400,6 +1614,7 @@ impl CallRepository for PgCallRepo {
         .fetch_optional(&mut *tx)
         .await?
         {
+            let recording_parts = recording::read_recording_parts(&mut *tx, call_id).await?;
             let participants = sqlx::query!(
                 r#"
                 SELECT user_id, joined_at, left_at
@@ -1487,6 +1702,9 @@ impl CallRepository for PgCallRepo {
                 channel_name: None,
                 custom_name: active.custom_name,
                 summary: None,
+                recording_enabled: active.recording_enabled,
+                recording_stopped_at: active.recording_stopped_at,
+                recording_parts,
                 // Live calls report the pending toggle; canonical state is
                 // written when the call is archived.
                 share_with_team: active.share_with_team,
@@ -1504,7 +1722,7 @@ impl CallRepository for PgCallRepo {
         // Fall back to archived `call_records`.
         let Some(archived) = sqlx::query!(
             r#"
-            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.custom_name, cr.summary,
+            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.recording_enabled, cr.recording_stopped_at, cr.custom_name, cr.summary,
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM call_records cr
@@ -1522,6 +1740,7 @@ impl CallRepository for PgCallRepo {
             tx.commit().await?;
             return Ok(imported);
         };
+        let recording_parts = recording::read_recording_parts(&mut *tx, call_id).await?;
 
         let participants = sqlx::query!(
             r#"
@@ -1610,6 +1829,9 @@ impl CallRepository for PgCallRepo {
             channel_name: None,
             custom_name: archived.custom_name,
             summary: archived.summary,
+            recording_enabled: archived.recording_enabled,
+            recording_stopped_at: archived.recording_stopped_at,
+            recording_parts,
             share_with_team: archived.team_share_access_level.is_some(),
             team_share_access_level: archived.team_share_access_level,
             is_active: false,
@@ -1641,8 +1863,8 @@ impl CallRepository for PgCallRepo {
             .collect();
 
         // Single query across both `calls` (active) and `call_records` (archived).
-        // An id in both tables should be impossible; if it somehow happens the
-        // active row wins by appearing first.
+        // A resumed scheduled meeting is in both while it is live again; the
+        // live row wins below.
         let rows = sqlx::query!(
             r#"
             SELECT
@@ -1677,13 +1899,23 @@ impl CallRepository for PgCallRepo {
 
         let mut found: HashMap<Uuid, Found> = HashMap::with_capacity(rows.len());
         for row in rows {
-            // If the same id ever shows up twice, keep the first (active) hit.
-            found.entry(row.call_id).or_insert(Found {
+            let live = row.ended_at.is_none();
+            let hit = Found {
                 channel_id: row.channel_id,
                 started_at: row.started_at,
                 ended_at: row.ended_at,
                 custom_name: row.custom_name,
-            });
+            };
+            // An id found twice is live again: keep its live row.
+            match found.entry(row.call_id) {
+                std::collections::hash_map::Entry::Occupied(mut entry) if live => {
+                    entry.insert(hit);
+                }
+                std::collections::hash_map::Entry::Occupied(_) => {}
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(hit);
+                }
+            }
         }
 
         let unique_channel_ids: Vec<Uuid> = {
@@ -1815,6 +2047,42 @@ impl CallRepository for PgCallRepo {
         let channel_id = lifecycle::channel_thread_in(tx.as_mut(), call_record_id).await?;
         lifecycle::check_admitted_channel(admitted_channel, channel_id)?;
 
+        // Lock the record first: a resume locks it before inserting the live
+        // session, so either the resume sees no record and starts a new call,
+        // or this sees the live session and refuses.
+        sqlx::query_scalar!(
+            "SELECT id FROM call_records WHERE id = $1 FOR UPDATE",
+            call_record_id,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?;
+        let live = sqlx::query_scalar!(
+            r#"SELECT EXISTS(SELECT 1 FROM calls WHERE id = $1) AS "live!""#,
+            call_record_id,
+        )
+        .fetch_one(tx.as_mut())
+        .await?;
+        if live {
+            return Err(CallError::Conflict(format!(
+                "call {call_record_id} is live; delete it once it has ended"
+            )));
+        }
+
+        // The parts' files, before the record's delete trigger removes them.
+        let part_recording_keys: Vec<String> = sqlx::query_scalar!(
+            r#"
+            DELETE FROM call_recording_parts
+             WHERE call_id = $1
+            RETURNING recording_key
+            "#,
+            call_record_id,
+        )
+        .fetch_all(tx.as_mut())
+        .await?
+        .into_iter()
+        .flatten()
+        .collect();
+
         let row = sqlx::query!(
             r#"
             DELETE FROM call_records WHERE id = $1 RETURNING recording_key, preview_url
@@ -1844,6 +2112,7 @@ impl CallRepository for PgCallRepo {
         tx.commit().await?;
         Ok(row.map(|r| DeletedCallRecordStorageKeys {
             recording_key: r.recording_key,
+            part_recording_keys,
             preview_key: r.preview_url,
         }))
     }
@@ -2025,14 +2294,21 @@ impl CallRepository for PgCallRepo {
     }
 
     #[tracing::instrument(skip(self, summary), err)]
-    async fn insert_call_summary(&self, call_id: &Uuid, summary: &str) -> Result<bool, Self::Err> {
-        // Tolerate missing rows: summarization can race with record deletion.
+    async fn insert_call_summary(
+        &self,
+        call_id: &Uuid,
+        ended_at: DateTime<Utc>,
+        summary: &str,
+    ) -> Result<bool, Self::Err> {
+        // Tolerate missing rows: summarization can race with record deletion,
+        // and with a resumed meeting's later session merging into the record.
         let result = sqlx::query!(
             r#"
-            UPDATE call_records SET summary = $2 WHERE id = $1
+            UPDATE call_records SET summary = $2 WHERE id = $1 AND ended_at = $3
             "#,
             call_id,
             summary,
+            ended_at,
         )
         .execute(&self.pool)
         .await?;

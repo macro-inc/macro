@@ -4,7 +4,9 @@
 //! session model's context window, a summary of all but its latest turns
 //! starts in the background, and the message runs on the whole history. A
 //! fast, cheap model writes it ([`SUMMARY_MODEL`]), after reading each image
-//! the summary covers in a call of its own, several at once. When it is done, the
+//! the summary covers in a call of its own, several at once. A session whose
+//! agent runs on its own key summarizes on the key instead, with the session's
+//! own model, the one model the key is sure to serve. When it is done, the
 //! log records it ([`ContextSummaryNotification`]) and it takes the place of
 //! the entries it covers; whatever was said meanwhile stays as it was. A turn
 //! waits for its summary only when the conversation would leave it too
@@ -31,7 +33,7 @@ use crate::domain::session::{PendingSummary, SUMMARY_PREAMBLE, end_of_turn, spli
 /// The model summaries run on: fast, cheap, reads images, and has a
 /// million-token window. It is the free plan's model, so every owner may
 /// use it.
-pub(crate) const SUMMARY_MODEL: &str = "google/gemini-3.8-flash";
+pub(crate) const SUMMARY_MODEL: &str = "google/gemini-4-hydrogen";
 
 /// The share of the session model's context window, in percent, at which a
 /// summary starts.
@@ -60,9 +62,11 @@ const UNKNOWN_WINDOW: u64 = 128_000;
 const BYTES_PER_TOKEN: u64 = 3;
 /// What one image costs the model's context, in tokens.
 const IMAGE_TOKENS: u64 = 1_600;
-/// How much conversation one summary call reads, in bytes: well within the
-/// summary model's window, with room for what it writes.
+/// How much conversation one summary call reads, in bytes, at most.
 const CHUNK_BYTES: usize = 1_200_000;
+/// How much conversation one summary call reads, as a share of the summary
+/// model's window in percent: well within it, with room for what it writes.
+const CHUNK_AT: u64 = 40;
 /// The longest summary, in bytes; a longer one is cut.
 pub(super) const SUMMARY_BYTES: usize = 16_000;
 /// The longest image description, in bytes; a longer one is cut.
@@ -139,6 +143,7 @@ fn tokens(entries: &[HistoryEntry]) -> u64 {
                 bytes_to_tokens(serde_json::to_string(parts).map_or(0, |json| json.len()))
             }
             HistoryEntry::Summary(text) => bytes_to_tokens(SUMMARY_PREAMBLE.len() + text.len()),
+            HistoryEntry::GeminiReplay(_) => 0,
         })
         .sum()
 }
@@ -175,7 +180,9 @@ fn covered_until(history: &[HistoryEntry], retain: u64) -> usize {
 fn last_prompt(entries: &[HistoryEntry]) -> Option<RequestId> {
     entries.iter().rev().find_map(|entry| match entry {
         HistoryEntry::User { request_id, .. } => Some(request_id.clone()),
-        HistoryEntry::Assistant(_) | HistoryEntry::Summary(_) => None,
+        HistoryEntry::Assistant(_) | HistoryEntry::Summary(_) | HistoryEntry::GeminiReplay(_) => {
+            None
+        }
     })
 }
 
@@ -196,10 +203,12 @@ pub(super) async fn before_turn(
     connection: &ConnectionTo<Client>,
     acp_session_id: &SessionId,
     prompt: &UserPrompt,
+    funding: &TurnFunding,
     cancel: &CancellationToken,
 ) -> Result<(), Stopped> {
     for _ in 0..2 {
-        let Some(mut settled) = start_summary(state, connection, acp_session_id, prompt) else {
+        let Some(mut settled) = start_summary(state, connection, acp_session_id, prompt, funding)
+        else {
             return Ok(());
         };
         tracing::info!(
@@ -226,6 +235,7 @@ fn start_summary(
     connection: &ConnectionTo<Client>,
     acp_session_id: &SessionId,
     prompt: &UserPrompt,
+    funding: &TurnFunding,
 ) -> Option<tokio::sync::watch::Receiver<()>> {
     let mut start = None;
     let wait = {
@@ -283,8 +293,11 @@ fn start_summary(
             Arc::clone(state),
             connection.clone(),
             acp_session_id.clone(),
-            covered,
-            through,
+            SummaryJob {
+                covered,
+                through,
+                funding: funding.clone(),
+            },
             summary_cancel,
             settle,
         );
@@ -297,6 +310,17 @@ fn start_summary(
         });
     }
     wait
+}
+
+/// What one summary covers, and what it runs on.
+struct SummaryJob {
+    /// The entries it takes the place of.
+    covered: Vec<HistoryEntry>,
+    /// The last turn it covers.
+    through: RequestId,
+    /// The funding of the turn that started it: Macro usage, or the agent's
+    /// own key.
+    funding: TurnFunding,
 }
 
 /// Frees the session's summary slot when the summary settles: landed,
@@ -340,18 +364,22 @@ async fn summarize(
     state: Arc<AgentState>,
     connection: ConnectionTo<Client>,
     acp_session_id: SessionId,
-    covered: Vec<HistoryEntry>,
-    through: RequestId,
+    job: SummaryJob,
     cancel: CancellationToken,
     settle: Settle,
 ) {
+    let SummaryJob {
+        covered,
+        through,
+        funding,
+    } = job;
     let started = Instant::now();
     tracing::info!(
         session_id = %state.session_id,
         entries = covered.len(),
         "summarizing the conversation"
     );
-    let summary = match write_summary(&state, &covered, &cancel).await {
+    let summary = match write_summary(&state, &funding, &covered, &cancel).await {
         Ok(summary) => summary,
         Err(error) => {
             tracing::warn!(
@@ -410,15 +438,18 @@ async fn summarize(
 /// summary so far with the next part.
 async fn write_summary(
     state: &Arc<AgentState>,
+    funding: &TurnFunding,
     covered: &[HistoryEntry],
     cancel: &CancellationToken,
 ) -> Result<String, SummaryError> {
-    let descriptions = describe_images(state, covered, cancel).await?;
+    let model = summary_model(state, funding);
+    let descriptions = describe_images(state, funding, &model, covered, cancel).await?;
     let transcript = transcript(covered, &descriptions);
     let mut remaining = transcript.as_str();
     let mut summary = String::new();
+    let chunk = chunk_bytes(&model);
     while !remaining.is_empty() {
-        let mut end = remaining.len().min(CHUNK_BYTES);
+        let mut end = remaining.len().min(chunk);
         while !remaining.is_char_boundary(end) {
             end -= 1;
         }
@@ -431,6 +462,8 @@ async fn write_summary(
         };
         summary = complete(
             state,
+            funding,
+            &model,
             SUMMARY_INSTRUCTIONS,
             UserPrompt::text(prompt),
             SUMMARY_BYTES,
@@ -450,6 +483,8 @@ async fn write_summary(
 /// the transcript instead.
 async fn describe_images(
     state: &Arc<AgentState>,
+    funding: &TurnFunding,
+    model: &str,
     covered: &[HistoryEntry],
     cancel: &CancellationToken,
 ) -> Result<HashMap<String, String>, SummaryError> {
@@ -479,6 +514,8 @@ async fn describe_images(
         .map(|(image, message)| {
             let state = Arc::clone(state);
             let cancel = cancel.clone();
+            let funding = funding.clone();
+            let model = model.to_owned();
             async move {
                 let uri = image.uri.clone();
                 let prompt = UserPrompt {
@@ -487,6 +524,8 @@ async fn describe_images(
                 };
                 let described = complete(
                     &state,
+                    &funding,
+                    &model,
                     IMAGE_INSTRUCTIONS,
                     prompt,
                     DESCRIPTION_BYTES,
@@ -562,9 +601,30 @@ fn transcript(covered: &[HistoryEntry], descriptions: &HashMap<String, String>) 
                     &serde_json::to_string(&visible).expect("conversation parts serialize"),
                 );
             }
+            HistoryEntry::GeminiReplay(_) => {}
         }
     }
     result
+}
+
+/// The model a summary runs on: Macro's [`SUMMARY_MODEL`] on Macro usage;
+/// on the agent's own key, the session's model, which the key serves.
+fn summary_model(state: &AgentState, funding: &TurnFunding) -> String {
+    if funding.agent_key().is_none() {
+        return SUMMARY_MODEL.to_owned();
+    }
+    state
+        .store
+        .get(&state.session_id)
+        .map(|session| session.model.clone())
+        .unwrap_or_default()
+}
+
+/// How much conversation one call on `model` reads, in bytes.
+fn chunk_bytes(model: &str) -> usize {
+    usize::try_from(share(window(model), CHUNK_AT) * BYTES_PER_TOKEN)
+        .unwrap_or(CHUNK_BYTES)
+        .min(CHUNK_BYTES)
 }
 
 /// What the summary model writes for `prompt` under `instructions`, cut at
@@ -573,6 +633,8 @@ fn transcript(covered: &[HistoryEntry], descriptions: &HashMap<String, String>) 
 /// have, which beats having none.
 async fn complete(
     state: &AgentState,
+    funding: &TurnFunding,
+    model: &str,
     instructions: &str,
     prompt: UserPrompt,
     limit: usize,
@@ -582,13 +644,14 @@ async fn complete(
     let call = cancel.child_token();
     let _stop = call.clone().drop_guard();
     let mut parts = state.engine.run_turn(TurnRequest {
+        gemini: None,
         purpose: TurnPurpose::Summary,
         delivery: state.delivery,
         session_id: state.session_id,
         awaiting: Arc::new(AwaitingUser::default()),
         owner: state.owner.clone(),
         feature: state.feature,
-        model: SUMMARY_MODEL.to_owned(),
+        model: model.to_owned(),
         reasoning_effort: ReasoningEffort::default(),
         speed: ModelSpeed::Standard,
         identity: None,
@@ -598,7 +661,7 @@ async fn complete(
         cancel: call,
         user_input: None,
         reviewer: None,
-        agent_key: None,
+        funding: funding.clone(),
     });
     let mut text = String::new();
     loop {

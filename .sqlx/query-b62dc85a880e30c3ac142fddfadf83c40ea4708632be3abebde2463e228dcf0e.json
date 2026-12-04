@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                ta.user_id AS \"user_id!\",\n                (ta.user_id = ANY($3)) AS \"mentioned!\"\n            FROM (\n                SELECT unnest($3::text[]) AS user_id\n                UNION\n                SELECT cp.user_id\n                FROM comms_channel_participants cp\n                JOIN comms_channels c ON c.id = cp.channel_id\n                WHERE cp.channel_id = $1\n                  AND cp.left_at IS NULL\n                  AND (\n                    c.channel_type = 'direct_message'\n                    OR EXISTS (\n                        SELECT 1\n                        FROM comms_messages m\n                        WHERE (m.id = $4 OR m.thread_id = $4)\n                          AND m.sender_id = cp.user_id\n                          AND m.kind = 'message'\n                          AND m.deleted_at IS NULL\n                    )\n                  )\n            ) candidate\n            JOIN team_agents ta ON ta.user_id = candidate.user_id\n            WHERE ta.user_id <> $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "mentioned!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "b62dc85a880e30c3ac142fddfadf83c40ea4708632be3abebde2463e228dcf0e"
+}

@@ -82,7 +82,15 @@ vi.mock('@ui', () => ({
   ),
 }));
 
-import { FileDetailLoadGate } from './FileDetail';
+vi.mock('@core/component/PreviewPendingPanel', () => ({
+  PreviewPendingPanel: (props: { documentId: string; onRetry: () => void }) => (
+    <button onClick={() => props.onRetry()}>
+      Preview of {props.documentId} isn’t ready
+    </button>
+  ),
+}));
+
+import { FileDetailLoadGate, FileDetailUnavailableHeader } from './FileDetail';
 
 let dispose: (() => void) | undefined;
 let disposeTelemetry: (() => void) | undefined;
@@ -199,7 +207,8 @@ function mount(
   load: (id: string) => Promise<Loaded>,
   cleanupEditor?: () => void,
   documentId: Accessor<string> = () => 'private-document',
-  discard?: (data: Loaded) => void
+  discard?: (data: Loaded) => void,
+  recordsOpen?: boolean
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -213,6 +222,7 @@ function mount(
         recover={invalidateBundle}
         dispose={(data) => data.source?.cleanup()}
         discard={discard}
+        recordsOpen={recordsOpen}
       >
         {(data) => {
           onCleanup(() => cleanupEditor?.());
@@ -528,6 +538,23 @@ describe('file access errors', () => {
     ]);
   });
 
+  it('leaves the open to a host that already counted it', async () => {
+    const container = mount(
+      async () => ({ userAccessLevel: 'view' }),
+      undefined,
+      undefined,
+      undefined,
+      false
+    );
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain('Document content: view')
+    );
+
+    expect(analytics.pageView).not.toHaveBeenCalled();
+    expect(analytics.track).not.toHaveBeenCalled();
+    expect(trackOpen).not.toHaveBeenCalled();
+  });
+
   it('counts no open for a document that failed to load', async () => {
     const container = mount(async () => {
       throw new ThrownResultError([{ code: 'NOT_FOUND', message: 'Missing' }]);
@@ -579,6 +606,122 @@ it('shows a plain message for a failed load and retries it', async () => {
     expect(container.textContent).toContain('Document content: view')
   );
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it('says a file still being prepared isn’t ready and loads it again on retry', async () => {
+  const load = vi
+    .fn<() => Promise<Loaded>>()
+    .mockRejectedValueOnce(
+      new ThrownResultError([
+        {
+          code: 'PREVIEW_PENDING',
+          message: 'The document is not ready to view',
+        },
+      ])
+    )
+    .mockResolvedValue({ userAccessLevel: 'view' });
+  const container = mount(load);
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain(
+      'Preview of private-document isn’t ready'
+    )
+  );
+  expect(container.textContent).not.toContain('couldn’t be displayed');
+
+  container.querySelector('button')!.click();
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('Document content: view')
+  );
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+function mountWithHeader(
+  load: () => Promise<Loaded>,
+  content: (data: Loaded) => JSX.Element = (data) => (
+    <div>Document content: {data.userAccessLevel}</div>
+  )
+) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  dispose = render(
+    () => (
+      <FileDetailUnavailableHeader value={() => <h1>Quarterly report</h1>}>
+        <FileDetailLoadGate
+          documentId="private-document"
+          entityType="pdf"
+          label="document"
+          load={load}
+          recover={invalidateBundle}
+        >
+          {content}
+        </FileDetailLoadGate>
+      </FileDetailUnavailableHeader>
+    ),
+    container
+  );
+  return container;
+}
+
+it.each([
+  ['still being prepared', 'PREVIEW_PENDING'],
+  ['that failed to load', 'NETWORK_ERROR'],
+])('shows its host’s header beside a file %s', async (_case, code) => {
+  const container = mountWithHeader(() =>
+    Promise.reject(new ThrownResultError([{ code, message: code }]))
+  );
+  await vi.waitFor(() =>
+    expect(container.querySelector('h1')?.textContent).toBe('Quarterly report')
+  );
+});
+
+it('shows its host’s header beside a file whose viewer failed to render', async () => {
+  vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+  const container = mountWithHeader(
+    () => Promise.resolve({ userAccessLevel: 'view' }),
+    () => {
+      throw new Error('viewer failed');
+    }
+  );
+  await vi.waitFor(() =>
+    expect(container.querySelector('h1')?.textContent).toBe('Quarterly report')
+  );
+});
+
+it('keeps its host’s header from a file view nested in the loaded file', async () => {
+  const container = mountWithHeader(
+    () => Promise.resolve({ userAccessLevel: 'view' }),
+    () => (
+      <FileDetailLoadGate
+        documentId="nested-document"
+        entityType="pdf"
+        label="document"
+        load={() =>
+          Promise.reject(
+            new ThrownResultError([
+              { code: 'PREVIEW_PENDING', message: 'PREVIEW_PENDING' },
+            ])
+          )
+        }
+        recover={invalidateBundle}
+      >
+        {() => <div>Nested content</div>}
+      </FileDetailLoadGate>
+    )
+  );
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('nested-document')
+  );
+  expect(container.querySelector('h1')).toBeNull();
+});
+
+it('leaves the header to the file once it loads', async () => {
+  const container = mountWithHeader(() =>
+    Promise.resolve({ userAccessLevel: 'view' })
+  );
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('Document content: view')
+  );
+  expect(container.querySelector('h1')).toBeNull();
 });
 
 it('records a render error on telemetry instead of showing it', async () => {

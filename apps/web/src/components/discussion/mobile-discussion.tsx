@@ -5,6 +5,7 @@ import {
   type DrawerSnapPoint,
   MobileDrawer,
 } from '@components/app/mobile/MobileDrawer';
+import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import {
@@ -98,6 +99,18 @@ export function MobileDiscussion(props: {
       }
     )
   );
+  const setOpen = (open: boolean) => {
+    if (!open) draft = input?.snapshot() ?? draft;
+    setState('open', open);
+  };
+  // Back closes the open sheet before it leaves the page.
+  createEffect(() => {
+    if (!state.open) return;
+    useSplitBackInterceptor(() => {
+      setOpen(false);
+      return true;
+    });
+  });
   // The keyboard consumes only the sheet's bottom content. Keep the newest
   // comment visible after that external viewport change, unless following a link.
   createEffect(
@@ -165,10 +178,7 @@ export function MobileDiscussion(props: {
           setState('snapPoint', point);
         }}
         allowSkippingSnapPoints={false}
-        onOpenChange={(open) => {
-          if (!open) draft = input?.snapshot() ?? draft;
-          setState('open', open);
-        }}
+        onOpenChange={setOpen}
         restoreFocus
         finalFocusEl={trigger()}
         onInitialFocus={(event) => {

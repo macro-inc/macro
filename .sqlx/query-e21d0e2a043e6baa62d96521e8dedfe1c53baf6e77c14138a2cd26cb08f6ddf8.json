@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason, fallback_id)\n                VALUES ($1, $2, clock_timestamp(), $3, $4, $5)\n                ON CONFLICT (agent_id, fallback_id) WHERE fallback_id IS NOT NULL DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e21d0e2a043e6baa62d96521e8dedfe1c53baf6e77c14138a2cd26cb08f6ddf8"
+}

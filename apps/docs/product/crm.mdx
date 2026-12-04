@@ -6,7 +6,7 @@ description: "Contact and company records built automatically from your team's e
 
 <GuideGraphic kind="crm" label="A customer record stays connected to the team conversation." />
 
-Customers stays off until a team admin turns on **Team CRM** in **Settings → CRM**. **Backfill existing emails** builds records from mail the team already has. **Start from now** uses only mail that arrives after you turn it on. If you are not an admin, Customers says a team owner or admin has to enable it. Turning **Team CRM** off permanently deletes the team's companies, contacts, and their history.
+Customers stays off until a team admin turns on **Team CRM** in **Settings → CRM**. **Backfill existing emails** builds records from mail the team already has. **Start from now** uses only mail that arrives after you turn it on. If you are not an admin, Customers says a team owner or admin has to enable it. Once it is on, each person decides whether their own mailbox feeds it. To take one mailbox's records back out, see [Stop sharing a mailbox](#stop-sharing-a-mailbox).
 
 Watch a 1:26 walkthrough of Macro CRM.
 
@@ -20,15 +20,55 @@ On a team, every member's **Primary** account feeds the same Customers. Two peop
 
 ## Companies and people
 
-**Companies** lists every visible company, grouped by stage. **Owner**, **Revenue**, and **Last Interaction** are the columns. **Display options** can also show **Stage**. A new company stays at **No stage** until someone places it. The stages start as **Lead**, **Demo**, **Customer**, and **Churned**.
+**Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). A stage, owner, or revenue set on a company itself before pipelines is now in the team's **Company deals** pipeline.
 
-An admin changes them in **Settings → CRM**. **Customize** renames a stage, drags it into a new order, or **Add** one. Delete a stage and companies in it move to **No stage**. **Reset to defaults** restores the four above. New pipelines start from these stages. A pipeline you already created keeps its own.
+**Settings → CRM → Default stages for new pipelines** lists the stages a new pipeline starts with. An admin can **Customize** them: rename a stage, drag it into a new order, **Add** one, or delete one. **Reset to defaults** goes back to Macro's stages. These changes never reach a pipeline you already created. To change a pipeline's stages, edit its **Stage** field.
 
-Open a company to set **Stage**, **Owner**, and **Revenue**. **Add property** adds a field of your own. **Views** saves the current filters and grouping. Choose **Personal** or **Team**, then **Save**. Admins can **Show hidden companies** from **Display options**.
+Open a company to see its deals on its **Pipelines** card. **Add property** adds a field of your own. **Views** saves the current view. Choose **Personal** or **Team**, then **Save**.
 
 **People** lists contacts, with the person, their company, and when you last contacted them.
 
+A company's or person's page has **Ask Macro**, **Share**, and **Copy link** in the top bar, and **Email** and **Task** beside the name. **Email** writes to the person, or to everyone with an address on the company's **Team** page. **Task** starts a task linked to the record. **Ask Macro** opens an agent with the record attached. **Share** sends the record to a channel or a person with an optional note, without changing who can open it. **Recent emails** above the discussion shows the newest five threads, and **View all** opens **Emails**. In a wide window, the details panel opens beside the record. To archive a record, open its details and press **Archive company** or **Archive person** under **Record details**. Only an owner or admin can archive or restore. While a record is archived, **Recent emails** and **Emails** say its emails are hidden. Restoring a person shows them again, unless their company's email sync is off. A restored company keeps its email sync off, so its emails and its people's stay hidden.
+
+To keep a person's LinkedIn profile with them, open the person and press **Add LinkedIn** under **Record details**, then paste their profile link, such as `linkedin.com/in/name`. The **LinkedIn** button at the top of their page then opens the profile, and so does **Open LinkedIn** when you hover their name or email address elsewhere in Macro. Only profile links are accepted, not company pages or other sites. **Edit LinkedIn** and **Remove LinkedIn** are beside the link.
+
+A company or contact's **Projects** tab lists the [projects](/product/projects) linked to it. A project links through its **Companies** or **Contacts** property, or when its discussion @mentions the record. A company's tab also includes projects linked to its contacts. **New project** starts one already linked. From a contact, it links the contact's company too.
+
+Click **Customer** to sort companies by name, A to Z. Click it again for Z to A. A company without a name sorts by its domain. Click **Last Interaction** to put the newest first, and again to flip it. On **People**, **Person** and **Last contacted** sort the same way, and a person without a name sorts by their email. An arrow marks the column the list is sorted by, and the order stays when you switch between Companies and People. On a phone, tap the filter button and choose under **Sort**.
+
+Searching **Companies** or **People** keeps the list in the order you picked. You can search **Companies** by a website address too: pasting `https://www.example.com/pricing` finds the company with the domain `example.com`.
+
 **New** creates a **Company**, a **Contact**, or a **Pipeline**. **Import** and **Export** move companies in and out of the team. On a pipeline, those actions are **Import CSV** and **Export CSV**.
+
+## Merge duplicate companies and people
+
+When the same company or person is in Customers twice, a team admin or owner can merge them into one record. Merging is rolling out to teams gradually. If you're an admin and don't see **Merge**, it isn't on for your team yet.
+
+To start, select the duplicates in **Companies** or **People** and press **Merge** in the selection toolbar. A selection belongs to its list: moving to another list clears it. You can also right-click a row and choose **Merge companies** or **Merge people** for the rows you selected, or **Merge with…** for that row alone. On a phone, long-press a row and tap **Merge with…**. **Merge with…** asks for the others first: search companies by name or domain, or people by name, email, or company, and tick them. One merge takes up to 11 records.
+
+Next, choose the record to keep. A company keeps its name, primary domain, and values. A person keeps their name, company, primary address, and values. Everything else moves into the record you keep. **Review merge** shows what will happen before anything changes:
+
+- The domains, or for people the addresses, the record has afterwards.
+- What moves to it: people, pipeline entries, linked items, and discussion messages.
+- **Pipelines** where it ends up with more than one entry. Those entries stay separate.
+- **Different values**: where the records disagree, the value of the record you keep wins.
+- **Email sync** for the record you keep.
+- **Teammates’ email sharing**, when a teammate shares mail from a record being merged. Choose **Keep sharing the same mail** or **Stop sharing it**. Each of those teammates gets a notification that their CRM email sharing changed, which opens **Settings → CRM**.
+
+When the companies have people who share an email address, for example the same person entered under each company, merging the companies merges those people too. The review lists them under **People in more than one of these companies**, one card for each group of people linked by the addresses they share, so a card can cover several addresses. Each card shows who's there, lets you choose the person to keep (by default the one under the company you keep, when the group has someone there), and shows what that merge of people does, as a merge of people would. A teammate's email sharing for those people gets its own **Keep sharing the same mail** or **Stop sharing it**.
+
+A merge can't be undone. Press **Merge 2 companies** (or however many you're merging) to finish. The companies and the people they share merge together, or nothing changes. A toast then offers **Open**. Links and @mentions of the merged records open the record that stays, and so do notifications about them. Its **Activity**, on a company's page or a person's, shows the merge and the values it dropped. When records in a merge share a name, the review, the toast and Activity add what tells them apart: a person's email address (or their company, when they share the address), or a company's domain, as in **Robin Okafor (robin@example.com)**.
+
+Some merges can't go ahead, and the review says why:
+
+- People who share an email address can't be merged with their companies when one of them is archived. Press **Restore** beside them in the review, and the review runs again with them included.
+- One merge takes up to 11 people in a group, and up to 50 groups. When the companies have more, the review says so, and lists no cards when there are more than 50 groups. Merging fewer companies at a time can bring a merge within both limits.
+- A person under another company with a work address, or with no address, blocks a merge of people. Merge their companies first.
+- An archived record has to be restored first.
+
+If the review doesn't load, press **Try again**. If something changed since the review, Macro shows it again before you merge. If Macro couldn't confirm a merge, merge again: it won't merge twice.
+
+When a merge has to wait before it can be sent, for example while you're offline, the dialog says so and you can close it. The merge still finishes on its own. When it does, you get the usual toast, or a message saying why it didn't finish.
 
 ## Pipelines
 
@@ -37,6 +77,8 @@ A pipeline is a [database](/product/databases) that lives in Customers. It track
 A sales pipeline moves companies from a first conversation to a demo to a customer. A hiring pipeline moves contacts through interview stages. A renewal pipeline tracks customers coming up for another term. A partnerships pipeline tracks organizations you are evaluating. The same company or contact can sit in more than one pipeline.
 
 **Pipelines** in the sidebar lists the ones you can open. **New pipeline** sets the name, whether it tracks **Companies** or **Contacts**, and **Share with my team**. **Create pipeline** adds it. **Add deal** adds a company. **Add contact** adds a person. **Table** is the other layout. Cells, columns, and views work the same way as in a database.
+
+To tell apart several deals for the same company, add a **Projects** column: **Add column**, then **Change type → Projects**. Each deal's **Project** then picks one of your task projects, and the company's **Pipelines** card shows it too. The project lists the deal under **Referenced by**. No pipeline gets the column until someone adds it.
 
 ## Team sharing
 
@@ -48,9 +90,29 @@ A company is on the team's lists when **Visible in CRM** is checked. An admin un
 
 A pipeline starts private. Check **Share with my team** to share it when you create it. Later, the owner uses **Share** and sets **Team access** to **Can edit**, or to **No team access** to keep it private.
 
+A team admin or owner can turn off a member's CRM access. That member keeps **Customers** while a pipeline is shared with them, directly or in a channel or DM, and it opens on the pipeline they opened last, or on the first one listed when they haven't opened one or it's no longer shared with them. Companies, people, lists, and CRM search stay closed to them. With no pipeline shared, **Customers** leaves their navigation. Turning a member's CRM access off is rolling out to teams gradually.
+
+## Keep one thread out
+
+To keep one conversation out of Customers while your mailbox keeps sharing, open the thread and choose **Exclude thread from CRM** in its menu. Your copy stops being shared, including mail it already added. A teammate's copy of the same conversation can still appear, and companies and people stay. **Excluded threads** in **Settings → CRM** lists them, and **Remove** shares a thread again.
+
+## Stop sharing a mailbox
+
+To stop your mailbox feeding Customers, press **Stop sharing my emails** in **Settings → CRM**. Sharing stops at once. If your mailbox added companies or people no one else's did, Macro then asks whether to also remove them, with their counts. **Remove** takes them out of Customers. **Keep** leaves them. When nothing qualifies, or you don't have access to Customers, Macro asks nothing.
+
+Only your mailbox added a person when your mailbox is the only place Customers found them. It added a company when every person at it is such a person. Anything someone worked on stays, along with its people: a record anyone edited, commented on, put in a pipeline, or created by hand, and a company in Customers that someone turned **Email sync** off for. So does anything another mailbox also found. An archived company stays too, with its people: archiving is how a team keeps a company out of Customers, and only an owner or admin can undo it. Archived people without a company follow the same rules as everyone else.
+
+If the counts change before you press **Remove**, Macro shows the new counts and asks again. Nothing goes until you confirm what you see.
+
+When someone disconnects a mailbox from Macro, or leaves the team, Customers deletes what only their mailbox added by the same rules, without asking. Those records don't go to the Trash. Anything someone worked on stays, as do archived companies, with their people. The same goes for one person once a mailbox no longer has any mail with them.
+
+A team owner or admin can do the same for anyone's mailbox. **Shared mailboxes** in **Settings → CRM** lists every mailbox that shares with the team, or did. Open a mailbox's options and choose **Remove what this mailbox added…**. If it still shares, removing also stops it sharing, and its owner gets a notification that opens **Settings → CRM**. It says how many companies and people went to the Trash, without naming them. They can share again there. An owner's or admin's removal also takes archived companies nothing else keeps, and the confirmation says how many. Removing one ends what archiving it did: mail from its domains can add it to Customers again. Restoring it brings it back archived.
+
+Removed records stay in **Trash** in **Settings → CRM** for 30 days, then are deleted for good. **View** lists what a removal took. It may list only part of a large removal, and it lists archived records only to admins and owners; it says how many records aren't listed. **Restore** brings back one company, with its people, or one person. **Restore all** brings back the rest, listed or not. A company or person Customers has found again since, by domain or address, isn't restored: it leaves the Trash too, and the message after restoring says how many. Admins and owners see every removal. Everyone else sees their own. Sharing a mailbox again leaves its Trash as it is.
+
 ## Discussions
 
-Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification.
+Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification. The owners of the company's deals, or of the person's company's deals, are notified of new messages too. Opening a notification takes them to your message, on any device.
 
 <Note>
   You can also work with the CRM through Macro's MCP server. Connect it in **Settings → MCP server**.

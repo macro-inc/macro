@@ -6,16 +6,15 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  graphqlCacheEnabled,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
-import {
-  getUnmaintainedGraphqlSoupRevalidations,
-  refreshActiveGraphqlSoupQueries,
-} from '../soup/graphql/active-queries';
-import { invalidateEmailFolderQueries } from './folder-cache';
+import { getEmailListRevalidations } from './list-revalidations';
 
-export type MarkThreadAsSeenParams = { threadId: string };
+export type MarkThreadAsSeenParams = {
+  threadId: string;
+  /** The thread reads as unread: the mark changes its messages too. */
+  unread: boolean;
+};
 export type MarkThreadAsUnreadParams = { threadId: string };
 
 type UnreadSettlement = 'committed' | 'permanently-failed' | undefined;
@@ -24,22 +23,20 @@ export type MarkThreadAsUnreadResult =
   | { kind: 'queued'; settlement?: Promise<UnreadSettlement> };
 
 /** Shared by row opens and detail controls. Never invalidate the messages cache:
- * remounting its Suspense boundary would reset the open thread's scroll. */
+ * remounting its Suspense boundary would reset the open thread's scroll.
+ * Marking an unread thread brings back its messages' read flags in the same
+ * reply: a thread read before the mark committed keeps them unread in the
+ * cache, and a revisit would open that mail expanded. The reply reads them
+ * after the write, so a lagging read cannot put the old flags back. */
 export async function markEmailThreadSeen(
   params: MarkThreadAsSeenParams
 ): Promise<void> {
-  try {
-    const disposition = await markGraphqlEmailThreadSeen(
-      getGraphqlSoupClient(),
-      params.threadId,
-      getUnmaintainedGraphqlSoupRevalidations()
-    );
-    if (disposition === 'committed' && !graphqlCacheEnabled()) {
-      await refreshActiveGraphqlSoupQueries();
-    }
-  } finally {
-    await invalidateEmailFolderQueries();
-  }
+  await markGraphqlEmailThreadSeen(
+    getGraphqlSoupClient(),
+    params.threadId,
+    getEmailListRevalidations(),
+    params.unread
+  );
 }
 
 function observeUnreadSettlement(host: CacheHost, uuid: string) {
@@ -57,7 +54,7 @@ function observeUnreadSettlement(host: CacheHost, uuid: string) {
     finish(result.status === 'superseded' ? undefined : result.status);
   });
   const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
-    if (change.storage === 'reset') finish(undefined);
+    if (change.queue === 'reset') finish(undefined);
   });
   return { settlement, stop: () => finish(undefined) };
 }
@@ -78,12 +75,11 @@ export async function markEmailThreadUnread(
     const disposition = await markGraphqlEmailThreadUnread(
       client,
       threadId,
-      getUnmaintainedGraphqlSoupRevalidations(),
+      getEmailListRevalidations(),
       uuid
     );
     queued = disposition === 'queued';
     if (queued) return { kind: 'queued', settlement: tracked?.settlement };
-    if (!graphqlCacheEnabled()) await refreshActiveGraphqlSoupQueries();
     return { kind: 'committed' };
   } finally {
     if (!queued) tracked?.stop();

@@ -1,9 +1,11 @@
-//! The viewer's paginated database views, returning canonical Soup row entities.
+//! The viewer's paginated database views, returning canonical Soup row entities,
+//! and the database rows that reference a project.
 
 #![deny(missing_docs)]
 
 mod context;
 mod inputs;
+mod references;
 
 use async_graphql::{Context, ErrorExtensions, ID, SimpleObject};
 use databases::domain::{models::DatabaseError, view_rows::ViewRowsError};
@@ -15,6 +17,10 @@ use models_databases::DatabaseId;
 
 pub use context::DatabaseRowsGraphqlContext;
 pub use inputs::DatabaseViewRowsInput;
+pub use references::{
+    DatabaseReferencesGraphqlContext, GraphqlDatabaseRowReference, ProjectRowReferencesLoader,
+    load_project_row_references, project_row_references_loader,
+};
 
 /// Membership and order belong to this page; row facts retain their shared identity.
 #[derive(SimpleObject)]

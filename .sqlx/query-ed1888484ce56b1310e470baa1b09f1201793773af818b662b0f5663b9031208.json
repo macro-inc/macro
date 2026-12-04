@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT link_id = $3 AND (enabled OR selected_enabled) AS \"sharing!\"\n               FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sharing!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ed1888484ce56b1310e470baa1b09f1201793773af818b662b0f5663b9031208"
+}

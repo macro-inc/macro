@@ -77,26 +77,17 @@ ignore = [
   { id = "RUSTSEC-2024-0449", reason = "No patched release; serde_yaml is used only by local/CI YAML tooling, including docker-compose-types. Parser migration is separate from runtime changes." },
   { id = "RUSTSEC-2025-0012", reason = "Cannot remove dep due to 3rd party openai dependency" },
   { id = "RUSTSEC-2025-0057", reason = "We should switch to rustc-hash, but haven't got to that yet" },
-  { id = "RUSTSEC-2026-0098", reason = "rustls-webpki 0.101.7 pinned by Stripe 0.41 via rustls 0.21" },
-  { id = "RUSTSEC-2026-0099", reason = "rustls-webpki 0.101.7 pinned by Stripe 0.41 via rustls 0.21" },
-  { id = "RUSTSEC-2026-0104", reason = "rustls-webpki 0.101.7 pinned by Stripe 0.41 via rustls 0.21" },
   { id = "RUSTSEC-2026-0173", reason = "proc-macro-error2 is unmaintained; transitive dependency pending upstream migration" },
   { id = "RUSTSEC-2026-0174", reason = "http-types unmaintained, transitive via async-stripe; no safe upgrade available" },
-  { id = "RUSTSEC-2026-0179", reason = "postgres-protocol 0.6.11 is transitive via pgvector; database connections are to trusted infrastructure" },
-  { id = "RUSTSEC-2026-0180", reason = "postgres-protocol 0.6.11 is transitive via pgvector; database connections are to trusted infrastructure" },
   { id = "RUSTSEC-2026-0247", reason = "bitmaps is unmaintained; transitive via im <- loro, pending loro moving off im" },
   { id = "RUSTSEC-2026-0248", reason = "im is unmaintained; direct dependency of loro, no upstream migration yet" },
   { id = "RUSTSEC-2026-0251", reason = "sized-chunks is unmaintained; transitive via im <- loro, pending loro moving off im" },
   { id = "RUSTSEC-2026-0253", reason = "lru 0.16.4 pinned by async-graphql; no patched release compatible yet, and the unsound path needs a panicking key Drop during pop()" },
   { id = "RUSTSEC-2026-0258", reason = "h2 0.3 (via Stripe 0.41's hyper-0.14 client) has no patched release; the hyper 1.x line is bumped to the patched 0.4.16" },
-  { id = "RUSTSEC-2026-0346", reason = "Temporarily accepted for rustls 0.21 pinned by Stripe 0.41; other consumers use patched rustls 0.23.46" },
-  { id = "RUSTSEC-2026-0349", reason = "Temporarily accepted for rustls 0.21 pinned by Stripe 0.41; other consumers use patched rustls 0.23.46" },
-  { id = "RUSTSEC-2026-0441", reason = "pin-utils is unmaintained, not unsound; transitive via aws-smithy-http, -runtime and -types, no release without it yet" },
-  # 0.26.11 only re-exports webpki-roots 1.x; the bans below require patched roots.
-  # Remove this exception when SQLx and the remaining callers stop using the wrapper.
-  { id = "RUSTSEC-2026-0381", reason = "webpki-roots 0.26.11 contains no certificates and re-exports patched 1.0.10; bans reject every other version below 1.0.10" },
-  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 has no patched release; it is reached only through aws-sigv4's optional SigV4a (ECDSA) signing. 0.7 is updated to the patched 0.7.6" },
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 has no patched release. It comes in through elliptic-curve 0.13 (p256 and p384, for jsonwebtoken and aws-sigv4) and aws-sigv4's SigV4a signing. We never sign JWTs with EC keys, so jsonwebtoken only verifies ECDSA signatures, which involves no secret; SigV4a signs only for S3 multi-region access points and SES global endpoints, which we don't use. 0.7 is updated to the patched 0.7.11" },
   { id = "RUSTSEC-2026-0441", reason = "pin-utils is unmaintained; reached only through the aws-smithy-http, aws-smithy-runtime and aws-smithy-types versions we lock. Their latest releases drop it, so remove this after the next AWS SDK upgrade" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no vulnerability reported against it and no release to move to; about half the workspace crates and sqlx, async-graphql, oauth2 and schemars use it, so moving to jiff or time is a separate migration" },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.x has no patched release (the fix is only in 5.1.0, which the 5.x copy is updated to). 4.1.3 comes in through ed25519-dalek 2, which our jsonwebtoken 10.3 fork and livekit-api 0.4's jsonwebtoken 10.4 use, and x25519-dalek 2 (whatsmeow). 4.0.0-4.1.3 compile the AVX-512 backend only for a nightly rustc. CI and deploy builds of this lockfile use the pinned stable toolchain with no AVX-512 target features, so they run the unaffected AVX2 or serial backend; the one nightly toolchain, the local tauri-android dev shell, is for the Tauri app, whose lockfile has no curve25519-dalek. This ID covers every version, so [bans] rejects the other affected ones. Remove this once nothing in Cargo.lock depends on curve25519-dalek 4" },
   #{ id = "RUSTSEC-0000-0000", reason = "you can specify a reason the advisory is ignored" },
   #"a-crate-that-is-yanked@0.1.1", # you can also ignore yanked crate versions if you wish
   #{ crate = "a-crate-that-is-yanked@0.1.1", reason = "you can specify why you are ignoring the yanked crate" },
@@ -215,6 +206,14 @@ deny = [
   # 0.26.11 compatibility wrapper. Its 1.x parent must also satisfy these bans.
   { crate = "webpki-roots:<0.26.11", reason = "Contains distrusted emSign roots (RUSTSEC-2026-0381)" },
   { crate = "webpki-roots:>0.26.11, <1.0.10", reason = "Contains distrusted emSign roots (RUSTSEC-2026-0381)" },
+  # RUSTSEC-2026-0620 is ignored for every version, but only 4.0.0-4.1.3 are
+  # known safe for our builds (see [advisories]); keep the rest out. A range
+  # matches a prerelease only when a bound names one, hence the `-0` entries.
+  { crate = "curve25519-dalek:>=1.1.0, <4.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>=2.0.0-0, <2.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>=4.0.0-0, <4.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>4.1.3, <5.1.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>=5.0.0-0, <5.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
   { crate = "aws-config", wrappers = [
     "aws-msk-iam-sasl-signer", # External crate, requires aws-config directly
     "macro_aws_config",
@@ -223,17 +222,21 @@ deny = [
   { crate = "tracing-subscriber", wrappers = [
     "agent",                     # GenAI span tests
     "agent_egress",              # Connected-app exchange span tests only (dev-dependency)
+    "agent_git",                 # Repo create span tests only (dev-dependency)
     "agent_harness",             # Warm-claim and handshake span tests
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_inmem",               # GenAI trace propagation tests
     "agent_session",             # GenAI span tests
     "ai_billing",                # Background usage span propagation tests only
+    "ai_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
     "ai_toolset",                # GenAI span tests
     "authentication_service",    # Session-code and token redaction span tests only (dev-dependency)
     "calendar_events",           # Calendar refresh span tests only (dev-dependency)
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels",                  # Dev logging only
     "code_execution",            # Deno exit span field tests only (dev-dependency)
+    "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
+    "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
     "coding_agent_worker",       # Standalone daemon logging setup
     "complete_graph",            # Channel timeline span timing test only (dev-dependency)
     "contacts",                  # Worker-round trace and no-email span tests only (dev-dependency)
@@ -253,14 +256,17 @@ deny = [
     "fusionauth",                # Credential log leak tests only (dev-dependency)
     "genai_telemetry",           # GenAI span tests
     "gmail_emulator",            # Google Calendar adapter span-field redaction test only (dev-dependency)
+    "granola_sync",              # Backfill span parenting and error-status tests only (dev-dependency)
     "graphql_email",             # Unavailable-thread warning field and span tests only
     "graphql_entity_mutation",   # Batch failure span field tests only
     "graphql_initiative",        # DataLoader batch span parenting tests only (dev-dependency)
     "harnessd",                  # stdout is the harnessd protocol channel and the computer has no OTLP agent; standalone stderr logging, like macrod
     "hosted_runtimes",           # Provisioning span propagation tests only (dev-dependency)
     "import",                    # Route span no-email tests only (dev-dependency)
+    "import_notion",             # Notion request span and content-leak tests only (dev-dependency)
     "initiative",                # initiative.read span field tests only (dev-dependency)
     "lambda_runtime_api_client", # External crate allowed to use tracing-subscriber
+    "lexical_client",            # Refused-answer body redaction tests only (dev-dependency)
     "loom",                      # External concurrency testing dependency
     "macro_entrypoint",
     "macro_authorization",      # Credential-redaction span tests only
@@ -274,14 +280,19 @@ deny = [
     "passwords",                 # Provider credential-redaction tests only (dev-dependency)
     "projects",                  # Dev logging only
     "rootcause-tracing",         # External rootcause integration requires tracing-subscriber
+    "scheduled_action",          # Admission span status tests only (dev-dependency)
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service",            # Search-term redaction span tests only (dev-dependency)
+    "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
+    "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber
     "tracing-tree",
     "tracing-web",               # External WASM tracing layer
     "turso_core",                # External Turso crate requires tracing-subscriber directly
+    "universal_input",           # Failover reason span tests only (dev-dependency)
+    "webhook",                   # Stream deliver-span parenting tests only (dev-dependency)
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only
     "worker-rs-otel",             # Cloudflare/WASM OpenTelemetry integration

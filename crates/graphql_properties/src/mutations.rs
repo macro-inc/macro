@@ -6,11 +6,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::api::requests::SetPropertyValue;
 use models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use models_properties::shared::{DateRange, EntityReference};
-use properties::PropertiesService;
 use properties::domain::model::EntityPropertyOptionUpdate;
+use properties::{ManagedTeamDefinitions, PropertiesService};
 use std::{marker::PhantomData, sync::Arc};
 use uuid::Uuid;
 
+use crate::catalog::PropertyCatalogWriter;
 use crate::objects::GraphqlProperty;
 
 #[cfg(test)]
@@ -39,7 +40,14 @@ pub struct EntityPropertyOptionDelta {
 }
 
 /// GraphQL boundary for setting an entity property.
-pub trait EntityPropertyWriter: Send + Sync + 'static {
+pub trait EntityPropertyWriter: PropertyCatalogWriter + Send + Sync + 'static {
+    /// Apply option deltas when a composed response will load the parent entity.
+    fn apply_entity_property_options(
+        &self,
+        entity: model_entity::Entity<'static>,
+        updates: Vec<EntityPropertyOptionDelta>,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+
     /// Delete one property assignment after checking edit access to its entity.
     fn delete_entity_property(
         &self,
@@ -74,7 +82,17 @@ pub trait EntityPropertyWriter: Send + Sync + 'static {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoOpEntityPropertyWriter;
 
+impl PropertyCatalogWriter for NoOpEntityPropertyWriter {}
+
 impl EntityPropertyWriter for NoOpEntityPropertyWriter {
+    async fn apply_entity_property_options(
+        &self,
+        _entity: model_entity::Entity<'static>,
+        _updates: Vec<EntityPropertyOptionDelta>,
+    ) -> Result<(), rootcause::Report> {
+        Err(rootcause::report!("property writer is not configured"))
+    }
+
     async fn delete_entity_property(
         &self,
         _entity_type: model_entity::EntityType,
@@ -107,11 +125,13 @@ impl EntityPropertyWriter for NoOpEntityPropertyWriter {
 /// Entity property writer backed by the properties and entity access services.
 pub struct PropertiesEntityPropertyWriter<P, A> {
     /// Domain service used to write properties.
-    properties_service: Arc<P>,
+    pub(crate) properties_service: Arc<P>,
     /// Access service used to authorize writes.
-    entity_access_service: Arc<A>,
+    pub(crate) entity_access_service: Arc<A>,
     /// Authenticated user performing the write.
-    user_id: MacroUserIdStr<'static>,
+    pub(crate) user_id: MacroUserIdStr<'static>,
+    /// Team definitions other features manage, which catalog writes refuse.
+    pub(crate) managed_team_definitions: ManagedTeamDefinitions,
 }
 
 impl<P, A> PropertiesEntityPropertyWriter<P, A> {
@@ -125,7 +145,55 @@ impl<P, A> PropertiesEntityPropertyWriter<P, A> {
             properties_service,
             entity_access_service,
             user_id,
+            managed_team_definitions: ManagedTeamDefinitions::default(),
         }
+    }
+
+    /// Refuse catalog writes to these team definitions, as REST does.
+    pub fn with_managed_team_definitions(mut self, managed: ManagedTeamDefinitions) -> Self {
+        self.managed_team_definitions = managed;
+        self
+    }
+}
+
+impl<P: PropertiesService, A: EntityAccessService> PropertiesEntityPropertyWriter<P, A> {
+    /// Commit the option deltas using the caller's entity edit receipt.
+    async fn apply_option_deltas(
+        &self,
+        entity_type: model_entity::EntityType,
+        entity_id: &str,
+        updates: Vec<EntityPropertyOptionDelta>,
+    ) -> Result<
+        entity_access::domain::models::EntityAccessReceipt<EditAccessLevel>,
+        rootcause::Report,
+    > {
+        let receipt = self
+            .entity_access_service
+            .generate_entity_access_receipt::<EditAccessLevel>(
+                &self.user_id,
+                None,
+                entity_id,
+                entity_type,
+            )
+            .await
+            .map_err(|err| rootcause::report!(err))?;
+
+        self.properties_service
+            .bulk_update_entity_property_options(
+                &receipt,
+                updates
+                    .into_iter()
+                    .map(|update| EntityPropertyOptionUpdate {
+                        property_definition_id: update.property_definition_id,
+                        add_option_ids: update.add_option_ids,
+                        remove_option_ids: update.remove_option_ids,
+                    })
+                    .collect(),
+            )
+            .await
+            .map_err(|err| rootcause::report!(err))?;
+
+        Ok(receipt)
     }
 }
 
@@ -134,6 +202,16 @@ where
     P: PropertiesService,
     A: EntityAccessService,
 {
+    async fn apply_entity_property_options(
+        &self,
+        entity: model_entity::Entity<'static>,
+        updates: Vec<EntityPropertyOptionDelta>,
+    ) -> Result<(), rootcause::Report> {
+        self.apply_option_deltas(entity.entity_type, &entity.entity_id, updates)
+            .await?;
+        Ok(())
+    }
+
     async fn delete_entity_property(
         &self,
         entity_type: model_entity::EntityType,
@@ -187,36 +265,14 @@ where
         entity_id: String,
         updates: Vec<EntityPropertyOptionDelta>,
     ) -> Result<Vec<EntityPropertyWithDefinition>, rootcause::Report> {
-        let entity_access_receipt = self
-            .entity_access_service
-            .generate_entity_access_receipt::<EditAccessLevel>(
-                &self.user_id,
-                None,
-                &entity_id,
-                entity_type,
-            )
-            .await
-            .map_err(|err| rootcause::report!(err))?;
-
         let touched_definition_ids: Vec<Uuid> = updates
             .iter()
             .map(|update| update.property_definition_id)
             .collect();
 
-        self.properties_service
-            .bulk_update_entity_property_options(
-                &entity_access_receipt,
-                updates
-                    .into_iter()
-                    .map(|update| EntityPropertyOptionUpdate {
-                        property_definition_id: update.property_definition_id,
-                        add_option_ids: update.add_option_ids,
-                        remove_option_ids: update.remove_option_ids,
-                    })
-                    .collect(),
-            )
-            .await
-            .map_err(|err| rootcause::report!(err))?;
+        let entity_access_receipt = self
+            .apply_option_deltas(entity_type, &entity_id, updates)
+            .await?;
 
         // The domain returns reconciled option ids only. Re-read the committed
         // rows so the response carries whole property records: the client's
@@ -297,17 +353,43 @@ struct SetEntityPropertyInput {
     property_definition_id: ID,
     /// Omit or pass null to attach the property without a value.
     value: Option<GraphqlSetPropertyValue>,
+    /// IANA time zone the writer picked a date in, such as
+    /// `America/Los_Angeles`. A whole-day Start or Due Date then compares with
+    /// the other by calendar day there, so a start at any time on a whole
+    /// day's due date is kept. Without it, the two compare by instant.
+    time_zone: Option<String>,
 }
 
 /// Input for applying option deltas across one entity's properties.
 #[derive(async_graphql::InputObject)]
-struct UpdateEntityPropertyOptionsInput {
+pub struct UpdateEntityPropertyOptionsInput {
     /// Type of entity whose properties are changing.
     entity_type: GraphqlPropertyTargetEntityType,
     /// Identifier of the entity whose properties are changing.
     entity_id: String,
     /// Per-property option deltas applied in one transaction.
     properties: Vec<EntityPropertyOptionDeltaInput>,
+}
+
+impl UpdateEntityPropertyOptionsInput {
+    /// Convert the target and deltas to domain types.
+    pub fn into_model(
+        self,
+    ) -> async_graphql::Result<(
+        model_entity::Entity<'static>,
+        Vec<EntityPropertyOptionDelta>,
+    )> {
+        let entity = self
+            .entity_type
+            .into_model()
+            .with_entity_string(self.entity_id);
+        let updates = self
+            .properties
+            .into_iter()
+            .map(EntityPropertyOptionDeltaInput::try_into_model)
+            .collect::<async_graphql::Result<Vec<_>>>()?;
+        Ok((entity, updates))
+    }
 }
 
 /// One property's option delta within an options update.
@@ -429,10 +511,12 @@ impl GraphqlSetPropertyValue {
             Self::Date(value) => SetPropertyValue::Date {
                 value: parse_date(&value)?,
                 has_time: false,
+                time_zone: None,
             },
             Self::DateWithTime(value) => SetPropertyValue::Date {
                 value: parse_date(&value)?,
                 has_time: true,
+                time_zone: None,
             },
             Self::DateRange(range) => SetPropertyValue::DateRange {
                 value: range.try_into_model()?,
@@ -500,10 +584,27 @@ where
         let writer = ctx.data::<T>()?;
         let property_definition_id =
             parse_id(input.property_definition_id, "propertyDefinitionId")?;
+        let time_zone = input
+            .time_zone
+            .map(|name| {
+                name.parse::<chrono_tz::Tz>()
+                    .map_err(|_| async_graphql::Error::new("timeZone is not an IANA time zone"))
+            })
+            .transpose()?;
         let value = input
             .value
             .map(GraphqlSetPropertyValue::try_into_model)
-            .transpose()?;
+            .transpose()?
+            .map(|value| match value {
+                SetPropertyValue::Date {
+                    value, has_time, ..
+                } => SetPropertyValue::Date {
+                    value,
+                    has_time,
+                    time_zone,
+                },
+                other => other,
+            });
 
         let property = writer
             .set_entity_property(
@@ -530,16 +631,12 @@ where
         input: UpdateEntityPropertyOptionsInput,
     ) -> async_graphql::Result<Vec<GraphqlProperty>> {
         let writer = ctx.data::<T>()?;
-        let updates = input
-            .properties
-            .into_iter()
-            .map(EntityPropertyOptionDeltaInput::try_into_model)
-            .collect::<async_graphql::Result<Vec<_>>>()?;
+        let (entity, updates) = input.into_model()?;
 
         let properties = writer
             .update_entity_property_options(
-                input.entity_type.into_model(),
-                input.entity_id,
+                entity.entity_type,
+                entity.entity_id.into_owned(),
                 updates,
             )
             .await
@@ -587,7 +684,17 @@ mod tests {
         property: EntityPropertyWithDefinition,
     }
 
+    impl crate::catalog::PropertyCatalogWriter for CapturingWriter {}
+
     impl EntityPropertyWriter for CapturingWriter {
+        async fn apply_entity_property_options(
+            &self,
+            _entity: model_entity::Entity<'static>,
+            _updates: Vec<EntityPropertyOptionDelta>,
+        ) -> Result<(), rootcause::Report> {
+            unreachable!("this test does not request composed option updates")
+        }
+
         async fn delete_entity_property(
             &self,
             _entity_type: model_entity::EntityType,
@@ -746,7 +853,15 @@ mod tests {
         let at = chrono::DateTime::parse_from_rfc3339("2026-11-24T21:00:00Z")
             .expect("valid instant")
             .with_timezone(&chrono::Utc);
-        for (input, has_time) in [("date", false), ("dateWithTime", true)] {
+        for (input, has_time, time_zone) in [
+            ("date", false, None),
+            ("dateWithTime", true, None),
+            ("date", false, Some(chrono_tz::America::Los_Angeles)),
+            ("dateWithTime", true, Some(chrono_tz::Pacific::Auckland)),
+        ] {
+            let zone_argument = time_zone
+                .map(|zone| format!(r#", timeZone: "{}""#, zone.name()))
+                .unwrap_or_default();
             let stored = if has_time {
                 models_properties::shared::DateValue::with_time(at)
             } else {
@@ -799,7 +914,7 @@ mod tests {
                             entityType: DOCUMENT,
                             entityId: "task-1",
                             propertyDefinitionId: "{property_definition_id}",
-                            value: {{ {input}: "2026-11-24T21:00:00Z" }}
+                            value: {{ {input}: "2026-11-24T21:00:00Z" }}{zone_argument}
                         }}) {{
                             value {{
                                 ... on GraphqlDatePropertyValue {{
@@ -831,10 +946,40 @@ mod tests {
                     Some(SetPropertyValue::Date {
                         value: at,
                         has_time,
+                        time_zone,
                     }),
                 ))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn set_entity_property_refuses_a_time_zone_the_tz_database_does_not_know() {
+        let schema = Schema::build(
+            QueryRoot,
+            PropertiesMutationRoot::<CapturingWriter>::new(),
+            EmptySubscription,
+        )
+        .data(CapturingWriter {
+            write: Arc::default(),
+            options_write: Arc::default(),
+            property: tag_property(Uuid::from_u128(5), Uuid::from_u128(4), vec![]),
+        })
+        .finish();
+        let response = schema
+            .execute(
+                r#"mutation {
+                    setEntityProperty(input: {
+                        entityType: DOCUMENT,
+                        entityId: "task-1",
+                        propertyDefinitionId: "00000000-0000-0000-0000-000000000004",
+                        value: { date: "2026-11-24T00:00:00Z" },
+                        timeZone: "Mars/Olympus_Mons"
+                    }) { id }
+                }"#,
+            )
+            .await;
+        assert_eq!(response.errors.len(), 1, "{:?}", response.errors);
     }
 
     /// A user-owned multi-select tag property carrying `option_ids`.

@@ -188,6 +188,8 @@ fn soup_response_schema_exposes_frontend_fields() {
         "MARK_UNDONE",
         "type CompleteSubscriptionRoot {",
         "soupUpdates: [SoupPatch!]!",
+        "teamAgentMailUpdates(agentId: ID!): [TeamAgentMailUpdate!]!",
+        "union TeamAgentMailUpdate = TeamAgentMailMessage | GraphqlCacheDeletion",
         "notificationUpdates: GraphqlNotificationPatch!",
         "union GraphqlNotificationPatch = GraphqlNewNotification | GraphqlUpdatedNotification | GraphqlCacheDeletion",
         "type GraphqlNewNotification {",
@@ -305,6 +307,7 @@ fn soup_interface_exposes_the_complete_shared_entity_contract() {
         "frecencyScore",
         "cacheProjection",
         "activity",
+        "shareProvenance",
     ] {
         assert!(
             entity.fields.contains_key(shared_field),
@@ -344,6 +347,7 @@ fn soup_interface_exposes_the_complete_shared_entity_contract() {
         "notifications",
         "cacheProjection",
         "activity",
+        "shareProvenance",
     ] {
         assert!(
             document.fields.contains_key(shared_field),
@@ -369,6 +373,8 @@ fn soup_interface_exposes_the_complete_shared_entity_contract() {
         "GraphqlSoupForeignEntity",
         "GraphqlSoupAgentSession",
         "GraphqlSoupDatabaseRow",
+        "GraphqlSoupDatabase",
+        "GraphqlSoupForm",
         "GraphqlSoupReminder",
     ] {
         let ExtendedType::Object(object) = schema.types.get(name).expect("Soup object exists")
@@ -597,6 +603,73 @@ fn database_rows_are_an_opt_in_soup_entity_named_by_table() {
 }
 
 #[test]
+fn databases_and_forms_are_opt_in_soup_entities_drive_can_file() {
+    let sdl = crate::build_schema().sdl();
+    let block = |declaration: &str| {
+        sdl.split_once(declaration)
+            .unwrap_or_else(|| panic!("schema has no `{declaration}`"))
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0
+            .to_owned()
+    };
+    let database = block("type GraphqlSoupDatabase implements GraphqlSoupEntity {");
+    for field in [
+        "id: ID!",
+        "entityType: GraphqlSoupEntityType!",
+        "name: String!",
+        "appearance: JSON",
+        "ownerId: String!",
+        "ownerType: GraphqlOwnerType!",
+        "projectId: ID",
+        "isHiddenInDrive: Boolean!",
+        "createdAt: String!",
+        "updatedAt: String!",
+        "deletedAt: String",
+        "viewerPermission: GraphqlEntityPermission",
+    ] {
+        assert_sdl_line(&database, field);
+    }
+    let form = block("type GraphqlSoupForm implements GraphqlSoupEntity {");
+    for field in [
+        "id: ID!",
+        "name: String!",
+        "description: String!",
+        "databaseId: ID!",
+        "tableId: ID!",
+        "status: GraphqlFormStatus!",
+        "audience: GraphqlFormAudience!",
+        "projectId: ID",
+        "isHiddenInDrive: Boolean!",
+        "deletedAt: String",
+    ] {
+        assert_sdl_line(&form, field);
+    }
+    let filters = block("input GraphqlEntityFilterAst {");
+    assert_sdl_line(&filters, "databaseFilter: GraphqlDatabaseExpr");
+    assert_sdl_line(&filters, "formFilter: GraphqlFormExpr");
+    for literal in [
+        block("input GraphqlDatabaseLiteral @oneOf {"),
+        block("input GraphqlFormLiteral @oneOf {"),
+    ] {
+        for field in [
+            "include: Boolean",
+            "id: ID",
+            "owner: String",
+            "projectId: ID",
+            "trashed: Boolean",
+            "hiddenInDrive: Boolean",
+        ] {
+            assert_sdl_line(&literal, field);
+        }
+    }
+    let kinds = block("enum GraphqlSoupEntityType {");
+    assert_sdl_line(&kinds, "DATABASE");
+    assert_sdl_line(&kinds, "FORM");
+}
+
+#[test]
 fn crm_records_carry_their_pipeline_entries() {
     let sdl = crate::build_schema().sdl();
     let block = |declaration: &str| {
@@ -691,6 +764,8 @@ fn scheduled_actions_hang_off_the_authenticated_user() {
         "TASK_STATUS_CHANGED",
         "TASK_PRIORITY_CHANGED",
         "TASK_PROPERTY_CHANGED",
+        "TASK_DUE",
+        "TASK_STARTING",
         "EMAIL_MESSAGE_RECEIVED",
         "CHANNEL_CREATED",
         "CHANNEL_MESSAGE_POSTED",
@@ -1214,3 +1289,74 @@ fn channel_reads_hang_off_the_authenticated_user() {
         assert!(!root.fields.contains_key(field));
     }
 }
+
+#[test]
+fn tag_sets_hang_off_the_authenticated_user() {
+    let sdl = crate::build_schema().sdl();
+    let user = sdl
+        .split_once("type GraphqlUser {")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(user.contains("tagSets: [GraphqlTagSet!]!"));
+    for expected in [
+        "scope: GraphqlTagScope!",
+        "definition: GraphqlPropertyDefinition\n",
+        "options: [GraphqlPropertyOption!]!",
+    ] {
+        let tag_set = sdl
+            .split_once("type GraphqlTagSet {")
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        assert!(tag_set.contains(expected), "missing {expected}");
+    }
+    // A tag set is embedded in the viewer, never a normalized entity.
+    let tag_set = sdl.split_once("type GraphqlTagSet {").unwrap().1;
+    assert!(!tag_set.split_once("\n}").unwrap().0.contains("\tid:"));
+}
+
+#[test]
+fn property_catalog_writes_are_mutations() {
+    let sdl = crate::build_schema().sdl();
+    let mutation = sdl
+        .split_once("type CompleteMutationRoot {")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    for expected in [
+        "createPropertyDefinition(input: CreatePropertyDefinitionInput!): GraphqlPropertyDefinition!",
+        "deletePropertyDefinition(propertyDefinitionId: ID!): GraphqlCacheDeletion!",
+        "addPropertyOption(input: AddPropertyOptionInput!): GraphqlPropertyOption!",
+        "updatePropertyOption(input: UpdatePropertyOptionInput!): GraphqlPropertyOption!",
+        "deletePropertyOption(propertyDefinitionId: ID!, optionId: ID!): GraphqlCacheDeletion!",
+        "ensureTagSet(scope: GraphqlTagScope!): GraphqlTagSet!",
+        "promoteTag(optionId: ID!): GraphqlTagPromotion!",
+        "mergeTag(optionId: ID!, targetOptionId: ID!): GraphqlTagMerge!",
+    ] {
+        assert!(mutation.contains(expected), "missing {expected}");
+    }
+    assert!(
+        sdl.contains(
+            "union GraphqlTagPromotion = GraphqlPromotedTag | GraphqlTagPromotionConflict"
+        )
+    );
+    assert!(sdl.contains("input GraphqlPropertyOptionValueInput @oneOf {"));
+}
+
+#[test]
+fn team_agent_mail_hangs_off_the_authenticated_user() {
+    let sdl = crate::build_schema().sdl();
+    assert_sdl_line(&sdl, "teamAgentMailbox(agentId: ID!): TeamAgentMailbox");
+    assert_sdl_line(&sdl, "teamAgentMailMessage(id: ID!): TeamAgentMailMessage");
+    assert_sdl_line(&sdl, "messages(after: String): TeamAgentMailPage!");
+    assert_sdl_line(&sdl, "htmlBody: String");
+    assert_sdl_line(&sdl, "sendState: TeamAgentMailSendState");
+}
+mod passwords;

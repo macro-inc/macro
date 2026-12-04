@@ -58,6 +58,8 @@ export default {
     one: 'Other ({{count}} category)',
     other: 'Other ({{count}} categories)',
   },
+  // A crowded column's tip, after the values it lists.
+  chartMoreValues: { other: '+{{count}} more' },
   chartOmitted: {
     one: '{{count}} record without a {{column}} isn’t shown.',
     other: '{{count}} records without a {{column}} aren’t shown.',

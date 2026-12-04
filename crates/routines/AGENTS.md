@@ -25,11 +25,17 @@ persona/model to run later.
 - `CreateRoutine` tells agents to use `m-document-mention` with the routine ID,
   name, and `blockName: "routine"` in replies.
 - `src/outbound.rs`: the HTTP client to the owning scheduled-action service.
+  Distinguishes 402 `routine_limit_reached` (tells the agent to explain the
+  plan cap without pausing or deleting routines unasked) from AI allowance
+  402s, and reads a run's 422 `apps_not_connected` / `apps_unsupported`
+  refusal (or one with a code it doesn't know) for its explanation; other
+  422s stay plain text.
 
 The tools reach the scheduler with the internal key, not a session's
 credential, so a routine `CreateRoutine` makes is always top-level, and
-`ListRoutines` returns top-level routines only. Sub-routines come from
-`macro.routines.create` in a routine run's code step or agent session; see
+`ListRoutines` returns top-level routines only. Sub-routines come from a
+routine run's code step (`subRoutines.<id>.spawn`, from the definitions on
+the routine's task, or `macro.routines.create`) or agent session; see
 `crates/scheduled_action/AGENTS.md`.
 
 ## Scope

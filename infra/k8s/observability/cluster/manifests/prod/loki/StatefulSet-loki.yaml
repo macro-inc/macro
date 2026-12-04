@@ -22,7 +22,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 4c7811f64ab9e0c786ae1ae121aa8ad5356285181640628700f9e9300558e1e5
+        checksum/config: 4aadd5571bde42a7845cc42f1a1b3755300fd55b6a6e19e366047e4c60619639
         kubectl.kubernetes.io/default-container: loki
         storage/size: 10Gi
       labels:

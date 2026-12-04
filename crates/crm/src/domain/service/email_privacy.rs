@@ -3,6 +3,7 @@ use crate::domain::{
     auth::CrmTeamReceipt,
     companies_repo::CompaniesRepository,
     company_metadata_resolver::CompanyMetadataResolver,
+    email_policy_api::EmailPolicyActor,
     email_privacy::{
         EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
         EmailPrivacyService, EmailPrivacySettings, ExcludedEmailThreads,
@@ -70,7 +71,12 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
             .companies_repository
             .email_privacy(access.team_id(), user.as_ref())
             .await?;
-        settings.can_remove_team_domains = access.has_admin_role();
+        let admin = access.has_admin_role();
+        settings.can_remove_team_domains = admin;
+        // Archived companies are visible only to team admins and owners.
+        if !admin {
+            settings.archived_team_domains.clear();
+        }
         Ok(settings)
     }
 
@@ -78,6 +84,7 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
     async fn change_email_privacy(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        actor: &EmailPolicyActor,
         mut change: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         let user = access.receipt().get_authenticated_user().map_err(|_| {
@@ -119,7 +126,7 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
             EmailPrivacyChange::SetConsent { .. } => {}
         }
         self.companies_repository
-            .change_email_privacy(access.team_id(), user.as_ref(), change)
+            .change_email_privacy(access.team_id(), user.as_ref(), actor, change)
             .await?;
         self.email_privacy(access).await
     }
@@ -159,6 +166,7 @@ impl EmailPrivacyService for NoOpCrmService {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &EmailPolicyActor,
         _: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         unimplemented!("NoOpCrmService.change_email_privacy")

@@ -204,8 +204,8 @@ export function renderEntityResolverSchema(
         }
         lines.push('      ],');
       }
-      // Biome keeps a list of several multi-segment paths one per line and
-      // joins any other list that fits the line width.
+      // Biome keeps a list of several multi-name paths one per line (its
+      // matrix rule) and otherwise puts the list on one line when it fits.
       const pathsLine = `      argumentPaths: [${field.argumentPaths.map(tuple).join(', ')}],`;
       const matrix =
         field.argumentPaths.length > 1 &&

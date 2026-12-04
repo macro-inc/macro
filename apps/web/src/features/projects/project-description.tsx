@@ -1,7 +1,15 @@
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { CollabMarkdownEditor } from '@core/collab-surface/CollabMarkdownEditor';
 import { Button } from '@ui';
-import { createMemo, createSignal, onCleanup, Show, Suspense } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+  Suspense,
+} from 'solid-js';
 import { ProjectDescriptionSkeleton } from './components/project-skeletons';
 import { createProductionProjectDescriptionSession } from './queries/production-project-description';
 
@@ -9,9 +17,16 @@ function DescriptionSession(props: {
   projectId: string;
   canEdit: boolean;
   onRetry(): void;
+  onSettledChange?(settled: boolean): void;
 }) {
   const session = createProductionProjectDescriptionSession(props.projectId);
   onCleanup(session.dispose);
+  onCleanup(() => props.onSettledChange?.(false));
+  createEffect(
+    on(session.connectionError, (error) => {
+      if (error) props.onSettledChange?.(true);
+    })
+  );
   return (
     <>
       <CollabMarkdownEditor
@@ -23,6 +38,8 @@ function DescriptionSession(props: {
         namespace="project-description"
         class="min-h-24 mt-1.5 text-base"
         loadingFallback={<ProjectDescriptionSkeleton />}
+        onReady={() => props.onSettledChange?.(true)}
+        onError={() => props.onSettledChange?.(true)}
         placeholder={
           props.canEdit
             ? "Add a description. Press '/' for commands, '@' to mention…"
@@ -42,6 +59,11 @@ function DescriptionSession(props: {
 export function ProjectDescription(props: {
   projectId: string;
   canEdit: boolean;
+  /**
+   * True once the description has laid out its content or failed to, false
+   * again when it unmounts or retries.
+   */
+  onSettledChange?(settled: boolean): void;
 }) {
   const [attempt, setAttempt] = createSignal(0);
   // Project refreshes keep the same session; only a new project or retry reopens.
@@ -62,6 +84,7 @@ export function ProjectDescription(props: {
             projectId={identity.projectId}
             canEdit={props.canEdit}
             onRetry={() => setAttempt((attempt) => attempt + 1)}
+            onSettledChange={props.onSettledChange}
           />
         )}
       </Show>

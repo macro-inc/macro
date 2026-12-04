@@ -7,6 +7,7 @@
 import type { Locator, Page, Request } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
+import { streamedSyncFinished } from './harness/front';
 import { focusRow } from './harness/list';
 import { localStackAddresses } from './harness/local-stack';
 import { anInbox, PROVIDERS } from './harness/providers';
@@ -117,10 +118,13 @@ async function muted(mailbox: Mailbox): Promise<string[]> {
 }
 
 /**
- * Whether the app has finished reading the account's items in pages: it
- * keeps a checkpoint per kind of item, and the last kind it reads is done.
+ * Whether the app has finished reading the account's items: the streamed
+ * cache sync's last pass completed since the page loaded, or, when it pages
+ * instead, it keeps a checkpoint per kind of item and the last kind it reads
+ * is done.
  */
 async function backfilled(page: Page): Promise<boolean> {
+  if (streamedSyncFinished(page)) return true;
   return page.evaluate(() => {
     const checkpoints = Object.keys(localStorage)
       .filter((key) => key.startsWith('graphql-soup-backfill:'))

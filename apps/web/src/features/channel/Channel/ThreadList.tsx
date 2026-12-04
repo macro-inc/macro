@@ -1,4 +1,5 @@
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   createScrollIntentTracker,
   type ScrollDirection,
@@ -31,6 +32,7 @@ import {
 import { NEAR_BOTTOM_THRESHOLD } from './constants';
 import { createScrollCompensation } from './create-scroll-compensation';
 import { createScrollLifecycle } from './create-scroll-lifecycle';
+import { pickScrollAnchor } from './scroll-anchor';
 
 type ScrollAlignment = NonNullable<ScrollToOptions['align']>;
 type ScrollToFn = NonNullable<
@@ -72,6 +74,12 @@ export type ThreadListScrollSnapshot = {
   scrollOffset: number;
   measurements?: VirtualItem[];
   isNearBottom: boolean;
+  /**
+   * The first visible anchorable row (or, with none visible, the nearest
+   * one) and its top's distance from the scroller's top. A restore puts this row back at that distance, even in a
+   * window loaded differently from the one the snapshot was taken in.
+   */
+  anchor?: { key: string; offset: number };
 };
 
 type ScrollInsets = {
@@ -116,6 +124,11 @@ type ThreadListProps = {
   holdOnDisclosure?: boolean;
   /** Keep a tall thread's reading gap through responsive width changes. */
   preserveReflowGap?: boolean;
+  /**
+   * Rows a restore can find again; a snapshot anchors on the first visible
+   * one, or the nearest when none is visible. Defaults to every row.
+   */
+  anchorable?: (key: string) => boolean;
 };
 
 const NEAR_TOP_THRESHOLD = 800;
@@ -171,6 +184,19 @@ export function ThreadList(props: ThreadListProps) {
   let previousScrollOffset = snapshot?.scrollOffset ?? 0;
   let readingGap = snapshot?.isNearBottom === false ? undefined : 0;
   let observedWidth = 0;
+  // Where the snapshot's anchor row starts again, from sizes cached by key, so
+  // it lands at the same distance from the top in whatever window is loaded.
+  // Without the anchor in the window, fall back to the saved offset.
+  const restoredOffset = (restored: ThreadListScrollSnapshot) => {
+    const keys = props.keys();
+    const index = restored.anchor ? keys.indexOf(restored.anchor.key) : -1;
+    if (!restored.anchor || index < 0) return restored.scrollOffset;
+    let start = insets().start;
+    for (const key of keys.slice(0, index)) {
+      start += initialSizes.get(key) ?? BASE_ITEM_SIZE;
+    }
+    return Math.max(0, start - restored.anchor.offset);
+  };
   let reflowFrame: number | undefined;
   let reflowing = false;
   let hiddenForReflow = false;
@@ -405,7 +431,7 @@ export function ThreadList(props: ThreadListProps) {
     initialMeasurementsCache: snapshot?.measurements,
     initialOffset: () =>
       snapshot && !snapshot.isNearBottom
-        ? snapshot.scrollOffset
+        ? restoredOffset(snapshot)
         : initialPosition.type === 'latest' || (snapshot?.isNearBottom ?? false)
           ? props
               .keys()
@@ -761,16 +787,24 @@ export function ThreadList(props: ThreadListProps) {
           : 0;
     }
     previousScrollOffset = distanceFromTop;
+    const viewport = {
+      top: distanceFromTop + insets().start - shortListOffset(),
+      bottom:
+        distanceFromTop + el.clientHeight - insets().end - shortListOffset(),
+    };
     const visibleRows = virtualizer
       .getVirtualItems()
       .filter(
-        (item) =>
-          item.end + shortListOffset() > distanceFromTop + insets().start &&
-          item.start + shortListOffset() <
-            distanceFromTop + el.clientHeight - insets().end
+        (item) => item.end > viewport.top && item.start < viewport.bottom
       );
     const firstVisible = visibleRows.at(0);
     const lastVisible = visibleRows.at(-1);
+    const anchorRow = pickScrollAnchor(
+      visibleRows,
+      () => virtualizer.measurementsCache,
+      viewport,
+      (key) => props.anchorable?.(key) ?? true
+    );
     const state: ThreadListScrollState = {
       didInitialScroll: lifecycle.isReady(),
       isNearBottom: nearBottom,
@@ -790,6 +824,12 @@ export function ThreadList(props: ThreadListProps) {
           scrollOffset: distanceFromTop,
           measurements: virtualizer.takeSnapshot(),
           isNearBottom: nearBottom,
+          anchor: anchorRow
+            ? {
+                key: String(anchorRow.key),
+                offset: anchorRow.start - distanceFromTop,
+              }
+            : undefined,
         }
       : undefined;
     props.onScroll?.(state, snapshot);
@@ -813,6 +853,10 @@ export function ThreadList(props: ThreadListProps) {
   createEffect(
     on(insets, (current, previous) => {
       if (!previous || !lifecycle.isReady()) return;
+      // Callers may pass an equal new object on every render; publishing for
+      // it would feed their next render.
+      if (current.start === previous.start && current.end === previous.end)
+        return;
       const delta = current.start + current.end - previous.start - previous.end;
       const previousDistance =
         virtualizer.getTotalSize() -
@@ -937,6 +981,9 @@ export function ThreadList(props: ThreadListProps) {
       <CustomScrollbar
         scrollContainer={scrollEl}
         watchContent
+        // On touch the insets are chrome floating over the list, and the bar
+        // runs between it. Desktop insets are padding the bar spans.
+        insets={isTouchDevice() ? insets() : undefined}
         onScrollIntent={(delta) => {
           scrollCompensation?.finish();
           scrollIntent.markUserIntent(delta > 0 ? 'down' : 'up');

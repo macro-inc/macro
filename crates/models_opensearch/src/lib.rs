@@ -124,8 +124,8 @@ impl OpenSearchEntityType {
 }
 
 impl OpenSearchEntityType {
-    /// Name to tag this entity's clause with in a unified query, and to read
-    /// back out of a hit's `matched_queries`.
+    /// Name of the filter that tags this entity's clause in a unified query,
+    /// read back out of a hit's `matched_queries`.
     ///
     /// This is the strum representation, so the round trip is generated rather
     /// than maintained: a new variant gets a name and parses back without any
@@ -210,7 +210,7 @@ mod test {
 
     #[test]
     fn unrelated_clause_names_do_not_hide_the_entity() {
-        // Naming an inner clause for debugging must not break dispatch.
+        // A name on some other clause must not break dispatch.
         assert_eq!(
             OpenSearchEntityType::from_matched_queries(["title_term_0", "calendar_events"]),
             Some(OpenSearchEntityType::CalendarEvents)

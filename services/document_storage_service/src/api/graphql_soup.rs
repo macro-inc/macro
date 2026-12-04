@@ -11,7 +11,7 @@ use axum::{
     extract::{OriginalUri, State},
     http::{StatusCode, request::Parts},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use axum_extra::extract::Cached;
 use bots::outbound::pg_bots_repo::PgBotsRepo;
@@ -24,19 +24,24 @@ use macro_authorization::{
     UserOrInternalServiceAuthorization,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use soup_sync_stream::PageBudget;
 use uuid::Uuid;
 
+pub(crate) mod stream;
 mod websocket;
 
 use websocket::GraphqlWebSocketUpgrade;
 
 pub(crate) const GRAPHQL_PATH: &str = "/soup/graphql";
 pub(crate) const GRAPHQL_SUBSCRIPTION_PATH: &str = "/soup/graphql/ws";
+/// Streamed cache sync: paged Soup and calendar queries as one NDJSON response.
+const GRAPHQL_STREAM_PATH: &str = "/soup/graphql/stream";
 
 pub(crate) fn router() -> Router<ApiContext> {
     Router::new()
         .route(GRAPHQL_PATH, get(graphiql).post(graphql_handler))
         .route(GRAPHQL_SUBSCRIPTION_PATH, get(subscription_handler))
+        .route(GRAPHQL_STREAM_PATH, post(stream::sync_stream_handler))
 }
 
 async fn graphiql(OriginalUri(uri): OriginalUri) -> Html<String> {
@@ -76,6 +81,7 @@ async fn graphql_handler(
             acting_user.map(|user| user.macro_user_id.clone()),
             acting_user.and_then(|user| user.user_context.organization_id.map(i64::from)),
             acting_user.and_then(opaque_viewer_id),
+            None,
         );
         // Only a person's own session may write channel messages here;
         // tokens and agents carry attribution the REST route signs.
@@ -89,6 +95,7 @@ async fn graphql_handler(
         state.graphql_soup_schema.execute(
             request
                 .data(mail_profile)
+                .data(passwords_viewer(auth.authorization.as_ref()))
                 .data(GraphqlRequestParts::new(request_parts)),
         )
     })
@@ -105,6 +112,15 @@ fn graphql_response(result: async_graphql::Response) -> Response {
     response
 }
 
+/// The span records the account the socket is authenticated as, by its opaque
+/// id. The client's identity check compares Macro user ids and records only a
+/// SHA-256 of the signed-in one (`user.id_hash`), so matching a mismatched
+/// socket to its upgrade goes through `macro_user`, which holds both ids.
+#[tracing::instrument(
+    skip_all,
+    name = "graphql.websocket.upgrade",
+    fields(viewer.id = tracing::field::Empty)
+)]
 async fn subscription_handler(
     State(state): State<ApiContext>,
     Cached(auth): Cached<
@@ -126,10 +142,33 @@ async fn subscription_handler(
     let macro_user_id = acting_user.macro_user_id.clone();
     let organization_id = acting_user.user_context.organization_id.map(i64::from);
     let viewer_id = opaque_viewer_id(acting_user);
+    if let Some(viewer_id) = viewer_id {
+        tracing::Span::current().record("viewer.id", tracing::field::display(viewer_id));
+    }
 
     let schema = state.graphql_soup_schema.clone();
-    let data = graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+    let mut data =
+        graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+    data.insert(passwords_viewer(auth.authorization.as_ref()));
     upgrade.serve(schema, data)
+}
+
+/// The vault actor: only a person's own signed-in session, as the REST vault
+/// routes require. API keys, SDK and program tokens, bots acting for a user and
+/// internal services read no vault.
+fn passwords_viewer(
+    authorization: Option<&UserOrInternalServiceAuthorization>,
+) -> graphql_passwords::PasswordsViewer {
+    graphql_passwords::PasswordsViewer(match authorization {
+        Some(UserOrInternalServiceAuthorization::User(user))
+            if user.origin == macro_authorization::CredentialOrigin::Session =>
+        {
+            Some(passwords::domain::models::Actor {
+                user_id: user.macro_user_id.clone(),
+            })
+        }
+        _ => None,
+    })
 }
 
 /// The viewer's opaque account id (`macro_user.id`, the FusionAuth user id),
@@ -145,8 +184,30 @@ fn graphql_subscription_context_data(
     viewer_id: Option<Uuid>,
 ) -> Data {
     let mut data = Data::default();
-    insert_graphql_context_data(&mut data, state, Some(user), organization_id, viewer_id);
+    insert_graphql_context_data(
+        &mut data,
+        state,
+        Some(user),
+        organization_id,
+        viewer_id,
+        None,
+    );
     data
+}
+
+/// The email-content budget of one request: a stream page of the
+/// email-content lane loads that lane's page, everything else one
+/// operation's.
+fn email_content_limits(stream_page: Option<PageBudget>) -> complete_graph::EmailContentLimits {
+    match stream_page {
+        Some(PageBudget::EmailContent { threads, messages }) => {
+            complete_graph::EmailContentLimits {
+                max_keys: threads as usize,
+                max_messages: messages as usize,
+            }
+        }
+        Some(PageBudget::Operation) | None => complete_graph::EmailContentLimits::PER_OPERATION,
+    }
 }
 
 fn graphql_query_context_data(
@@ -155,14 +216,24 @@ fn graphql_query_context_data(
     macro_user_id: Option<MacroUserIdStr<'static>>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
+    stream_page: Option<PageBudget>,
 ) -> async_graphql::Request {
+    let share_provenance = macro_user_id.clone().map(|user| {
+        graphql_soup::share_provenance_loader(user, state.entity_access_service.clone())
+    });
     insert_graphql_context_data(
         &mut req.data,
         state,
         macro_user_id,
         organization_id,
         viewer_id,
+        stream_page,
     );
+    if let Some(loader) = share_provenance {
+        // A stream page is one query: see `insert_graphql_context_data`.
+        loader.enable_all_cache(stream_page.is_some());
+        req.data.insert(loader);
+    }
     req
 }
 
@@ -172,6 +243,7 @@ fn insert_graphql_context_data(
     macro_user_id: Option<MacroUserIdStr<'static>>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
+    stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
     let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
@@ -182,18 +254,29 @@ fn insert_graphql_context_data(
         return;
     };
 
+    // A stream page's permission and property loaders both check its
+    // documents' access: one read serves both. Only a stream page, a single
+    // query, may share it; a request that mutates must see its own changes.
+    let read_access = match stream_page {
+        Some(_) => std::sync::Arc::new(state.entity_access_service.for_one_query()),
+        None => state.entity_access_service.clone(),
+    };
     let property_reader = complete_graph::PropertiesEntityPropertyReader::new(
         state.properties_service.clone(),
-        state.entity_access_service.clone(),
+        read_access.clone(),
     );
     let property_writer = complete_graph::PropertiesEntityPropertyWriter::new(
         state.properties_service.clone(),
         state.entity_access_service.clone(),
         macro_user_id.clone(),
-    );
+    )
+    .with_managed_team_definitions(properties::ManagedTeamDefinitions::new(
+        crate::api::context::managed_team_property_definitions(),
+    ));
     let email_content_reader = complete_graph::EmailServiceEmailContentReader::new(
         state.soup_router_state.email_service(),
         state.entity_access_service.clone(),
+        viewer_id,
     );
     data.insert(macro_user_id.clone());
     data.insert(entity_mutation::EntityMutationActor {
@@ -221,8 +304,8 @@ fn insert_graphql_context_data(
     data.insert(state.graphql_channel_context.clone());
     data.insert(state.graphql_calendar_context.clone());
     data.insert(state.graphql_calendar_mutation_context.clone());
+    data.insert(state.graphql_crm_mutation_context.clone());
     data.insert(state.graphql_work_feed_context.clone());
-    data.insert(state.graphql_registered_work_context.clone());
     data.insert(state.graphql_notification_inbox_context.clone());
     data.insert(state.graphql_active_notification_ids_context.clone());
     data.insert(state.graphql_initiative_entity_loader.clone());
@@ -237,8 +320,19 @@ fn insert_graphql_context_data(
         state.graphql_crm_context.clone(),
         macro_user_id.clone(),
     ));
+    data.insert(graphql_crm::project_pipeline_rows_loader(
+        state.graphql_crm_context.clone(),
+        macro_user_id.clone(),
+    ));
+    data.insert(graphql_databases::project_row_references_loader(
+        state.graphql_database_references_context.clone(),
+        macro_user_id.clone(),
+    ));
     data.insert(state.graphql_time_tracking_context.clone());
+    data.insert(state.graphql_passwords_context.clone());
     data.insert(state.graphql_time_report_context.clone());
+    data.insert(state.graphql_team_agent_mail_context.clone());
+    data.insert(state.graphql_team_agent_mail_hints.clone());
     data.insert(graphql_time_tracking::time_entries_loader(
         state.graphql_time_tracking_context.clone(),
         macro_user_id.clone(),
@@ -266,24 +360,51 @@ fn insert_graphql_context_data(
             OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(state.db.clone()))),
         ),
     ));
-    data.insert(complete_graph::entity_properties_loader(
-        macro_user_id.clone(),
-        property_reader,
-    ));
+    let properties =
+        complete_graph::entity_properties_loader(macro_user_id.clone(), property_reader);
     data.insert(complete_graph::email_content_loader(
         macro_user_id.clone(),
         email_content_reader.clone(),
+        email_content_limits(stream_page),
     ));
-    data.insert(complete_graph::email_thread_metadata_loader(
+    let metadata = complete_graph::email_thread_metadata_loader(
         macro_user_id.clone(),
         viewer_id,
         email_content_reader.clone(),
-    ));
-    data.insert(complete_graph::email_thread_mail_projection_loader(
+    );
+    let projections = complete_graph::email_thread_mail_projection_loader(
         macro_user_id.clone(),
         viewer_id,
         email_content_reader,
+    );
+    let permissions = complete_graph::entity_permission_loader(
+        macro_user_id.clone(),
+        organization_id,
+        read_access,
+    );
+    // A stream page is one query (`Some`): a request or subscription
+    // (`None`) may also mutate, or outlive what it read.
+    if stream_page.is_some() {
+        // A stream page is one query: nothing it reads changes under it. The
+        // marker and these caches go together: `complete_graph` prefetches a
+        // page's items into these loaders, which is wasted on a loader that
+        // does not cache.
+        metadata.enable_all_cache(true);
+        projections.enable_all_cache(true);
+        permissions.enable_all_cache(true);
+        properties.enable_all_cache(true);
+        data.insert(graphql_soup::SoupPagePrefetch);
+    }
+    data.insert(metadata);
+    data.insert(projections);
+    data.insert(permissions);
+    // A request gets its loader from `graphql_query_context_data`; each
+    // WebSocket operation builds its own (`ShareProvenancePerOperation`).
+    data.insert(graphql_soup::ShareProvenanceSource::new(
+        macro_user_id.clone(),
+        state.entity_access_service.clone(),
     ));
+    data.insert(properties);
     data.insert(complete_graph::EmailFocusContext(
         state.email_focus_reader.clone(),
     ));
@@ -294,11 +415,6 @@ fn insert_graphql_context_data(
     data.insert(complete_graph::entity_favorite_loader(
         macro_user_id.clone(),
         state.favorites_service.clone(),
-    ));
-    data.insert(complete_graph::entity_permission_loader(
-        macro_user_id.clone(),
-        organization_id,
-        state.entity_access_service.clone(),
     ));
     data.insert(property_writer);
     data.insert(complete_graph::entity_notifications_loader(

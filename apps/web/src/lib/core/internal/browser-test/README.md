@@ -108,13 +108,6 @@ whole-team selection. Picker portals remain inside their owning modal. The sourc
 unit suite additionally covers oversized rosters and cursor resets when exclusions
 beyond the native budget change.
 
-`/?soup-filters=crm` adds the real CRM filter adapter and collection-chip bridge.
-Its Owner header remains team-scoped; selected labels and paged personal chip
-suggestions use separate readers. Desktop/phone tests retain No owner, unknown IDs
-and unrelated Stage values through paging/search/Only. The chip pagination test
-also catches focus scrolling that starts before virtual viewport measurement and
-later snaps the user's wheel scroll back to the first selected item.
-
 `/?recipient-ranking` mounts the real recipient selector over small supplied
 options and stand-in identity/profile services. It verifies that exact addresses
 win over recent word matches and Enter preserves selection across searches.
@@ -128,6 +121,47 @@ checks twenty replacements, close/reopen reset and query-history collection.
 New message/channel, call, routine-template and sharing pickers use this source;
 main email fields also use it, with composition coverage in
 `features/email-compose/browser-test/recipient-directory.app.e2e.ts`.
+
+### Share recipient typing
+
+`/?share-recipients` mounts the Share menu's real To field (`ShareRecipientField`,
+`RecipientSelector`, `useCombinedRecipientSource`) over an account sized by the
+URL: `groups` (named channels and group chats), `dms`, `people` in the contact
+cache and its read `latency` in milliseconds. `share-recipient-adapters.ts`
+builds them from a fixed seed. The page shows the selected recipients
+(`data-testid="recipients"`) and counts contact reads (`data-testid="reads"`)
+and those still pending (`data-testid="pending-reads"`).
+Desktop/phone tests expose `holdContactRead`, which the fixture awaits before
+answering each read, and hold the first-page reads for "sar" and "sarq" until
+they answer them. While each is held they check that the people listed for
+the previous text who still match stay listed and nobody who stopped matching
+does; once both are answered, that a listed person can be picked.
+
+`share-recipients.measure.mjs` times typing there over production builds of
+this fixture. Build each version you compare, then run it:
+
+```sh
+bunx vite build --config src/lib/core/internal/browser-test/vite.config.ts --outDir /tmp/after
+BUILDS=before=/tmp/before,after=/tmp/after OUT=/tmp/share-timing \
+  PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome \
+  node src/lib/core/internal/browser-test/share-recipients.measure.mjs
+```
+
+It types each query in `QUERIES` at `CADENCE_MS` per key, for every size in
+`SIZES` and CPU slowdown in `THROTTLES`, `REPS` times, alternating the builds.
+Each keystroke is timed from when it was due to the next paint, so a key the
+busy page held back counts from its slot. After each query it waits until no
+contact read is pending and the list has not changed for 500 ms while the
+page kept answering; settled is the time from when the last keystroke was
+due to that final list: its paint, or the list's last change after it,
+whichever is later. A query still changing after 30 s plus `LATENCY_MS` (the
+fixture's read time) counts in `incompleteRuns` and is left out of the other
+columns; a page whose list never settles after clearing types no more, and
+the script exits with an error once it has written what it measured.
+`emptyKeys` counts keystrokes that painted an empty list although results
+followed. It prints one summary
+row per build and configuration, and writes per-keystroke runs and a CPU
+profile of the first query at the largest slowdown to `OUT`.
 
 `/?sql-people` mounts the real SQL compiler/controller over the production worker
 host and Turso/WASM/OPFS, with 1,001 synthetically hydrated contacts. Desktop/phone

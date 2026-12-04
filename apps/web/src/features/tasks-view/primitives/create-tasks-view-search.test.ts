@@ -644,3 +644,17 @@ it('keeps saved-view date filters out of built-in entry snapshots', () => {
   });
   for (const storage of storages) storage.dispose?.();
 });
+
+it('sets the direction it is given, and never reverses a date sort', () => {
+  const view = setup({});
+  view.setPrimarySort('updated_at', true);
+  expect(view.search).toMatchObject({
+    sort: 'updated_at',
+    sortReversed: 'true',
+  });
+  view.setPrimarySort('due_date_latest', true);
+  expect(view.search).toMatchObject({
+    sort: 'due_date_latest',
+    sortReversed: 'false',
+  });
+});

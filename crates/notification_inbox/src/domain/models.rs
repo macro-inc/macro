@@ -57,11 +57,14 @@ pub enum InboxRowType {
     /// The viewer's access to a runtime was removed, and agents of theirs
     /// living there stopped.
     AccessRemoved,
+    /// The viewer's CRM email sharing rules changed through a teammate's
+    /// action, such as a merge of companies they named.
+    CrmEmailSharingChanged,
 }
 
 impl InboxRowType {
     /// Every kind of row.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Agent,
         Self::Email,
         Self::ChannelMention,
@@ -74,9 +77,11 @@ impl InboxRowType {
         Self::PullRequest,
         Self::CalendarEvent,
         Self::CalendarJoinRequest,
+        Self::PasswordAccessRequested,
         Self::AccessRequested,
         Self::AccessGranted,
         Self::AccessRemoved,
+        Self::CrmEmailSharingChanged,
     ];
 }
 

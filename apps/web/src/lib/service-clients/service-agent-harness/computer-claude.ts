@@ -14,7 +14,7 @@ import type {
   ClaudeSignInComplete,
   ClaudeSignInStarted,
 } from './generated/schemas';
-import { SignInRecoveryCode } from './generated/schemas';
+import { SignInRecoveryCode } from './generated/schemas/signInRecoveryCode';
 
 type ClaudeErrorCode =
   | 'CLAUDE_INVALID_CODE'

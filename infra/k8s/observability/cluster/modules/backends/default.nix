@@ -4,7 +4,7 @@
 # This module also points the node Alloy (platform/alloy-node.nix) at them:
 # node, kubelet and cAdvisor metrics to Mimir, pod logs to Loki, and the
 # backends' own /metrics to Mimir, as the host's Prometheus scraped Loki,
-# Tempo and itself.
+# Tempo and itself; Alloy's and Grafana's own /metrics too.
 { lib, ... }:
 let
   shared = import ./lib.nix;
@@ -50,7 +50,7 @@ in
         }
       }
 
-      // The backends' own metrics, from their pods on this node.
+      // The backends', Alloy's and Grafana's own metrics, from their pods on this node.
       discovery.kubernetes "backends" {
         role = "pod"
 
@@ -69,13 +69,20 @@ in
 
         rule {
           source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
-          regex         = "loki|tempo|mimir"
+          regex         = "loki|tempo|mimir|alloy|grafana"
           action        = "keep"
+        }
+
+        // It scrapes itself.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_instance"]
+          regex         = "derived-metrics"
+          action        = "drop"
         }
 
         rule {
           source_labels = ["__meta_kubernetes_pod_container_port_name"]
-          regex         = "http-metrics"
+          regex         = "http-metrics|grafana"
           action        = "keep"
         }
 
@@ -122,6 +129,8 @@ in
                   "loki"
                   "tempo"
                   "mimir"
+                  "alloy"
+                  "grafana"
                 ];
               }
             ];
@@ -131,6 +140,8 @@ in
           3100
           3200
           8080
+          12345
+          3000
         ];
       }
     ];

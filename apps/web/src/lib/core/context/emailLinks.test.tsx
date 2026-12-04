@@ -88,6 +88,42 @@ describe('EmailLinksContext', () => {
     }
   );
 
+  it('tells inboxes still loading from no inboxes', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const request = Promise.withResolvers<{ links: Link[] }>();
+    mocks.useIsAuthenticated.mockReturnValue(() => true);
+    mocks.useEmailLinksQuery.mockImplementation(() =>
+      useQuery(() => ({ queryKey: ['links'], queryFn: () => request.promise }))
+    );
+    function Ids() {
+      const { linkIds } = useEmailLinksContext();
+      return <span>ids:{linkIds()?.join(',') ?? 'loading'}</span>;
+    }
+    render(() => (
+      <QueryClientProvider client={client}>
+        <EmailLinksContextProvider>
+          <Ids />
+        </EmailLinksContextProvider>
+      </QueryClientProvider>
+    ));
+
+    expect(screen.getByText('ids:loading')).toBeTruthy();
+    request.resolve({
+      links: [
+        { id: 'inbox', email_address: 'viewer@example.com', is_primary: true },
+        {
+          id: 'delegated-inbox',
+          email_address: 'delegated@example.com',
+          is_primary: false,
+        },
+      ] as Link[],
+    });
+    expect(await screen.findByText('ids:inbox,delegated-inbox')).toBeTruthy();
+    client.clear();
+  });
+
   it('shares reactive identity metadata across consumers', () => {
     const [authenticated, setAuthenticated] = createSignal(true);
     const [data] = createSignal({

@@ -1,4 +1,5 @@
 import { HomeListEntity } from '@app/features/home/components/HomeListEntity';
+import { publishSessionActivity } from '@core/agent-session/session-activity';
 import {
   attachGlobalDOMScope,
   useHotKeyRoot,
@@ -14,7 +15,15 @@ import {
   within,
 } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import {
   type ConversationFilters,
   EMPTY_CONVERSATION_FILTERS,
@@ -30,6 +39,9 @@ const openWithSplit = vi.fn();
 const openExternalUrl = vi.hoisted(() => vi.fn());
 const unreadFilter = vi.hoisted(() => vi.fn(() => false));
 const sidebarState = vi.hoisted(() => ({ agentUpdates: false, touch: false }));
+const actionLists = vi.hoisted(
+  () => [] as { restoreFocus?: (entityId?: string) => unknown }[]
+);
 vi.mock('@app/lib/analytics/posthog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/analytics/posthog')>()),
   useFeatureFlag: () => () => ({ enabled: sidebarState.agentUpdates }),
@@ -114,16 +126,22 @@ vi.mock('@app/features/next-soup/actions', () => ({
     controller: {
       items: { all: () => unknown[]; keyOf: (item: unknown) => string };
     };
-  }) => ({
-    focus: {
-      set: (key: string) => {
-        const { items } = options.controller;
-        if (!items.all().some((item) => items.keyOf(item) === key)) {
-          throw new Error(`Missing action row: ${key}`);
-        }
+    restoreFocus?: (entityId?: string) => unknown;
+  }) => {
+    const list = {
+      focus: {
+        set: (key: string) => {
+          const { items } = options.controller;
+          if (!items.all().some((item) => items.keyOf(item) === key)) {
+            throw new Error(`Missing action row: ${key}`);
+          }
+        },
       },
-    },
-  }),
+      restoreFocus: options.restoreFocus,
+    };
+    actionLists.push(list);
+    return list;
+  },
 }));
 vi.mock('@app/features/soup', () => ({
   MaybeSoupEntityActionDrawerManager: (props: { children: JSX.Element }) =>
@@ -759,6 +777,28 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('grows a second line only while there is something to show on it', () => {
+    const { view, setEntity } = setup();
+    // The activity store outlives the test; leave no line behind on failure.
+    onTestFinished(() => publishSessionActivity('coding-session', null));
+    const row = () =>
+      view.container.querySelector('[data-agent-session-row="coding-session"]');
+    const twoLines = () => row()?.classList.contains('min-h-12');
+    setEntity({ ...conversation, harness: 'in-memory', turnState: 'idle' });
+    expect(row()).toBeTruthy();
+    expect(twoLines()).toBe(false);
+
+    setEntity({ ...conversation, harness: 'in-memory', turnState: 'running' });
+    publishSessionActivity('coding-session', 'Searching your workspace');
+    // The shimmer draws its text in two stacked layers.
+    expect(screen.getAllByText('Searching your workspace')).not.toHaveLength(0);
+    expect(twoLines()).toBe(true);
+
+    publishSessionActivity('coding-session', null);
+    expect(screen.queryAllByText('Searching your workspace')).toHaveLength(0);
+    expect(twoLines()).toBe(false);
+  });
+
   it('keeps Home sparkles stable while Agents reflects persisted activity', () => {
     const { view, setEntity } = setup();
     const icon = () =>
@@ -1046,7 +1086,7 @@ describe('Agents sidebar keyboard list', () => {
     expect(search()).toBe('fix');
 
     press(list(), 'Escape');
-    expect(search()).toBe('');
+    expect(search()).toBe('fix');
   });
 
   it('walks the rows with j, k and the arrows, and opens the focused one with Enter', async () => {
@@ -1204,6 +1244,22 @@ describe('Agents sidebar keyboard list', () => {
     press(document.activeElement ?? list(), 'k');
     expect(document.activeElement).toBe(list());
     expect(focusedRow()).toContain('Plan launch');
+  });
+
+  it('takes the keyboard back after a dialog its row menu opened has closed', async () => {
+    const { list, focusedRow, enterList } = setup();
+    await enterList();
+    press(list(), 'j');
+    expect(focusedRow()).toContain('Plan launch');
+
+    // A closed dialog leaves the page focused and the split's keys muted.
+    (document.activeElement as HTMLElement).blur();
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('launch');
+
+    expect(document.activeElement).toBe(list());
+    press(list(), 'j');
+    expect(focusedRow()).toBe('Summarize notes');
   });
 
   it('leaves keys pressed in the conversation beside it alone', async () => {

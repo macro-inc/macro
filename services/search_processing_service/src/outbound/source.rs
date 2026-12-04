@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use model::document::FileType;
 use models_properties::EntityType;
+use properties::outbound::entity_properties_get_query::{self, EntityIdsWithPropertiesFilter};
 use sqlx::PgPool;
 use sqs_client::search::{
     SearchQueueMessage, calendar_event::UpsertCalendarEvent, call::CallRecordMessage,
@@ -363,26 +364,28 @@ impl BackfillSource for PgBackfillSource {
     async fn fetch_entity_properties(
         &self,
         req: &PropertiesBackfillRequest,
-        offset: usize,
+        after_entity_id: Option<String>,
     ) -> Result<PropertySourcePage, BackfillError> {
         let entity_type = EntityType::from_str(&req.entity_type)
             .map_err(|e| BackfillError::Source(anyhow::Error::new(e)))?;
 
-        let entity_ids =
-            properties::outbound::entity_properties_get_query::get_entity_ids_with_properties(
-                &self.db,
-                entity_type,
-                PROPERTIES_PAGE_SIZE as i64,
-                offset as i64,
-            )
-            .await
-            .map_err(BackfillError::Source)?;
+        let entity_ids = entity_properties_get_query::get_entity_ids_with_properties(
+            &self.db,
+            entity_type,
+            EntityIdsWithPropertiesFilter {
+                after_entity_id: after_entity_id.as_deref(),
+                updated_after: req.updated_after,
+                updated_before: req.updated_before,
+            },
+            PROPERTIES_PAGE_SIZE as i64,
+        )
+        .await
+        .map_err(BackfillError::Source)?;
 
-        let rows_consumed = entity_ids.len();
         Ok(PropertySourcePage {
+            last: entity_ids.len() < PROPERTIES_PAGE_SIZE,
             entity_ids,
             entity_type,
-            rows_consumed,
         })
     }
 

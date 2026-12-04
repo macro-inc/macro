@@ -6,26 +6,46 @@
  * `CursorSystemNotificationNode` for the wire shape.
  *
  * The attributes Cursor sends are not a fixed schema, so the card knows the
- * handful worth a face (repository, branch, commit, checks, a status word)
- * and lists whatever else it carried as plain `name: value` chips, hiding
- * only the subscription bookkeeping nobody reads.
+ * handful worth a face (repository, branch, commit, pull request, checks, a
+ * status word, who did it) and lists whatever else it carried as plain
+ * `name: value` chips, hiding only the subscription bookkeeping nobody reads.
+ *
+ * The body can be a whole GitHub comment: Cursor escapes it as XML text and
+ * it is GitHub markdown, HTML and all. The card decodes it, renders it the way
+ * the PR block renders comments (`normalizeGithubMarkdown` into static
+ * markdown), and keeps a long one collapsed until asked.
  */
 
+import { githubDisplayLogin } from '@app/features/block-pr/util/githubMarkdown';
+import { parseGithubPrUrl } from '@app/features/block-pr/util/prKey';
 import { openExternalUrl } from '@core/util/url';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import BellIcon from '@icon/system/regular/bell.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import GitCommitIcon from '@icon/system/regular/git-commit.svg';
+import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import TimerIcon from '@icon/system/regular/timer.svg';
 import XCircleIcon from '@icon/system/regular/x-circle.svg';
-import type { CursorSystemNotificationDecoratorProps } from '@macro-inc/lexical-core';
+import {
+  type CursorSystemNotificationDecoratorProps,
+  normalizeGithubMarkdown,
+} from '@macro-inc/lexical-core';
 import GithubLogoIcon from '@phosphor/github-logo.svg';
 import SlackLogoIcon from '@phosphor/slack-logo.svg';
-import { cn } from '@ui/utils/classname';
-import { type Component, For, Show } from 'solid-js';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
+import { Button, Card, cn } from '@ui';
+import {
+  type Component,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
+import { StaticMarkdown, StaticMarkdownContext } from '../core/StaticMarkdown';
 
 /** How the source names itself in the card's header. */
 export function sourceLabel(source: string): string {
@@ -56,7 +76,12 @@ export function kindLabel(subscriptionType: string | undefined): string {
   if (!subscriptionType) return 'Notification';
   return match(subscriptionType)
     .with('github:ci', 'github:ci:branch', 'github:ci:pr', () => 'CI checks')
-    .with('github:pr', () => 'Pull request')
+    .with(
+      'github:pr',
+      'github:pull_request',
+      P.string.startsWith('github:pull_request:'),
+      () => 'Pull request'
+    )
     .with('slack:thread', () => 'Thread reply')
     .with('slack:channel', () => 'Channel message')
     .with('linear:issue', () => 'Issue update')
@@ -67,6 +92,77 @@ export function kindLabel(subscriptionType: string | undefined): string {
       const label = words.slice(1).join(' ') || words.join(' ');
       return label.charAt(0).toUpperCase() + label.slice(1);
     });
+}
+
+/**
+ * The header's event name: the subscription's kind, sharpened to a comment
+ * when the event points at one.
+ */
+export function eventLabel(attributes: Record<string, string>): string {
+  const kind = kindLabel(attributes.subscriptionType);
+  return kind === 'Pull request' && attributes.commentUrl
+    ? 'Pull request comment'
+    : kind;
+}
+
+/** Who raised the event, as GitHub shows a login (`coderabbitai`, not `coderabbitai[bot]`). */
+export function senderLabel(
+  source: string,
+  attributes: Record<string, string>
+): string | undefined {
+  const sender = attributes.sender?.trim();
+  if (!sender) return undefined;
+  return source.toLowerCase() === 'github'
+    ? githubDisplayLogin(sender)
+    : sender;
+}
+
+/**
+ * The status word the header pill shows. A pull request event's `action`
+ * counts when it says more than that something new arrived.
+ */
+export function conclusionWord(
+  attributes: Record<string, string>
+): string | undefined {
+  const action = attributes.action;
+  return (
+    attributes.conclusion ??
+    attributes.status ??
+    (action && action !== 'created' && action !== 'opened' ? action : undefined)
+  );
+}
+
+const XML_ENTITY = /&(lt|gt|quot|apos|amp|#39|#x27);/g;
+const XML_ENTITIES: Record<string, string> = {
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  amp: '&',
+  '#39': "'",
+  '#x27': "'",
+};
+
+/**
+ * The body as its author wrote it. Cursor writes it as XML text, so `<`
+ * arrives as `&lt;`; decoding in one pass keeps an escaped `&amp;lt;` as the
+ * `&lt;` its author wrote.
+ */
+export function decodeNotificationText(text: string): string {
+  return text.replace(
+    XML_ENTITY,
+    (entity, name: string) => XML_ENTITIES[name] ?? entity
+  );
+}
+
+/**
+ * A GitHub body as markdown: GitHub markdown, cleaned as the PR block cleans
+ * comments (HTML comments dropped, `<details>` kept, images and links turned
+ * into markdown). Other sources' bodies stay plain text: Slack's mrkdwn is not
+ * markdown, and a third party's text should not become Macro chips.
+ */
+export function notificationMarkdown(text: string): string {
+  return normalizeGithubMarkdown(decodeNotificationText(text));
 }
 
 type Tone = 'success' | 'failure' | 'neutral';
@@ -127,8 +223,12 @@ const FEATURED = new Set([
   'checks',
   'conclusion',
   'status',
+  'action',
+  'pr',
+  'sender',
   'url',
   'link',
+  'commentUrl',
   'subscriptionId',
   'subscriptionType',
 ]);
@@ -166,6 +266,9 @@ export function details(attributes: Record<string, string>): Detail[] {
         : undefined,
     });
   }
+  if (attributes.pr) {
+    chips.push(pullRequestChip(attributes.pr));
+  }
   if (attributes.checks) {
     const count = Number(attributes.checks);
     chips.push({
@@ -174,7 +277,7 @@ export function details(attributes: Record<string, string>): Detail[] {
         : attributes.checks,
     });
   }
-  const link = attributes.url ?? attributes.link;
+  const link = attributes.url ?? attributes.link ?? attributes.commentUrl;
   if (link) {
     const href = safeHttpUrl(link);
     if (href) chips.push({ label: 'Open', icon: ArrowUpRightIcon, href });
@@ -186,6 +289,26 @@ export function details(attributes: Record<string, string>): Detail[] {
   return chips;
 }
 
+/** A pull request as `#N`, opening it on GitHub when it is a GitHub URL. */
+function pullRequestChip(pr: string): Detail {
+  const href = safeHttpUrl(pr.trim());
+  const reference = href ? parseGithubPrUrl(href) : null;
+  if (reference) {
+    return {
+      label: `#${reference.number}`,
+      icon: GitPullRequestIcon,
+      href,
+      title: `${reference.owner}/${reference.repo}#${reference.number}`,
+    };
+  }
+  const number = pr.trim().replace(/^#/, '');
+  return {
+    label: /^\d+$/.test(number) ? `#${number}` : pr,
+    icon: GitPullRequestIcon,
+    href,
+  };
+}
+
 function DetailChip(props: { detail: Detail }) {
   const href = () => props.detail.href;
   return (
@@ -194,7 +317,7 @@ function DetailChip(props: { detail: Detail }) {
       href={href()}
       title={props.detail.title ?? href()}
       class={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-md border border-edge-muted px-1.5 py-0.5 text-xs text-ink-muted',
+        'inline-flex max-w-full items-center gap-1 rounded-md border border-edge-frame px-1.5 py-0.5 text-xs text-ink-muted',
         href() &&
           'pointer-events-auto no-underline outline-none transition-colors hover:border-edge hover:text-ink focus-visible:text-ink'
       )}
@@ -217,19 +340,55 @@ function DetailChip(props: { detail: Detail }) {
   );
 }
 
+/** How tall a body may be once it collapses behind Show more. */
+const BODY_MAX_HEIGHT = 240;
+/**
+ * How much taller than that a body may be and still show whole, so Show more
+ * never opens on a line or two.
+ */
+const BODY_SLACK = 60;
+
 export function CursorSystemNotification(
   props: CursorSystemNotificationDecoratorProps
 ) {
-  const conclusion = () =>
-    props.attributes.conclusion ?? props.attributes.status;
+  const conclusion = () => conclusionWord(props.attributes);
   const tone = () => conclusionTone(conclusion());
   const chips = () => details(props.attributes);
+  const sender = () => senderLabel(props.source, props.attributes);
+  const isGithub = () => props.source.toLowerCase() === 'github';
+
+  // The body is clamped from its first paint (to the cap plus the slack), so
+  // a long one never renders full height and then shrinks far; once it
+  // measures past that it settles at the cap, fades out and offers Show more.
+  const [expanded, setExpanded] = createSignal(false);
+  const [overflowing, setOverflowing] = createSignal(false);
+  const collapsed = () => !expanded() && overflowing();
+  let body: HTMLDivElement | undefined;
+  let frame = 0;
+  onMount(() => {
+    createResizeObserver(
+      () => body,
+      () => {
+        // Next frame: the answer resizes the box, which inside the observer's
+        // own callback would be a resize loop.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (body) {
+            setOverflowing(body.scrollHeight > BODY_MAX_HEIGHT + BODY_SLACK);
+          }
+        });
+      }
+    );
+  });
+  onCleanup(() => cancelAnimationFrame(frame));
 
   return (
-    <section
+    <Card
+      variant="raised"
+      role="region"
       data-system-notification={props.source}
       aria-label={`${sourceLabel(props.source)} notification`}
-      class="my-1.5 min-w-0 max-w-full overflow-hidden rounded-xl border border-edge-muted bg-panel text-ink"
+      class="my-1.5 max-w-full overflow-hidden"
     >
       <div class="flex items-start gap-3 px-3 pt-3">
         <div class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-bg text-ink-muted">
@@ -241,7 +400,17 @@ export function CursorSystemNotification(
               {sourceLabel(props.source)}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{kindLabel(props.attributes.subscriptionType)}</span>
+            <span>{eventLabel(props.attributes)}</span>
+            <Show when={sender()}>
+              {(name) => (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span data-notification-sender class="min-w-0 truncate">
+                    {name()}
+                  </span>
+                </>
+              )}
+            </Show>
             <Show when={conclusion()}>
               {(word) => (
                 <span
@@ -265,18 +434,70 @@ export function CursorSystemNotification(
               )}
             </Show>
           </div>
-          <Show when={props.text}>
-            <p class="mt-0.5 whitespace-pre-wrap text-sm leading-5 [overflow-wrap:anywhere]">
-              {props.text}
-            </p>
+          <Show when={props.text.trim()}>
+            <div
+              ref={body}
+              data-notification-body
+              data-collapsed={collapsed() ? '' : undefined}
+              class="pointer-events-auto mt-0.5 min-w-0 overflow-x-auto whitespace-normal text-sm leading-5 [overflow-wrap:anywhere] [&_.md-p:first-child]:mt-0 [&_.md-p:last-child]:mb-0"
+              classList={{ 'overflow-y-hidden': !expanded() }}
+              // Opening a <details> inside opens the card too, so what it
+              // reveals is not hidden under the fade.
+              onClick={(event) => {
+                if ((event.target as Element).closest?.('summary')) {
+                  setExpanded(true);
+                }
+              }}
+              style={{
+                'max-height': expanded()
+                  ? undefined
+                  : `${overflowing() ? BODY_MAX_HEIGHT : BODY_MAX_HEIGHT + BODY_SLACK}px`,
+                'mask-image': collapsed()
+                  ? 'linear-gradient(to bottom, black calc(100% - 32px), transparent 100%)'
+                  : undefined,
+                '-webkit-mask-image': collapsed()
+                  ? 'linear-gradient(to bottom, black calc(100% - 32px), transparent 100%)'
+                  : undefined,
+              }}
+            >
+              <Show
+                when={isGithub()}
+                fallback={
+                  <p class="whitespace-pre-wrap">
+                    {decodeNotificationText(props.text.trim())}
+                  </p>
+                }
+              >
+                <StaticMarkdownContext>
+                  <StaticMarkdown
+                    markdown={notificationMarkdown(props.text)}
+                    target="internal"
+                  />
+                </StaticMarkdownContext>
+              </Show>
+            </div>
           </Show>
         </div>
       </div>
-      <Show when={chips().length > 0}>
-        <div class="flex flex-wrap gap-1.5 px-3 pb-3 pt-2">
+      <Show when={chips().length > 0 || overflowing()}>
+        <div class="flex flex-wrap items-center gap-1.5 px-3 pb-3 pt-2">
           <For each={chips()}>{(detail) => <DetailChip detail={detail} />}</For>
+          <Show when={overflowing()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="pointer-events-auto ml-auto"
+              aria-expanded={expanded()}
+              // The card sits in an editor: a press is an action, not a caret target.
+              onMouseDown={(event: MouseEvent) => event.preventDefault()}
+              onClick={() => setExpanded(!expanded())}
+            >
+              {expanded() ? 'Show less' : 'Show more'}
+            </Button>
+          </Show>
         </div>
       </Show>
-    </section>
+    </Card>
   );
 }

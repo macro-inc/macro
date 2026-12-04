@@ -5,6 +5,8 @@
 
 /// PostgreSQL reads of a user's active notification ids.
 pub mod active_notification_ids;
+/// PostgreSQL storage for users' per-session agent notification settings.
+pub mod agent_session_settings;
 /// PostgreSQL storage for bulk actions and their ledgers.
 pub mod bulk_action;
 /// PostgreSQL storage for users' per-channel notification settings.
@@ -25,6 +27,8 @@ pub mod kafka_notification_realtime;
 #[cfg(feature = "kafka")]
 pub mod kafka_realtime;
 pub mod last_online_checker;
+/// Notifications follow a merged entity to the one that stays.
+pub mod merge;
 pub mod message_receipt_repository;
 pub mod mobile;
 /// Independent Kafka consumer for WebSocket notification delivery requests.

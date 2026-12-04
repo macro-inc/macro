@@ -12,12 +12,11 @@ import {
   useQueryClient,
 } from '@tanstack/solid-query';
 import { type Accessor, createEffect, onCleanup } from 'solid-js';
+import { withinReadDeadline } from '../cache-read';
 import { useGraphqlCalendarHost } from './graphql/flag';
 import { mapVisibleCalendar } from './graphql/map';
-import {
-  calendarCacheAnswered,
-  withinCacheHeadStart,
-} from './graphql/readiness';
+import { CALENDAR_CACHE_CHANGES } from './graphql/range';
+import { calendarCacheAnswered } from './graphql/readiness';
 import { calendarKeys } from './keys';
 
 export type { VisibleCalendar };
@@ -47,11 +46,14 @@ export function useVisibleCalendarsQuery(
     const queryKey = calendarKeys.visibleCalendars(userId())._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, () =>
-        activeQueryClient.invalidateQueries(
-          { queryKey },
-          { cancelRefetch: false }
-        )
+      subscribeToVisibleCacheChanges(
+        host,
+        () =>
+          activeQueryClient.invalidateQueries(
+            { queryKey },
+            { cancelRefetch: false }
+          ),
+        CALENDAR_CACHE_CHANGES
       )
     );
   });
@@ -122,11 +124,12 @@ async function listCalendars() {
 
 /**
  * Reads the list from the cache. A cache that has not answered a calendar read
- * gets a head start; past it, or if its read fails, the list comes from REST.
+ * gets the read deadline; past it, or if its read fails, the list comes from
+ * REST.
  */
 async function readCalendarList(host: CacheHost) {
   if (calendarCacheAnswered(host)) return readCachedCalendars();
-  const cached = await withinCacheHeadStart(
+  const cached = await withinReadDeadline(
     (async () => {
       try {
         return await readCachedCalendars();
@@ -135,7 +138,9 @@ async function readCalendarList(host: CacheHost) {
       }
     })()
   );
-  return cached === 'not-ready' ? listCalendars() : cached;
+  return cached === 'not-ready' || cached === 'deadline'
+    ? listCalendars()
+    : cached;
 }
 
 /** Reads the calendar list from the cache, fetching it once when absent. */

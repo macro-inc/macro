@@ -10,7 +10,12 @@ test-support = []
 [dependencies]
 feature_flags = { path = "../feature_flags" }
 import_linear = { path = "../import_linear" }
+import_clickup = { path = "../import_clickup" }
+import_drive = { path = "../import_drive" }
+import_hubspot = { path = "../import_hubspot" }
+import_attio = { path = "../import_attio" }
 import_jira = { path = "../import_jira" }
+import_asana = { path = "../import_asana" }
 
 macro_entrypoint = { path = "../macro_entrypoint" }
 memory = { path = "../memory" }
@@ -18,6 +23,7 @@ clap = { workspace = true, features = ["derive"] }
 favorites = { path = "../favorites", features = ["ai_tools", "postgres"] }
 forms = { path = "../forms", features = ["ai_tools", "gateway", "postgres", "scheduling", "static_files"] }
 routines = { path = "../routines" }
+agent_correlation = { path = "../agent_correlation" }
 macro_auth = { path = "../macro_auth" }
 agent_code_mode = { path = "../agent_code_mode" }
 dynamic_ui = { path = "../dynamic_ui" }
@@ -57,7 +63,7 @@ connection_gateway_client = { path = "../connection_gateway_client" }
 contacts = { path = "../contacts", default-features = false, features = [
   "outbound",
 ] }
-crm = { path = "../crm" }
+crm = { path = "../crm", features = ["merge"] }
 databases = { path = "../databases", default-features = false, features = ["ai_tools", "entity_mutation", "gateway", "postgres"] }
 databases_sql = { path = "../databases_sql", features = ["ai_tools"] }
 documents = { path = "../documents", features = ["ai_tools", "attachment", "purge"] }
@@ -79,7 +85,7 @@ lexical_mention_extractor = { path = "../lexical_mention_extractor" }
 macro_aws_config = { path = "../macro_aws_config" }
 macro_env_var = { path = "../macro_env_var" }
 macro_event_broker = { path = "../macro_event_broker" }
-messages = { path = "../messages", features = ["ai_tools", "broker", "delivery"] }
+messages = { path = "../messages", features = ["ai_tools", "broker", "delivery", "static_media"] }
 macro_queues = { path = "../macro_queues" }
 macro_user_id = { path = "../macro_user_id" }
 connectors = { path = "../connectors" }
@@ -136,3 +142,4 @@ macro_db_migrator = { path = "../macro_db_migrator" }
 calendar_scheduling = { path = "../calendar_scheduling", features = ["inbound"] }
 macro_authorization = { path = "../macro_authorization", features = ["axum"] }
 model_user = { path = "../model_user" }
+tracing-subscriber = { workspace = true }

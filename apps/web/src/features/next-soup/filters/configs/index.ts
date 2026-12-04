@@ -10,12 +10,7 @@ export * from './general';
 export * from './task';
 
 import type { FilterGroupConfig } from './base';
-import {
-  companyNeedsFollowUpFilter,
-  companyOwnerFilter,
-  companyRecentlyActiveFilter,
-  companyStageFilter,
-} from './company';
+import { companyRecentlyActiveFilter } from './company';
 import {
   DOCUMENT_CONTEXTUAL_FILTERS,
   emailAttachmentsFilter,
@@ -106,10 +101,7 @@ export const SOUP_FILTERS = [
   crmCompanyHiddenFilter,
   crmContactActiveFilter,
   crmContactHiddenFilter,
-  companyOwnerFilter,
-  companyNeedsFollowUpFilter,
   companyRecentlyActiveFilter,
-  companyStageFilter,
   emailAttachmentsFilter,
   inFolderFilter,
   searchSupportedFilter,

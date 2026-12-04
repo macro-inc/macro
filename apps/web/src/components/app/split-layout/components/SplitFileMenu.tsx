@@ -29,10 +29,7 @@ import { useItemOperations } from '@core/component/FileList/useItemOperations';
 import { Permissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { resolveBlockAlias } from '@core/constant/allBlocks';
-import {
-  enableEntityAppearance,
-  enableReminders,
-} from '@core/constant/featureFlags';
+import { enableEntityAppearance } from '@core/constant/featureFlags';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
@@ -65,11 +62,12 @@ import {
   NotificationSettingsPage,
   NotificationSettingsSummary,
 } from '@notifications/components/NotificationSettingsMenu';
+import { createAgentSessionNotificationSettings } from '@notifications/primitives/create-agent-session-notification-settings';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 
 import type { ItemType } from '@service-storage/itemType';
 import { Key } from '@solid-primitives/keyed';
-import { CopyButton, cn, Dropdown, Hotkey } from '@ui';
+import { cn, copyFromMenu, Dropdown, Hotkey } from '@ui';
 import {
   type Component,
   createEffect,
@@ -288,7 +286,10 @@ function DesktopRender(props: SplitFileMenuRenderProps) {
 }
 
 function MobileRender(
-  props: SplitFileMenuRenderProps & { views?: SplitFileMenuViews }
+  props: SplitFileMenuRenderProps & {
+    views?: SplitFileMenuViews;
+    title?: string;
+  }
 ) {
   const [expandedSubmenu, setExpandedSubmenu] = createSignal<string | number>();
   const sections = () => getSplitFileMenuActionSections(props.groups);
@@ -347,7 +348,12 @@ function MobileRender(
           <BellSimple class="size-4 shrink-0" />
           {action().label}
           <Show when={action().notificationSettingsMenu}>
-            {(menu) => <NotificationSettingsSummary preset={menu().preset} />}
+            {(menu) => (
+              <NotificationSettingsSummary
+                preset={menu().preset}
+                subject={menu().subject}
+              />
+            )}
           </Show>
           <CaretRight class="size-3.5 shrink-0" />
         </MobileDrawer.Item>
@@ -358,14 +364,23 @@ function MobileRender(
 
     if (action().copy)
       return (
-        <CopyButton
-          as={MobileDrawer.Item}
+        <MobileDrawer.Item
+          type="button"
           class={cn(nested ? 'pl-9 pr-4' : 'px-4')}
-          onClick={() => action().action?.()}
-          icon={<Dynamic component={action().icon ?? Copy} class="size-4" />}
+          onClick={(e) => {
+            fireAndForget(
+              copyFromMenu(() => action().action?.(e)),
+              'split-file-menu'
+            );
+            props.onOpenChange(false);
+          }}
         >
-          <SplitMenuItemContent label={action().label} showHotkey={false} />
-        </CopyButton>
+          <SplitMenuItemContent
+            label={action().label}
+            icon={action().icon ?? Copy}
+            showHotkey={false}
+          />
+        </MobileDrawer.Item>
       );
 
     return (
@@ -449,6 +464,11 @@ function MobileRender(
         <MobileDrawer.Overlay />
         <MobileDrawer.Content aria-label={t('splitMenu.fileActions')}>
           <MobileDrawer.Handle />
+          <Show when={props.title}>
+            <p class="shrink-0 px-4 pb-4 text-sm font-medium break-words text-ink-muted">
+              {props.title}
+            </p>
+          </Show>
           <MobileDrawer.ScrollBody>
             <Show
               when={page()}
@@ -574,6 +594,11 @@ export type SplitFileMenuProps = {
   tools?: BlockTool[];
   /** See {@link SplitFileMenuViews}. Only the mobile drawer renders it. */
   mobileViews?: SplitFileMenuViews;
+  /**
+   * The item's whole name above the mobile drawer's actions, for a header
+   * whose title a phone cuts short.
+   */
+  mobileTitle?: string;
   /** Presentation-only grouping for a host's phone action sheet. */
   mobileActionGroups?: (
     groups: SplitFileMenuActionGroups
@@ -639,6 +664,10 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
       blockName: props.entityKind,
     });
   });
+  // Only a session's own menu needs its settings; other blocks never load them.
+  const agentSessionSettings = createAgentSessionNotificationSettings({
+    active: () => menuEntity()?.type === 'agent_session',
+  });
   const appearanceMenuItem = () => (
     <Show when={menuEntity()}>
       {(entity) => <EntityAppearanceMenu entity={entity()} />}
@@ -703,7 +732,12 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
   const notificationSettingsOp = (): SplitFileMenuAction | undefined => {
     const entity = menuEntity();
     const menu =
-      entity && notificationSettingsMenuFor(channelSettings, [entity]);
+      entity &&
+      notificationSettingsMenuFor(
+        channelSettings,
+        [entity],
+        agentSessionSettings
+      );
     if (!menu) return undefined;
     return {
       id: 'notification-settings',
@@ -718,7 +752,11 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     const entity = menuEntity();
     if (!entity || !muteAction.canExecute(entity)) return undefined;
     // With Notification Settings, Mute joins it in a section of its own.
-    const hasSettings = notificationSettingsMenuFor(channelSettings, [entity]);
+    const hasSettings = notificationSettingsMenuFor(
+      channelSettings,
+      [entity],
+      agentSessionSettings
+    );
     const muted = muteAction.isMuted(entity);
     const muteMenu = muteAction.menu([entity]);
     return {
@@ -736,15 +774,8 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     };
   };
 
-  // Read reactively as well as through the action's imperative gate: `ops` below
-  // is a memo, so without a reactive dependency the item would stay missing for
-  // the life of this menu if PostHog answered after it was first computed. The
-  // other reminder surfaces re-evaluate per interaction and don't need this.
-  const remindersFlag = useFeatureFlag(enableReminders);
-
   // Offer the shared snooze command for email conversations.
   const reminderOp = (): SplitFileMenuAction | undefined => {
-    if (!remindersFlag().enabled) return undefined;
     const entity = menuEntity();
     if (!entity || !createReminderAction.canExecute(entity)) return undefined;
     return {
@@ -1059,6 +1090,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
           triggerClass={props.buttonClass}
           groups={props.mobileActionGroups?.(actionGroups()) ?? actionGroups()}
           views={props.mobileViews}
+          title={props.mobileTitle}
         />
       </Show>
       <Show when={assigningProject()}>

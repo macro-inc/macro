@@ -1,3 +1,4 @@
+import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
 import { storageServiceClient } from '@service-storage/client';
 import { cleanup, render } from '@solidjs/testing-library';
 import { QueryClient } from '@tanstack/solid-query';
@@ -88,4 +89,68 @@ it('includes contacts absent from the cached company when applying a confirmed c
     contactIds: [contact.id],
     hidden: true,
   });
+});
+
+it('re-reads cache-maintained company lists on restore, People lists both ways, and restores every contact, as the server does', async () => {
+  const maintained = vi.fn(async () => {});
+  const people = vi.fn(async () => {});
+  const unregisterCompanies = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    cacheMaintained: () => true,
+    input: () => ({ initial: {} }),
+    refresh: maintained,
+  });
+  const unregisterPeople = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    cacheMaintained: () => true,
+    input: () => ({
+      initial: {
+        filters: {
+          crmCompanyFilter: {
+            literal: { id: '00000000-0000-0000-0000-000000000000' },
+          },
+          crmContactFilter: { literal: { hidden: false } },
+        },
+      },
+    }),
+    refresh: people,
+  });
+  const unregister = () => {
+    unregisterCompanies();
+    unregisterPeople();
+  };
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(
+    ok({
+      ...company,
+      contacts: [
+        {
+          id: 'contact-1',
+          companyId: company.id,
+          name: 'Example person',
+          email: 'person@example.com',
+          hidden: true,
+          createdAt: '2026-10-15',
+          updatedAt: '2026-10-15',
+          firstInteraction: '2026-10-15',
+          lastInteraction: '2026-10-15',
+        },
+      ],
+    })
+  );
+  try {
+    await mount().mutateAsync({ companyId: company.id, hidden: true });
+    expect(maintained).not.toHaveBeenCalled();
+    // A hidden contact's email may pass to a contact of another company.
+    expect(people).toHaveBeenCalledTimes(1);
+    await mount().mutateAsync({ companyId: company.id, hidden: false });
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      companyId: company.id,
+      contactIds: ['contact-1'],
+      hidden: false,
+    });
+    expect(maintained).toHaveBeenCalledTimes(1);
+    expect(people).toHaveBeenCalledTimes(2);
+  } finally {
+    unregister();
+  }
 });

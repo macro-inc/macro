@@ -27,8 +27,7 @@ pub enum Event {
     },
     /// The guest stopped unexpectedly.
     VmCrashed,
-    /// The guest no longer exists: recreate it on its host, or destroy what
-    /// is left once billing has ended.
+    /// The guest no longer exists: recreate it on its host.
     InstanceLost,
     /// Timer: the backoff after a crash elapsed.
     RestartDue,
@@ -60,55 +59,8 @@ pub enum Event {
         /// The full error, for the logs and the operator page.
         reason: String,
     },
-    /// Stop billing at `at`, the end of the current period. The item is
-    /// removed at once without proration (the period is paid).
-    CancelAtPeriodEnd {
-        /// End of the period paid for.
-        at: DateTime<Utc>,
-    },
-    /// Keep a canceled computer before its period ends; billing re-added
-    /// `subscription_item` without proration.
-    UndoCancel {
-        /// The re-added item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// Keep a computer in retention; billing is `Active` (item re-added,
-    /// prorated) or `Comped`.
-    Restore {
-        /// The computer's billing from now on.
-        billing: Billing,
-    },
-    /// Release now: stop billing and destroy immediately.
+    /// Release now: destroy the guest and its disks.
     ReleaseNow,
-    /// The subscription went past due, unpaid or paused, per a snapshot read at `observed_at`.
-    PaymentLapsed {
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// The subscription is paid again, per a snapshot read at `observed_at`.
-    PaymentRecovered {
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// The computer's item is gone from the subscription (or the
-    /// subscription ended), per a snapshot read at `observed_at`.
-    BillingItemMissing {
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// The item carrying this computer's id changed, per a snapshot read at `observed_at`.
-    BillingItemMoved {
-        /// The item that now carries the computer.
-        subscription_item: SubscriptionItemId,
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// Timer: the end of a canceled computer's paid period.
-    BillingEnds,
-    /// Timer: the past-due grace may be over.
-    PastDueGrace,
-    /// Timer: the retained disk may now be deleted.
-    RetentionExpired,
     /// The agent teammate the computer was bought for reported itself
     /// online.
     AgentOnline,
@@ -121,27 +73,6 @@ pub enum Event {
     /// Timer: hand the agent over again, every [`AGENT_REDELIVERY`] until it
     /// reports online.
     AgentRedeliver,
-    /// The purchase of a computer released after failing its first start
-    /// was refunded.
-    PurchaseRefunded {
-        /// The credit note and refund that undid the charge.
-        refund: PurchaseRefund,
-    },
-    /// The purchase's charge reached the subscription as `subscription_item`.
-    ChargeSucceeded {
-        /// The computer's new item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// The purchase's charge was refused, or settled with nothing charged:
-    /// the computer is released.
-    ChargeFailed {
-        /// Whether the buyer already heard of the refusal.
-        seen: DeclineSeen,
-    },
-    /// The purchase request could not answer its charge (the outcome was
-    /// unknown), or timer: it never did within [`CHARGE_TAKEOVER`]. The
-    /// billing worker takes the charge over.
-    ChargeUnsettled,
 }
 
 /// Why a requested change does not apply in the computer's state. Only
@@ -155,27 +86,9 @@ pub enum Rejected {
     /// Only a computer that gave up restarting may be retried.
     #[error("only a failed computer can be retried")]
     NotFailed,
-    /// The computer is already canceled.
-    #[error("this computer is already canceled")]
-    AlreadyCanceled,
-    /// The computer is not canceled.
-    #[error("this computer is not canceled")]
-    NotCanceled,
-    /// The paid period is over; restore the computer instead.
-    #[error("billing for this computer has ended; restore it to keep it")]
-    BillingEnded,
-    /// The paid period has not ended; undo the cancellation instead.
-    #[error("billing for this computer has not ended yet; undo the cancellation instead")]
-    BillingNotEnded,
-    /// A restore must make the computer billed or comped again.
-    #[error("a restored computer must be billed or comped")]
-    InvalidRestore,
-    /// The subscription is past due beyond its grace.
-    #[error("the team subscription is past due; update the payment method first")]
-    PastDue,
-    /// The purchase's charge has not settled yet.
-    #[error("this computer's payment is still being confirmed")]
-    PaymentPending,
+    /// A service-only update or its recovery currently holds the guest.
+    #[error("a runtime update or recovery is holding this computer")]
+    RuntimeUpdateInProgress,
     /// Only a computer whose guest exists can move to another host.
     #[error("this computer cannot move to another host now")]
     NotMovable,
@@ -210,16 +123,8 @@ pub enum TimerKind {
     PowerOnRetry,
     /// Another computer on the host released awake units.
     CapacityChanged,
-    /// The end of a canceled computer's paid period.
-    BillingEnds,
-    /// The end of the past-due grace.
-    PastDueGrace,
-    /// The retained disk may now be deleted.
-    RetentionExpired,
     /// The agent teammate's time to report online is up.
     AgentStartDue,
-    /// The purchase request's time to answer its charge is up.
-    ChargeUnsettled,
     /// Send the agent teammate's hand-off again.
     AgentRedeliver,
 }
@@ -232,11 +137,7 @@ impl TimerKind {
             Self::RestartDue => Event::RestartDue,
             Self::PowerOnRetry => Event::PowerOnRetry,
             Self::CapacityChanged => Event::CapacityChanged,
-            Self::BillingEnds => Event::BillingEnds,
-            Self::PastDueGrace => Event::PastDueGrace,
-            Self::RetentionExpired => Event::RetentionExpired,
             Self::AgentStartDue => Event::AgentStartDue,
-            Self::ChargeUnsettled => Event::ChargeUnsettled,
             Self::AgentRedeliver => Event::AgentRedeliver,
         }
     }
@@ -280,12 +181,6 @@ pub enum Effect {
         /// Host holding the computer.
         host: HostId,
     },
-    /// Remove this computer's own item from the team subscription, without
-    /// proration. An item or subscription already gone counts as removed.
-    RemoveBillingItem {
-        /// The item to remove.
-        subscription_item: SubscriptionItemId,
-    },
     /// Delete the computer's harness and its credential.
     RevokeHarness,
     /// Fire `kind` at `at`, replacing a pending timer of that kind. Timers
@@ -311,27 +206,9 @@ pub enum Effect {
     /// macrod, which starts it. Sent on each connection while the agent
     /// hasn't reported online.
     DeliverAgent,
-    /// Refund the purchase of a computer released after failing its first
-    /// start, then remove its item without proration.
-    RefundPurchase {
-        /// The computer's item, still on the subscription.
-        subscription_item: SubscriptionItemId,
-    },
     /// Take back the agent teammate a released computer was bought for, if
     /// it was bought for one: its seat, membership, keys and repository.
     UndoAgentInvite,
-    /// Charge a just-bought computer whose purchase request could not: its
-    /// item at the saved price plus the [`Billing::Charging`] extra items,
-    /// under the purchase's one key, so a replay never charges twice. The
-    /// last attempt settles the add for good. Answers with
-    /// [`Event::ChargeSucceeded`] or [`Event::ChargeFailed`].
-    Charge,
-    /// Fence the charge of a computer released while it was charging, so no
-    /// replay can send it, and deal with an item that landed anyway.
-    SettleCharge {
-        /// What to do with a landed item.
-        landed: LandedCharge,
-    },
 }
 
 /// How a computer's first setup ended, as its buyer hears it.
@@ -348,8 +225,8 @@ pub enum SetupOutcome {
         /// When setup gave up; tells one attempt's failure from the next.
         failed_at: DateTime<Utc>,
     },
-    /// Setup gave up a second time, so the computer was released, its
-    /// purchase refunded and an agent teammate it was bought for taken back.
+    /// Setup gave up a second time, so the computer was released and an
+    /// agent teammate it was bought for taken back.
     Released {
         /// Why the last attempt failed, as the team sees it.
         failure: Failure,
@@ -369,13 +246,9 @@ impl Effect {
         )
     }
 
-    /// Which worker carries the effect out. Billing runs where Stripe lives.
+    /// Which worker carries the effect out.
     pub fn worker(&self) -> EffectWorker {
         match self {
-            Self::RemoveBillingItem { .. }
-            | Self::RefundPurchase { .. }
-            | Self::Charge
-            | Self::SettleCharge { .. } => EffectWorker::Billing,
             Self::ScheduleTimer { .. } => EffectWorker::Timers,
             Self::Create { .. }
             | Self::Start { .. }
@@ -402,8 +275,6 @@ impl Effect {
 pub enum EffectWorker {
     /// Executes guest operations.
     Fleet,
-    /// Executes subscription operations.
-    Billing,
     /// Takes back agent teammates; runs where the agent teammates domain is.
     Agents,
     /// Persists scheduled lifecycle events.
