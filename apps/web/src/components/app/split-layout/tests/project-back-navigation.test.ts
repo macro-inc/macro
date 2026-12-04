@@ -3,6 +3,7 @@ import {
   createMemoryPaneStore,
   createSplitRouter,
   type Entry,
+  type PaneId,
   type SplitRoutes,
 } from '@app/lib/split-router';
 import { createTestPolicy } from '@app/lib/split-router/tests/fixtures';
@@ -10,6 +11,7 @@ import { paneRoute } from '@app/routes/app-route';
 import {
   appRoute,
   homeSplitRoute,
+  legacyContentRoute,
   notFoundRoute,
   projectDetailRoute,
   projectTaskRoute,
@@ -71,6 +73,7 @@ const routes: SplitRoutes = {
             { ...projectDetailRoute, children: [projectTaskRoute] },
           ],
         },
+        legacyContentRoute,
         notFoundRoute,
       ],
     },
@@ -98,25 +101,34 @@ function openPane(url: string) {
   const pane = router.panes()[0]!;
   const describeEntry = (entry: Entry) => {
     const leaf = entry.location.route.matches.at(-1)!;
-    if (leaf.id !== 'tasks-project') return leaf.id;
-    return `${leaf.params.projectId}/${leaf.params.section}`;
+    if (leaf.id === 'tasks-project')
+      return `${leaf.params.projectId}/${leaf.params.section}`;
+    if (leaf.id === 'legacy-content')
+      return `${leaf.params.type}:${leaf.params.id}`;
+    return leaf.id;
+  };
+  /** A pane's history, and where its cursor is. */
+  const history = (of: PaneId = pane) => {
+    const snapshot = router.history(of)!;
+    return {
+      entries: snapshot.entries.map(describeEntry),
+      current: describeEntry(snapshot.entries[snapshot.index]!),
+    };
   };
   return {
     router,
     pane,
     open: (path: string) => router.navigatePane(pane, path),
-    /** The pane's history, and where its cursor is. */
-    history: () => {
-      const snapshot = router.history(pane)!;
-      return {
-        entries: snapshot.entries.map(describeEntry),
-        current: describeEntry(snapshot.entries[snapshot.index]!),
-      };
-    },
-    leave: (deleted: string) =>
-      leaveDeletedProject(router, pane, deleted, () =>
-        router.navigatePane(pane, '/tasks/projects', { replace: true })
-      ),
+    history,
+    /** Deletes a project from the page a pane shows. */
+    leave: (deleted: string, from: PaneId = pane) =>
+      leaveDeletedProject(router, deleted, {
+        pane: from,
+        openProjects: () =>
+          router.navigatePane(from, '/tasks/projects', { replace: true }),
+      }),
+    /** A delete that finished after its page was left. */
+    forget: (deleted: string) => leaveDeletedProject(router, deleted),
   };
 }
 
@@ -156,6 +168,54 @@ describe('leaveDeletedProject', () => {
     await pane.leave(deleted);
 
     expect(pane.history()).toEqual({
+      entries: [`${other}/overview`],
+      current: `${other}/overview`,
+    });
+  });
+
+  it('leaves a project opened through a link on a touch device', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.open(`/initiative/${deleted}`);
+    expect(pane.history().current).toBe(`initiative:${deleted}`);
+
+    await pane.leave(deleted);
+
+    expect(pane.history()).toEqual({
+      entries: ['tasks-projects'],
+      current: 'tasks-projects',
+    });
+  });
+
+  it('drops the project from a page left before the delete finished', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.open(`/tasks/projects/${deleted}/overview`);
+    await pane.router.navigatePane(pane.pane, -1);
+
+    await pane.forget(deleted);
+
+    expect(pane.history()).toEqual({
+      entries: ['tasks-projects'],
+      current: 'tasks-projects',
+    });
+  });
+
+  it('drops the project from the other splits too', async () => {
+    const pane = openPane(`/tasks/projects/${deleted}/overview`);
+    await pane.open('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${other}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+    await pane.router.navigatePane(beside, `/tasks/projects/${deleted}/tasks`);
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.history()).toEqual({
+      entries: ['tasks-projects'],
+      current: 'tasks-projects',
+    });
+    expect(pane.history(beside)).toEqual({
       entries: [`${other}/overview`],
       current: `${other}/overview`,
     });

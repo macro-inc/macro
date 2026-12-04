@@ -1639,7 +1639,7 @@ set or not, as on a task. Editors can rename the project; its owner can delete i
 Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, it toasts `Deleted` and its pane goes back to what was open before
 the project (the Projects list when nothing was), and Back and Forward no
-longer reach it.
+longer reach it in any split.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

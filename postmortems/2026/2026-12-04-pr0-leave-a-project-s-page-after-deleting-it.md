@@ -43,8 +43,10 @@ callback before sending and reads nothing of the project afterwards; on success
 the menu shows the shared "Deleted" toast and hands the id to the page. The
 page, if it still shows that project, goes back the way the project's own Back
 does, or to the Projects list with nothing before it, and removes the project's
-entries from the pane's history so Back and Forward never reopen it
-(`leaveDeletedProject`). Previews keep their own close.
+entries (its sections, its tasks, and the initiative link touch devices keep)
+from every pane's history, also when the page was left before the delete
+finished, so Back and Forward never reopen it (`leaveDeletedProject`).
+Previews keep their own close.
 
 ## How it was found
 
@@ -56,13 +58,13 @@ title menu stayed on the unavailable page with the stale read in the console.
 `delete-shown-project.test.ts` mounts the delete under a real non-keyed
 `<Show>` whose project disappears during the delete, which fails with the old
 post-await read. `project-back-navigation.test.ts` drives the real split
-router and checks where the pane lands and that no entry still shows the
-deleted project.
+router and checks where the pane lands and that no pane's history still shows
+the deleted project, including a touch device's initiative link.
 
 ## Prior art
 
-- #322: deleted items are filtered out of split histories so Back never opens
-  them; the project page now does the same for its own entries.
+- #322: deleted items are filtered out of every split's history so Back never
+  opens them; a project deleted from its own page now is too.
 - #13063: a stale read from a non-keyed `<Match>` after an update; capture what
   you need before the update, as this delete now does.
 - #13657: a post-action exit on phones goes through one helper; the project

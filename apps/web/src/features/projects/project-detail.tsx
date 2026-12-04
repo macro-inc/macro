@@ -165,6 +165,11 @@ function ProjectDetailHost(props: ProjectDetailProps) {
       },
     });
   };
+  const openProjects = () =>
+    navigate(
+      { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },
+      { replace: true }
+    );
   const canCreateTask = () => {
     const project = source.project();
     return project !== undefined && canEditProject(project);
@@ -181,17 +186,14 @@ function ProjectDetailHost(props: ProjectDetailProps) {
     onSectionChange: section,
     onShare: openShare,
     onDelete: (projectId) => {
-      if (!mounted || props.route.id !== projectId) return;
-      if (props.onDelete) return props.onDelete();
-      fireAndForget(
-        leaveDeletedProject(router, paneOf(panel.handle.id), projectId, () =>
-          navigate(
-            { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },
-            { replace: true }
-          )
-        ),
-        'projects'
-      );
+      const shown = mounted && props.route.id === projectId;
+      const closePreview = shown ? props.onDelete : undefined;
+      closePreview?.();
+      const page =
+        shown && !closePreview
+          ? { pane: paneOf(panel.handle.id), openProjects }
+          : undefined;
+      fireAndForget(leaveDeletedProject(router, projectId, page), 'projects');
     },
     hotkeyScope: panel.splitHotkeyScope,
   };
