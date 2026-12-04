@@ -879,6 +879,7 @@ fn entries_of(task_id: &str) -> TimeTrackingChange {
     TimeTrackingChange {
         timer: false,
         task_id: Some(task_id.to_string()),
+        planned_sessions: false,
     }
 }
 
@@ -886,6 +887,7 @@ fn timer_with(saved_on: Option<&str>) -> TimeTrackingChange {
     TimeTrackingChange {
         timer: true,
         task_id: saved_on.map(str::to_string),
+        planned_sessions: false,
     }
 }
 

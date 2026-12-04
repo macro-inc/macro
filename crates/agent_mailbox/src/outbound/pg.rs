@@ -1,6 +1,7 @@
 //! Postgres storage for agent mailboxes, their send counts and queued
 //! sends, and the received-mail outbox.
 
+mod addresses;
 mod arrivals;
 #[cfg(test)]
 mod test;
