@@ -39,6 +39,7 @@ import { type DriverPorts, driverPorts, refusal } from './driver.ts';
 import { type BrowserExit, exitReader } from './exit.ts';
 import { writeField } from './fast/platform.ts';
 import { withMandate } from './mandate.ts';
+import { useApproval } from '../approvals/context.ts';
 import { browserSession } from './session.ts';
 import { screenArgv } from './shot.ts';
 
@@ -279,6 +280,8 @@ const makePorts = (base: Base): BrowserPorts => {
     captureScreen,
     keyDelayMs: async () =>
       (await behaviorSettings.read()).settings.typingKeyDelayMs,
+    useApproval: (approval, danger) =>
+      useApproval(base.macro, approval, danger),
   });
   const guarded = (action: Step, parent?: string) =>
     busy.hold(() =>

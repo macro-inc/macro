@@ -150,6 +150,15 @@ import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { restoredHandlers } from './events/handlers/restored.ts';
 import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import {
+  approvalsHandlers,
+  noteApprovals,
+} from './events/handlers/approvals.ts';
+import { approvalsContext } from './capabilities/approvals/context.ts';
+import {
+  approvalsCapabilities,
+  type Needs as ApprovalsNeeds,
+} from './capabilities/approvals/index.ts';
 import { selfHandlers } from './events/handlers/self.ts';
 import { statusHandlers } from './events/handlers/status.ts';
 import { showJobs } from './events/handlers/steer.ts';
@@ -316,6 +325,7 @@ export const assistant = (
     clock: base.clock,
   });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const approvals = approvalsContext(base, scheduled.decorations.schedules);
   // A value the browser reads in this process (saveToVault) is stored here.
   const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
@@ -504,6 +514,9 @@ export const assistant = (
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
+    .use(approvals)
+    .use(approvalsCapabilities)
+    .use(approvalsHandlers(scheduled))
     .use(credentials)
     .use(credentialsEvents)
     .use(credentialsCapabilities)
@@ -546,6 +559,7 @@ export const assistant = (
           PeopleContext &
           ChatContext &
           SecretsNeeds &
+          ApprovalsNeeds &
           SkillsContext &
           SteerNeeds &
           AboutNeeds &
@@ -557,6 +571,7 @@ export const assistant = (
         showJobs,
         showPeople,
         noteAccess,
+        noteApprovals,
         showSkills,
       ])
     );
