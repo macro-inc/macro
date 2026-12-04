@@ -69,6 +69,7 @@ export function ProjectsList(props: ProjectsListProps) {
     scopeId: props.scopeId,
     enabled: props.isActive,
     scrollHandle: virtualizer,
+    element: () => grid,
     activation: {
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open project in new split',
