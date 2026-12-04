@@ -6,7 +6,7 @@ area: "email"
 crates:
   - "web"
 paths:
-  - "apps/web/AGENTS.md"
+  - "apps/web/src/features/email-view/AGENTS.md"
   - "apps/web/src/features/next-soup/trash-emails.test.ts"
   - "apps/web/src/lib/graphql-cache/session-generation.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.test.ts"
