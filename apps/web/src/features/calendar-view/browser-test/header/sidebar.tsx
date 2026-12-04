@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../../index.css';
+import { ItemDndProvider } from '@app/components/app/ItemDragAndDrop';
 import {
   type CalendarNavigationContext,
   CalendarNavigationProvider,
@@ -46,16 +47,18 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
 
-/** The real desktop calendar sidebar, in a 260px aside. */
+/** The real desktop calendar sidebar, in a 260px aside, inside the app's drag provider. */
 function Fixture() {
   return (
-    <div class="flex h-screen bg-page">
-      <div data-fixture-pane="sidebar" class="flex w-[260px] flex-col">
-        <CalendarNavigationProvider value={navigation}>
-          <CalendarSidebar />
-        </CalendarNavigationProvider>
+    <ItemDndProvider>
+      <div class="flex h-screen bg-page">
+        <div data-fixture-pane="sidebar" class="flex w-[260px] flex-col">
+          <CalendarNavigationProvider value={navigation}>
+            <CalendarSidebar />
+          </CalendarNavigationProvider>
+        </div>
       </div>
-    </div>
+    </ItemDndProvider>
   );
 }
 
