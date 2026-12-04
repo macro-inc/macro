@@ -1,9 +1,9 @@
 # openbao stack
 
-Hosted OpenBao for Passwords, dev only for now. Mid-move to the `macro-openbao` account, two
-vaults exist: legacy (`index.ts`: Fargate, Raft on EFS, internal ALB in the shared VPC,
-serving DSS) and its prod-shaped replacement (`vault.ts`: EC2 Raft nodes on EBS, an NLB
-DSS reaches over PrivateLink). Ops: `README.md`; deploys:
+Hosted OpenBao for Passwords; `dev` and `prod` differ only in stack config. Each runs
+`vault.ts` in `macro-openbao` (EC2 Raft nodes on EBS, an NLB DSS reaches over PrivateLink,
+snapshots to an Object-Locked bucket); dev keeps the legacy Fargate vault
+(`legacy-vault.ts`) until DSS moves. Ops: `README.md`; deploys:
 [the Pulumi rule](../../../.agents/rules/infra/pulumi.md).
 
 ## Checks

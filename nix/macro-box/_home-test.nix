@@ -1,7 +1,8 @@
 # A teammate's own tools with Home Manager (`_home.nix`), as the teammate
 # uses them: the starter's `home/` in its brain checkout, `home-manager
 # switch --flake` run in its sandbox's view of the machine, generations,
-# rollback by activating an older one, a reboot, and an image update.
+# rollback by activating an older one, a reboot, and an image update after
+# which the computer switches to the brain's configuration again itself.
 #
 # The VM has no network, so the two generations the test switches to are
 # built on the host from the same inputs (this repository's nixpkgs and Home
@@ -151,7 +152,7 @@ pkgs.testers.runNixOSTest {
         agent.succeed("journalctl -b -u macro-home-activate.service | grep -q 'macro-home: activated home-manager-'")
         as_agent("hello && ! command -v cowsay")
 
-    with subtest("after an image update the next switch builds it again"):
+    with subtest("after an image update the computer switches to the brain's configuration again"):
         # An update replaces the root disk, and the store with it: here the
         # generation and the profile its packages are installed in (the
         # packages themselves stay, referenced by older generations).
@@ -162,10 +163,21 @@ pkgs.testers.runNixOSTest {
         agent.shutdown()
         agent.start()
         boot()
-        assert agent.succeed(f"cat {status}").strip() == "needs-switch"
-        as_agent("! hello")
-        as_agent(f"home-manager switch --flake {workspace}/home")
+        agent.succeed("journalctl -b -u macro-home-activate.service | grep -q 'is not on this image.s disk'")
+        # The rebuild switches to what the brain has committed (the second
+        # home.nix), not the generation that was rolled back to.
+        agent.wait_for_unit("macro-home-rebuild.service")
+        agent.succeed("journalctl -b -u macro-home-rebuild.service | grep -q 'macro-home: rebuilt and activated'")
+        assert agent.succeed(f"cat {status}").strip() == "active"
         assert "moo" in as_agent("cowsay moo")
         assert "Hello, world!" in as_agent("hello")
+
+    with subtest("a boot with nothing to rebuild leaves the generation alone"):
+        agent.shutdown()
+        agent.start()
+        boot()
+        agent.wait_for_unit("macro-home-rebuild.service")
+        assert agent.succeed(f"cat {status}").strip() == "active"
+        agent.fail("journalctl -b -u macro-home-rebuild.service | grep -q 'macro-home: rebuilt'")
   '';
 }
