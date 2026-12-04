@@ -233,9 +233,16 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const deviceValues = createCalendarEventToEditorInitialValues(
     props.initialData
   );
+  const time = props.initialData.time;
   const zoneValues = isSameTimeZone(eventZone, deviceTimeZone() ?? '')
     ? undefined
-    : inTimeZoneKeepingMoments(deviceValues, eventZone);
+    : inTimeZoneKeepingMoments(
+        deviceValues,
+        eventZone,
+        time.kind === 'timed'
+          ? { start: new Date(time.startsAt), end: new Date(time.endsAt) }
+          : undefined
+      );
   const formOptions: CreateCalendarEventFormControllerOptions = {
     initialValue: zoneValues ?? deviceValues,
     calendarOptions,

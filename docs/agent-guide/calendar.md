@@ -1126,7 +1126,8 @@ the connection, provides `Back to app`, and restores the previous layout on comp
 It applies the grant even if the old inbox list is still loading.
 
 An AI event draft shows and edits its times in the zone the agent gave it, or
-the person's own when it gave none, as the composer does a new event: a device
+the person's own when it gave none, as the composer does a new event (a time in
+that zone's repeated daylight-saving hour stays in the device's zone): a device
 in another zone still reads the agent's noon New York as noon New York, with
 its repeat rule's weekday there, and creating it keeps the agent's zone unless
 the person changed it.
