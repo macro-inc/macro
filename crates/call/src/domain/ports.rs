@@ -33,13 +33,14 @@ use super::meetings::{
 use super::models::{
     ActiveCallSummary, ActiveCallsResponse, AddParticipantError, ArchivedCall, Call,
     CallActiveResponse, CallError, CallParticipant, CallRecord, CallRecordPreview,
-    CallRecordTranscriptSegment, CallRecordingResumed, CallRecordingSettings, CallRecordingState,
-    CallRecordingStopped, CallTokenResponse, CallTranscriptCustomSpeakerResult, CallWebhookEvent,
-    EgressS3Config, EnrichedCallTranscript, GetBatchCallRecordPreviewRequest,
-    GetBatchCallRecordPreviewResponse, GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse,
-    LiveCallParticipant, LiveCallParticipantsResponse, LiveCallsResponse, RecordingPartFile,
-    ResumedCallRecording, RingStatusResponse, RtcRoom, StoppedCallRecording,
-    TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
+    CallRecordTranscriptSegment, CallRecordingDiscarded, CallRecordingResumed,
+    CallRecordingSettings, CallRecordingState, CallRecordingStopped, CallTokenResponse,
+    CallTranscriptCustomSpeakerResult, CallWebhookEvent, DiscardedCallRecording, EgressS3Config,
+    EnrichedCallTranscript, GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse,
+    GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse, LiveCallParticipant,
+    LiveCallParticipantsResponse, LiveCallsResponse, RecordingPartFile, ResumedCallRecording,
+    RingStatusResponse, RtcRoom, StoppedCallRecording, TranscriptSegmentRequest, VerifiedRingToken,
+    VoipPushPayloadRequest,
 };
 
 /// Repository port for persisting call state to the database.
@@ -233,6 +234,18 @@ pub trait CallRepository: Send + Sync + 'static {
         call_id: &Uuid,
     ) -> impl Future<Output = Result<Option<StoppedCallRecording>, Self::Err>> + Send;
 
+    /// Stop an active call's recording as [`Self::mark_recording_stopped`]
+    /// does, then discard everything recorded or transcribed before now:
+    /// every part is marked discarded, the call forgets its own recording
+    /// (part 0's), and its transcript segments are deleted. Returns `None`
+    /// when no active call has this id. A recorder that finishes later finds
+    /// its part discarded, and a transcript segment that began before the
+    /// discard is refused, so neither reaches the record.
+    fn discard_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<DiscardedCallRecording>, Self::Err>> + Send;
+
     /// Resume an active call's stopped recording in a new part starting now.
     /// Returns `None` when no active call has this id.
     fn resume_recording(
@@ -250,8 +263,8 @@ pub trait CallRepository: Send + Sync + 'static {
         egress_id: &str,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Hold an active call's recording for one stop or resume, for at most
-    /// `RECORDING_CHANGE_LEASE`. Returns when the hold expires, which also
+    /// Hold an active call's recording for one stop, discard or resume, for
+    /// at most `RECORDING_CHANGE_LEASE`. Returns when the hold expires, which also
     /// names it, or `None` while another change holds it or when no active
     /// call has this id.
     fn claim_recording_change(
@@ -259,8 +272,8 @@ pub trait CallRepository: Send + Sync + 'static {
         call_id: &Uuid,
     ) -> impl Future<Output = Result<Option<DateTime<Utc>>, Self::Err>> + Send;
 
-    /// Let go of the hold that expires `until`, so the next stop or resume of
-    /// the call's recording may go ahead. A hold that already expired and
+    /// Let go of the hold that expires `until`, so the next stop, discard or
+    /// resume of the call's recording may go ahead. A hold that already expired and
     /// was taken by another change stays with it.
     fn release_recording_change(
         &self,
@@ -457,8 +470,8 @@ pub trait CallRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Store the file of a part's recorder (by egress ID). Returns the
-    /// part's call, with its channel once the call is archived, or `None`
-    /// when no part has this recorder.
+    /// part's call, with its channel once the call is archived, and whether
+    /// the part was discarded, or `None` when no part has this recorder.
     fn set_recording_part_key(
         &self,
         egress_id: &str,
@@ -496,7 +509,10 @@ pub trait CallRepository: Send + Sync + 'static {
 
     /// Insert a transcript segment for an active call. When `voice_id` is
     /// `Some`, it's stored on the row so the call-finished pipeline can
-    /// resolve the speaker to a macro user.
+    /// resolve the speaker to a macro user. Stores nothing for a call that
+    /// is no longer active, or a segment that began before the owner
+    /// discarded the recording: a discard racing this write either sees the
+    /// segment and deletes it, or the write sees the discard.
     fn create_transcript_segment(
         &self,
         call_id: &Uuid,
@@ -979,6 +995,13 @@ pub trait CallRtcClient: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
     /// Tell everyone connected to a room, and whoever connects later, that
+    /// its recording stopped and everything recorded so far was discarded.
+    fn announce_recording_discarded(
+        &self,
+        room_name: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Tell everyone connected to a room, and whoever connects later, that
     /// its recording resumed, and whether those who never agreed to be
     /// recorded must agree again before anything of theirs is published.
     fn announce_recording_resumed(
@@ -1011,6 +1034,15 @@ pub trait CallService: Send + Sync + 'static {
         actor: MacroUserIdStr<'a>,
         call_id: Uuid,
     ) -> impl Future<Output = Result<CallRecordingStopped, CallError>> + Send;
+    /// Stop recording and transcribing a live call the actor owns, and delete
+    /// everything recorded and transcribed so far. The owner may resume it
+    /// afterwards, from then on. Discarding again answers with the first
+    /// discard and redoes its steps.
+    fn discard_call_recording<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+        call_id: Uuid,
+    ) -> impl Future<Output = Result<CallRecordingDiscarded, CallError>> + Send;
     /// Resume recording and transcribing a live call the actor owns, after
     /// they stopped it, from now on in a new part. Resuming again answers
     /// with the same resume.

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET recording_key = $2\n             WHERE egress_id = $1\n            RETURNING call_id, discarded_at IS NOT NULL AS \"discarded!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "call_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "discarded!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "10579ad7dfb0286e766884a3e4fc93a6d02adb6bfcaee287d0522a422cc05786"
+}

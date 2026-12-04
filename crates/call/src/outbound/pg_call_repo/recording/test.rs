@@ -451,6 +451,7 @@ async fn the_parts_reach_the_archived_record_with_files_that_finish_late(
         file,
         RecordingPartFile {
             call_id: id,
+            discarded: false,
             archived: true,
             channel_id: Some(CH2),
         }
@@ -656,5 +657,197 @@ async fn a_call_stopped_without_parts_resumes_with_part_0_from_its_row(
     );
     let recording = repo.get_call_recording(&id).await?.expect("live call");
     assert!(recording.is_recording());
+    Ok(())
+}
+
+fn segment_said_at(
+    id: &str,
+    content: &str,
+    at: chrono::DateTime<chrono::Utc>,
+) -> TranscriptSegmentRequest {
+    serde_json::from_value(serde_json::json!({
+        "segmentId": id,
+        "speakerId": USER_B.as_ref(),
+        "content": content,
+        "startedAt": at,
+        "endedAt": at,
+        "isFinal": true,
+    }))
+    .expect("valid segment")
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_discard_keeps_nothing_recorded_before_it_and_a_resume_records_afresh(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let id = recorded_call(&repo).await?;
+    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
+    repo.create_transcript_segment(&id, &segment("s1", "before the stop"), None)
+        .await?;
+    repo.mark_recording_stopped(&id).await?.expect("live call");
+    assert!(
+        repo.set_active_call_recording_key("egress-0", "room/part-0.mp4")
+            .await?
+    );
+    started(repo.resume_recording(&id).await?);
+    assert!(repo.attach_recording_part(&id, 1, "egress-1").await?);
+    repo.create_transcript_segment(&id, &segment("s2", "after the resume"), None)
+        .await?;
+
+    let discarded = repo.discard_recording(&id).await?.expect("live call");
+    assert!(discarded.newly_discarded);
+    assert_eq!(discarded.parts, 2);
+    assert_eq!(discarded.transcript_segments, 2);
+    assert_eq!(
+        discarded.recording_keys,
+        vec!["room/part-0.mp4".to_string()]
+    );
+
+    let recording = repo.get_call_recording(&id).await?.expect("live call");
+    assert!(
+        recording.is_stopped(),
+        "the discard stops the part recording now"
+    );
+    assert!(recording.is_discarded());
+    assert_eq!(recording.discarded_at, Some(discarded.discarded_at));
+    assert!(recording.stopped_at <= recording.discarded_at);
+    let live = repo.get_call_by_id(&id).await?.expect("live");
+    assert_eq!(live.egress_id, None, "the call forgets part 0's recorder");
+    let record = repo
+        .get_call_record_by_call_id(&id)
+        .await?
+        .expect("live record");
+    assert_eq!(record.recording_key, None);
+    assert!(record.recording_parts.is_empty());
+    assert!(record.transcript.is_empty());
+
+    // Asking again answers with the first discard, and the files again.
+    let again = repo.discard_recording(&id).await?.expect("live call");
+    assert!(!again.newly_discarded);
+    assert_eq!(again.discarded_at, discarded.discarded_at);
+    assert_eq!(again.transcript_segments, 0);
+    assert_eq!(again.recording_keys, discarded.recording_keys);
+
+    // A resume records from then on, in a part after the discarded ones.
+    let part_2 = started(repo.resume_recording(&id).await?);
+    assert_eq!(part_2.part_index, 2);
+    assert!(part_2.started_at >= discarded.discarded_at);
+    assert!(repo.attach_recording_part(&id, 2, "egress-2").await?);
+    let recording = repo.get_call_recording(&id).await?.expect("live call");
+    assert!(recording.is_recording());
+    assert!(!recording.is_discarded());
+    repo.create_transcript_segment(&id, &segment("s3", "after the discard"), None)
+        .await?;
+
+    repo.archive_call(&id).await?;
+    repo.set_recording_part_key("egress-2", "room/part-2.mp4")
+        .await?
+        .expect("part 2");
+    let record = repo
+        .get_call_record_by_call_id(&id)
+        .await?
+        .expect("archived record");
+    assert_eq!(record.egress_id, None);
+    assert_eq!(record.recording_key, None);
+    assert_eq!(record.preview_key, None);
+    let parts: Vec<_> = record
+        .recording_parts
+        .iter()
+        .map(|part| (part.index, part.recording_key.as_deref()))
+        .collect();
+    assert_eq!(parts, vec![(2, Some("room/part-2.mp4"))]);
+    let transcript: Vec<_> = record
+        .transcript
+        .iter()
+        .map(|segment| segment.content.as_str())
+        .collect();
+    assert_eq!(transcript, vec!["after the discard"]);
+
+    assert_eq!(repo.discard_recording(&id).await?, None, "only a live call");
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_recorder_that_finishes_after_the_discard_finds_its_part_discarded(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let id = recorded_call(&repo).await?;
+    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
+    let discarded = repo.discard_recording(&id).await?.expect("live call");
+    assert!(discarded.recording_keys.is_empty());
+
+    // Its file lands after the discard, once the call is archived too.
+    repo.archive_call(&id).await?;
+    assert_eq!(
+        repo.set_recording_part_key("egress-0", "room/part-0.mp4")
+            .await?
+            .map(|file| file.discarded),
+        Some(true)
+    );
+    assert!(
+        !repo
+            .set_active_call_recording_key("egress-0", "room/part-0.mp4")
+            .await?
+    );
+    assert_eq!(repo.get_call_record_by_egress_id("egress-0").await?, None);
+    assert!(!repo.attach_meeting_recording(&id, "egress-0").await?);
+    let record = repo
+        .get_call_record_by_call_id(&id)
+        .await?
+        .expect("archived record");
+    assert_eq!(record.egress_id, None);
+    assert_eq!(record.recording_key, None);
+    assert!(record.recording_parts.is_empty());
+
+    // Deleting the record still finds the file, to delete it again.
+    let deleted = repo.delete_call_record(&id).await?.expect("deleted");
+    assert_eq!(
+        deleted.part_recording_keys,
+        vec!["room/part-0.mp4".to_string()]
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_transcript_segment_said_before_the_discard_is_refused_however_late_it_arrives(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let id = recorded_call(&repo).await?;
+    let said_before = chrono::Utc::now();
+    let discarded = repo.discard_recording(&id).await?.expect("live call");
+
+    // Its ingest checked the recording before the discard and writes after.
+    repo.create_transcript_segment(
+        &id,
+        &segment_said_at("late", "said before", said_before),
+        None,
+    )
+    .await?;
+    let after = discarded.discarded_at + chrono::Duration::seconds(1);
+    repo.create_transcript_segment(&id, &segment_said_at("next", "said after", after), None)
+        .await?;
+
+    let record = repo
+        .get_call_record_by_call_id(&id)
+        .await?
+        .expect("live record");
+    let transcript: Vec<_> = record
+        .transcript
+        .iter()
+        .map(|segment| segment.content.as_str())
+        .collect();
+    assert_eq!(transcript, vec!["said after"]);
     Ok(())
 }

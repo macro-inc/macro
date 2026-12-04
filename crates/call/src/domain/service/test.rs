@@ -282,6 +282,10 @@ impl CallRtcClient for MockRtcClient {
         unreachable!("announce_recording_stopped not exercised by these tests")
     }
 
+    async fn announce_recording_discarded(&self, _room_name: &str) -> anyhow::Result<()> {
+        unreachable!("announce_recording_discarded not exercised by these tests")
+    }
+
     async fn announce_recording_resumed(
         &self,
         _room_name: &str,

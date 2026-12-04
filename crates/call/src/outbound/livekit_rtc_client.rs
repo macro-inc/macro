@@ -588,6 +588,16 @@ impl CallRtcClient for LivekitRtcClient {
     }
 
     #[tracing::instrument(err, skip(self))]
+    async fn announce_recording_discarded(&self, room_name: &str) -> anyhow::Result<()> {
+        ignore_not_found(
+            self.room_client
+                .update_room_metadata(room_name, RECORDING_DISCARDED_ROOM_METADATA)
+                .await
+                .map(drop),
+        )
+    }
+
+    #[tracing::instrument(err, skip(self))]
     async fn announce_recording_resumed(
         &self,
         room_name: &str,
@@ -710,6 +720,13 @@ fn is_egress_already_ended(error: &ServiceError) -> bool {
 /// whoever connects later, that the recording stopped. Call rooms carry no
 /// other metadata. The web app reads `recordingStopped`.
 const RECORDING_STOPPED_ROOM_METADATA: &str = r#"{"recordingStopped":true}"#;
+
+/// Room metadata that tells every client in the room that the recording
+/// stopped and everything recorded so far was deleted, so the call is not
+/// recorded rather than paused. The web app reads `recordingDiscarded`; a
+/// resume's metadata replaces it.
+const RECORDING_DISCARDED_ROOM_METADATA: &str =
+    r#"{"recordingStopped":true,"recordingDiscarded":true}"#;
 
 /// Room metadata that tells every client in the room that the recording
 /// resumed, and whether someone who never agreed to be recorded must agree

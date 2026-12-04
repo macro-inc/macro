@@ -59,8 +59,8 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingResumed,
-    CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingDiscarded,
+    CallRecordingResumed, CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
     CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
     GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
     JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
@@ -804,6 +804,14 @@ impl<
         self.stop_recording(actor, call_id).await
     }
 
+    async fn discard_call_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingDiscarded, CallError> {
+        self.discard_recording(actor, call_id).await
+    }
+
     async fn resume_call_recording(
         &self,
         actor: MacroUserIdStr<'_>,
@@ -1221,6 +1229,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -1475,6 +1484,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -2019,6 +2029,27 @@ impl<
                     .set_recording_part_key(egress_id, recording_key)
                     .await
                     .map_err(|e| CallError::Internal(e.into()))?;
+
+                // A recorder of a stretch its owner discarded: its file is
+                // deleted, never attached or announced. A failed delete fails
+                // the webhook, and its part keeps the key for a retry.
+                if part.is_some_and(|part| part.discarded) {
+                    let files = self
+                        .delete_recording_files(&[recording_key.to_string()], &[])
+                        .await;
+                    tracing::info!(
+                        egress_id,
+                        files_deleted = files.deleted,
+                        files_failed = files.failed,
+                        "deleted the file of a discarded recording"
+                    );
+                    if files.failed > 0 {
+                        return Err(CallError::Internal(anyhow::anyhow!(
+                            "failed to delete the file of a discarded recording"
+                        )));
+                    }
+                    return Ok(());
+                }
 
                 // Find the archived call record by egress_id and update the recording key.
                 if let Some((call_id, channel_id)) = self

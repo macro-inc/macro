@@ -38,9 +38,9 @@ use crate::domain::models::{
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
     CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingPart,
     CallRecordingSettings, CallRecordingState, CustomSpeakerAssignment,
-    DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
-    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
-    StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
+    DeletedCallRecordStorageKeys, DiscardedCallRecording, EditCallRecordRepoArgs,
+    EnrichedCallTranscript, RecordingPartFile, RecordingPartStarted, RecordingPeriod,
+    ResumedCallRecording, StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -447,6 +447,12 @@ impl CallRepository for PgCallRepo {
         call_id: &Uuid,
     ) -> Result<Option<StoppedCallRecording>, Self::Err> {
         self.write_recording_stopped(call_id).await
+    }
+    async fn discard_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<DiscardedCallRecording>, Self::Err> {
+        self.write_recording_discarded(call_id).await
     }
     async fn resume_recording(
         &self,
@@ -1347,6 +1353,26 @@ impl CallRepository for PgCallRepo {
         segment: &TranscriptSegmentRequest,
         voice_id: Option<Uuid>,
     ) -> Result<(), Self::Err> {
+        // The call's row lock, which a discard takes `FOR UPDATE`: a discard
+        // under way finishes first and is read here, and one that starts
+        // later waits for this segment, and deletes it.
+        let mut tx = self.pool.begin().await?;
+        let call = sqlx::query!(
+            "SELECT recording_discarded_at FROM calls WHERE id = $1 FOR KEY SHARE",
+            call_id,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?;
+        let Some(call) = call else {
+            return Ok(());
+        };
+        if call
+            .recording_discarded_at
+            .is_some_and(|discarded_at| segment.started_at < discarded_at)
+        {
+            return Ok(());
+        }
+
         sqlx::query!(
             r#"
             INSERT INTO call_transcripts (call_id, segment_id, speaker_id, diarized_speaker_id, content, started_at, ended_at, voice_id, sequence_num)
@@ -1366,7 +1392,7 @@ impl CallRepository for PgCallRepo {
             segment.ended_at,
             voice_id,
         )
-        .execute(&self.pool)
+        .execute(tx.as_mut())
         .await?;
 
         // The agent's first-audio-frame wall-clock is a more accurate
@@ -1389,6 +1415,7 @@ impl CallRepository for PgCallRepo {
                 UPDATE call_recording_parts
                 SET recording_started_at = $1
                 WHERE call_id = $2
+                  AND discarded_at IS NULL
                   AND started_at <= $1
                   AND (stopped_at IS NULL OR $1 < stopped_at)
                   AND (
@@ -1400,9 +1427,9 @@ impl CallRepository for PgCallRepo {
                 stream_started_at,
                 call_id,
             )
-            .execute(&self.pool)
+            .execute(tx.as_mut())
             .await?;
-            let active = sqlx::query!(
+            sqlx::query!(
                 r#"
                 UPDATE calls
                 SET recording_started_at = $1
@@ -1420,38 +1447,11 @@ impl CallRepository for PgCallRepo {
                 stream_started_at,
                 call_id,
             )
-            .execute(&self.pool)
+            .execute(tx.as_mut())
             .await?;
-
-            // Race fallback: if `archive_call` moved the row to `call_records`
-            // between transcript-ingest's lookup and now, the active UPDATE
-            // affects 0 rows. Apply the same conditional update to the
-            // archived row (same id is reused on archive). Mirrors
-            // `set_recording_started_at_by_egress_id`.
-            if active.rows_affected() == 0 {
-                sqlx::query!(
-                    r#"
-                    UPDATE call_records
-                    SET recording_started_at = $1
-                    WHERE id = $2
-                      AND NOT EXISTS (
-                        SELECT 1 FROM call_recording_parts
-                         WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
-                      )
-                      AND (
-                        recording_started_at IS NULL
-                        OR recording_started_at = date_trunc('second', recording_started_at)
-                        OR $1 < recording_started_at
-                      )
-                    "#,
-                    stream_started_at,
-                    call_id,
-                )
-                .execute(&self.pool)
-                .await?;
-            }
         }
 
+        tx.commit().await?;
         Ok(())
     }
 

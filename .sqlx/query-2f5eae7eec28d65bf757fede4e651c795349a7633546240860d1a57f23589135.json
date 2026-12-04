@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT recording_enabled, require_consent, recording_stopped_at FROM calls WHERE id = $1",
+  "query": "\n            SELECT recording_enabled, require_consent, recording_stopped_at, recording_discarded_at\n              FROM calls\n             WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,11 @@
         "ordinal": 2,
         "name": "recording_stopped_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "recording_discarded_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -27,8 +32,9 @@
     "nullable": [
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "f412b164fcb18cc744507b18cfdabb96bce16a4ac80b6bc353962e40c0e20030"
+  "hash": "2f5eae7eec28d65bf757fede4e651c795349a7633546240860d1a57f23589135"
 }
