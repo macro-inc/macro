@@ -33,6 +33,14 @@ export function notice(page: Page, text: string | RegExp): Locator {
   return page.getByRole('status').filter({ hasText: text });
 }
 
+/**
+ * The words a screen reader hears after a copy picked from a menu, which
+ * closes with no check and no notice (`announceCopied`): "Copied".
+ */
+export function copiedAnnouncement(page: Page): Locator {
+  return page.locator('[data-copy-announcer]');
+}
+
 /** The editor of the composer open in the thread. */
 export function replyEditor(page: Page): Locator {
   return page.getByRole('textbox', { name: /^(Reply|Forward) — / });

@@ -875,12 +875,13 @@ export const organise = {
       surface: 'SL-25',
       fn: ['F-065'],
       state:
-        "the menu stays open and the item's icon turns to a check (no toast)",
+        'the menu closes and a screen reader hears "Copied" (no check, no toast)',
       trigger: 'Copy Link / Copy ID',
       source: [
         'src/features/next-soup/actions/make-copy-link-action.ts',
         'src/features/next-soup/actions/make-copy-entity-id-action.ts',
         'src/lib/core/component/ContextMenu.tsx',
+        'src/components/ui/utils/announce-copied.ts',
       ],
     },
     {
@@ -990,9 +991,14 @@ export const organise = {
       id: 'STL-615',
       surface: 'SL-30',
       fn: ['F-065'],
-      state: 'toast "Link copied to clipboard." / "Could not copy link"',
+      state:
+        'its icon turns to a check / toast "Could not copy link"',
       trigger: 'Copy Share Link',
-      source: ['src/lib/core/util/useCopyLink.ts'],
+      source: [
+        'src/lib/core/component/TopBar/ShareButton.tsx',
+        'src/components/ui/components/CopyButton.tsx',
+        'src/lib/core/util/useCopyLink.ts',
+      ],
     },
 
     // SL-31 thread title menu
