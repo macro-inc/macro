@@ -59,7 +59,13 @@ export async function fetchCrmContacts() {
 // This fixture verifies REST/UI integration; normalized-cache fencing has separate exchange tests.
 export const prepareCrmVisibilityWrite = () => ({
   isCurrent: () => true,
-  async commit() {},
+  async commit() {
+    if (!holdRefresh) return;
+    holdRefresh = false;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  },
   async invalidate() {},
 });
 export const prepareCrmContactEdit = prepareCrmVisibilityWrite;
@@ -73,6 +79,8 @@ export const [message, setMessage] = createSignal('');
 let failNext = false;
 let release: (() => void) | undefined;
 let hold = false;
+// The refresh after a save, which keeps the change pending once it has landed.
+let holdRefresh = false;
 const params = new URLSearchParams(location.search);
 let company: CrmCompanyResponse = {
   id: 'company-1',
@@ -593,6 +601,9 @@ Object.assign(window, {
     holdNext() {
       hold = true;
     },
+    holdRefresh() {
+      holdRefresh = true;
+    },
     release() {
       release?.();
     },
@@ -619,6 +630,7 @@ declare global {
     archiveFixture: {
       failNext(): void;
       holdNext(): void;
+      holdRefresh(): void;
       release(): void;
       setRole(value: string): void;
       selectContact(value: string): void;
