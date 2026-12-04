@@ -1229,4 +1229,6 @@ mod code_mode {
         assert_eq!(receipt["status"], "succeeded", "{revised}");
         assert_eq!(receipt["result"], serde_json::json!({"data": 7}));
     }
+
+    mod flag_off;
 }
