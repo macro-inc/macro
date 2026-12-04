@@ -42,6 +42,5 @@ pool routes run in agent_harness_service. Computer lifecycle is
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
 - `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
   (agent's own key, creator's rollout) over `AgentModelCosts`.
-- `GET /team_agents/me/owner_time_zone` (`owner_time_zone`) shares that auth;
-  the owner is the inviter while on the team, else the team owner, and the zone
-  is calendar_events' one answer (`PersonTimeZones`), never a second read.
+- `GET /team_agents/me/owner_time_zone` shares that auth; the zone is
+  calendar_events' one answer (`PersonTimeZones`), never a second read.

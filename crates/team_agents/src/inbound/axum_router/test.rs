@@ -1026,7 +1026,11 @@ async fn a_team_member_reads_its_owners_time_zone() {
             }),
             "{role:?}"
         );
-        assert_eq!(*reads.0.lock().unwrap(), vec![USER_ID.to_owned()], "{role:?}");
+        assert_eq!(
+            *reads.0.lock().unwrap(),
+            vec![USER_ID.to_owned()],
+            "{role:?}"
+        );
         assert_eq!(oversight.0.load(Ordering::SeqCst), 0, "{role:?}");
     }
 }

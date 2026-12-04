@@ -76,7 +76,9 @@ export const ownerTimeZone = ({
   readonly now: () => number;
 }): OwnerTimeZone => {
   let day = zoneIn(initial);
-  let last: { readonly zone: string | undefined; readonly at: number } | undefined;
+  let last:
+    | { readonly zone: string | undefined; readonly at: number }
+    | undefined;
 
   const answer = async (): Promise<string | undefined> => {
     const zone = await read();

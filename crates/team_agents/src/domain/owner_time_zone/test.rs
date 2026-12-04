@@ -28,6 +28,7 @@ mod postgres {
     use agent_credentials::rollout::PgAgentCreators;
     use calendar_events::domain::service::CalendarService;
     use calendar_events::outbound::pg::PgCalendarRepository;
+    use chrono_tz::Tz;
     use entity_access::domain::models::EntityType;
     use feature_flags::{FlagSnapshot, FlagValue};
     use macro_db_migrator::MACRO_DB_MIGRATIONS;

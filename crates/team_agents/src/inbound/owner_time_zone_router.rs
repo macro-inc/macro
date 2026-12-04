@@ -17,7 +17,7 @@ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 
 use crate::domain::models::TeamAgentError;
-use crate::domain::owner_time_zone::{TeamAgentOwnerTimeZoneReads, OwnerTimeZone};
+use crate::domain::owner_time_zone::{OwnerTimeZone, TeamAgentOwnerTimeZoneReads};
 
 /// Router state.
 pub struct TeamAgentOwnerTimeZoneRouterState<Reads, Eas, Auth> {

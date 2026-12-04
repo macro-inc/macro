@@ -35,8 +35,6 @@ After the root `bun install` and `bun run build` in `packages/sdk`:
   `config/voice.json`: `setMySetting({ key: 'voice' })` goes through the
   profile's `setVoice`. Never put it in `BehaviorSettings`. `change_voice`
   rejoins an active call at once.
-- The owner's time zone is Macro's (`context/owner-time-zone.ts`), never
-  `agent.json`'s: the agent can't set it, only ask its owner to.
 - Code asks for a model role (`behavior/agent/roles.ts`), never a model.
 - Read refusals by their typed code (`crates/brain_gateway/contract/refusals.json`).
 - Only the agent's process cancels a job; others forward over the relay.

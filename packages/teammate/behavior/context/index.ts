@@ -83,13 +83,13 @@ import {
 } from './effects.ts';
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
-import { startRelay } from './relay.ts';
-import { startRemote } from './remote.ts';
 import {
   type OwnerTimeZone,
   ownerTimeZone,
   ownerTimeZoneFile,
 } from './owner-time-zone.ts';
+import { startRelay } from './relay.ts';
+import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { stopGraceMs, timedOut } from './shell.ts';
@@ -491,7 +491,8 @@ export const base = (
   let owners: Authority | undefined;
   const zoneFile = ownerTimeZoneFile(state, join);
   const ownerZone = ownerTimeZone({
-    read: async () => (await (await macroClient()).me.ownerTimeZone())?.timeZone,
+    read: async () =>
+      (await (await macroClient()).me.ownerTimeZone())?.timeZone,
     initial: readText(zoneFile),
     file: zoneFile,
     disk,

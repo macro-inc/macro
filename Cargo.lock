@@ -21924,6 +21924,7 @@ dependencies = [
  "aws-sdk-kms",
  "axum",
  "bot_id",
+ "calendar_events",
  "chrono",
  "chrono-tz",
  "entity_access",

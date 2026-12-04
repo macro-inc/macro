@@ -91,6 +91,8 @@ impl<Teams: TeamService> TeamOwners for TeamsMembership<Teams> {
             .map_err(TeamAgentError::internal)?;
         MacroUserIdStr::parse_from_str(team.team.owner_id())
             .map(MacroUserIdStr::into_owned)
-            .map_err(|_| TeamAgentError::Internal(rootcause::report!("a team's owner id is malformed")))
+            .map_err(|_| {
+                TeamAgentError::Internal(rootcause::report!("a team's owner id is malformed"))
+            })
     }
 }
