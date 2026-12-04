@@ -580,6 +580,10 @@ long as it is stopped, in the same box and frame as Recording) and resuming it
 Recording resumed, back in its box from before the stop and on top of the
 stage, and the Join or Disconnect notice again for whoever never agreed; a
 resume that fails after the room heard of it leaving the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+The owner stopping and deleting it (the More menu's Stop and delete recording…
+on desktop, the trash button beside the pill on phones; the confirm, a failed
+delete, everyone's pill saying Recording deleted, then Not recording, and Start
+recording after) is `delete-recording.browser.e2e.ts` in the same full host.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the

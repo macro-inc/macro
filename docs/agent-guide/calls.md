@@ -991,6 +991,41 @@ the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
 `RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
 needs a local stack with Doppler (real LiveKit) and a recording bucket.
 
+### Stopping and deleting a call's recording
+
+While a recorded call runs, recording or stopped, its owner can also stop the
+recording and delete everything it recorded so far, transcript included, for
+everyone: **Stop and delete recording…** (danger color, trash icon) in the
+desktop call **More** menu under Stop or Resume recording, or on phones and a
+native meeting's page the trash button beside the owner's chip ("Stop and
+delete recording"). It always asks first: **Stop and delete this recording?**,
+"Everything recorded in this call so far, including the transcript, is
+deleted for everyone. This can't be undone.", **Cancel** / **Stop and delete**
+(`createRecordingDiscardConfirm` in `Call/primitives/create-call-recording.ts`,
+traced as the `call.recording.discard` interaction around the
+`call.recording.discard` span). Nobody else gets the action. It calls
+`POST /call/record/{call_id}/recording/discard` (owner only), which answers
+`{callId, discardedAt}`; a failure says "The recording couldn't be deleted.
+Try again." and leaves the recording as it was.
+
+Everyone learns it live from the room's metadata
+(`{"recordingStopped":true,"recordingDiscarded":true}`) and Macro participants
+from the `call_recording_discarded` socket event; later joiners get
+`recordingStopped: true` and `recordingDiscarded: true`. The recording's status
+is then `discarded`: every chip reads **Recording deleted** for a moment, then
+**Not recording** with a grey dot, and a delete while it was recording lifts the
+consent gate as a stop does. Nothing is left to delete, so the delete entry
+goes away; the owner's chip ("Not recording, start recording") and the More
+menu's **Start recording** start a new recording through the resume endpoint,
+after confirming **Start recording?**, and every chip reads **Recording
+started** for a moment.
+
+The backend-free regression is the full call host:
+`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts delete-recording.browser.e2e.ts`
+(`recordingDiscard=fail` refuses the delete, `stopped=discarded` joins after
+one, the `fixture-recording-discarded` window event is the owner deleting it
+elsewhere, and `DELETE_RECORDING_SCREENSHOT_DIR` saves screenshots).
+
 ### Programs in calls
 
 An agent account joins with its own API key through the SDK. Starting a channel
