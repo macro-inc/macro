@@ -92,9 +92,8 @@ pub(super) async fn begin_closed_status_snapshot(
     sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         .execute(&mut *transaction)
         .await?;
-    sqlx::query!("SET LOCAL statement_timeout = '15s'")
-        .execute(&mut *transaction)
-        .await?;
+    // Keep the caller's timeout: a catalog snapshot must not shorten the
+    // existing whole-feed scan budget. Known-ID callers retain their 5s cap.
     let ids = load_closed_task_status_ids(&mut transaction, filter).await?;
     Ok((Some(transaction), ids))
 }

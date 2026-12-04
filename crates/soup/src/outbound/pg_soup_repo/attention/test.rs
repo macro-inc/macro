@@ -171,6 +171,16 @@ async fn candidate_pages_share_the_closed_status_snapshot_without_per_row_lookup
         document_filter: Some(Arc::new(Expr::val(DocumentLiteral::IncludeCbmAtmNc(true)))),
         ..Default::default()
     };
+    let expected_timeout = sqlx::query_scalar!("SELECT current_setting('statement_timeout')")
+        .fetch_one(&pool)
+        .await?;
+    let (transaction, _) = begin_closed_status_snapshot(&pool, Some(&filter)).await?;
+    let mut transaction = transaction.expect("closed filters use one snapshot");
+    let actual_timeout = sqlx::query_scalar!("SELECT current_setting('statement_timeout')")
+        .fetch_one(&mut *transaction)
+        .await?;
+    assert_eq!(actual_timeout, expected_timeout);
+    transaction.rollback().await?;
     let link_ids = [Uuid::parse_str(LINK_1)?];
     let sources = sources();
     for (category, expected) in [
