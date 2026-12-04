@@ -42,6 +42,7 @@ import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
+import { counted, wakesBusy } from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import {
@@ -235,6 +236,19 @@ export const assistant = (
       days: base.config.keep.detailDays,
     }),
     restart,
+    // What a restart onto landed code waits for: every wake (a job's run is
+    // one), and a call, whose process outlives a restart but reaches Macro
+    // and its speech through this process's relay. `calls` is made below;
+    // this runs only once it is.
+    busy: [
+      async () => wakesBusy(await steerOn.running.all()),
+      async () => {
+        const joins = await calls.decorations.calls.watcher.ports.joins();
+        return joins.length === 0
+          ? undefined
+          : `${counted(joins.length, 'call')} live`;
+      },
+    ],
   });
   // The one committer of what the library writes to the repository (jobs,
   // digests, each area's records; never the agent's own changes, which it
