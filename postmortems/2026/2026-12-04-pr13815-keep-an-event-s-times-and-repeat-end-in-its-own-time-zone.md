@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13815
 title: "fix(calendar): keep an event's times and repeat end in its own time zone"
 date: 2026-12-04
 area: "calendar"
@@ -16,7 +16,7 @@ source: written
 
 # fix(calendar): keep an event's times and repeat end in its own time zone
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13815](https://github.com/macro-inc/macro/pull/13815), merged YYYY-MM-DD.
 
 ## Symptom
 
