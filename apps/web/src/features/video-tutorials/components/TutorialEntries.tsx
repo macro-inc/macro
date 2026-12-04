@@ -43,13 +43,16 @@ type EntryProps = {
  * Shows the dismiss X on hover or keyboard focus. A mouse press leaves the
  * keyboard where it was, as a notice's X does: the entry goes away under it.
  */
-function DismissButton(props: { onDismiss: (event: MouseEvent) => void }) {
+function DismissButton(props: {
+  onDismiss: (event: MouseEvent) => void;
+  label?: string;
+}) {
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={t('tutorials.dismiss')}
-      tooltip={t('tutorials.dismiss')}
+      aria-label={props.label ?? t('tutorials.dismiss')}
+      tooltip={props.label ?? t('tutorials.dismiss')}
       class="mr-1 shrink-0 opacity-0 focus-visible:opacity-100 group-hover/tutorial:opacity-100"
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onDismiss}
@@ -147,14 +150,21 @@ export function TutorialPillView(props: EntryProps & { class?: string }) {
  * "Watch tutorial".
  */
 export function TutorialSidebarItemView(
-  props: EntryProps & { label?: string }
+  props: EntryProps & {
+    label?: string;
+    description?: string;
+    dismissLabel?: string;
+  }
 ) {
   return (
     <div data-tutorial-entry class="group/tutorial relative">
       <ViewSidebar.Item
         onClick={props.onOpen}
         aria-haspopup="dialog"
-        aria-label={`${t('tutorials.watchTutorial')}: ${props.title}, ${props.length}`}
+        aria-label={
+          props.description ??
+          `${t('tutorials.watchTutorial')}: ${props.title}, ${props.length}`
+        }
         data-owns-enter
       >
         <ViewSidebar.Icon>
@@ -168,7 +178,10 @@ export function TutorialSidebarItemView(
         </span>
       </ViewSidebar.Item>
       <div class="absolute top-1/2 right-0 -translate-y-1/2">
-        <DismissButton onDismiss={props.onDismiss} />
+        <DismissButton
+          onDismiss={props.onDismiss}
+          label={props.dismissLabel}
+        />
       </div>
     </div>
   );

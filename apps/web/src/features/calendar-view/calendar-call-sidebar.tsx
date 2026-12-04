@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
 import { openExternalUrl } from '@core/util/url';
 import { getWebOrigin } from '@core/util/webOrigin';
@@ -48,20 +49,20 @@ export function CalendarCallSidebar() {
     );
     let day: string;
     if (isSameDay(start, now())) {
-      day = 'Today';
+      day = t('calendar.today');
     } else if (isTomorrow(start)) {
-      day = 'Tomorrow';
+      day = t('calendar.tomorrow');
     } else {
-      day = start.toLocaleDateString([], {
+      day = new Intl.DateTimeFormat(formatLocale(), {
         month: 'short',
         day: 'numeric',
-      });
+      }).format(start);
     }
     if (call.allDay) {
-      return `${day} · All day`;
+      return t('calendar.upcomingAllDay', { day });
     }
     if (start <= now()) {
-      return 'Now';
+      return t('calendar.upcomingNow');
     }
     const time = formatCompactCalendarTime(
       start,
@@ -70,7 +71,7 @@ export function CalendarCallSidebar() {
     if (isSameDay(start, now())) {
       return time;
     }
-    return `${day} · ${time}`;
+    return t('calendar.upcomingDayTime', { day, time });
   }
 
   return (

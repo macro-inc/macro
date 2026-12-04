@@ -74,8 +74,14 @@ const searchEventKey = (eventId: string, occurrenceKey?: string) =>
 type CalendarMeetingLink = {
   url: string;
   kind: 'macro' | 'google' | 'other';
-  label: string;
+  /** The product's name; another conference link has none. */
+  label?: string;
 };
+
+const joinLabel = (product: string | undefined) =>
+  product
+    ? t('calendar.searchJoin', { name: product })
+    : t('calendar.searchJoinMeeting');
 
 type CalendarSearchEventDetails = {
   conferenceUrl?: string;
@@ -125,7 +131,7 @@ function meetingLinkForEvent(
   return {
     url: conference,
     kind: google ? 'google' : 'other',
-    label: google ? 'Google Meet' : 'meeting',
+    label: google ? 'Google Meet' : undefined,
   };
 }
 
@@ -669,12 +675,8 @@ function CalendarSearchControl(props: {
                             >
                               {(link) => (
                                 <Button
-                                  aria-label={t('calendar.searchJoin', {
-                                    name: link().label,
-                                  })}
-                                  tooltip={t('calendar.searchJoin', {
-                                    name: link().label,
-                                  })}
+                                  aria-label={joinLabel(link().label)}
+                                  tooltip={joinLabel(link().label)}
                                   type="button"
                                   variant="ghost"
                                   size="sm"
