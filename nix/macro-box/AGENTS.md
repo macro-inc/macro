@@ -85,6 +85,21 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
   `_computer-use-linux.nix` builds computer-use-linux (MIT) from source at a
   pinned release.
+- `macro-agent-people` (`files/agent-people`, on the agent images' PATH)
+  is the owner's view of who the agent knows (the teammate's
+  `behavior/capabilities/people/DESIGN.md`, "The owner's view"). The
+  harness runs it as `macro` through the fleet's exec, with one JSON
+  request line on stdin. It runs the selected runtime's
+  `node_modules/@macro-inc/teammate/people-view.ts` (the `current` bundle,
+  else the image's, as `start-agent` picks) under the agent's Bun on
+  `~macro/agent/workspace/state/private/people`, outside the agent's
+  sandbox, so nothing the agent can write runs: a cleared environment, the
+  root-owned runtime directory as its working directory, a fresh empty
+  `HOME`, the runtime's own transpiler cache (or none), no auto-install,
+  never the agent's repository, `node_modules` overlay or cache. Exit codes:
+  the script's (0 answered, 2 a request it can't read), 3 when the runtime
+  has no `people-view.ts` (the harness answers outdated, as it does for 127
+  on an image without the program), 1 on a broken selection.
 - `files/` holds the enrollment probe script, the agent's `start-agent`,
   `agent-stopped`, `git-credential-agent`, the browser network's
   `agent-browser-net`, `agent-browser`, `agent-browser-check`,
@@ -848,7 +863,12 @@ existing credentials: no new pairing and no Claude login.
   and muppet API check (the code's `muppetApi` against the image's
   `apiLevel`), its rewrite of a hostile `.git/config`, `commondir` and global
   config (a boot that commits runs none of it), and agent-stopped's failure
-  count, against local git repositories.
+  count, against local git repositories. Then `files/test-agent-people.sh`
+  runs `macro-agent-people` on this tree's `.#macro-agent-runtime` (so it
+  builds that): it answers `list` on invented records, counts a planted
+  link as unreadable without reading it, keeps a caller's `BUN_OPTIONS`
+  from Bun, exits 2 on a bad request, 3 when the selected bundle or the
+  image runtime has no `people-view.ts`, and 1 on a broken selection.
 - `tests/runtime-bundles/run.sh [image]` boots a disposable Docker agent
   computer with synthetic input and exercises the systemd update
   transaction, bridge, rollback and recovery.

@@ -494,6 +494,20 @@ let
     ''
     + builtins.readFile ./files/agent-runtime-update;
   };
+  # The owner's view of who the agent knows (files/agent-people): the
+  # harness runs it as macro through the fleet's exec, at
+  # /run/current-system/sw/bin/macro-agent-people.
+  peopleView = pkgs.writeShellApplication {
+    name = "macro-agent-people";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      image_runtime=${cfg.runtime}
+      bundles=${runtimeBundles}
+      people=${workspace}/state/private/people
+      bun=${lib.getExe bun}
+    ''
+    + builtins.readFile ./files/agent-people;
+  };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
   '';
@@ -531,6 +545,7 @@ in
     environment.systemPackages = [
       cfg.computerUse.package
       runtimeUpdate
+      peopleView
       # The harness reaches the agent's screen (Xvnc on 5901) with
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.

@@ -1,0 +1,41 @@
+# The owner's view of who the agent knows: macro-agent-people. Macro's
+# harness runs it through the fleet's exec, as macro, with one JSON request
+# line on stdin, and reads one JSON answer line from stdout. It runs the
+# selected runtime's people-view.ts (packages/teammate) on the agent's people
+# directory: the runtime start-agent would run (the current bundle, else the
+# image's), never anything of the agent's own repository.
+#
+# It runs outside the agent's sandbox, so nothing the agent can write runs:
+# Bun gets a cleared environment, the root-owned runtime directory as its
+# working directory (no bunfig, no node_modules overlay of the agent's), a
+# fresh empty HOME, and the runtime's own transpiler cache (or none). The
+# script opens each record without following links (packages/teammate's
+# people-view.ts).
+#
+# Exit codes: the script's (0 answered, 2 a request it can't read); 3 when
+# the selected runtime has no people-view.ts (an older runtime: Macro answers
+# "outdated"); 1 when the runtime selection is broken.
+# _agent.nix provides image_runtime, bundles, people and bun.
+runtime=$image_runtime
+if [[ -L $bundles/current ]]; then
+  version=$(readlink "$bundles/current")
+  if [[ ! $version =~ ^[0-9a-f]{40}$ ]]; then
+    echo "macro-agent-people: the runtime selection is broken" >&2
+    exit 1
+  fi
+  runtime=$bundles/$version
+fi
+script=$runtime/node_modules/@macro-inc/teammate/people-view.ts
+if [[ ! -f $script ]]; then
+  echo "macro-agent-people: the runtime has no people-view.ts" >&2
+  exit 3
+fi
+cache=$runtime/transpiler-cache
+[[ -d $cache ]] || cache=0
+home=$(mktemp -d)
+trap 'rm -rf "$home"' EXIT
+cd "$runtime"
+status=0
+env -i HOME="$home" TMPDIR="$home" BUN_RUNTIME_TRANSPILER_CACHE_PATH="$cache" NO_COLOR=1 \
+  "$bun" --no-install "$script" "$people" || status=$?
+exit "$status"
