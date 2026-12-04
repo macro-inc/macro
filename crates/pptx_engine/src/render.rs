@@ -71,6 +71,23 @@ impl PartLoader for RenderLoader<'_> {
         self.pres.metafiles.insert(part.to_owned(), parsed.clone());
         parsed
     }
+
+    fn laid_out_diagram(
+        &mut self,
+        ctx: &crate::model::presentation::SlideContext,
+        shape: u32,
+        data_part: &str,
+    ) -> Option<PartRef> {
+        let doc =
+            crate::edit::smartart::drawing_for_render(self.pres, ctx, shape, data_part, self.fonts)
+                .ok()??;
+        let name = format!("{}#laid-out-diagram-{shape}", ctx.slide.name);
+        Some(PartRef {
+            rels: Arc::new(crate::opc::Relationships::empty(&name)),
+            name,
+            doc: Arc::new(doc),
+        })
+    }
 }
 
 /// Rasterizes a metafile at about 150 DPI (capped at 2048 pixels per side).
