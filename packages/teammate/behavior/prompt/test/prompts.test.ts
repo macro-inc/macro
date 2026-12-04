@@ -121,6 +121,14 @@ test('what you are', () => {
       team: 'Launch',
       computer: true,
       email: 'ada@example.net',
+      voice: 'aura-2-orion-en',
+      settings: {
+        greetOnJoin: false,
+        showTyping: true,
+        reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
+      },
+      spend: { todayUsd: 1.5, last30DaysUsd: 42.25 },
     })
   ).toMatchSnapshot('everything known');
   expect(
@@ -130,6 +138,14 @@ test('what you are', () => {
       team: undefined,
       computer: false,
       email: undefined,
+      voice: undefined,
+      settings: {
+        greetOnJoin: true,
+        showTyping: true,
+        reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
+      },
+      spend: { todayUsd: undefined, last30DaysUsd: undefined },
     })
   ).toMatchSnapshot('nothing known');
 });

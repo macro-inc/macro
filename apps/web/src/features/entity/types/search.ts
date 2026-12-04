@@ -129,6 +129,9 @@ export const isSearchEntity = <T extends EntityData>(
   entity: T
 ): entity is WithSearch<T> => 'search' in entity;
 
+export const searchMemberAddress = (entity: EntityData) =>
+  isSearchEntity(entity) ? entity.search.memberAddress : undefined;
+
 export const isCallRecordHit = (
   hit: ContentHitData
 ): hit is CallRecordContentHitData => hit.type === 'call_record';

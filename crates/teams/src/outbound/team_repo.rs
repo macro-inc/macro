@@ -1525,7 +1525,7 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(name)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, err)]
     async fn get_user_display_name(
         &self,
         user_id: &MacroUserIdStr<'_>,

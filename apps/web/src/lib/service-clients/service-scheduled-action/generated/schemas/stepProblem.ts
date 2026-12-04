@@ -11,9 +11,12 @@
  */
 export interface StepProblem {
   /**
-   * Its place among the steps, from zero.
+   * Its place among the steps of its routine or sub-routine, from zero.
    * @minimum 0
    */
   index: number;
   problems: string[];
+  /** The sub-routine whose step it is, by id; absent for the routine's
+own steps. */
+  sub_routine?: string;
 }

@@ -261,8 +261,9 @@ fn next_content_cursor(
 }
 
 use crate::api::search::terms::{
-    drop_wordless_terms, record_term_counts, resolve_document_term_matching, split_search_terms,
-    take_left_out_terms, term_matching_for_cursor, trimmed_query,
+    TypedTerm, as_searched, channel_name_search_term, drop_wordless_terms, record_term_counts,
+    resolve_document_term_matching, split_operator_terms, take_left_out_terms,
+    term_matching_for_cursor, trimmed_query, typed_terms,
 };
 
 /// Per-request cap on whitespace-delimited search terms. Each term expands
@@ -300,7 +301,9 @@ struct LimitedTerms {
 }
 
 /// Reads a search's email operators, then the words a minus leaves out of
-/// what the operators leave ([`take_left_out_terms`]), and holds them to
+/// what the operators leave ([`take_left_out_terms`]), takes the quotes off
+/// the terms typed in them, which no reader took for anything but text
+/// ([`as_searched`]), and holds them to
 /// [`MAX_SEARCH_TERMS`] and [`MAX_TERM_CHARS`]. Operators are read before
 /// anything is cut to length, so a long label name is matched whole; the
 /// words left, those left out and every text condition the search applies
@@ -319,6 +322,7 @@ fn limited_terms(
     let (terms, mut email_query) =
         apply_email_operators(filters, include_crm, terms, match_type, clock);
     let (terms, excluded_terms) = take_left_out_terms(terms, match_type);
+    let terms: Vec<String> = terms.into_iter().map(as_searched).collect();
     let text_matches = filters.email_filters.text_matches.len();
     if terms.len() + excluded_terms.len() + text_matches > MAX_SEARCH_TERMS {
         return Err(SearchError::TooManyTerms);
@@ -429,14 +433,87 @@ fn read_query(
 
 impl ReadQuery {
     /// The text names are matched with: the query as typed, or the words
-    /// left once typed operators or a minus took any out.
+    /// left once typed operators or a minus took any out, with each `OR`
+    /// that stood between two of them, since a chat's or a company's name
+    /// holds the words as one phrase (`postgres or mysql`).
     fn name_search_term(&self, query: &str) -> String {
-        if self.typed.operators > 0 || !self.excluded_terms.is_empty() {
-            self.terms.join(" ")
+        if self.reads_conditions() {
+            self.name_words(query)
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
         } else {
             query.to_string()
         }
     }
+
+    /// The text channel names are matched with: [`Self::name_search_term`]'s
+    /// words, as typed, without the `OR` that joins them.
+    fn channel_name_search_term(&self, query: &str) -> String {
+        channel_name_search_term(&self.name_words(query))
+    }
+
+    /// The query's terms, as typed, or the words left once typed operators
+    /// or a minus took any out, with each `OR` that stood between two of
+    /// them.
+    fn name_words(&self, query: &str) -> Vec<TypedTerm> {
+        let typed = typed_terms(&[query.to_string()]);
+        if self.reads_conditions() {
+            with_ors_between(&typed, &self.terms)
+        } else {
+            typed
+        }
+    }
+
+    fn reads_conditions(&self) -> bool {
+        self.typed.operators > 0 || !self.excluded_terms.is_empty()
+    }
+}
+
+/// `terms`, the words read from `typed` in its order, with each `OR` that
+/// stood between two of them put back, past any term without a letter or
+/// digit, which the reader drops; `terms` alone when they can't be
+/// found in `typed` in that order (cut to length). Once an `OR` is typed in
+/// quotes, the reader has dropped every `OR` typed without them, so an `OR`
+/// in `terms` is the quoted one.
+fn with_ors_between(typed: &[TypedTerm], terms: &[String]) -> Vec<TypedTerm> {
+    let quotes_an_or = typed.iter().any(TypedTerm::is_quoted_or);
+    let mut words = Vec::with_capacity(terms.len());
+    let mut ors = Vec::new();
+    let mut next = terms.iter().peekable();
+    let mut after_word = false;
+    for token in typed {
+        let may_be_a_term = !(quotes_an_or && token.is_or());
+        if may_be_a_term && next.next_if(|term| **term == token.text).is_some() {
+            if after_word {
+                words.append(&mut ors);
+            }
+            words.push(token.clone());
+            after_word = true;
+        } else if after_word && token.is_or() {
+            ors.push(token.clone());
+        } else if token.text.chars().any(char::is_alphanumeric) {
+            after_word = false;
+            ors.clear();
+        }
+    }
+    if next.peek().is_some() {
+        return terms
+            .iter()
+            .map(|term| {
+                let mut word = TypedTerm {
+                    typed: term.clone(),
+                    text: term.clone(),
+                };
+                if quotes_an_or && word.is_or() {
+                    word.typed = format!("\"{term}\"");
+                }
+                word
+            })
+            .collect();
+    }
+    words
 }
 
 /// Each text condition in `filters` cut to [`MAX_TERM_CHARS`].
@@ -829,7 +906,7 @@ async fn search_unified_sources(
     let query = trimmed_query(&req.query)?.to_string();
     let terms: Vec<String> = vec![query];
     let match_type = req.match_type;
-    let split_terms = split_search_terms(&terms);
+    let split_terms = split_operator_terms(&terms);
     let split_count = split_terms.len();
     let search_terms = drop_wordless_terms(split_terms, match_type);
     let requested_term_matching = req.term_matching;
@@ -872,6 +949,7 @@ async fn search_unified_sources(
         user_id.as_ref(),
     )?;
     let name_search_term = read.name_search_term(&terms[0]);
+    let channel_name_term = read.channel_name_search_term(&terms[0]);
     let ReadQuery {
         terms: search_terms,
         excluded_terms,
@@ -1341,7 +1419,7 @@ async fn search_unified_sources(
                         &ctx.db,
                         &user_id,
                         &channel_filters,
-                        name_search_term.clone(),
+                        channel_name_term.clone(),
                         &excluded_terms,
                         match_type == MatchType::Exact,
                         page_size,

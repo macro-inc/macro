@@ -46,7 +46,7 @@ Drive list header control, New and Search included, inside the header, then
 restore the size and expect Filter and Sort back.
 They then open Companies, narrow the window from 520px to 320px and expect every
 Companies list header control, Create CRM record and Search included, inside the
-header, then restore the size and expect Display options and the filter back.
+header, then restore the size and expect Views back.
 They then open Home and expect its composer's Auto, Chat and Code switch to
 show each name in full, inside the switch, at 420px, 400px, 360px and 320px
 and at the restored size.

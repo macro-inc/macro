@@ -9,6 +9,7 @@ const MainCallOverlay = lazy(async () => ({
   default: (await import('virtual:baseline-call-overlay')).CallOverlay,
 }));
 
+import { MeetingCopyButton } from '@app/features/meetings/components/meeting-copy-button';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -189,7 +190,20 @@ function Fixture() {
                                             : CallOverlay
                                         }
                                         onLeave={() => undefined}
-                                        showTeamSharing={false}
+                                        showTeamSharing={params.has('sharing')}
+                                        footerLeading={
+                                          params.has('footer') ? (
+                                            <MeetingCopyButton
+                                              url="https://example.com/meeting"
+                                              onCopy={async () => undefined}
+                                            />
+                                          ) : undefined
+                                        }
+                                        sharingChannelName={
+                                          params.get('sharing') === 'private'
+                                            ? undefined
+                                            : 'Engineers'
+                                        }
                                         showChat={params.get('chat') !== 'off'}
                                         discussion={{
                                           label: () => undefined,

@@ -143,9 +143,7 @@ impl<E: SoupEntityEdges> TimeTrackingMutationRoot<E> {
                 .stopped
                 .map(|logged| GraphqlTimeEntry::new(logged.entry, &user)),
             stopped_task_id,
-            stopped_replaced_session_id: started
-                .stopped_replaced_session_id
-                .map(|id| ID(id.to_string())),
+            stopped_replaced_session: started.stopped_replaced_session,
         })
     }
 

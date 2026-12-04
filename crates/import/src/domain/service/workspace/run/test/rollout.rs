@@ -81,6 +81,7 @@ async fn a_source_the_rollout_leaves_out_is_refused_and_an_adopted_run_reads_not
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )
@@ -160,6 +161,7 @@ async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )
@@ -177,6 +179,7 @@ async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )

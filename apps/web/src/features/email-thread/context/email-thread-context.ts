@@ -64,6 +64,8 @@ export interface EmailThreadContext {
   viewerEmail: Accessor<string | undefined>;
   viewerLoading: Accessor<boolean>;
   isTouch: Accessor<boolean>;
+  /** The person is looking at the thread: its tab is visible and, in a split layout, its split is active. */
+  present?: Accessor<boolean>;
   createCommands(
     thread: Accessor<EmailThread | undefined>
   ): EmailThreadCommands;

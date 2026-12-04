@@ -568,7 +568,7 @@ pub async fn create_folder<A: MacroAuthorizationService>(
     Ok(Json(
         state
             .service
-            .create_folder(&actor(user)?, TeamId(team), body.name, body.parent_id)
+            .create_folder(&actor(user)?, TeamId(team), None, body.name, body.parent_id)
             .await?,
     ))
 }

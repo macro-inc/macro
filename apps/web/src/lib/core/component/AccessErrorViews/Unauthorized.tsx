@@ -5,14 +5,24 @@ import { EmptyStatePanel } from '@ui';
 import { onMount, type ParentProps, Show } from 'solid-js';
 import { openLoginModal } from '../TopBar/LoginButton';
 
+type UnauthorizedMessages = {
+  title: string;
+  signedIn: (email: string) => string;
+};
+
 /**
  * @description This is the view for when a user tries to access an item that returns a 401 indicating they do not have permission to access it.
  * `noun` names the item when it is not a file, such as an event.
  * `compact` is the mention preview card: title and signed-in line only, so a
  * phone sheet does not stretch to the full-page empty state.
+ * `messages` words it for a surface that speaks the interface language.
  */
 export default function Unauthorized(
-  props: ParentProps<{ noun?: string; compact?: boolean }>
+  props: ParentProps<{
+    noun?: string;
+    compact?: boolean;
+    messages?: UnauthorizedMessages;
+  }>
 ) {
   const currentUserEmail = useEmail();
 
@@ -23,9 +33,14 @@ export default function Unauthorized(
     }
   });
 
-  const title = () => `You don't have access to this ${props.noun ?? 'file'}`;
-  const description = () =>
-    currentUserEmail() ? `Signed in as ${currentUserEmail()}` : undefined;
+  const title = () =>
+    props.messages?.title ??
+    `You don't have access to this ${props.noun ?? 'file'}`;
+  const description = () => {
+    const email = currentUserEmail();
+    if (!email) return undefined;
+    return props.messages?.signedIn(email) ?? `Signed in as ${email}`;
+  };
 
   return (
     <Show

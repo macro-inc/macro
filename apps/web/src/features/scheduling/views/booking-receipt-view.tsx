@@ -1,9 +1,18 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, cn } from '@ui';
-import { createSignal, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  on,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { formatGuestDateTime } from '../components/booking-page-text';
+import { keyboardAdrift, returnKeyboard } from '../components/keyboard-adrift';
 import { RescheduleForm } from '../components/reschedule-form';
 import type { ChangeStatus } from '../core/booking-change';
 import type { LinkFailure } from '../core/booking-error';
@@ -107,10 +116,27 @@ export function BookingReceiptView(props: {
 }) {
   const [confirm, setConfirm] = createSignal(false);
   const [rescheduling, setRescheduling] = createSignal(false);
+  let receiptHeading: HTMLHeadingElement | undefined;
+  let rescheduleButton: HTMLButtonElement | undefined;
+  let cancelButton: HTMLButtonElement | undefined;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<ChangeError>();
   const changing = () =>
     props.change?.progress === 'in-flight' ? props.change.kind : undefined;
+  // What the heading says. A booking just made arrives with the keyboard on
+  // the page, since sending disabled the button that sent it, and a cancel or
+  // a new time removes the buttons that made it: the heading takes the
+  // keyboard. A read that changes none of it moves nothing.
+  const shown = createMemo(() =>
+    props.receipt
+      ? `${props.receipt.booking.status}|${props.receipt.booking.startsAt}|${changing() ?? ''}`
+      : undefined
+  );
+  createEffect(
+    on(shown, (state) => {
+      if (state && keyboardAdrift()) receiptHeading?.focus();
+    })
+  );
   const alert = (): ChangeError | undefined =>
     error() ??
     (props.change?.progress === 'not-applied'
@@ -118,6 +144,7 @@ export function BookingReceiptView(props: {
       : undefined);
   const cancel = async () => {
     if (busy()) return;
+    const sentFrom = document.activeElement;
     setError(undefined);
     setBusy(true);
     try {
@@ -131,6 +158,8 @@ export function BookingReceiptView(props: {
     } finally {
       setBusy(false);
     }
+    // A refused cancel keeps its buttons, under the alert.
+    returnKeyboard(sentFrom, receiptHeading);
   };
   return (
     <main
@@ -154,7 +183,11 @@ export function BookingReceiptView(props: {
               >
                 {statusIcon(r().booking, changing())}
               </div>
-              <h1 class="text-2xl font-semibold tracking-tight">
+              <h1
+                ref={receiptHeading}
+                tabIndex={-1}
+                class="text-2xl font-semibold tracking-tight outline-none"
+              >
                 {heading(r().booking, changing())}
               </h1>
               <div class="mt-6 rounded-xl bg-surface-0 p-5">
@@ -207,6 +240,7 @@ export function BookingReceiptView(props: {
                 <div class="mt-6 flex flex-wrap gap-2 border-t border-edge-muted pt-6">
                   <Show when={r().booking.status !== 'failed'}>
                     <Button
+                      ref={rescheduleButton}
                       variant="secondary"
                       disabled={busy()}
                       onClick={() => {
@@ -218,6 +252,7 @@ export function BookingReceiptView(props: {
                     </Button>
                   </Show>
                   <Button
+                    ref={cancelButton}
                     variant="secondary"
                     disabled={busy()}
                     onClick={() => {
@@ -240,7 +275,10 @@ export function BookingReceiptView(props: {
                     <Button
                       variant="ghost"
                       disabled={busy()}
-                      onClick={() => setConfirm(false)}
+                      onClick={() => {
+                        setConfirm(false);
+                        cancelButton?.focus();
+                      }}
                     >
                       {t('bookingPage.keepBooking')}
                     </Button>
@@ -265,8 +303,13 @@ export function BookingReceiptView(props: {
                     } finally {
                       setBusy(false);
                     }
+                    if (!rescheduling() && keyboardAdrift())
+                      receiptHeading?.focus();
                   }}
-                  onCancel={() => setRescheduling(false)}
+                  onCancel={() => {
+                    setRescheduling(false);
+                    rescheduleButton?.focus();
+                  }}
                 />
               </Show>
               <Show when={r().booking.status !== 'cancelled' && alert()}>
