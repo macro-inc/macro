@@ -66,15 +66,12 @@ describe('history helpers', () => {
 
 describe('forgotten entries', () => {
   it('still forgets entries where storage refuses them', () => {
-    const refusing = {
-      getItem: () => {
-        throw new Error('denied');
-      },
-      setItem: () => {
-        throw new Error('denied');
-      },
-    } as unknown as Storage;
-    const forgotten = createForgottenEntries(refusing);
+    const deny = () => {
+      throw new Error('denied');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(deny);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    const forgotten = createForgottenEntries(window.sessionStorage);
     forgotten.add(['e1']);
     expect(forgotten.shows(stateFor('e1'))).toBe(true);
     expect(forgotten.shows(stateFor('e2'))).toBe(false);
