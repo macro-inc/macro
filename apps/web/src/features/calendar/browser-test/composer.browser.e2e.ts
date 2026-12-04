@@ -367,6 +367,41 @@ const whenOf = (composer: Locator) =>
     )
   );
 
+for (const { locale, newEvent } of [
+  { locale: 'de-DE', newEvent: 'Neuer Termin' },
+  { locale: 'ja-JP', newEvent: '新しい予定' },
+]) {
+  test.describe(`a new event's composer in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the composer, which
+    // isn't translated yet, names a new event in the interface language above
+    // its English fields, because it reads the message the grid's translated
+    // new-event block shares. Translating the composer whole changes what
+    // this expects.
+    test('names the new event in the language of its fields', async ({
+      page,
+    }) => {
+      await answerCalendar(page, { events: [] });
+      await openFixture(page, '/composer.html?grid');
+      const start = await emptyTime(page);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x, start.y + 40, { steps: 8 });
+      // The grid's block is translated: once it reads in the interface
+      // language, the messages have loaded.
+      await expect(
+        page.locator('.calendar-event-selection-preview span').first()
+      ).toHaveText(newEvent);
+      await page.mouse.up();
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(
+        composer.getByLabel('Title', { exact: true })
+      ).toHaveAttribute('placeholder', 'New event');
+    });
+  });
+}
+
 test.describe('a click on empty grid time with a composer menu open', () => {
   const MENUS = [
     {
