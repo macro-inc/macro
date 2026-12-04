@@ -187,8 +187,6 @@ tools/HTTP/GraphQL surfaces over them.
 
 ## Gotchas
 
-- Company restore resumes email sync unless a company domain or its parent is explicitly team-blocked; queue consent-aware history with `schedule_contribution_history` in the same privacy-locked transaction, without restarting it on retries.
-
 - Selected-email policy types live in `domain/email_rules.rs`; their validation
   checks format/resource bounds only. Target authorization and activation are
   separate operations. Selected storage keeps legacy `enabled` false;

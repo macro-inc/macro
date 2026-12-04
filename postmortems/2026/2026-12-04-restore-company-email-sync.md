@@ -20,7 +20,6 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/generated/schemas/setCompanyHiddenRequest.ts"
   - "apps/web/src/lib/service-clients/service-storage/generated/zod.ts"
   - "apps/web/src/lib/service-clients/service-storage/openapi.json"
-  - "crates/crm/AGENTS.md"
   - "crates/crm/src/domain/companies_repo.rs"
   - "crates/crm/src/domain/service.rs"
   - "crates/crm/src/domain/service/test.rs"
