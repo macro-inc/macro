@@ -40,6 +40,7 @@ const token = (
   recordingEnabled: recording,
   consentRequired: false,
   canStopRecording,
+  recordingDiscarded: false,
   ...stopped,
 });
 

@@ -991,11 +991,44 @@ the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
 `RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
 needs a local stack with Doppler (real LiveKit) and a recording bucket.
 
-### Stopping and deleting a call's recording
+### Discarding a call's recording
 
-While a recorded call runs, recording or stopped, its owner can also stop the
-recording and delete everything it recorded so far, transcript included, for
-everyone: **Stop and delete recording…** (danger color, trash icon) in the
+At any point in a recorded call, its owner can stop the recording and delete
+everything recorded so far, so nothing from before that moment is kept or
+shared. `POST /call/record/{call_id}/recording/discard` (owner only; programs
+get 403; 404 once the call ended; 409 for an unrecorded call or while another
+stop, discard or resume runs; repeating it answers with the same
+`{callId, discardedAt}` and redoes its steps) stores the stop and, in the same
+transaction, stamps `calls.recording_discarded_at`, marks every
+`call_recording_parts` row discarded (`discarded_at`), clears the call's own
+`egress_id`, `recording_key`, `preview_url` and `recording_started_at` (part
+0's), and deletes the call's `call_transcripts`. Like a stop, it runs under the
+recording hold on its own task: it announces the discard while the egress and
+transcription agent stop (retried like a stop's), answers once everyone was
+told, and then deletes every discarded part's recording file and previews from
+S3. A file whose delete fails stays pending on its part
+(`call_recording_parts.files_deleted_at` unset) and the stale call sweeper
+deletes it within a minute; a recorder or preview that finishes after the
+discard stores its key on the discarded part, which makes it pending again, and
+`egress_ended` deletes a late recording at once instead of attaching or
+announcing it. Transcript ingest refuses a segment that began before the
+discard, under the call's row lock, so one in flight never survives it. The
+record, its download and the archived call then carry no recording, transcript
+or summary from before the discard.
+
+Everyone learns it live: the room's metadata becomes
+`{"recordingStopped":true,"recordingDiscarded":true}` and Macro participants
+get the `call_recording_discarded` socket event (`call_id`, `channel_id`,
+`discarded_at`); a discard never sends the plain stop announcement or
+`call_recording_stopped`. The call is then stopped like any other: later
+joiners get `recordingStopped: true` and `recordingDiscarded: true` (so they
+read "Not recording" rather than paused), and the owner may resume, which
+starts a new part recorded from then on and clears `recordingDiscarded`.
+
+#### Stop and delete in the call
+
+While a recorded call runs, recording or stopped, its owner deletes it from
+the call: **Stop and delete recording…** (danger color, trash icon) in the
 desktop call **More** menu under Stop or Resume recording, or on phones and a
 native meeting's page the trash button beside the owner's chip ("Stop and
 delete recording"). It always asks first: **Stop and delete this recording?**,
@@ -1003,16 +1036,13 @@ delete recording"). It always asks first: **Stop and delete this recording?**,
 deleted for everyone. This can't be undone.", **Cancel** / **Stop and delete**
 (`createRecordingDiscardConfirm` in `Call/primitives/create-call-recording.ts`,
 traced as the `call.recording.discard` interaction around the
-`call.recording.discard` span). Nobody else gets the action. It calls
-`POST /call/record/{call_id}/recording/discard` (owner only), which answers
-`{callId, discardedAt}`; a failure says "The recording couldn't be deleted.
-Try again." and leaves the recording as it was.
+`call.recording.discard` span). Nobody else gets the action. Like a stop, the
+confirm closes at once and the owner's chip reads **Recording deleted** with a
+spinner until the server answers (`createCallRecording`'s `pending`); a refused
+delete goes back with "The recording couldn't be deleted. Try again.".
 
-Everyone learns it live from the room's metadata
-(`{"recordingStopped":true,"recordingDiscarded":true}`) and Macro participants
-from the `call_recording_discarded` socket event; later joiners get
-`recordingStopped: true` and `recordingDiscarded: true`. The recording's status
-is then `discarded`: every chip reads **Recording deleted** for a moment, then
+The recording's status is then `discarded`, from the owner's answer, the
+room's metadata, the socket event or a later join: every chip reads **Recording deleted** for a moment, then
 **Not recording** with a grey dot, and a delete while it was recording lifts the
 consent gate as a stop does. Nothing is left to delete, so the delete entry
 goes away; the owner's chip ("Not recording, start recording") and the More

@@ -24,6 +24,7 @@ const token: MeetingCredentials = {
   canStopRecording: false,
   recordingStopped: false,
   canResumeRecording: false,
+  recordingDiscarded: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 

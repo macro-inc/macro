@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE call_recording_parts\n                SET recording_started_at = $1\n                WHERE call_id = $2\n                  AND discarded_at IS NULL\n                  AND started_at <= $1\n                  AND (stopped_at IS NULL OR $1 < stopped_at)\n                  AND (\n                    recording_started_at IS NULL\n                    OR recording_started_at = date_trunc('second', recording_started_at)\n                    OR $1 < recording_started_at\n                  )\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "98973cb9b93d0a8ac0723a9ad08958a2d1eac460061e4f8b60cb00de9d10d35d"
+}

@@ -47,6 +47,7 @@ const token: CallTokenResponse = {
   canStopRecording: false,
   recordingStopped: false,
   canResumeRecording: false,
+  recordingDiscarded: false,
 };
 
 function setup() {

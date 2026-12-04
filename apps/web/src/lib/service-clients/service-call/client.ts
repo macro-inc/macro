@@ -6,6 +6,7 @@ import type { ActiveCallsResponse } from '@service-storage/generated/schemas/act
 import type { ActiveMeeting as ApiActiveMeeting } from '@service-storage/generated/schemas/activeMeeting';
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
+import type { CallRecordingDiscarded } from '@service-storage/generated/schemas/callRecordingDiscarded';
 import type { CallRecordingPart } from '@service-storage/generated/schemas/callRecordingPart';
 import type { CallRecordingResumed } from '@service-storage/generated/schemas/callRecordingResumed';
 import type { CallRecordingSettings } from '@service-storage/generated/schemas/callRecordingSettings';
@@ -28,6 +29,7 @@ import type { Message } from '@service-storage/messages';
 
 export type {
   CallRecord,
+  CallRecordingDiscarded,
   CallRecordingPart,
   CallRecordingResumed,
   CallRecordingSettings,
@@ -43,14 +45,7 @@ export type {
 export type GuestChatThread = Required<ApiGuestChatThread>;
 
 // Rust serializes these nullable fields explicitly; Orval marks Option<T> optional.
-// STUB(call-recording-discard): `recordingDiscarded` comes from the backend
-// branch's regenerated schema; drop this intersection when merging it.
-export type CallTokenResponse = Required<ApiCallTokenResponse> & {
-  recordingDiscarded?: boolean;
-};
-
-// STUB(call-recording-discard): replaced by the generated schema.
-export type CallRecordingDiscarded = { callId: string; discardedAt: string };
+export type CallTokenResponse = Required<ApiCallTokenResponse>;
 export type Meeting = Required<ApiMeeting>;
 export type ActiveMeeting = Required<ApiActiveMeeting>;
 
@@ -354,24 +349,24 @@ export const callServiceClient = {
   },
 
   /**
+   * `POST /call/record/{id}/recording/discard`: the call's owner stops
+   * recording and transcribing a live call and deletes everything recorded
+   * and transcribed so far. The call is then stopped, and may be resumed.
+   */
+  async discardCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingDiscarded>(
+      `${host}/call/record/${callId}/recording/discard`,
+      { method: 'POST' }
+    );
+  },
+
+  /**
    * `POST /call/record/{id}/recording/resume`: the call's owner resumes the
    * live call's stopped recording and transcription from now on.
    */
   async resumeCallRecording(callId: string) {
     return await fetchWithToken<CallRecordingResumed>(
       `${host}/call/record/${callId}/recording/resume`,
-      { method: 'POST' }
-    );
-  },
-
-  /**
-   * `POST /call/record/{id}/recording/discard`: the call's owner stops the
-   * live call's recording and deletes everything it recorded, transcript
-   * included, for everyone. STUB(call-recording-discard).
-   */
-  async discardCallRecording(callId: string) {
-    return await fetchWithToken<CallRecordingDiscarded>(
-      `${host}/call/record/${callId}/recording/discard`,
       { method: 'POST' }
     );
   },

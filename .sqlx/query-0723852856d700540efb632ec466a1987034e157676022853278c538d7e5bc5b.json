@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE calls\n           SET recording_stopped_at = clock_timestamp()\n         WHERE id = $1\n        RETURNING recording_stopped_at AS \"stopped_at!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stopped_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0723852856d700540efb632ec466a1987034e157676022853278c538d7e5bc5b"
+}

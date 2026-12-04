@@ -3037,6 +3037,21 @@ export type CallRecordTranscriptSegment = {
 };
 
 /**
+ * The answer to discarding a call's recording.
+ */
+export type CallRecordingDiscarded = {
+    /**
+     * The call whose recording was discarded.
+     */
+    callId: string;
+    /**
+     * When it was discarded. Nothing recorded or transcribed before this is
+     * kept, and nothing is recorded until the owner resumes it.
+     */
+    discardedAt: string;
+};
+
+/**
  * One recorded stretch of a call whose owner stopped and resumed its
  * recording: from the call's start or a resume, until a stop or the call's
  * end. Each part has its own file.
@@ -3154,6 +3169,12 @@ export type CallTokenResponse = {
      * RTC participant identity.
      */
     participantId: string;
+    /**
+     * Whether the owner discarded the recording when they last stopped it:
+     * nothing recorded before then is kept, so the client says the call is
+     * not recorded rather than paused. Only while `recording_stopped`.
+     */
+    recordingDiscarded: boolean;
     /**
      * Whether the call is recorded and transcribed, so the client can say so
      * for as long as the participant is in it.
@@ -29304,6 +29325,43 @@ export type GetCallRecordingResponses = {
 };
 
 export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type DiscardCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * The live call
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/discard';
+};
+
+export type DiscardCallRecordingErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the call's owner, or an agent's program
+     */
+    403: ErrorResponse;
+    /**
+     * No live call with this id
+     */
+    404: ErrorResponse;
+    /**
+     * The call isn't recorded, or a stop, discard or resume is under way
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DiscardCallRecordingError = DiscardCallRecordingErrors[keyof DiscardCallRecordingErrors];
+
+export type DiscardCallRecordingResponses = {
+    200: CallRecordingDiscarded;
+};
+
+export type DiscardCallRecordingResponse = DiscardCallRecordingResponses[keyof DiscardCallRecordingResponses];
 
 export type ResumeCallRecordingData = {
     body?: never;

@@ -119,6 +119,7 @@ it.each([
               canStopRecording: false,
               recordingStopped: false,
               canResumeRecording: false,
+              recordingDiscarded: false,
             }),
             release: () => released,
             connect: async () => {
@@ -259,6 +260,7 @@ it('treats a hang-up on the native call screen as Leave', async () => {
             canStopRecording: false,
             recordingStopped: false,
             canResumeRecording: false,
+            recordingDiscarded: false,
             shareToken: 'share',
           }),
           release,
@@ -331,6 +333,7 @@ it('offers no waiting-room media choices the native call would ignore', async ()
             canStopRecording: false,
             recordingStopped: false,
             canResumeRecording: false,
+            recordingDiscarded: false,
             shareToken: 'share',
           }),
           release: async () => {},

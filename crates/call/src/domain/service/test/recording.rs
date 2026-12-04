@@ -1,7 +1,8 @@
 use super::*;
 use crate::domain::models::{
-    CallRecordingPart, CallRecordingResumed, RecordingPartFile, RecordingPartStarted,
-    RecordingPeriod, ResumedCallRecording, StoppedCallRecording,
+    CallRecordingPart, CallRecordingResumed, DiscardedCallRecording, DiscardedPartFiles,
+    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
+    StoppedCallRecording,
 };
 use crate::domain::ports::{RecordingDownload, RecordingStorage};
 use futures::StreamExt;
@@ -306,6 +307,7 @@ fn stopped(recording: CallRecordingSettings) -> CallRecordingState {
     CallRecordingState {
         settings: recording,
         stopped_at: Some(stopped_at()),
+        discarded_at: None,
         periods: Vec::new(),
     }
 }
@@ -991,6 +993,7 @@ fn stopped_once(recording: CallRecordingSettings) -> CallRecordingState {
     CallRecordingState {
         settings: recording,
         stopped_at: Some(stopped_at()),
+        discarded_at: None,
         periods: vec![RecordingPeriod {
             started_at: started_event_timestamp(),
             stopped_at: Some(stopped_at()),
@@ -1789,11 +1792,11 @@ async fn a_failed_resume_lets_go_of_the_recording_for_the_next_change() {
 }
 
 /// What joining answers about a recording in `state`: (recording,
-/// consent required, stopped, may stop, may resume).
+/// consent required, stopped, may stop, may resume, discarded).
 async fn join_with_recording(
     joiner: &'static str,
     state: CallRecordingState,
-) -> (bool, bool, bool, bool, bool) {
+) -> (bool, bool, bool, bool, bool, bool) {
     let repo = mock_get_or_create_repo_with_recording(
         GetOrCreateScenario::ExistingCall,
         started_event_call(STARTED_EVENT_CREATOR),
@@ -1817,6 +1820,7 @@ async fn join_with_recording(
         joined.recording_stopped,
         joined.can_stop_recording,
         joined.can_resume_recording,
+        joined.recording_discarded,
     )
 }
 
@@ -1828,7 +1832,7 @@ async fn joining_a_stopped_recording_says_so_and_only_the_owner_may_resume_it() 
             stopped_once(RECORDING_ASKING_CONSENT)
         )
         .await,
-        (false, false, true, false, true)
+        (false, false, true, false, true, false)
     );
     assert_eq!(
         join_with_recording(
@@ -1836,7 +1840,7 @@ async fn joining_a_stopped_recording_says_so_and_only_the_owner_may_resume_it() 
             stopped_once(RECORDING_ASKING_CONSENT)
         )
         .await,
-        (false, false, true, false, false)
+        (false, false, true, false, false, false)
     );
 }
 
@@ -1844,11 +1848,11 @@ async fn joining_a_stopped_recording_says_so_and_only_the_owner_may_resume_it() 
 async fn after_a_resume_participants_are_asked_to_agree_again_and_the_owner_may_stop_it() {
     assert_eq!(
         join_with_recording("requester@example.com", resumed(RECORDING_ASKING_CONSENT)).await,
-        (true, true, false, false, false)
+        (true, true, false, false, false, false)
     );
     assert_eq!(
         join_with_recording("creator@example.com", resumed(RECORDING_ASKING_CONSENT)).await,
-        (true, false, false, true, false)
+        (true, false, false, true, false, false)
     );
 }
 
@@ -1931,6 +1935,7 @@ async fn a_later_part_finishing_after_the_call_ended_says_the_recording_is_ready
             Box::pin(async move {
                 Ok(Some(RecordingPartFile {
                     call_id: archived_call,
+                    discarded: None,
                     archived: true,
                     channel_id: Some(STARTED_EVENT_CHANNEL_ID),
                 }))
@@ -2164,4 +2169,459 @@ async fn the_summary_of_a_resumed_recording_covers_every_part() {
     let said = said.lock().unwrap().clone();
     assert_eq!(said.len(), 2, "{said:?}");
     assert_eq!(said[1], "said after the resume");
+}
+
+// ---------------------------------------------------------------------------
+// Discarding a live call's recording
+// ---------------------------------------------------------------------------
+
+const DISCARDED_FILE: &str = "room/part-0.mp4";
+const DISCARDED_PREVIEW: &str = "calls/room/part-0/PREVIEW.jpg";
+
+fn discarded_at() -> DateTime<Utc> {
+    stopped_at() + chrono::Duration::seconds(1)
+}
+
+fn discarded_part() -> DiscardedPartFiles {
+    DiscardedPartFiles {
+        call_id: STARTED_EVENT_CALL_ID,
+        part_index: 0,
+        recording_key: Some(DISCARDED_FILE.to_string()),
+        preview_key: Some(DISCARDED_PREVIEW.to_string()),
+    }
+}
+
+fn discarded(newly_discarded: bool) -> DiscardedCallRecording {
+    DiscardedCallRecording {
+        stopped: StoppedCallRecording {
+            stopped_at: stopped_at(),
+            egress_id: Some(STOP_EGRESS.to_string()),
+        },
+        discarded_at: discarded_at(),
+        newly_discarded,
+        parts: 1,
+        transcript_segments: if newly_discarded { 3 } else { 0 },
+        files: vec![discarded_part()],
+    }
+}
+
+/// Expect the discarded part's files to be recorded as deleted `times`.
+fn expect_files_marked_deleted(repo: &mut MockCallRepository, times: usize) {
+    repo.expect_mark_discarded_files_deleted()
+        .times(times)
+        .returning(|files| {
+            assert_eq!(*files, discarded_part());
+            Box::pin(async { Ok(true) })
+        });
+}
+
+/// Recording storage that keeps what was deleted, failing every delete when
+/// `failing`.
+#[derive(Clone, Default)]
+struct DeletingRecordingStorage {
+    deleted: Arc<Mutex<Vec<String>>>,
+    failing: bool,
+}
+
+impl DeletingRecordingStorage {
+    fn deleted(&self) -> Vec<String> {
+        let mut deleted = self.deleted.lock().unwrap().clone();
+        deleted.sort();
+        deleted
+    }
+
+    fn delete(&self, key: &str) -> anyhow::Result<()> {
+        if self.failing {
+            anyhow::bail!("storage unavailable");
+        }
+        self.deleted.lock().unwrap().push(key.to_string());
+        Ok(())
+    }
+}
+
+impl RecordingStorage for DeletingRecordingStorage {
+    async fn open_recording(&self, _: &str) -> anyhow::Result<Option<RecordingDownload>> {
+        unreachable!()
+    }
+
+    async fn presign_recording_url(&self, _: &str) -> anyhow::Result<String> {
+        unreachable!()
+    }
+
+    async fn presign_recording_preview_url(&self, _: &str) -> anyhow::Result<String> {
+        unreachable!()
+    }
+
+    async fn delete_recording(&self, recording_key: &str) -> anyhow::Result<()> {
+        self.delete(recording_key)
+    }
+
+    async fn delete_recording_preview(&self, preview_key: &str) -> anyhow::Result<()> {
+        self.delete(preview_key)
+    }
+}
+
+fn expect_discarded(repo: &mut MockCallRepository, answer: DiscardedCallRecording) {
+    repo.expect_discard_recording()
+        .times(1)
+        .return_once(move |call_id| {
+            assert_eq!(*call_id, STARTED_EVENT_CALL_ID);
+            Box::pin(async move { Ok(Some(answer)) })
+        });
+}
+
+/// An RTC client that expects the started call's recorder and transcription
+/// agent to be stopped, `egress_attempts` tries for the recorder (only the
+/// last succeeds when `egress_stops`), and the room told once that the
+/// recording was discarded, never a plain stop.
+fn discarding_rtc(egress_attempts: usize, egress_stops: bool) -> MockCallRtcClient {
+    let room = STARTED_EVENT_CHANNEL_ID.to_string();
+    let mut rtc = MockCallRtcClient::new();
+    let tried = Arc::new(AtomicUsize::new(0));
+    rtc.expect_stop_egress()
+        .times(egress_attempts)
+        .returning(move |egress_id| {
+            assert_eq!(egress_id, STOP_EGRESS);
+            let attempt = tried.fetch_add(1, Ordering::SeqCst) + 1;
+            let stops = egress_stops && attempt == egress_attempts;
+            Box::pin(async move {
+                if stops {
+                    return Ok(());
+                }
+                Err(anyhow::anyhow!("egress unavailable"))
+            })
+        });
+    rtc.expect_stop_transcription()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    rtc.expect_announce_recording_stopped().never();
+    rtc.expect_announce_recording_discarded()
+        .times(1)
+        .returning(move |room_name| {
+            assert_eq!(room_name, room);
+            Box::pin(async { Ok(()) })
+        });
+    rtc.expect_dispatch_transcription_agent().never();
+    rtc
+}
+
+type DiscardService = Box<
+    CallServiceImpl<
+        MockCallRepository,
+        MockCallRtcClient,
+        RecordingConnectionService,
+        NoOpEntityAccessService,
+        StubNotificationIngress,
+        DeletingRecordingStorage,
+        NoopCallSummarizer,
+    >,
+>;
+
+/// Boxed, so the repository a change clones keeps its address (see
+/// [`expect_change`]).
+fn discard_service(
+    repo: MockCallRepository,
+    rtc: MockCallRtcClient,
+    connection: RecordingConnectionService,
+    storage: DeletingRecordingStorage,
+) -> DiscardService {
+    Box::new(CallServiceImpl::new(
+        repo,
+        rtc,
+        connection,
+        NoOpEntityAccessService,
+        StubNotificationIngress,
+        storage,
+        "wss://livekit.example.com",
+    ))
+}
+
+#[tokio::test]
+async fn the_owner_discards_the_recording_everyone_is_told_and_its_files_are_deleted() {
+    let hold = RecordingHold::default();
+    let mut change = change_repo(&hold);
+    change.expect_mark_recording_stopped().never();
+    expect_discarded(&mut change, discarded(true));
+    expect_files_marked_deleted(&mut change, 1);
+    let connection = RecordingConnectionService::default();
+    let storage = DeletingRecordingStorage::default();
+    let service = discard_service(
+        stop_repo(CallRecordingSettings::default().into(), &hold),
+        discarding_rtc(1, true),
+        connection.clone(),
+        storage.clone(),
+    );
+    configure_repository_clone(&service.repo, change);
+
+    let answer = service
+        .discard_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await
+        .expect("the owner discards the recording");
+    hold.released().await;
+
+    assert_eq!(answer.call_id, STARTED_EVENT_CALL_ID);
+    assert_eq!(answer.discarded_at, discarded_at());
+    // The file, its stored preview, and the previews derived from its key.
+    let mut expected = vec![DISCARDED_FILE.to_string(), DISCARDED_PREVIEW.to_string()];
+    expected.extend(super::super::derive_preview_keys_from_recording_key(
+        DISCARDED_FILE,
+    ));
+    expected.sort();
+    expected.dedup();
+    assert_eq!(storage.deleted(), expected);
+    let messages = connection.messages();
+    let [message] = messages.as_slice() else {
+        panic!("expected only the discard's participant event")
+    };
+    assert_eq!(message.message_type, "call_recording_discarded");
+    assert_eq!(message.users, vec![STOP_PARTICIPANT.to_string()]);
+    assert_eq!(
+        message.message,
+        json!({
+            "call_id": STARTED_EVENT_CALL_ID,
+            "channel_id": STARTED_EVENT_CHANNEL_ID,
+            "discarded_at": discarded_at(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn discarding_again_answers_with_the_first_discard_and_redoes_the_steps() {
+    let hold = RecordingHold::default();
+    let mut change = change_repo(&hold);
+    expect_discarded(&mut change, discarded(false));
+    expect_files_marked_deleted(&mut change, 1);
+    let storage = DeletingRecordingStorage::default();
+    let service = discard_service(
+        stop_repo(stopped(CallRecordingSettings::default()), &hold),
+        discarding_rtc(1, true),
+        RecordingConnectionService::default(),
+        storage.clone(),
+    );
+    configure_repository_clone(&service.repo, change);
+
+    let answer = service
+        .discard_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await
+        .expect("a second discard succeeds");
+    hold.released().await;
+
+    assert_eq!(answer.discarded_at, discarded_at());
+    assert!(storage.deleted().contains(&DISCARDED_FILE.to_string()));
+}
+
+#[tokio::test]
+async fn only_the_owner_may_discard_the_recording() {
+    let connection = RecordingConnectionService::default();
+    let storage = DeletingRecordingStorage::default();
+    let service = discard_service(
+        stop_repo(
+            CallRecordingSettings::default().into(),
+            &RecordingHold::default(),
+        ),
+        MockCallRtcClient::new(),
+        connection.clone(),
+        storage.clone(),
+    );
+
+    let result = service
+        .discard_call_recording(user("participant@example.com"), STARTED_EVENT_CALL_ID)
+        .await;
+
+    assert!(matches!(result, Err(CallError::Forbidden(_))));
+    assert!(connection.messages().is_empty());
+    assert!(storage.deleted().is_empty());
+}
+
+#[tokio::test]
+async fn a_discard_while_another_change_holds_the_recording_is_refused() {
+    let hold = RecordingHold::default();
+    hold.held.store(true, Ordering::SeqCst);
+    let service = discard_service(
+        stop_repo(CallRecordingSettings::default().into(), &hold),
+        MockCallRtcClient::new(),
+        RecordingConnectionService::default(),
+        DeletingRecordingStorage::default(),
+    );
+
+    let result = service
+        .discard_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await;
+
+    assert!(matches!(result, Err(CallError::Conflict(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recorder_that_would_not_stop_is_tried_again_and_the_discard_stands() {
+    let hold = RecordingHold::default();
+    let mut change = change_repo(&hold);
+    expect_discarded(&mut change, discarded(true));
+    expect_files_marked_deleted(&mut change, 1);
+    let connection = RecordingConnectionService::default();
+    let storage = DeletingRecordingStorage::default();
+    let service = discard_service(
+        stop_repo(CallRecordingSettings::default().into(), &hold),
+        discarding_rtc(3, true),
+        connection.clone(),
+        storage.clone(),
+    );
+    configure_repository_clone(&service.repo, change);
+
+    let result = service
+        .discard_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await;
+    hold.released().await;
+
+    assert!(
+        result.is_ok(),
+        "the discard is stored and announced: {result:?}"
+    );
+    assert!(storage.deleted().contains(&DISCARDED_FILE.to_string()));
+}
+
+#[tokio::test]
+async fn a_discard_whose_files_could_not_be_deleted_leaves_them_pending_for_the_sweeper() {
+    let hold = RecordingHold::default();
+    let mut change = change_repo(&hold);
+    expect_discarded(&mut change, discarded(true));
+    expect_files_marked_deleted(&mut change, 0);
+    let connection = RecordingConnectionService::default();
+    let service = discard_service(
+        stop_repo(CallRecordingSettings::default().into(), &hold),
+        discarding_rtc(1, true),
+        connection.clone(),
+        DeletingRecordingStorage {
+            failing: true,
+            ..Default::default()
+        },
+    );
+    configure_repository_clone(&service.repo, change);
+
+    let result = service
+        .discard_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await;
+    hold.released().await;
+
+    // The record keeps nothing already, and the sweeper deletes the files.
+    assert!(result.is_ok());
+    let told: Vec<_> = connection
+        .messages()
+        .into_iter()
+        .map(|message| message.message_type)
+        .collect();
+    assert_eq!(told, vec!["call_recording_discarded"]);
+}
+
+#[tokio::test]
+async fn a_recorder_that_finishes_after_the_discard_has_its_file_deleted_not_attached() {
+    let broker = RecordingEventBroker::default();
+    let mut repo = MockCallRepository::new();
+    repo.expect_set_recording_part_key()
+        .times(1)
+        .returning(|egress_id, key| {
+            assert_eq!(egress_id, STOP_EGRESS);
+            assert_eq!(key, DISCARDED_FILE);
+            Box::pin(async {
+                Ok(Some(RecordingPartFile {
+                    call_id: STARTED_EVENT_CALL_ID,
+                    discarded: Some(discarded_part()),
+                    archived: true,
+                    channel_id: Some(STARTED_EVENT_CHANNEL_ID),
+                }))
+            })
+        });
+    repo.expect_get_call_record_by_egress_id().never();
+    repo.expect_set_recording_key().never();
+    repo.expect_set_active_call_recording_key().never();
+    expect_files_marked_deleted(&mut repo, 1);
+    let storage = DeletingRecordingStorage::default();
+    let service: CallServiceImpl<_, _, _, _, _, _, NoopCallSummarizer> = CallServiceImpl::new(
+        repo,
+        egress_ended_rtc_client(
+            Some(STOP_EGRESS),
+            Some("s3://recordings/calls/room/part-0.mp4"),
+        ),
+        StubConnectionService,
+        NoOpEntityAccessService,
+        StubNotificationIngress,
+        storage.clone(),
+        "wss://livekit.example.com",
+    );
+    let service = service.with_event_broker(broker.clone());
+
+    service
+        .process_webhook_event("webhook-body", "webhook-token")
+        .await
+        .expect("webhook handled");
+
+    assert!(storage.deleted().contains(&DISCARDED_FILE.to_string()));
+    assert!(
+        broker.events().is_empty(),
+        "a discarded file is never announced"
+    );
+}
+
+#[tokio::test]
+async fn joining_a_discarded_recording_says_it_is_not_recorded_rather_than_paused() {
+    let mut state = stopped_once(RECORDING_ASKING_CONSENT);
+    state.discarded_at = Some(discarded_at());
+    assert_eq!(
+        join_with_recording("creator@example.com", state.clone()).await,
+        (false, false, true, false, true, true)
+    );
+    assert_eq!(
+        join_with_recording("requester@example.com", state.clone()).await,
+        (false, false, true, false, false, true)
+    );
+    // Resumed and stopped again: paused, and only what came after is kept.
+    let mut stopped_again = state;
+    stopped_again.stopped_at = Some(discarded_at() + chrono::Duration::minutes(1));
+    assert_eq!(
+        join_with_recording("creator@example.com", stopped_again).await,
+        (false, false, true, false, true, false)
+    );
+}
+
+#[test]
+fn nothing_said_before_a_discard_is_transcribed() {
+    let mut state = resumed(CallRecordingSettings::default());
+    state.discarded_at = Some(resumed_at() - chrono::Duration::seconds(30));
+    let second = chrono::Duration::seconds(1);
+    // Inside part 0, which the discard took.
+    assert!(!state.transcribes(stopped_at() - second * 5, stopped_at()));
+    // Inside part 1, recorded after it.
+    assert!(state.transcribes(resumed_at(), resumed_at() + second * 5));
+}
+
+#[tokio::test]
+async fn the_sweeper_deletes_discarded_files_a_failed_delete_left_behind() {
+    for failing in [false, true] {
+        let mut repo = MockCallRepository::new();
+        repo.expect_list_discarded_files()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(vec![discarded_part()]) }));
+        // Recorded as deleted only once every file is gone; otherwise the
+        // part stays pending for the next sweep.
+        expect_files_marked_deleted(&mut repo, usize::from(!failing));
+        let storage = DeletingRecordingStorage {
+            failing,
+            ..Default::default()
+        };
+        let service = discard_service(
+            repo,
+            MockCallRtcClient::new(),
+            RecordingConnectionService::default(),
+            storage.clone(),
+        );
+
+        service
+            .sweep_discarded_recording_files()
+            .await
+            .expect("the sweep runs");
+
+        assert_eq!(
+            storage.deleted().contains(&DISCARDED_FILE.to_string()),
+            !failing
+        );
+    }
 }

@@ -397,6 +397,7 @@ export * from './callRecordEgressId';
 export * from './callRecordEndedAt';
 export * from './callRecordGuest';
 export * from './callRecordGuestLeftAt';
+export * from './callRecordingDiscarded';
 export * from './callRecordingPart';
 export * from './callRecordingPartRecordingStartedAt';
 export * from './callRecordingPartRecordingUrl';

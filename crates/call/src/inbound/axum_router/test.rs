@@ -497,6 +497,7 @@ mod authenticated_join_routes {
                         can_stop_recording: false,
                         recording_stopped: false,
                         can_resume_recording: false,
+                        recording_discarded: false,
                     })
                 })
             });
@@ -556,6 +557,7 @@ mod authenticated_join_routes {
                                     can_stop_recording: false,
                                     recording_stopped: false,
                                     can_resume_recording: false,
+                                    recording_discarded: false,
                                 })
                             })
                         });
@@ -1347,6 +1349,105 @@ mod resume_recording {
             service.expect_resume_call_recording().never();
             let response = router(service)
                 .oneshot(resume(bearer, code_execution))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{program}");
+        }
+    }
+}
+
+mod discard_recording {
+    use super::authenticated_join_routes::router;
+    use crate::domain::models::{CallError, CallRecordingDiscarded};
+    use crate::domain::ports::MockCallService;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    const CALL_ID: Uuid = Uuid::from_u128(0x0198a1b2_c3d4_7e5f_8061_728394a5b7ac);
+
+    fn discard(bearer: &str, code_execution: bool) -> Request<Body> {
+        let mut request = Request::post(format!("/record/{CALL_ID}/recording/discard"))
+            .header("authorization", format!("Bearer {bearer}"));
+        if code_execution {
+            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+        }
+        request.body(Body::empty()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_owner_discards_the_recording() {
+        let discarded_at = chrono::DateTime::parse_from_rfc3339("2026-07-27T18:04:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let mut service = MockCallService::new();
+        service
+            .expect_discard_call_recording()
+            .times(1)
+            .returning(move |actor, call_id| {
+                assert_eq!(actor.as_ref(), "macro|member@example.com");
+                assert_eq!(call_id, CALL_ID);
+                Box::pin(async move {
+                    Ok(CallRecordingDiscarded {
+                        call_id,
+                        discarded_at,
+                    })
+                })
+            });
+
+        let response = router(service)
+            .oneshot(discard("member", false))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "callId": CALL_ID, "discardedAt": "2026-07-27T18:04:00Z" })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_change_under_way_is_a_conflict() {
+        let mut service = MockCallService::new();
+        service
+            .expect_discard_call_recording()
+            .times(1)
+            .returning(|_, _| {
+                Box::pin(async {
+                    Err(CallError::Conflict(
+                        "The call's recording is being stopped, discarded or resumed".to_string(),
+                    ))
+                })
+            });
+
+        let response = router(service)
+            .oneshot(discard("member", false))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+    }
+
+    /// Whether a call is captured, and what of it is kept, is its owner's own
+    /// decision, made in the call.
+    #[tokio::test]
+    async fn a_program_cannot_discard_a_recording() {
+        for (program, bearer, code_execution) in [
+            ("an agent run", "agent-jwt", false),
+            ("an owner-identity routine run", "routine", false),
+            ("the code-mode runtime", "member", true),
+        ] {
+            let mut service = MockCallService::new();
+            service.expect_discard_call_recording().never();
+            let response = router(service)
+                .oneshot(discard(bearer, code_execution))
                 .await
                 .unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{program}");

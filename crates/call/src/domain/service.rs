@@ -59,8 +59,8 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingResumed,
-    CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingDiscarded,
+    CallRecordingResumed, CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
     CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
     GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
     JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
@@ -91,7 +91,7 @@ pub struct CallServiceImpl<
     connection_service: Arc<Cn>,
     entity_access_service: E,
     notification_ingress: Arc<N>,
-    recording_storage: S,
+    recording_storage: Arc<S>,
     server_url: String,
     egress_s3_config: Option<EgressS3Config>,
     internal_call_secret: Option<String>,
@@ -131,7 +131,7 @@ impl<
             connection_service: Arc::new(connection_service),
             entity_access_service,
             notification_ingress: Arc::new(notification_ingress),
-            recording_storage,
+            recording_storage: Arc::new(recording_storage),
             server_url: server_url.into(),
             egress_s3_config: None,
             internal_call_secret: None,
@@ -790,6 +790,14 @@ impl<
         self.stop_recording(actor, call_id).await
     }
 
+    async fn discard_call_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingDiscarded, CallError> {
+        self.discard_recording(actor, call_id).await
+    }
+
     async fn resume_call_recording(
         &self,
         actor: MacroUserIdStr<'_>,
@@ -996,6 +1004,10 @@ impl<
         // A failed sweep is recorded on its span and retried next interval.
         self.sweep_orphan_rooms(&calls, now).await.ok();
         Ok(())
+    }
+
+    async fn sweep_discarded_recording_files(&self) -> Result<(), CallError> {
+        self.sweep_discarded_files().await
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -1207,6 +1219,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -1461,6 +1474,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -2005,6 +2019,25 @@ impl<
                     .set_recording_part_key(egress_id, recording_key)
                     .await
                     .map_err(|e| CallError::Internal(e.into()))?;
+
+                // A recorder of a stretch its owner discarded: its file is
+                // deleted, never attached or announced. One that fails stays
+                // pending on its part, and the call sweeper deletes it.
+                if let Some(discarded) = part.as_ref().and_then(|part| part.discarded.as_ref()) {
+                    let files = recording::delete_discarded_files(
+                        &self.repo,
+                        self.recording_storage.as_ref(),
+                        std::slice::from_ref(discarded),
+                    )
+                    .await;
+                    tracing::info!(
+                        egress_id,
+                        files_deleted = files.deleted,
+                        files_failed = files.failed,
+                        "deleted the file of a discarded recording"
+                    );
+                    return Ok(());
+                }
 
                 // Find the archived call record by egress_id and update the recording key.
                 if let Some((call_id, channel_id)) = self

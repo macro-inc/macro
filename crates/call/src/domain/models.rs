@@ -151,6 +151,10 @@ pub struct CallTokenResponse {
     /// Whether this participant may resume the stopped recording: the call's
     /// owner, while it is stopped.
     pub can_resume_recording: bool,
+    /// Whether the owner discarded the recording when they last stopped it:
+    /// nothing recorded before then is kept, so the client says the call is
+    /// not recorded rather than paused. Only while `recording_stopped`.
+    pub recording_discarded: bool,
 }
 
 /// A person's recording choices for the calls they own: channel calls they
@@ -195,6 +199,9 @@ pub struct CallRecordingState {
     /// When the owner stopped the recording and transcription, while it is
     /// stopped; `None` while it records.
     pub stopped_at: Option<DateTime<Utc>>,
+    /// When the owner last discarded the recording: nothing recorded or
+    /// transcribed before then is kept.
+    pub discarded_at: Option<DateTime<Utc>>,
     /// The recorded stretches, in order, once the owner has stopped the
     /// recording at least once. Empty for a call never stopped: it has been
     /// recorded since it started.
@@ -217,6 +224,7 @@ impl From<CallRecordingSettings> for CallRecordingState {
         Self {
             settings,
             stopped_at: None,
+            discarded_at: None,
             periods: Vec::new(),
         }
     }
@@ -233,6 +241,18 @@ impl CallRecordingState {
         self.settings.recording_enabled && self.stopped_at.is_some()
     }
 
+    /// Whether the owner discarded the recording when they last stopped it,
+    /// and has not resumed it since.
+    pub fn is_discarded(&self) -> bool {
+        let Some(stopped_at) = self.stopped_at else {
+            return false;
+        };
+        self.is_stopped()
+            && self
+                .discarded_at
+                .is_some_and(|discarded_at| discarded_at >= stopped_at)
+    }
+
     /// Whether someone other than the owner must agree before publishing.
     /// Not while the recording is stopped: nothing is recorded to agree to.
     pub fn asks_consent(&self) -> bool {
@@ -242,9 +262,16 @@ impl CallRecordingState {
     /// Whether a transcript segment said from `started_at` to `ended_at`
     /// belongs to a recorded stretch of the call. Nothing said while the
     /// recording was stopped is kept, including a segment that began in the
-    /// gap and ended after a resume.
+    /// gap and ended after a resume, nor anything that began before the owner
+    /// discarded the recording.
     pub fn transcribes(&self, started_at: DateTime<Utc>, ended_at: DateTime<Utc>) -> bool {
         if !self.settings.recording_enabled {
+            return false;
+        }
+        if self
+            .discarded_at
+            .is_some_and(|discarded_at| started_at < discarded_at)
+        {
             return false;
         }
         if self.periods.is_empty() {
@@ -278,11 +305,49 @@ pub enum ResumedCallRecording {
     NeverStopped,
 }
 
-/// A resumed part's recorder finished and its file is stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A live call whose recording was just discarded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscardedCallRecording {
+    /// The stop that came with the discard, or the one the call was in: its
+    /// recorder is stopped.
+    pub stopped: StoppedCallRecording,
+    /// When the recording was discarded: this discard's first time, however
+    /// often it is asked before a resume.
+    pub discarded_at: DateTime<Utc>,
+    /// Whether this ask discarded it, rather than one before it.
+    pub newly_discarded: bool,
+    /// How many recorded stretches are discarded, this time or before.
+    pub parts: usize,
+    /// How many transcript segments this ask deleted.
+    pub transcript_segments: u64,
+    /// The stored files of the discarded stretches not yet deleted from
+    /// storage.
+    pub files: Vec<DiscardedPartFiles>,
+}
+
+/// The stored files of a discarded stretch, to delete from storage. They
+/// stay on the stretch, pending, until their delete succeeds (the call
+/// sweeper retries one that failed), so nothing discarded is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscardedPartFiles {
+    /// The stretch's call.
+    pub call_id: Uuid,
+    /// The stretch's place in the call.
+    pub part_index: i16,
+    /// Its recording's object key, once its recorder finished.
+    pub recording_key: Option<String>,
+    /// Its preview image's object key, once one was made.
+    pub preview_key: Option<String>,
+}
+
+/// A part's recorder finished and its file is stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordingPartFile {
     /// The part's call.
     pub call_id: Uuid,
+    /// The part's files, when the owner discarded it: they must be deleted,
+    /// never shown or announced.
+    pub discarded: Option<DiscardedPartFiles>,
     /// Whether the call is archived already.
     pub archived: bool,
     /// The archived call's channel.
@@ -322,6 +387,18 @@ pub struct CallRecordingStopped {
     /// When it stopped. The recording, transcript and AI summary cover only
     /// the call before this.
     pub stopped_at: DateTime<Utc>,
+}
+
+/// The answer to discarding a call's recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingDiscarded {
+    /// The call whose recording was discarded.
+    pub call_id: Uuid,
+    /// When it was discarded. Nothing recorded or transcribed before this is
+    /// kept, and nothing is recorded until the owner resumes it.
+    pub discarded_at: DateTime<Utc>,
 }
 
 /// Options for an authenticated call join.

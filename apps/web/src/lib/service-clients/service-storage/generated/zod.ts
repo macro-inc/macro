@@ -4223,6 +4223,11 @@ export const meetingGuestJoinResponse = zod
         'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
       ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingDiscarded: zod
+      .boolean()
+      .describe(
+        'Whether the owner discarded the recording when they last stopped it:\nnothing recorded before then is kept, so the client says the call is\nnot recorded rather than paused. Only while `recording_stopped`.'
+      ),
     recordingEnabled: zod
       .boolean()
       .describe(
@@ -4545,6 +4550,11 @@ export const meetingJoinResponse = zod
         'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
       ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingDiscarded: zod
+      .boolean()
+      .describe(
+        'Whether the owner discarded the recording when they last stopped it:\nnothing recorded before then is kept, so the client says the call is\nnot recorded rather than paused. Only while `recording_stopped`.'
+      ),
     recordingEnabled: zod
       .boolean()
       .describe(
@@ -5202,6 +5212,11 @@ export const joinCallResponse = zod
         'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
       ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingDiscarded: zod
+      .boolean()
+      .describe(
+        'Whether the owner discarded the recording when they last stopped it:\nnothing recorded before then is kept, so the client says the call is\nnot recorded rather than paused. Only while `recording_stopped`.'
+      ),
     recordingEnabled: zod
       .boolean()
       .describe(
@@ -5352,6 +5367,28 @@ export const getCallRecordingQueryParams = zod.object({
       "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped."
     ),
 });
+
+/**
+ * @summary Handler for `POST /call/record/{call_id}/recording/discard`. Stops
+recording and transcribing a live call and deletes everything recorded
+and transcribed so far, so none of it is kept or shared. The owner may
+resume it afterwards, from then on. Only the call's owner may;
+discarding again answers with the first discard.
+ */
+export const discardCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const discardCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording was discarded.'),
+    discardedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it was discarded. Nothing recorded or transcribed before this is\nkept, and nothing is recorded until the owner resumes it.'
+      ),
+  })
+  .describe("The answer to discarding a call's recording.");
 
 /**
  * @summary Handler for `POST /call/record/{call_id}/recording/resume`. Resumes
@@ -5587,6 +5624,11 @@ export const getOrCreateCallResponse = zod
         'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
       ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingDiscarded: zod
+      .boolean()
+      .describe(
+        'Whether the owner discarded the recording when they last stopped it:\nnothing recorded before then is kept, so the client says the call is\nnot recorded rather than paused. Only while `recording_stopped`.'
+      ),
     recordingEnabled: zod
       .boolean()
       .describe(
@@ -5657,6 +5699,11 @@ export const startCallResponse = zod
         'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
       ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingDiscarded: zod
+      .boolean()
+      .describe(
+        'Whether the owner discarded the recording when they last stopped it:\nnothing recorded before then is kept, so the client says the call is\nnot recorded rather than paused. Only while `recording_stopped`.'
+      ),
     recordingEnabled: zod
       .boolean()
       .describe(

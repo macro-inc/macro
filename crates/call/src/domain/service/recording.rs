@@ -7,8 +7,9 @@ use super::*;
 use anyhow::Context;
 
 use crate::domain::models::{
-    CallRecordingResumed, CallRecordingSettings, CallRecordingState, CallRecordingStopped,
-    RecordingPartStarted, ResumedCallRecording, StoppedCallRecording,
+    CallRecordingDiscarded, CallRecordingResumed, CallRecordingSettings, CallRecordingState,
+    CallRecordingStopped, DiscardedCallRecording, DiscardedPartFiles, RecordingPartStarted,
+    ResumedCallRecording, StoppedCallRecording,
 };
 use chrono::{DateTime, Utc};
 use std::time::Duration;
@@ -71,6 +72,7 @@ impl<
             can_stop: is_owner && recording_enabled,
             stopped,
             can_resume: is_owner && stopped,
+            discarded: recording.is_discarded(),
         })
     }
 
@@ -176,6 +178,80 @@ impl<
                 change.stop(already_stopped, answer).await
             })
             .await
+    }
+
+    /// Stop recording and transcribing a live call, and delete everything
+    /// recorded and transcribed so far, so none of it is kept or shared: a
+    /// stop that also deletes. Only the call's owner may. The discard is
+    /// stored with the stop, first, so a recorder that finishes later has
+    /// its file deleted, never attached, and a transcript segment that began
+    /// before it is refused; then everyone in the call is told it was
+    /// discarded while the recorder and the transcription agent stop, the
+    /// owner hears back once everyone was told, and the stored files are
+    /// deleted (see [`RecordingChange::discard`]). The call is then stopped
+    /// like any other, and the owner may resume it. Asking again answers
+    /// with the first discard and redoes its steps.
+    #[tracing::instrument(
+        name = "call.discard_recording",
+        err,
+        skip_all,
+        fields(call.id = %call_id, outcome = tracing::field::Empty)
+    )]
+    pub(super) async fn discard_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingDiscarded, CallError> {
+        let span = tracing::Span::current();
+        let (call, _) = self.owned_recorded_call(actor, call_id, &span).await?;
+        let change = self.hold_recording(call, &span).await?;
+        let storage = self.recording_storage.clone();
+        let change_span = tracing::info_span!(
+            "call.recording.discard",
+            call.id = %call_id,
+            outcome = tracing::field::Empty,
+            recording.parts = tracing::field::Empty,
+            recording.transcript_segments = tracing::field::Empty,
+            recording.announced = tracing::field::Empty,
+            recording.egress = tracing::field::Empty,
+            recording.transcription = tracing::field::Empty,
+            recording.media_attempts = tracing::field::Empty,
+            recording.files = tracing::field::Empty,
+            recording.files_failed = tracing::field::Empty,
+        );
+        change
+            .run(change_span, move |change, answer| async move {
+                change.discard(storage.as_ref(), answer).await
+            })
+            .await
+    }
+
+    /// Delete the files of discarded stretches whose delete has not
+    /// succeeded yet, of any call, a batch each sweep: what a discard or a
+    /// late recorder could not delete is retried here until it is gone.
+    #[tracing::instrument(
+        name = "call.sweep_discarded_files",
+        err,
+        skip_all,
+        fields(
+            recording.parts = tracing::field::Empty,
+            recording.files = tracing::field::Empty,
+            recording.files_failed = tracing::field::Empty,
+        )
+    )]
+    pub(super) async fn sweep_discarded_files(&self) -> Result<(), CallError> {
+        let pending = self
+            .repo
+            .list_discarded_files(DISCARDED_FILES_SWEEP_BATCH)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        let span = tracing::Span::current();
+        span.record("recording.parts", pending.len());
+        let files =
+            delete_discarded_files(&self.repo, self.recording_storage.as_ref(), &pending).await;
+        span.record("recording.files", files.deleted);
+        span.record("recording.files_failed", files.failed);
+        Ok(())
     }
 
     /// Resume recording and transcribing a live call its owner stopped, from
@@ -436,6 +512,94 @@ impl<R: CallRepository + Clone, C: CallRtcClient, Cn: ConnectionService> Recordi
         stopped
     }
 
+    /// Store the discard with its stop, then tell everyone it was discarded
+    /// while the recorder and the transcription agent stop: the owner hears
+    /// back once everyone was told, and is never told a plain stop first.
+    /// Only then are the stored files deleted; one that fails stays pending
+    /// on its part for the call sweeper, so nothing discarded is kept.
+    async fn discard<S: RecordingStorage>(
+        &self,
+        storage: &S,
+        answer: Answer<CallRecordingDiscarded>,
+    ) {
+        let span = tracing::Span::current();
+        let discarded = match self.store_discard().await {
+            Ok(discarded) => discarded,
+            Err(error) => {
+                span.record("outcome", "not_stored");
+                answer.send(Err(error)).ok();
+                return;
+            }
+        };
+        span.record("recording.parts", discarded.parts);
+        span.record(
+            "recording.transcript_segments",
+            discarded.transcript_segments,
+        );
+
+        let call_id = self.call.id;
+        let discarded_at = discarded.discarded_at;
+        let announced = async {
+            self.announce_discarded(discarded_at).await;
+            answer
+                .send(Ok(CallRecordingDiscarded {
+                    call_id,
+                    discarded_at,
+                }))
+                .ok();
+        };
+        let media = self.stop_media(discarded.stopped.egress_id.as_deref());
+        let ((), media_stopped) = tokio::join!(announced, media);
+
+        let files = delete_discarded_files(&self.repo, storage, &discarded.files).await;
+        span.record("recording.files", files.deleted);
+        span.record("recording.files_failed", files.failed);
+        let outcome = match (media_stopped, files.failed == 0, discarded.newly_discarded) {
+            (false, _, _) => "media_not_stopped",
+            (true, false, _) => "files_pending",
+            (true, true, true) => "discarded",
+            (true, true, false) => "already_discarded",
+        };
+        span.record("outcome", outcome);
+    }
+
+    async fn store_discard(&self) -> Result<DiscardedCallRecording, CallError> {
+        self.repo
+            .discard_recording(&self.call.id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?
+            .ok_or_else(|| CallError::NotFound("call".to_string()))
+    }
+
+    /// Tell the room and the Macro participants' own connections that the
+    /// recording stopped and everything recorded so far was deleted. A
+    /// failure to tell is logged: the discard is stored either way.
+    async fn announce_discarded(&self, discarded_at: DateTime<Utc>) {
+        let room = async {
+            self.rtc
+                .announce_recording_discarded(&self.call.room_name)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(error=?error, "failed to tell the call's room its recording was discarded")
+                })
+                .is_ok()
+        };
+        let message = serde_json::json!({
+            "call_id": self.call.id,
+            "channel_id": self.call.channel_id,
+            "discarded_at": discarded_at,
+        });
+        let event = send_participant_event(
+            &self.repo,
+            self.connection.as_ref(),
+            &self.call.id,
+            RECORDING_DISCARDED_EVENT,
+            &message,
+        );
+        let (announced, ()) = tokio::join!(room, event);
+        tracing::Span::current().record("recording.announced", announced);
+    }
+
     /// Store the resume in a new part, tell the room, then the Macro
     /// participants, and answer the owner; only then start the part's
     /// recorder and transcription agent. Tell the room before anything
@@ -660,9 +824,83 @@ async fn start_part_recorder<R: CallRepository, C: CallRtcClient>(
     Ok("refused")
 }
 
+/// How many discarded stretches one sweep deletes the files of at most.
+const DISCARDED_FILES_SWEEP_BATCH: i64 = 100;
+
+/// Delete discarded stretches' files from storage: each recording, the
+/// preview images stored next to it (derived from its key, as when a record
+/// is deleted) and the one the stretch names. Each stretch whose files are
+/// all gone is recorded as deleted; one with a failure stays pending for the
+/// call sweeper. One failure never stops the rest.
+pub(super) async fn delete_discarded_files<R: CallRepository, S: RecordingStorage>(
+    repo: &R,
+    storage: &S,
+    parts: &[DiscardedPartFiles],
+) -> DeletedRecordingFiles {
+    let deletions = parts.iter().map(|part| async move {
+        let mut previews: Vec<String> = part
+            .recording_key
+            .iter()
+            .flat_map(|key| derive_preview_keys_from_recording_key(key))
+            .chain(part.preview_key.iter().cloned())
+            .collect();
+        previews.sort();
+        previews.dedup();
+        let recording = part.recording_key.iter().map(|key| async move {
+            storage
+                .delete_recording(key)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, part = part.part_index, "failed to delete a discarded call recording")
+                })
+                .is_ok()
+        });
+        let previews = previews.iter().map(|key| async move {
+            storage
+                .delete_recording_preview(key)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, part = part.part_index, "failed to delete a discarded call recording's preview")
+                })
+                .is_ok()
+        });
+        let (recording, previews) = tokio::join!(
+            futures::future::join_all(recording),
+            futures::future::join_all(previews),
+        );
+        let results: Vec<bool> = recording.into_iter().chain(previews).collect();
+        let deleted = results.iter().filter(|deleted| **deleted).count();
+        let failed = results.len() - deleted;
+        if failed == 0 {
+            repo.mark_discarded_files_deleted(part)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, part = part.part_index, "failed to record a discarded part's files as deleted")
+                })
+                .ok();
+        }
+        DeletedRecordingFiles { deleted, failed }
+    });
+    futures::future::join_all(deletions).await.into_iter().fold(
+        DeletedRecordingFiles {
+            deleted: 0,
+            failed: 0,
+        },
+        |total, part| DeletedRecordingFiles {
+            deleted: total.deleted + part.deleted,
+            failed: total.failed + part.failed,
+        },
+    )
+}
+
 /// The participant event that tells a live call's Macro participants its
 /// recording stopped. Guests learn it from the RTC room.
 pub(super) const RECORDING_STOPPED_EVENT: &str = "call_recording_stopped";
+
+/// The participant event that tells a live call's Macro participants its
+/// recording stopped and everything recorded so far was deleted. Guests
+/// learn it from the RTC room.
+pub(super) const RECORDING_DISCARDED_EVENT: &str = "call_recording_discarded";
 
 /// The participant event that tells a live call's Macro participants its
 /// recording resumed, and whether those who never agreed must agree first.
@@ -676,6 +914,15 @@ pub(super) struct ParticipantRecording {
     pub can_stop: bool,
     pub stopped: bool,
     pub can_resume: bool,
+    pub discarded: bool,
+}
+
+/// How many discarded recording files and previews were deleted from
+/// storage, and how many could not be.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct DeletedRecordingFiles {
+    pub deleted: usize,
+    pub failed: usize,
 }
 
 /// Start the transcription agent and the recorder for a call whose owner
