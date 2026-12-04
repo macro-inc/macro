@@ -1,6 +1,6 @@
 ---
 pr: 13791
-title: "fix(calendar): write calendar hours and event times in the interface language"
+title: "fix(calendar): write the calendar's clock in the interface language"
 date: 2026-12-04
 area: "calendar"
 crates:
@@ -26,7 +26,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(calendar): write calendar hours and event times in the interface language
+# fix(calendar): write the calendar's clock in the interface language
 
 [#13791](https://github.com/macro-inc/macro/pull/13791), merged YYYY-MM-DD.
 
