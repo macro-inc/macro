@@ -139,7 +139,7 @@ async fn serve_tls(
     let tls = pinned_tls::server_config(
         &server.certificate,
         &server.key,
-        &[client.certificate.clone()],
+        std::slice::from_ref(&client.certificate),
     )
     .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

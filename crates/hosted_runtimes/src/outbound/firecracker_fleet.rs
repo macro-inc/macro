@@ -170,7 +170,10 @@ pub enum ResourceOutOfRange {
 /// Computers as microVMs on one Firecracker host.
 #[derive(Debug, Clone)]
 pub struct FirecrackerFleet {
-    agent: HostRpcClient,
+    /// Shared behind an `Arc`: inline, its clients would make
+    /// [`ConfiguredFleet`](super::configured_fleet::ConfiguredFleet)
+    /// far larger than its other variant.
+    agent: Arc<HostRpcClient>,
     config: Arc<FirecrackerFleetConfig>,
 }
 
@@ -183,8 +186,10 @@ impl FirecrackerFleet {
         config: FirecrackerFleetConfig,
     ) -> Result<Self, FirecrackerFleetError> {
         Ok(Self {
-            agent: HostRpcClient::new(endpoint, request_timeout)
-                .map_err(FirecrackerFleetError::Connect)?,
+            agent: Arc::new(
+                HostRpcClient::new(endpoint, request_timeout)
+                    .map_err(FirecrackerFleetError::Connect)?,
+            ),
             config: Arc::new(config),
         })
     }
@@ -196,7 +201,7 @@ impl FirecrackerFleet {
             .expect("a test agent's URL")
             .connect_lazy();
         Self {
-            agent: HostRpcClient::over_channel(channel, Duration::from_secs(5)),
+            agent: Arc::new(HostRpcClient::over_channel(channel, Duration::from_secs(5))),
             config: Arc::new(config),
         }
     }
