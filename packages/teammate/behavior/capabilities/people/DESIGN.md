@@ -15,11 +15,13 @@ never numbers.
 - **Store** (`store.ts`): `state/private/people/<id>.json`, readable by the agent's user alone
   (the context's `restrict`), one change at a time within a process, bounded at 120 events and
   20 details. The running agent is the one writer; a capability run from a shell at the same
-  instant could race it. Ignored by git, enforced by `test/ignored.test.ts`, because history
-  can't be purged from a repository. Not backed up, on purpose: people's details are not copied
-  anywhere else. A file that doesn't parse is no record: it costs the card, never the reply.
-  The owner reads a summary of the records from the computer, never a copy (below, "The owner's
-  view").
+  instant could race it. The private bucket is committed and pushed to the agent's repository
+  with the rest of its state, as every bucket but `run` and `log` is, so the records are backed
+  up there, where the team's admins and owners can read them with their Macro credential;
+  history isn't purged. They go nowhere else: never into notes, tasks, issues, PRs or Macro docs. A file
+  that doesn't parse is no record: it costs the card, never the reply.
+  The owner's People pane reads them live from the computer, not from that copy (below, "The
+  owner's view").
 - **Card** (`card.ts`): what a run reads. Words, a reflection, three memories, what they told
   the agent, and how it should show. Never a number. Only people present, at most four. Scope is
   private only when the conversation is the agent and them alone; shared scope leaves out

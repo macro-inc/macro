@@ -217,7 +217,7 @@ export const laterModule = module({
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: what you remember of someone, and forgetting it. All of it stays on this machine.',
+    'Your relationships: what you remember of someone, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: mirror<typeof people>()({ whatIRemember, forgetPerson }),
 });

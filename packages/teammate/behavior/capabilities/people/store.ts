@@ -1,7 +1,7 @@
 /**
- * People's records: one JSON file each, on this machine only and never in
- * git. Feelings are never stored: they're computed from the events on every
- * read.
+ * People's records: one JSON file each, in the private bucket, committed and
+ * pushed with the rest of the agent's state. Feelings are never stored:
+ * they're computed from the events on every read.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';

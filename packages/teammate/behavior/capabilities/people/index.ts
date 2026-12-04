@@ -1,6 +1,6 @@
 /**
  * People: what the agent can do with its relationships. How it works is DESIGN.md,
- * next to this file. Everything here stays on this machine: nothing these
+ * next to this file. Everything here is the agent's own: nothing these
  * return goes in notes, tasks, issues, PRs, commits, or Macro docs.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
@@ -169,7 +169,7 @@ export const appraiseCall = async (
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it stays on this machine.',
+    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: {
     personCard,
