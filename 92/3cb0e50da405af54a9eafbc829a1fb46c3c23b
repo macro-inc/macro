@@ -1,0 +1,19 @@
+crates/call/AGENTS.md
+  s_2afe04c2469f3a::t_4f8b7e1aeba168 146-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "923cb0e50da405af54a9eafbc829a1fb46c3c23b",
+  "prompts": {},
+  "sessions": {
+    "s_2afe04c2469f3a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "319ce154-5ee8-4f30-9784-a8312e07c9e9",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
