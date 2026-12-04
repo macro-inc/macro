@@ -83,6 +83,9 @@ struct FunctionFrame {
     is_async: bool,
     /// Loops around the current point, inside this function.
     loops: u32,
+    /// Walking the parameter list, where `await` may not appear even in an
+    /// `async` function.
+    in_parameters: bool,
 }
 
 /// The walk.
@@ -343,6 +346,7 @@ impl Walker {
         self.functions.push(FunctionFrame {
             is_async: function.is_async,
             loops: 0,
+            in_parameters: false,
         });
         let result = self.scoped(|walker| {
             if is_main {
@@ -368,6 +372,7 @@ impl Walker {
         self.functions.push(FunctionFrame {
             is_async: arrow.is_async,
             loops: 0,
+            in_parameters: false,
         });
         let result = self.scoped(|walker| {
             walker.parameters(&arrow.params)?;
@@ -387,6 +392,18 @@ impl Walker {
                 self.declare(name, BindingKind::Parameter, false)?;
             }
         }
+        if let Some(frame) = self.functions.last_mut() {
+            frame.in_parameters = true;
+        }
+        let result = self.parameter_defaults(params);
+        if let Some(frame) = self.functions.last_mut() {
+            frame.in_parameters = false;
+        }
+        result
+    }
+
+    /// Walks parameter defaults, each with its own names still initializing.
+    fn parameter_defaults(&mut self, params: &[FormalParameter]) -> Checked {
         for param in params {
             let names = bound_names(&param.target);
             self.set_initializing(&names, true);
@@ -527,14 +544,23 @@ impl Walker {
         result
     }
 
-    /// Whether `await` may appear here (S5).
+    /// Whether `await` may appear here (S5): directly inside an `async`
+    /// function's body, not its parameter list.
     fn in_async(&self) -> bool {
-        self.functions.last().is_some_and(|frame| frame.is_async)
+        self.functions
+            .last()
+            .is_some_and(|frame| frame.is_async && !frame.in_parameters)
     }
 
     /// E-AWAIT.
     fn await_outside_async(&self, span: Span, found: &str) -> Diagnostic {
-        let why = if self.functions.is_empty() {
+        let in_parameters = self
+            .functions
+            .last()
+            .is_some_and(|frame| frame.in_parameters);
+        let why = if in_parameters {
+            "`await` may not appear in a function's parameter list, even an `async` function's"
+        } else if self.functions.is_empty() {
             "`await` appears only inside an `async` function, and top-level code is not one"
         } else {
             "`await` appears only directly inside an `async` function; a nested function that is not `async` does not inherit it"
@@ -544,10 +570,13 @@ impl Walker {
             span,
             found.to_string(),
             why,
-            Some(
+            Some(if in_parameters {
+                "make the parameter optional and await in the body: `async function f(x?: T) { const value = x ?? (await load()); … }`"
+                    .to_string()
+            } else {
                 "mark the enclosing function `async`: `async (x) => …` or `async function f(…)`"
-                    .to_string(),
-            ),
+                    .to_string()
+            }),
         )
     }
 

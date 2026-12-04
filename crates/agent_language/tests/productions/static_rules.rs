@@ -143,12 +143,16 @@ fn await_only_inside_async() {
         "const f = async () => { await a; };",
         "async function g() { for await (const x of xs) {} }",
         "const f = async () => [1].map(async (x) => await x);",
+        "async function g(x = async () => await a) { return x; }",
     ]);
     insta::assert_snapshot!(reject_bodies(&[
         "const f = () => { await a; };",
         "const f = () => { for await (const x of xs) {} };",
         "function g() { return await a; }",
         "const f = async () => [1].map((x) => await x);",
+        "async function g(x = await a) { return x; }",
+        "const f = async (x = await a) => x;",
+        "const f = async ({ k = await a }: { k: number }) => k;",
     ]));
     insta::assert_snapshot!(reject_programs(&[
         "const v = await Promise.resolve(1);\nexport async function main({ macro }: CodeContext) {}\n"

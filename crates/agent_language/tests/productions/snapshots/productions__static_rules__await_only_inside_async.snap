@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/static_rules.rs
-expression: "reject_bodies(&[\"const f = () => { await a; };\",\n\"const f = () => { for await (const x of xs) {} };\",\n\"function g() { return await a; }\",\n\"const f = async () => [1].map((x) => await x);\",])"
+expression: "reject_bodies(&[\"const f = () => { await a; };\",\n\"const f = () => { for await (const x of xs) {} };\",\n\"function g() { return await a; }\",\n\"const f = async () => [1].map((x) => await x);\",\n\"async function g(x = await a) { return x; }\",\n\"const f = async (x = await a) => x;\",\n\"const f = async ({ k = await a }: { k: number }) => k;\",])"
 ---
 === const f = () => { await a; };
 error[E-AWAIT] 7:19
@@ -33,3 +33,27 @@ error[E-AWAIT] 7:38
 found: `await`
 why:   `await` appears only directly inside an `async` function; a nested function that is not `async` does not inherit it
 write: mark the enclosing function `async`: `async (x) => …` or `async function f(…)`
+
+=== async function g(x = await a) { return x; }
+error[E-AWAIT] 7:22
+    async function g(x = await a) { return x; }
+                         ^^^^^^^
+found: `await`
+why:   `await` may not appear in a function's parameter list, even an `async` function's
+write: make the parameter optional and await in the body: `async function f(x?: T) { const value = x ?? (await load()); … }`
+
+=== const f = async (x = await a) => x;
+error[E-AWAIT] 7:22
+    const f = async (x = await a) => x;
+                         ^^^^^^^
+found: `await`
+why:   `await` may not appear in a function's parameter list, even an `async` function's
+write: make the parameter optional and await in the body: `async function f(x?: T) { const value = x ?? (await load()); … }`
+
+=== const f = async ({ k = await a }: { k: number }) => k;
+error[E-AWAIT] 7:24
+    const f = async ({ k = await a }: { k: number }) => k;
+                           ^^^^^^^
+found: `await`
+why:   `await` may not appear in a function's parameter list, even an `async` function's
+write: make the parameter optional and await in the body: `async function f(x?: T) { const value = x ?? (await load()); … }`
