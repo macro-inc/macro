@@ -1,67 +1,33 @@
 # external_chat
 
-## What it is
-
-External chats: a chat from another messaging service (WhatsApp is the one
-provider) added to Macro as an independently shared `ExternalChat` entity.
-This crate is the provider-neutral part: list and detail, timeline, read
-state, sharing, deliberate sends and uploads, attachment import into static
-files, notification effects and the `/external-chats` routes, over the
-`external_chat*` tables. A provider (`crates/whatsapp_linked`) implements the
-`ChatProvider` port; DSS composes `ExternalChatService<WhatsAppProvider>`.
-
-## Start here
-
-- `src/domain/ports.rs`: `ChatProvider` (accounts, who can send, members,
-  names, communities, pictures, adopt/detach, the provider's send outbox) and
-  the repository, publisher, file store (attachments and provider pictures,
-  `store_picture`) and rate limiter ports.
-- `src/domain/service.rs` + `service/timeline.rs`: the use cases. The
-  `ReplyBlock` decision (`reply_block`) combines `SendAuthority`, the
-  provider account and its `SendingFacts`.
-- `src/domain/timeline.rs` + `timeline/view.rs`: DTOs and how stored rich
-  content, mentions and votes become names and tallies. `People` comes from
-  the provider (`ChatProvider::people`) and names provider ids and stored
-  persons (senders, reactors, voters); this crate's SQL never names anyone. `src/domain/rich.rs`: stored `RichContent`.
-- `src/domain/effects.rs`, `media.rs`: notification outbox and attachment
-  import drained by DSS. `src/signals.rs`: channels DSS listens on.
-- `src/outbound/pg.rs`: the adapter, plus public transaction helpers
-  (`notify`, `notify_change`, `lock_chat_in`, `fail_attachment_in`, ...) a
-  provider's adapter uses when it writes the generic tables.
-
-## Boundaries
-
-- Depends on: `entity_access` (receipts), `entity_access_db_utils`,
-  `share_permission_db_utils`.
-- Used by: `whatsapp_linked` (implements the port), DSS, the session service
-  (signals, models) and `whatsapp_e2e`. Never depends on a provider.
+The provider-neutral part of external chats: a chat from another messaging service
+(WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat`
+entity, over the `external_chat*` tables. A provider (`crates/whatsapp_linked`)
+implements `ChatProvider`; DSS composes `ExternalChatService<WhatsAppProvider>` and drains
+the notification and attachment outboxes (`effects.rs`, `media.rs`). This crate never
+depends on a provider. Docs: `docs/architecture/external-chats.md`.
 
 ## Checks
 
-- `cargo test -p external_chat --all-features`; the end-to-end Postgres tests
-  of these reads need the WhatsApp ingest and live in `whatsapp_linked`
+- `cargo test -p external_chat --all-features`. The end-to-end Postgres tests of these
+  reads need the WhatsApp ingest and live in `whatsapp_linked`
   (`cargo test -p whatsapp_linked --all-features`, `SQLX_OFFLINE` unset).
 - Check `--no-default-features --features ports` and `inbound` independently.
 
 ## Gotchas
 
-- No provider tables (`whatsapp_*`) in this crate's SQL: anything a provider
-  stores is read through `ChatProvider`.
-- HTTP error JSON, codes and some messages still name WhatsApp; they are API
-  and change only with the web app.
-- View access is `external_chat_access_level` (see
-  `docs/architecture/external-chats.md`); bot view receipts read but never
-  borrow a person's account, sends or unread cursor (`view_scope`).
-- The send route refuses an agent's program (`macro_authorization::is_agent_run`)
-  unless `SendReply.user_confirmation` quotes the user's approval
-  (`refuse_unconfirmed_program_send`, 403 `confirmation_required`), as email
-  send does; owner routines and the person's own credentials send as before.
-  The quote is dropped (`send_intent`) before the idempotency digest and the
-  stored send. Uploads only stage a file, so they are not checked: nothing
-  leaves until a confirmed send names it.
-
-## Related
-
-- Docs: `docs/architecture/external-chats.md`,
-  `docs/architecture/whatsapp-linked-devices.md` · Rules:
-  `.agents/rules/observability.md`
+- No provider tables (`whatsapp_*`) in this crate's SQL, and its SQL never names anyone:
+  provider data, `People` (senders, reactors, voters) included, comes through
+  `ChatProvider`.
+- A provider's adapter writes the generic tables through the public transaction helpers
+  in `src/outbound/pg.rs` (`notify`, `notify_change`, `lock_chat_in`, ...).
+- HTTP error JSON, codes and some messages still name WhatsApp; they are API and change
+  only with the web app.
+- View access is `external_chat_access_level`; bot view receipts read but never borrow a
+  person's account, sends or unread cursor (`view_scope`).
+- The send route refuses an agent's program (`macro_authorization::is_agent_run`) unless
+  `SendReply.user_confirmation` quotes the user's approval
+  (`refuse_unconfirmed_program_send`, 403 `confirmation_required`), as email send does.
+  The quote is dropped (`send_intent`) before the idempotency digest and the stored send.
+- Uploads only stage a file, so they are not checked: nothing leaves until a confirmed
+  send names it.
