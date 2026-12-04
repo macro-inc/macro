@@ -26,6 +26,8 @@ export function CallEventSync() {
     onRecordingStopped: ({ callId }) => callCtx.recording.markStopped(callId),
     onRecordingResumed: ({ callId, consentRequired }) =>
       callCtx.recording.markResumed(callId, consentRequired),
+    onRecordingDiscarded: ({ callId }) =>
+      callCtx.recording.markDiscarded(callId),
   });
 
   return null;

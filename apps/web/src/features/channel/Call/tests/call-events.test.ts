@@ -13,12 +13,13 @@ vi.mock('@service-connection/websocket', () => ({
 const wire = (payload: unknown) => JSON.stringify(payload);
 
 describe('isCallEventType', () => {
-  it('accepts the five call events', () => {
+  it('accepts the call events', () => {
     expect(isCallEventType('call_started')).toBe(true);
     expect(isCallEventType('call_ended')).toBe(true);
     expect(isCallEventType('call_answered')).toBe(true);
     expect(isCallEventType('call_declined')).toBe(true);
     expect(isCallEventType('call_share_with_team_toggled')).toBe(true);
+    expect(isCallEventType('call_recording_discarded')).toBe(true);
   });
 
   it('rejects unrelated event types', () => {
@@ -113,6 +114,25 @@ describe('parseCallEvent', () => {
       shareWithTeam: true,
       toggledBy: 'user-3',
     });
+  });
+
+  it('parses call_recording_discarded', () => {
+    expect(
+      parseCallEvent(
+        'call_recording_discarded',
+        wire({
+          channel_id: null,
+          call_id: 'call-1',
+          discarded_at: '2026-12-03T18:07:00Z',
+        })
+      )
+    ).toEqual({
+      type: 'call_recording_discarded',
+      channelId: null,
+      callId: 'call-1',
+      discardedAt: '2026-12-03T18:07:00Z',
+    });
+    expect(parseCallEvent('call_recording_discarded', wire({}))).toBe(null);
   });
 
   it('returns null for a non-call event type', () => {

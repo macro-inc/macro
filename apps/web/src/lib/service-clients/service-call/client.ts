@@ -43,7 +43,14 @@ export type {
 export type GuestChatThread = Required<ApiGuestChatThread>;
 
 // Rust serializes these nullable fields explicitly; Orval marks Option<T> optional.
-export type CallTokenResponse = Required<ApiCallTokenResponse>;
+// STUB(call-recording-discard): `recordingDiscarded` comes from the backend
+// branch's regenerated schema; drop this intersection when merging it.
+export type CallTokenResponse = Required<ApiCallTokenResponse> & {
+  recordingDiscarded?: boolean;
+};
+
+// STUB(call-recording-discard): replaced by the generated schema.
+export type CallRecordingDiscarded = { callId: string; discardedAt: string };
 export type Meeting = Required<ApiMeeting>;
 export type ActiveMeeting = Required<ApiActiveMeeting>;
 
@@ -353,6 +360,18 @@ export const callServiceClient = {
   async resumeCallRecording(callId: string) {
     return await fetchWithToken<CallRecordingResumed>(
       `${host}/call/record/${callId}/recording/resume`,
+      { method: 'POST' }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/discard`: the call's owner stops the
+   * live call's recording and deletes everything it recorded, transcript
+   * included, for everyone. STUB(call-recording-discard).
+   */
+  async discardCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingDiscarded>(
+      `${host}/call/record/${callId}/recording/discard`,
       { method: 'POST' }
     );
   },

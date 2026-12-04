@@ -1,4 +1,5 @@
 import type {
+  CallRecordingDiscarded,
   CallRecordingResumed,
   CallRecordingStopped,
   CallTokenResponse,
@@ -17,6 +18,7 @@ import { createRecordingConsent } from '../primitives/create-recording-consent';
 
 const STOPPED = { callId: 'call-1', stoppedAt: '2026-07-27T18:03:00Z' };
 const RESUMED = { callId: 'call-1', resumedAt: '2026-07-27T18:05:00Z' };
+const DISCARDED = { callId: 'call-1', discardedAt: '2026-07-27T18:07:00Z' };
 
 const token = (
   recording: boolean,
@@ -72,6 +74,9 @@ type StopCallRecording = (
 type ResumeCallRecording = (
   callId: string
 ) => Promise<Result<CallRecordingResumed, unknown>>;
+type DiscardCallRecording = (
+  callId: string
+) => Promise<Result<CallRecordingDiscarded, unknown>>;
 
 function setup(
   onStopped: (callId: string) => void = () => {},
@@ -79,7 +84,10 @@ function setup(
   resume = vi.fn<ResumeCallRecording>(async (callId) =>
     ok({ ...RESUMED, callId })
   ),
-  onResumed: (callId: string, consentRequired: boolean) => void = () => {}
+  onResumed: (callId: string, consentRequired: boolean) => void = () => {},
+  discard = vi.fn<DiscardCallRecording>(async (callId) =>
+    ok({ ...DISCARDED, callId })
+  )
 ) {
   return createRoot((dispose) => {
     const [activeCallId, setActiveCallId] = createSignal<string | null>(null);
@@ -92,10 +100,19 @@ function setup(
       room,
       stopCallRecording: stop,
       resumeCallRecording: resume,
+      discardCallRecording: discard,
       onStopped,
       onResumed,
     });
-    return { recording, stop, resume, setActiveCallId, setRoom, dispose };
+    return {
+      recording,
+      stop,
+      resume,
+      discard,
+      setActiveCallId,
+      setRoom,
+      dispose,
+    };
   });
 }
 
@@ -365,11 +382,117 @@ describe('resuming a stopped recording', () => {
   });
 });
 
+describe('stopping and deleting the recording', () => {
+  it('lets the owner delete it while recording, which stops it, then start it again', async () => {
+    const onStopped = vi.fn();
+    const onResumed = vi.fn();
+    const { recording, discard, resume, dispose } = setup(
+      onStopped,
+      undefined,
+      undefined,
+      onResumed
+    );
+    await recording.connectWithToken(token(true, true));
+    expect(recording.canDiscard()).toBe(true);
+
+    expect(await recording.discard()).toBe(true);
+
+    expect(discard).toHaveBeenCalledExactlyOnceWith('call-1');
+    expect(recording.status()).toBe('discarded');
+    // Nothing records now, so whoever was asked to agree is asked no more.
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith('call-1');
+    expect(recording.canDiscard()).toBe(false);
+    expect(recording.canStop()).toBe(false);
+    expect(recording.canResume()).toBe(true);
+    // Asking again answers that it is deleted, without the server.
+    expect(await recording.discard()).toBe(true);
+    expect(discard).toHaveBeenCalledTimes(1);
+
+    expect(await recording.resume()).toBe(true);
+    expect(resume).toHaveBeenCalledExactlyOnceWith('call-1');
+    expect(recording.status()).toBe('recording');
+    expect(onResumed).toHaveBeenCalledExactlyOnceWith('call-1', false);
+    dispose();
+  });
+
+  it('deletes a paused recording without hearing a second stop', async () => {
+    const onStopped = vi.fn();
+    const { recording, dispose } = setup(onStopped);
+    await recording.connectWithToken(stoppedToken(true));
+    expect(recording.canDiscard()).toBe(true);
+    expect(await recording.discard()).toBe(true);
+    expect(recording.status()).toBe('discarded');
+    expect(onStopped).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('keeps the recording when the delete fails', async () => {
+    const { recording, dispose } = setup(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      vi.fn<DiscardCallRecording>(async () => err(new Error('down')))
+    );
+    await recording.connectWithToken(token(true, true));
+    expect(await recording.discard()).toBe(false);
+    expect(recording.status()).toBe('recording');
+    expect(recording.canDiscard()).toBe(true);
+    dispose();
+  });
+
+  it('never asks the server for someone who may not delete it', async () => {
+    const { recording, discard, dispose } = setup();
+    await recording.connectWithToken(token(true, false));
+    expect(recording.canDiscard()).toBe(false);
+    expect(await recording.discard()).toBe(false);
+    expect(discard).not.toHaveBeenCalled();
+    expect(recording.status()).toBe('recording');
+    dispose();
+  });
+
+  it('hears a delete from the room and the participant event, for this call only', async () => {
+    const onStopped = vi.fn();
+    const { recording, setRoom, dispose } = setup(onStopped);
+    const fake = fakeRoom();
+    setRoom(fake.room);
+    await recording.connectWithToken(token(true, false));
+    recording.markDiscarded('call-2');
+    expect(recording.status()).toBe('recording');
+
+    fake.setMetadata('{"recordingStopped":true,"recordingDiscarded":true}');
+    expect(recording.status()).toBe('discarded');
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith('call-1');
+    // The event that follows changes nothing more.
+    recording.markDiscarded('call-1');
+    expect(onStopped).toHaveBeenCalledTimes(1);
+
+    fake.setMetadata('{"recordingStopped":false,"consentRequired":true}');
+    expect(recording.status()).toBe('recording');
+    dispose();
+  });
+
+  it('joins a call whose recording was deleted as not recording', async () => {
+    const owner = setup();
+    await owner.recording.connectWithToken({
+      ...stoppedToken(true),
+      recordingDiscarded: true,
+    });
+    expect(owner.recording.status()).toBe('discarded');
+    expect(owner.recording.canResume()).toBe(true);
+    expect(owner.recording.canDiscard()).toBe(false);
+    owner.dispose();
+  });
+});
+
 describe('roomRecording', () => {
   it('reads the stop and the resume the server writes', () => {
     expect(roomRecording('{"recordingStopped":true}')).toEqual({
       kind: 'stopped',
     });
+    expect(
+      roomRecording('{"recordingStopped":true,"recordingDiscarded":true}')
+    ).toEqual({ kind: 'discarded' });
     expect(
       roomRecording('{"recordingStopped":false,"consentRequired":false}')
     ).toEqual({ kind: 'resumed', consentRequired: false });
@@ -387,6 +510,11 @@ describe('roomRecording', () => {
 describe('roomSaysRecordingStopped', () => {
   it('reads only the stop the server writes', () => {
     expect(roomSaysRecordingStopped('{"recordingStopped":true}')).toBe(true);
+    expect(
+      roomSaysRecordingStopped(
+        '{"recordingStopped":true,"recordingDiscarded":true}'
+      )
+    ).toBe(true);
     expect(roomSaysRecordingStopped('{"recordingStopped":"yes"}')).toBe(false);
     expect(roomSaysRecordingStopped('not json')).toBe(false);
     expect(roomSaysRecordingStopped('')).toBe(false);

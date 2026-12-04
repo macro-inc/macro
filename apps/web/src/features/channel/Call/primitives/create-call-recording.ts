@@ -1,5 +1,6 @@
 import { Telemetry } from '@macro-inc/observability';
 import type {
+  CallRecordingDiscarded,
   CallRecordingResumed,
   CallRecordingStopped,
   CallTokenResponse,
@@ -24,15 +25,21 @@ type ConnectWithToken = (
 
 /**
  * Whether the active call is recorded: `recording` while it is, `stopped`
- * while its owner has stopped it (they may resume it), `off` when it never was
- * (or there is no call).
+ * while its owner has stopped it (they may resume it), `discarded` while it is
+ * stopped after its owner deleted everything it had recorded (they may start
+ * it again), `off` when it never was (or there is no call).
  */
-export type CallRecordingStatus = 'off' | 'recording' | 'stopped';
+export type CallRecordingStatus = 'off' | 'recording' | 'stopped' | 'discarded';
+
+/** Nothing is recorded now, and the owner may record again. */
+function isHeld(status: CallRecordingStatus) {
+  return status === 'stopped' || status === 'discarded';
+}
 
 type JoinedRecording = {
   callId: string;
   status: CallRecordingStatus;
-  /** This participant owns the call, so they stop and resume it. */
+  /** This participant owns the call, so they stop, resume and delete it. */
   owner: boolean;
 };
 
@@ -51,12 +58,14 @@ export type RecordingRoom = {
 
 /**
  * What the room's metadata says about its recording, as the server writes it
- * when the owner stops (`{"recordingStopped":true}`) or resumes it
+ * when the owner stops (`{"recordingStopped":true}`), stops and deletes
+ * (`{"recordingStopped":true,"recordingDiscarded":true}`) or resumes it
  * (`{"recordingStopped":false,"consentRequired":…}`); `null` for a room
  * whose recording was never stopped, or metadata that isn't the server's.
  */
 export type RoomRecording =
   | { kind: 'stopped' }
+  | { kind: 'discarded' }
   | { kind: 'resumed'; consentRequired: boolean };
 
 export function roomRecording(
@@ -70,11 +79,13 @@ export function roomRecording(
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
-  const { recordingStopped, consentRequired } = parsed as {
+  const { recordingStopped, recordingDiscarded, consentRequired } = parsed as {
     recordingStopped?: unknown;
+    recordingDiscarded?: unknown;
     consentRequired?: unknown;
   };
-  if (recordingStopped === true) return { kind: 'stopped' };
+  if (recordingStopped === true)
+    return { kind: recordingDiscarded === true ? 'discarded' : 'stopped' };
   if (recordingStopped !== false) return null;
   // Asking again is the safe reading of a resume that doesn't say.
   return { kind: 'resumed', consentRequired: consentRequired !== false };
@@ -82,19 +93,22 @@ export function roomRecording(
 
 /** Room metadata the server sets when the owner stops the recording. */
 export function roomSaysRecordingStopped(metadata: string | undefined) {
-  return roomRecording(metadata)?.kind === 'stopped';
+  const kind = roomRecording(metadata)?.kind;
+  return kind === 'stopped' || kind === 'discarded';
 }
 
 function joinedStatus(token: CallTokenResponse): CallRecordingStatus {
   if (token.recordingEnabled) return 'recording';
-  return token.recordingStopped ? 'stopped' : 'off';
+  if (!token.recordingStopped) return 'off';
+  return token.recordingDiscarded ? 'discarded' : 'stopped';
 }
 
 /**
  * The active call's recording, as its join told this participant, kept
- * current when the owner stops or resumes it: by the change itself on the
- * owner's device, by the RTC room's metadata for everyone in the room (guests
- * included), and by `markStopped` / `markResumed` for the participant events.
+ * current when the owner stops, resumes or deletes it: by the change itself
+ * on the owner's device, by the RTC room's metadata for everyone in the room
+ * (guests included), and by `markStopped` / `markResumed` / `markDiscarded`
+ * for the participant events.
  */
 export function createCallRecording(options: {
   connect: ConnectWithToken;
@@ -106,7 +120,13 @@ export function createCallRecording(options: {
   resumeCallRecording: (
     callId: string
   ) => Promise<Result<CallRecordingResumed, unknown>>;
-  /** Hears each call whose recording stopped, once per stop. */
+  discardCallRecording: (
+    callId: string
+  ) => Promise<Result<CallRecordingDiscarded, unknown>>;
+  /**
+   * Hears each call whose recording stopped, once per stop, also when the
+   * stop deleted what was recorded.
+   */
   onStopped?: (callId: string) => void;
   /**
    * Hears each call whose recording resumed, once per resume, and whether
@@ -125,10 +145,22 @@ export function createCallRecording(options: {
     options.onStopped?.(callId);
   };
 
+  /**
+   * The owner stopped the recording and deleted what it had recorded, from
+   * recording or from paused. Nothing is recorded now, as after a stop.
+   */
+  const markDiscarded = (callId: string) => {
+    const current = joined();
+    if (!current || current.callId !== callId) return;
+    if (current.status !== 'recording' && current.status !== 'stopped') return;
+    setJoined({ ...current, status: 'discarded' });
+    if (current.status === 'recording') options.onStopped?.(callId);
+  };
+
   const markResumed = (callId: string, consentRequired: boolean) => {
     const current = joined();
     if (!current || current.callId !== callId) return;
-    if (current.status !== 'stopped') return;
+    if (!isHeld(current.status)) return;
     setJoined({ ...current, status: 'recording' });
     options.onResumed?.(callId, consentRequired && !current.owner);
   };
@@ -140,6 +172,7 @@ export function createCallRecording(options: {
     if (!room || !callId) return;
     const said = roomRecording(room.metadata);
     if (said?.kind === 'stopped') markStopped(callId);
+    if (said?.kind === 'discarded') markDiscarded(callId);
     if (said?.kind === 'resumed') markResumed(callId, said.consentRequired);
   };
 
@@ -162,7 +195,7 @@ export function createCallRecording(options: {
       status: joinedStatus(token),
       owner: token.canStopRecording || token.canResumeRecording,
     });
-    // A stop or resume between the token and the connect changed the
+    // A stop, resume or delete between the token and the connect changed the
     // room's metadata before anything here listened for the call.
     readRoom();
   };
@@ -205,7 +238,7 @@ export function createCallRecording(options: {
   const resume = async () => {
     const value = current();
     if (value?.status === 'recording') return true;
-    if (value?.status !== 'stopped' || !value.owner) return false;
+    if (!value || !isHeld(value.status) || !value.owner) return false;
     const callId = value.callId;
     const result = await Telemetry.span(
       'call.recording.resume',
@@ -221,22 +254,53 @@ export function createCallRecording(options: {
     return true;
   };
 
+  /**
+   * Stop the active call's recording and delete everything it recorded,
+   * transcript included, for everyone; only its owner may, while it records
+   * or is paused. Answers whether it is deleted now, also when it already was.
+   */
+  const discard = async () => {
+    const value = current();
+    if (value?.status === 'discarded') return true;
+    if (!value || !value.owner) return false;
+    if (value.status !== 'recording' && value.status !== 'stopped')
+      return false;
+    const callId = value.callId;
+    const result = await Telemetry.span(
+      'call.recording.discard',
+      async (span) => {
+        span.setAttr('call.id', callId);
+        span.setAttr('call.recording.from', value.status);
+        const response = await options.discardCallRecording(callId);
+        span.setAttr('outcome', response.isOk() ? 'discarded' : 'failed');
+        return response;
+      }
+    );
+    if (result.isErr()) return false;
+    markDiscarded(callId);
+    return true;
+  };
+
   return {
     connectWithToken,
     status,
     canStop: () => status() === 'recording' && owner(),
-    canResume: () => status() === 'stopped' && owner(),
+    canResume: () => isHeld(status()) && owner(),
+    canDiscard: () =>
+      (status() === 'recording' || status() === 'stopped') && owner(),
     stop,
     resume,
+    discard,
     markStopped,
     markResumed,
+    markDiscarded,
   };
 }
 
 /**
- * The owner's confirm before stopping or resuming the recording, from the
- * pill or the More menu: opens only while they may make the change, stays
- * open while it runs, and reports a change that failed.
+ * The owner's confirm before a change to the recording (resuming or starting
+ * it, or stopping and deleting it): opens only while they may make the
+ * change, stays open while it runs, and reports a change that failed.
  */
 export function createRecordingChangeConfirm(options: {
   allowed: Accessor<boolean>;

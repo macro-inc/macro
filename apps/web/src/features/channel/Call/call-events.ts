@@ -43,6 +43,12 @@ type CallRecordingResumedWirePayload = {
   consent_required?: boolean;
 };
 
+type CallRecordingDiscardedWirePayload = {
+  channel_id?: string | null;
+  call_id?: string;
+  discarded_at?: string;
+};
+
 type CallShareWithTeamToggledWirePayload = {
   channel_id?: string;
   call_id?: string;
@@ -113,6 +119,17 @@ export type CallRecordingResumedEvent = {
   consentRequired: boolean;
 };
 
+/**
+ * The call's owner stopped its recording and deleted what it had recorded,
+ * transcript included. Sent to the Macro participants in the call; guests
+ * learn it from the RTC room.
+ */
+export type CallRecordingDiscardedEvent = {
+  channelId: string | null;
+  callId: string;
+  discardedAt: string | null;
+};
+
 export type CallEvent =
   | ({ type: 'call_started' } & CallStartedEvent)
   | ({ type: 'call_ended' } & CallEndedEvent)
@@ -122,7 +139,8 @@ export type CallEvent =
       type: 'call_share_with_team_toggled';
     } & CallShareWithTeamToggledEvent)
   | ({ type: 'call_recording_stopped' } & CallRecordingStoppedEvent)
-  | ({ type: 'call_recording_resumed' } & CallRecordingResumedEvent);
+  | ({ type: 'call_recording_resumed' } & CallRecordingResumedEvent)
+  | ({ type: 'call_recording_discarded' } & CallRecordingDiscardedEvent);
 
 export type CallEventType = CallEvent['type'];
 
@@ -134,6 +152,7 @@ const CALL_EVENT_TYPES = new Set<string>([
   'call_share_with_team_toggled',
   'call_recording_stopped',
   'call_recording_resumed',
+  'call_recording_discarded',
 ]);
 
 export function isCallEventType(type: string): type is CallEventType {
@@ -244,6 +263,20 @@ export function parseCallEvent(
         consentRequired: consentRequired !== false,
       };
     })
+    .with('call_recording_discarded', (eventType) => {
+      const {
+        channel_id: channelId,
+        call_id: callId,
+        discarded_at: discardedAt,
+      } = payload as CallRecordingDiscardedWirePayload;
+      if (!callId) return null;
+      return {
+        type: eventType,
+        channelId: channelId ?? null,
+        callId,
+        discardedAt: discardedAt ?? null,
+      };
+    })
     .exhaustive();
 }
 
@@ -260,6 +293,7 @@ type CallEventHandlers = {
   onShareWithTeamToggled?: (event: CallShareWithTeamToggledEvent) => void;
   onRecordingStopped?: (event: CallRecordingStoppedEvent) => void;
   onRecordingResumed?: (event: CallRecordingResumedEvent) => void;
+  onRecordingDiscarded?: (event: CallRecordingDiscardedEvent) => void;
 };
 
 /**
@@ -333,6 +367,13 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
           channelId: event.channelId,
           callId: event.callId,
           consentRequired: event.consentRequired,
+        });
+      })
+      .with({ type: 'call_recording_discarded' }, (event) => {
+        handlers.onRecordingDiscarded?.({
+          channelId: event.channelId,
+          callId: event.callId,
+          discardedAt: event.discardedAt,
         });
       })
       .exhaustive();
