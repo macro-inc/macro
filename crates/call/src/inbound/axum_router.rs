@@ -16,8 +16,9 @@ pub mod meetings;
 /// The caller's call recording settings.
 pub mod recording_settings;
 
-/// The owner stopping a live call's recording.
+/// The owner resuming a live call's stopped recording.
 pub mod resume_recording;
+/// The owner stopping a live call's recording.
 pub mod stop_recording;
 
 use std::borrow::Cow;
@@ -376,8 +377,8 @@ impl<S> FromRef<InternalCallRouterState<S>> for Arc<S> {
 ///
 /// Routes:
 /// - `POST /{room_name}/transcript` — ingest a transcript segment (from the
-///   transcription agent; the path segment is the RTC room name, which equals
-///   the call id for new calls)
+///   transcription agent; the path segment is the RTC room name: the call id
+///   for a call's first session, a fresh UUID for a resumed meeting's later ones)
 pub fn internal_call_router<S, T>(state: InternalCallRouterState<S>) -> Router<T>
 where
     S: CallService,
@@ -863,9 +864,10 @@ pub struct RecordingBytes(
 #[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RecordingPartQuery {
-    /// The part of a recording its owner stopped and resumed
-    /// (`recordingParts[].index`); the first part when left out, which is a
-    /// call's only recording when it was never stopped.
+    /// The part of a recording its owner stopped and resumed, or of a
+    /// scheduled meeting rejoined before its end (`recordingParts[].index`);
+    /// the first part when left out, which is a call's only recording when
+    /// it was never stopped or resumed.
     pub part: Option<i16>,
 }
 

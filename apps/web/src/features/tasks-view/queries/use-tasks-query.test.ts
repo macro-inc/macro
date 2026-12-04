@@ -893,3 +893,42 @@ it.each([
     });
   }
 );
+it('sends the whole-day zone the host gives with the list input, and none without one', () => {
+  fixture.calls = [];
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    isPlaceholderData: false,
+    data: { entities: [] },
+  };
+  createRoot((dispose) => {
+    try {
+      const [zone, setZone] = createSignal<string | undefined>(
+        'Pacific/Auckland'
+      );
+      useTasksDataSource(
+        {
+          tab: 'team-tasks',
+          search: '',
+          facets: {},
+          groupBy: 'none',
+          sort: [{ id: 'due_date_earliest' }],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+          wholeDayZone: zone,
+        }
+      );
+      const input = () =>
+        fixture.calls[0]?.args() as SoupItemsInput | undefined;
+      expect(input()?.timeZone).toBe('Pacific/Auckland');
+      setZone(undefined);
+      expect(input()).not.toHaveProperty('timeZone');
+    } finally {
+      dispose();
+    }
+  });
+});

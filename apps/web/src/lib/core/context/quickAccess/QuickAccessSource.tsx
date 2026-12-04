@@ -1228,7 +1228,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
 
     const localItems = createLazyMemo(() =>
       options
-        ? searchQuickAccessItems(baseList(), options.searchTerm?.() ?? '')
+        ? searchQuickAccessItems(
+            baseList(),
+            options.searchTerm?.() ?? '',
+            directoryScope().userId
+          )
         : baseList()
     );
     // A retired host degrades this list to local items; later lists skip it.
@@ -1286,7 +1290,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
             // An empty bucket list means "all" to the cache, not "none".
             enabled: () => projectedBuckets().length > 0 && readsCache(),
             existingItems: localItems,
-            filterPreviousItems: filterQuickAccessItems,
+            filterPreviousItems: (items, query) =>
+              filterQuickAccessItems(items, query, directoryScope().userId),
             sourceAttributes: () => {
               const channelIndex = channelEntries();
               return {

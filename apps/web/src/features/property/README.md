@@ -7,6 +7,12 @@ Mirrors `src/features/entity`: small extractors (`Property.Icon`, `Property.Text
 in any layout, replacing the duplicated `PropertyValue` / `CondensedPropertyValue`
 / `InlinePropertyValue` / `ListPropertyValue` trees.
 
+`Property` is a module namespace (`property.ts` re-exports
+`property-components.ts`), not an object literal: the editors import code that
+imports `property.ts` back, and an object built there would read an editor
+before its module has run whenever a page loads `@property` first. Add new
+members to `property-components.ts`.
+
 Debug page: `/props-debug` (LOCAL_ONLY).
 
 `Property.Root` shows a pick from the moment an editor saves it until the save

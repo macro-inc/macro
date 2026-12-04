@@ -198,12 +198,15 @@ async fn link_transaction(
     )
     .execute(&mut *tx)
     .await?;
+    // Fence by task before filtering the new definition: stale statistics can
+    // otherwise choose a scan of every Blocking assignment instead of one task.
     let assignment = sqlx::query_as!(
         EntityProperty,
         r#"SELECT id, entity_id, entity_type as "entity_type: EntityType",
                   property_definition_id, created_at, updated_at
-           FROM entity_properties WHERE entity_id = $1 AND entity_type = 'TASK'
-             AND property_definition_id = $2"#,
+           FROM (SELECT id, entity_id, entity_type, property_definition_id, created_at, updated_at
+                 FROM entity_properties WHERE entity_id = $1 AND entity_type = 'TASK' OFFSET 0) scoped
+           WHERE property_definition_id = $2"#,
         task_id_str,
         property_definition_id
     )
@@ -239,8 +242,10 @@ async fn link_transaction(
         .collect::<Vec<_>>();
     let endpoint_properties = sqlx::query!(
         "SELECT target.id, target.entity_id, target.values FROM unnest($1::text[]) requested(entity_id)
-         CROSS JOIN LATERAL (SELECT id, entity_id, values FROM entity_properties
-             WHERE entity_id = requested.entity_id AND entity_type = 'TASK' AND property_definition_id = $2 LIMIT 1) target",
+         CROSS JOIN LATERAL (SELECT id, entity_id, values FROM (
+             SELECT id, entity_id, property_definition_id, values FROM entity_properties
+             WHERE entity_id = requested.entity_id AND entity_type = 'TASK' OFFSET 0
+         ) scoped WHERE property_definition_id = $2 LIMIT 1) target",
         &touched_ids,
         inverse_property_id
     )

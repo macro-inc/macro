@@ -502,6 +502,11 @@ struct SetEntityPropertyInput {
     add_ids: Option<Vec<ID>>,
     /// Task IDs to remove without replacing unrelated relationships.
     remove_ids: Option<Vec<ID>>,
+    /// IANA time zone the writer picked a date in, such as
+    /// `America/Los_Angeles`. A whole-day Start or Due Date then compares with
+    /// the other by calendar day there, so a start at any time on a whole
+    /// day's due date is kept. Without it, the two compare by instant.
+    time_zone: Option<String>,
 }
 
 /// Input for applying option deltas across one entity's properties.
@@ -655,10 +660,12 @@ impl GraphqlSetPropertyValue {
             Self::Date(value) => SetPropertyValue::Date {
                 value: parse_date(&value)?,
                 has_time: false,
+                time_zone: None,
             },
             Self::DateWithTime(value) => SetPropertyValue::Date {
                 value: parse_date(&value)?,
                 has_time: true,
+                time_zone: None,
             },
             Self::DateRange(range) => SetPropertyValue::DateRange {
                 value: range.try_into_model()?,
@@ -737,10 +744,27 @@ where
         let task_id = Uuid::parse_str(&input.entity_id).ok();
         let property_definition_id =
             parse_id(input.property_definition_id, "propertyDefinitionId")?;
+        let time_zone = input
+            .time_zone
+            .map(|name| {
+                name.parse::<chrono_tz::Tz>()
+                    .map_err(|_| async_graphql::Error::new("timeZone is not an IANA time zone"))
+            })
+            .transpose()?;
         let value = input
             .value
             .map(GraphqlSetPropertyValue::try_into_model)
-            .transpose()?;
+            .transpose()?
+            .map(|value| match value {
+                SetPropertyValue::Date {
+                    value, has_time, ..
+                } => SetPropertyValue::Date {
+                    value,
+                    has_time,
+                    time_zone,
+                },
+                other => other,
+            });
 
         let property = if input.add_ids.is_some() || input.remove_ids.is_some() {
             if input.entity_type != GraphqlPropertyTargetEntityType::Document
@@ -1160,7 +1184,15 @@ mod tests {
         let at = chrono::DateTime::parse_from_rfc3339("2026-11-24T21:00:00Z")
             .expect("valid instant")
             .with_timezone(&chrono::Utc);
-        for (input, has_time) in [("date", false), ("dateWithTime", true)] {
+        for (input, has_time, time_zone) in [
+            ("date", false, None),
+            ("dateWithTime", true, None),
+            ("date", false, Some(chrono_tz::America::Los_Angeles)),
+            ("dateWithTime", true, Some(chrono_tz::Pacific::Auckland)),
+        ] {
+            let zone_argument = time_zone
+                .map(|zone| format!(r#", timeZone: "{}""#, zone.name()))
+                .unwrap_or_default();
             let stored = if has_time {
                 models_properties::shared::DateValue::with_time(at)
             } else {
@@ -1213,7 +1245,7 @@ mod tests {
                             entityType: DOCUMENT,
                             entityId: "task-1",
                             propertyDefinitionId: "{property_definition_id}",
-                            value: {{ {input}: "2026-11-24T21:00:00Z" }}
+                            value: {{ {input}: "2026-11-24T21:00:00Z" }}{zone_argument}
                         }}) {{
                             value {{
                                 ... on GraphqlDatePropertyValue {{
@@ -1245,10 +1277,40 @@ mod tests {
                     Some(SetPropertyValue::Date {
                         value: at,
                         has_time,
+                        time_zone,
                     }),
                 ))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn set_entity_property_refuses_a_time_zone_the_tz_database_does_not_know() {
+        let schema = Schema::build(
+            QueryRoot,
+            PropertiesMutationRoot::<CapturingWriter>::new(),
+            EmptySubscription,
+        )
+        .data(CapturingWriter {
+            write: Arc::default(),
+            options_write: Arc::default(),
+            property: tag_property(Uuid::from_u128(5), Uuid::from_u128(4), vec![]),
+        })
+        .finish();
+        let response = schema
+            .execute(
+                r#"mutation {
+                    setEntityProperty(input: {
+                        entityType: DOCUMENT,
+                        entityId: "task-1",
+                        propertyDefinitionId: "00000000-0000-0000-0000-000000000004",
+                        value: { date: "2026-11-24T00:00:00Z" },
+                        timeZone: "Mars/Olympus_Mons"
+                    }) { id }
+                }"#,
+            )
+            .await;
+        assert_eq!(response.errors.len(), 1, "{:?}", response.errors);
     }
 
     /// A user-owned multi-select tag property carrying `option_ids`.

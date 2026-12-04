@@ -22,8 +22,8 @@ const writeKey = (mutation: QueuedMutation) =>
   `${mutation.uuid}:${mutation.transactionId}`;
 
 /**
- * Draft writes and SetTaskProperty replace state, so retrying a rolled-back
- * write is safe.
+ * Draft replacements and task-property deltas are idempotent, so retrying
+ * a rolled-back write is safe.
  */
 function retriesServerFault(
   error: CombinedError,
@@ -34,7 +34,7 @@ function retriesServerFault(
     error.graphQLErrors.every((entry) =>
       RETRIED_DRAFT_CODES.includes(String(entry.extensions.code))
     );
-  // SetTaskProperty replaces state. Contention rolls back the whole write.
+  // Task-property deltas are idempotent. Contention rolls back the whole write.
   const dependencyContention =
     mutation.operationName === 'SetTaskProperty' &&
     error.graphQLErrors.every(

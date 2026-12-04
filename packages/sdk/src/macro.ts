@@ -369,7 +369,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   readonly teams: TeamNamespace;
 
-  /** Your running timer and your own or your team's time; time is logged and read on the task. */
+  /** Your running timer, planned sessions and your own or your team's time; time is logged, planned and read on the task. */
   readonly time: TimeNamespace;
 
   readonly users: UserNamespace;
@@ -687,7 +687,10 @@ export type {
   ExplicitMemory,
   MemoryEdit,
 } from './entities/memory/namespace';
-export type { TimelineOptions } from './entities/messages/thread';
+export type {
+  TimelineOptions,
+  TimelinePage,
+} from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
 export type {
   AgentAccessRequest,
@@ -780,6 +783,15 @@ export {
   NotTimeEntryAuthorError,
   TimerOverLimitError,
 } from './entities/time/errors';
+export {
+  type LogSessionOptions,
+  type MoveSessionOptions,
+  PlannedSession,
+  type PlannedSessionRange,
+  type PlannedSessionRangeOptions,
+  type PlannedSessionsOptions,
+  type PlanTimeOptions,
+} from './entities/time/planned-session';
 export type {
   TimeExport,
   TimeGroup,

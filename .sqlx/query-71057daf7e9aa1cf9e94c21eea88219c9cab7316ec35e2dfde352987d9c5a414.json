@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target.id, target.entity_id, target.values FROM unnest($1::text[]) requested(entity_id)\n         CROSS JOIN LATERAL (SELECT id, entity_id, values FROM (\n             SELECT id, entity_id, property_definition_id, values FROM entity_properties\n             WHERE entity_id = requested.entity_id AND entity_type = 'TASK' OFFSET 0\n         ) scoped WHERE property_definition_id = $2 LIMIT 1) target",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "entity_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "values",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "71057daf7e9aa1cf9e94c21eea88219c9cab7316ec35e2dfde352987d9c5a414"
+}

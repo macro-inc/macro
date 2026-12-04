@@ -17,6 +17,7 @@ import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
+import type { BrowserExit } from './exit.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
@@ -95,6 +96,16 @@ export type Step =
 
 /** How a fast-loop step decided on a page that has since changed starts its error: the loop observes and decides again. */
 export const staleMark = 'stale:';
+
+/** How a paste that left its field as it was starts its error: the clipboard held nothing, or the page refused it. */
+export const nothingPastedMark = 'nothing_pasted:';
+
+/** What a paste that pasted nothing says: copy again, then paste at once. */
+export const nothingPasted = `${nothingPastedMark} nothing was pasted, the field is as it was: the clipboard was empty (a copied secret lasts for one paste or 20 seconds), or the page refuses pastes into this field. Copy it again (copySecret or copySecretCode) right before pasteInto; if that fails too, the page refuses pastes here: say so, and don't type the secret.`;
+
+/** Whether a step's error says its paste pasted nothing. */
+export const isNothingPasted = (error: unknown): boolean =>
+  error instanceof Error && error.message.startsWith(nothingPastedMark);
 
 /** A fast-loop operation, checked against the page it was decided on before it runs. */
 export type FastAct = {
@@ -229,10 +240,35 @@ export const within = (path: string, roots: readonly string[]): boolean =>
     return path === base || path.startsWith(`${base}/`);
   });
 
+/**
+ * A search engine's own search page: Google's (`google.<tld>`, `/`,
+ * `/search` or `/webhp`), Bing's and DuckDuckGo's. They show a browser on a
+ * shared or datacenter address a human check, so searches go through
+ * `searchWeb` instead. Google's other hosts (mail, accounts, docs) open.
+ */
+export const searchEnginePage = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const path = parsed.pathname;
+  if (/^google(\.com?)?\.[a-z]{2,3}$/.test(host))
+    return ['/', '/search', '/webhp'].includes(path);
+  if (host === 'bing.com') return path === '/' || path === '/search';
+  if (host === 'duckduckgo.com' || host === 'html.duckduckgo.com')
+    return path === '/' || path === '/html' || path === '/html/';
+  return false;
+};
+
 /** Why a step is malformed before it reaches the browser, or undefined. */
 export const invalid = (action: Step, places?: Places): string | undefined => {
   if (action.kind === 'open' && !web.test(action.url))
     return `only http and https pages open, not ${action.url}`;
+  if (action.kind === 'open' && searchEnginePage(action.url))
+    return "search with searchWeb, not a search engine's page: it shows your browser a human check";
   if (
     places !== undefined &&
     action.kind === 'screenshot' &&
@@ -260,6 +296,8 @@ export type StepPorts = {
   readonly trace: Trace;
   /** Where a step's own files may be; anywhere when absent (the agent's own process). */
   readonly places?: Places;
+  /** Which network the browser runs on (`exit.ts`), for the span; none when unknown. */
+  readonly exit?: () => Promise<BrowserExit | undefined>;
 };
 
 /** The session didn't do the step, and whether it ever reached the browser. */
@@ -419,7 +457,7 @@ export const eventCounts = (
  * process.
  */
 export const step = async (
-  { driver, session, trace, places }: StepPorts,
+  { driver, session, trace, places, exit }: StepPorts,
   action: Step,
   parent?: string
 ): Promise<Stepped> => {
@@ -434,6 +472,8 @@ export const step = async (
         span.set(computerAttributes.outcome, value);
       const driving = await driver();
       span.set(computerAttributes.driver, driving.kind);
+      const network = await exit?.();
+      if (network !== undefined) span.set('browser.exit', network);
       const refused = refusal(driving);
       if (refused !== undefined) {
         outcome(blocked(driving));
@@ -469,6 +509,7 @@ export const step = async (
           span.set('browser.target_id', seen.attach.targetId);
         if (seen.fullSnapshot !== undefined)
           span.set('browser.snapshot_cut', true);
+        if (action.kind === 'paste') span.set('browser.paste', 'pasted');
         outcome('ok');
         return wrapped(seen);
       } catch (error) {
@@ -481,6 +522,7 @@ export const step = async (
           !(error instanceof Error) ||
           !('reached' in error) ||
           error.reached !== false;
+        if (isNothingPasted(error)) span.set('browser.paste', 'nothing_pasted');
         outcome(reached ? 'error' : 'unavailable');
         span.fail?.(reached ? 'browser_step_failed' : 'browser_unavailable');
         throw error;

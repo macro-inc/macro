@@ -106,6 +106,10 @@ cache serves again; then it moves to the server's id.
 
 ## Month and Agenda
 
+Week starts on Sunday or Monday consistently in the mini calendar, main grids,
+and Agenda ranges. Weekday headers use the calendar's date formatter so local
+time zones do not shift the labels relative to the dates and event columns.
+
 Desktop Month budgets event rows per day, so a busy neighbor cannot force a
 more-link into a day whose events fit. Resizing the calendar pane and changing
 between five- and six-week months recompute capacity, including during paging.
@@ -613,7 +617,29 @@ the same browser-local preferences) controls the app rail's Calendar badge:
 hides the badge and stops its upcoming-events fetch. The row previews the
 Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
-Desktop `Booking links` is a persisted collapsible section below the mini calendar.
+With `enable-calendar-tasks` (read with `enable-task-start-date` by
+`useCalendarTasksFlag`), a persisted collapsible `Tasks` section sits directly below
+the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
+My tasks, default statuses), soonest due first and undated last, five rows and then
+`More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
+label, not a menu. A row's circle completes the task (as the Tasks list does) and
+the row opens it in a new split beside the calendar, or focuses the split already
+showing it; on touch it opens in place. Each task with a due date, completed ones
+included and canceled ones not, also shows on its local due day as an all-day item
+with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
+dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
+row in Agenda. Chips sort after a day's events, so they are the first to fold
+into the all-day row's `+N more`; while that link hides one it carries the flag
+(`Includes tasks due`, or a red `Includes overdue tasks` if a hidden task is
+overdue), and in a day too narrow for both (phone Week, a narrow Month) it reads
+`+N` beside the flag. Phone Month's own `+N` carries no flag. Due days are read
+through `startDueOf`, as the task's pill reads them. Pages read fixed 91-day
+windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
+shows no flags until every window covering it answers.
+With the flag off nothing mounts and no task query runs.
+
+Desktop `Booking links` is a persisted collapsible section below the Tasks section,
+or the mini calendar without it.
 Up to five active links appear with leading link icons and separate hover copy/edit
 actions. `+n more` shows all active links, with search above ten or while a filter is
 active. An open overflow stays available when refreshed links fit in the sidebar.
@@ -641,7 +667,14 @@ choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
-link back to the profile chooser.
+link back to the profile chooser. The month is one Tab stop (`@corvu/calendar`,
+as the app's date pickers): arrows move a day or a week, Home and End to the
+week's ends, Page Up/Down a month (Shift for a year), never before today. The
+Tab stop is the last day clicked or moved to (today at first and after a time
+zone change, in that zone); a new month keeps its date, or its last day (Feb 28
+after Jan 31). Choosing a time
+moves the keyboard to the `Your details` heading, and Choose another time
+returns it to that time.
 A booking page whose profile read fails on the network or with a 5xx reads it
 again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
 page…`, then says `We could not load this booking page.` with **Try again**. A link
@@ -726,8 +759,12 @@ section. It starts collapsed, with member-calendar visibility controls nested
 beneath it. Its parent checkbox toggles the chosen overlays without resetting member
 choices. At most five chosen members appear inline, prioritizing the selected event's
 member. Configure reuses the assignee people picker, with full-width search,
-selected-first ordering when opened, stable row positions while toggling, and the
-same keyboard and phone-sheet behavior. Choices persist per viewer/team; a new
+selected-first ordering when opened, stable row positions while toggling, a
+checkbox drawn on every row, and the same keyboard and phone-sheet behavior.
+**Select all** and **Reset** sit above its search, which the desktop popover
+focuses on open; Reset forgets the saved choice, so the default follows the team. On desktop picks apply at once; the
+phone sheet keeps them as a draft until Done, and Cancel or Escape discards
+them. Choices persist per viewer/team; a new
 team defaults to five alphabetical teammates, or all for a smaller team. Folding
 does not change visibility. Account, Calendars, and team disclosures persist per
 user. With no chosen teammates, only the Team row and Configure remain; upcoming
@@ -754,8 +791,9 @@ opens the same shell `NavigationSheet` used by Email, with Calendar in the fixed
 header and Agenda, Day, 3 days, Week, and Month below; Agenda is text-only, not a
 second hamburger. A choice closes the drawer. Calendars are grouped by account, with
 standard visibility checkboxes beside color swatches; hold a calendar for its color and **Show only this
-calendar**. Booking links lists enabled links, copy actions, New, Copy availability,
-and Manage booking links. Mini-month, New event, upcoming events, routines,
+calendar**. With `enable-calendar-tasks`, `Tasks` (the same rows as the desktop
+section) follows the views, above Calendars. Booking links lists enabled links, copy
+actions, New, Copy availability, and Manage booking links. Mini-month, New event, upcoming events, routines,
 tutorials, and connection promotions remain desktop-only sidebar content.
 Settings stays in a fixed rounded group below the scrolling drawer list. Both
 scroll edges use the shared fades. Settings opens `/app/calendar/settings`, with
@@ -800,7 +838,13 @@ after a change, including when the server's `team_sharing_changed` push arrives.
 These are Macro read permissions. They do not change Google Calendar ACLs,
 invite teammates to meetings, or let teammates edit, RSVP, or manage reminders.
 The sharing choice covers every currently authorized calendar synced to Macro.
-Private/confidential events only expose generic time blocks.
+Private/confidential events only expose generic time blocks. `Busy blocks`
+gives teammates busy time (team availability: the agent tool and the phone
+composer's People busy marks) and untitled blocks in `Team out of office`.
+`Event details` adds out-of-office titles there and non-private event details
+through `GET /calendar-events/team` (the SDK's `calendar.teamPage`), which no
+screen reads. `Nothing` leaves the user out of all of them. The option
+descriptions say this; keep them true when a level's reach changes.
 
 Which calendars count toward the user's availability is the **Busy** switch on
 each Connected calendars row (above); the team settings have no list of their
@@ -823,9 +867,11 @@ controls. Previous/next and Today precede the month title on the left; view tabs
 and New stay on the right. The hidden sidebar's toggle leads the same row.
 The header measures its own controls in both the full calendar and Home preview,
 restoring labels whenever they fit. It collapses Search to its expanding icon,
-view tabs to a menu, and New to + before shortening the month title and dropping
-the year. Today keeps its label until the narrowest fallback, where it shows the
-date number. These decisions follow content fit, not fixed pane breakpoints.
+view tabs to a menu, and New to + before shortening the month title, then
+tightens the spacing between controls before dropping the year. Today keeps its
+label until the narrowest fallback, where it shows the date number. These
+decisions follow content fit, not fixed pane breakpoints, so a label a pane drops
+stays dropped in every narrower pane.
 The title keeps the width of the year's longest month at each length, so paging
 between months never changes which labels fit or moves the grid. When even the
 shortest labels don't fit, the view menu, New and Search wrap to a second row
@@ -949,8 +995,16 @@ and calendar connect together). Calendar's entry points (this item, the setup
 banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
 sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
 card and an agent's event draft) title the chooser `Connect calendar` when
-they open it; Booking links opens it only to connect a new account, and goes
-straight to the consent of an inbox without calendar access. Every other
+they open it. Booking links, an invitation card's `Connect calendar` (shown
+when the viewer has no calendar) and an agent draft's (shown when its
+requested calendar's account is gone) open it only to connect a new account,
+and go straight to the consent of the viewer's own inbox without working
+calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
+when its requested calendar's inbox lost access) goes straight to that inbox's
+consent. A draft whose viewer has no calendar to write to, no inbox holding
+the requested calendar and no inbox still discovering its first calendars
+reads `Connect a calendar to create this event.` beside `Connect calendar`
+rather than asking them to wait for a sync. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
@@ -972,7 +1026,12 @@ It applies the grant even if the old inbox list is still loading.
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
-does not silently send the invitation from another connected inbox.
+does not silently send the invitation from another connected inbox. While the
+viewer has no calendar to write to, the draft has no calendar row, its preview
+asks for none, and its notice drops `or choose another calendar` (`Reconnect
+it.`, `Wait for it to sync.`); the row comes back with the first writable
+calendar. The calendar suite's
+`draft.browser.e2e.ts` checks this on desktop and phone.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
@@ -1084,8 +1143,10 @@ The same command runs the desktop header's case (`browser-test/header/`, its own
 Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
 sidebar open or closed, the whole month and year sit on one row; paging through a
 year at narrow pane widths never changes the header's rows or height or moves the
-grid; and the loading skeleton shows the header's title and takes as many rows,
-except within 8px of where the header changes either.
+grid; the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either; a narrower pane never
+shows a label or longer title that a wider one dropped; and an open Search in a
+one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

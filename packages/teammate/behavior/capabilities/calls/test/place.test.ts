@@ -33,7 +33,9 @@ const dee = 'macro|dee@example.com';
 const hour = 3_600_000;
 const now = Temporal.Instant.fromEpochMilliseconds(1_000 * 24 * hour);
 const ago = (ms: number) => after(now, -ms);
-const user = (id: string) => ({ kind: 'user', id }) as const;
+const user = (id: string, agent = false) =>
+  ({ kind: 'user', id, agent }) as const;
+const tod = 'macro|tod@example.com';
 const context = (over: Partial<PlaceContext> = {}): PlaceContext => ({
   me: assistant,
   owner,
@@ -61,6 +63,53 @@ const called = (target: string, before: number, id: string): PlaceRow => ({
 const over = (id: string): PlaceRow => ({ at: now, id, event: 'ended' });
 const channel = (name: string, members: readonly string[]) =>
   ({ kind: 'channel', id: 'c', name, members }) as const;
+
+test("another teammate may be called on the agent's own work, within the agent limits, and never as a chain", () => {
+  expect(mayPlace(request({ target: user(tod, true) }), context())).toEqual({
+    ok: true,
+    rule: 'teammate',
+  });
+  // A person can't have it ring another teammate for them.
+  expect(
+    mayPlace(request({ target: user(tod, true), asked: said(cy) }), context())
+  ).toMatchObject({ ok: false, rule: 'third-party' });
+  // Called by an agent within the hour: no call to another.
+  expect(
+    mayPlace(
+      request({ target: user(tod, true) }),
+      context({ calledByAgentAt: ago(hour / 2) })
+    )
+  ).toMatchObject({ ok: false, rule: 'chain' });
+  expect(
+    mayPlace(
+      request({ target: user(tod, true) }),
+      context({ calledByAgentAt: ago(hour * 2) })
+    )
+  ).toMatchObject({ ok: true, rule: 'teammate' });
+  // A person is still called as before, even right after an agent called.
+  expect(
+    mayPlace(request(), context({ calledByAgentAt: ago(hour / 2) }))
+  ).toMatchObject({ ok: false, rule: 'nobody-asked' });
+  // The same teammate at most once an hour.
+  const once = { ...called(tod, hour / 2, 'a'), agent: true };
+  expect(
+    mayPlace(
+      request({ target: user(tod, true) }),
+      context({ rows: [once, over('a')] })
+    )
+  ).toMatchObject({ ok: false, rule: 'agent-limit' });
+  // Ten agent calls a day, all teammates together, even on the owner's order.
+  const ten = Array.from({ length: 10 }, (_, index) => ({
+    ...called(`macro|agent${index}@example.com`, hour * 2, `t${index}`),
+    agent: true,
+  }));
+  expect(
+    mayPlace(
+      request({ target: user(tod, true), asked: said(owner) }),
+      context({ rows: ten })
+    )
+  ).toMatchObject({ ok: false, rule: 'agent-limit' });
+});
 
 test("the owner's order places the call, past the limits", () => {
   const rows = [
@@ -336,6 +385,7 @@ const rig = (message?: Partial<Order>) => {
   const opened: string[] = [];
   const locks = { taken: 0, released: 0 };
   const ports: PlacePorts = {
+    calledByAgent: async () => undefined,
     me: async () => assistant,
     target: async (who) => user(who),
     channelFor: async (target) => {
@@ -503,6 +553,7 @@ test("Macro's facts: an email or id is a person, a DM channel is the person in i
       opened.push(id);
       return `dm-${id}`;
     },
+    isAgent: async (id) => id === tod,
     message: async () => ({
       author: cy,
       name: 'Cy',

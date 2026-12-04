@@ -87,6 +87,12 @@ repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
 migrations), rewritten from the repo after every push. No row means not
 answered. Rows cascade with their `agent_repos` row; nothing else writes them.
 
+`call_record_sessions` (owned by `crates/call`) holds the second and later RTC
+sessions of a resumed scheduled meeting, keyed by room name; the record's own
+columns stay the first session's, so a record that was never resumed has no
+rows and needed no backfill. Rows cascade with their `call_records` row. A
+later session's recording is a `call_recording_parts` row of the call.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,

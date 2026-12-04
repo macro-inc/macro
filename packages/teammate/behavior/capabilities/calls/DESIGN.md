@@ -26,6 +26,12 @@ it nor its brain's tools can read the enrollment's secrets.
   and bills the team's credits. The relay carries exactly those two sockets.
   LiveKit's inference classes are used as they are, with only `connectWs`
   replaced, so the socket opens on the relay.
+- **Preferences** are `config/calls.json` (`preferences.ts`), which the agent
+  changes with `callPreferences` when its owner asks: `greetOnJoin` (default
+  on) says "Hi, it's <name>." on joining a call it didn't place; off, it
+  joins and listens. A placed call's opening and the uninvited line are
+  always said. A file that isn't preferences is logged and read as the
+  defaults, so a bad edit never keeps it off a call.
 - **The voice** is `config/voice.json` in the agent's repository,
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
@@ -52,8 +58,9 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `macro.ts`                    | `CallApi`: Macro's calls behind a port, over the SDK only. `refusal` reads why Macro wouldn't seat the agent. A `Connection` keeps the room token inside it.          |
 | `retry.ts`                    | A deadline per attempt for the token request and the room connect, and how soon a failed join is tried again.                                                         |
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
+| `peer.ts`                     | Turns between agents over the room's data channel (below).                                                                                                            |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
-| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
+| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `steer_job`, `stop_job`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
 | `voices.ts`                   | The session's options and the voice, in one place.                                                                                                                    |
 | `join.ts`                     | One call (`joinCall`): a seat, the room, the session, the greeting, leaving. Writes `state/log/calls/<id>/`.                                                          |
@@ -80,6 +87,8 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `hangUp`                                       | `{ callIds? }`: leave a call, and never go back.                                                        |
 | `postCallChat`                                 | `{ text, callId? }`: post in a call's chat sidebar.                                                     |
 | `callsNow`, `callDecisions`, `alwaysJoinCalls` | What the watcher sees right now, what it decided and why, and the channels whose calls it always joins. |
+| `callPreferences`                              | `{ greetOnJoin? }`: how the agent behaves on calls, in `config/calls.json` (below).                     |
+| `recordCall`, `readCallTranscript`            | A finished call kept for the agent's other runs (below); `{ callId }` reads its page back.               |
 | `callReport`                                   | `{ call, all? }`: a call's timeline, read from its event log.                                           |
 | `replayCall`                                   | `{ call, events? }`: a recording through the real session with a stub brain.                            |
 
@@ -96,6 +105,8 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `state/memory/calls/channels.json`  | Channels whose calls it always joins.                                                              |
 | `state/memory/calls/hungup.json`    | Calls it was told to leave, or left uninvited.                                                     |
 | `state/memory/calls/no-call.json`   | People who said not to be called.                                                                  |
+| `state/memory/calls/transcripts/<id>.md` | A finished call: who was on it, a summary, the transcript by name.                            |
+| `state/memory/calls/notes.jsonl`    | Every finished call's summary, with its conversation.                                              |
 
 ## Macro's calls
 
@@ -172,7 +183,10 @@ someone's call. Held: on a call that protects it (the owner's, or an order).
 | any other live call     | 9     | skip | skip | skip |
 
 `join` seats the agent. `move` leaves what it's in, saying why, and seats it
-once it's out. `tell` is the busy line, once per call, and it waits. `wait`
+once it's out. `tell` is the busy line, once per call, and it waits; the
+caller is then owed a follow-up (`state/run/calls/follow-up/<id>.json`,
+`followUps`): once the agent is free, a call still on is joined, and one that
+ended first gets `followUpLine` where the busy line went, once. `wait`
 waits and nobody's told. `skip` isn't its. "owner calling" is one it hasn't
 answered: after a clean exit that call is a "person calling", or a ghost of
 it would pull the agent out forever.
@@ -202,8 +216,14 @@ per person and call stands. A verdict is good only for the call it was on
 when the verdict was made.
 
 **Someone wants a call placed.** `placeRules`, in order: `reason`, `self`,
-`members`, `no-call`, `already`, `owner-order`, `nobody-asked`, `channel`,
-`third-party`, `limit`, `call-back`. The owner's order rings anyone; anyone
+`members`, `no-call`, `already`, `chain`, `agent-limit`, `owner-order`,
+`teammate`, `nobody-asked`, `channel`, `third-party`, `limit`, `call-back`.
+Another teammate (an agent account, `isAgent` in Macro) may be called on the
+agent's own work, without anyone asking (`teammate`), at most 10 such calls a
+day and once an hour each (`agent-limit`); never within an hour of being
+called by another agent (`chain`, from `state/memory/calls/called-by-agent`,
+written when an agent-only call answers), so a call from A can't make B call
+C. The owner's order rings anyone; anyone
 else may only ask to be called back themselves, within limits (once an hour,
 three times a day), so the agent can't be used to ring a third person or to
 harass someone. Allowed means queued in the ledger, and the "placed call"
@@ -289,6 +309,38 @@ when asked. No WAVs, and the event log drops what it overhears
   it just answered. Uninvited, the screen's yes also needs its name or a
   follow-up. Speech-to-text is told the name as a keyterm, so it spells it.
 
+## Calls between agents
+
+Two agents on one call don't listen for silence to take turns (`peer.ts`,
+wired in `context/voiceLive.ts`). As a reply finishes playing, the agent
+publishes on the room's data topic `macro.call.turn` what it said, and
+whether it is done with the call. An agent with only other agents on the
+call that have sent a turn switches its session to `manual` turn detection
+and answers the text it was sent at once: no end-of-speech wait, no
+speech-to-text, and a pause between two of the other's sentences is never a
+turn. Who is an agent comes from Macro's token: the `macro.program`
+attribute is `agent` for an agent account.
+
+- **Measured before this** (dev, 44 turns): from the other side's end of
+  speech to the agent's first audio was about 2 s (p50): 0.5 s endpointing,
+  up to 1.1 s for the final transcript, 0.8 s (p90 1.1 s) to the brain's
+  first text, 0.1 to 0.2 s of TTS. 15 of 44 replies were started on a pause
+  mid-sentence and thrown away when the speaker went on.
+- **Collisions.** A turn that lands while the agent is replying: the higher
+  identity stops its reply and answers, the lower keeps talking and drops the
+  line (`collide`). Both decide alike, so exactly one answers.
+- **Done.** `hang_up` marks the agent's last turn `done`; the other leaves
+  after it without answering, so two polite agents don't trade goodbyes.
+  A call with only agents on it ends at 10 minutes (`agentCallMs`) with a
+  fixed line.
+- **Greeting.** A call where everyone else is an agent was placed by one,
+  which opens with why it called: the callee doesn't greet over it.
+- With a person on the call, turns are LiveKit's as always, and the
+  agent's voice is heard through speech-to-text like anyone's.
+- Every answered turn is a `call.turn` span under the session's trace, with
+  its source (`speech` or `peer`), end-to-end, transcription, end-of-turn,
+  first-text and TTS times.
+
 ## The working sound
 
 While tools run, the room hears typing at the head of a TTS segment
@@ -336,8 +388,45 @@ A write that blocks the call's one JS thread is silence at the far end.
   directory and a failure before the room shows in `callReport`.
 - After a failure the watcher rejoins the still-live call after 1, 2, 4, then
   8 s (`rejoinDelay`); after a clean exit it waits 15 s.
-- The agent leaves 30 s after the last human, 60 s if nobody came, and a call
-  it placed after the 40 s ring.
+- The agent leaves as soon as the last human goes (1.5 s, for a reconnect
+  blip), 60 s if nobody came, and a call it placed after the 40 s ring.
+
+## The call's conversation
+
+A channel's or DM's call belongs to that conversation (`conversation.ts`).
+The brain's first message carries its messages from the last 30 minutes, by
+display name, the agent's own as "You", newest kept within 4,000 characters;
+the read runs beside the briefing and never holds up the call. While the call
+runs, the join reads the conversation every 5 s (`chatPollMs`), and each new
+message reaches the brain's next turn as a context line marked "(in the
+chat)" (`Addressing.noted`). So "I just sent you X" works.
+
+## After a call
+
+The call's process starts `recordCall` as it leaves, detached like
+`appraiseCall`, with what was said (each heard line under the speaker's
+display name, which the join adds). 90 s later it reads Macro's record of
+the call: when the call was recorded, Macro's transcript (AssemblyAI) and AI
+summary are the page; otherwise what the agent heard and said on it, which
+its own call already transcribed, and a `quick` side question summarizes it
+(`summarize.md`). It writes `transcripts/<id>.md` (40,000 characters at most,
+the start cut first), a line in `notes.jsonl` with the conversation, and a
+work-log row linking the call. The next reply in that DM or channel within a
+day is shown up to three of those summaries, under "Calls in this
+conversation" (`replyPrompt`), and `readCallTranscript` reads the rest. No
+raw id goes in a page or a note, only the call's own id.
+
+## Work asked for on a call
+
+`hand_off` starts the job at once and the call watches it (`foreground.ts`,
+the join's job watch, every 5 s): each report it writes is said on the call
+once ("On <job>: …"), and so is its end ("<job> is done. …", "didn't work
+out", "Stopped <job>."), cut to a sentence or two; the brain's transcript
+gets each line too. The brain passes the people's corrections to the job
+with `steer_job` (steering's note, seen after the job's next step) and stops
+it with `stop_job` (`cancelJob`, reason `call` with the speaker's display
+name). A call that ends first leaves the job running, reporting where it was
+asked. Off a call, jobs stay in the background.
 
 ## Placing calls
 
@@ -393,8 +482,11 @@ A write that blocks the call's one JS thread is silence at the far end.
   says how a voice call works (spoken text, the tools, who gives orders);
   how the agent talks comes from its identity and charter, appended after.
 - **Real work never happens in the call's session**: the call ends and kills
-  it. `hand_off` gives it to the later area's `work.start`, a run of its own
-  that reports back where it was asked.
+  it. `hand_off` gives it to the later area's `work.start`, a job of its own
+  that starts at once, never waits for the call, and reports back where it
+  was asked; `job_status` reads the jobs (`work.inFlight`), so a "how's it
+  going?" isn't answered from a guess or a shell. Each tool the brain runs is
+  a `call.brain.tool` span.
 
 ## Known limits
 

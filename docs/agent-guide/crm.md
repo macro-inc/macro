@@ -239,6 +239,11 @@ one "merged … into this" entry with the team-visible values it dropped. A
 merged record whose name the record kept or another merged record shares is
 named with the first detail none of them shares (a company's primary domain; a
 person's primary address, then company), written into the entry at merge time.
+The entry and its dropped values wrap in the side panel instead of cutting
+that detail off. The review names each record the same way, the one kept
+included (the preview's `survivor` and `sources` carry it as `label` only when
+a namesake needs one), in its summary ("… goes away. Links to them open …"),
+its sections, the people a company merge lists and the toast.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -327,8 +332,14 @@ old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
 when another split already shows that record, the split with the old id steps
-back (or closes) and that one comes up. Touch devices keep the standalone
-record pages; a Customers record URL redirects there unless it opens a linked
+back (or closes) and that one comes up. A link from before contacts had CRM
+ids names a person by email (`/app/contact/<email>`) and a company by its
+`@domain`; it opens the record under its id, on desktop and touch, so Copy link
+and Back use the id, and brings forward a split already showing it. When the
+team's CRM has no such record, or the reader has no CRM access, a toast says
+why, as for an old contact chip, and the link opens nothing (a page loaded from
+it shows the record's load error). Touch devices keep the standalone record
+pages; a Customers record URL redirects there unless it opens a linked
 item inside Customers.
 Each record opened from the details appends a breadcrumb and a history entry: a
 contact from a company's Team tab gives `Companies > <company> > <contact>`, and
@@ -351,6 +362,23 @@ or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
 covering it. Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
+
+A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
+chip follows the company pill in the header and opens the profile in a new
+tab; **Record details** has a **LinkedIn** row after **Company**, showing
+`linkedin.com/in/<name>` with **Remove LinkedIn** and **Edit LinkedIn** (on
+hover or focus on desktop, always on touch), or **Add LinkedIn** when unset.
+Edit and Add open one field with **Save**. The server stores a profile link in
+one form, `https://www.linkedin.com/in/<name>` (with or without `https://`,
+`www.` or a country subdomain), and refuses anything else, such as a company
+page or another site: the field stays open with *Enter a LinkedIn profile
+link, such as linkedin.com/in/name.* under it. Hovering a person's address
+or mention shows **Open LinkedIn** after **Open contact** when a profile is
+set, under the same rule as **Open contact**. A people merge keeps the profile
+of the person kept, else the first merged person's, and the review lists a
+differing one under **Different values**. The SDK (`contact.linkedinUrl`,
+`contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
+/crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
@@ -454,8 +482,8 @@ Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only: Stage, Owner and Revenue are
 company-only, so its **Add property** list leaves them out (a company's leaves
-out task-only properties). **Add property** attaches one, such as a Phone text
-or a LinkedIn link, and it saves, clears and survives a reload like a company
+out task-only properties). **Add property** attaches one, such as a Phone text,
+and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
 
@@ -535,7 +563,8 @@ composer where the sending account can be changed. Ask Macro opens a new agent
 split with the company attached. People are added from the **Team** section.
 Recent emails
 shows up to five threads with the company, collapses, and its View all opens
-the Emails section.
+the Emails section. A thread opens over the Overview; Shift-click opens it in a
+new split, and one already open in another split comes forward.
 Pipelines stacks one full-width card
 per row of a pipeline you can open that references the record. A card's header
 strip names the pipeline (a lock marks a private one); below it, the row's fields
@@ -638,8 +667,11 @@ returns to the captured section and entry state. The item URL is nested under
 `/<record-type>/<record-id>/<tasks-emails-or-calls>/<item-id>`, without
 repeating the item type or a task's `md/task` suffix. Redundant typed URLs for
 these sections do not resolve. Workspace activity retains
-`/<item-type>/<item-id>` and document metadata. Record Files and overview notes
-retain document metadata on routes restricted to those sections.
+`/<item-type>/<item-id>` and document metadata. Any other item opened from a
+record (Overview notes and Recent emails, Files, or a reference in the details
+panel on a tab that doesn't list its type, such as a task on Team or Emails)
+keeps `/<item-type>/<item-id>`, with document metadata for documents, after the
+tab it was opened from, so closing it returns to that tab.
 Back and Forward restore the item and source; selecting the source breadcrumb or
 closing the item returns to the source list or record with its entry state.
 Reload keeps the selected item's URL. Shift-click uses the existing separate
@@ -1089,16 +1121,14 @@ company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM
 
-These controls require `enable-crm-thread-exclusions`, off by default everywhere.
-The API also refuses set/clear while its rollout flag is unavailable or disabled.
-Keep the flag off until ingestion and Team email reader binaries both support
-thread exceptions; older inlined readers ignore them.
+These controls require `enable-crm-thread-exclusions`, on for everyone in
+PostHog since 2026-12-03. The API refuses set/clear while the flag is
+unavailable or disabled.
 
 Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
-The desktop header also has an exclusion icon immediately before the reminder
-bell; an excluded thread offers **Remove from excluded threads**, even after
-mailbox sharing is turned off. Both surfaces disable exclusion with a reason for another member’s thread, an unshared
+An excluded thread offers **Remove from excluded threads** there, even after
+mailbox sharing is turned off. The menu disables exclusion with a reason for another member’s thread, an unshared
 mailbox, or unavailable privacy state. The phone header keeps its existing
 title and Info controls. This stops
 sharing your copy through CRM, including mail already contributed, on the next
@@ -1121,7 +1151,7 @@ existing interaction dates remain; later population recomputes dates from
 eligible history. Labels and folders are not supported yet.
 
 Members denied CRM viewing can still manage their own mailbox consent and
-exclude or restore their own threads from the email header and the excluded-thread
+exclude or restore their own threads from the email thread menu and the excluded-thread
 list in CRM settings. The list uses owner-scoped email references, so a member can
 open and remove an exclusion without fetching CRM record, company, or contact data.
 Viewing access does not authorize changes to another member's contribution.

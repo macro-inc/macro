@@ -3,6 +3,7 @@ import { AgentOfflineBadge } from '@core/component/AgentOfflineBadge';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { UserIcon } from '@core/component/UserIcon';
+import { getShownEmailFor } from '@core/user';
 import { type ChannelEntity, isTaskEntity } from '@entity/types/entity';
 import { getTaskStatusOptionId } from '@entity/utils/task-properties';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
@@ -44,10 +45,13 @@ export function MentionsMenuItem(props: {
 
   const labelParts = () =>
     match(props.item)
-      .with({ kind: 'user' }, ({ data: { name, email } }) => ({
-        name: name || email,
-        detail: name && name !== email ? email : undefined,
-      }))
+      .with({ kind: 'user' }, ({ data }) => {
+        const email = getShownEmailFor(data.id, data.email);
+        return {
+          name: data.name || email || name(),
+          detail: data.name && data.name !== email ? email : undefined,
+        };
+      })
       .with({ kind: 'entity', data: { type: 'crm_contact' } }, ({ data }) => ({
         name: data.name || data.email,
         detail: data.name && data.name !== data.email ? data.email : undefined,
@@ -164,6 +168,9 @@ export function MentionsMenuItem(props: {
       }}
       on:mousemove={() => props.setIndex(props.index)}
       aria-disabled={props.offline ? 'true' : undefined}
+      data-mention-item={
+        props.item.kind === 'entity' ? props.item.bucket : props.item.kind
+      }
       class={cn('group flex items-center p-1.5 mx-1.5 rounded-md', {
         'bg-ink/5': props.selected,
       })}

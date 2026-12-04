@@ -359,7 +359,8 @@ each run.
   index `scheduled_action_active_children_idx` and never touches them; history rows carry `created`, the sub-routines that run created
   (`created_by_runs`). A sub-routine's run notification names its parent
   (`FinishedRoutineRun::parent_name`). Spans: `routine.create` (parent, run,
-  keyed, outcome `created`/`updated`/`refused_cap`), `routine.follow_parent`,
+  keyed, outcome `created`/`updated`/`refused_cap`/`refused_limit`/
+  `refused_nul`/`refused_owner_identity`), `routine.follow_parent`,
   `routine.detach`.
 - `src/domain/code_upgrade.rs`: before a run uses code checked against an
   older version (SDK or `StepContext`), it is checked again, and rewritten by
@@ -542,6 +543,21 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   option or entity ids it gained), so runs of routines with one keep it in
   `event_context`; other runs drop it (`EventFilters::run_event`). Free text and
   dates are never kept, so those properties only support any-change filters.
+- PostgreSQL text and `jsonb` can't hold U+0000. Saving and a sub-routine
+  key refuse a routine holding one with a 400 `NulCharacter`, and checking
+  reports the same problem (`domain/nul_characters.rs`). The answer names
+  the place by structure (step number, a valid knob name, keys shaped like
+  field names) through `ActionPolicyError::for_caller`; the error's own text,
+  which spans record, names none.
+  Configuration is never stripped: in code the character means something,
+  and the escape `\u0000` written as text saves. A code upgrade's rewrite
+  holding one pauses the routine without keeping the rewrite, and its kept
+  reason has any NUL replaced; a shared template's description and variables
+  refuse one. What a run recorded (`action_execution_record.result`) is kept
+  with each NUL replaced by U+FFFD, a key that then collides renamed `key#2`
+  (`outbound/stored_json.rs`); any other new `jsonb` write of run or agent
+  output needs the same. A draft's kept check still can't hold a routine
+  with one (its check reports the problem to the session).
 - Enabling a GitHub trigger needs the owner's GitHub link
   (`with_github_links`); without it the service returns `GithubNotLinked`.
 - GitHub presets do not configure subscriptions: use `../github/README.md`

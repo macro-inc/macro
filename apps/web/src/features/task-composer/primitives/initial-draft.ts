@@ -86,3 +86,17 @@ export function initialTaskDraft(
     withInitialProperties,
   };
 }
+
+/**
+ * Whether the title takes focus as the composer opens. Always on touch,
+ * where the opening tap raised the keyboard for it (`NEW_TASK_TITLE_SELECTOR`).
+ * Elsewhere an empty title or a restored draft's title takes the caret, as the
+ * project and folder composers' names do, while a title the opener filled in
+ * (a task made from a message or a document selection) waits for the user.
+ */
+export function titleTakesFocus(
+  initial: { title: string; isDraftLoaded: boolean },
+  touch: boolean
+): boolean {
+  return touch || initial.isDraftLoaded || !initial.title.trim();
+}

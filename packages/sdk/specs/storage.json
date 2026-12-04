@@ -4008,7 +4008,7 @@
           {
             "name": "part",
             "in": "query",
-            "description": "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped.",
+            "description": "The part of a recording its owner stopped and resumed, or of a\nscheduled meeting rejoined before its end (`recordingParts[].index`);\nthe first part when left out, which is a call's only recording when\nit was never stopped or resumed.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -10495,6 +10495,146 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/contacts/{contact_id}/linkedin": {
+      "put": {
+        "tags": ["crm::inbound::axum_router::contact_linkedin"],
+        "summary": "Set a contact's LinkedIn profile, for anyone who may rename the contact.\nReplaces the profile it had. Idempotent.",
+        "operationId": "set_crm_contact_linkedin",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetContactLinkedinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["crm::inbound::axum_router::contact_linkedin"],
+        "summary": "Remove a contact's LinkedIn profile. Idempotent.",
+        "operationId": "remove_crm_contact_linkedin",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "",
@@ -32318,6 +32458,400 @@
         }
       }
     },
+    "/time/planned": {
+      "get": {
+        "tags": ["time_tracking"],
+        "summary": "The caller's planned sessions overlapping a span, earliest start first.",
+        "operationId": "list_planned_sessions",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The span's first instant, RFC 3339.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The instant after its last, RFC 3339; at most 62 days after `from`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSessions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/time/planned/{session_id}": {
+      "get": {
+        "tags": ["time_tracking"],
+        "summary": "One of the caller's planned sessions.",
+        "operationId": "get_planned_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "The session's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["time_tracking"],
+        "summary": "Remove one's own planned session.",
+        "operationId": "delete_planned_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "The session's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["time_tracking"],
+        "summary": "Move or resize one's own planned session.",
+        "operationId": "update_planned_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "The session's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlannedSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/time/planned/{session_id}/log": {
+      "post": {
+        "tags": ["time_tracking"],
+        "summary": "Log one's own started planned session as an entry of the same span. The\nsession goes and the entry keeps its id; logging it again returns that entry.",
+        "operationId": "log_planned_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "The session's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogPlannedSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoggedTime"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/time/summary": {
       "get": {
         "tags": ["time_tracking"],
@@ -32609,6 +33143,236 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoggedTime"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/time/tasks/{task_id}/planned": {
+      "get": {
+        "tags": ["time_tracking"],
+        "summary": "The caller's planned sessions on a task, earliest start first.",
+        "operationId": "list_task_planned_sessions",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "The task document's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Sessions per page, 1 to 200; 50 when omitted.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursorStartsAt",
+            "in": "query",
+            "description": "The `startsAt` of the previous page's `nextCursor`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursorId",
+            "in": "query",
+            "description": "The `id` of the previous page's `nextCursor`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSessionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["time_tracking"],
+        "summary": "Plan work on a task over a span. Resending the same `id` returns the stored session.",
+        "operationId": "plan_time",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "The task document's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanTimeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSession"
                 }
               }
             }
@@ -38262,7 +39026,7 @@
             "items": {
               "$ref": "#/components/schemas/CallRecordingPart"
             },
-            "description": "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+            "description": "The recorded stretches of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting that emptied and was rejoined\nbefore its end (one or more per session), in order, each with its own\nfile; what was said between them was not recorded. Empty for a call\nnever stopped or resumed: its one recording is `recording_url`, which\nis also part 0's file."
           },
           "recordingPreviewUrl": {
             "type": ["string", "null"],
@@ -38546,7 +39310,7 @@
       },
       "CallRecordingPart": {
         "type": "object",
-        "description": "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file.",
+        "description": "One recorded stretch of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting rejoined before its end: from the\ncall's start, a resume or a later session's start, until a stop or the\nsession's end. Each part has its own file.",
         "required": ["index", "startedAt"],
         "properties": {
           "index": {
@@ -43746,6 +44510,10 @@
             "format": "date-time",
             "description": "Most recent known interaction with this contact."
           },
+          "linkedinUrl": {
+            "type": ["string", "null"],
+            "description": "The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+          },
           "name": {
             "type": ["string", "null"],
             "description": "Display name observed for the contact, if any."
@@ -45835,6 +46603,22 @@
           "share_permission_updated": {
             "type": "boolean",
             "description": "Whether share permissions were updated."
+          }
+        }
+      },
+      "DroppedLinkedin": {
+        "type": "object",
+        "description": "One LinkedIn profile a merge drops.",
+        "required": ["recordId", "url"],
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person merged away who had it."
+          },
+          "url": {
+            "type": "string",
+            "description": "The profile."
           }
         }
       },
@@ -57063,6 +57847,24 @@
         "description": "Defines who can access an item through its share link.",
         "enum": ["PUBLIC", "TEAM"]
       },
+      "LinkedinConflict": {
+        "type": "object",
+        "description": "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log.",
+        "required": ["kept", "dropped"],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedLinkedin"
+            },
+            "description": "The profiles dropped, with the person each came from."
+          },
+          "kept": {
+            "type": "string",
+            "description": "The profile kept."
+          }
+        }
+      },
       "ListDatabaseWebhooksResponse": {
         "type": "object",
         "description": "A database's webhooks.",
@@ -57391,6 +58193,21 @@
           }
         ],
         "description": "Location response with content lifecycle metadata."
+      },
+      "LogPlannedSessionRequest": {
+        "type": "object",
+        "description": "How to log a planned session.",
+        "properties": {
+          "note": {
+            "type": ["string", "null"],
+            "description": "What the time was spent on, up to 2000 characters."
+          },
+          "timeZone": {
+            "type": ["string", "null"],
+            "description": "IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted."
+          }
+        },
+        "additionalProperties": false
       },
       "LogTimeRequest": {
         "type": "object",
@@ -57888,6 +58705,17 @@
             },
             "description": "The domains (or addresses) the record that stays has after the merge,\nits own first."
           },
+          "linkedinConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinkedinConflict",
+                "description": "For a people merge, the LinkedIn profiles that differ. Older servers\nomit it."
+              }
+            ]
+          },
           "moves": {
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves."
@@ -57991,6 +58819,10 @@
             "type": "string",
             "format": "uuid",
             "description": "Record id."
+          },
+          "label": {
+            "type": ["string", "null"],
+            "description": "What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough."
           },
           "name": {
             "type": "string",
@@ -62983,6 +63815,17 @@
             },
             "description": "The addresses the person kept has afterwards, its own first."
           },
+          "linkedinConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinkedinConflict",
+                "description": "The LinkedIn profiles that differ. Older servers omit it."
+              }
+            ]
+          },
           "moves": {
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves to the person kept."
@@ -63502,6 +64345,144 @@
           "smartArt",
           "media"
         ]
+      },
+      "PlanTimeRequest": {
+        "type": "object",
+        "description": "Work to plan on a task.",
+        "required": ["startsAt", "endsAt"],
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is to end, 1 minute to 24 hours after the start."
+          },
+          "id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A UUIDv7 chosen by the client, so a retry plans once; generated when omitted."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the work is to start; kept to the minute."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlannedSession": {
+        "type": "object",
+        "description": "A person's plan to work on a task over a span.",
+        "required": [
+          "id",
+          "taskId",
+          "userId",
+          "startsAt",
+          "endsAt",
+          "minutes",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is planned to end, after the start, at most 24 hours later."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The session's id; the entry it becomes when logged keeps it."
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Length in whole minutes.",
+            "minimum": 0
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the work is planned to start, to the minute."
+          },
+          "taskId": {
+            "type": "string",
+            "description": "The task document the work is planned on."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it last moved."
+          },
+          "userId": {
+            "type": "string",
+            "description": "The person who planned it, the only one who sees it."
+          }
+        }
+      },
+      "PlannedSessionCursor": {
+        "type": "object",
+        "description": "Where a page of a task's sessions continues: after this start and id,\nearliest first.",
+        "required": ["startsAt", "id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the last session returned."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The start of the last session returned."
+          }
+        }
+      },
+      "PlannedSessionPage": {
+        "type": "object",
+        "description": "The caller's sessions on a task, earliest start first.",
+        "required": ["sessions"],
+        "properties": {
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlannedSessionCursor",
+                "description": "Where the next page starts; absent on the last page."
+              }
+            ]
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedSession"
+            },
+            "description": "Sessions of this page."
+          }
+        }
+      },
+      "PlannedSessions": {
+        "type": "object",
+        "description": "The caller's sessions overlapping a span, earliest start first.",
+        "required": ["sessions", "complete"],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "False when more than [`MAX_RANGE_SESSIONS`] overlapped the span."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedSession"
+            },
+            "description": "The sessions, on tasks the caller can see, out of the Trash."
+          }
+        }
       },
       "PostActivityRequest": {
         "type": "object",
@@ -66098,6 +67079,11 @@
             "format": "uuid",
             "description": "The timer's id, kept by the entry it becomes."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -66700,6 +67686,17 @@
           "hidden": {
             "type": "boolean",
             "description": "New value for `crm_contacts.hidden`. `true` hides the contact\nfrom CRM listings for the team; `false` un-hides it. Display-only\n— does not affect populate/depopulate."
+          }
+        }
+      },
+      "SetContactLinkedinRequest": {
+        "type": "object",
+        "description": "Set a contact's LinkedIn profile.",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A LinkedIn profile link, such as `linkedin.com/in/name`, with or\nwithout `https://`. It is stored as `https://www.linkedin.com/in/name`;\nanything else is refused (400)."
           }
         }
       },
@@ -71574,6 +72571,11 @@
             "format": "uuid",
             "description": "A UUIDv7 chosen by the client, so a retry starts once; generated when omitted."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
+          },
           "startedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -71605,6 +72607,11 @@
                 "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
+          },
+          "stoppedReplacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session that saved entry replaced, when the previous timer\nwas started from one."
           },
           "timer": {
             "$ref": "#/components/schemas/RunningTimer",
@@ -71749,6 +72756,11 @@
                 "description": "The saved entry and its task's Time logged."
               }
             ]
+          },
+          "replacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout."
           }
         }
       },
@@ -73076,6 +74088,13 @@
           "ownerId": {
             "type": "string",
             "description": "Macro user id of the teammate who is out."
+          },
+          "recurrenceLines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence."
           },
           "time": {
             "$ref": "#/components/schemas/EventTime",
@@ -74655,6 +75674,24 @@
       "UpdateOperation": {
         "type": "string",
         "enum": ["add", "remove", "replace"]
+      },
+      "UpdatePlannedSessionRequest": {
+        "type": "object",
+        "description": "A planned session's new span.",
+        "required": ["startsAt", "endsAt"],
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The new end, 1 minute to 24 hours after the start."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The new start; kept to the minute."
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateProjectTemplateRequest": {
         "type": "object",

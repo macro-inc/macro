@@ -130,8 +130,9 @@ export type OptimisticMutationOptions = {
   clientMetadata?: Record<string, unknown>;
   taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: readonly IdentityBindingWire[];
-  /** Runs after durable layer installation, independently of HTTP settlement. */
-  onEnqueued?: () => void;
+  /** Runs after durable layer installation, independently of HTTP settlement,
+   * with the queue's transaction (none when a disabled cache sends it on). */
+  onEnqueued?: (enqueued: { transactionId?: string }) => void;
   updates?: readonly OptimisticUpdate[];
   /** Relevant queries that cannot safely be updated still revalidate on success. */
   revalidations?: readonly QueryRevalidation[];
@@ -616,11 +617,14 @@ export function optimisticMutationContext<TData>(
 }
 
 /** Acknowledge installation without allowing caller code to interrupt queue routing. */
-export function notifyOptimisticMutationEnqueued(op: Operation): void {
+export function notifyOptimisticMutationEnqueued(
+  op: Operation,
+  transactionId?: string
+): void {
   const notify: unknown = op.context[OPTIMISTIC_ENQUEUED_CONTEXT_KEY];
   if (typeof notify !== 'function') return;
   try {
-    notify();
+    notify({ transactionId });
   } catch (error) {
     console.warn('Optimistic enqueue acknowledgement failed', error);
   }

@@ -99,14 +99,18 @@ function Fixture() {
                           activeTab={tab}
                           setActiveTab={setTab}
                         >
-                          <button
-                            class="absolute top-0 left-0 z-50"
-                            onClick={() =>
-                              queryClient.refetchQueries({ type: 'all' })
-                            }
-                          >
-                            Refresh discussion
-                          </button>
+                          {/* `refresh=off` hides it: it sits over the
+                              Recording pill, which a preview taps. */}
+                          <Show when={params.get('refresh') !== 'off'}>
+                            <button
+                              class="absolute top-0 left-0 z-50"
+                              onClick={() =>
+                                queryClient.refetchQueries({ type: 'all' })
+                              }
+                            >
+                              Refresh discussion
+                            </button>
+                          </Show>
                           <Show when={params.has('miniPlayerFocus') && !away()}>
                             <button
                               class="absolute top-0 right-0 z-50"
@@ -121,7 +125,10 @@ function Fixture() {
                             <CallFullscreenProvider
                               callId={() => 'fixture-call'}
                             >
-                              <RecordingConsentHost call={useCallContext()} />
+                              <RecordingConsentHost />
+                              <Show when={!useCallContext().isInCall()}>
+                                <p class="p-4 text-ink">You left the call</p>
+                              </Show>
                               <main
                                 class="h-screen bg-page text-ink"
                                 data-call-pin={activePin() ? 'pinned' : 'auto'}

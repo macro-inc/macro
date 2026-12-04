@@ -1,4 +1,5 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { storedDateInstant } from '@property/utils/whole-day';
 import type { TaskEntityWithProperties } from '../types/entity';
 
 function getTaskDate(
@@ -9,7 +10,7 @@ function getTaskDate(
     (property) => property.definition.id === definitionId
   )?.value;
   return value?.type === 'Date' && typeof value.value === 'string'
-    ? value.value
+    ? storedDateInstant(value.value, value.has_time)
     : undefined;
 }
 

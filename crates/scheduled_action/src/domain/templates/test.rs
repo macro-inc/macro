@@ -281,6 +281,38 @@ async fn rejects_an_oversized_description() {
 }
 
 #[tokio::test]
+async fn rejects_a_nul_in_the_description_or_a_variable() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+
+    for input in [
+        ShareRoutineTemplate {
+            description: "Summarizes\u{0} the week".into(),
+            ..share_input()
+        },
+        ShareRoutineTemplate {
+            variables: vec![TemplateVariable::User {
+                id: USER.into(),
+                label: "Revi\u{0}ewer".into(),
+                fill: VariableFill::Activator,
+            }],
+            ..share_input()
+        },
+    ] {
+        let error = templates
+            .share_template(owner_receipt(user(), id), input)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<TemplateInputError>(),
+            Some(&TemplateInputError::NulCharacter)
+        );
+    }
+    assert!(templates.get_template(&user(), id).await.is_err());
+}
+
+#[tokio::test]
 async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_and_unsharing() {
     for evaluation in [
         None,
