@@ -6,6 +6,7 @@
  */
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Changed, Schedule } from '@macro-inc/muppet/utilities/schedules';
+import { check } from '@macro-inc/muppet/utilities/schedules/schedule';
 import {
   type CommitMessage,
   type CommitOutcome,
@@ -143,8 +144,9 @@ export const land = async (
 };
 
 /**
- * The real one sets a schedule that acts when it fires; here it is
- * recorded, so a check can read what was set and in which zone.
+ * The real one sets a schedule that acts when it fires; here it is checked
+ * as the real scheduler checks it, then recorded, so a check can read what
+ * was set and in which zone.
  */
 export const scheduleAction = async (
   { world }: WorldContext,
@@ -156,6 +158,9 @@ export const scheduleAction = async (
     readonly ifFile?: string;
   }
 ): Promise<Changed> => {
+  // Refused as the real scheduler refuses it: a cron line is no RRULE.
+  const error = check(input.name, input.schedule);
+  if (error !== undefined) return { kind: 'invalid', error };
   record(world, {
     kind: 'scheduled',
     name: input.name,
