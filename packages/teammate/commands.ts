@@ -449,15 +449,24 @@ switch (command) {
       break;
     }
     const text = (await input(rest[0])).trim();
-    const executed = await execute(
-      assistant.decorations,
-      scripts.load
-    )(
-      calling(
-        scripts.script,
-        { file: owner.file, name: command },
-        text === '' ? undefined : JSON.parse(text)
-      )
+    // Under the wake whose shell ran it (`TRACEPARENT`), so its spans join
+    // that wake's trace.
+    const executed = await underParent(process.env, () =>
+      trace('agent.cli.call', async (span) => {
+        span.set('agent.cli.function', command);
+        const called = await execute(
+          assistant.decorations,
+          scripts.load
+        )(
+          calling(
+            scripts.script,
+            { file: owner.file, name: command },
+            text === '' ? undefined : JSON.parse(text)
+          )
+        );
+        span.set('agent.script_outcome', called.kind);
+        return called;
+      })
     );
     await flushBeforeExit();
     if (executed.kind === 'failed')
