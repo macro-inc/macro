@@ -98,6 +98,23 @@ fn parse_document_reads_the_first_paragraph_of_the_main_content() {
 }
 
 #[test]
+fn a_line_break_inside_a_paragraph_separates_its_words() {
+    let page = concat!(
+        "<html><body><main><p>The first line of a paragraph that is long enough to count<br>",
+        "as body text, then a se<b>con</b>d line.</p></main></body></html>",
+    );
+    let url = Url::from_str("http://example.com").unwrap();
+    let tags = parse_document(page, &url).unwrap();
+
+    assert_eq!(
+        tags.get("paragraph").map(String::as_str),
+        Some(
+            "The first line of a paragraph that is long enough to count as body text, then a second line."
+        )
+    );
+}
+
+#[test]
 fn parse_document_finds_no_paragraph_outside_main_content() {
     let document_content = [
         "<html><body>",

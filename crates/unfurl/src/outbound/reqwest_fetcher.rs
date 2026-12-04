@@ -261,6 +261,8 @@ fn paragraph_text(paragraph: ElementRef<'_>) -> String {
         match node.value() {
             Node::Text(fragment) => text.push_str(fragment),
             Node::Element(element) if matches!(element.name(), "sup" | "style" | "script") => {}
+            // A line break separates words; other inline markup may sit inside one.
+            Node::Element(element) if element.name() == "br" => text.push(' '),
             _ => stack.extend(node.children().rev()),
         }
     }
