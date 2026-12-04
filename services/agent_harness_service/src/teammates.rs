@@ -10,8 +10,11 @@
 //! - `work_log`: the runtime's rows and the people's read.
 //! - `take_overs`: the worker logging take-overs.
 //! - `teams`: teams and roles, from their owning crates.
+//! - `issue_reports`: what teammates report broken, posted to Macro's
+//!   engineers.
 
 mod credits;
+mod issue_reports;
 mod take_overs;
 mod teams;
 #[cfg(test)]
@@ -31,6 +34,7 @@ use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 
 #[cfg(test)]
 pub(crate) use credits::RecordedPauses;
+pub(crate) use issue_reports::{EngineersChannel, IssueReportRoutes, issue_reports};
 pub(crate) use credits::{
     CreditPauseRecorder, Pauses, credit_pauses, refused_for_credits, spawn_sweep,
 };
@@ -53,6 +57,7 @@ pub(crate) struct TeammateRoutes {
     pub(crate) wakes: Arc<Wakes>,
     pub(crate) work_log: Arc<WorkLog>,
     pub(crate) credit_pauses: Arc<Pauses>,
+    pub(crate) issue_reports: Arc<IssueReportRoutes>,
     pub(crate) brains: Arc<dyn BrainAuthenticator>,
     pub(crate) rollout: BrainRollout,
 }
@@ -70,6 +75,10 @@ pub(crate) fn router(state: TeammateRoutes) -> Router {
             get(work_log::revert_requests),
         )
         .route("/brain/teammate/usage-restored", post(credits::restored))
+        .route(
+            "/brain/teammate/issue-reports",
+            post(issue_reports::report_issue),
+        )
         .with_state(Arc::new(state))
 }
 

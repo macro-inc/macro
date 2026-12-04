@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainCaller, BrainLookup, BrainRollout};
-use crate::teammates::{HarnessTeams, router, wakes, work_log};
+use crate::teammates::{HarnessTeams, issue_reports, router, wakes, work_log};
 
 const AGENT: &str = "macro|agent@example.com";
 const CREATOR: &str = "macro|creator@example.com";
@@ -75,9 +75,15 @@ fn routes(pool: &sqlx::PgPool) -> Router {
         work_log: work_log(
             pool.clone(),
             Arc::clone(&access),
-            HarnessTeams::new(pool.clone(), access),
+            HarnessTeams::new(pool.clone(), Arc::clone(&access)),
         ),
         credit_pauses: credit_pauses(pool.clone(), Arc::new(NoStandings)),
+        issue_reports: issue_reports(
+            pool.clone(),
+            HarnessTeams::new(pool.clone(), Arc::clone(&access)),
+            macro_env::Environment::Local,
+            None,
+        ),
         brains: Arc::new(OneAgent),
         rollout: rollout(),
     })

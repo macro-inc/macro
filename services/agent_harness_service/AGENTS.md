@@ -214,6 +214,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   backoff. The runtime reads them from `POST
   /brain/teammate/usage-restored` `{"after": <id>|null}` →
   `{"events":[{id, restoredAt, reason, remaining: {minor, currency}|null}]}`.
+  Issue reports (`issue_reports.rs`, `crates/teammate_issue_reports`): the
+  runtime's `POST /brain/teammate/issue-reports` (teammate key; the wake
+  header as on the work log) is filed and, where this environment has an
+  engineers' channel (`ReportTarget`, prod's only for now), posted there by
+  the "Teammate Reports" system bot through the message service
+  (`EngineersChannel`, `post_from_event`). Answers `{outcome: posted |
+  repeated (reports) | recorded | rateLimited}`. Span
+  `teammate.report_issue` around the crate's `teammate.issue_report.file`.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and

@@ -43,6 +43,19 @@ impl HarnessTeams {
             .map(|agent| agent.team_id))
     }
 
+    /// The teammate's name, when the account is a teammate.
+    pub(crate) async fn name_of(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<String>, rootcause::Report> {
+        Ok(self
+            .agents
+            .get(agent)
+            .await
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())?
+            .map(|agent| agent.persona_seed.name))
+    }
+
     /// The person's role on `team`, when they are on it.
     pub(crate) async fn role_on(
         &self,

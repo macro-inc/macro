@@ -1757,10 +1757,21 @@ pub async fn run() -> anyhow::Result<()> {
         &browser_proxy_tasks,
         service_shutdown.clone(),
     );
+    // Teammates' issue reports, posted to this environment's engineers.
+    let report_channel =
+        teammate_issue_reports::target::ReportTarget::for_environment(config.environment)?
+            .map(|target| teammates::EngineersChannel::new(message_service.clone(), target));
+    let teammate_issue_reports = teammates::issue_reports(
+        pool.clone(),
+        teammate_teams.clone(),
+        config.environment,
+        report_channel,
+    );
     let teammate_routes = teammates::router(teammates::TeammateRoutes {
         wakes: Arc::clone(&teammate_wakes),
         work_log: Arc::clone(&teammate_work_log),
         credit_pauses: Arc::clone(&credit_pauses),
+        issue_reports: teammate_issue_reports,
         brains: brains.clone(),
         rollout: brain_rollout.clone(),
     });
