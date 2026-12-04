@@ -291,8 +291,10 @@ The Apple termination callback records the native evidence and tears down dead
 GraphQL cache operations before reloading. Desktop macOS and foreground iOS
 reload immediately; on mobile while suspended (`WindowEvent::Suspended`),
 `WebContentRecovery` defers the reload until `WindowEvent::Resumed` (skipping
-the racing resume OTA reload on that turn) so background terminations do not
-spin up hidden reload loops. It does not establish why the web content
+the racing resume OTA reload on that turn) or `WindowEvent::Focused(true)` (when
+returning from a temporary iOS interruption like a system alert or Control
+Center without a `Resumed` event) so background terminations do not spin up
+hidden reload loops and foreground recovery never stays stuck. It does not establish why the web content
 process terminated (for example, memory pressure versus a crash); on Chromium
 macOS a renderer crash also leaves a [native crash report](#native-crash-reports)
 with the same timestamp. Native counters

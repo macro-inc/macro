@@ -365,9 +365,20 @@ struct OpInterner {
     by_id: HashMap<OpId, String>,
     retired_clients: std::collections::VecDeque<String>,
     next: OpId,
+    /// Shared monotonic high-water mark of assigned `OpId`s so legacy
+    /// untracked teardown can snapshot the boundary synchronously without
+    /// acquiring the engine lock.
+    watermark: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl OpInterner {
+    fn with_watermark(watermark: Arc<std::sync::atomic::AtomicU64>) -> Self {
+        Self {
+            watermark,
+            ..Self::default()
+        }
+    }
+
     fn is_retired(&self, op_name: &str) -> bool {
         let Some((client_id, _)) = op_name.split_once(':') else {
             return false;
@@ -375,23 +386,21 @@ impl OpInterner {
         self.retired_clients.iter().any(|id| id == client_id)
     }
 
-    fn intern(&mut self, name: &str) -> OpId {
-        if let Some(id) = self.by_name.get(name) {
-            return *id;
-        }
-        self.next += 1;
-        let id = self.next;
-        self.by_name.insert(name.to_string(), id);
-        self.by_id.insert(id, name.to_string());
-        id
-    }
-
     /// Interns `name` unless its client prefix was already torn down.
     fn intern_active(&mut self, name: &str) -> Option<OpId> {
         if self.is_retired(name) {
             return None;
         }
-        Some(self.intern(name))
+        if let Some(id) = self.by_name.get(name) {
+            return Some(*id);
+        }
+        self.next += 1;
+        let id = self.next;
+        self.watermark
+            .store(id, std::sync::atomic::Ordering::Release);
+        self.by_name.insert(name.to_string(), id);
+        self.by_id.insert(id, name.to_string());
+        Some(id)
     }
 
     fn has_active(&self, name: &str, id: OpId) -> bool {
@@ -427,10 +436,21 @@ impl OpInterner {
         removed
     }
 
-    fn clear(&mut self) -> Vec<OpId> {
-        let removed: Vec<OpId> = self.by_id.keys().copied().collect();
-        self.by_name.clear();
-        self.by_id.clear();
+    /// Removes every operation assigned on or before `max_id`, leaving newer
+    /// operations registered by a replacement document intact.
+    fn remove_up_to(&mut self, max_id: OpId) -> Vec<OpId> {
+        let matched: Vec<(String, OpId)> = self
+            .by_id
+            .iter()
+            .filter(|(id, _)| **id <= max_id)
+            .map(|(id, name)| (name.clone(), *id))
+            .collect();
+        let mut removed = Vec::with_capacity(matched.len());
+        for (name, id) in matched {
+            self.by_name.remove(&name);
+            self.by_id.remove(&id);
+            removed.push(id);
+        }
         removed
     }
 
@@ -496,6 +516,8 @@ pub struct EngineHandle {
     abandon: Option<Arc<abandon::Registration>>,
     // Commits that background writes check against, shared by cloned handles.
     commits: Arc<commits::Commits>,
+    // High-water mark of assigned `OpId`s for race-free legacy webview teardown.
+    op_watermark: Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[cfg(test)]
@@ -651,9 +673,10 @@ impl EngineHandle {
             schema,
         )
         .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners);
+        let op_watermark = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let inner = Arc::new(EngineAccess::new(EngineState {
             engine,
-            ops: OpInterner::default(),
+            ops: OpInterner::with_watermark(Arc::clone(&op_watermark)),
             selections: RecordSelectionCache::default(),
             commits: commits::CommitLog::default(),
         }));
@@ -664,6 +687,7 @@ impl EngineHandle {
             abandons: Arc::default(),
             abandon: None,
             commits: Arc::default(),
+            op_watermark,
             mail_generation: soup_filter_cache_adapter::mail::new_generation(),
             inner,
         }
@@ -1883,14 +1907,25 @@ impl EngineHandle {
         count
     }
 
-    /// Unregisters every active operation in the engine.
+    /// Returns the highest operation id assigned so far without acquiring the
+    /// engine lock.
+    pub(crate) fn op_watermark(&self) -> OpId {
+        self.op_watermark.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Unregisters every active operation assigned on or before `max_op_id`.
     ///
     /// Used as a single-webview mobile fallback when a terminated WebContent
     /// document belonged to an older OTA bundle that did not send its `clientId`.
-    pub async fn teardown_all_ops(&self) -> usize {
+    /// Bounding teardown to a watermark snapshotted before reloading prevents
+    /// wiping live subscriptions registered by the replacement document.
+    pub async fn teardown_ops_through(&self, max_op_id: OpId) -> usize {
+        if max_op_id == 0 {
+            return 0;
+        }
         let mut state = self.inner.lock().await;
         let EngineState { engine, ops, .. } = &mut *state;
-        let ids = ops.clear();
+        let ids = ops.remove_up_to(max_op_id);
         let count = ids.len();
         for id in ids {
             engine.teardown_operation(id);

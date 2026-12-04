@@ -18,6 +18,7 @@ paths:
   - "apps/web/tauri/graphql_cache_plugin/src/commands.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/commands/test.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/engine.rs"
+  - "apps/web/tauri/graphql_cache_plugin/src/engine/authority.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/engine/test.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/lib.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/sync/test/transport.rs"

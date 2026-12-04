@@ -1220,6 +1220,21 @@ fn teardown_client_drops_dead_document_ops_and_shrink_memory_preserves_reads() {
     .unwrap();
     assert_eq!(late_bg_write.affected_ops, vec!["live-doc:1"]);
 
+    // An abandoned read for a retired client must not resurrect it via
+    // `register_broadly`.
+    let abandoned_handle = handle
+        .clone()
+        .abandonable(Some("dead-doc:req-1".to_owned()));
+    assert!(handle.abandon("dead-doc:req-1"));
+    let abandoned_result = block_on(abandoned_handle.read(
+        Some("dead-doc:103".to_owned()),
+        QUERY.to_owned(),
+        Some("Soup".to_owned()),
+        variables(),
+        Vec::new(),
+    ));
+    assert!(abandoned_result.is_err());
+
     // Subsequent writes only notify the surviving document, never the torn-down one.
     let result = write(&handle, None, soup_data(true), None);
     assert_eq!(result.affected_ops, vec!["live-doc:1"]);

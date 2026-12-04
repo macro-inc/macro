@@ -700,6 +700,34 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         }
         #[cfg(mobile)]
         RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => {
+            // Temporary iOS interruptions (system alerts, Control Center, Face ID)
+            // emit Suspended on sceneWillResignActive and return via Focused(true)
+            // on sceneDidBecomeActive without firing Resumed. Clear background state
+            // and run any deferred WebContent reload here without triggering OTA checks.
+            let deferred_web_content_reload = app_handle
+                .try_state::<web_content_recovery::WebContentRecovery>()
+                .is_some_and(|recovery| recovery.on_focused(label));
+            if deferred_web_content_reload
+                && let Some(webview) = app_handle.get_webview_window(label)
+            {
+                tracing::info!(
+                    window_label = %label,
+                    "Reloading WebContent process that terminated while inactive"
+                );
+                let _ = webview.reload().inspect_err(|error| {
+                    tracing::error!(
+                        %error,
+                        "Failed to reload deferred terminated WebContent process on focus"
+                    );
+                });
+            }
+        }
+        #[cfg(mobile)]
+        RunEvent::WindowEvent {
             event: tauri::WindowEvent::Suspended,
             ..
         } => {

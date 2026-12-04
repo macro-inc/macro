@@ -410,7 +410,9 @@ fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_w
         // Duplicate termination with no untracked legacy clients is a safe no-op.
         assert_eq!(state.teardown_webview("unknown-label", true).await, 0);
 
-        // Single-webview mobile fallback tears down untracked legacy-bundle ops.
+        // Single-webview mobile fallback tears down only untracked legacy-bundle
+        // ops assigned before termination, leaving a replacement document's new
+        // subscriptions intact even when teardown runs after reload.
         state
             .cache
             .lock()
@@ -418,7 +420,18 @@ fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_w
             .as_mut()
             .unwrap()
             .any_untracked_client = true;
-        let removed_fallback = state.teardown_webview("untracked-main", true).await;
+        let teardown_fallback = state.teardown_webview("untracked-main", true);
+        let _ = handle
+            .read(
+                Some("post-reload-client:1".to_owned()),
+                query.clone(),
+                None,
+                Default::default(),
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        let removed_fallback = teardown_fallback.await;
         assert_eq!(removed_fallback, 2);
         let write_after = handle
             .write(crate::engine::WriteRequest {
@@ -432,7 +445,7 @@ fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_w
             })
             .await
             .unwrap();
-        assert!(write_after.affected_ops.is_empty());
+        assert_eq!(write_after.affected_ops, vec!["post-reload-client:1"]);
     });
 }
 

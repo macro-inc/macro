@@ -584,6 +584,48 @@ describe('createTauriCacheHost', () => {
     ).toBe(false);
   });
 
+  it('ignores bfcache pagehide events (persisted=true) and keeps the host usable', async () => {
+    invokeMock.mockImplementation((command: string) =>
+      Promise.resolve(
+        command === 'graphql_cache_read' ? { kind: 'hit', data: {} } : null
+      )
+    );
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ opKey: 1, query: '{ x }' });
+    invokeMock.mockClear();
+
+    const persistedHide = new Event('pagehide');
+    Object.defineProperty(persistedHide, 'persisted', { value: true });
+    window.dispatchEvent(persistedHide);
+
+    expect(
+      invokeMock.mock.calls.some(
+        ([command]) => command === 'graphql_cache_teardown_client'
+      )
+    ).toBe(false);
+    await expect(host.readQuery({ opKey: 2, query: '{ x }' })).resolves.toEqual(
+      { kind: 'hit', data: {} }
+    );
+    host.dispose();
+  });
+
+  it('still tears down native clientId when init succeeded but the authority probe failed', async () => {
+    const failed = Promise.withResolvers<Error>();
+    authorityMock.mockRejectedValueOnce(new Error('authority timeout'));
+    const host = createTauriCacheHost({
+      scope: 'scope-1',
+      onInitializationError: failed.resolve,
+    });
+    await failed.promise;
+
+    host.dispose();
+    await vi.waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('graphql_cache_teardown_client', {
+        clientId: host.clientId,
+      })
+    );
+  });
+
   it('reports asynchronous native initialization failures', async () => {
     const failed = Promise.withResolvers<Error>();
     const onInitializationError = vi.fn(failed.resolve);

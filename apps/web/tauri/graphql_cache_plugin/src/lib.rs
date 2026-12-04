@@ -157,8 +157,9 @@ impl CacheState {
     }
 
     /// Releases re-materializable in-memory caches in the initialized engine
-    /// (for OS memory-warning handlers). Snapshots the handle synchronously so
-    /// callers can spawn the returned `'static` future off the UI thread.
+    /// (for OS memory-warning handlers). Call from a background task rather
+    /// than the UI thread so waiting on `self.cache` during initial cache open
+    /// never blocks UI callbacks.
     pub fn shrink_memory(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
         let handle = self
             .cache
@@ -180,7 +181,9 @@ impl CacheState {
     /// racing against the replacement document's `graphql_cache_init`.
     /// When `single_webview_fallback` is true (mobile single-window apps),
     /// `webview_label` had no tracked client ids, and an older OTA bundle
-    /// initialized the cache without a `client_id`, drops all registered ops.
+    /// initialized the cache without a `client_id`, snapshots the monotonic op
+    /// watermark synchronously and drops only pre-termination operations so a
+    /// replacement document's new subscriptions are never wiped.
     pub fn teardown_webview(
         &self,
         webview_label: &str,
@@ -194,13 +197,14 @@ impl CacheState {
                 .unwrap_or_default();
             let fallback_all =
                 clients.is_empty() && single_webview_fallback && cache.any_untracked_client;
-            if fallback_all {
+            let fallback_watermark = fallback_all.then(|| {
                 cache.any_untracked_client = false;
-            }
-            Some((cache.handle.clone(), clients, fallback_all))
+                cache.handle.op_watermark()
+            });
+            Some((cache.handle.clone(), clients, fallback_watermark))
         });
         async move {
-            let Some((handle, clients, fallback_all)) = taken else {
+            let Some((handle, clients, fallback_watermark)) = taken else {
                 return 0;
             };
             if !clients.is_empty() {
@@ -210,8 +214,8 @@ impl CacheState {
                 }
                 return removed;
             }
-            if fallback_all {
-                return handle.teardown_all_ops().await;
+            if let Some(max_op_id) = fallback_watermark {
+                return handle.teardown_ops_through(max_op_id).await;
             }
             0
         }

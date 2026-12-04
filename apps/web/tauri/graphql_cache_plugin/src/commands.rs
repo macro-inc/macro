@@ -170,18 +170,9 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
             .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?;
-        if let Some(existing) = guard.as_mut() {
+        if let Some(existing) = guard.as_ref() {
             if existing.scope != scope {
                 return Err("graphql cache scope mismatch".into());
-            }
-            if let Some(client_id) = client_id {
-                existing
-                    .webview_clients
-                    .entry(webview_label)
-                    .or_default()
-                    .insert(client_id);
-            } else {
-                existing.any_untracked_client = true;
             }
             (existing.handle.clone(), None)
         } else {
@@ -196,26 +187,35 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
                         authority,
                     );
                 });
-            let mut webview_clients = std::collections::HashMap::new();
-            let any_untracked_client = if let Some(client_id) = client_id {
-                webview_clients
-                    .entry(webview_label)
-                    .or_insert_with(std::collections::HashSet::new)
-                    .insert(client_id);
-                false
-            } else {
-                true
-            };
             *guard = Some(InitializedCache {
                 scope,
                 handle: handle.clone(),
-                webview_clients,
-                any_untracked_client,
+                webview_clients: std::collections::HashMap::new(),
+                any_untracked_client: false,
             });
             (handle, Some(report))
         }
     };
     handle.install_schema(&incoming).await?;
+    // Register the webview's client only after schema installation succeeds so
+    // a rejected schema never leaves an orphaned entry in `webview_clients`.
+    {
+        let mut guard = state
+            .cache
+            .lock()
+            .map_err(|_| "graphql cache state poisoned".to_string())?;
+        if let Some(cache) = guard.as_mut() {
+            if let Some(client_id) = client_id {
+                cache
+                    .webview_clients
+                    .entry(webview_label)
+                    .or_default()
+                    .insert(client_id);
+            } else {
+                cache.any_untracked_client = true;
+            }
+        }
+    }
     Ok(report)
 }
 

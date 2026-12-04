@@ -602,6 +602,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   }
   const unlistenHydration = listenForHydration();
 
+  let nativeInitMaybeRegistered = false;
   async function initialize(): Promise<void> {
     // Authority notifications fence replies already in flight. Without the
     // listener this host cannot safely publish cached content.
@@ -624,7 +625,15 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           clientId,
         }
       );
+      nativeInitMaybeRegistered = true;
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === `graphql cache ipc timeout: ${INIT_COMMAND}`
+      ) {
+        // Native init cannot be cancelled and may still register `clientId`.
+        nativeInitMaybeRegistered = true;
+      }
       if (isMissingCommand(error, INIT_COMMAND)) {
         throw new NativeCacheUpgradeRequiredError(CACHE_NEEDS_UPDATE);
       }
@@ -639,6 +648,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       await currentAuthority();
     } catch (error) {
       if (isMissingCommand(error, 'graphql_cache_current_authority')) {
+        // Older native binary also predates `graphql_cache_teardown_client`.
+        nativeInitMaybeRegistered = false;
         throw new NativeCacheUpgradeRequiredError(CACHE_NEEDS_UPDATE);
       }
       throw error;
@@ -648,7 +659,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   let opened = false;
   let disposed = false;
   let readySettled = false;
-  let initSucceeded = false;
   let clientTornDown = false;
   let stop = () => {};
   const stopped = new Promise<void>((resolve) => {
@@ -659,7 +669,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     ready.then(
       () => {
         readySettled = true;
-        initSucceeded = true;
         opened = !disposed;
       },
       () => {
@@ -677,22 +686,26 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       'graphql-cache-host'
     );
   }
+  function maybeSendClientTeardown() {
+    if (nativeInitMaybeRegistered) sendClientTeardown();
+  }
   function teardownClient() {
     if (clientTornDown) return;
     clientTornDown = true;
     if (readySettled) {
-      if (initSucceeded) sendClientTeardown();
+      maybeSendClientTeardown();
       return;
     }
     fireAndForget(
-      ready.then(
-        () => sendClientTeardown(),
-        () => undefined
-      ),
+      ready.then(maybeSendClientTeardown, maybeSendClientTeardown),
       'graphql-cache-host'
     );
   }
-  const onPageHide = () => teardownClient();
+  const onPageHide = (event: PageTransitionEvent) => {
+    // Do not retire this host when the page is frozen into bfcache and may return.
+    if (event.persisted) return;
+    teardownClient();
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', onPageHide);
   }

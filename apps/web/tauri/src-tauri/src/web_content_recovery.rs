@@ -50,6 +50,24 @@ impl WebContentRecovery {
     /// returns `true` if `label` has a deferred termination reload to run now.
     #[cfg_attr(not(mobile), allow(dead_code))]
     pub(crate) fn on_resumed(&self, label: &str) -> bool {
+        self.mark_active_and_take_pending(label)
+    }
+
+    /// Marks the mobile app active again (`WindowEvent::Focused(true)`) and
+    /// returns `true` if `label` has a deferred termination reload to run now.
+    ///
+    /// On iOS, temporary interruptions (system alerts, Face ID, Control Center)
+    /// fire `sceneWillResignActive:` (`WindowEvent::Suspended`) followed by
+    /// `sceneDidBecomeActive:` (`WindowEvent::Focused(true)`) without
+    /// `sceneWillEnterForeground:` (`WindowEvent::Resumed`). Clearing the
+    /// background flag here prevents staying stuck in deferred-reload mode.
+    #[cfg_attr(not(mobile), allow(dead_code))]
+    pub(crate) fn on_focused(&self, label: &str) -> bool {
+        self.mark_active_and_take_pending(label)
+    }
+
+    #[cfg_attr(not(mobile), allow(dead_code))]
+    fn mark_active_and_take_pending(&self, label: &str) -> bool {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.backgrounded = false;
         state.pending_reloads.remove(label)
@@ -98,5 +116,32 @@ mod tests {
 
         assert!(!recovery.on_resumed("other"));
         assert!(recovery.on_resumed("main"));
+    }
+
+    #[test]
+    fn focus_after_temporary_interruption_clears_backgrounded_and_reloads_pending() {
+        let recovery = WebContentRecovery::default();
+        // Temporary interruption (e.g. Control Center / Face ID): Suspended then Focused(true),
+        // without an intervening Resumed event.
+        recovery.on_suspended();
+        assert!(!recovery.on_focused("main"));
+        // Active again: subsequent WebContent termination reloads immediately.
+        assert!(recovery.on_terminated("main"));
+
+        // If WebContent died during the temporary interruption, Focused(true) triggers the reload.
+        recovery.on_suspended();
+        assert!(!recovery.on_terminated("main"));
+        assert!(recovery.on_focused("main"));
+        assert!(!recovery.on_focused("main"));
+    }
+
+    #[test]
+    fn resumed_followed_by_focused_only_reloads_once() {
+        let recovery = WebContentRecovery::default();
+        recovery.on_suspended();
+        assert!(!recovery.on_terminated("main"));
+
+        assert!(recovery.on_resumed("main"));
+        assert!(!recovery.on_focused("main"));
     }
 }
