@@ -7243,6 +7243,7 @@
           "provider",
           "is_sync_active",
           "sync_status",
+          "removing",
           "needs_reauth",
           "needs_calendar_permission",
           "calendar_disabled",
@@ -7304,11 +7305,16 @@
           "provider": {
             "$ref": "#/components/schemas/UserProvider"
           },
+          "removing": {
+            "type": "boolean",
+            "description": "Whether the inbox was disconnected and its data is still being deleted\nin the background. It leaves the list once that finishes."
+          },
           "settings": {
             "$ref": "#/components/schemas/Settings"
           },
           "sync_status": {
-            "$ref": "#/components/schemas/SyncStatus"
+            "$ref": "#/components/schemas/SyncStatus",
+            "description": "Reports `INACTIVE` while the inbox is being removed: clients released\nbefore `removing` existed only know these values."
           },
           "updated_at": {
             "type": "string",

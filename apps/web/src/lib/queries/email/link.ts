@@ -1,3 +1,4 @@
+import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
@@ -62,18 +63,47 @@ function copyLinksForReconcile(links: ListLinksResponse): ListLinksResponse {
   return structuredClone(links);
 }
 
+// A server that predates `removing` omits it, which reads as not removing.
+function copyUsableLinksForReconcile(
+  links: ListLinksResponse
+): ListLinksResponse {
+  const copy = copyLinksForReconcile(links);
+  copy.links = copy.links.filter((link) => !link.removing);
+  return copy;
+}
+
+/**
+ * Announces each inbox that was being removed and is no longer listed: its
+ * background deletion finished. Whichever refresh notices it (the
+ * `link_removed` event, a window focus), it passes through this read.
+ */
+export function announceFinishedRemovals(
+  previous: ListLinksResponse | undefined,
+  next: ListLinksResponse
+): void {
+  const listed = new Set(next.links.map((link) => link.id));
+  for (const link of previous?.links ?? []) {
+    if (link.removing && !listed.has(link.id)) {
+      toast.success(`${link.email_address} removed`);
+    }
+  }
+}
+
 export function emailLinksQueryOptions(
   account: QueryAccount | undefined,
   enabled: boolean
 ) {
+  const queryKey = emailKeys.links(account?.userId).queryKey;
   return {
-    queryKey: emailKeys.links(account?.userId).queryKey,
+    queryKey,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       assertQueryAccount(account);
       signal.throwIfAborted();
+      const previous = queryClient.getQueryData<ListLinksResponse>(queryKey);
       const links = await throwOnErr(() => emailClient.getLinks());
       signal.throwIfAborted();
       assertQueryAccount(account);
+      announceFinishedRemovals(previous, links);
       return links;
     },
     enabled: !!account && enabled,
@@ -81,7 +111,15 @@ export function emailLinksQueryOptions(
     refetchOnWindowFocus: 'always' as const,
   };
 }
-export function useEmailLinksQuery(enabled: Accessor<boolean> = queryEnabled) {
+/**
+ * The viewer's inboxes. An inbox being removed is left out, so nothing can
+ * send from it, pick it or open it while its data is deleted; Email settings
+ * passes `includeRemoving` to show it with its removal state.
+ */
+export function useEmailLinksQuery(
+  enabled: Accessor<boolean> = queryEnabled,
+  options: { includeRemoving?: boolean } = {}
+) {
   const account = useQueryAccount();
   return useQuery(() => ({
     ...emailLinksQueryOptions(account(), enabled()),
@@ -90,7 +128,9 @@ export function useEmailLinksQuery(enabled: Accessor<boolean> = queryEnabled) {
     // that data across an account switch, so it works on a private copy and
     // never on another account's cached entry. Other readers of these options
     // do not reconcile.
-    select: copyLinksForReconcile,
+    select: options.includeRemoving
+      ? copyLinksForReconcile
+      : copyUsableLinksForReconcile,
     reconcile: 'id' as const,
   }));
 }
@@ -272,9 +312,11 @@ type RemoveInboxCallbacks = MutationCallbacks<
 >;
 
 /**
- * Removes a linked inbox, optimistically dropping its row from the cached links
- * list so the change is reflected immediately. Rolls the cache back on failure
- * and reconciles with the server on success.
+ * Removes a linked inbox. The viewer's own inbox is deleted in the background,
+ * which can take minutes or hours, so its row is marked as removing, as the
+ * server will report it until it is gone; an inbox shared with the viewer goes
+ * at once. Rolls the cache back on failure and reconciles with the server on
+ * success.
  */
 export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
   const account = useQueryAccount();
@@ -282,7 +324,12 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
     meta: { queryAccount: account() },
     mutationFn: async (linkId: string, context) => {
       assertQueryAccount(mutationQueryAccount(context));
-      await throwOnErr(() => emailClient.deleteLink({ linkId }));
+      await Telemetry.span('email.link.remove', async (span) => {
+        span.setAttr('email.link.id', linkId);
+        await span.run(() =>
+          throwOnErr(() => emailClient.deleteLink({ linkId }))
+        );
+      });
     },
 
     ...withCallbacks<void, Error, string, RemoveInboxContext>(
@@ -299,7 +346,11 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
             old
               ? {
                   ...old,
-                  links: old.links.filter((link) => link.id !== linkId),
+                  links: old.links.flatMap((link) => {
+                    if (link.id !== linkId) return [link];
+                    if (link.macro_id !== owner.userId) return [];
+                    return [{ ...link, removing: true }];
+                  }),
                 }
               : undefined
           );
@@ -310,12 +361,11 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
         onSuccess: async (_data, linkId, result, context) => {
           const owner = mutationQueryAccount(context);
           if (!isCurrentQueryAccount(owner)) return;
-          // Owned inboxes are torn down asynchronously, so the row still appears
-          // in GET /email/links for a short window after the 204. Refetching links
-          // here would resurrect the optimistically-removed row; instead leave the
-          // optimistic cache in place and let the next focus refetch reconcile once
-          // teardown completes.
-          //
+          // The server now reports an owned inbox as removing until its
+          // teardown finishes, and a delegated one as gone. Reading it again
+          // also moves the GraphQL account catalog (Mail's account list and
+          // From) to that state.
+          invalidateEmailLinks(owner);
           // Clears a delegated inbox's threads immediately (its removal is a
           // synchronous edge drop). An owned inbox is torn down asynchronously,
           // so its threads are dropped when the `refresh_email` `link_removed`

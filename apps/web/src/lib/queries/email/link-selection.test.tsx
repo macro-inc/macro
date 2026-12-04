@@ -54,6 +54,7 @@ const link = (id: string, owner: string, primary: boolean): Link => ({
   needs_reauth: false,
   provider: 'GMAIL',
   sync_status: 'UP_TO_DATE',
+  removing: false,
   settings: { signature: `<p>${id} signature</p>` },
 });
 

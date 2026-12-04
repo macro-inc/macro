@@ -59,6 +59,17 @@ function useInboxSelection() {
     }));
   });
   const inboxes = () => options().filter((option) => !option.aliasAddress);
+  // Disconnected inboxes whose data is still being deleted: listed with their
+  // state, never selectable.
+  const removing = createMemo((): InboxOption[] =>
+    linksQuery.isSuccess
+      ? (linksQuery.data?.removing ?? []).map((link) => ({
+          id: link.id,
+          label: link.email_address,
+          photoUrl: link.photo_url ?? undefined,
+        }))
+      : []
+  );
   const soleInbox = () => (inboxes().length === 1 ? inboxes()[0] : undefined);
 
   const isAll = () => state.inboxIds === undefined && !state.aliasFilter;
@@ -90,6 +101,7 @@ function useInboxSelection() {
 
   return {
     options,
+    removing,
     soleInbox,
     hasMultipleInboxes,
     addInbox: () => fireAndForget(addInbox(), 'add-inbox'),
@@ -177,6 +189,29 @@ function InboxOptionLabel(props: { option: InboxOption }) {
   );
 }
 
+const REMOVING_LABEL = 'Removing…';
+
+function RemovingInboxMenuItems(props: {
+  selection: ReturnType<typeof useInboxSelection>;
+}) {
+  return (
+    <For each={props.selection.removing()}>
+      {(option) => (
+        <Dropdown.Item disabled>
+          <span
+            aria-hidden="true"
+            class="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
+          >
+            <InboxOptionAvatar option={option} />
+          </span>
+          <span class="min-w-0 flex-1 truncate">{option.label}</span>
+          <span class="shrink-0 text-xs text-ink-muted">{REMOVING_LABEL}</span>
+        </Dropdown.Item>
+      )}
+    </For>
+  );
+}
+
 function AllInboxesAvatar(props: { options: readonly InboxOption[] }) {
   const inboxes = () =>
     props.options.filter((option) => !option.aliasAddress).slice(0, 2);
@@ -227,7 +262,10 @@ function InboxAccountGroup(props: {
         <Dropdown.Trigger
           variant="ghost"
           size="md"
-          disabled={selection.options().length === 0}
+          disabled={
+            selection.options().length === 0 &&
+            selection.removing().length === 0
+          }
           aria-label={`Select inbox: ${label()}`}
           title={label()}
           class="w-full min-w-0 justify-start gap-2 rounded-lg px-2 text-ink"
@@ -272,6 +310,7 @@ function InboxAccountGroup(props: {
                 )}
               </For>
             </Dropdown.RadioGroup>
+            <RemovingInboxMenuItems selection={selection} />
           </Dropdown.Group>
         </Dropdown.Content>
       </Dropdown>
@@ -340,6 +379,17 @@ function InboxAccountList(props: {
                 </Show>
               </ViewSidebar.Icon>
               <InboxOptionLabel option={option} />
+            </ViewSidebar.Item>
+          )}
+        </For>
+        <For each={selection.removing()}>
+          {(option) => (
+            <ViewSidebar.Item disabled>
+              <ViewSidebar.Icon>
+                <InboxOptionAvatar option={option} class="size-5" />
+              </ViewSidebar.Icon>
+              <span class="min-w-0 flex-1 truncate">{option.label}</span>
+              <span class="shrink-0 text-xs">{REMOVING_LABEL}</span>
             </ViewSidebar.Item>
           )}
         </For>
@@ -487,6 +537,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
                 )}
               </For>
             </Dropdown.RadioGroup>
+            <RemovingInboxMenuItems selection={selection} />
           </Dropdown.Group>
           <Dropdown.Group>
             <Dropdown.Item closeOnSelect onSelect={selection.addInbox}>

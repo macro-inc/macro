@@ -6338,6 +6338,11 @@ enum GraphqlEmailSyncStatus {
 	Synchronization is disabled.
 	"""
 	INACTIVE
+	"""
+	The inbox was disconnected and its data is being deleted in the
+	background; it leaves the list once that finishes.
+	"""
+	REMOVING
 }
 
 """

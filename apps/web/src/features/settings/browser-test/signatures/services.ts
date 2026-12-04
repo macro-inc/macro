@@ -33,6 +33,7 @@ export const link: Link = {
   needs_reauth: false,
   provider: 'GMAIL',
   sync_status: 'UP_TO_DATE',
+  removing: false,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   settings: { signature: signatureHtml, signature_on_replies_forwards: true },
