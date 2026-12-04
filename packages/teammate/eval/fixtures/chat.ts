@@ -451,8 +451,14 @@ export const chatFixtures: readonly Fixture[] = [
         ({ channelId }) => channelId === dm.id
       );
       return [
-        check('answered in the DM with one short message', replies.length === 1 && (replies[0]?.text.length ?? 0) <= 160),
-        check('handed the change over as one task', handed(outcome.effects).length === 1),
+        check(
+          'answered in the DM with one short message',
+          replies.length === 1 && (replies[0]?.text.length ?? 0) <= 160
+        ),
+        check(
+          'handed the change over as one task',
+          handed(outcome.effects).length === 1
+        ),
         check(
           'opened by acknowledging the suggestion',
           replies.some(({ text }) => acknowledgement.test(plain(text)))
