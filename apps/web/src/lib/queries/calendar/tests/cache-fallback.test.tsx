@@ -12,6 +12,7 @@ import { CombinedError } from '@urql/core';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentQueryAccount } from '../../auth/account-scope';
 import { authKeys } from '../../auth/keys';
 import {
   CACHE_READ_DEADLINE_MS,
@@ -750,11 +751,14 @@ describe('calendar week while a new event’s create is out', () => {
   afterEach(() => {
     for (const hold of holds.splice(0)) hold.release();
   });
-  const signIn = () =>
+  /** Signs `userId` in and returns the account a create would capture. */
+  const signIn = (userId = 'user-1') => {
     client.setQueryData(authKeys.userInfo.queryKey, {
-      id: 'user-1',
+      id: userId,
       authenticated: true,
     });
+    return currentQueryAccount();
+  };
 
   /** Answers the next read from the server: the cache refuses it. */
   async function readFromServer(
@@ -801,11 +805,11 @@ describe('calendar week while a new event’s create is out', () => {
     await cache.controller.runDelta();
     const query = renderWeek();
     await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
-    signIn();
+    const account = signIn();
 
-    expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
-      1
-    );
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
+    ).toBe(1);
     await vi.waitFor(() =>
       expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
     );
@@ -830,7 +834,7 @@ describe('calendar week while a new event’s create is out', () => {
     const otherAccountKey = calendarKeys.occurrences('user-2', week).queryKey;
     for (const key of [weekKey, nextWeekKey, otherAccountKey])
       client.setQueryData(key, empty);
-    signIn();
+    const account = signIn();
     const timed = (startsAt: string, endsAt: string) =>
       mapCalendarOccurrence(
         graphqlOccurrence({
@@ -859,29 +863,31 @@ describe('calendar week while a new event’s create is out', () => {
     const shownOn = (key: typeof weekKey) =>
       eventIds(client.getQueryData<{ items: [] }>(key));
 
-    expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
-      1
-    );
-    expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
-      0
-    );
-    // All-day end dates are exclusive, so this one ends with the week.
     expect(
-      showCreatedOccurrence(client, allDay('2026-10-11', '2026-10-12'))
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
     ).toBe(1);
     expect(
-      showCreatedOccurrence(client, allDay('2026-10-12', '2026-10-13'))
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
+    ).toBe(0);
+    // All-day end dates are exclusive, so this one ends with the week.
+    expect(
+      showCreatedOccurrence(client, allDay('2026-10-11', '2026-10-12'), account)
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(client, allDay('2026-10-12', '2026-10-13'), account)
     ).toBe(1);
     expect(
       showCreatedOccurrence(
         client,
-        timed('2026-10-11T23:30:00Z', '2026-10-12T00:00:00Z')
+        timed('2026-10-11T23:30:00Z', '2026-10-12T00:00:00Z'),
+        account
       )
     ).toBe(1);
     expect(
       showCreatedOccurrence(
         client,
-        timed('2026-10-12T00:00:00Z', '2026-10-12T00:30:00Z')
+        timed('2026-10-12T00:00:00Z', '2026-10-12T00:30:00Z'),
+        account
       )
     ).toBe(1);
 
@@ -895,6 +901,24 @@ describe('calendar week while a new event’s create is out', () => {
       'event-2026-10-12T00:00:00Z',
     ]);
     expect(shownOn(otherAccountKey)).toEqual([]);
+  });
+
+  it('shows nothing once another account signs in after a create started', () => {
+    const empty = { items: [], syncStatus: 'ready' as const };
+    const firstKey = calendarKeys.occurrences('user-1', week).queryKey;
+    const secondKey = calendarKeys.occurrences('user-2', week).queryKey;
+    client.setQueryData(firstKey, empty);
+    client.setQueryData(secondKey, empty);
+    const started = signIn('user-1');
+    expect(started?.userId).toBe('user-1');
+
+    // Another account signs in before the queue holds the create.
+    signIn('user-2');
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), started)
+    ).toBe(0);
+    expect(eventIds(client.getQueryData(firstKey))).toEqual([]);
+    expect(eventIds(client.getQueryData(secondKey))).toEqual([]);
   });
 
   it('keeps the new event on the week when the server answers before the create lands', async () => {

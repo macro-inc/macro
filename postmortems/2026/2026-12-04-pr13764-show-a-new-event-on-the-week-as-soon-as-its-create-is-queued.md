@@ -38,8 +38,9 @@ appeared another 0.2 to 0.6 s later.
 ## Fix
 
 The queue's admission (`onAccepted`) now also hands over the local
-occurrence. The create puts it on every viewport of the signed-in account
-whose dates hold it (`showCreatedOccurrence`), then the existing hold keeps it through rereads
+occurrence. The create puts it on every viewport of the account it started
+under, while that login is current, whose dates hold it
+(`showCreatedOccurrence`), then the existing hold keeps it through rereads
 that don't have it yet. Showing it at admission rather than at the click
 keeps any edit of the new event queued behind its create. The create span
 records `calendar.create.shown_viewports`.
@@ -54,7 +55,8 @@ timing the chip against the request in the page.
 `tests/cache-fallback.test.tsx` shows a new event on a week before the cache
 has it, keeps it through a reread that lacks it and takes it off when the
 create is refused; it goes only on the signed-in account's weeks whose dates
-hold it (timed and all-day edges), once. `graphql/tests/mutations.test.ts` checks that
+hold it (timed and all-day edges), once, and nowhere once another account
+signed in after the create started. `graphql/tests/mutations.test.ts` checks that
 admission hands over the local occurrence.
 
 ## Prior art

@@ -22,7 +22,10 @@ import type { CalendarEventSourceContent } from '@service-storage/generated/sche
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { useMutation } from '@tanstack/solid-query';
-import { queryAccountSession } from '../auth/account-scope';
+import {
+  currentQueryAccount,
+  queryAccountSession,
+} from '../auth/account-scope';
 import { answeringGraphqlCalendarHost } from './graphql/flag';
 import {
   CalendarMutationError,
@@ -1057,6 +1060,7 @@ async function createCalendarEvent(
   args: CreateCalendarEventArgs
 ): Promise<CalendarEventEntity | undefined> {
   return Telemetry.span('calendar.create_event', async (span) => {
+    const account = currentQueryAccount();
     const host = answeringGraphqlCalendarHost();
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     let shown: ReturnType<typeof holdShownEvent> | undefined;
@@ -1068,22 +1072,26 @@ async function createCalendarEvent(
             onAccepted: (event, occurrence) => {
               span.setAttr(
                 'calendar.create.shown_viewports',
-                showCreatedOccurrence(queryClient, occurrence)
+                showCreatedOccurrence(queryClient, occurrence, account)
               );
-              shown = holdShownEvent(queryClient, {
-                ids: () => {
-                  const landed = createdCalendarEventId(event.id);
-                  return landed ? [event.id, landed] : [event.id];
+              shown = holdShownEvent(
+                queryClient,
+                {
+                  ids: () => {
+                    const landed = createdCalendarEventId(event.id);
+                    return landed ? [event.id, landed] : [event.id];
+                  },
+                  live: () =>
+                    isCalendarEventCreating(event.id) ||
+                    createdCalendarEventId(event.id) !== undefined,
+                  sent: {
+                    title: event.title,
+                    calendarId: event.calendarId,
+                    time: event.time,
+                  },
                 },
-                live: () =>
-                  isCalendarEventCreating(event.id) ||
-                  createdCalendarEventId(event.id) !== undefined,
-                sent: {
-                  title: event.title,
-                  calendarId: event.calendarId,
-                  time: event.time,
-                },
-              });
+                account?.session
+              );
               args.onAccepted?.(event, occurrence);
             },
           },
