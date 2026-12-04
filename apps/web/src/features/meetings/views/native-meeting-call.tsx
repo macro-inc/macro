@@ -30,7 +30,8 @@ export function NativeMeetingCall(props: {
   // A native call has no web room whose metadata reports the owner stopping
   // or resuming the recording; the participant events do.
   createCallEventsEffect({
-    onRecordingStopped: ({ callId }) => recording.markStopped(callId),
+    onRecordingStopped: ({ callId, resumeFailed }) =>
+      recording.markStopped(callId, resumeFailed),
     onRecordingResumed: ({ callId, consentRequired }) =>
       recording.markResumed(callId, consentRequired),
   });
@@ -53,9 +54,17 @@ export function NativeMeetingCall(props: {
       {props.children}
       <RecordingIndicator
         status={recording.status()}
-        onStop={recording.canStop() ? stopRecording.request : undefined}
-        onResume={recording.canResume() ? resumeRecording.request : undefined}
-        resuming={resumeRecording.pending()}
+        onStop={
+          recording.canStop() || recording.pending() === 'resume'
+            ? stopRecording.request
+            : undefined
+        }
+        onResume={
+          recording.canResume() || recording.pending() === 'stop'
+            ? resumeRecording.request
+            : undefined
+        }
+        pending={recording.pending() !== null}
         class="px-(--mobile-chrome-gutter)"
       />
       <div class="flex gap-2 px-(--mobile-chrome-gutter)">
@@ -88,7 +97,6 @@ export function NativeMeetingCall(props: {
       <RecordingChangeDialog
         change="stop"
         open={stopRecording.open()}
-        pending={stopRecording.pending()}
         onOpenChange={stopRecording.setOpen}
         onConfirm={() =>
           fireAndForget(stopRecording.confirm(), 'call-stop-recording')
@@ -97,7 +105,6 @@ export function NativeMeetingCall(props: {
       <RecordingChangeDialog
         change="resume"
         open={resumeRecording.open()}
-        pending={resumeRecording.pending()}
         onOpenChange={resumeRecording.setOpen}
         onConfirm={() =>
           fireAndForget(resumeRecording.confirm(), 'call-resume-recording')

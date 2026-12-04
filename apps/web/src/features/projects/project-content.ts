@@ -1,6 +1,8 @@
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { buildSimpleEntityUrl } from '@core/util/url';
 import type { ProjectSection } from './core/project';
+import { projectRouteId } from './core/route';
 
 /**
  * The Tasks-hosted project route as split content. Its identity is the project
@@ -34,4 +36,12 @@ export function projectHostedContent(
  */
 export function projectClaim(id: string): string {
   return `block:initiative:${id}`;
+}
+
+/** The link a project's discussion message copies; pasted, it mentions the project at that message. */
+export function projectCommentUrl(projectId: string, discussionId: string) {
+  return buildSimpleEntityUrl({
+    type: 'component',
+    id: projectRouteId({ id: projectId, section: 'overview', discussionId }),
+  });
 }

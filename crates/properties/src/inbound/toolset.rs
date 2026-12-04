@@ -11,6 +11,7 @@ mod set_entity_property;
 #[cfg(test)]
 mod test;
 
+use crate::domain::ports::{WholeDayDates, WholeDayDatesOff};
 use crate::domain::service::{PropertiesService, TeamReceipt};
 use ai_toolset::{AsyncToolCollection, RequestContext, ServiceContext, ToolCallError};
 use bot_id::BotId;
@@ -39,6 +40,9 @@ pub struct PropertiesToolContext<T: PropertiesService, A: EntityAccessService> {
     /// The bot these tools act as, on behalf of the requesting user. Defaults
     /// to Macro AI; hosts running a specific agent set it with [`Self::with_actor`].
     pub actor: BotId,
+    /// Whether the requesting user writes whole days as 00:00 UTC of the day
+    /// they name. Off unless a host sets it with [`Self::with_whole_day_dates`].
+    pub whole_days: Arc<dyn WholeDayDates>,
 }
 
 impl<T: PropertiesService, A: EntityAccessService> Clone for PropertiesToolContext<T, A> {
@@ -47,6 +51,7 @@ impl<T: PropertiesService, A: EntityAccessService> Clone for PropertiesToolConte
             service: self.service.clone(),
             entity_access_service: self.entity_access_service.clone(),
             actor: self.actor,
+            whole_days: self.whole_days.clone(),
         }
     }
 }
@@ -58,12 +63,19 @@ impl<T: PropertiesService, A: EntityAccessService> PropertiesToolContext<T, A> {
             service: Arc::new(service),
             entity_access_service: Arc::new(entity_access_service),
             actor: bot_id::MACRO_AI_BOT_ID,
+            whole_days: Arc::new(WholeDayDatesOff),
         }
     }
 
     /// Set the bot these tools act as.
     pub fn with_actor(mut self, actor: BotId) -> Self {
         self.actor = actor;
+        self
+    }
+
+    /// Set the whole-day dates rollout.
+    pub fn with_whole_day_dates(mut self, whole_days: Arc<dyn WholeDayDates>) -> Self {
+        self.whole_days = whole_days;
         self
     }
 }

@@ -69,6 +69,9 @@ struct FakeMessage {
     cc: Vec<String>,
     subject: String,
     text_body: String,
+    /// Only mail from outside (`/fake/deliver`) can carry one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    html_body: Option<String>,
     created_at: DateTime<Utc>,
     injection_risk: InjectionRisk,
     /// Header name → value; empty for mail between fake mailboxes.
@@ -496,6 +499,7 @@ async fn list_messages(
             let mut summary = json!(message);
             if let Some(fields) = summary.as_object_mut() {
                 fields.remove("text_body");
+                fields.remove("html_body");
             }
             summary
         })
@@ -543,6 +547,7 @@ struct Mail<'a> {
     cc: &'a [String],
     subject: &'a str,
     text_body: &'a str,
+    html_body: Option<&'a str>,
     thread_id: &'a str,
     headers: &'a BTreeMap<String, String>,
     injection_risk: InjectionRisk,
@@ -559,6 +564,7 @@ fn deliver(state: &mut VendorState, http: &reqwest::Client, mail: Mail<'_>) -> S
         cc,
         subject,
         text_body,
+        html_body,
         thread_id,
         headers,
         injection_risk,
@@ -575,6 +581,7 @@ fn deliver(state: &mut VendorState, http: &reqwest::Client, mail: Mail<'_>) -> S
         cc: cc.to_vec(),
         subject: subject.to_owned(),
         text_body: text_body.to_owned(),
+        html_body: html_body.map(str::to_owned),
         created_at: now,
         injection_risk,
         headers: headers.clone(),
@@ -713,6 +720,7 @@ async fn send_message(
             cc: &body.cc,
             subject: &body.subject,
             text_body: &body.text_body,
+            html_body: None,
             thread_id: &thread_id,
             headers: &BTreeMap::new(),
             injection_risk: InjectionRisk::None,
@@ -785,6 +793,7 @@ async fn reply(
             cc: &[],
             subject: &subject,
             text_body: &body.text_body,
+            html_body: None,
             thread_id: &original.thread_id,
             headers: &BTreeMap::new(),
             injection_risk: InjectionRisk::None,
@@ -803,6 +812,9 @@ struct OutsideMail {
     to: String,
     subject: String,
     text_body: String,
+    /// An HTML body beside the text, as most mail from outside has.
+    #[serde(default)]
+    html_body: Option<String>,
     /// Headers the provider saw, such as `Auto-Submitted` or `List-Unsubscribe`.
     #[serde(default)]
     headers: BTreeMap<String, String>,
@@ -831,6 +843,7 @@ async fn deliver_from_outside(
             cc: &[],
             subject: &mail.subject,
             text_body: &mail.text_body,
+            html_body: mail.html_body.as_deref(),
             thread_id: &thread_id,
             headers: &mail.headers,
             injection_risk: mail.injection_risk,

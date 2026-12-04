@@ -98,3 +98,31 @@ pub enum EgressError {
     #[error("egress failed: {0}")]
     Internal(rootcause::Report),
 }
+
+impl EgressError {
+    /// Whether this is the proxy refusing a request, with a 4xx the caller is
+    /// meant to get, rather than failing one. Refusals come from what the
+    /// sandbox sent or from its session ending (an MCP client probing with
+    /// `HEAD`, a last reconnect after its session closed, a server its owner
+    /// removed), so they are logged at INFO and leave the span's status alone.
+    /// Everything else (an unreachable or misconfigured upstream, a 429 we
+    /// could not ride out, our own breakage, a repository Macro's GitHub App
+    /// cannot reach) stays an error.
+    pub fn is_refusal(&self) -> bool {
+        match self {
+            Self::Unauthenticated(_)
+            | Self::SessionClosed
+            | Self::Unroutable(_)
+            | Self::UnknownServer(_)
+            | Self::UnknownCustomServer(_)
+            | Self::OutOfScope
+            | Self::RequestTooLarge
+            | Self::MethodNotAllowed(_) => true,
+            Self::RepoUnavailable(_)
+            | Self::InsecureUpstream(_)
+            | Self::Upstream(_)
+            | Self::RateLimited { .. }
+            | Self::Internal(_) => false,
+        }
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM import_entity_written WHERE import_id = $1 AND kind = 'stale_copy' AND object = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3435718693d5d63de41a841d070d7a59ec1dfb89764dcf71cb72537c324e0885"
+}

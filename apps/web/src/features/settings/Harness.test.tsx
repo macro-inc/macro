@@ -414,14 +414,16 @@ describe('Harness', () => {
       expect(mocks.setDefaultModel).toHaveBeenCalledWith({
         modelId: 'another-model',
       });
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Default model updated');
+      expect(mocks.toastSuccess).not.toHaveBeenCalled();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => {
       expect(mocks.disconnect).toHaveBeenCalledOnce();
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Cursor disconnected');
+      expect(mocks.toastSuccess).not.toHaveBeenCalledWith(
+        'Cursor disconnected'
+      );
     });
   });
 
@@ -601,7 +603,7 @@ describe('Harness', () => {
       expect(harnessMocks.deleteHarness).toHaveBeenCalledWith({
         harnessId: REGISTERED_HARNESS.id,
       });
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Machine removed');
+      expect(mocks.toastSuccess).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });

@@ -1,4 +1,5 @@
 import { match } from 'ts-pattern';
+import type { AgentRequestEvent } from '../../agent-requests/core/request';
 
 export type SystemActivity = {
   id: string;
@@ -13,6 +14,8 @@ export type SystemActivity = {
     | { kind: 'call_ended'; durationMs: number }
     /** `requesterName` is their profile name when they asked; older events lack it. */
     | { kind: 'access_requested'; requestId: string; requesterName?: string }
+    /** An agent asked people here for something, answered on its own card. */
+    | { kind: 'agent_requested'; request: AgentRequestEvent }
     | { kind: 'unknown' };
 };
 
@@ -76,6 +79,9 @@ export function systemActivityDescription(
     }))
     .with({ kind: 'access_requested' }, () => ({
       verb: 'asked to join the channel',
+    }))
+    .with({ kind: 'agent_requested' }, () => ({
+      verb: 'asked for a credential',
     }))
     .with({ kind: 'unknown' }, () => ({ verb: 'updated the channel' }))
     .exhaustive();

@@ -5,6 +5,16 @@ publish = false
 version = "0.1.0"
 
 [features]
+consumer = [
+  "inbound",
+  "dep:kafka_util",
+  "dep:models_properties",
+  "dep:properties",
+  "dep:rdkafka",
+  "dep:system_properties",
+  "dep:tokio",
+  "macro_event_broker/outbound",
+]
 default = []
 inbound = [
   "dep:axum",
@@ -35,12 +45,16 @@ connection_gateway_client = { path = "../connection_gateway_client", optional = 
 csv = { workspace = true }
 entity_access = { path = "../entity_access", default-features = false, features = ["ports"] }
 feature_flags = { path = "../feature_flags", optional = true }
+kafka_util = { path = "../kafka_util", optional = true }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
 macro_event_broker = { path = "../macro_event_broker", default-features = false }
 macro_event_topics = { path = "../macro_event_topics" }
 macro_user_id = { path = "../macro_user_id" }
 model-entity = { path = "../model-entity", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
+models_properties = { path = "../models_properties", optional = true }
+properties = { path = "../properties", default-features = false, optional = true }
+rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
@@ -49,6 +63,7 @@ serde_with = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 system_properties = { path = "../system_properties", optional = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"], optional = true }
 tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

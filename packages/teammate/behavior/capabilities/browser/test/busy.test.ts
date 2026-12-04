@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { busyMarker, lingerMs, refreshEveryMs } from '../busy.ts';
 
-test('a use marks its own file from its start, touches it while it runs, and clears it a linger after it ends', async () => {
+test('a use marks its own file from its start, touches it while it runs, and lingers as its .linger file after it ends', async () => {
   const done: string[] = [];
   const refreshes: (() => void)[] = [];
   const lingers: {
@@ -53,8 +53,9 @@ test('a use marks its own file from its start, touches it while it runs, and cle
     'mark /run/macro-agent/browser-busy/use-1',
     'use',
     'mark /run/macro-agent/browser-busy/use-1',
-    'mark /run/macro-agent/browser-busy/use-1',
+    'mark /run/macro-agent/browser-busy/use-1.linger',
     'clear /run/macro-agent/browser-busy/use-1',
+    'clear /run/macro-agent/browser-busy/use-1.linger',
   ]);
 });
 
@@ -98,6 +99,8 @@ test('uses that overlap keep files of their own, and one that fails still lets i
       throw new Error('the page closed');
     })
   ).rejects.toThrow('the page closed');
+  // The failed use lingers, beside the step still in flight.
+  expect([...files]).toEqual(['/busy/use-1', '/busy/use-2.linger']);
   await lingers[0]?.();
   // The step that is still running keeps the browser busy.
   expect([...files]).toEqual(['/busy/use-1']);
@@ -136,7 +139,9 @@ test("a marker that can't be written never stops the use, and is reported", asyn
 
   expect(await busy.hold(async () => 'seen')).toBe('seen');
   await lingers[0]?.();
+  // Its start, its linger file, clearing its file, clearing the linger.
   expect(reported).toEqual([
+    'read-only file system',
     'read-only file system',
     'read-only file system',
     'read-only file system',

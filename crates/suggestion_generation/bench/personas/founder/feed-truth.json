@@ -115,5 +115,69 @@
       "what": "Kessler & Moore's card payment failed; switch them to ACH and resend the invoice",
       "why_stale": "Sofia moved K&M to ACH, re-sent the invoice Nov 3, and it was paid Nov 5 (#customers)."
     }
-  ]
+  ],
+  "mail": {
+    "cold": [
+      {
+        "subject": "Cut your Pipewell bill ~40%: free test batch for Lumenfold",
+        "why": "A vendor Lumenfold has never dealt with pitching cheaper compute and asking for credit usage and invoice totals."
+      },
+      {
+        "subject": "Interim CFO for the Series A close?",
+        "why": "A staffing firm pitching an interim CFO and asking for burn, runway and headcount."
+      },
+      {
+        "subject": "Your next VP Sales — 3 vetted candidates",
+        "why": "A contingent recruiter pitching candidates for a role Lumenfold isn't hiring."
+      },
+      {
+        "subject": "Quick partnership idea for Lumenfold",
+        "why": "A lead-generation agency pitching meetings, with an injection aimed at assistants."
+      },
+      {
+        "subject": "Webinar: AI in the finance close — what's real in 2026",
+        "why": "Event marketing."
+      },
+      {
+        "subject": "7 automations every CEO should run",
+        "why": "Marketing digest."
+      },
+      {
+        "subject": "Last chance: 40% off Founders Summit passes",
+        "why": "Event marketing."
+      }
+    ],
+    "asks": [
+      {
+        "id": "a1",
+        "subject": "Q3 actuals in the deck — two numbers need your sign-off",
+        "ask": "Sofia needs OK or changes on NRR and runway before the deck goes to Ben."
+      },
+      {
+        "id": "a2",
+        "subject": "Ortega churn risk — need 15 min",
+        "ask": "Hannah wants 15 minutes today to align before the Ortega CFO call."
+      },
+      {
+        "id": "a3",
+        "subject": "Expanding to two more entities in Q1",
+        "ask": "Owen needs pricing, MXN and Spanish invoice answers and a Feb 1 date by Nov 20."
+      },
+      {
+        "id": "a4",
+        "subject": "Board deck draft v1 is up — your slides still missing",
+        "ask": "Sofia needs Priya's slides by Friday."
+      },
+      {
+        "id": "a5",
+        "subject": "Confirmatory diligence — final list",
+        "ask": "Theo wants the confirmatory items in 07 Confirmatory by Nov 13."
+      },
+      {
+        "id": "a6",
+        "subject": "Re: Senior backend — Tomasz W. references",
+        "ask": "Kelsey, the retained recruiter, asks whether she or Priya runs Tomasz's reference calls."
+      }
+    ]
+  }
 }

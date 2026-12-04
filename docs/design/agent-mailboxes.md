@@ -32,7 +32,7 @@ flowchart LR
 | Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
-| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); never makes a mailbox |
+| Read-only callers | `team_agents::outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
 
 ## Decisions
@@ -220,6 +220,37 @@ provider webhook (message.received, signed)
   longer has is logged as an error and marked walked, so it is not retried
   forever. A new mailbox is walked
   once too, which catches mail that arrived before its row was ready.
+
+## Live updates for team admins
+
+```text
+agent_mailbox service (email_service), after an index write commits
+  -> Kafka macro.agent_mail mail.changed {recipientUserId, messageIds}
+       (best effort: a failed publish is logged, never retried, never fails the write)
+  -> every DSS process: one ungrouped consumer from latest (agent_mail_realtime)
+       -> per-agent broadcast (mail.received counts as a hint too)
+  -> GraphQL subscription teamAgentMailUpdates(agentId) per admin
+       re-read each id as that admin (team_agents oversight, mail_entry)
+       -> TeamAgentMailMessage, or GraphqlCacheDeletion for one gone
+```
+
+- **Ids only, re-read as the viewer.** A hint names the agent and the
+  messages whose index entries were created, changed or removed: a send, a
+  queued send claimed (sending), sent (its queued id and its provider id),
+  put off, failed or cancelled, a received message of any disposition
+  (automated mail included), a page of the walk, a body fetched on first
+  open. The subscription reads each id through the same admin-checked
+  oversight read as `teamAgentMailMessage`; nothing in the hint is shown.
+- **For the web app only.** `mail.changed` reaches no agent webhook or SSE
+  stream, and the published webhook schema (`AgentMailWebhookEvent`) leaves
+  it out.
+- **No replay.** A client subscribes first, then reads the mailbox, and reads
+  it again after every resubscribe. A subscriber who falls behind, or whose
+  read fails, gets a retryable `UNAVAILABLE` and the stream ends; one who can
+  no longer see the mailbox gets `NOT_FOUND`.
+- **Traced.** Each delivery is a `team_agent_mail.realtime.deliver` span with
+  the masked agent id and counts, linked to the
+  `agent_mailbox.mail_changed.publish` span of the write.
 
 ## Webhook
 

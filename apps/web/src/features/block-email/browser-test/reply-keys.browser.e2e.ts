@@ -102,6 +102,17 @@ test('Escape closes an open emoji search before it leaves the reply', async ({
   await expect(reply(page)).toContainText('Hi :smi');
 });
 
+test('Up in an empty reply selects the last message', async ({ page }) => {
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'r'])
+    await page.keyboard.press(key);
+  await expect(
+    card(page, 'third').locator('[data-lexical-editor="true"]')
+  ).toBeFocused();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(card(page, 'third')).toBeFocused();
+});
+
 // When this fails, N or P puts the text cursor in the reply and the next
 // letter types into it.
 test('N and P step over a reply that new mail arrived below', async ({

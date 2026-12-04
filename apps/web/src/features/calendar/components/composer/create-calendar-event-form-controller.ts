@@ -2,6 +2,7 @@ import {
   moveAllDayRange,
   moveTimedRange,
 } from '@app/components/date-time-range/time-range';
+import { t } from '@app/lib/i18n';
 import type { OutOfOfficeProperties } from '@service-calendar/generated/schemas/outOfOfficeProperties';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
@@ -28,8 +29,9 @@ import {
   eventHasEnded,
   guestEmail,
   initialGuestOptions,
-  PAST_EVENT_GUESTS_WARNING,
+  pastEventGuestsWarning,
   type SelectedEventEditorGuest,
+  singleLineTitle,
 } from './event-form-model';
 import {
   type EventEditorEventKind,
@@ -129,6 +131,10 @@ export interface CreateCalendarEventFormControllerOptions {
   /** Scoped initial guest metadata; the open picker owns personal suggestions. */
   guestOptions: Accessor<EventEditorGuestOption[]>;
   recurrenceTimeZone?: string;
+  /** See `CreateEventEditorStateOptions.clockInRecurrenceTimeZone`. */
+  clockInRecurrenceTimeZone?: boolean;
+  /** See `CreateEventEditorStateOptions.clockTimeZone`. */
+  clockTimeZone?: Accessor<string | undefined>;
   onChange?: (value: EventEditorInitialValues) => void;
 }
 
@@ -188,6 +194,8 @@ export function createCalendarEventFormController(
     initialValues: options.initialValue,
     state,
     recurrenceTimeZone: options.recurrenceTimeZone,
+    clockInRecurrenceTimeZone: options.clockInRecurrenceTimeZone,
+    clockTimeZone: options.clockTimeZone,
     isEdit: options.isEdit,
   });
 
@@ -378,7 +386,9 @@ export function createCalendarEventFormController(
   const pastEventWarning = createMemo(() => {
     if (selectedGuests().length === 0) return undefined;
     if (!invitesNewGuests() && !timeChanged()) return undefined;
-    return eventHasEnded(state()) ? PAST_EVENT_GUESTS_WARNING : undefined;
+    return eventHasEnded(state(), undefined, options.clockTimeZone?.())
+      ? pastEventGuestsWarning()
+      : undefined;
   });
 
   const notifyChange = () => options.onChange?.(value());
@@ -544,7 +554,7 @@ export function createCalendarEventFormController(
       (requested === 'google_meet' || requested === 'microsoft_teams') &&
       capabilities.conferenceProvider !== requested
     ) {
-      return 'This calendar cannot create the selected meeting link. Choose another calendar or remove the conference.';
+      return t('calendar.conferenceUnsupported');
     }
     return undefined;
   };
@@ -556,6 +566,14 @@ export function createCalendarEventFormController(
       availableCalendarOptions().some(
         (option) => option.id === effectiveCalendarId()
       ));
+
+  // A title the person typed, or one a new event was given, is saved on one
+  // line; an edited event's untouched title stays as its calendar has it, so
+  // saving other fields never rewrites it.
+  const submittedTitle = (title: string) =>
+    options.isEdit === true && title === initialValue().title
+      ? title
+      : singleLineTitle(title);
 
   const submitValues = (): EventEditorSubmitValues | undefined => {
     const time = recurrence.eventTime();
@@ -585,7 +603,7 @@ export function createCalendarEventFormController(
         ? undefined
         : providerConference;
     return {
-      title: current.title,
+      title: submittedTitle(current.title),
       time,
       recurrenceLines: recurrence.recurrenceLines(),
       calendarId: effectiveCalendarId(),

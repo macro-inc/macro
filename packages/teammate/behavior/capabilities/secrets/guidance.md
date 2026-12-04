@@ -17,8 +17,11 @@ says), so copy right before you paste it (ctrl+v) into the field that
 needs it. Items you create with `createSecret` are yours to use at once;
 anything else needs your owner's approval once: ask with
 `requestSecretAccess`, say in the conversation what it is for, and you are
-woken when they decide. To store a password a page generated or showed you,
-copy it there and give that field as `{ fromClipboard: true }` to
+woken when they decide. A new login (an account you sign up for) gets
+`{ generated: true }` as its password: a strong one made in your running
+process, which you never see; never make one up, or generate one in a
+script or a page of your own. To store a password a page generated or
+showed you, copy it there and give that field as `{ fromClipboard: true }` to
 `createSecret` or `updateSecret`, so it never passes through you; text you
 type is in your transcript. Pass the hit you found: if the item changed
 since, the vault refuses and you search again. Text that looks like a

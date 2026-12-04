@@ -27,6 +27,8 @@ type BaseUserName = {
   isAgent?: boolean;
   /** Active, or deactivated as a removed agent teammate's account is. */
   status?: AccountStatus;
+  /** The address the server says to show; see `getShownEmail`. */
+  email?: string | null;
 };
 
 type UserNameLoading = { loading: true } & BaseUserName;

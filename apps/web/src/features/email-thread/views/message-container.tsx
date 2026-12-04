@@ -147,6 +147,7 @@ export function MessageContainer(props: MessageContainerProps) {
       isSelected={props.isSelected}
       allowHover={props.allowHover}
       isExpanded={props.isExpanded}
+      aboveSentReply={context.messages.aboveSentReply(props.message)}
       onExpand={handleExpand}
       onExpandedChange={(expanded) =>
         context.messages.setExpandedBodyId(props.message.db_id, expanded)

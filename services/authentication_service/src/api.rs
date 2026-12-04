@@ -201,6 +201,15 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                         authorization_state: state.authorization_state.clone(),
                     },
                 ),
+            )
+            .merge(
+                team_agents::inbound::own_costs_router::team_agent_own_costs_router(
+                    team_agents::inbound::own_costs_router::TeamAgentOwnCostsRouterState {
+                        service: state.team_agent_own_costs.clone(),
+                        entity_access_service: state.entity_access_service.clone(),
+                        authorization_state: state.authorization_state.clone(),
+                    },
+                ),
             ),
         )
         .merge(

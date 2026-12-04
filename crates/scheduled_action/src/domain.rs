@@ -10,6 +10,7 @@ pub mod execution;
 pub mod knob_entities;
 pub mod lambda;
 pub mod models;
+mod nul_characters;
 pub mod ports;
 pub mod program_runner;
 pub mod read_service;

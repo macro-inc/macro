@@ -38,9 +38,14 @@ export interface EmailThreadViewContext {
     /**
      * What the host knows about where a saved reply draft came from, drawn
      * as the footer of the card that holds its composer; nothing for a
-     * draft it knows nothing about.
+     * draft it knows nothing about. `onRewrite` is called when the footer
+     * asks an agent to rewrite the draft, so the reply reads the draft again
+     * once that agent finishes.
      */
-    renderDraftOrigin?: (draftId: string) => JSX.Element;
+    renderDraftOrigin?: (
+      draftId: string,
+      actions: { onRewrite: () => void }
+    ) => JSX.Element;
     renderAvatar?: (message: EmailMessage) => JSX.Element;
     readReceipt?: (message: EmailMessage) => ReadReceipt | undefined;
     showReadReceiptPixel?: (message: EmailMessage) => boolean;

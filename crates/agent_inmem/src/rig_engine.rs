@@ -677,14 +677,14 @@ async fn drive_turn(
     }
     // The opening line runs on Macro's own fast model, so a turn the agent's
     // key pays for goes without one; so does a reply read only once it is
-    // finished, which gains nothing from it, and a session with instructions
-    // of its own, which the fast model never reads (`opens_replies`).
+    // finished, which gains nothing from it, and a custom agent's session
+    // with instructions, which the fast model never reads (`opens_replies`).
     let frontier = requires_gemini_4_client(&model);
     // An opener's text is not part of Gemini's signed native response.
     let opening = !summarizing
         && !frontier
         && funding.agent_key().is_none()
-        && opens_replies(delivery, instructions.as_deref());
+        && opens_replies(delivery, identity.as_ref(), instructions.as_deref());
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
@@ -1141,8 +1141,9 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// prompt (how to use the product: mentions, tools, terminology), which are
 /// the same for every session of every agent; then the agent's identity, the
 /// session's own instructions when there are any, which session this is, and
-/// the owner's memory when there is any. The SDK documentation picked for a turn is not
-/// here: it rides on the turn's request ([`crate::domain::turn_docs`]).
+/// the owner's memory when there is any. The SDK documentation picked for a
+/// turn is not here: it rides on the turn's request
+/// ([`crate::domain::turn_docs`]).
 ///
 /// The prompt is split after the static Macro prompt, so every session reads
 /// it back from the cache whatever its agent or instructions. Identity opens
@@ -1165,13 +1166,13 @@ fn system_prompt(
     user_memory: Option<&str>,
 ) -> SystemPrompt {
     let mut prompt = SystemPrompt::default();
+    let opened = opens_replies(delivery, identity, instructions);
     let identity = identity.map(|identity| {
         format!(
             "\n{}",
             prompt::agent_identity::render(&identity.name, &identity.handle)
         )
     });
-    let opened = opens_replies(delivery, instructions);
     // Blank instructions are "none" stated clumsily. A delimited section with
     // nothing in it is worse than no section: the model has to decide what an
     // empty instruction means.
@@ -1230,14 +1231,24 @@ fn system_prompt(
     prompt
 }
 
-/// Whether a session's replies may open with the fast model's line: only a
-/// streamed reply, and only when the session states no instructions of its
-/// own. The fast model never reads them, so an agent told to speak a certain
-/// way (a persona, a fixed reply, a language) would open with a line its own
-/// reply contradicts. Instructions are fixed for the session's life, so the
-/// prompt's note on it stays the same from turn to turn.
-fn opens_replies(delivery: ReplyDelivery, instructions: Option<&str>) -> bool {
-    delivery == ReplyDelivery::Streamed && stated(instructions).is_none()
+/// Whether a session's replies may open with the fast model's line, as far
+/// as its delivery and agent go (the turn's funding and model can still rule
+/// it out): only a streamed reply, and never a custom agent's session with
+/// instructions. The fast model never reads them, so an agent told to speak a
+/// certain way (a persona, a fixed reply, a language) would open with a line
+/// its own reply contradicts. Macro's own agent keeps the line: the
+/// instructions the app gives it (where the session was opened from, what a
+/// database or booking page is about) are context, not a voice. Agent and
+/// instructions are fixed for the session's life, so the prompt's note on it
+/// stays the same from turn to turn.
+fn opens_replies(
+    delivery: ReplyDelivery,
+    identity: Option<&AgentIdentity>,
+    instructions: Option<&str>,
+) -> bool {
+    let custom_agent = identity.is_some_and(|identity| identity.bot != bot_id::MACRO_NEW_BOT_ID);
+    let persona = custom_agent && stated(instructions).is_some();
+    delivery == ReplyDelivery::Streamed && !persona
 }
 
 /// Instructions with something in them: blank ones are "none" stated

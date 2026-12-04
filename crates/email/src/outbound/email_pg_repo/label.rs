@@ -1,7 +1,8 @@
 use crate::domain::message_labels::state as label_state;
 use crate::domain::models::{
     LabelListVisibility, LabelType, LinkLabel, MessageListVisibility, SimpleMessage,
-    StagedLabelChange, label::system_labels,
+    StagedGmailLabelWrite, StagedLabelChange, label::system_labels,
+    mailbox_action::GmailFolderMove,
 };
 use crate::outbound::email_pg_repo::db_types::{
     LabelListVisibilityDbRow, LabelTypeDbRow, MessageListVisibilityDbRow,
@@ -226,14 +227,79 @@ pub(super) async fn stage_thread_label_change(
     let mut tx = pool.begin().await?;
     email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &[thread_id])
         .await?;
+    let staged = stage_locked_label_change(
+        &mut tx,
+        thread_id,
+        link_id,
+        provider_label_id,
+        add,
+        write_id,
+    )
+    .await?;
+    if staged.is_some() {
+        tx.commit().await?;
+    }
+    Ok(staged)
+}
 
-    let messages = get_thread_label_messages(&mut *tx, thread_id, link_id).await?;
+/// Stage a Gmail folder move in one transaction that holds the thread's
+/// label-write lock from the read that decides its writes to the last of
+/// them, so a move sent while another is staged decides from what that one
+/// left. `None`, with nothing changed, when the thread has no messages.
+#[tracing::instrument(skip(pool), err, fields(writes = tracing::field::Empty))]
+pub(super) async fn stage_gmail_folder_move(
+    pool: &PgPool,
+    thread_id: Uuid,
+    link_id: Uuid,
+    folder_move: GmailFolderMove,
+) -> Result<Option<Vec<StagedGmailLabelWrite>>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &[thread_id])
+        .await?;
+    let messages = super::mailbox_action::messages(&mut *tx, link_id, thread_id).await?;
+    let mut staged = Vec::new();
+    for write in folder_move.label_writes(&messages) {
+        let write_id = macro_uuid::generate_uuid_v7();
+        let Some(change) = stage_locked_label_change(
+            &mut tx,
+            thread_id,
+            link_id,
+            write.provider_label_id,
+            write.add,
+            write_id,
+        )
+        .await?
+        else {
+            return Ok(None);
+        };
+        staged.push(StagedGmailLabelWrite {
+            write,
+            write_id,
+            change,
+        });
+    }
+    tx.commit().await?;
+    tracing::Span::current().record("writes", staged.len());
+    Ok(Some(staged))
+}
+
+/// [`stage_thread_label_change`] inside a transaction that already holds the
+/// thread's label-write lock; the caller commits.
+async fn stage_locked_label_change(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    thread_id: Uuid,
+    link_id: Uuid,
+    provider_label_id: &str,
+    add: bool,
+    write_id: Uuid,
+) -> Result<Option<StagedLabelChange>, sqlx::Error> {
+    let messages = get_thread_label_messages(&mut **tx, thread_id, link_id).await?;
     if messages.is_empty() {
         return Ok(None);
     }
     let message_ids: Vec<Uuid> = messages.iter().map(|message| message.db_id).collect();
     let changed_ids = email_db_client::labels::get::messages_changing_label(
-        &mut *tx,
+        &mut **tx,
         link_id,
         &message_ids,
         provider_label_id,
@@ -244,23 +310,23 @@ pub(super) async fn stage_thread_label_change(
     let mut absent = Vec::new();
     if add {
         absent = email_db_client::labels::thread_gain::absent_from_thread(
-            &mut tx,
+            tx,
             link_id,
             thread_id,
             &[provider_label_id.to_owned()],
         )
         .await?;
-        insert_message_labels_batch(&mut *tx, &message_ids, provider_label_id, link_id).await?;
+        insert_message_labels_batch(&mut **tx, &message_ids, provider_label_id, link_id).await?;
     } else {
-        delete_message_labels_batch(&mut *tx, &message_ids, provider_label_id, link_id).await?;
+        delete_message_labels_batch(&mut **tx, &message_ids, provider_label_id, link_id).await?;
     }
     if provider_label_id == system_labels::INBOX {
-        set_thread_inbox_visible(&mut tx, thread_id, link_id, add).await?;
+        set_thread_inbox_visible(tx, thread_id, link_id, add).await?;
     } else if provider_label_id == system_labels::UNREAD {
-        update_message_read_status_batch(&mut *tx, &message_ids, link_id, !add).await?;
-        super::thread::update_thread_read_status(&mut *tx, thread_id, link_id, !add).await?;
+        update_message_read_status_batch(&mut **tx, &message_ids, link_id, !add).await?;
+        super::thread::update_thread_read_status(&mut **tx, thread_id, link_id, !add).await?;
     } else if provider_label_id == system_labels::STARRED {
-        update_message_starred_status_batch(&mut *tx, &message_ids, link_id, add).await?;
+        update_message_starred_status_batch(&mut **tx, &message_ids, link_id, add).await?;
     }
 
     let pending_ids: Vec<Uuid> = messages
@@ -275,7 +341,7 @@ pub(super) async fn stage_thread_label_change(
         .map(|message| message.db_id)
         .collect();
     label_state::mark_pending_label_writes(
-        &mut PgLabelState(&mut tx),
+        &mut PgLabelState(tx),
         link_id,
         &pending_ids,
         provider_label_id,
@@ -290,9 +356,8 @@ pub(super) async fn stage_thread_label_change(
         provider_label_id,
         system_labels::SPAM | system_labels::TRASH
     ) {
-        super::thread::update_thread_metadata(&mut tx, thread_id, link_id).await?;
+        super::thread::update_thread_metadata(tx, thread_id, link_id).await?;
     }
-    tx.commit().await?;
 
     Ok(Some(StagedLabelChange {
         thread_gained: !absent.is_empty() && messages.iter().any(|message| !message.is_draft),

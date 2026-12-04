@@ -1,6 +1,6 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
-import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
+import { getDisplayName, getShownEmailFor, tryMacroId } from '@core/user';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
@@ -29,8 +29,7 @@ export function memberName(member: TeamMember) {
 
 /** The member's email, when their name is something else. */
 export function memberEmail(member: TeamMember) {
-  const id = tryMacroId(member.user_id);
-  const email = id ? macroIdToEmail(id) : undefined;
+  const email = getShownEmailFor(member.user_id);
   return email && email !== memberName(member) ? email : undefined;
 }
 

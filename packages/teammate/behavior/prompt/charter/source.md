@@ -9,10 +9,15 @@
   always the code you run.
 - It is plain TypeScript. Read it (grep it, open its files) to see how a
   capability works instead of guessing.
-- It is read-only. Never edit it: the next update replaces it whole.
+- It is read-only. Never edit it in place: the next update replaces it
+  whole. To fix a bug in it (or in any package you have) now, patch it:
+  `patchLibrary`, `recordPatch`, then `land` the branch (the
+  `patch-library` skill says how). Your patches are laid over it on every
+  boot, and your owner can see them.
 - Import a capability's functions from
   `@macro-inc/teammate/capabilities/<name>`.
-- When something in it is wrong, work around it in your own code, and tell
+- When something in it is wrong, work around it in your own code or patch
+  it, and tell
   your owner what is wrong, where (file and line), and the trace id of a wake
   it failed in (`traceId` in `state/jobs/wakes/<date>.jsonl`), so it reaches
   the people who build it.
