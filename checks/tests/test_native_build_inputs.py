@@ -89,6 +89,9 @@ class NativeBuildInputs(unittest.TestCase):
     def run_check(self) -> tuple[int, str]:
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        # Manifests are cached by relative path, and every test's tree uses the same paths.
+        native_build_inputs.manifest.cache_clear()
+        native_build_inputs.workspace_root.cache_clear()
         out = io.StringIO()
         with contextlib.chdir(self.root), contextlib.redirect_stdout(out):
             code = native_build_inputs.main()
@@ -145,6 +148,70 @@ class NativeBuildInputs(unittest.TestCase):
             code, out = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("`gone.js` is in NOT_IN_DESKTOP_BUILDS", out)
+
+    def listed(self) -> None:
+        self.write_nix(LINUX_LIST + "          ../crates/client/cache-core/src/schema_change/unrecorded.schema\n")
+
+    def test_a_read_after_a_test_only_item_is_still_checked(self) -> None:
+        self.listed()
+        lib = self.root / "crates/client/cache-core/src/lib.rs"
+        lib.write_text(
+            'const SCHEMA: &[u8] = include_bytes!("schema_change/unrecorded.schema");\n'
+            "#[cfg(test)]\nfn helper() { let _ = include_str!(\"fixture.json\"); }\n"
+            "#[cfg(test)]\nmod tests;\n"
+            'const URL: &str = "https://example.com//path"; const LATE: &str = include_str!("late.txt");\n'
+            '/* include_str!("old.txt") */\n'
+        )
+        (self.root / "crates/client/cache-core/src/late.txt").write_text("late\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("lib.rs:6: cache-core reads `crates/client/cache-core/src/late.txt`", out)
+        self.assertNotIn("fixture.json", out)
+        self.assertNotIn("old.txt", out)
+
+    def test_a_crate_reached_through_workspace_inheritance_is_checked(self) -> None:
+        self.listed()
+        (self.root / "Cargo.toml").write_text(
+            '[workspace]\nmembers = ["crates/*"]\n\n[workspace.dependencies]\nids = { path = "crates/ids" }\n'
+        )
+        manifest = self.root / "crates/client/cache-core/Cargo.toml"
+        manifest.write_text('[package]\nname = "cache-core"\n\n[dependencies]\nids = { workspace = true }\n')
+        (self.root / "crates/ids/src").mkdir(parents=True)
+        (self.root / "crates/ids/Cargo.toml").write_text('[package]\nname = "ids"\n')
+        (self.root / "crates/ids/src/lib.rs").write_text('const N: &str = include_str!("names.txt");\n')
+        (self.root / "crates/ids/src/names.txt").write_text("a\n")
+        for lock in ("apps/web/tauri/Cargo.lock", "apps/web/tauri/desktop-cef/Cargo.lock"):
+            path = self.root / lock
+            path.write_text(path.read_text() + '\n[[package]]\nname = "ids"\nversion = "0.1.0"\n')
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("ids reads `crates/ids/src/names.txt`", out)
+
+    def test_a_locked_crate_the_check_cannot_find_fails(self) -> None:
+        self.listed()
+        lock = self.root / "apps/web/tauri/Cargo.lock"
+        lock.write_text(lock.read_text() + '\n[[package]]\nname = "hidden"\nversion = "0.1.0"\n')
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("path crate `hidden` is built but this check could not find", out)
+
+    def test_a_build_script_input_named_through_a_variable_is_checked(self) -> None:
+        self.listed()
+        (self.root / "crates/client/cache-core/build.rs").write_text(
+            'fn main() {\n    let path = "../../../static_assets/extra.graphql";\n'
+            '    println!("cargo:rerun-if-changed={path}");\n    std::fs::read(path).unwrap();\n}\n'
+        )
+        (self.root / "static_assets/extra.graphql").write_text("type Extra\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("build.rs:3: cache-core reads `static_assets/extra.graphql`", out)
+
+    def test_binaries_and_test_directories_are_skipped(self) -> None:
+        self.listed()
+        (self.root / "crates/client/cache-core/src/bin").mkdir()
+        (self.root / "crates/client/cache-core/src/bin/codegen.rs").write_text('const T: &str = include_str!("t.ts");\n')
+        code, out = self.run_check()
+        self.assertEqual((code, out), (0, ""))
 
 
 if __name__ == "__main__":

@@ -3,8 +3,12 @@
 The desktop, iOS and Android apps compile the crates of `apps/web/tauri` (and
 `apps/web/tauri/desktop-cef`) with the files those crates read at compile time:
 `include_str!`, `include_bytes!`, `include!`, `sqlx::migrate!` and
-`query_file!` paths, and the `cargo:rerun-if-changed` inputs of their build
-scripts.
+`query_file!` paths, and the tracked `cargo:rerun-if-changed` inputs of their
+build scripts (a literal, or a string bound to the `{name}` it prints). Test
+code (`#[cfg(test)]` items, test directories) and `src/bin` binaries are not
+compiled into the apps and are skipped; feature-gated code is not, so a read
+behind a feature the apps leave off may need an entry in NOT_IN_DESKTOP_BUILDS.
+Files the Tauri configs name (`version`, `infoPlist`) are not modelled.
 
 - Every such file must be tracked by Git: the Windows, iOS and Android builds
   compile from a clean checkout, where an untracked file is missing.
@@ -17,6 +21,8 @@ scripts.
 This reads files only (no cargo, no Nix), so it takes well under a second.
 """
 
+import functools
+import glob
 import re
 import subprocess
 import sys
@@ -72,8 +78,8 @@ CARGO_SOURCE_NAMES = {"cefCargoSources"}
 
 DEPENDENCY_TABLES = ("dependencies", "build-dependencies")
 
-# Literal paths only; computed paths (OUT_DIR, format!) are skipped.
-STRING = r'"((?:[^"\\]|\\.)*)"'
+# Literal paths only, plain or raw strings; computed paths (OUT_DIR, format!) are skipped.
+STRING = r'(?:r#*)?"((?:[^"\\]|\\.)*)"#*'
 FILE_RELATIVE = re.compile(r"\binclude(?:_str|_bytes)?!\s*\(\s*" + STRING + r"\s*\)")
 MANIFEST_RELATIVE = [
     re.compile(
@@ -84,9 +90,8 @@ MANIFEST_RELATIVE = [
     re.compile(r"\bquery_file(?:_as|_scalar)?(?:_unchecked)?!\s*\(\s*(?:[\w:<>]+\s*,\s*)?" + STRING),
 ]
 MIGRATE = re.compile(r"\bmigrate!\s*\(\s*(?:" + STRING + r")?\s*\)")
-RERUN_IF_CHANGED = re.compile(r"cargo::?rerun-if-changed=([^\"{}\s]+)")
-TEST_MODULE = re.compile(r"^\s*#\[cfg\(test\)\]", re.MULTILINE)
-LINE_COMMENT = re.compile(r"//[^\n]*")
+RERUN_IF_CHANGED = re.compile(r"cargo::?rerun-if-changed=(?:\{(\w+)\}|([^\"{}\s]+))")
+TEST_ITEM = re.compile(r"#\[cfg\(test\)\]")
 
 
 @dataclass(frozen=True)
@@ -114,29 +119,46 @@ def tracked_files() -> set[str]:
     return {name for name in out.split("\0") if name}
 
 
+@functools.cache
 def manifest(directory: str) -> dict:
     with open(Path(directory) / "Cargo.toml", "rb") as file:
         return tomllib.load(file)
 
 
-def path_dependencies(data: dict) -> list[str]:
-    """The `path` of every dependency and build-dependency, target-specific ones included."""
+@functools.cache
+def workspace_root(directory: str) -> str | None:
+    """The nearest directory at or above `directory` whose Cargo.toml has a [workspace] table."""
+    path = PurePosixPath(directory)
+    for candidate in [path, *path.parents]:
+        cargo = Path(candidate) / "Cargo.toml"
+        if cargo.is_file() and "workspace" in manifest(str(candidate)):
+            return str(candidate)
+    return None
+
+
+def dependency_paths(directory: str, data: dict) -> list[str]:
+    """Repository paths of the crate's path dependencies and build-dependencies, target-specific
+    ones and `{ workspace = true }` ones included; dev-dependencies are left out."""
     tables = [data.get(name, {}) for name in DEPENDENCY_TABLES]
     for target in data.get("target", {}).values():
         tables.extend(target.get(name, {}) for name in DEPENDENCY_TABLES)
-    workspace = data.get("workspace", {}).get("dependencies", {})
+    root = workspace_root(directory)
+    inherited = manifest(root).get("workspace", {}).get("dependencies", {}) if root is not None else {}
     paths = []
     for table in tables:
-        for spec in table.values():
-            if isinstance(spec, dict) and "path" in spec:
-                paths.append(spec["path"])
-    for spec in workspace.values():
-        if isinstance(spec, dict) and "path" in spec:
-            paths.append(spec["path"])
+        for name, spec in table.items():
+            if not isinstance(spec, dict):
+                continue
+            if "path" in spec:
+                paths.append(normalize(PurePosixPath(directory) / spec["path"]))
+            elif spec.get("workspace") is True and root is not None:
+                shared = inherited.get(spec.get("package", name))
+                if isinstance(shared, dict) and "path" in shared:
+                    paths.append(normalize(PurePosixPath(root) / shared["path"]))
     for patches in data.get("patch", {}).values():
         for spec in patches.values():
             if isinstance(spec, dict) and "path" in spec:
-                paths.append(spec["path"])
+                paths.append(normalize(PurePosixPath(directory) / spec["path"]))
     return paths
 
 
@@ -147,14 +169,19 @@ def locked_path_crates(workspace: str) -> set[str]:
     return {package["name"] for package in lock.get("package", []) if "source" not in package}
 
 
-def crates_of(workspace: str) -> dict[str, str]:
-    """Directory -> package name of every path crate the workspace builds (dev-dependencies left out)."""
+def crates_of(workspace: str) -> tuple[dict[str, str], set[str]]:
+    """Directory -> package name of every path crate the workspace's Cargo.lock builds, and the
+    locked path crates this could not find (a dependency form it does not read)."""
     locked = locked_path_crates(workspace)
     root = manifest(workspace)
-    queue = [normalize(PurePosixPath(workspace) / member) for member in root.get("workspace", {}).get("members", [])]
+    queue = [
+        normalize(PurePosixPath(found))
+        for member in root.get("workspace", {}).get("members", [])
+        for found in sorted(glob.glob(str(PurePosixPath(workspace) / member)))
+    ]
     if "package" in root:
         queue.append(workspace)
-    queue.extend(normalize(PurePosixPath(workspace) / path) for path in path_dependencies(root))
+    queue.extend(dependency_paths(workspace, root))
     crates: dict[str, str] = {}
     while queue:
         directory = queue.pop()
@@ -162,8 +189,9 @@ def crates_of(workspace: str) -> dict[str, str]:
             continue
         data = manifest(directory)
         crates[directory] = data.get("package", {}).get("name", directory)
-        queue.extend(normalize(PurePosixPath(directory) / path) for path in path_dependencies(data))
-    return {directory: name for directory, name in crates.items() if name in locked}
+        queue.extend(dependency_paths(directory, data))
+    built = {directory: name for directory, name in crates.items() if name in locked}
+    return built, locked - set(built.values())
 
 
 TEST_DIRS = {"test", "tests", "testing", "fixtures", "benches", "examples", "target"}
@@ -171,28 +199,107 @@ TEST_FILE = re.compile(r"(^|_)tests?\.rs$")
 
 
 def built_sources(crate: str, tracked: set[str]) -> list[str]:
-    """The crate's Rust files that a release build compiles: not test modules, tests, benches or examples."""
+    """The crate's Rust files that the apps compile: not test modules, tests, benches, examples or
+    `src/bin` binaries."""
     prefix = crate + "/"
     found = []
     for name in tracked:
         if not name.startswith(prefix) or not name.endswith(".rs"):
             continue
         parts = name[len(prefix) :].split("/")
-        if TEST_DIRS.intersection(parts[:-1]) or TEST_FILE.search(parts[-1]):
+        if TEST_DIRS.intersection(parts[:-1]) or TEST_FILE.search(parts[-1]) or parts[:2] == ["src", "bin"]:
             continue
         found.append(name)
     return sorted(found)
+
+
+RAW_STRING = re.compile(r'b?r(#*)"')
+CHAR = re.compile(r"'(?:\\.|[^\\'])'")  # a char literal, not a lifetime
+
+
+def skip_literal(text: str, i: int) -> int:
+    """If a string or char literal starts at i, the index just after it; otherwise i."""
+    c = text[i]
+    if c in "br" and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+        raw = RAW_STRING.match(text, i)
+        if raw is not None:
+            close = '"' + raw.group(1)
+            end = text.find(close, raw.end())
+            return len(text) if end < 0 else end + len(close)
+    if c == '"':
+        j = i + 1
+        while j < len(text) and text[j] != '"':
+            j += 2 if text[j] == "\\" else 1
+        return j + 1
+    if c == "'":
+        char = CHAR.match(text, i)
+        return char.end() if char is not None else i
+    return i
+
+
+def code_only(text: str) -> str:
+    """The source with comments and `#[cfg(test)]` items blanked out; strings and lines kept."""
+    out = list(text)
+
+    def blank(start: int, end: int) -> None:
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+
+    i, n = 0, len(text)
+    while i < n:
+        after = skip_literal(text, i)
+        if after != i:
+            i = after
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            blank(i, j)
+            i = j
+        else:
+            i += 1
+    code = "".join(out)
+    for match in TEST_ITEM.finditer(code):
+        # The item the attribute gates: up to its `;`, or its `{ ... }` block.
+        j, depth = match.end(), 0
+        while j < n:
+            after = skip_literal(code, j)
+            if after != j:
+                j = after
+                continue
+            if code[j] == ";" and depth == 0:
+                j += 1
+                break
+            if code[j] == "{":
+                depth += 1
+            elif code[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            j += 1
+        blank(match.start(), j)
+    return "".join(out)
 
 
 def reads_of(crate: str, package: str, tracked: set[str]) -> list[Read]:
     reads: list[Read] = []
     for source in built_sources(crate, tracked):
         text = Path(source).read_text(encoding="utf-8", errors="replace")
-        # Code after the first `#[cfg(test)]` is test code in this repository's layout.
-        test = TEST_MODULE.search(text)
-        if test is not None:
-            text = text[: test.start()]
-        text = LINE_COMMENT.sub("", text)
+        if not any(word in text for word in ("include", "migrate!", "query_file", "rerun-if-changed")):
+            continue
+        text = code_only(text)
         here = PurePosixPath(source).parent
 
         def line(match: re.Match) -> str:
@@ -207,8 +314,17 @@ def reads_of(crate: str, package: str, tracked: set[str]) -> list[Read]:
             reads.append(Read(normalize(PurePosixPath(crate) / (match.group(1) or "migrations")), package, line(match)))
         if PurePosixPath(source).name == "build.rs":
             # A rerun-if-changed path may be optional or generated; only tracked ones are inputs it reads.
+            # `{name}` is resolved against a string bound to that name in the same file.
             for match in RERUN_IF_CHANGED.finditer(text):
-                path = normalize(PurePosixPath(crate) / match.group(1))
+                literal = match.group(2)
+                if match.group(1) is not None:
+                    bound = re.search(
+                        r"\b(?:let|const|static)\s+" + re.escape(match.group(1)) + r"\b[^=;]*=\s*" + STRING, text
+                    )
+                    literal = bound.group(1) if bound is not None else None
+                if literal is None:
+                    continue
+                path = normalize(PurePosixPath(crate) / literal)
                 if files_under(path, tracked):
                     reads.append(Read(path, package, line(match)))
     return reads
@@ -222,7 +338,7 @@ class Entry:
     extension: str | None = None
 
     def covers(self, name: str) -> bool:
-        inside = name == self.path or name.startswith(self.path + "/")
+        inside = self.path == "" or name == self.path or name.startswith(self.path + "/")
         return inside and (self.extension is None or name.endswith("." + self.extension))
 
 
@@ -249,9 +365,9 @@ def source_list(nix: str, build: Build) -> tuple[list[Entry], bool, list[str]]:
         if item in CARGO_SOURCE_NAMES:
             cargo = True
         elif (match := NIX_PATH.match(item)) is not None:
-            entries.append(Entry(match.group(1).rstrip("/")))
+            entries.append(Entry(normalize(PurePosixPath(match.group(1)))))
         elif (match := NIX_FILTER.match(item)) is not None:
-            entries.append(Entry(match.group(2).rstrip("/"), match.group(1)))
+            entries.append(Entry(normalize(PurePosixPath(match.group(2))), match.group(1)))
         else:
             problems.append(
                 f"{NIX_FILE}: `{item}` in {build.attribute} of `{build.owner}` is not a form this check reads; "
@@ -275,14 +391,21 @@ def files_under(path: str, tracked: set[str]) -> list[str]:
 def check(tracked: set[str], nix: str) -> list[str]:
     findings: list[str] = []
     allowed_used: set[str] = set()
+    seen: set[str] = set()
     for build in BUILDS:
         entries, lists_cargo, problems = source_list(nix, build)
         findings.extend(problems)
         if problems:
             continue
         entries += [Entry(path) for path in build.implicit]
-        seen: set[str] = set()
-        for crate, package in sorted(crates_of(build.workspace).items()):
+        crates, unfound = crates_of(build.workspace)
+        for name in sorted(unfound):
+            findings.append(
+                f"{build.workspace}/Cargo.lock: path crate `{name}` is built but this check could not find its "
+                "directory through the workspace's path dependencies; teach crates_of in "
+                "checks/checks/python/native_build_inputs.py how it is reached"
+            )
+        for crate, package in sorted(crates.items()):
             for read in reads_of(crate, package, tracked):
                 files = files_under(read.path, tracked)
                 if not files:
