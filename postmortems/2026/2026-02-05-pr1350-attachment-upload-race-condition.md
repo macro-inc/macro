@@ -19,11 +19,11 @@ source: enriched
 
 ## Symptom
 
-Concurrent email webhook workers could upload the same attachment twice.
+Concurrent inbox-sync Pub/Sub workers could upload the same attachment twice.
 
 ## Root cause
 
-`new_email_document_atts` and `new_email_media_atts` could return the same pending attachment to two workers because `document_email` recorded completion only after upload.
+`new_email_document_atts` and `new_email_media_atts` could return the same pending attachment to two workers: they selected attachments not yet uploaded (no `document_email` row for documents, no `email_attachments_sfs` row for media), and those rows were written only after the upload finished.
 
 ## Fix
 
@@ -35,7 +35,7 @@ _not recorded_
 
 ## Prevention
 
-`new_email_document_atts_claims_attachments` and `new_email_media_atts_claims_attachments` in `email_db_client/src/attachments/provider/upload/test.rs` cover first claims, repeat calls, and exclusion of pre-claimed attachments using `email_db_client/fixtures/upload_claim_tests.sql`.
+`new_email_document_atts_claims_attachments` and `new_email_media_atts_claims_attachments` in `email_db_client/src/attachments/provider/upload/test.rs` cover first claims and repeat calls, and the `*_excludes_preclaimed_attachments` tests cover rows already claimed, using `email_db_client/fixtures/upload_claim_tests.sql`.
 
 ## Prior art
 
