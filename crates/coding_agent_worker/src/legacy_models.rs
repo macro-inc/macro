@@ -353,7 +353,18 @@ impl LegacyModels {
                 self.sessions.remove(&session);
                 false
             }
-            Advertised::Nothing => self.keep_model_option(&session, result),
+            // Macro reads a `session/load` answer as the session's whole
+            // config, so one that lists no options still gets the ones the
+            // session had.
+            Advertised::Nothing => match (result.as_object_mut(), self.sessions.get(&session)) {
+                (Some(fields), Some(state))
+                    if fields.get(CONFIG_OPTIONS).is_none_or(Value::is_null) =>
+                {
+                    fields.insert(CONFIG_OPTIONS.to_owned(), Value::Array(state.options()));
+                    true
+                }
+                _ => self.keep_model_option(&session, result),
+            },
         }
     }
 

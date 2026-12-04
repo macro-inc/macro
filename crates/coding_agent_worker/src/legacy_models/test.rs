@@ -414,3 +414,22 @@ fn ids_of_another_type_are_other_requests() {
     assert!(!legacy_models.inbound(&mut answer));
     assert_eq!(answer, other);
 }
+
+#[test]
+fn a_reload_that_lists_no_options_keeps_the_sessions_options() {
+    let mut legacy_models = opened_legacy_session();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 2, "method": "session/load",
+        "params": {"sessionId": "acp-1", "cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    let mut loaded = json!({"jsonrpc": "2.0", "id": 2, "result": {}});
+
+    assert!(legacy_models.inbound(&mut loaded));
+    let options = loaded["result"]["configOptions"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0]["id"], "model");
+    assert_eq!(options[0]["currentValue"], "custom:fast");
+}
