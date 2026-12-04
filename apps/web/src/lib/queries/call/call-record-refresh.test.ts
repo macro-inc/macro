@@ -29,6 +29,8 @@ const record = (over: Partial<CallRecord>): CallRecord => ({
   transcript: [],
   teamShareAccessLevel: null,
   shareWithTeam: false,
+  recordingEnabled: true,
+  recordingParts: [],
   ...over,
 });
 describe('refreshLiveCallRecord', () => {
