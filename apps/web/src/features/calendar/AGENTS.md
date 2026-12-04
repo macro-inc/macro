@@ -1,7 +1,6 @@
 # Calendar
 
-Shared grids, Agenda, event composer, occurrences, and preferences. The route
-is `../calendar-view/`; the legacy host is `../block-calendar/`.
+Shared grids, composer, occurrences and preferences. Route: `../calendar-view/`; legacy: `../block-calendar/`.
 
 ## Start here
 
@@ -12,7 +11,7 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 
 ## Gotchas
 
-- Keep desktop task drops under `useCalendarSessionsFlag`: timed drops ask Plan time or Due date, day drops set a whole-day due date, and the `core/task-drop-question.ts` machine owns cancellable reads/planning; serialize task reads/date saves across mounts, gate due drops independently of session reads, keep `task-drop:` previews outside event selection, and reuse task date-picker writes.
+- Keep desktop task drops under `useCalendarSessionsFlag`; `core/task-drop-question.ts` owns cancellation, `createTaskDropQueue` orders reads/saves across mounts, and due drops do not depend on session reads.
 - Reuse `lib/queries/calendar`, never a parallel event cache; mirror its export
   changes in `calendar-view/browser-test/preview-adapters.tsx`.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
