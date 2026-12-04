@@ -60,7 +60,7 @@ import {
   sayBeforeLeaving,
 } from './session.ts';
 import {
-  type CallEvent,
+  CallEvent,
   type Emit,
   JoinKind,
   type MakeShare,
@@ -188,6 +188,21 @@ export type Appraisal = {
 
 /** The events an appraisal reads. */
 const saidEvents: readonly string[] = ['turn.heard', 'brain.text'];
+
+/** What the join that left for a new voice carried over; none when it left nothing readable. */
+const carriedOver = async (
+  disk: Pick<Disk, 'read'>,
+  path: string
+): Promise<readonly CallEvent[]> => {
+  const text = await disk.read(path).catch(() => undefined);
+  if (text === undefined) return [];
+  try {
+    const parsed = z.array(CallEvent).safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+};
 
 /** What a call takes from LiveKit. */
 export type CallKit = {
@@ -412,6 +427,12 @@ export const joinCall = async (
   // What was said, kept for the people area as the log has it: uninvited,
   // that is only what was said to the agent.
   const said: CallEvent[] = [];
+  // Back with a new voice: the call so far was said to the join that left,
+  // and its record is this one's to make, so it starts from what that saw.
+  if (input.rejoined === true) {
+    said.push(...(await carriedOver(disk, paths.carried(callId))));
+    await disk.remove(paths.carried(callId)).catch(ignore);
+  }
   const logged: Emit = (type, data) => {
     if (saidEvents.includes(type))
       said.push({
@@ -508,8 +529,13 @@ export const joinCall = async (
     for (const recorder of recorders.values()) recorder.close();
     emit('call.end');
     log.close();
-    // Coming straight back: the join that ends the call records it.
-    if (code !== rejoinExit) await appraise().catch(ignore);
+    // Coming straight back: the join that ends the call records it, from
+    // what was said here too.
+    if (code === rejoinExit)
+      await disk
+        .write(paths.carried(callId), JSON.stringify(said))
+        .catch(ignore);
+    else await appraise().catch(ignore);
     await kit?.dispose().catch(ignore);
     over.resolve({ ...where, code, why });
   };
