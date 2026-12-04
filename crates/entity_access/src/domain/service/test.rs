@@ -3273,6 +3273,7 @@ async fn standalone_call_recipients_use_explicit_entity_grants() {
     *repo.call_channel.lock().await = Some(CallChannelInfo {
         channel_id: None,
         share_permission_id: "share".into(),
+        imported: false,
     });
     *repo.call_users.lock().await = vec![granted.clone()];
     *repo.channel_users.lock().await = vec![
@@ -3297,6 +3298,7 @@ async fn channel_call_recipients_still_use_channel_membership() {
     *repo.call_channel.lock().await = Some(CallChannelInfo {
         channel_id: Some(Uuid::now_v7()),
         share_permission_id: "share".into(),
+        imported: false,
     });
     *repo.channel_users.lock().await = vec![member.clone()];
     let service = EntityAccessServiceImpl::new(repo);
