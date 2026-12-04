@@ -77,12 +77,21 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - In a teammate DM the header's account manager button and the in-chat
   account manager cards are off (`useTeammateSidebar()?.teammate()`); the
   Access pane's row replaces them.
-- Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
-  agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- Costs is an owner/admin read through `/team_agents/{agent}/costs`; Mail
+  reads GraphQL through the normalized cache (`lib/queries/team-agents/mail.ts`:
+  `teamAgentMailbox(agentId)` with a page of rows, no bodies, and
+  `teamAgentMailMessage(id)` with the bodies, opened by the row's GraphQL
+  `id`, not the provider's). The server answers `null` to anyone but the
+  team's owner and admins, which the pane shows as admins only. Agents still
+  only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- Mail has no poll. Only a mailbox without an address is read again (every
+  5 s while it is being set up, 30 s after a failed attempt). New mail is to
+  arrive through the `teamAgentMailUpdates` subscription; until it does, the
+  list is as fresh as the pane's last open.
 - An opened message's body is `components/mail-body.tsx` (`MailBody`), which
   takes a plain `MailBodyContent` (`html`, `replylessHtml`, `text`) and knows
   nothing of the read; `mail-pane.tsx`'s `mailBody` is the one place a
-  `TeamAgentMail` becomes it. HTML goes only through
+  `TeamAgentMail` (`lib/queries/team-agents/mail-model.ts`) becomes it. HTML goes only through
   `@macro-inc/email-renderer` with `remote: 'block'` (`core/mail-body.ts`):
   agent mail is untrusted, and no Show images override exists. Inline
   (`cid:`) images are removed, since nothing here resolves them through an
