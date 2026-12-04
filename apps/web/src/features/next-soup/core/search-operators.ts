@@ -11,6 +11,11 @@ import { leavesOutMemberAddress } from '@core/util/member-address-match';
 import type { EntityData } from '@entity';
 import { match } from 'ts-pattern';
 import type { SearchIndexId } from './search-filters';
+import {
+  type StatusCategoryOperator,
+  statusCategoryOperators,
+  TASK_STATUS_CATEGORY_NAMES,
+} from './search-task-status-categories';
 
 /**
  * The operators the search service reads out of any search's query
@@ -204,6 +209,7 @@ export type SearchOperatorValue =
   /** Documents of a file type. */
   | { kind: 'file-type'; fileType: SearchOperatorFileType }
   | { kind: 'task-status'; status: SearchOperatorTaskStatus }
+  | StatusCategoryOperator
   | { kind: 'call-status'; status: SearchOperatorCallStatus }
   | { kind: 'priority'; priority: SearchOperatorPriority }
   | { kind: 'person'; person: SearchOperatorPerson }
@@ -541,15 +547,6 @@ export function namesTooManyPeople(read: SearchOperators): boolean {
   return distinctPersonNames(read).length > MAX_PERSON_NAMES;
 }
 
-/** The words people use for task statuses, by the status each names. */
-const TASK_STATUS_WORDS = new Map<string, SearchOperatorTaskStatus[]>([
-  ['done', ['completed']],
-  ['todo', ['not_started']],
-  ['to_do', ['not_started']],
-  ['cancelled', ['canceled']],
-  ['open', ['not_started', 'in_progress', 'in_review']],
-]);
-
 /**
  * The statuses a lowercased `value` names: a call's (`missed`), or a task's
  * by its id (`in_progress`) or by the name the app shows, a space or a hyphen
@@ -561,10 +558,8 @@ function statuses(value: string): SearchOperatorValue[] | undefined {
     return [{ kind: 'call-status', status: id }];
   if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, id))
     return [{ kind: 'task-status', status: id }];
-  return TASK_STATUS_WORDS.get(id)?.map((status) => ({
-    kind: 'task-status',
-    status,
-  }));
+  if (id === 'cancelled') return [{ kind: 'task-status', status: 'canceled' }];
+  return statusCategoryOperators(id);
 }
 
 /** Whether `term` starts a `status:` whose value may go on in the next word. */
@@ -1063,7 +1058,8 @@ const LISTED_VALUES: Partial<Record<SearchOperatorName, readonly string[]>> = {
   status: [
     ...SEARCH_OPERATOR_TASK_STATUSES,
     ...SEARCH_OPERATOR_CALL_STATUSES,
-    ...TASK_STATUS_WORDS.keys(),
+    ...TASK_STATUS_CATEGORY_NAMES,
+    'cancelled',
   ],
   priority: SEARCH_OPERATOR_PRIORITIES,
 };

@@ -35,7 +35,7 @@ pub(super) fn project(
     Some(document.map_or_else(
         || ProjectionMutation::MarkIncomplete {
             record_key: key,
-            profile: vocabulary::profile_v6(),
+            profile: vocabulary::profile_v7(),
             partition: facts::partition(),
             kind: ProjectionIncompleteKind::Missing,
         },
@@ -72,7 +72,7 @@ fn complete(key: RecordKey, id: Uuid, object: &Map<String, Value>) -> Option<Ind
 
     let mut document = IndexDocument {
         record_key: key,
-        profile: vocabulary::profile_v6(),
+        profile: vocabulary::profile_v7(),
         partition: facts::partition(),
         exact_facts,
         integer_facts: vec![],
@@ -219,7 +219,7 @@ pub(super) async fn first_page_updates<S: DurableRead>(
         .filter(|key| !returned.contains(key))
         .map(|record_key| ProjectionMutation::MarkIncomplete {
             record_key,
-            profile: vocabulary::profile_v6(),
+            profile: vocabulary::profile_v7(),
             partition: facts::partition(),
             kind: ProjectionIncompleteKind::Dirty,
         })

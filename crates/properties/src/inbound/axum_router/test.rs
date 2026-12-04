@@ -626,6 +626,7 @@ fn tag_option(
     color: &str,
 ) -> models_properties::service::property_option::PropertyOption {
     models_properties::service::property_option::PropertyOption {
+        status_metadata: None,
         id,
         property_definition_id,
         display_order: 0,

@@ -244,7 +244,7 @@ fn validate_exact_facts(
             require_one("email-attachment", email_attachment)?;
             if matches!(version, ProfileVersion::V3 | ProfileVersion::V4) {
                 require_one("importance", importance)?;
-                if status_options > crate::MAX_TASK_STATUS_OPTION_IDS {
+                if status_options > 1 {
                     return Err(ProfileValidationError::TooManyValues("task-status-option"));
                 }
             }

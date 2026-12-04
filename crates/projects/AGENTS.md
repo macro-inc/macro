@@ -64,6 +64,8 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 ## Gotchas
 
+- Derive child-task completion from a valid selected Status option's stored completed category; preserve canceled and unresolved tasks as not completed.
+
 - Folder duplication copies at most `MAX_PROJECT_DUPLICATE_ENTRIES` subfolders,
   documents, and chats, and discards the whole copy if any part fails.
   It returns the root first, followed by effects for each copied descendant.

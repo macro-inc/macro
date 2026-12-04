@@ -237,6 +237,7 @@ fn property_option_for_event(
         .with_timezone(&chrono::Utc);
 
     PropertyOption {
+        status_metadata: None,
         id,
         property_definition_id,
         display_order,
@@ -1170,6 +1171,7 @@ async fn delete_after_a_move(owns_new_home: bool) -> Result<(), PropertiesErr> {
         None,
     );
     let moved = PropertyOption {
+        status_metadata: None,
         property_definition_id: Uuid::from_u128(0xD7),
         ..option.clone()
     };

@@ -248,3 +248,103 @@ async fn project_values_must_name_one_project() {
         ));
     }
 }
+
+#[test]
+fn category_noop_retains_the_precise_custom_option() {
+    use models_properties::shared::status::StatusCategory;
+    let selected = Uuid::from_u128(99);
+    let default = Uuid::from_u128(4);
+    let statuses = [
+        (selected, StatusCategory::Completed),
+        (default, StatusCategory::Completed),
+    ];
+    assert_eq!(
+        resolve_status_transition(
+            Some(selected),
+            StatusCategory::Completed,
+            &statuses,
+            &[(StatusCategory::Completed, default)],
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        resolve_status_transition(
+            None,
+            StatusCategory::Completed,
+            &statuses,
+            &[(StatusCategory::Completed, selected)],
+        )
+        .unwrap(),
+        Some(selected)
+    );
+}
+
+#[test]
+fn categories_without_a_valid_default_are_unavailable() {
+    use models_properties::shared::status::StatusCategory;
+    let started = Uuid::from_u128(2);
+    assert!(matches!(
+        resolve_status_transition(
+            None,
+            StatusCategory::Canceled,
+            &[(started, StatusCategory::Started)],
+            &[(StatusCategory::Canceled, started)],
+        ),
+        Err(PropertiesErr::StatusActionUnavailable)
+    ));
+}
+
+#[tokio::test]
+async fn task_status_writes_reject_unsupported_catalog_options_before_persistence() {
+    for option_id in [
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000006),
+        Uuid::from_u128(99),
+    ] {
+        let mut repo = MockPropertiesRepo::new();
+        repo.expect_get_document_sub_types().returning(|_| {
+            Box::pin(async {
+                Ok(std::collections::HashMap::from([(
+                    Uuid::from_u128(1),
+                    document_sub_type::DocumentSubType::Task,
+                )]))
+            })
+        });
+        repo.expect_get_property_definition().returning(|_| {
+            Box::pin(async {
+                Ok(Some(
+                    models_properties::service::property_definition::PropertyDefinition {
+                        id: SystemPropertyKey::STATUS_UUID,
+                        owner: models_properties::PropertyOwner::System,
+                        display_name: "Status".into(),
+                        data_type: models_properties::DataType::SelectString,
+                        is_multi_select: false,
+                        specific_entity_type: None,
+                        created_at: chrono::Utc::now(),
+                        updated_at: chrono::Utc::now(),
+                        is_system: true,
+                        is_metadata: false,
+                    },
+                ))
+            })
+        });
+        repo.expect_count_valid_property_options().never();
+        repo.expect_upsert_entity_property().never();
+        let service = PropertiesServiceImpl::new(
+            repo,
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        );
+        let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+        assert!(matches!(
+            service
+                .set_entity_property(
+                    &task_edit(&user),
+                    SystemPropertyKey::STATUS_UUID,
+                    Some(SetPropertyValue::SelectOption { option_id }),
+                )
+                .await,
+            Err(PropertiesErr::StatusActionUnavailable)
+        ));
+    }
+}

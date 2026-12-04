@@ -4,12 +4,13 @@ use crate::outbound::pg_soup_repo::expanded::dynamic::{
     DocumentGrants, ExpandedDynamicCursorArgs, GroupedDynamicCursorArgs, ItemSource,
     MAX_NAMED_CANDIDATES, build_document_filter, build_grouped_query, build_query_from,
     expanded_dynamic_cursor_soup, expanded_dynamic_cursor_soup_grouped, first_document_id_slot,
+    first_document_id_slot_for,
 };
 use document_sub_type::DocumentSubType;
 use filter_ast::Expr;
 use item_filters::ast::{
     EntityFilterAst, calendar_event::CalendarEventLiteral, chat::ChatLiteral,
-    document::DocumentLiteral, project::ProjectLiteral,
+    document::DocumentLiteral, project::ProjectLiteral, share_source::ShareSource,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -269,6 +270,78 @@ fn arrays_follow_fixed_binds(item_source: ItemSource) {
             assert_eq!((flat_first, grouped_first), (10, 12));
             assert!(!flat.contains("property_sort"));
             assert!(!grouped.contains("property_sort"));
+        }
+    }
+}
+
+#[test]
+fn category_ids_reserve_a_slot_before_document_ids() {
+    for sort in [
+        DynamicSort::Timestamp(SimpleSortMethod::UpdatedAt),
+        DynamicSort::name(SoupSortDirection::Asc),
+        DynamicSort::name(SoupSortDirection::Desc),
+        DynamicSort::Property {
+            property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
+            direction: SoupSortDirection::Asc,
+            whole_days_in: None,
+        },
+    ] {
+        for shared in [false, true] {
+            let mut document_filter = Expr::and(
+                any_of(&[IN_A, IN_B]),
+                Expr::val(DocumentLiteral::IncludeCbmAtmNc(true)),
+            );
+            if shared {
+                document_filter = Expr::and(
+                    document_filter,
+                    Expr::val(DocumentLiteral::ShareSource(ShareSource::Direct)),
+                );
+            }
+            let filter = EntityFilterAst {
+                document_filter: Some(Arc::new(document_filter)),
+                ..Default::default()
+            };
+            for (grouped, item_source) in [
+                (false, ItemSource::ItemTables),
+                (false, ItemSource::SourceItems),
+                (true, ItemSource::ItemTables),
+            ] {
+                let first = first_document_id_slot_for(&filter, sort, grouped);
+                let mut ids = DocumentIdArrays::starting_at(first);
+                let sql = if grouped {
+                    build_grouped_query(
+                        &filter,
+                        false,
+                        &GroupingConfig {
+                            field: GroupByField::EntityType,
+                            group_key: None,
+                            per_group_limit: None,
+                        },
+                        sort,
+                        DocumentGrants::Estimated,
+                        &mut ids,
+                    )
+                    .0
+                    .sql()
+                    .to_owned()
+                } else {
+                    build_query_from(
+                        &filter,
+                        false,
+                        sort,
+                        DocumentGrants::Estimated,
+                        item_source,
+                        "macro|viewer@example.com",
+                        &mut ids,
+                    )
+                    .0
+                    .sql()
+                    .to_owned()
+                };
+                assert!(sql.contains(&format!("= ANY(${first}::text[])")));
+                assert!(sql.contains(&format!("d.id = ANY(${}::text[])", first + 1)));
+                assert_eq!(ids.into_binds(), vec![strings(&[IN_A, IN_B])]);
+            }
         }
     }
 }

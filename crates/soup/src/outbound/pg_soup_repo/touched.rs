@@ -13,10 +13,11 @@ use std::str::FromStr;
 
 use crate::domain::models::{TouchedEntity, TouchedSoupRequest};
 use crate::outbound::pg_soup_repo::candidate_gates::{
-    channel_gate, chat_gate, document_gate, email_gate, includes_channels, includes_chats,
-    includes_documents, includes_email_threads, includes_initiatives, includes_projects,
-    initiative_gate, project_gate,
+    begin_closed_status_snapshot, channel_gate, chat_gate, document_gate, email_gate,
+    includes_channels, includes_chats, includes_documents, includes_email_threads,
+    includes_initiatives, includes_projects, initiative_gate, project_gate,
 };
+use crate::outbound::pg_soup_repo::expanded::dynamic::needs_closed_task_status_ids;
 use crate::outbound::pg_soup_repo::type_err;
 
 /// The candidate row's entity id, as the gates see it.
@@ -78,6 +79,9 @@ pub(super) async fn touched_soup_page(
         return Ok(Vec::new());
     }
 
+    let (mut category_transaction, closed_status_ids) =
+        begin_closed_status_snapshot(db, req.filter).await?;
+
     let view_tags = non_touch_tags_sql();
     let sql = format!(
         r#"
@@ -116,7 +120,13 @@ pub(super) async fn touched_soup_page(
         ORDER BY ae.occurred_at DESC, ae.entity_id DESC
         LIMIT $6
         "#,
-        document_gate = document_gate(ID_SQL, req.filter),
+        document_gate = document_gate(
+            ID_SQL,
+            req.filter,
+            req.filter
+                .filter(|filter| needs_closed_task_status_ids(filter))
+                .map(|_| 7)
+        ),
         chat_gate = chat_gate(ID_SQL, req.filter),
         project_gate = project_gate(ID_SQL, req.filter),
         initiative_gate = initiative_gate(ID_SQL, req.filter),
@@ -127,14 +137,21 @@ pub(super) async fn touched_soup_page(
     let after_ts = req.after.as_ref().map(|a| a.occurred_at);
     let after_id = req.after.map(|a| a.entity_id);
 
-    sqlx::QueryBuilder::<sqlx::Postgres>::new(sql)
+    let mut builder = sqlx::QueryBuilder::<sqlx::Postgres>::new(sql);
+    let query = builder
         .build()
         .bind(req.user_id.as_ref())
         .bind(&types)
         .bind(after_ts)
         .bind(after_id)
         .bind(req.link_ids)
-        .bind(req.limit as i64)
+        .bind(req.limit as i64);
+    let query = if category_transaction.is_some() {
+        query.bind(&closed_status_ids)
+    } else {
+        query
+    };
+    let query = query
         // Unnamed statement, same reasoning as the expanded dynamic query:
         // the SQL text varies per filter shape, so a cached prepared
         // statement is rarely reused but would flip to a generic plan.
@@ -148,9 +165,14 @@ pub(super) async fn touched_soup_page(
                 entity: entity_type.with_entity_string(entity_id),
                 touched_at: occurred_at,
             })
-        })
-        .fetch_all(db)
-        .await
+        });
+    if let Some(mut transaction) = category_transaction.take() {
+        let rows = query.fetch_all(&mut *transaction).await?;
+        transaction.commit().await?;
+        Ok(rows)
+    } else {
+        query.fetch_all(db).await
+    }
 }
 
 #[cfg(test)]

@@ -71,11 +71,14 @@ export {
 export { useIsShared } from './utils/shared';
 export {
   getPropertyOptionLabel,
+  getStatusCategory,
   getTaskAssigneeIds,
   getTaskDueDate,
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
   getTaskStatusOptionId,
+  isTaskClosed,
+  isTaskCompleted,
   taskCustomPropertyReferences,
 } from './utils/task-properties';
 export {

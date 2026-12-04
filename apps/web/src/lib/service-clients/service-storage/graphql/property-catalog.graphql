@@ -33,6 +33,9 @@ fragment PropertyCatalogOptionFields on GraphqlPropertyOption {
 			numberValue: value
 		}
 	}
+	status {
+		category
+	}
 	color
 	createdAt
 	updatedAt

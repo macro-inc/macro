@@ -3,6 +3,7 @@
  * seeds, so a fixture keeps describing its data the way callers see it.
  * Requests a seed does not cover pass through, so seeds can be layered.
  */
+
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyDefinitionWithOptions } from '@service-properties/generated/schemas/propertyDefinitionWithOptions';
 import type { PropertyOption } from '@service-properties/generated/schemas/propertyOption';
@@ -44,10 +45,21 @@ function valueRecord(
       };
 }
 
+const STATUS_CATEGORIES = {
+  backlog: 'BACKLOG',
+  unstarted: 'UNSTARTED',
+  started: 'STARTED',
+  in_review: 'IN_REVIEW',
+  completed: 'COMPLETED',
+  canceled: 'CANCELED',
+} as const;
+
 export function optionRecord(
   option: PropertyOption | PropertyOptionResponse
 ): PropertyCatalogOptionFieldsFragment {
   const rest = 'property_definition_id' in option;
+  const status = option.status;
+  const value = valueRecord(option.value);
   return {
     __typename: 'GraphqlPropertyOption',
     id: option.id,
@@ -55,7 +67,8 @@ export function optionRecord(
       ? option.property_definition_id
       : option.propertyDefinitionId,
     displayOrder: rest ? option.display_order : option.displayOrder,
-    value: valueRecord(option.value),
+    value,
+    status: status ? { category: STATUS_CATEGORIES[status.category] } : null,
     color: option.color ?? null,
     createdAt: (rest && option.created_at) || new Date(0).toISOString(),
     updatedAt: (rest && option.updated_at) || new Date(0).toISOString(),

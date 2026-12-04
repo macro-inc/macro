@@ -42,6 +42,7 @@ import {
   toAddOptionInput,
   toCreateDefinitionInput,
   toDefinitionWithOptions,
+  toPropertyOption,
   toPropertyOwner,
   toTagSet,
 } from './map';
@@ -84,6 +85,7 @@ function option(
       stringValue: value,
     },
     color: null,
+    status: null,
     createdAt: EPOCH,
     updatedAt: EPOCH,
   };
@@ -113,6 +115,15 @@ describe('catalog records as REST shapes', () => {
         ? mapped.property_options.map(({ id }) => id)
         : undefined
     ).toEqual(['a', 'b', 'c']);
+  });
+
+  it('retains category metadata without changing a status option string value', () => {
+    const mapped = toPropertyOption({
+      ...option('custom-status', 2, 'Resolved'),
+      status: { category: 'COMPLETED' },
+    });
+    expect(mapped?.status).toEqual({ category: 'completed' });
+    expect(mapped?.value).toEqual({ type: 'string', value: 'Resolved' });
   });
 
   it('lists an unprovisioned tag set without a definition and drops an unnamed owner', () => {

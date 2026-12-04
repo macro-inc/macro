@@ -124,3 +124,84 @@ fn negated_conjunctions_and_empty_partitions_stay_scoped() {
         }
     });
 }
+
+#[test]
+fn singleton_status_queries_remain_profile_scoped_at_ten_and_twenty_thousand_rows() {
+    block_on(async {
+        let status = Token::new("property-select:00000001-0000-0000-0000-000000000002").unwrap();
+        let value = ExactValue::new([11; 16]).unwrap();
+        let mut measured = [Vec::new(), Vec::new()];
+        for count in [10_000, 20_000] {
+            let mut storage = TursoStorage::open_in_memory("singleton-status-cost").unwrap();
+            let mut documents = Vec::new();
+            for n in 0..count {
+                for (prefix, profile) in [("Current", "soup-flat-v7"), ("Old", "soup-flat-v6")] {
+                    let mut document =
+                        authoritative_projection(&format!("{prefix}:{n:05}"), "selected");
+                    document.profile = Profile::new(Token::new(profile).unwrap());
+                    document.partition = Token::new("document").unwrap();
+                    if n % 2 == 0 {
+                        document.exact_facts.push(predicate_index::ExactFact {
+                            attribute: status.clone(),
+                            value: value.clone(),
+                        });
+                    }
+                    documents.push(ProjectionMutation::Replace(document));
+                }
+            }
+            storage
+                .put_batch_with_projections(Vec::new(), documents)
+                .await
+                .unwrap();
+            for (position, negated) in [false, true].into_iter().enumerate() {
+                let member = PredicateExpr::Exact {
+                    attribute: status.clone(),
+                    value: value.clone(),
+                };
+                let mut descriptor = query(if negated {
+                    PredicateExpr::Not(Box::new(member))
+                } else {
+                    member
+                })
+                .as_query()
+                .clone();
+                descriptor.profile = Profile::new(Token::new("soup-flat-v7").unwrap());
+                descriptor.partitions[0].partition = Token::new("document").unwrap();
+                descriptor.limit = 50;
+                let descriptor = ValidatedIndexQuery::new(descriptor).unwrap();
+                let (sql, parameters) = compile_predicate_selection(&descriptor, &[], true);
+                let plan = driver::query(
+                    &storage.connection(),
+                    &format!("EXPLAIN QUERY PLAN {}", sql.as_str()),
+                    parameters.clone(),
+                )
+                .unwrap();
+                let plan = plan
+                    .iter()
+                    .map(|row| required_text(row, 3).unwrap())
+                    .collect::<Vec<_>>();
+                let mut statement = driver::prepare(&storage.connection(), &sql).unwrap();
+                let started = std::time::Instant::now();
+                let rows = driver::query_prepared(&mut statement, parameters).unwrap();
+                let elapsed = started.elapsed();
+                assert_eq!(rows.len(), 50);
+                assert!(
+                    rows.iter()
+                        .all(|row| required_text(row, 0).unwrap().starts_with("Current:"))
+                );
+                let steps = statement.metrics().vm_steps;
+                assert!(
+                    steps < count as u64 * 300,
+                    "{steps} steps for {count} documents"
+                );
+                measured[position].push(steps);
+                println!(
+                    "SINGLETON_STATUS_COST rows={count} old_rows={count} negated={negated} limit=50 vm_steps={steps} time={elapsed:?} plan={plan:?}"
+                );
+            }
+        }
+        for steps in measured {
+            assert!(steps[1] <= steps[0] * 2 + 1000, "{steps:?}");
+        }
+    });
+}

@@ -1,8 +1,10 @@
 import { entityMatchesTagFilter } from '@app/constants/list-views';
 import type { EntityData } from '@entity';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import type { SoupBody, SoupItemsQueryFilters } from '@queries/soup/items';
 import { match } from 'ts-pattern';
 import { defineQueryFilters } from './filter-store/compile';
+import { taskStatusMatchesQuery } from './filter-store/task-status-query';
 import {
   type CallStatus,
   callStatusFromAttended,
@@ -281,12 +283,16 @@ function queryIncludeToRequestBody(query: Query): SoupBody {
  * too, reusing {@link entityMatchesTagFilter} (the same gate the soup view
  * applies), so a newly created untagged row never leaks into a tag-scoped list.
  *
- * Refinements the server also applies but this does not — non-tag
- * properties, date ranges, seen/done, importance, `documentWhere`, `emailView`,
- * and every `exclude` clause — are treated permissively: a matching row is
- * never rejected for them, so inserts that DO belong still appear optimistically.
+ * Status category intent and exact status selections use the authorized catalog.
+ * Other non-tag properties, date ranges, seen/done, importance, `documentWhere`,
+ * `emailView`, and other exclude clauses remain permissive so inserts that do
+ * belong still appear optimistically.
  */
-export function entityMatchesQuery(entity: EntityData, query: Query): boolean {
+export function entityMatchesQuery(
+  entity: EntityData,
+  query: Query,
+  categories?: TaskStatusCategories
+): boolean {
   if (
     !filterEntityByRequestBody(
       entity,
@@ -295,6 +301,7 @@ export function entityMatchesQuery(entity: EntityData, query: Query): boolean {
   ) {
     return false;
   }
+  if (taskStatusMatchesQuery(entity, query, categories) === false) return false;
 
   const tagOptionIds = (query.include?.tagFilters ?? []).map((t) => t.value);
   return (

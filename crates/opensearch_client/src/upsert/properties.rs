@@ -17,6 +17,9 @@ pub struct IndexedProperty {
     /// Date value as epoch milliseconds (e.g. due date) — range + sort.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date_value: Option<i64>,
+    /// Stored task Status category, absent for unknown and non-task options.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_category: Option<String>,
 }
 
 /// What a write of an entity's indexed properties did.

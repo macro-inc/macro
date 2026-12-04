@@ -60,6 +60,9 @@ pub struct PropertyOptionResponse {
     pub display_order: i32,
     pub value: PropertyOptionValue,
     pub color: Option<String>,
+    /// Stored status metadata; absent for other or unresolved options.
+    #[serde(rename = "status", default, skip_serializing_if = "Option::is_none")]
+    pub status_metadata: Option<crate::shared::status::StatusOptionMetadata>,
 }
 
 // ===== Entity Property Responses =====

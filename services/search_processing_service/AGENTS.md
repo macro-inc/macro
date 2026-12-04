@@ -161,6 +161,8 @@ OpenSearch, and exposes backfill HTTP routes for each.
   that read the link just before the release and lands after it leaves the
   parent true until its next full index.
 
+- Preserve authoritative categories for status-type properties across entity types, initial indexing, updates, and backfills; leave unknown, malformed, and foreign-definition selections unresolved, and verify mappings/backfill before category search activation.
+
 ## Related
 
 - Docs: this directory's `README.md` · Rules: `.agents/rules/rust/architecture.md`

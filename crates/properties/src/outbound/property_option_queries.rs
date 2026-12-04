@@ -64,6 +64,7 @@ pub async fn get_property_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -75,7 +76,7 @@ pub async fn get_property_option(
     .fetch_optional(pool)
     .await?;
 
-    Ok(row.map(TryInto::try_into).transpose()?)
+    row.map(TryInto::try_into).transpose().map_err(Into::into)
 }
 
 /// Gets all property options for a property definition, ordered for display.
@@ -93,6 +94,7 @@ pub async fn get_property_options(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -130,6 +132,7 @@ pub async fn get_property_options_batch(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -214,6 +217,7 @@ pub async fn insert_property_option(
     .await?;
 
     Ok(PropertyOption {
+        status_metadata: None,
         id: row.id,
         property_definition_id,
         display_order,
@@ -272,6 +276,7 @@ pub async fn insert_property_option_unless_id_taken(
     };
 
     Ok(CreatePropertyOptionWithIdOutcome::Created(PropertyOption {
+        status_metadata: None,
         id: row.id,
         property_definition_id,
         display_order,
@@ -379,6 +384,7 @@ pub async fn update_property_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -435,6 +441,7 @@ pub async fn patch_property_option(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at
@@ -702,6 +709,7 @@ pub async fn replace_property_options(
             display_order,
             number_value,
             string_value,
+            status_category,
             color,
             created_at,
             updated_at

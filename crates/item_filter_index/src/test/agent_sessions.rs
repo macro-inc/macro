@@ -38,7 +38,7 @@ fn session(id: u128, owner: &str, visibility: &str, owner_follows: bool) -> Inde
     let id = Uuid::from_u128(id);
     let mut document = IndexDocument {
         record_key: RecordKey::new(format!("GraphqlSoupAgentSession:{id}")).unwrap(),
-        profile: vocabulary::profile_v6(),
+        profile: vocabulary::profile_v7(),
         partition: crate::agent_sessions::partition(),
         exact_facts: vec![
             ExactFact {
@@ -83,7 +83,7 @@ fn session_predicate(ast: &EntityFilterAst) -> PredicateExpr {
     else {
         panic!("the current profile compiles the session leg");
     };
-    assert_eq!(query.as_query().profile, vocabulary::profile_v6());
+    assert_eq!(query.as_query().profile, vocabulary::profile_v7());
     query
         .as_query()
         .partitions

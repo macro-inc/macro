@@ -148,6 +148,7 @@ pub fn to_indexed_properties(properties: Vec<IndexedEntityProperty>) -> Vec<Inde
             values: p.values,
             number_value: p.number_value,
             date_value: p.date_value,
+            status_category: p.status_category,
         })
         .collect()
 }

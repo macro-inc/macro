@@ -550,7 +550,7 @@ fn property_optimism_only_patches_the_modified_definition() {
         else {
             panic!("property patch expected")
         };
-        assert_eq!(profile, &vocabulary::profile_v6());
+        assert_eq!(profile, &vocabulary::profile_v7());
         assert_eq!(exact.len(), 3);
         assert!(
             exact
@@ -633,4 +633,268 @@ fn inbox_view_derivation_covers_every_stored_mail_profile() {
             "{profile:?}"
         );
     }
+}
+
+#[test]
+fn task_status_singletons_survive_reopen_without_reusing_legacy_property_proof() {
+    pollster::block_on(async {
+        let status = 0x00000001_0000_0000_0000_000000000002_u128;
+        let query = QUERY
+            .replace("GraphqlSoupProject", "GraphqlSoupDocument")
+            .replace(
+                "ownerId parentId",
+                "ownerId projectId fileType subType { __typename }",
+            );
+        let document_key = RecordKey::new(format!("GraphqlSoupDocument:{}", id(100))).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let database = cache_turso::TursoFileDatabase::new(temp.path().join("status.db")).unwrap();
+        let mut engine = Engine::new(database.open("status-singleton").unwrap());
+        let mut payload = data();
+        let row = &mut payload["user"]["soup"]["items"][0];
+        row["__typename"] = json!("GraphqlSoupDocument");
+        row.as_object_mut().unwrap().remove("parentId");
+        row["projectId"] = Value::Null;
+        row["fileType"] = json!("md");
+        row["subType"] = json!({"__typename":"GraphqlTaskSubType"});
+        row["cacheProjection"] = json!(
+            soup_filter_projection::encode_cache_projection_supplement(
+                &soup_filter_projection::SoupCacheProjectionSupplement::document(
+                    document_key.clone(),
+                    false,
+                    true,
+                    vec![],
+                )
+            )
+            .unwrap()
+        );
+        let mut selected = filters(None);
+        selected["documentFilter"] = json!({"literal":{"id":id(100)}});
+        selected["projectFilter"] = json!({"literal":{"projectIdSelf":id(0)}});
+        for (options, has_status) in [
+            (vec![], false),
+            (vec![11], true),
+            (vec![11, 12], false),
+            (vec![11, 11], false),
+        ] {
+            let mut value = property(status, 11);
+            value["value"]["optionIds"] = json!(options.into_iter().map(id).collect::<Vec<_>>());
+            let mut ordinary = property(1, 11);
+            ordinary["value"]["optionIds"] = json!([id(11), id(12)]);
+            payload["user"]["soup"]["items"][0]["properties"] = json!([value, ordinary]);
+            write(&mut engine, &query, &Map::new(), &payload, VIEWER).await;
+            for (predicate, expected) in [
+                (literal(status, 11), has_status),
+                (json!({"not":literal(status,11)}), !has_status),
+                (literal(1, 12), true),
+            ] {
+                let mut filter = selected.clone();
+                filter["propertiesFilter"] = predicate;
+                let crate::SoupFilterCompileOutcome::Supported(compiled) =
+                    crate::compile_current_filter_request(filter, "UPDATED_AT", "DESC", 100)
+                        .unwrap()
+                else {
+                    panic!("status filters must compile")
+                };
+                let found = engine
+                    .reconcile_predicate_index(&compiled, &[])
+                    .await
+                    .unwrap()
+                    .value
+                    .keys;
+                assert_eq!(
+                    found,
+                    if expected {
+                        vec![document_key.clone()]
+                    } else {
+                        vec![]
+                    }
+                );
+            }
+        }
+        let vars = json!({"input": {"entityType":"TASK", "entityId":id(100), "propertyDefinitionId":id(status)}}).as_object().unwrap().clone();
+        write(
+            &mut engine,
+            SET,
+            &vars,
+            &json!({"setEntityProperty":property(status,11)}),
+            VIEWER,
+        )
+        .await;
+        let mut status_filter = selected.clone();
+        status_filter["propertiesFilter"] = literal(status, 11);
+        let crate::SoupFilterCompileOutcome::Supported(status_query) =
+            crate::compile_current_filter_request(status_filter, "UPDATED_AT", "DESC", 100)
+                .unwrap()
+        else {
+            panic!("status filter must compile")
+        };
+        assert_eq!(
+            engine
+                .reconcile_predicate_index(&status_query, &[])
+                .await
+                .unwrap()
+                .value
+                .keys,
+            vec![document_key.clone()]
+        );
+        let mut repeated = property(status, 11);
+        repeated["value"]["optionIds"] = json!([id(11), id(11)]);
+        let mutation_data = json!({"setEntityProperty":repeated});
+        let projections = augment_optimistic(
+            cache_core::meta::bundled_schema_ref(),
+            engine.storage(),
+            SET,
+            None,
+            &vars,
+            &mutation_data,
+            crate::optimistic_projection_mutations(&mutation_data, 0),
+        )
+        .await
+        .unwrap();
+        let queued = engine
+            .enqueue_optimistic_mutation_with_projections(
+                None,
+                BeginOptimisticWrite {
+                    client_metadata: None,
+                    identity_bindings: &[],
+                    uuid: "00000000-0000-7000-8000-000000000117",
+                    query: SET,
+                    operation_name: None,
+                    variables: &vars,
+                    data: &mutation_data,
+                    link_patches: &[],
+                    revalidations: &[],
+                    created_at_ms: 0,
+                },
+                MutationClaimRequest {
+                    owner: "runner".into(),
+                    now_ms: 0,
+                    lease_expires_at_ms: 1000,
+                },
+                projections,
+            )
+            .await
+            .unwrap();
+        assert!(
+            engine
+                .reconcile_predicate_index(&status_query, &[])
+                .await
+                .unwrap()
+                .value
+                .keys
+                .is_empty()
+        );
+        let InitialClaimOutcome::Claimed(claim) = queued.initial_claim else {
+            panic!("initial claim")
+        };
+        engine
+            .rollback_optimistic_write(
+                queued.transaction_id,
+                MutationClaimToken {
+                    owner: "runner".into(),
+                    generation: claim.lease_generation,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            engine
+                .reconcile_predicate_index(&status_query, &[])
+                .await
+                .unwrap()
+                .value
+                .keys,
+            vec![document_key.clone()]
+        );
+        let ProjectionState::Complete(mut old) = engine
+            .storage()
+            .load_projection_states(std::slice::from_ref(&document_key))
+            .await
+            .unwrap()
+            .pop()
+            .flatten()
+            .unwrap()
+        else {
+            panic!("full snapshot must produce complete facts")
+        };
+        old.profile = vocabulary::profile_v6();
+        engine
+            .write_query_with_registration_and_projections(
+                None,
+                None,
+                NetworkWrite {
+                    query: &query,
+                    operation_name: None,
+                    variables: &Map::new(),
+                    data: &payload,
+                    identity: Some(VIEWER),
+                },
+                vec![ProjectionMutation::Replace(old)],
+            )
+            .await
+            .unwrap();
+        drop(engine);
+        let mut engine = Engine::new(database.open("status-singleton").unwrap());
+        selected["propertiesFilter"] = literal(1, 12);
+        let crate::SoupFilterCompileOutcome::Supported(compiled) =
+            crate::compile_current_filter_request(selected, "UPDATED_AT", "DESC", 100).unwrap()
+        else {
+            panic!("property filters must compile")
+        };
+        assert!(
+            engine
+                .reconcile_predicate_index(&compiled, &[])
+                .await
+                .unwrap()
+                .value
+                .keys
+                .is_empty()
+        );
+        let partial = query.replace("properties {", "omitted: properties {");
+        let mut partial_payload = payload.clone();
+        partial_payload["user"]["soup"]["items"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("properties");
+        write(&mut engine, &partial, &Map::new(), &partial_payload, VIEWER).await;
+        assert!(
+            engine
+                .reconcile_predicate_index(&compiled, &[])
+                .await
+                .unwrap()
+                .value
+                .keys
+                .is_empty()
+        );
+        write(&mut engine, &query, &Map::new(), &payload, VIEWER).await;
+        assert_eq!(
+            engine
+                .reconcile_predicate_index(&compiled, &[])
+                .await
+                .unwrap()
+                .value
+                .keys,
+            vec![document_key.clone()]
+        );
+        partial_payload["user"]["soup"]["items"][0]["cacheProjection"] = json!(
+            soup_filter_projection::encode_cache_projection_supplement(
+                &soup_filter_projection::SoupCacheProjectionSupplement::document(
+                    document_key.clone(),
+                    false,
+                    true,
+                    vec![Uuid::from_u128(12)],
+                )
+            )
+            .unwrap()
+        );
+        write(&mut engine, &partial, &Map::new(), &partial_payload, VIEWER).await;
+        let state = engine
+            .storage()
+            .load_projection_states(&[document_key])
+            .await
+            .unwrap()
+            .pop()
+            .flatten();
+        assert!(matches!(state, Some(ProjectionState::Incomplete { .. })));
+    });
 }

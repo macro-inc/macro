@@ -261,11 +261,17 @@ fn sort_properties_by_display_name(properties: &mut [EntityPropertyWithDefinitio
     });
 }
 
-/// Validates and cleans select option values by deduplicating and filtering invalid IDs
+/// Clean ordinary selections while preserving every status definition's raw selection.
 fn validate_and_clean_select_option_value(
     property: &mut EntityPropertyWithDefinition,
     options: &[models_properties::service::property_option::PropertyOption],
+    is_status: bool,
 ) {
+    // Cleaning can turn [completed, unknown] into a valid completed selection.
+    // Preserve unknown IDs, duplicates, and ordering for tolerant task readers.
+    if is_status {
+        return;
+    }
     let Some(PropertyValue::SelectOption(option_ids)) = &property.value else {
         return;
     };
@@ -347,6 +353,7 @@ fn clear_stale_select_data(property: &mut EntityPropertyWithDefinition) {
 async fn attach_property_options(
     pool: &Pool<Postgres>,
     properties: &mut [EntityPropertyWithDefinition],
+    status_definitions: &HashSet<Uuid>,
 ) -> anyhow::Result<()> {
     // Collect select-type property IDs for batch fetch
     let property_ids_needing_options: Vec<Uuid> = properties
@@ -382,7 +389,11 @@ async fn attach_property_options(
                 .unwrap_or_default();
 
             property.options = Some(options.clone());
-            validate_and_clean_select_option_value(property, &options);
+            validate_and_clean_select_option_value(
+                property,
+                &options,
+                status_definitions.contains(&property.definition.id),
+            );
         } else {
             clear_stale_select_data(property);
         }
@@ -397,6 +408,7 @@ async fn attach_property_options(
 async fn attach_property_options_bulk(
     pool: &Pool<Postgres>,
     entity_properties_map: &mut HashMap<String, Vec<EntityPropertyWithDefinition>>,
+    status_definitions: &HashSet<Uuid>,
 ) -> anyhow::Result<()> {
     let property_ids_needing_options: HashSet<Uuid> = entity_properties_map
         .values()
@@ -428,7 +440,11 @@ async fn attach_property_options_bulk(
                     .get(&property.definition.id)
                     .cloned()
                     .unwrap_or_default();
-                validate_and_clean_select_option_value(property, &options);
+                validate_and_clean_select_option_value(
+                    property,
+                    &options,
+                    status_definitions.contains(&property.definition.id),
+                );
                 property.options = Some(options);
             } else {
                 clear_stale_select_data(property);
@@ -494,7 +510,8 @@ SELECT
     pd.specific_entity_type as "specific_entity_type: Option<EntityType>",
     pd.created_at as definition_created_at,
     pd.updated_at as definition_updated_at,
-    pd.is_system as definition_is_system
+    pd.is_system as definition_is_system,
+    pd.is_status as definition_is_status
 FROM entity_properties ep
 INNER JOIN property_definitions pd ON ep.property_definition_id = pd.id
 WHERE ep.entity_id = $1 AND ep.entity_type = $2
@@ -504,6 +521,12 @@ WHERE ep.entity_id = $1 AND ep.entity_type = $2
     )
     .fetch_all(pool)
     .await?;
+
+    let status_definitions: HashSet<_> = rows
+        .iter()
+        .filter(|row| row.definition_is_status)
+        .map(|row| row.property_definition_id)
+        .collect();
 
     let mut result: Vec<EntityPropertyWithDefinition> = rows
         .into_iter()
@@ -534,7 +557,7 @@ WHERE ep.entity_id = $1 AND ep.entity_type = $2
     sort_properties_by_display_name(&mut result);
 
     // Fetch and attach property options
-    attach_property_options(pool, &mut result).await?;
+    attach_property_options(pool, &mut result, &status_definitions).await?;
 
     Ok(result)
 }
@@ -574,7 +597,8 @@ SELECT
     pd.specific_entity_type as "specific_entity_type: Option<EntityType>",
     pd.created_at as definition_created_at,
     pd.updated_at as definition_updated_at,
-    pd.is_system as definition_is_system
+    pd.is_system as definition_is_system,
+    pd.is_status as definition_is_status
 FROM entity_properties ep
 INNER JOIN property_definitions pd ON ep.property_definition_id = pd.id
 WHERE (ep.entity_id, ep.entity_type) IN (
@@ -586,6 +610,12 @@ WHERE (ep.entity_id, ep.entity_type) IN (
     )
     .fetch_all(pool)
     .await?;
+
+    let status_definitions: HashSet<_> = rows
+        .iter()
+        .filter(|row| row.definition_is_status)
+        .map(|row| row.property_definition_id)
+        .collect();
 
     // Group by entity_id
     let mut entity_properties_map: HashMap<String, Vec<EntityPropertyWithDefinition>> =
@@ -624,7 +654,7 @@ WHERE (ep.entity_id, ep.entity_type) IN (
         sort_properties_by_display_name(properties);
     }
 
-    attach_property_options_bulk(pool, &mut entity_properties_map).await?;
+    attach_property_options_bulk(pool, &mut entity_properties_map, &status_definitions).await?;
 
     // Ensure all requested entity_ids are present in the result, even if they have no properties
     for entity_ref in entity_refs {
@@ -679,7 +709,8 @@ SELECT
     pd.specific_entity_type as "specific_entity_type: Option<EntityType>",
     pd.created_at as definition_created_at,
     pd.updated_at as definition_updated_at,
-    pd.is_system as definition_is_system
+    pd.is_system as definition_is_system,
+    pd.is_status as definition_is_status
 FROM entity_properties ep
 INNER JOIN property_definitions pd ON ep.property_definition_id = pd.id
 WHERE (ep.entity_id, ep.entity_type) IN (
@@ -705,6 +736,12 @@ AND (
     )
     .fetch_all(pool)
     .await?;
+
+    let status_definitions: HashSet<_> = rows
+        .iter()
+        .filter(|row| row.definition_is_status)
+        .map(|row| row.property_definition_id)
+        .collect();
 
     let mut entity_properties_map: HashMap<String, Vec<EntityPropertyWithDefinition>> =
         HashMap::new();
@@ -741,7 +778,7 @@ AND (
         sort_properties_by_display_name(properties);
     }
 
-    attach_property_options_bulk(pool, &mut entity_properties_map).await?;
+    attach_property_options_bulk(pool, &mut entity_properties_map, &status_definitions).await?;
 
     for entity_ref in entity_refs {
         entity_properties_map
@@ -766,6 +803,8 @@ pub struct IndexedEntityProperty {
     pub number_value: Option<f64>,
     /// Date value as epoch milliseconds (range + sort).
     pub date_value: Option<i64>,
+    /// The stored category of a single selected status-type option, if known.
+    pub status_category: Option<String>,
 }
 
 impl IndexedEntityProperty {
@@ -780,6 +819,7 @@ impl IndexedEntityProperty {
 fn flatten_property_for_index(
     property_definition_id: Uuid,
     values: Option<serde_json::Value>,
+    status_category: Option<String>,
 ) -> Option<IndexedEntityProperty> {
     let value = values?;
     if value.is_null() {
@@ -798,6 +838,7 @@ fn flatten_property_for_index(
     };
     let mut property = IndexedEntityProperty {
         definition_id: property_definition_id.to_string(),
+        status_category,
         ..Default::default()
     };
     match parsed {
@@ -836,7 +877,8 @@ pub async fn get_entity_properties_for_index(
         r#"
         SELECT
             property_definition_id,
-            values as "values: serde_json::Value"
+            values as "values: serde_json::Value",
+            status_category_from_value(values, property_definition_id) AS status_category
         FROM entity_properties
         WHERE entity_id = $1
           AND entity_type = $2
@@ -849,7 +891,9 @@ pub async fn get_entity_properties_for_index(
 
     Ok(rows
         .into_iter()
-        .filter_map(|row| flatten_property_for_index(row.property_definition_id, row.values))
+        .filter_map(|row| {
+            flatten_property_for_index(row.property_definition_id, row.values, row.status_category)
+        })
         .collect())
 }
 
@@ -949,7 +993,8 @@ pub async fn get_entity_properties_for_index_batch(
         SELECT
             entity_id,
             property_definition_id,
-            values as "values: serde_json::Value"
+            values as "values: serde_json::Value",
+            status_category_from_value(values, property_definition_id) AS status_category
         FROM entity_properties
         WHERE entity_id = ANY($1)
           AND entity_type = $2
@@ -962,7 +1007,8 @@ pub async fn get_entity_properties_for_index_batch(
 
     let mut result: HashMap<String, Vec<IndexedEntityProperty>> = HashMap::new();
     for row in rows {
-        let Some(property) = flatten_property_for_index(row.property_definition_id, row.values)
+        let Some(property) =
+            flatten_property_for_index(row.property_definition_id, row.values, row.status_category)
         else {
             continue;
         };

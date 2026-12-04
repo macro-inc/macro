@@ -112,6 +112,7 @@ fn document_args(document: EmailDocument, now_millis: EpochMillis) -> UpsertEmai
                 values: property.values,
                 number_value: property.number_value,
                 date_value: property.date_value,
+                status_category: None,
             })
             .collect(),
     }

@@ -31,11 +31,12 @@ use std::str::FromStr;
 
 use crate::domain::models::{NotifiedEntity, NotifiedSoupRequest};
 use crate::outbound::pg_soup_repo::candidate_gates::{
-    PER_CANDIDATE, channel_gate, channel_thread_gate, chat_gate, document_gate, email_gate,
-    implied_conjuncts_sql, includes_channels, includes_chats, includes_documents,
-    includes_email_threads, includes_initiatives, includes_projects, initiative_gate, project_gate,
-    uuid_guarded,
+    PER_CANDIDATE, begin_closed_status_snapshot, channel_gate, channel_thread_gate, chat_gate,
+    document_gate, email_gate, implied_conjuncts_sql, includes_channels, includes_chats,
+    includes_documents, includes_email_threads, includes_initiatives, includes_projects,
+    initiative_gate, project_gate, uuid_guarded,
 };
+use crate::outbound::pg_soup_repo::expanded::dynamic::needs_closed_task_status_ids;
 use crate::outbound::pg_soup_repo::expanded::dynamic::{
     build_notification_state_clause, build_properties_filter, calendar_event_filter_is_impossible,
     properties_filter_can_apply_to,
@@ -290,7 +291,13 @@ pub(super) fn included_types(req: &NotifiedSoupRequest<'_>) -> Vec<&'static str>
 fn build_query(filter: Option<&EntityFilterAst>) -> String {
     format!(
         include_str!("notified/query.sql"),
-        document_gate = document_gate(ID_SQL, filter),
+        document_gate = document_gate(
+            ID_SQL,
+            filter,
+            filter
+                .filter(|filter| needs_closed_task_status_ids(filter))
+                .map(|_| 9)
+        ),
         chat_gate = chat_gate(ID_SQL, filter),
         project_gate = project_gate(ID_SQL, filter),
         initiative_gate = initiative_gate(ID_SQL, filter),
@@ -329,6 +336,9 @@ pub(super) async fn notified_soup_page(
         return Ok(Vec::new());
     }
 
+    let (mut category_transaction, closed_status_ids) =
+        begin_closed_status_snapshot(db, req.filter).await?;
+
     let sql = build_query(req.filter);
 
     let after_ts = req.after.as_ref().map(|a| a.notified_at.naive_utc());
@@ -344,7 +354,8 @@ pub(super) async fn notified_soup_page(
         .map(|source| source.auth_entity.as_str())
         .collect();
 
-    sqlx::QueryBuilder::<sqlx::Postgres>::new(sql)
+    let mut builder = sqlx::QueryBuilder::<sqlx::Postgres>::new(sql);
+    let query = builder
         .build()
         .bind(req.user_id.as_ref())
         .bind(&types)
@@ -353,7 +364,13 @@ pub(super) async fn notified_soup_page(
         .bind(req.link_ids)
         .bind(req.limit as i64)
         .bind(&source_ids)
-        .bind(&source_auth_entities)
+        .bind(&source_auth_entities);
+    let query = if category_transaction.is_some() {
+        query.bind(&closed_status_ids)
+    } else {
+        query
+    };
+    let query = query
         // Unnamed statement, same reasoning as the expanded dynamic query:
         // the SQL text varies per filter shape, so a cached prepared
         // statement is rarely reused but would flip to a generic plan.
@@ -367,9 +384,14 @@ pub(super) async fn notified_soup_page(
                 entity: entity_type.with_entity_string(entity_id),
                 notified_at: notified_at.and_utc(),
             })
-        })
-        .fetch_all(db)
-        .await
+        });
+    if let Some(mut transaction) = category_transaction.take() {
+        let rows = query.fetch_all(&mut *transaction).await?;
+        transaction.commit().await?;
+        Ok(rows)
+    } else {
+        query.fetch_all(db).await
+    }
 }
 
 #[cfg(test)]

@@ -60,28 +60,61 @@ fn batches_preserve_order_duplicates_missing_keys_and_root_across_boundaries() {
 #[test]
 fn batch_uses_indexed_point_lookups_in_a_large_population() {
     block_on(async {
-        let mut storage = TursoStorage::open_in_memory("record-batch-cost").unwrap();
-        storage
-            .put_batch(
-                (0..10_000)
-                    .map(|index| (key(&format!("Thing:{index:05}")), record("value")))
-                    .collect(),
+        for count in [10_000, 20_000] {
+            let mut storage = TursoStorage::open_in_memory("record-batch-cost").unwrap();
+            storage
+                .put_batch(
+                    (0..count)
+                        .map(|index| {
+                            (
+                                key(&format!("GraphqlPropertyOption:{index:05}")),
+                                record("value"),
+                            )
+                        })
+                        .collect(),
+                )
+                .await
+                .unwrap();
+            let connection = storage.connection();
+            let parameters: Vec<_> = (0..BATCH_SIZE)
+                .flat_map(|index| {
+                    [
+                        text("GraphqlPropertyOption"),
+                        text(&format!("{:05}", index * 71)),
+                    ]
+                })
+                .collect();
+            let plan = driver::query(
+                &connection,
+                &format!("EXPLAIN QUERY PLAN {}", sql(BATCH_SIZE).as_str()),
+                parameters.clone(),
             )
-            .await
-            .unwrap();
-        let connection = storage.connection();
-        let mut statement = driver::prepare(&connection, &sql(BATCH_SIZE)).unwrap();
-        let parameters = (0..BATCH_SIZE)
-            .flat_map(|index| [text("Thing"), text(&format!("{:05}", index * 71))])
-            .collect();
-        let rows = driver::query_prepared(&mut statement, parameters).unwrap();
-        assert_eq!(rows.len(), BATCH_SIZE);
-        assert!(rows.iter().all(|row| matches!(&row[1], Value::Blob(_))));
-        let steps = statement.metrics().vm_steps;
-        assert!(
-            steps < BATCH_SIZE as u64 * 100,
-            "{steps} VM steps: expected indexed lookups"
-        );
+            .unwrap()
+            .iter()
+            .map(|row| required_text(row, 3).unwrap())
+            .collect::<Vec<_>>();
+            assert!(
+                plan.iter()
+                    .any(|node| node.contains("SEARCH r USING INDEX sqlite_autoindex_records_1")),
+                "{plan:?}"
+            );
+            assert!(
+                plan.iter().all(|node| !node.contains("SCAN r ")),
+                "{plan:?}"
+            );
+            let mut statement = driver::prepare(&connection, &sql(BATCH_SIZE)).unwrap();
+            let rows = driver::query_prepared(&mut statement, parameters).unwrap();
+            assert_eq!(rows.len(), BATCH_SIZE);
+            assert!(rows.iter().all(|row| matches!(&row[1], Value::Blob(_))));
+            let steps = statement.metrics().vm_steps;
+            println!(
+                "CATALOG_BATCH_COST rows={count} requested={BATCH_SIZE} vm_steps={steps} plan={plan:?}"
+            );
+            assert!(
+                steps < BATCH_SIZE as u64 * 100,
+                "{steps} VM steps: expected indexed lookups"
+            );
+        }
     });
 }
 

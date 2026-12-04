@@ -37,6 +37,11 @@ events to the `macro.properties` Kafka topic.
   `services/document_storage_service`, `services/agent_trigger_service`,
   `services/search_processing_service`.
 - Keep Soup sort/group SQL in Soup; property-definition authorization must be designed consistently across filters, grouping, and sorting, not added to one path.
+- Select generic option `status_category` in the existing option read and convert it through the database model; never add per-option or enrichment round trips.
+- Preserve raw selections for every `is_status` definition in single/bulk reads; never remove unknown IDs or duplicates before category validation.
+- Reject new task Status assignments outside this build's supported builtin IDs before option validation or persistence; keep unknown stored selections readable.
+- `transition_task_status` preserves same-category selections and selects a supported default for the requested category; catalog visibility and retirement policy belong to custom-status support.
+- Index categories for valid single selected status options on any entity type and definition; malformed selections and foreign-definition IDs stay unresolved.
 
 ## Recipes
 

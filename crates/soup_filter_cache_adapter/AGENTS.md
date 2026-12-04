@@ -101,6 +101,7 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   Exclude explicitly invalidated (`Dirty`) baseline rows in the queried scope
   unless an optimistic shadow takes precedence; an older reader must not undo
   authoritative first-page repair. Missing facts still retain server membership.
+- Rebuild `soup-flat-v7` task Status membership from raw property snapshots before canonicalization; never promote older property proof, and invalidate proof contradicted by a fresh capsule.
 
 - A thread may have Drafts/Sent previews with no All Mail preview (junk);
   keep those projections complete and let each tab apply its own membership.

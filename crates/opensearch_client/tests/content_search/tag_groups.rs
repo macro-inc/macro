@@ -142,6 +142,7 @@ fn properties(item: &Tagged) -> Vec<IndexedProperty> {
             values: tags.iter().map(|tag| tag.to_string()).collect(),
             number_value: None,
             date_value: None,
+            status_category: None,
         })
         .collect()
 }

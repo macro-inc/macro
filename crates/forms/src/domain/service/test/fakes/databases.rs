@@ -167,6 +167,7 @@ fn column_detail(
                 .iter()
                 .enumerate()
                 .map(|(order, (id, label))| PropertyOption {
+                    status_metadata: None,
                     id: *id.as_uuid(),
                     property_definition_id: definition_id,
                     display_order: i32::try_from(order).expect("few options"),

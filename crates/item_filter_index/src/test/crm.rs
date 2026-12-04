@@ -62,7 +62,7 @@ fn quick_access_companies_compile_to_visible_companies_by_viewed_updated() {
         &crm_only(),
         sorted(SoupIndexSort::ViewedUpdated, SortDirection::Desc, 500),
     );
-    assert_eq!(query.profile, vocabulary::profile_v6());
+    assert_eq!(query.profile, vocabulary::profile_v7());
     assert_eq!(
         query.partitions,
         vec![PartitionPredicate {

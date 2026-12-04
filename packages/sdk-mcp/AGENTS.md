@@ -40,9 +40,9 @@ can reach (add a `static byId` or exclude it).
 ## Checks
 
 From this directory, after `bun install --frozen-lockfile` at the root and in
-`packages/sdk`: `bun run type-check`, `bun run test`. A new or changed SDK
-method signature or hint tag changes the snapshots: review the diff, then
-`bunx vitest run -u`.
+`packages/sdk`: `bun run type-check`, `bun run test`. Regenerate snapshots after
+any SDK input-schema or hint change, including transitive generated types:
+review the diff, then run `bunx vitest run -u`.
 
 ## Gotchas
 

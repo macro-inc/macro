@@ -310,21 +310,46 @@ fn supplement_capsule_v2_native_golden_round_trip_is_deterministic() {
         supplement
     );
 
-    let status_supplement = SoupCacheProjectionSupplement::document(
-        document_key(id),
-        true,
-        false,
-        vec![Uuid::from_u128(11), Uuid::from_u128(12)],
-    );
-    let encoded = encode_cache_projection_supplement(&status_supplement).unwrap();
+    let encoded = "Agxzb3VwLWZsYXQtdjM4R3JhcGhxbFNvdXBEb2N1bWVudDowMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEIZG9jdW1lbnQBAAIQAAAAAAAAAAAAAAAAAAAACxAAAAAAAAAAAAAAAAAAAAAM";
+    let status_supplement = decode_cache_projection_supplement(encoded).unwrap();
     assert_eq!(
-        encoded,
-        "Agxzb3VwLWZsYXQtdjM4R3JhcGhxbFNvdXBEb2N1bWVudDowMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEIZG9jdW1lbnQBAAIQAAAAAAAAAAAAAAAAAAAACxAAAAAAAAAAAAAAAAAAAAAM"
+        status_supplement.status_option_ids(),
+        Some([Uuid::from_u128(11), Uuid::from_u128(12)].as_slice())
     );
     assert_eq!(
-        decode_cache_projection_supplement(&encoded).unwrap(),
-        status_supplement
+        encode_cache_projection_supplement(&status_supplement).unwrap(),
+        encoded
     );
+    let source = document(id, None);
+    let projected = compose_soup_flat_v3(
+        DirectProjectionInput {
+            record_key: document_key(id),
+            kind: SoupFlatEntityKind::Document,
+            id,
+            owner: source.owner_id.principal_id(),
+            project_id: None,
+            file_type: None,
+            created_at: source.created_at,
+            updated_at: source.updated_at,
+        },
+        Some(DocumentSubType::Task),
+        Some(&status_supplement),
+    )
+    .unwrap();
+    assert!(
+        !projected
+            .exact_facts
+            .iter()
+            .any(|fact| fact.attribute == vocabulary::task_status_option())
+    );
+    let mut malformed = projected;
+    for option in [11, 12] {
+        malformed.exact_facts.push(ExactFact {
+            attribute: vocabulary::task_status_option(),
+            value: ExactValue::new(Uuid::from_u128(option).as_bytes()).unwrap(),
+        });
+    }
+    assert!(validate_soup_flat_v3(&malformed).is_err());
 }
 
 #[test]
@@ -367,10 +392,7 @@ fn complete_v3_projection_contains_viewer_importance_and_status_facts() {
         false,
         vec![status_b, status_a, status_b],
     );
-    assert_eq!(
-        supplement.status_option_ids(),
-        Some([status_a, status_b].as_slice())
-    );
+    assert_eq!(supplement.status_option_ids(), Some([].as_slice()));
 
     let projection = compose_soup_flat_v3(
         DirectProjectionInput {
@@ -397,7 +419,7 @@ fn complete_v3_projection_contains_viewer_importance_and_status_facts() {
         .filter(|fact| fact.attribute == vocabulary::task_status_option())
         .map(|fact| fact.value.as_bytes())
         .collect::<Vec<_>>();
-    assert_eq!(statuses, vec![status_a.as_bytes(), status_b.as_bytes()]);
+    assert!(statuses.is_empty());
 
     let mut missing_importance = projection;
     missing_importance

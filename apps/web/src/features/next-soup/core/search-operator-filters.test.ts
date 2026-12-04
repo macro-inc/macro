@@ -1,5 +1,7 @@
 import type * as FeatureFlags from '@core/constant/featureFlags';
+import type { EntityData } from '@entity';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { entityMatchesQuery } from '../filters/query-filters';
 
 const flags = vi.hoisted(() => ({ calendarSearch: true }));
 
@@ -8,8 +10,10 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   isCalendarSearchUiEnabled: () => flags.calendarSearch,
 }));
 
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
-import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '../../property/identifiers';
 import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
   bothGraphqlFilterTrees,
@@ -99,6 +103,152 @@ const pinned = (tree: unknown, negated = false): boolean => {
   return Object.values(node).some((child) => pinned(child, negated));
 };
 
+it('keeps semantic status aliases category-aware while canonical tokens stay exact', () => {
+  const id = '00000000-0000-0000-0000-000000000081';
+  const categories = new Map([[id, 'completed' as const]]);
+  const filters = searchOperatorFilters(
+    readSearchOperators(splitSearchTerms('status:done'), true),
+    {
+      ...LOOKUP,
+      taskStatusCategories: categories,
+    }
+  );
+  expect(filters.state.task.status).toContain(id);
+  const query = searchOperatorQuery(filters);
+  expect(query.taskStatusCategories).toEqual({ include: ['completed'] });
+  const exact = searchOperatorFilters(
+    readSearchOperators(splitSearchTerms('status:completed'), true),
+    { ...LOOKUP, taskStatusCategories: categories }
+  );
+  expect(exact.state.task.status).toEqual([
+    PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+  ]);
+  const mixed = searchOperatorFilters(
+    readSearchOperators(
+      splitSearchTerms('status:in_progress OR status:done'),
+      true
+    ),
+    { ...LOOKUP, taskStatusCategories: categories }
+  );
+  expect(mixed.state.task.status).toEqual(
+    expect.arrayContaining([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS, id])
+  );
+  const repeated = searchOperatorFilters(
+    readSearchOperators(splitSearchTerms('status:done status:completed'), true),
+    { ...LOOKUP, taskStatusCategories: categories }
+  );
+  expect(repeated.state.task.status).toEqual([
+    PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+    id,
+  ]);
+  expect(
+    JSON.stringify(compileGraphqlFilterTrees(queryStateFrom(query), categories))
+  ).toContain(id);
+});
+
+it('intersects a semantic status operator with a saved exact status', () => {
+  const status = {
+    propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+    type: 'select' as const,
+    value: 'custom-finished',
+  };
+  const state = queryStateFrom({ include: { properties: [status] } });
+  const combined = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:done'))
+  );
+
+  expect(combined.include.properties).toEqual([status]);
+  expect(combined.taskStatusCategories).toEqual({
+    include: ['completed'],
+    exclude: [],
+  });
+  expect(state.include.properties).toEqual([status]);
+});
+
+it('retains an exact status when semantic status and priority operators combine', () => {
+  const status = {
+    propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+    type: 'select' as const,
+    value: 'custom-finished',
+  };
+  const state = queryStateFrom({ include: { properties: [status] } });
+  const combined = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:done priority:low'))
+  );
+
+  expect(combined.include.properties).toEqual(expect.arrayContaining([status]));
+  expect(combined.taskStatusCategories?.include).toEqual(['completed']);
+});
+
+it('lets an explicit status operator replace a stored exact-status view condition', () => {
+  const state = queryStateFrom({
+    include: {
+      properties: [
+        {
+          propertyId: '00000001-0000-0000-0000-000000000002',
+          type: 'select',
+          value: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const combined = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:in-progress'))
+  );
+  expect(
+    combined.include.properties?.map((property) => property.value)
+  ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
+  expect(combined.taskStatusCategories?.include).toBeUndefined();
+});
+
+it('admits only the exact operator status while retaining the view owner filter', () => {
+  const state = queryStateFrom({
+    include: {
+      subType: ['task'],
+      documentOwnerId: ['owner'],
+      properties: [
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+          type: 'select',
+          value: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const effective = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:in-progress'))
+  );
+  const task = {
+    type: 'document',
+    id: 'task',
+    name: 'task',
+    fileType: 'md',
+    ownerId: 'owner',
+    subType: { type: 'task' },
+    properties: [
+      {
+        definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+        value: {
+          type: 'SelectOption',
+          value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
+        },
+      },
+    ],
+  } as EntityData;
+
+  expect(entityMatchesQuery(task, state)).toBe(false);
+  expect(entityMatchesQuery(task, effective)).toBe(true);
+  expect(entityMatchesQuery({ ...task, ownerId: 'other' }, effective)).toBe(
+    false
+  );
+  expect(effective.taskStatusCategories?.include).toBeUndefined();
+});
 describe('searchOperatorQuery', () => {
   afterEach(() => {
     flags.calendarSearch = true;

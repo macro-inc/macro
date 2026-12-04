@@ -1,3 +1,4 @@
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
 import {
   formatBoolean,
@@ -58,7 +59,11 @@ export function selectOptionEntries(
     .filter((id): id is string => typeof id === 'string')
     .flatMap((id) => {
       const option = definition?.options?.find((o) => o.id === id);
-      if (!option) return [];
+      if (!option) {
+        return definition?.id === SYSTEM_PROPERTY_IDS.STATUS
+          ? [{ id, label: 'Unavailable status', color: null }]
+          : [];
+      }
       return [
         { id, label: formatOptionValue(option), color: option.color ?? null },
       ];
@@ -121,7 +126,10 @@ export function propertyValueLabel(
         .filter((id): id is string => typeof id === 'string')
         .map((id) => {
           const option = definition?.options?.find((o) => o.id === id);
-          return option ? formatOptionValue(option) : undefined;
+          if (option) return formatOptionValue(option);
+          return definition?.id === SYSTEM_PROPERTY_IDS.STATUS
+            ? 'Unavailable status'
+            : undefined;
         })
         .filter((label): label is string => label !== undefined);
       return labels.length > 0 ? labels.join(', ') : undefined;

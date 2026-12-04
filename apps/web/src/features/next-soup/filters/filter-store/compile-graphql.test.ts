@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { jsonDepth } from '@queries/soup/graphql/filter-ast';
 import {
   type CorpusEntry,
@@ -625,4 +626,43 @@ describe('the recorded Soup input corpus', () => {
       ).toBe(JSON.stringify(JSON.parse(entry.json!).initial.filters));
     }
   });
+});
+
+it('compiles category intent from the current catalog without widening exact selections', () => {
+  const exact = '00000000-0000-0000-0000-000000000011';
+  const custom = '00000000-0000-0000-0000-000000000012';
+  const categories = new Map([[custom, 'completed' as const]]);
+  const state = queryStateFrom({
+    include: {
+      properties: [
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+          type: 'select',
+          value: exact,
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const tree = compileGraphqlFilterTrees(state, categories).propf;
+  expect(tree?.op).toBe('and');
+  expect(JSON.stringify(tree)).toContain(exact);
+  expect(JSON.stringify(tree)).toContain(custom);
+  expect(state.include.properties?.map((property) => property.value)).toEqual([
+    exact,
+  ]);
+  categories.clear();
+  expect(
+    JSON.stringify(compileGraphqlFilterTrees(state, categories))
+  ).not.toContain(custom);
+});
+
+it('keeps an empty positive category expansion as a match-nothing condition', () => {
+  const state = queryStateFrom({
+    taskStatusCategories: { include: ['backlog'] },
+  });
+  expect(compileGraphqlFilterTrees(state, new Map()).propf).toBeDefined();
+  expect(
+    JSON.stringify(compileGraphqlFilterTrees(state, new Map()).propf)
+  ).toContain(NIL_UUID);
 });

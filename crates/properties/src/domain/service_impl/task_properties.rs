@@ -12,15 +12,44 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::EntityType;
 use models_properties::api::requests::SetPropertyValue;
+use models_properties::service::property_change_source::PropertyChangeSource;
 use models_properties::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use models_properties::shared::EntityReference;
-use system_properties::SystemPropertyKey;
+use models_properties::shared::status::StatusCategory;
+use system_properties::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use crate::domain::error::PropertiesErr;
 use crate::domain::model::{EditReceipt, PropertyAccessReceiptExt, TaskAssignedNotification};
 use crate::domain::ports::{NotificationService, PermissionService, PropertiesRepo};
+use crate::domain::service::PropertiesService;
 use crate::domain::service_impl::PropertiesServiceImpl;
+
+/// Preserve an exact selection when it already has the requested category.
+fn resolve_status_transition(
+    current: Option<Uuid>,
+    requested: StatusCategory,
+    statuses: &[(Uuid, StatusCategory)],
+    defaults: &[(StatusCategory, Uuid)],
+) -> Result<Option<Uuid>, PropertiesErr> {
+    if current
+        .and_then(|id| statuses.iter().find(|(status_id, _)| *status_id == id))
+        .is_some_and(|(_, category)| *category == requested)
+    {
+        return Ok(None);
+    }
+    let target = defaults
+        .iter()
+        .find(|(category, _)| *category == requested)
+        .map(|(_, id)| *id)
+        .filter(|id| {
+            statuses
+                .iter()
+                .any(|(status_id, category)| status_id == id && *category == requested)
+        })
+        .ok_or(PropertiesErr::StatusActionUnavailable)?;
+    Ok(Some(target))
+}
 
 impl<R, P, N, B> PropertiesServiceImpl<R, P, N, B>
 where
@@ -30,6 +59,64 @@ where
     B: MacroEventBroker,
     anyhow::Error: From<R::Err> + From<P::Err> + From<N::Err>,
 {
+    /// Use one task catalog for semantic transitions; exact-ID writes stay separate.
+    #[tracing::instrument(name = "task_status.transition", skip_all, fields(task_id = %access.entity_id(), category = category.as_ref()), err)]
+    pub(super) async fn perform_task_status_transition(
+        &self,
+        access: &EditReceipt,
+        category: StatusCategory,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<bool, PropertiesErr> {
+        let subject = self.resolve_subject(access).await?;
+        if subject.storage_entity_type != EntityType::Task {
+            return Err(PropertiesErr::Validation(
+                "Status transitions require a task".into(),
+            ));
+        }
+        let current = self
+            .repository
+            .get_entity_property_value(
+                access.entity_id(),
+                EntityType::Task,
+                SystemPropertyKey::STATUS_UUID,
+            )
+            .await
+            .map_err(anyhow::Error::from)?;
+        let current = match current {
+            Some(PropertyValue::SelectOption(ids)) if ids.len() == 1 => ids.first().copied(),
+            _ => None,
+        };
+        let options = self
+            .repository
+            .get_property_options(SystemPropertyKey::STATUS_UUID)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let statuses: Vec<_> = options
+            .into_iter()
+            .filter_map(|option| {
+                let metadata = option.status_metadata?;
+                Some((option.id, metadata.category))
+            })
+            .collect();
+        // Until team configuration is enabled, each system category uses its permanent builtin.
+        let defaults: Vec<_> = StatusOption::ALL
+            .iter()
+            .map(|status| (status.category(), status.uuid()))
+            .collect();
+        let Some(target) = resolve_status_transition(current, category, &statuses, &defaults)?
+        else {
+            return Ok(false);
+        };
+        self.set_entity_property_with_source(
+            access,
+            SystemPropertyKey::STATUS_UUID,
+            Some(SetPropertyValue::SelectOption { option_id: target }),
+            source,
+        )
+        .await?;
+        Ok(true)
+    }
+
     /// Share the initiative through its owner domain before persisting assignees.
     /// Clearing responsibility leaves previously granted edit access intact,
     /// just as task assignment does.

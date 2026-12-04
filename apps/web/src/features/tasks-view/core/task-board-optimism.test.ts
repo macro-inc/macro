@@ -1,4 +1,3 @@
-import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import type { TaskBoardColumn, TaskBoardTask } from './task-board';
 import {
@@ -48,26 +47,28 @@ describe('optimistic task placements', () => {
     }
   );
 
-  it('keeps a task neutral immediately when moved into a closed status', () => {
-    for (const status of [
-      PROPERTY_OPTION_IDS.STATUS.COMPLETED,
-      PROPERTY_OPTION_IDS.STATUS.CANCELED,
-    ]) {
+  it('uses the resolved closed state when moving a task', () => {
+    for (const completed of [true, false]) {
       expect(
-        movedTask(task, 'status', {
-          id: task.id,
-          fromLane: 'todo',
-          toLane: status,
-        }).closed
+        movedTask(
+          task,
+          'status',
+          {
+            id: task.id,
+            fromLane: 'todo',
+            toLane: 'closed-status',
+          },
+          { closed: true, completed }
+        ).closed
       ).toBe(true);
     }
   });
 
-  it('removes urgency when reopening a status-only closed task, but retains subtype completion', () => {
+  it('uses the destination category rather than a stale subtype completion flag', () => {
     const move = {
       id: task.id,
-      fromLane: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
-      toLane: 'todo',
+      fromLane: 'completed-status',
+      toLane: 'unstarted-status',
     };
     expect(
       movedTask(
@@ -87,7 +88,7 @@ describe('optimistic task placements', () => {
         'status',
         move
       ).closed
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('preserves other assignees, deduplicates destinations, and adjusts loaded counts once', () => {

@@ -20,6 +20,12 @@ pub(super) struct Changes {
     values: BTreeMap<Uuid, Result<Vec<ExactFact>, ()>>,
 }
 impl Changes {
+    pub(super) fn refreshes_task_status(&self) -> bool {
+        self.snapshot.is_some()
+            || self
+                .values
+                .contains_key(&item_filter_index::STATUS_PROPERTY_DEFINITION_ID)
+    }
     pub(super) fn apply(&self, base: Option<Vec<ExactFact>>) -> Option<Vec<ExactFact>> {
         let favorite = self.favorite.map(favorite_fact).or_else(|| {
             base.as_ref()?
@@ -41,7 +47,11 @@ impl Changes {
         }
         Some(result)
     }
-    pub(super) fn patches(&self, base: &[ExactFact]) -> Option<Vec<ExactAttributePatch>> {
+    pub(super) fn patches(
+        &self,
+        base: &[ExactFact],
+        task: bool,
+    ) -> Option<Vec<ExactAttributePatch>> {
         let mut selected = BTreeSet::new();
         let mut values = Vec::new();
         if let Some(snapshot) = &self.snapshot {
@@ -64,6 +74,20 @@ impl Changes {
             values.retain(|fact| !attributes.contains(&fact.attribute));
             selected.extend(attributes);
             values.extend(value.iter().cloned());
+        }
+        let status = facts::select_attribute(item_filter_index::STATUS_PROPERTY_DEFINITION_ID);
+        if task && selected.contains(&status) {
+            normalize_task_status_properties(&mut values);
+            let status_values = values
+                .iter()
+                .filter(|fact| fact.attribute == status)
+                .map(|fact| ExactFact {
+                    attribute: vocabulary::task_status_option(),
+                    value: fact.value.clone(),
+                })
+                .collect::<Vec<_>>();
+            selected.insert(vocabulary::task_status_option());
+            values.extend(status_values);
         }
         Some(
             selected
@@ -302,7 +326,7 @@ async fn owners<S: DurableRead>(
     let mut result = Vec::new();
     for (profile, partitions, sort) in [
         (
-            vocabulary::profile_v6(),
+            vocabulary::profile_v7(),
             vec![
                 vocabulary::document_partition(),
                 vocabulary::project_partition(),

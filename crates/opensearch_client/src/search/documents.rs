@@ -97,6 +97,29 @@ pub struct PropertyFilterArg {
     pub has_date: Option<bool>,
 }
 
+/// Task-only status conditions; inclusions within one condition are alternatives.
+#[derive(Debug, Default, Clone)]
+pub struct TaskStatusFilterArg {
+    /// Semantic categories included by this condition.
+    pub include_categories: Vec<String>,
+    /// Exact status options included by this condition.
+    pub include_options: Vec<String>,
+    /// Categories excluded unless explicitly included.
+    pub exclude_categories: Vec<String>,
+    /// Exact options excluded unless explicitly included.
+    pub exclude_options: Vec<String>,
+}
+
+impl TaskStatusFilterArg {
+    /// Whether this condition imposes no status restriction.
+    pub fn is_empty(&self) -> bool {
+        self.include_categories.is_empty()
+            && self.include_options.is_empty()
+            && self.exclude_categories.is_empty()
+            && self.exclude_options.is_empty()
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct DocumentSearchConfig;
 
@@ -115,6 +138,7 @@ pub(crate) struct DocumentQueryBuilder {
     excluded_sub_types: Vec<String>,
     mode: DocumentSearchMode,
     property_filters: Vec<PropertyFilterArg>,
+    task_status_filters: Vec<TaskStatusFilterArg>,
     excluded_property_filters: Vec<PropertyFilterArg>,
     excluded_owner_ids: Vec<String>,
     tag_groups: Vec<Vec<String>>,
@@ -129,6 +153,7 @@ impl DocumentQueryBuilder {
             excluded_sub_types: Vec::new(),
             mode: DocumentSearchMode::default(),
             property_filters: Vec::new(),
+            task_status_filters: Vec::new(),
             excluded_property_filters: Vec::new(),
             excluded_owner_ids: Vec::new(),
             tag_groups: Vec::new(),
@@ -170,6 +195,10 @@ impl DocumentQueryBuilder {
         self
     }
 
+    pub fn task_status_filters(mut self, filters: Vec<TaskStatusFilterArg>) -> Self {
+        self.task_status_filters = filters;
+        self
+    }
     /// Leaves out the documents that meet any of these property filters.
     pub fn excluded_property_filters(
         mut self,
@@ -246,6 +275,11 @@ impl DocumentQueryBuilder {
                 bool_query.filter(nested);
             }
         }
+        apply_task_status_filters(
+            &mut bool_query,
+            &self.task_status_filters,
+            &self.property_filters,
+        );
         for filter in &self.excluded_property_filters {
             if let Some(nested) = build_property_filter(filter) {
                 bool_query.must_not(nested);
@@ -448,6 +482,88 @@ impl DocumentQueryBuilder {
     }
 }
 
+const STATUS_DEFINITION_ID: &str = "00000001-0000-0000-0000-000000000002";
+
+fn status_query<'a>() -> BoolQueryBuilder<'a> {
+    let mut query = BoolQueryBuilder::new();
+    query.filter(QueryType::term(
+        "properties.definition_id",
+        STATUS_DEFINITION_ID.to_string(),
+    ));
+    query
+}
+
+fn nested_status<'a>(query: BoolQueryBuilder<'a>) -> QueryType<'a> {
+    NestedQuery::new(PROPERTIES_PATH, query.build().into())
+        .ignore_unmapped(true)
+        .into()
+}
+
+fn apply_task_status_filters<'a>(
+    query: &mut BoolQueryBuilder<'a>,
+    filters: &[TaskStatusFilterArg],
+    properties: &[PropertyFilterArg],
+) {
+    if filters.iter().all(TaskStatusFilterArg::is_empty) {
+        return;
+    }
+    query.filter(QueryType::term("sub_type", "task".to_string()));
+    let explicit: Vec<String> = properties
+        .iter()
+        .filter(|property| property.definition_id == STATUS_DEFINITION_ID)
+        .flat_map(|property| property.values.iter().cloned())
+        .chain(
+            filters
+                .iter()
+                .flat_map(|filter| filter.include_options.iter().cloned()),
+        )
+        .collect();
+    for filter in filters {
+        if !filter.include_categories.is_empty() || !filter.include_options.is_empty() {
+            let mut included = status_query();
+            included.minimum_should_match(1);
+            if !filter.include_categories.is_empty() {
+                included.should(QueryType::terms(
+                    "properties.status_category",
+                    filter.include_categories.clone(),
+                ));
+            }
+            if !filter.include_options.is_empty() {
+                included.should(QueryType::terms(
+                    "properties.values",
+                    filter.include_options.clone(),
+                ));
+            }
+            query.filter(nested_status(included));
+        }
+        let categories: Vec<String> = filter
+            .exclude_categories
+            .iter()
+            .filter(|category| !filter.include_categories.contains(category))
+            .cloned()
+            .collect();
+        if !categories.is_empty() {
+            let mut excluded = status_query();
+            excluded.filter(QueryType::terms("properties.status_category", categories));
+            if !explicit.is_empty() {
+                excluded.must_not(QueryType::terms("properties.values", explicit.clone()));
+            }
+            query.must_not(nested_status(excluded));
+        }
+        let options: Vec<String> = filter
+            .exclude_options
+            .iter()
+            .filter(|option| !explicit.contains(option))
+            .cloned()
+            .collect();
+        if !options.is_empty() {
+            let mut excluded = status_query();
+            excluded.filter(QueryType::terms("properties.values", options));
+            query.must_not(nested_status(excluded));
+        }
+    }
+}
+
 /// Build a `nested` query over `properties` for one property filter:
 /// a parent matches when it has a nested entry with `definition_id` equal to
 /// the filter's id AND `values` containing any of the filter's values.
@@ -576,6 +692,8 @@ pub struct DocumentSearchArgs {
     pub excluded_sub_types: Vec<String>,
     pub mode: DocumentSearchMode,
     pub property_filters: Vec<PropertyFilterArg>,
+    /// Semantic task status conditions, applied only to tasks.
+    pub task_status_filters: Vec<TaskStatusFilterArg>,
     /// Property filters a hit must meet none of.
     pub excluded_property_filters: Vec<PropertyFilterArg>,
     /// Owners whose documents are left out.
@@ -598,6 +716,7 @@ impl From<DocumentSearchArgs> for DocumentQueryBuilder {
             .excluded_sub_types(args.excluded_sub_types)
             .mode(args.mode)
             .property_filters(args.property_filters)
+            .task_status_filters(args.task_status_filters)
             .excluded_property_filters(args.excluded_property_filters)
             .excluded_owner_ids(args.excluded_owner_ids)
             .tag_groups(args.tag_groups)

@@ -41,6 +41,7 @@ soup, ai_tools, memory, channels, email, scheduled actions): frecency
 ## Gotchas
 
 - Treat DATE property literals as non-matches; keep DATE filtering on Soup or OpenSearch instead of frecency.
+- Classify task completion from the selected option's stored category; the open-work filter excludes completed and canceled, never labels or one builtin UUID.
 
 ## Related
 

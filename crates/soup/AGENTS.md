@@ -179,6 +179,11 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
 - `expanded/` vs `unexpanded/` queries exist because hydrating full entities
   is expensive — don't widen `unexpanded` to return hydrated data; add a new
   `expanded` path instead.
+- Task completion in expanded and by-ID Soup reads uses the stored status
+  category, not the builtin Completed ID. Touched, notified, and attention candidates share the bounded closed-ID snapshot while preserving caller timeouts, with no correlated per-row category lookup. The unexpanded cursor materializes
+  its page before decoding status categories; keep that per-option lookup
+  after the page limit. `IncludeCbmAtmNc` excludes both completed and canceled
+  tasks while leaving unknown status unresolved.
 - Extend the existing dynamic query for property sorts and date-range groups; do not rebuild its source UNION in a candidate pipeline.
 - Keep property definition IDs unchecked like existing filters/grouping; enforce item visibility through the existing source access gates.
 - Order property pages by typed key with explicit ASC/DESC and NULLS LAST, then update timestamp and descending ID; keep timestamp SQL unchanged.
@@ -194,6 +199,7 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
 - Those statistics list only the largest sources and estimate every other one at the table's average, so a caller in a few hundred channels was planned as a hash join over a scan of every live document. The document arm counts the caller's document grants first (`DocumentGrants::count`, up to `COUNTED_DOCUMENT_GRANTS`) and, under the limit, reads the distinct granted ids behind an `OFFSET 0` fence with the count as the `LIMIT` (`counted_document_access_semi_join`): a constant `LIMIT` is the estimate Postgres takes as given. `begin_dynamic_query` opens a `REPEATABLE READ` transaction so the count and the gate read the same rows and the `LIMIT` never drops one. Keep the fence: `DISTINCT ... LIMIT` without it walked an entity-ordered index over all of `entity_access`. Callers over the limit, named-id arms, and arms that require a folder or a notification (`requires_a_folder_or_notification`, which Postgres reads from those few documents first) keep the estimated gate; chat and project arms keep it too, their tables being small enough to scan. Re-measure on a production-size seed with `source_id` statistics pinned to production's per-source estimate before changing the limit or the exceptions.
 - A document arm whose filter admits only ids it names, at most `MAX_NAMED_CANDIDATES` of them (`named_document_bound`: CRM Tasks, Notes, References) checks access after its own filters (`DocumentArmAccess::AfterFilters`): the candidates and their sub-type, file-type and property filters sit behind an `OFFSET 0` fence, the `properties_filter` `EXISTS` run once per candidate (`PropertyProbe::PerCandidate`) instead of as a bitmap over every row the property holds (a `DocumentLiteral::Property` inside the document filter keeps `PropertyProbe::Planned`), and each survivor probes `entity_access` by uuid over its two partial unique indexes, in page order and past the cursor so a flat timestamp page stops at its `LIMIT`. Broad arms and longer lists keep the semi-join. An id OR'ed with any other literal does not bound the arm.
 - OR'ed select options of one definition and entity type render as one `EXISTS` over `?| ARRAY[...]` (`option_membership_predicate`), always fenced with `PER_CANDIDATE` whatever the `PropertyProbe`: unfenced, Postgres pulls that single `EXISTS` up into a semi-join and drives a broad list (the Tasks view, every task by status) from the property index's matches across every entity, about ten times slower warm and a full read of every matching task cold.
+- Match task Status filters and hydration facts only against well-formed single selections; use `status_option_id` for projected IDs, preserve ordinary multiselect membership, and keep the JSON membership condition indexable.
 - Read grouping/sort definition types through uncorrelated scalar lookups; join grouping options once outside the value expansion and preserve missing-option groups.
 - Build option-sort order maps with an uncorrelated `jsonb_object_agg` lookup using the sort definition bind; ignore unknown option IDs and keep unknown-only values missing.
 - Materialize grouped `TopItems` only for property sorts so the sort key is computed before multi-value group expansion; leave timestamp CTEs inlineable.
@@ -216,6 +222,7 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   Feed tests load `fixtures/source_items_triggers.sql` first, which installs
   the triggers whatever the migrations did and marks the empty table
   backfilled. Rollout: `SOURCE_ITEMS_ROLLOUT.md`.
+- Resolve `IncludeCbmAtmNc` closed IDs once per repeatable-read request from at most 101 system Status options, reject catalogs over 100, and bind the snapshot before document-ID arrays; skip the lookup on unrelated filters and replace this A/B guard with scoped catalogs before custom writes.
 - `candidate_gates.rs` encodes access-gate SQL shared across repo queries;
   changing it changes what every entity kind can return.
 - Keep the notified feed's notification lookup behind a lateral `OFFSET 0`

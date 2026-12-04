@@ -8,7 +8,8 @@ split into three layers plus a `shared` layer used by all of them.
 
 ## Start here
 
-- `src/shared/`: `EntityType`, `DataType`, `EntityReference`, `PropertyOwner`
+- `src/shared/`: `EntityType`, `DataType`, `EntityReference`, `PropertyOwner`,
+  and `status.rs` (generic categories and category-only option metadata) plus `task_status.rs` (builtin task identities)
   — used by every layer below.
 - `src/db/`: database-row types (`entity_property.rs`,
   `property_definition.rs`, `property_option.rs`) — used only by the
@@ -50,6 +51,7 @@ split into three layers plus a `shared` layer used by all of them.
 
 - Respect the layering: `api` types convert from `service` types, which
   convert from `db` types — don't reach from `api` straight into `db`.
+- Share the fixed category vocabulary through `shared::status`; option `status` contains only `category`, while task builtin identities remain in `shared::task_status`.
 
 ## Related
 

@@ -26,6 +26,7 @@ fn tag_set(
         property_options: labels
             .iter()
             .map(|(id, label)| PropertyOption {
+                status_metadata: None,
                 id: *id,
                 property_definition_id: definition_id,
                 display_order: 0,
