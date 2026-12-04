@@ -1,0 +1,149 @@
+//! Which label catalog inbox sync works from.
+//!
+//! Pushes work from the stored catalog. Gmail's own is read again when a
+//! message names a label the stored catalog lacks, and otherwise at most once
+//! per mailbox every [`CATALOG_REFRESH_EVERY`], for the renames and deletions
+//! Gmail's history doesn't record.
+
+use super::super::telemetry::span_int;
+use super::*;
+use models_email::service::label::system_labels;
+use std::collections::BTreeSet;
+use std::time::Duration;
+use tracing::field;
+
+/// How long the stored catalog serves pushes before Gmail's is read again.
+pub const CATALOG_REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Refreshes the stored catalog from Gmail when this mailbox's window has
+/// passed. It never fails the push: a refresh that can't run leaves the stored
+/// catalog in place until the next window.
+#[tracing::instrument(
+    name = "inbox_sync.label_catalog_refresh",
+    skip_all,
+    fields(link_id = %link.id, catalog.refresh = field::Empty)
+)]
+pub(super) async fn refresh_if_due<L, R, G, Q, E>(ctx: &InboxSyncService<L, R, G, Q, E>, link: &Link)
+where
+    R: InboxSyncCatalog,
+    G: InboxSyncImportGmail,
+    Q: InboxSyncQueue,
+    E: InboxSyncCatalogRefresh,
+{
+    let span = tracing::Span::current();
+    match ctx
+        .effects
+        .claim_catalog_refresh(link.id, CATALOG_REFRESH_EVERY)
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            span.record("catalog.refresh", "not_due");
+            return;
+        }
+        Err(error) => {
+            span.record("catalog.refresh", "claim_failed");
+            tracing::warn!(error = ?error, "could not claim the label catalog refresh; the stored catalog stays");
+            return;
+        }
+    }
+
+    match refresh(ctx, link).await {
+        Ok(()) => {
+            span.record("catalog.refresh", "refreshed");
+        }
+        Err(error) => {
+            span.record("catalog.refresh", "failed");
+            tracing::warn!(error = ?error, "could not refresh the label catalog; the stored catalog stays");
+        }
+    }
+}
+
+/// Makes sure the stored catalog holds every user label `labels` names before
+/// a message carrying them is stored, reading Gmail's catalog when one is new.
+/// A label missing from the catalog would otherwise be dropped from the
+/// message.
+#[tracing::instrument(
+    name = "inbox_sync.label_catalog_lookup",
+    skip_all,
+    fields(link_id = %link.id, catalog.lookup = field::Empty, labels.unknown = field::Empty)
+)]
+pub(super) async fn cover_labels<'a, L, R, G, Q, E>(
+    ctx: &InboxSyncService<L, R, G, Q, E>,
+    link: &Link,
+    labels: impl IntoIterator<Item = &'a str>,
+    operation: impl FnOnce() -> InboxSyncOperation,
+) -> result::Result<(), ProcessingError>
+where
+    R: InboxSyncCatalog,
+    G: InboxSyncImportGmail,
+    Q: InboxSyncQueue,
+{
+    let span = tracing::Span::current();
+    let named: BTreeSet<&str> = labels
+        .into_iter()
+        .filter(|label| !system_labels::is_system(label))
+        .collect();
+    if named.is_empty() {
+        span.record("catalog.lookup", "skipped");
+        return Ok(());
+    }
+
+    let stored = ctx
+        .repository
+        .stored_catalog(link.id)
+        .await
+        .map_err(|e| {
+            ProcessingError::Retryable(DetailedError {
+                reason: FailureReason::DatabaseQueryFailed,
+                source: e
+                    .into_original()
+                    .context("Failed to read the stored label catalog"),
+            })
+        })?;
+    let unknown = named
+        .iter()
+        .filter(|label| !stored.iter().any(|known| known.provider_label_id == **label))
+        .count();
+    if unknown == 0 {
+        span.record("catalog.lookup", "hit");
+        return Ok(());
+    }
+    span.record("catalog.lookup", "miss");
+    span.record("labels.unknown", span_int(unknown));
+
+    let labels = match ctx.gmail.catalog(link.id).await {
+        Ok(labels) => labels,
+        Err(error) => {
+            return Err(handle_operation_error(
+                &ctx.queue,
+                ctx.retry_worker,
+                link.id,
+                operation(),
+                error,
+            )
+            .await);
+        }
+    };
+    sync_labels(&ctx.repository, &ctx.queue, link.id, &link.macro_id, &labels)
+        .await
+        .map_err(|e| {
+            ProcessingError::Retryable(DetailedError {
+                reason: FailureReason::DatabaseQueryFailed,
+                source: e.context("Failed to reconcile labels"),
+            })
+        })
+}
+
+async fn refresh<L, R, G, Q, E>(
+    ctx: &InboxSyncService<L, R, G, Q, E>,
+    link: &Link,
+) -> anyhow::Result<()>
+where
+    R: InboxSyncCatalog,
+    G: InboxSyncImportGmail,
+    Q: InboxSyncQueue,
+{
+    let labels = ctx.gmail.catalog(link.id).await?;
+    sync_labels(&ctx.repository, &ctx.queue, link.id, &link.macro_id, &labels).await
+}

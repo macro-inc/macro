@@ -46,7 +46,7 @@ async fn equal_or_newer_history_skips_every_provider_and_journal_call() {
     }
 }
 #[tokio::test]
-async fn incremental_history_reconciles_catalog_before_reading_and_accepting_changes() {
+async fn incremental_history_reads_and_accepts_changes_on_the_stored_catalog() {
     let (svc, fake) = make_service(false);
     fake.0.lock().unwrap().import.history = Some("1".into());
     assert!(matches!(
@@ -55,14 +55,71 @@ async fn incremental_history_reconciles_catalog_before_reading_and_accepting_cha
     ));
     assert_eq!(
         names(&fake.calls()),
+        vec!["history", "claim_catalog_refresh", "changes", "accept"]
+    );
+}
+#[tokio::test]
+async fn a_due_catalog_refresh_reconciles_the_catalog_before_reading_changes() {
+    let (svc, fake) = make_service(false);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.history = Some("1".into());
+        s.import.catalog_refresh_due = true;
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        names(&fake.calls()),
         vec![
             "history",
+            "claim_catalog_refresh",
             "provider_catalog",
             "catalog",
             "changes",
             "accept"
         ]
     );
+}
+// A push no longer waits on Gmail's catalog: when the refresh can't run, the
+// stored catalog serves it and nothing is requeued.
+#[tokio::test]
+async fn a_catalog_refresh_that_cannot_run_still_reads_and_accepts_changes() {
+    for failure in ["claim", "provider", "read", "delete_catalog", "upsert_catalog"] {
+        let (svc, fake) = make_service(false);
+        {
+            let mut s = fake.0.lock().unwrap();
+            s.import.history = Some("1".into());
+            s.import.catalog_refresh_due = true;
+            s.import.catalog = vec![super::fakes::label("gone").into()];
+            s.import.provider_catalog = Ok(vec![super::fakes::label("added").into()]);
+            match failure {
+                "claim" => s.failures.push(("claim_catalog_refresh", 1)),
+                "provider" => {
+                    s.import.provider_catalog = Err(EmailApiError::RateLimited {
+                        retry_after: None,
+                        origin: RateLimitOrigin::Local,
+                    })
+                }
+                "read" => s.failures.push(("catalog", 1)),
+                step => s.failures.push((step, 1)),
+            }
+        }
+        assert!(
+            matches!(
+                svc.process(Ok(input(gmail_notification()))).await,
+                InboxSyncDisposition::DoneDelete
+            ),
+            "{failure}"
+        );
+        let calls = fake.calls();
+        assert!(names(&calls).ends_with(&["changes", "accept"]), "{failure}");
+        assert!(
+            !calls.iter().any(|c| matches!(c, Call::Enqueue(_, _))),
+            "{failure}"
+        );
+    }
 }
 #[tokio::test]
 async fn malformed_history_creates_or_reuses_a_recovery_job_then_repairs_the_cursor() {
@@ -182,9 +239,9 @@ async fn a_failed_cursor_repair_remains_best_effort_after_publication() {
     assert_eq!(error.reason, FailureReason::OutdatedHistoryId);
 }
 #[tokio::test]
-async fn catalog_and_change_provider_failures_keep_their_queue_policy() {
+async fn change_provider_failures_keep_their_queue_policy() {
     for retry in [false, true] {
-        for changes in [false, true] {
+        {
             for error in [
                 EmailApiError::Forbidden,
                 EmailApiError::AuthRequired,
@@ -198,11 +255,7 @@ async fn catalog_and_change_provider_failures_keep_their_queue_policy() {
                 {
                     let mut s = fake.0.lock().unwrap();
                     s.import.history = Some("1".into());
-                    if changes {
-                        s.import.changes = Err(error)
-                    } else {
-                        s.import.provider_catalog = Err(error)
-                    }
+                    s.import.changes = Err(error);
                 }
                 let (delete, _) = failure(svc.process(Ok(input(gmail_notification()))).await);
                 assert_eq!(
@@ -233,8 +286,7 @@ async fn expired_provider_cursor_schedules_recovery_before_its_terminal_error() 
         names(&fake.calls()),
         vec![
             "history",
-            "provider_catalog",
-            "catalog",
+            "claim_catalog_refresh",
             "changes",
             "active_job",
             "insert_job",
@@ -245,7 +297,7 @@ async fn expired_provider_cursor_schedules_recovery_before_its_terminal_error() 
 }
 #[tokio::test]
 async fn history_query_and_journal_failures_stop_later_steps() {
-    for step in ["catalog", "accept", "active_job", "insert_job"] {
+    for step in ["accept", "active_job", "insert_job"] {
         let (svc, fake) = make_service(false);
         {
             let mut s = fake.0.lock().unwrap();
@@ -314,6 +366,7 @@ async fn catalog_diff_deletes_missing_then_upserts_changed_and_new_labels() {
     {
         let mut s = fake.0.lock().unwrap();
         s.import.history = Some("1".into());
+        s.import.catalog_refresh_due = true;
         let mut old: models_email::service::label::Label = super::fakes::label("keep").into();
         old.name = Some("old".into());
         let mut changed = old.clone();
@@ -340,23 +393,6 @@ async fn catalog_diff_deletes_missing_then_upserts_changed_and_new_labels() {
     };
     assert_eq!(labels.as_array().unwrap().len(), 2);
 }
-#[tokio::test]
-async fn catalog_writes_fail_before_the_changes_fetch() {
-    for step in ["delete_catalog", "upsert_catalog"] {
-        let (svc, fake) = make_service(false);
-        {
-            let mut s = fake.0.lock().unwrap();
-            s.import.history = Some("1".into());
-            s.import.catalog = vec![super::fakes::label("gone").into()];
-            s.import.provider_catalog = Ok(vec![super::fakes::label("added").into()]);
-            s.failures.push((step, 1));
-        }
-        let (delete, error) = failure(svc.process(Ok(input(gmail_notification()))).await);
-        assert!(!delete);
-        assert_eq!(error.reason, FailureReason::DatabaseQueryFailed);
-        assert!(!names(&fake.calls()).contains(&"changes"));
-    }
-}
 
 #[tokio::test]
 async fn catalog_compares_each_provider_field_and_retains_the_stored_identity() {
@@ -365,6 +401,7 @@ async fn catalog_compares_each_provider_field_and_retains_the_stored_identity() 
         {
             let mut s = fake.0.lock().unwrap();
             s.import.history = Some("1".into());
+            s.import.catalog_refresh_due = true;
             let old: models_email::service::label::Label = super::fakes::label("same").into();
             let mut new = old.clone();
             new.id = None;
@@ -400,6 +437,7 @@ async fn catalog_compares_each_provider_field_and_retains_the_stored_identity() 
 fn rename(fake: &super::fakes::Fake, name: &str) {
     let mut s = fake.0.lock().unwrap();
     s.import.history = Some("1".into());
+    s.import.catalog_refresh_due = true;
     let stored: models_email::service::label::Label = super::fakes::label("Label_1").into();
     let mut renamed = stored.clone();
     renamed.name = Some(name.into());
@@ -504,6 +542,7 @@ async fn a_label_that_keeps_its_name_reindexes_nothing() {
     {
         let mut s = fake.0.lock().unwrap();
         s.import.history = Some("1".into());
+        s.import.catalog_refresh_due = true;
         let stored: models_email::service::label::Label = super::fakes::label("Label_1").into();
         let mut hidden = stored.clone();
         hidden.label_list_visibility = None;
