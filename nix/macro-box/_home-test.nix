@@ -30,16 +30,23 @@ let
         home.packages = [ ${lib.concatMapStringsSep " " (name: "pkgs.${name}") packages} ];
       }
     '';
-  # What the brain's flake builds for that home.nix (`home/flake.nix`).
+  # What `home-manager switch` builds for that home.nix through the brain's
+  # flake (`home/flake.nix`): the generation, and the news it checks first.
   generationWith =
     base: packages:
-    (homeManager.lib.homeManagerConfiguration {
-      pkgs = homeManager.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-      modules = [
-        "${base}"
-        "${homeWith packages}"
-      ];
-    }).activationPackage;
+    let
+      home = homeManager.lib.homeManagerConfiguration {
+        pkgs = homeManager.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+        modules = [
+          "${base}"
+          "${homeWith packages}"
+        ];
+      };
+    in
+    [
+      home.activationPackage
+      home.config.news.json.output
+    ];
   first = [ "hello" ];
   second = [
     "hello"
@@ -68,10 +75,8 @@ pkgs.testers.runNixOSTest {
       # What the switches build lands on the VM's disk, so it survives the
       # reboot as it does on a computer's root disk.
       virtualisation.writableStoreUseTmpfs = false;
-      virtualisation.additionalPaths = [
-        (generationWith config.macro.box.home.base first)
-        (generationWith config.macro.box.home.base second)
-      ];
+      virtualisation.additionalPaths =
+        generationWith config.macro.box.home.base first ++ generationWith config.macro.box.home.base second;
     };
 
   testScript = ''
@@ -147,12 +152,13 @@ pkgs.testers.runNixOSTest {
         as_agent("hello && ! command -v cowsay")
 
     with subtest("after an image update the next switch builds it again"):
-        # An update replaces the root disk, and the store with it: the
-        # generation, its packages and the profile they are installed in.
+        # An update replaces the root disk, and the store with it: here the
+        # generation and the profile its packages are installed in (the
+        # packages themselves stay, referenced by older generations).
         profiles = f"{home}/.local/state/nix/profiles"
         generation = agent.succeed(f"readlink -f {profiles}/home-manager").strip()
         profile = agent.succeed(f"readlink -f {profiles}/profile").strip()
-        agent.succeed(f"nix-store --delete --ignore-liveness {generation} {profile} $(readlink -f {generation}/home-path)")
+        agent.succeed(f"nix-store --delete --ignore-liveness {generation} {profile}")
         agent.shutdown()
         agent.start()
         boot()

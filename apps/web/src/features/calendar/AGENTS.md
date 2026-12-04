@@ -30,9 +30,8 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
   rebuilds on any event change.
 - Pass `onPointerDownOutside={closeMenuWithoutCreatingEvent}` on every popover
   over the grid, so dismissing a menu never creates an event.
-- Keep portaled composer and event-detail surfaces at depth 3. FullCalendar owns
-  its overflow DOM without a menu Layer; retain its menu base and the desktop
-  Month surface-3 override.
+- Keep portaled composers/details at depth 3; FullCalendar overflow has no Layer,
+  so retain its menu base and desktop Month surface-3 override.
 - Share one cache startup read across ranges (`CACHE_READ_DEADLINE_MS`) and
   reread cache updates from cache alone (`waitForCache`); never show another
   range's retained events during an initial load.
@@ -44,9 +43,7 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
   the interface language (`utils/time-format.ts`); untranslated hosts (`inEnglishWhen`/
   `InEnglish`), `formatDuration` (no `labels`), and `formatClockTime` (no locale, incl. `time-options.ts`) stay English.
 
-## Checks
-
-From `apps/web`:
+## Checks (from `apps/web`)
 
 - `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`
 - `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts`
