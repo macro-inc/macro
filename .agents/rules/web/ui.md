@@ -21,7 +21,7 @@ alwaysApply: false
   the real UI with inline accept/reject controls, not a placeholder icon.
 - **FE-23** Disclosure carets rotate 180° to point down when expanded.
 - **FE-24** Truncated or collapsed controls get a shared tooltip or popover,
-  never native `title`; one hint surface per target.
+  never native `title`; one hint surface per target, none repeating visible text.
 - **FE-25** Semantic color tokens only: the Tailwind palette is disabled
   (`--color-*: initial`), so `text-red-500` renders nothing (ast-grep
   `tsx-no-raw-tailwind-palette`). No component-local color mixes.
