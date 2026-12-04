@@ -12,6 +12,7 @@ paths:
   - "apps/web/src/features/drive-view/browser-test/drive-redesign.tsx"
   - "apps/web/src/features/drive-view/browser-test/playwright.config.ts"
   - "apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile.tsx"
+  - "docs/agent-guide/files.md"
 severity: user-facing
 source: written
 ---
