@@ -55,6 +55,7 @@ import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import { v7 as uuidv7 } from 'uuid';
 import type { RosterAgent } from '../agents-view/core/roster';
+import { singleLineTitle } from '../calendar/components/composer/event-form-model';
 import {
   exportCalendarDescription,
   sanitizeCalendarDescription,
@@ -457,7 +458,7 @@ export function createInputActions(
         const recurrence = parseRecurrenceDraft(f.recurrence);
         const calendar = selectedCalendar(f)!;
         const event = await createEvent.mutateAsync({
-          title: f.title,
+          title: singleLineTitle(f.title),
           description: calendarEditor
             ? exportCalendarDescription(calendarEditor)
             : sanitizeCalendarDescription(f.body),

@@ -631,8 +631,9 @@ test.describe('the keyboard in the composer', () => {
   // Class web-cal-composer-focus: when this fails, Tab and Shift+Tab indent
   // inside an event's description instead of moving between fields, Escape
   // drops the keyboard on the page while the composer stays open, opening a
-  // folded group leaves the keyboard nowhere, or a popover composer starts
-  // on its dialog instead of its title.
+  // folded group leaves the keyboard nowhere, a popover composer starts
+  // on its dialog instead of its title, or a title takes a line break (Shift+
+  // Enter, a paste, or Return on a phone) and saves it.
   let pageErrors: string[] = [];
   test.beforeEach(({ page }) => {
     pageErrors = [];
@@ -722,6 +723,52 @@ test.describe('the keyboard in the composer', () => {
           )
       )
     ).toBe(true);
+  });
+
+  test('a title stays on one line, typed or pasted, and Enter saves it', async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, { events: [planning()] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Planning' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await title.click();
+    await page.keyboard.press('End');
+
+    await page.keyboard.press('Shift+Enter');
+    await expect(title).toHaveValue('Planning');
+    await page.keyboard.insertText('\nwith\r\nthe team');
+    await expect(title).toHaveValue('Planning with the team');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Planning with the team',
+    ]);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test('Return in the title puts the keyboard away and adds no line', async ({
+      page,
+    }) => {
+      const composer = await editPlanning(page);
+      const title = composer.getByLabel('Title');
+      await expect(title).toHaveAttribute('enterkeyhint', 'done');
+      await title.tap();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' review');
+
+      await page.keyboard.press('Enter');
+      await expect(title).not.toBeFocused();
+      await expect(title).toHaveValue('Planning review');
+    });
   });
 });
 

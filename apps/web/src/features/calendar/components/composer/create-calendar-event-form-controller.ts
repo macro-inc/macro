@@ -30,6 +30,7 @@ import {
   initialGuestOptions,
   PAST_EVENT_GUESTS_WARNING,
   type SelectedEventEditorGuest,
+  singleLineTitle,
 } from './event-form-model';
 import {
   type EventEditorEventKind,
@@ -585,7 +586,13 @@ export function createCalendarEventFormController(
         ? undefined
         : providerConference;
     return {
-      title: current.title,
+      // A title the person typed, or one a new event was given, is saved on
+      // one line; an edited event's untouched title stays as its calendar has
+      // it, so saving other fields never rewrites it.
+      title:
+        options.isEdit === true && current.title === initialValue().title
+          ? current.title
+          : singleLineTitle(current.title),
       time,
       recurrenceLines: recurrence.recurrenceLines(),
       calendarId: effectiveCalendarId(),

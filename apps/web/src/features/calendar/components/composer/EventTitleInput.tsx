@@ -1,4 +1,5 @@
 import { TextField } from '@ui';
+import { isLineBreakInput, singleLineTitle } from './event-form-model';
 
 /** The event title field shared by full and embedded event composers. */
 export function EventTitleInput(props: {
@@ -11,7 +12,7 @@ export function EventTitleInput(props: {
     <TextField
       class="w-full"
       value={props.value}
-      onChange={props.onChange}
+      onChange={(title) => props.onChange(singleLineTitle(title))}
       disabled={props.disabled}
     >
       <TextField.TextArea
@@ -19,6 +20,9 @@ export function EventTitleInput(props: {
         rows={1}
         autoResize
         submitOnEnter
+        onBeforeInput={(event) => {
+          if (isLineBreakInput(event)) event.preventDefault();
+        }}
         placeholder="New event"
         aria-label="Title"
         autofocus={props.autofocus}
