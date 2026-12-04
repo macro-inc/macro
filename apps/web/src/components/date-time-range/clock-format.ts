@@ -81,6 +81,38 @@ export function formatClockTime(
   if (format === '24-hour')
     return clockFormatter(CLOCK_FORMAT_OPTIONS['24-hour'], locale).format(date);
 
+  const { parts, plain, hideMinutes } = twelveHourParts(date, compact, locale);
+  // Next to a day period that is hidden or closed up, the space toward it goes.
+  const closeUp = !showDayPeriod || plain;
+  return parts
+    .map((part, index) => {
+      if (part.type === 'dayPeriod') {
+        if (!showDayPeriod) return '';
+        return plain ? part.value.toLocaleLowerCase(locale) : part.value;
+      }
+      if (part.type === 'minute') return hideMinutes ? '' : part.value;
+      if (part.type !== 'literal') return part.value;
+      const next = parts[index + 1];
+      if (hideMinutes && next?.type === 'minute') return '';
+      let value = part.value;
+      if (closeUp && next?.type === 'dayPeriod') value = value.trimEnd();
+      if (closeUp && parts[index - 1]?.type === 'dayPeriod')
+        value = value.trimStart();
+      return value;
+    })
+    .join('');
+}
+
+/**
+ * A 12-hour clock's parts. A compact time on the hour drops `:00` where AM/PM
+ * is plain (`3pm`), since German's own hour reads `3 Uhr PM`, and otherwise
+ * reads as the language writes an hour (`午後3時`, `3 p. m.`).
+ */
+function twelveHourParts(
+  date: Date,
+  compact: boolean,
+  locale: string | undefined
+) {
   const withMinutes = clockFormatter(
     CLOCK_FORMAT_OPTIONS['12-hour'],
     locale
@@ -89,45 +121,25 @@ export function formatClockTime(
     (part) => part.type === 'dayPeriod' && PLAIN_DAY_PERIOD.test(part.value)
   );
   const onTheHour = compact && date.getMinutes() === 0;
-  // A compact time on the hour drops `:00` where AM/PM is plain (`3pm`), since
-  // German's own hour reads `3 Uhr PM`, and otherwise reads as the language
-  // writes an hour (`午後3時`, `3 p. m.`).
-  const hideMinutes = onTheHour && plain;
-  const parts =
-    onTheHour && !plain
-      ? clockFormatter(HOUR_ONLY_12_HOUR_OPTIONS, locale).formatToParts(date)
-      : withMinutes;
-  return parts
-    .filter((part, index) => {
-      if (part.type === 'dayPeriod') return showDayPeriod;
-      if (part.type === 'minute') return !hideMinutes;
-      if (part.type !== 'literal') return true;
-      const next = parts[index + 1];
-      const besidePeriod =
-        next?.type === 'dayPeriod' || parts[index - 1]?.type === 'dayPeriod';
-      if (besidePeriod && part.value.trim() === '')
-        return showDayPeriod && !plain;
-      return !hideMinutes || next?.type !== 'minute';
-    })
-    .map((part) =>
-      part.type === 'dayPeriod' && plain
-        ? part.value.toLocaleLowerCase(locale)
-        : part.value
-    )
-    .join('');
+  return {
+    parts:
+      onTheHour && !plain
+        ? clockFormatter(HOUR_ONLY_12_HOUR_OPTIONS, locale).formatToParts(date)
+        : withMinutes,
+    plain,
+    hideMinutes: onTheHour && plain,
+  };
 }
 
+/** The day period a compact clock names for `date`. */
 function dayPeriodOf(date: Date, locale: string | undefined) {
-  return clockFormatter(CLOCK_FORMAT_OPTIONS['12-hour'], locale)
-    .formatToParts(date)
-    .find((part) => part.type === 'dayPeriod')?.value;
+  return twelveHourParts(date, true, locale).parts.find(
+    (part) => part.type === 'dayPeriod'
+  )?.value;
 }
 
 function dayPeriodLeads(locale: string | undefined) {
-  const parts = clockFormatter(
-    CLOCK_FORMAT_OPTIONS['12-hour'],
-    locale
-  ).formatToParts(new Date(2000, 0, 1, 15));
+  const { parts } = twelveHourParts(new Date(2000, 0, 1, 15), true, locale);
   const period = parts.findIndex((part) => part.type === 'dayPeriod');
   return (
     period !== -1 && period < parts.findIndex((part) => part.type === 'hour')

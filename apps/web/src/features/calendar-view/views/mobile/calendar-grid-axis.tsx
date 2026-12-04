@@ -2,7 +2,7 @@ import { MOBILE_EDGE_FADE_FALLOFF, mobileEdgeFade } from '@core/util/edge-fade';
 import {
   type Accessor,
   createEffect,
-  createMemo,
+  createSignal,
   Index,
   on,
   onCleanup,
@@ -16,24 +16,24 @@ const AXIS_WIDTH = '--calendar-phone-axis-width';
  * Widens the gutter, for everything inside `boundary` that lines up with it,
  * when its widest hour label and a gap on each side need more than the
  * stylesheet's width: a 12-hour clock in Korean (`오전 10시`) or Japanese.
+ * Where the stylesheet sets no width (no phone layout), it leaves it unset.
  */
-function fitGutterToLabels(boundary: HTMLElement, labels: HTMLElement) {
+function fitGutterToLabels(boundary: HTMLElement, gutter: HTMLElement) {
   boundary.style.removeProperty(AXIS_WIDTH);
-  const style = getComputedStyle(boundary);
-  const width = Number.parseFloat(style.getPropertyValue(AXIS_WIDTH));
-  const gap = Number.parseFloat(
-    style.getPropertyValue('--calendar-phone-axis-gap')
+  if (getComputedStyle(boundary).getPropertyValue(AXIS_WIDTH).trim() === '')
+    return;
+  const labels = Array.from(
+    gutter.querySelectorAll<HTMLElement>('[data-axis-label]')
   );
-  if (Number.isNaN(width) || Number.isNaN(gap)) return;
+  const row = labels[0]?.parentElement;
+  if (!row) return;
+  const gap = Number.parseFloat(getComputedStyle(row).paddingRight) || 0;
   const widest = Math.max(
-    0,
-    ...Array.from(
-      labels.querySelectorAll('[data-axis-label]'),
-      (label) => label.getBoundingClientRect().width
-    )
+    ...labels.map((label) => label.getBoundingClientRect().width)
   );
-  const needed = Math.ceil(widest) + 2 * gap;
-  if (needed > width) boundary.style.setProperty(AXIS_WIDTH, `${needed}px`);
+  const needed = Math.ceil(widest + 2 * gap);
+  if (needed > gutter.getBoundingClientRect().width)
+    boundary.style.setProperty(AXIS_WIDTH, `${needed}px`);
 }
 
 /** One stationary gutter and time marker, outside every horizontally moving page. */
@@ -44,20 +44,25 @@ export function MobileCalendarGridAxis(props: {
 }) {
   const axis = createMobileGridAxis(props.root, props.viewport, props.paused);
   const labelBleed = () => Math.ceil((axis.state.labels[0]?.height ?? 14) / 2);
-  let labelList: HTMLDivElement | undefined;
-  const labelTexts = createMemo(() =>
-    axis.state.labels.map((label) => label.text).join('\n')
-  );
+  let gutter: HTMLDivElement | undefined;
+  // A web font that loads after the labels were measured changes their width.
+  const [fontsLoaded, setFontsLoaded] = createSignal(0);
+  if ('fonts' in document) {
+    const loaded = () => setFontsLoaded((count) => count + 1);
+    document.fonts.addEventListener('loadingdone', loaded);
+    onCleanup(() => document.fonts.removeEventListener('loadingdone', loaded));
+  }
   createEffect(
-    on([props.viewport, labelTexts], ([boundary]) => {
-      if (!boundary || !labelList) return;
-      fitGutterToLabels(boundary, labelList);
+    on([props.viewport, () => axis.state.labels, fontsLoaded], ([boundary]) => {
+      if (!boundary || !gutter) return;
+      fitGutterToLabels(boundary, gutter);
       onCleanup(() => boundary.style.removeProperty(AXIS_WIDTH));
     })
   );
   return (
     <>
       <div
+        ref={gutter}
         data-calendar-hour-axis
         class="pointer-events-none absolute left-0 z-10 overflow-hidden bg-panel text-xxs font-medium text-ink-extra-muted"
         style={{
@@ -74,7 +79,6 @@ export function MobileCalendarGridAxis(props: {
           }}
         >
           <div
-            ref={labelList}
             style={{
               transform: `translateY(${labelBleed() - axis.state.scrollTop}px)`,
             }}

@@ -36,12 +36,15 @@ describe('formatClockTime', () => {
     expect(compact(at(15), 'es')).toBe('3 p. m.');
     expect(compact(at(15, 15), 'es')).toBe('3:15 p. m.');
     expect(compact(at(15, 15), 'pt-PT')).toBe('3:15 da tarde');
+    expect(compact(at(15, 15), 'en-CA')).toBe('3:15 p.m.');
+    expect(compact(at(15), 'en-CA')).toBe('3 p.m.');
   });
 
   it('drops the space a hidden day period leaves', () => {
     expect(compact(at(15), 'ko', false)).toBe('3시');
     expect(compact(at(15, 15), 'ja', false)).toBe('3:15');
     expect(compact(at(15, 15), 'es', false)).toBe('3:15');
+    expect(compact(at(15), 'fr-CA', false)).toBe('3 h');
   });
 
   it('writes the 24-hour clock in the language', () => {
@@ -61,6 +64,7 @@ describe('formatClockRange', () => {
     expect(range(at(14), at(16), 'ja')).toBe('午後2時 – 4時');
     expect(range(at(14), at(16), 'ko')).toBe('오후 2시 – 4시');
     expect(range(at(14), at(16, 30), 'es')).toBe('2 – 4:30 p. m.');
+    expect(range(at(14), at(16), 'fr-CA')).toBe('2 h – 4 h p.m.');
   });
 
   it('names both day periods when they differ', () => {
