@@ -819,6 +819,25 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  /** Abandons the stage's pointer gesture (a drag, marquee or guide). */
+  const cancelStageGesture = () => {
+    guides.cancel();
+    tableGesture = null;
+    setBorderGuide(null);
+    editor.cancelDrag();
+  };
+  /** Zooms by `factor` keeping the client point (x, y) where it is. */
+  const zoomAt = (factor: number, x: number, y: number) => {
+    const host = stageHost;
+    const rect = host.getBoundingClientRect();
+    const before = scale();
+    const offsetX = host.scrollLeft + x - rect.left;
+    const offsetY = host.scrollTop + y - rect.top;
+    zoomBy(factor);
+    const k = before > 0 ? scale() / before : 1;
+    host.scrollLeft = offsetX * k - (x - rect.left);
+    host.scrollTop = offsetY * k - (y - rect.top);
+  };
   const pan = createStagePan({
     host: () => stageHost,
     canHoldSpace: () => {
@@ -826,6 +845,33 @@ export function PptxEditor() {
       // Only the stage itself: Space elsewhere keeps its page meaning.
       const active = document.activeElement;
       return active === stage || active === stageHost;
+    },
+    touch: {
+      // The slide and the background around it, not the panels over it.
+      ownsTarget: (target) =>
+        target === stageHost ||
+        (target instanceof Element && !!target.closest('[data-stage-canvas]')),
+      onContent: (e) => {
+        // A handle (or its finger target) is the stage's.
+        if (e.target instanceof SVGElement && e.target.closest('svg'))
+          return true;
+        const slide = session.currentSlide();
+        return !!slide && !!hitTest(slide.shapes, toSlide(e));
+      },
+      zoomed: () =>
+        zoom() !== 'fit' &&
+        (stageHost.scrollWidth > stageHost.clientWidth ||
+          stageHost.scrollHeight > stageHost.clientHeight),
+      zoomAt,
+      fit: () => setZoom('fit'),
+      settle: () => {
+        if (zoom() !== 'fit' && scale() < fitScale()) setZoom('fit');
+      },
+      swipe: (direction) => {
+        const count = session.outline()?.slides.length ?? 0;
+        const to = session.slideIndex() + direction;
+        if (to >= 0 && to < count) editor.goToSlide(to);
+      },
     },
   });
 
@@ -2629,7 +2675,7 @@ export function PptxEditor() {
             <div
               ref={stageHost}
               data-testid="pptx-stage-host"
-              class="relative min-h-0 min-w-0 flex-1 overflow-auto bg-inset"
+              class="relative min-h-0 min-w-0 flex-1 touch-none overflow-auto bg-inset"
               style={{ cursor: pan.cursor() }}
               onWheel={(e) => {
                 if (!e.ctrlKey && !e.metaKey) return;
@@ -2662,6 +2708,7 @@ export function PptxEditor() {
                 )}
               </Show>
               <div
+                data-stage-canvas
                 class="flex min-h-full min-w-full items-center justify-center"
                 style={{
                   width:
@@ -2719,12 +2766,7 @@ export function PptxEditor() {
                         onPointerDown={onPointerDown}
                         onPointerMove={onPointerMove}
                         onPointerUp={onPointerUp}
-                        onPointerCancel={() => {
-                          guides.cancel();
-                          tableGesture = null;
-                          setBorderGuide(null);
-                          editor.cancelDrag();
-                        }}
+                        onPointerCancel={cancelStageGesture}
                         onDblClick={onDoubleClick}
                         onKeyDown={onStageKeyDown}
                         // Kobalte's trigger does not call onContextMenu; capture runs first.
@@ -2785,6 +2827,7 @@ export function PptxEditor() {
                           }
                           outlines={overlay().outlines}
                           showHandles={!readonly()}
+                          touch={pan.touching()}
                           rotatable={overlay().rotatable}
                           previews={overlay().previews}
                           marquee={overlay().marquee}
