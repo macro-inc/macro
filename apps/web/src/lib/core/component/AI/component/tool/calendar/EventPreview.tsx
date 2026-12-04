@@ -6,7 +6,7 @@ import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-cale
 import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import type { CalendarGridPeriodView } from '@app/features/calendar/types';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { formatLocalDate } from '@core/util/local-date';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
@@ -41,10 +41,6 @@ const CalendarEmbed = lazyNamed(
 );
 
 const MAX_EXISTING_PREVIEW_EVENTS = 50;
-const PREVIEW_MONTH_YEAR_FORMAT = new Intl.DateTimeFormat(undefined, {
-  month: 'long',
-  year: 'numeric',
-});
 
 function previewScrollTime(date: Date) {
   const startMinutes = date.getHours() * 60 + date.getMinutes();
@@ -298,10 +294,19 @@ export function CalendarToolEventPreview(props: CalendarToolEventPreviewProps) {
     if (date) activeGrid?.api()?.gotoDate(date);
   };
 
+  const previousLabel = () =>
+    previewView() === 'dayGridMonth'
+      ? t('calendar.previewPreviousMonth')
+      : t('calendar.previewPreviousWeek');
+  const nextLabel = () =>
+    previewView() === 'dayGridMonth'
+      ? t('calendar.previewNextMonth')
+      : t('calendar.previewNextWeek');
+
   return (
     <div
       role="region"
-      aria-label="Calendar event preview"
+      aria-label={t('calendar.previewRegion')}
       data-event-created={shownEvents().showsCreated ? '' : undefined}
       class={cn(
         'calendar-tool-preview relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-edge-muted bg-surface shadow-sm',
@@ -313,7 +318,10 @@ export function CalendarToolEventPreview(props: CalendarToolEventPreviewProps) {
           <Show when={props.showPeriodLabel ? periodDate() : undefined}>
             {(date) => (
               <div class="text-sm font-semibold text-ink">
-                {PREVIEW_MONTH_YEAR_FORMAT.format(date())}
+                {new Intl.DateTimeFormat(formatLocale(), {
+                  month: 'long',
+                  year: 'numeric',
+                }).format(date())}
               </div>
             )}
           </Show>
@@ -335,12 +343,12 @@ export function CalendarToolEventPreview(props: CalendarToolEventPreviewProps) {
                         onClick={goToEvent}
                       >
                         <CalendarIcon class="size-3.5" />
-                        Go to event
+                        {t('calendar.previewGoToEvent')}
                       </Button>
                     </Show>
                     <Button
-                      aria-label={`Previous ${previewView() === 'dayGridMonth' ? 'month' : 'week'}`}
-                      tooltip={`Previous ${previewView() === 'dayGridMonth' ? 'month' : 'week'}`}
+                      aria-label={previousLabel()}
+                      tooltip={previousLabel()}
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => navigate('previous')}
@@ -348,8 +356,8 @@ export function CalendarToolEventPreview(props: CalendarToolEventPreviewProps) {
                       <CaretLeftIcon class="size-4" />
                     </Button>
                     <Button
-                      aria-label={`Next ${previewView() === 'dayGridMonth' ? 'month' : 'week'}`}
-                      tooltip={`Next ${previewView() === 'dayGridMonth' ? 'month' : 'week'}`}
+                      aria-label={nextLabel()}
+                      tooltip={nextLabel()}
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => navigate('next')}
@@ -436,15 +444,15 @@ export function CalendarToolEventPreview(props: CalendarToolEventPreviewProps) {
           <Show when={occurrenceData.isLoading()}>
             <div
               role="status"
-              aria-label="Loading calendar events"
+              aria-label={t('calendar.previewLoadingEventsLabel')}
               class="pointer-events-none absolute right-2 bottom-2 rounded-md border border-edge-muted bg-surface px-2 py-1 text-xs text-ink-muted shadow-sm"
             >
-              Loading events…
+              {t('calendar.previewLoadingEvents')}
             </div>
           </Show>
           <Show when={occurrenceData.occurrencesQuery.isError}>
             <div class="absolute inset-x-2 bottom-2 rounded-md border border-edge-muted bg-surface px-2 py-1 text-center text-xs text-ink-muted shadow-sm">
-              Other calendar events couldn’t be loaded.
+              {t('calendar.previewEventsFailed')}
             </div>
           </Show>
         </Suspense>

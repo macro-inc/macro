@@ -33,7 +33,10 @@ import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label'
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { eventRecurrenceDescription } from '@app/features/calendar/utils/recurrence';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
-import { TutorialSidebarItem } from '@app/features/video-tutorials';
+import {
+  type TutorialEntryWording,
+  TutorialSidebarItem,
+} from '@app/features/video-tutorials';
 import { formatLocale, t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import { beginInteraction } from '@app/observability/flow';
@@ -143,19 +146,25 @@ export function CalendarMiniCalendar() {
   );
 }
 
+const CALENDAR_TUTORIAL_WORDING: TutorialEntryWording = {
+  label: () => t('calendar.watchTutorial'),
+  description: (length) => t('calendar.watchTutorialDescription', { length }),
+  dismiss: () => t('calendar.dismissTutorial'),
+};
+
 function UpcomingEventsSection() {
   const [open, setOpen] = createSignal(true);
 
   return (
     <CollapsibleSection.Root
       sectionId="upcoming"
-      sectionLabel="Upcoming events"
+      sectionLabel={t('calendar.upcomingEvents')}
       open={open()}
       onOpenChange={setOpen}
     >
       <CollapsibleSection.Header ref={tourTarget(CALENDAR_TOUR.upcoming)}>
         <CollapsibleSection.Trigger class="min-w-0 flex-1">
-          <span class="min-w-0 truncate">Upcoming events</span>
+          <span class="min-w-0 truncate">{t('calendar.upcomingEvents')}</span>
           <CollapsibleSection.Indicator />
         </CollapsibleSection.Trigger>
         <CopyAvailabilityButton class="size-(--sidebar-control-size) rounded-lg" />
@@ -200,13 +209,13 @@ export function CalendarSourcesSection() {
     <Show when={showTeam() || ownSources().length > 0}>
       <CollapsibleSection.Root
         sectionId="calendars"
-        sectionLabel="Calendars"
+        sectionLabel={t('calendar.calendars')}
         open={isGroupOpen('calendars')}
         onOpenChange={(open) => setGroupOpen('calendars', open)}
       >
         <CollapsibleSection.Header>
           <CollapsibleSection.Trigger>
-            <span class="min-w-0 truncate">Calendars</span>
+            <span class="min-w-0 truncate">{t('calendar.calendars')}</span>
             <CollapsibleSection.Indicator />
           </CollapsibleSection.Trigger>
         </CollapsibleSection.Header>
@@ -609,7 +618,7 @@ function DesktopCalendarSidebar() {
       <ViewSidebar.Header>
         <div class="flex min-w-0 items-center gap-1">
           <ViewSidebar.CloseButton />
-          <ViewSidebar.Title>Calendar</ViewSidebar.Title>
+          <ViewSidebar.Title>{t('nav.calendar')}</ViewSidebar.Title>
         </div>
       </ViewSidebar.Header>
       <ViewSidebar.Primary>
@@ -626,14 +635,17 @@ function DesktopCalendarSidebar() {
         {/* This content starts 0.5rem under New, half the usual inset. */}
         <SidebarRoutineSuggestions surface="calendar" class="pt-2" />
         <ViewSidebar.Nav
-          aria-label={t('tutorials.watchTutorial')}
+          aria-label={t('calendar.watchTutorial')}
           class="empty:hidden"
         >
-          <TutorialSidebarItem tutorial="calendar" />
+          <TutorialSidebarItem
+            tutorial="calendar"
+            wording={CALENDAR_TUTORIAL_WORDING}
+          />
         </ViewSidebar.Nav>
         <ViewSidebar.Section
           id="month"
-          label={t('viewMenus.monthCalendar')}
+          label={t('calendar.monthCalendar')}
           headerless
         >
           <CalendarMiniCalendar />

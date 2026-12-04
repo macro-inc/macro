@@ -115,6 +115,32 @@ impl<'secret> Masker<'secret> {
     }
 }
 
+/// A secret of a known shape, found in a text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FoundSecret<'text> {
+    /// Which shape it has.
+    pub kind: SecretKind,
+    /// The part a mask keeps (`xoxb-`, `Authorization: Bearer `).
+    pub hint: &'text str,
+    /// The part a mask hides.
+    pub secret: &'text str,
+}
+
+/// Every secret of a known shape in `text`, in order, without masking
+/// anything: for a tool that replaces them its own way (the agent-fold
+/// fixture sanitizer gives each a distinct placeholder). Random-looking
+/// strings are not looked for.
+pub fn find_shapes(text: &str) -> Vec<FoundSecret<'_>> {
+    shapes::scan(text)
+        .into_iter()
+        .map(|found| FoundSecret {
+            kind: found.kind,
+            hint: &text[found.range.start..found.secret_start],
+            secret: &text[found.secret_start..found.range.end],
+        })
+        .collect()
+}
+
 /// `text` with its secrets masked: known shapes, then random-looking strings.
 pub fn mask(text: &str) -> Masked<'_> {
     Masker::default().mask(text)

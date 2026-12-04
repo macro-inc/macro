@@ -78,6 +78,7 @@
 			"packages/sdk-mcp",
 			"packages/email-renderer",
 			"packages/entity-icons",
+			"packages/agent-portrait",
 			"packages/collaboration",
 			"packages/machine",
 			"packages/graphics",

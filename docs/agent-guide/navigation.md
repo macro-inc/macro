@@ -855,10 +855,10 @@ opened. Every other view searches from the expandable Search icon in its list
 header.
 That header field hands the keyboard to the results: `ArrowDown` or `Enter`
 moves to the first row, where `j`/`k` and the arrows continue, and `Escape`
-leaves the field with the search still on screen. `Escape` in the list then
-steps back one level at a time: it clears a selection first, then the search.
-`Cmd/Ctrl+F` returns to the field with the query selected;
-only the field's X clears from inside it. An empty field collapses on `Escape`.
+leaves the field with the search still on screen. `Escape` in the list clears
+a selection but never the search, in every list header (Email, Tasks, Drive,
+Home, Reviews, CRM, Bookings and the rest): only the field's X ends it.
+`Cmd/Ctrl+F` returns to the field with the query selected. An empty field collapses on `Escape`.
 Check it in Email, Tasks, Drive, and Projects, which land on the first row and
 scroll it into view; a list without the shared list keys keeps the row it was
 on. Where the view has no keyboard list on screen (Passwords, the booking
@@ -868,9 +868,9 @@ search loads counts as having no rows until they arrive. `Enter` on one of Email
 searches still moves to the list, which lands on the first row once that
 search's rows arrive.
 Home's, Chat's and Agents' sidebar search fields follow the same rules, landing
-on the first matching row of the sidebar list; emptying the field from the list
-collapses it back to the Search icon. An `Escape` pressed in the preview or
-conversation beside the sidebar leaves the search alone. Home's and Agents'
+on the first matching row of the sidebar list; `Escape` on an empty field
+collapses it back to the Search icon, and no `Escape`, in the list or in the
+preview or conversation beside it, clears the search. Home's and Agents'
 fields stay open while their query filters the list, including after the
 sidebar remounts (a window narrowed and widened again), and the Search icon
 then closes the field and clears the query, as the field's X does in a list
@@ -952,7 +952,9 @@ Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
-type prediction. The classifier chooses a form; extraction supplies its addressing
+type prediction. Formatting alone (bold, italic, inline code) refreshes nothing
+in a search, so **Search for** keeps its extracted operators; other forms predict
+again so their body keeps the formatting. The classifier chooses a form; extraction supplies its addressing
 and outgoing body. It recognizes AI, global Macro search, email,
 Markdown note, task, calendar event, or message/DM. The main editor keeps focus
 while editable fields appear below it. **Content type** defaults to **Auto**;
@@ -1054,7 +1056,9 @@ when Shift is released before Enter; neither key release opens the selected
 result. Before Universal Input activates, Shift+Enter in the Command K search
 input opens the selected result in a new split. Multiline input hides the
 Macro logo and removes its reserved spacing so text uses the full width. **Escape** exits
-result navigation; a second Escape closes the menu. The content type selector
+result navigation; a second Escape closes the menu. In the composer, Escape first
+closes an open editor menu (the formatting bar, a link, mention or skill menu),
+and the next one closes Command K, keeping the draft. The content type selector
 uses the shared styled dropdown with a selection checkmark and platform-specific
 shortcut tooltip. Search navigation and type cycling use the app's scoped
 hotkey manager; inline editor menus take precedence.
@@ -1103,9 +1107,17 @@ Markdown description, and editable property pills, including Due date, and the
 same **Customer / Contact** pill as the task composer when its flags are on (see
 [tasks](tasks.md)). Extraction never fills that pill.
 Calendar uses the event composer's date/time popovers and calendar, guest, and
-location and recurrence pills, including the shared custom recurrence builder.
+location and recurrence pills, including the calendar's own custom repeat editor.
 Manual recurrence choices, including Does not repeat, survive later predictions.
 All these controls preserve manual edits during inference.
+The event draft keeps time in the person's own zone, as the composer does a new
+event: their time zone setting, else the device's. Extraction resolves "tomorrow
+at 3pm" there, the draft shows that zone under its times, and its repeat rule
+reads its weekday there, so a weekly series keeps its hour across daylight
+saving. It speaks the interface language whole, with the composer's messages:
+its labels, menus, date picker, repeat editor and the reason **Create event**
+is disabled. **Cmd/Ctrl+Enter** creates the event from any of its fields,
+the description and an open time or location field included.
 The submit shortcut is shown beside the
 action label in its button. Ambiguous names require a specific selection. Calendar
 shows the absolute date, time, timezone, calendar, and invitees. For example,
@@ -1816,7 +1828,7 @@ off unless explicitly enabled, including in development. Configure it for both
 client and server evaluation. While off, sharing actions, message cards, and
 **Created from template** links are hidden; someone else's routine link shows
 **Routine sharing is unavailable.** after flags finish loading. Template queries
-and activation dialogs do not mount. The API also rejects publishing, reading,
+and template drafts do not mount. The API also rejects publishing, reading,
 and activation with 404 when the flag is off, missing, or cannot be evaluated.
 Owners can still stop sharing through the API; their existing routines and
 already activated copies keep working. `VITE_ENABLE_ROUTINE_SHARING` overrides
@@ -1835,30 +1847,44 @@ re-sharing keeps the fills an earlier template set.
 
 In a channel composer (including thread replies), the owner's routines appear
 under **Routines** in the `@` menu. Picking one publishes its template the same
-way, then inserts the mention, so everyone in the channel gets a card they can
-activate from. If publishing fails, the mention is not inserted.
+way, then inserts the mention, so everyone in the channel gets the template's
+card, whose **View template** opens it as their own new routine. If publishing
+fails, the mention is not inserted.
 
-Opening a shared routine someone else owns shows the template laid out like a
-routine's Overview: **Activate for me** at the right of the top bar, then the
-name, description, **Template by author**, activation count, triggers (marked
-"Doesn't run until you activate it"), its steps read-only (each step in a line,
-branches indented) or, for a single-agent routine, its read-only instructions,
-and **References**: dashed chips fill in as the viewer, amber ones they can't
-open. **Activate for me** opens **Activate for me: name**: the routine as it
-will run on the left, and on the right **Your call · N left** for each reference
-they can't open or must choose (**Keep it** / **Leave out**), **Filled in as
-you**, and **Works for you as is**. **Activate** stays disabled until every
-reference is decided, then creates the viewer's own enabled routine and opens
-it. A left-out reference becomes plain text. References come from the
-instructions (a routine with steps: its **Ask AI** step's); its actions and
-required apps carry over as they are. That routine behaves like any other, with
-**From a template ↗** under its title linking back.
+Opening a shared routine someone else owns opens the new routine page
+(`/app/routines/<id>`, the same page as **New routine**) filled in from its
+template for them. The author's mentions and person knobs name the viewer,
+schedules run in the viewer's time zone, and every other value the author set
+is filled in as it is; the viewer edits any field they want. A value that
+can't be filled in for the viewer is required, and its field shows red: an
+item knob naming something they can't open (emptied, with its dashed **+**
+pick), the items an event trigger watches (**Choose …**), a task property
+filter's projects they can't open, a once time already past, an Ask AI
+step's agent that their own agent picker doesn't offer (emptied; its **Who**
+picker shows red, listed as **Agent for step N**), and a mention in
+the instructions of an item they can't open, which becomes a red **Missing
+document** (or channel …) placeholder, named by kind only, that they replace
+by mentioning one of theirs or delete. One of the author's items in
+several places of the same kind (a knob, the instructions, the items a trigger
+watches) is one value: listed once, and picking it in a knob or the trigger
+fills the other places too. Above the trigger, **From author’s
+template** says how many template values were inferred from their workspace
+and how many require their attention, and lists those in red; once none do,
+it offers **Create routine**. The same list, under **Fill in N values to
+create it**, sits above the bottom **Create routine**, which stays disabled
+until it is empty. Choosing a listed value scrolls to its field and flashes
+it. Either Create creates the viewer's own routine with everything as filled
+in, by activating the template, and opens it, with **From a template ↗**
+under its title linking back; a placeholder is never posted. The browser
+builds the viewer's draft from the template (`core/template-draft.ts`). The
+draft is kept like a new routine's, so leaving
+and coming back to the same template keeps the edits.
 
 A channel message that mentions a shared routine shows a template card under
-its text: name, author, description, triggers, activation count, **View
-template**, and **Activate for me** (hidden for the author). Mentions of
-routines that aren't shared show no card. On phones both dialogs open as
-bottom sheets.
+its text: name, author, description, triggers, activation count, and **View
+template**, which opens the template as above; for the author it reads **Open
+routine** and opens their routine. Mentions of routines that aren't shared show
+no card.
 
 **Runs** shows outcome, duration, and firing time. History loads fifty
 rows at a time; **Load more runs** reveals older records. Accessible run rows
@@ -1894,7 +1920,15 @@ any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leav
 `MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
 selected one too, leaves focus in the field, so typing goes on there (arrow
 keys on a focused category still move between categories); the menu opens on All again,
-except that a category shortcut opens it on its category. Enter and Shift+Enter
+except that a category shortcut opens it on its category. Esc, a click outside
+and Cmd+K again (`CommandState.dismiss`) keep what was typed, with the
+composer's draft (Search for included); the next opening on All shows it again
+with its text selected (decided as it opens, `beginOpening`), so typing
+replaces it, and a composer draft typed over starts afresh instead of keeping
+its type and fields (`typesOverKeptText`). Choosing a row or finishing in the
+composer (`close`) uses it up, as does closing while the composer sends; a
+category shortcut, entity actions and a command scope open without it and
+leave it for later. Enter and Shift+Enter
 never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
 

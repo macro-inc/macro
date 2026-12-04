@@ -1,9 +1,11 @@
 //! A company's own deal Stage, Owner and Revenue live on its pipeline
 //! entries: every value mutator refuses them, and a customized team's "Deal
-//! Stage", before touching storage, for every caller. The values companies
-//! hold stay as they are until their copy into pipelines is verified.
+//! Stage", before touching storage, for every caller, and reads and listings
+//! leave them out. The values companies hold stay as they are until their
+//! copy into pipelines is verified.
 
 use super::*;
+use crate::domain::model::EntityPropertyInfo;
 use models_properties::api::requests::SetPropertyValue;
 use system_properties::CRM_TEAM_STAGE_DEFINITION_NAME;
 
@@ -243,19 +245,24 @@ async fn a_users_own_property_named_deal_stage_stays_writable() {
         .unwrap();
 }
 
-#[tokio::test]
-async fn a_teams_own_deal_stage_of_another_type_stays_writable() {
-    let definition = PropertyDefinition {
+/// A team's own "Deal Stage" text property, which is not the CRM's.
+fn team_text_deal_stage() -> PropertyDefinition {
+    PropertyDefinition {
         owner: PropertyOwner::Team {
             team_id: Uuid::from_u128(0x7EA),
         },
         ..property_definition_for_event(
-            Uuid::from_u128(0xD7),
+            Uuid::from_u128(0xD8),
             CRM_TEAM_STAGE_DEFINITION_NAME,
             DataType::String,
             false,
         )
-    };
+    }
+}
+
+#[tokio::test]
+async fn a_teams_own_deal_stage_of_another_type_stays_writable() {
+    let definition = team_text_deal_stage();
     let mut repo = repo_reading(definition.clone());
     repo.expect_upsert_entity_property()
         .times(1)
@@ -275,4 +282,132 @@ async fn a_teams_own_deal_stage_of_another_type_stays_writable() {
         )
         .await
         .unwrap();
+}
+
+fn info(definition: &PropertyDefinition) -> EntityPropertyInfo {
+    EntityPropertyInfo {
+        property_definition_id: definition.id,
+        owner: definition.owner.clone(),
+        display_name: definition.display_name.clone(),
+        data_type: definition.data_type,
+        is_multi_select: definition.is_multi_select,
+        is_system: definition.is_system,
+        value: None,
+        options: Vec::new(),
+    }
+}
+
+fn deal_definitions() -> Vec<PropertyDefinition> {
+    vec![
+        system_field(SystemPropertyKey::STAGE_UUID, DataType::SelectString),
+        system_field(SystemPropertyKey::COMPANY_OWNER_UUID, DataType::Entity),
+        system_field(SystemPropertyKey::REVENUE_UUID, DataType::Number),
+        team_stage(),
+    ]
+}
+
+fn region() -> PropertyDefinition {
+    PropertyDefinition {
+        owner: PropertyOwner::Team {
+            team_id: Uuid::from_u128(0x7EA),
+        },
+        ..property_definition_for_event(
+            Uuid::from_u128(0xD7),
+            "Region",
+            DataType::SelectString,
+            false,
+        )
+    }
+}
+
+#[tokio::test]
+async fn a_companys_properties_leave_out_its_deal_fields() {
+    let mut stored: Vec<EntityPropertyInfo> = deal_definitions().iter().map(info).collect();
+    stored.push(info(&region()));
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_entity_properties()
+        .times(1)
+        .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+
+    let properties = service
+        .get_entity_properties(&view_receipt(COMPANY, EntityType::Company))
+        .await
+        .unwrap();
+
+    let ids: Vec<Uuid> = properties
+        .iter()
+        .map(|property| property.property_definition_id)
+        .collect();
+    assert_eq!(ids, vec![region().id]);
+}
+
+#[tokio::test]
+async fn reading_a_companys_stage_by_id_reads_nothing() {
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_entity_property_value().times(0);
+    repo.expect_get_entity_property_values().times(0);
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    let receipt = view_receipt(COMPANY, EntityType::Company);
+
+    assert!(
+        service
+            .get_property_value(&receipt, SystemPropertyKey::STAGE_UUID)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        service
+            .get_property_values(
+                &receipt,
+                &[
+                    SystemPropertyKey::COMPANY_OWNER_UUID,
+                    SystemPropertyKey::REVENUE_UUID
+                ],
+            )
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn definition_listings_leave_out_the_deal_fields() {
+    let mut definitions = deal_definitions();
+    definitions.push(region());
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_list_property_definitions()
+        .times(1)
+        .return_once(move |_, _, _| Box::pin(async move { Ok(definitions) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+
+    let listed = service
+        .list_property_definitions(None, None, true, Some(EntityType::Company))
+        .await
+        .unwrap();
+
+    let ids: Vec<Uuid> = listed.iter().map(|definition| definition.id).collect();
+    assert_eq!(ids, vec![region().id]);
+}
+
+#[tokio::test]
+async fn a_teams_own_deal_stage_of_another_type_stays_readable() {
+    let stored = vec![info(&team_text_deal_stage())];
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_entity_properties()
+        .times(1)
+        .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+
+    let properties = service
+        .get_entity_properties(&view_receipt("task-1", EntityType::Task))
+        .await
+        .unwrap();
+
+    let ids: Vec<Uuid> = properties
+        .iter()
+        .map(|property| property.property_definition_id)
+        .collect();
+    assert_eq!(ids, vec![team_text_deal_stage().id]);
 }

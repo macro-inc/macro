@@ -21,9 +21,6 @@ export const useBlockedDomains = () => useCrmContext().createBlockedDomains();
 export const useCrmPermissions = (
   ...args: Parameters<CrmContext['createCapabilities']>
 ) => useCrmContext().createCapabilities(...args);
-export const useDealStages = (
-  ...args: Parameters<CrmContext['createDealStages']>
-) => useCrmContext().createDealStages(...args);
 export const usePersonalCrmViews = (
   ...args: Parameters<CrmContext['createPersonalViews']>
 ) => useCrmContext().createPersonalViews(...args);
@@ -55,8 +52,6 @@ export const useSetEmailSyncMutation = (
   ...args: Parameters<CrmContext['setEmailSync']>
 ) => useCrmContext().setEmailSync(...args);
 
-export const useCrmDisplayOptions = () =>
-  useCrmContext().createDisplayOptions();
 export const useCrmUserId = () => useCrmContext().userId;
 export const useCompanyEmailsQuery = (
   ...args: Parameters<CrmContext['createCompanyEmails']>
@@ -64,9 +59,6 @@ export const useCompanyEmailsQuery = (
 export const useContactEmailsQuery = (
   ...args: Parameters<CrmContext['createContactEmails']>
 ) => useCrmContext().createContactEmails(...args);
-export const useBulkSaveEntityPropertiesMutation = (
-  ...args: Parameters<CrmContext['createPropertyCommands']>
-) => useCrmContext().createPropertyCommands(...args);
 export const usePatchTeamCrmSettingsMutation = (
   ...args: Parameters<CrmContext['createSettingsCommands']>
 ) => useCrmContext().createSettingsCommands(...args);

@@ -47,8 +47,6 @@ export const agentHarnessExcluded = [
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
-  'getAgentVoices', // The agent voice picker is an admin app flow.
-  'getAgentVoiceSample', // The agent voice picker is an admin app flow.
   // An agent teammate's computer keeps its browser network: it reads it,
   // renews its residential proxy lease and reports a failing proxy.
   'getOwnTeamAgentBrowserNetwork',
@@ -481,11 +479,14 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsAnswerCredentialRequest',
   'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
   'passwordsCreateFolder',
+  'passwordsCredentialRequest',
+  'passwordsDeclineCredentialRequest',
   'passwordsDetail',
   'passwordsFolders',
   'passwordsGrants',

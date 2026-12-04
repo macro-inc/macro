@@ -83,6 +83,7 @@ function setup(options: { persist?: () => Promise<void> } = {}) {
       canEdit: () => true,
       notifyError: (m) => errors.push(m),
       notifyInfo: (m) => notices.push(m),
+      notifyWarning: (m) => notices.push(m),
       watchStoredFile: (onChange) => {
         watchers.add(onChange);
         return () => watchers.delete(onChange);

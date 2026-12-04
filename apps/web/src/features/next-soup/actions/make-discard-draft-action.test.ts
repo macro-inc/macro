@@ -41,7 +41,7 @@ vi.mock('@queries/email/draft', () => ({
   useDeleteDraftMutation: () => ({ mutateAsync: mocks.deleteRest }),
 }));
 vi.mock('@queries/email/draft-lifecycle-events', () => ({
-  publishDraftLifecycleChange: mocks.publish,
+  publishDraftDeleted: mocks.publish,
 }));
 vi.mock('@queries/email/link', () => ({
   useNonPrimaryEmailLinkIdHeader: () => (linkId?: string | null) =>
@@ -118,8 +118,10 @@ describe('makeDiscardDraftAction', () => {
       draftGeneration: 3,
       threadId: 'thread-1',
     });
-    expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary');
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary', {
+      queued: false,
+    });
+    expect(mocks.success).not.toHaveBeenCalled();
     dispose();
   });
 
@@ -183,8 +185,12 @@ describe('makeDiscardDraftAction', () => {
       draftGeneration: 3,
       threadId: 'thread-1',
     });
+    // The server doesn't have a queued delete yet: For you doesn't read for it.
+    expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary', {
+      queued: true,
+    });
     expect(mocks.failure).not.toHaveBeenCalled();
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.success).not.toHaveBeenCalled();
     dispose();
   });
 

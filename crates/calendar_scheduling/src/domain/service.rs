@@ -5,6 +5,7 @@ use super::{
     ports::*,
 };
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use model_user::Language;
 use uuid::Uuid;
 
 /// Why a personal booking page cannot be created yet.
@@ -658,6 +659,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             operation: Some(CalendarOperation::new(CalendarOperationKind::Create)),
             busy_start: slot.starts_at - Duration::minutes(i64::from(event.before_minutes)),
             busy_end: slot.ends_at + Duration::minutes(i64::from(event.after_minutes)),
+            language: request.language,
             booking: Booking {
                 id: Uuid::now_v7(),
                 event_type_id: event_id,
@@ -990,12 +992,16 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             .await?;
         Ok(count >= i64::from(limit))
     }
-    /// Move a booking while retaining both reservations until the calendar accepts the change.
+    /// Move a booking while retaining both reservations until the calendar
+    /// accepts the change. A guest moving it from a page in `language` has
+    /// the calendar event's Macro line rewritten in it; `None` keeps the
+    /// language the booking has.
     pub async fn reschedule(
         &self,
         id: Uuid,
         token: Uuid,
         starts_at: DateTime<Utc>,
+        language: Option<Language>,
     ) -> Result<BookingRecord, Error> {
         let mut record = self.receipt(id, token).await?;
         let original_start = record.booking.starts_at;
@@ -1015,6 +1021,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             slot.starts_at - Duration::minutes(i64::from(record.event.before_minutes));
         record.busy_end = slot.ends_at + Duration::minutes(i64::from(record.event.after_minutes));
         record.booking.status = BookingStatus::Processing;
+        record.language = language.or(record.language);
         record.operation = Some(CalendarOperation::new(CalendarOperationKind::Move {
             status: original_status,
             original_start,

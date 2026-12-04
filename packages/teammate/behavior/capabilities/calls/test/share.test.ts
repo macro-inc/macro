@@ -1,14 +1,16 @@
 import { expect, test } from 'bun:test';
 import { Room } from '@livekit/rtc-node';
 import { passthrough } from '../../../agent/trace.ts';
+import { type Transport, watchPages } from '../context/share-pages.ts';
 import {
   callShare,
   type FrameFeed,
   latestFrameQueue,
   makeShare,
+  type PageEvents,
   type SharePorts,
-  startRule,
 } from '../share.ts';
+import { shareVerdict } from '../share-policy.ts';
 import type { ShareNeeds } from '../types.ts';
 
 /** Never connected: only handed from the call to its own `publish`. */
@@ -24,9 +26,12 @@ const field = (data: Readonly<Record<string, unknown>> | undefined): string => {
 
 const setup = (
   needs: Partial<ShareNeeds> = {},
-  ports: Partial<SharePorts> = {}
+  ports: Partial<SharePorts> = {},
+  open: readonly string[] = ['https://example.com/']
 ) => {
   const log: string[] = [];
+  // What the browser's tabs report to the share's watch, once it is up.
+  const tabs: { events?: PageEvents } = {};
   const feed: FrameFeed = {
     stop: async () => {
       log.push('feed-stop');
@@ -61,6 +66,16 @@ const setup = (
       show: async (url) => {
         log.push(`show:${url}`);
       },
+      pages: async (events) => {
+        log.push('watch');
+        tabs.events = events;
+        return {
+          open,
+          stop: async () => {
+            log.push('watch-stop');
+          },
+        };
+      },
       ready: async () => {},
       frames: () => {
         log.push('frames');
@@ -70,7 +85,7 @@ const setup = (
       ...ports,
     }
   );
-  return { share, log };
+  return { share, log, tabs };
 };
 
 /** A `show` that waits to be let through. */
@@ -134,13 +149,441 @@ test('refused when the agent joined uninvited, and nothing opens', async () => {
   expect(log).toEqual(['share.refused:uninvited']);
 });
 
-test('only web pages are put in front', () => {
-  for (const url of ['file:///etc/passwd', 'chrome://settings', 'javascript:1'])
-    expect(startRule({ url, uninvited: false, active: false })).toEqual({
-      ok: false,
-      rule: 'scheme',
-    });
-  expect(startRule({ uninvited: false, active: false })).toEqual({ ok: true });
+test('the share policy: what may be on a shared screen, with no override', () => {
+  const allowed = [
+    ['https://example.com/a?b=1', 'example.com'],
+    ['http://news.ycombinator.com/item?id=1', 'news.ycombinator.com'],
+    ['https://macro.com/app/md/abc', 'macro.com'],
+    ['https://github.com/macro-inc/macro/pull/1', 'github.com'],
+    ['https://www.youtube.com/feed/subscriptions', 'www.youtube.com'],
+    ['https://piano.example/keys', 'piano.example'],
+    ['https://docs.google.com/document/d/1', 'docs.google.com'],
+    ['https://8.8.8.8/', '8.8.8.8'],
+    // Words deep in a path aren't pages: code, docs, a wiki.
+    ['https://github.com/acme/app/tree/main/src/auth/login', 'github.com'],
+    ['https://github.com/acme/app/tree/main/crates/email', 'github.com'],
+    [
+      'https://github.com/acme/app/blob/main/src/settings/keys.ts',
+      'github.com',
+    ],
+    [
+      'https://developers.google.com/identity/protocols/oauth2',
+      'developers.google.com',
+    ],
+    ['https://en.wikipedia.org/wiki/Email', 'en.wikipedia.org'],
+    ['https://example.com/discount-50%25-off', 'example.com'],
+    ['https://security.googleblog.com/', 'security.googleblog.com'],
+    ['about:blank', ''],
+  ] as const;
+  for (const [url, host] of allowed)
+    expect([url, shareVerdict(url)]).toEqual([url, { ok: true, host }]);
+
+  const blocked = [
+    // Webmail, Macro's own mail view included, in any pane of a split.
+    ['https://mail.google.com/mail/u/0/#inbox', 'mail', 'mail.google.com'],
+    ['https://outlook.live.com/owa/', 'mail', 'outlook.live.com'],
+    ['https://outlook.office.com/', 'mail', 'outlook.office.com'],
+    ['https://mail.proton.me/u/0/inbox', 'mail', 'mail.proton.me'],
+    ['https://app.fastmail.com/', 'mail', 'app.fastmail.com'],
+    ['https://www.icloud.com/mail/', 'mail', 'www.icloud.com'],
+    ['https://macro.com/app/mail', 'mail', 'macro.com'],
+    ['https://macro.com/app/email/thread-1', 'mail', 'macro.com'],
+    ['https://dev.macro.com/app/md/a/~/mail/thread-1', 'mail', 'dev.macro.com'],
+    ['https://macro.com/app/#/mail', 'mail', 'macro.com'],
+    // Password managers and vaults, Macro's passwords view included.
+    ['https://macro.com/app/passwords', 'passwords', 'macro.com'],
+    ['https://my.1password.com/vaults', 'passwords', 'my.1password.com'],
+    ['https://vault.bitwarden.com/#/vault', 'passwords', 'vault.bitwarden.com'],
+    ['https://lastpass.com/', 'passwords', 'lastpass.com'],
+    ['https://passwords.google.com/', 'passwords', 'passwords.google.com'],
+    [
+      'https://dashboard.doppler.com/workplace',
+      'passwords',
+      'dashboard.doppler.com',
+    ],
+    [
+      'https://console.aws.amazon.com/secretsmanager/secrets',
+      'passwords',
+      'console.aws.amazon.com',
+    ],
+    // Billing and payment pages.
+    [
+      'https://dashboard.stripe.com/payments',
+      'billing',
+      'dashboard.stripe.com',
+    ],
+    ['https://www.paypal.com/myaccount', 'billing', 'www.paypal.com'],
+    ['https://pay.google.com/', 'billing', 'pay.google.com'],
+    ['https://example.com/account/billing', 'billing', 'example.com'],
+    ['https://shop.example/checkout?step=2', 'billing', 'shop.example'],
+    ['https://example.com/invoices/42', 'billing', 'example.com'],
+    // Login, key, token and security-settings pages.
+    [
+      'https://accounts.google.com/signin',
+      'account-security',
+      'accounts.google.com',
+    ],
+    [
+      'https://login.microsoftonline.com/common',
+      'account-security',
+      'login.microsoftonline.com',
+    ],
+    ['https://example.com/login.php', 'account-security', 'example.com'],
+    ['https://example.com/oauth/authorize', 'account-security', 'example.com'],
+    ['https://github.com/settings/tokens', 'account-security', 'github.com'],
+    ['https://github.com/settings/keys', 'account-security', 'github.com'],
+    [
+      'https://app.example/#/settings/security',
+      'account-security',
+      'app.example',
+    ],
+    [
+      'https://platform.example/api-keys',
+      'account-security',
+      'platform.example',
+    ],
+    // A path can't be hidden by encoding it.
+    ['https://example.com/%6C%6Fgin', 'account-security', 'example.com'],
+    ['https://example.com/%252Flogin', 'account-security', 'example.com'],
+    [
+      'https://example.com/login;jsessionid=1',
+      'account-security',
+      'example.com',
+    ],
+    [
+      'https://github.com/organizations/acme/settings/billing',
+      'billing',
+      'github.com',
+    ],
+    [
+      'https://gitlab.com/-/user_settings/personal_access_tokens',
+      'account-security',
+      'gitlab.com',
+    ],
+    [
+      'https://console.cloud.google.com/security/secret-manager',
+      'passwords',
+      'console.cloud.google.com',
+    ],
+    ['https://admin.google.com/', 'account-security', 'admin.google.com'],
+    ['http://localhost../', 'private-host', 'localhost'],
+    // Private, loopback and link-local hosts.
+    ['http://localhost:3000/', 'private-host', 'localhost'],
+    ['http://127.0.0.1/', 'private-host', '127.0.0.1'],
+    ['http://2130706433/', 'private-host', '127.0.0.1'],
+    ['http://0x7f.1/', 'private-host', '127.0.0.1'],
+    ['http://[::1]/', 'private-host', '::1'],
+    [
+      'http://169.254.169.254/latest/meta-data',
+      'private-host',
+      '169.254.169.254',
+    ],
+    ['http://10.0.0.5/', 'private-host', '10.0.0.5'],
+    ['http://192.168.1.1/', 'private-host', '192.168.1.1'],
+    ['http://172.20.0.1/', 'private-host', '172.20.0.1'],
+    ['http://100.100.1.1/', 'private-host', '100.100.1.1'],
+    ['http://metadata/computeMetadata', 'private-host', 'metadata'],
+    ['http://app.localhost/', 'private-host', 'app.localhost'],
+    ['https://box.tail1234.ts.net/', 'private-host', 'box.tail1234.ts.net'],
+    ['http://127.0.0.1.nip.io/', 'private-host', '127.0.0.1.nip.io'],
+    ['https://printer.local./', 'private-host', 'printer.local'],
+    // Not the web.
+    ['file:///etc/passwd', 'scheme', ''],
+    ['chrome://settings/passwords', 'scheme', ''],
+    ['javascript:alert(1)', 'scheme', ''],
+    ['data:text/html,hi', 'scheme', ''],
+    ['https://user:secret@example.com/', 'credentials', 'example.com'],
+    ['not a url', 'invalid-url', ''],
+  ] as const;
+  for (const [url, rule, host] of blocked)
+    expect([url, shareVerdict(url)]).toEqual([url, { ok: false, rule, host }]);
+});
+
+test('a blocked url is refused before anything opens, with the host said by code', async () => {
+  const { share, log } = setup();
+  expect(
+    await share.tools.share_screen('https://mail.google.com/mail/u/0/')
+  ).toBe(
+    "Refused: mail (mail.google.com). It's already been said out loud: don't say it again."
+  );
+  expect(log).toEqual([
+    'share.refused:mail',
+    "say:I can't show mail.google.com on a call, so I'm not sharing my screen.",
+  ]);
+});
+
+test('a page with no host is said as "that page"', async () => {
+  const { share, log } = setup();
+  expect(await share.tools.share_screen('file:///etc/passwd')).toStartWith(
+    'Refused: scheme (that page).'
+  );
+  expect(log).toContain(
+    "say:I can't show that page on a call, so I'm not sharing my screen."
+  );
+});
+
+test('a blocked page open in any tab refuses the share before the capture starts', async () => {
+  const { share, log } = setup({}, {}, [
+    'https://example.com/',
+    'https://macro.com/app/passwords',
+  ]);
+  expect(await share.tools.share_screen()).toStartWith(
+    'Refused: a tab is open on macro.com (passwords); close it first.'
+  );
+  expect(log).toEqual([
+    'watch',
+    'watch-stop',
+    'share.refused:passwords',
+    "say:I can't show macro.com on a call, so I'm not sharing my screen.",
+  ]);
+});
+
+test('a url that lands on a blocked page (a redirect to a login) is refused before the capture', async () => {
+  const { share, log } = setup({}, {}, ['https://accounts.google.com/signin']);
+  expect(
+    await share.tools.share_screen('https://drive.google.com/file/1')
+  ).toStartWith('Refused: a tab is open on accounts.google.com');
+  expect(log).toContain('show:https://drive.google.com/file/1');
+  expect(log).not.toContain('frames');
+});
+
+test('a tab going to a blocked page stops the share, with the host said in place of "Stopped sharing."', async () => {
+  const { share, log, tabs } = setup();
+  await share.tools.share_screen('https://example.com/');
+  tabs.events?.moved('https://example.com/other');
+  expect(log).not.toContain('share.blocked:mail');
+
+  tabs.events?.moved('https://macro.com/app/md/a/~/mail/thread-1');
+  // At once: the capture stops before anything else runs.
+  expect(log).toContain('feed-stop');
+  await turn();
+  expect(log).toContain('share.blocked:mail');
+  expect(log).toContain('share.stop:blocked');
+  expect(log).toContain('unpublish');
+  expect(log).toContain('watch-stop');
+  expect(log.at(-1)).toBe(
+    "say:I stopped sharing: macro.com can't be shown on a call."
+  );
+  expect(log).not.toContain('say:Stopped sharing.');
+
+  // The stopped share's watch no longer counts.
+  const said = log.length;
+  tabs.events?.moved('https://mail.google.com/');
+  await turn();
+  expect(log.length).toBe(said);
+});
+
+test('a tab going to a blocked page while the share starts ends the start', async () => {
+  const gate: { release: () => void } = { release: () => {} };
+  const { share, log, tabs } = setup(
+    {},
+    {
+      ready: () =>
+        new Promise<void>((resolve) => {
+          gate.release = resolve;
+        }),
+    }
+  );
+  const starting = share.tools.share_screen();
+  await turn();
+  tabs.events?.moved('https://dashboard.stripe.com/');
+  gate.release();
+  expect(await starting).toBe(
+    "Refused: billing (dashboard.stripe.com). It's already been said out loud: don't say it again."
+  );
+  expect(log).not.toContain('frames');
+  expect(log).not.toContain('publish');
+  expect(log).toContain(
+    "say:I stopped sharing: dashboard.stripe.com can't be shown on a call."
+  );
+});
+
+test('a tab going to a blocked page while publishing leaves nothing published', async () => {
+  const gate: { release: () => void } = { release: () => {} };
+  const tabs: { events?: PageEvents } = {};
+  const log: string[] = [];
+  const { share, log: shared } = setup(
+    {
+      publish: async () => {
+        log.push('publish');
+        await new Promise<void>((resolve) => {
+          gate.release = resolve;
+        });
+        return {
+          stop: async () => {
+            log.push('unpublish');
+          },
+          stopped: new Promise(() => {}),
+        };
+      },
+    },
+    {
+      pages: async (events) => {
+        tabs.events = events;
+        return { open: [], stop: async () => {} };
+      },
+    }
+  );
+  const starting = share.tools.share_screen();
+  for (let i = 0; i < 5 && !log.includes('publish'); i++) await turn();
+  tabs.events?.moved('https://mail.google.com/');
+  gate.release();
+  expect(await starting).toStartWith('Refused: mail (mail.google.com).');
+  expect(log).toEqual(['publish', 'unpublish']);
+
+  // Nothing is left to stop, so nothing more is said.
+  const said = shared.length;
+  await share.tools.stop_share();
+  expect(shared.length).toBe(said);
+});
+
+test('a lost page watch stops the share: nothing would be checked', async () => {
+  const { share, log, tabs } = setup();
+  await share.tools.share_screen();
+  tabs.events?.lost(new Error('closed'));
+  await turn();
+  expect(log).toContain('share.watch-lost:');
+  expect(log).toContain('share.stop:watch-lost');
+  expect(log.at(-1)).toBe('say:Stopped sharing.');
+});
+
+test('a blocked navigation is a screen.share_blocked span with its host and rule', async () => {
+  const spans: Record<string, Record<string, unknown>> = {};
+  const { share, tabs } = setup(
+    {},
+    {
+      trace: (name, run) => {
+        const fields: Record<string, unknown> = {};
+        spans[name] = fields;
+        return run({
+          set: (key, value) => {
+            fields[key] = value;
+          },
+          traceparent: () => undefined,
+        });
+      },
+    }
+  );
+  await share.tools.share_screen();
+  tabs.events?.moved('https://github.com/settings/tokens');
+  await turn();
+  expect(spans['screen.share_blocked']).toEqual({
+    'share.host': 'github.com',
+    'share.rule': 'account-security',
+  });
+});
+
+/** A DevTools connection that records what is sent and lets a test speak for the browser. */
+const fakeTransport = () => {
+  const state: {
+    receive?: (text: string) => void;
+    closed?: (error: unknown) => void;
+  } = {};
+  const sent: string[] = [];
+  const log: string[] = [];
+  const transport: Transport = {
+    send: (text) => {
+      sent.push(text);
+    },
+    close: () => {
+      log.push('close');
+    },
+    onMessage: (receive) => {
+      state.receive = receive;
+    },
+    onClose: (closed) => {
+      state.closed = closed;
+    },
+  };
+  const browser = (message: unknown) =>
+    state.receive?.(JSON.stringify(message));
+  const target = (
+    method: string,
+    targetId: string,
+    url: string,
+    type = 'page'
+  ) => browser({ method, params: { targetInfo: { targetId, type, url } } });
+  return { transport, sent, log, browser, target, state };
+};
+
+test('the page watch: tabs open at the start, then every new url a tab goes to', async () => {
+  const fake = fakeTransport();
+  const moved: string[] = [];
+  const lost: unknown[] = [];
+  const watching = watchPages(fake.transport, {
+    moved: (url) => moved.push(url),
+    lost: (error) => lost.push(error),
+  });
+  expect(JSON.parse(fake.sent[0] ?? '')).toEqual({
+    id: 1,
+    method: 'Target.setDiscoverTargets',
+    params: { discover: true },
+  });
+  fake.target('Target.targetCreated', 'a', 'https://example.com/');
+  fake.target('Target.targetCreated', 'b', 'https://macro.com/app/passwords');
+  fake.target(
+    'Target.targetCreated',
+    'u',
+    'chrome://omnibox-popup.top-chrome/',
+    'browser_ui'
+  );
+  fake.target('Target.targetCreated', 'c', '');
+  fake.browser({ id: 1, result: {} });
+  const watch = await watching;
+  expect(watch.open).toEqual([
+    'https://example.com/',
+    'https://macro.com/app/passwords',
+  ]);
+
+  // A navigation, a route change inside the page, a title change (same url), a new tab.
+  fake.target('Target.targetInfoChanged', 'a', 'https://example.com/next');
+  fake.target('Target.targetInfoChanged', 'a', 'https://example.com/next#mail');
+  fake.target('Target.targetInfoChanged', 'a', 'https://example.com/next#mail');
+  fake.target('Target.targetInfoChanged', 'c', 'https://mail.google.com/');
+  fake.target('Target.targetInfoChanged', 'u', 'chrome://x/', 'browser_ui');
+  expect(moved).toEqual([
+    'https://example.com/next',
+    'https://example.com/next#mail',
+    'https://mail.google.com/',
+  ]);
+
+  fake.state.closed?.(new Error('closed'));
+  expect(lost).toHaveLength(1);
+});
+
+test('a stopped page watch closes its connection and reports no loss', async () => {
+  const fake = fakeTransport();
+  const lost: unknown[] = [];
+  const watching = watchPages(fake.transport, {
+    moved: () => {},
+    lost: (error) => lost.push(error),
+  });
+  fake.browser({ id: 1, result: {} });
+  const watch = await watching;
+  await watch.stop();
+  fake.state.closed?.(new Error('closed'));
+  expect(fake.log).toEqual(['close']);
+  expect(lost).toEqual([]);
+});
+
+test('a page watch the browser refuses, or that closes before it answers, fails and closes', async () => {
+  const refused = fakeTransport();
+  const watching = watchPages(refused.transport, {
+    moved: () => {},
+    lost: () => {},
+  });
+  refused.browser({ id: 1, error: { message: 'Not allowed' } });
+  await expect(watching).rejects.toThrow('Not allowed');
+  expect(refused.log).toEqual(['close']);
+
+  const closed = fakeTransport();
+  const closing = watchPages(closed.transport, {
+    moved: () => {},
+    lost: () => {},
+  });
+  closed.state.closed?.(new Error('gone'));
+  await expect(closing).rejects.toThrow('gone');
+  expect(closed.log).toEqual(['close']);
 });
 
 test('stopping without a share says nothing', async () => {
@@ -267,6 +710,7 @@ test('every call gets its own sharing from the same ports', async () => {
   const log: string[] = [];
   const make = makeShare({
     show: async () => {},
+    pages: async () => ({ open: [], stop: async () => {} }),
     ready: async () => {},
     frames: () => {
       throw new Error('frames');

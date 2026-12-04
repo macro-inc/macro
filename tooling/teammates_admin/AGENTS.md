@@ -3,9 +3,10 @@
 ## What it is
 
 The one operator CLI for agent teammates (`teammates_admin`). It has
-`mail` for agent mailboxes, `proxies` for residential browser proxies and
-`computers` for Firecracker computer operations. Add provisioning and
-removal operations under `agents`.
+`mail` for agent mailboxes, `proxies` for residential browser proxies,
+`computers` for Firecracker computer operations, `channels` for teammate
+runtime release channels and `runtime` for one dev teammate's runtime
+update. Add provisioning and removal operations under `agents`.
 
 ## Layout
 
@@ -18,6 +19,9 @@ removal operations under `agents`.
 - `src/harness.rs`: `Harness`, agent_harness_service's internal routes
   with `INTERNAL_API_KEY`, for every area whose service holds the grant.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
+- Feature `mail` (default) holds the `mail` area, whose direct provider and
+  MacroDB adapters link Kafka's C library; without it the binary builds
+  musl-static, as the Agent runtime rollout workflow builds it.
 - `src/confirm.rs`: `confirm::typed`, the typed-id confirmation every
   destructive command asks for.
 
@@ -108,6 +112,32 @@ removal operations under `agents`.
   It asks for the typed id unless `--yes`, prints the computer, generation
   and whether the environment was handed over, and fails when it was not.
   See [Re-hand a teammate its environment](../../docs/runbooks/firecracker-computers.md#re-hand-a-teammate-its-environment).
+
+- `channels` and `runtime` call agent_harness_service's internal
+  `/internal/release-channels*` and `/internal/runtime-updates*` routes
+  (`hosted_runtimes::inbound::operator_router`) the same way as `proxies`:
+  the harness holds the database, the release catalog and the bucket.
+
+  ```bash
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- channels list
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    channels set-candidate stable 1.4.0
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    runtime update --computer <id> --request ./request.json --wait
+  ```
+
+  `channels` has `list`, `show`, `create`, `edit`, `set-candidate`,
+  `set-target`, `promote`, `pause`, `resume` and `pin`; the ones that change
+  what computers run ask for the typed channel name or computer id. The
+  harness checks versions against the release catalog and refuses an
+  `edit` made from settings that changed since. `runtime update` is dev
+  only (releases go through `channels`); its request file is
+  `{version, digest, url}` with a presigned URL, read and never printed.
+  The Agent runtime rollout workflow runs it. See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Checks
 

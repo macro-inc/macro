@@ -29,8 +29,8 @@ MacroDB migrations.
 
 ## Boundaries
 
-- Depends on: `calendar_events`, `teams`, `email_validator`; optionally `call`
-  via `calendar_events` (meeting links).
+- Depends on: `calendar_events`, `teams`, `email_validator`, `model_user` (the
+  interface `Language`); optionally `call` via `calendar_events` (meeting links).
 - Used by: `forms`, `ai_tools`, `calendar_service` (router, mounted at `/scheduling`).
 
 ## Interfaces
@@ -61,6 +61,12 @@ MacroDB migrations.
   link config.
 - Reschedule counts only increase after a successful move; old records default
   to zero rather than reconstructing unknown history.
+- The calendar event's "Manage this booking" line follows the record's
+  `language` (`macro_services/manage_link.rs`, one label per interface
+  language). A reschedule reads the event's stored details
+  (`CalendarEventDetailsReader`) and patches the relabeled description with
+  the new time in one update; a second update would send the guest a second
+  updated invitation.
 - Availability, reschedule slots, the agent's booking tools, forms bookings and
   form attachment all gate on `macro_services/sync_health.rs`: only calendars
   with Busy on count, a transient failure serves stored events for

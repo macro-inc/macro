@@ -21,9 +21,21 @@ export type WakeContext = {
   readonly state: AgentState;
 };
 
+/**
+ * Why a wake failed, when it is one a behavior treats apart: `budget`, it was
+ * refused before it ran; `credits`, its payer ran out of AI credits;
+ * `timed_out`, it ran out of time; `cancelled`, it was called off on purpose.
+ * Any other failure has none.
+ */
+export type WakeFailure = 'budget' | 'credits' | 'timed_out' | 'cancelled';
+
 export type Woke =
   | { readonly kind: 'done'; readonly reply: string }
-  | { readonly kind: 'failed'; readonly error: string };
+  | {
+      readonly kind: 'failed';
+      readonly error: string;
+      readonly reason?: WakeFailure;
+    };
 
 /** Something that can be woken to act, e.g. Claude Code. Anything implementing this can be an agent. */
 export type Agent = {

@@ -23,8 +23,10 @@ import { refreshOnTimeTrackingChanges } from '../queries/time-tracking-changes';
 import {
   createRunningTimerQuery,
   discardTimer,
+  type ReplacedSession,
   type RunningTimer,
   readRunningTimer,
+  refusesStartSession,
   startTimer,
   stopTimer,
 } from '../queries/timer';
@@ -56,20 +58,9 @@ type StartArgs = {
   taskId: string;
   startedAt?: string;
   plannedSessionId?: string;
+  restoreSession?: ReplacedSession;
 };
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
-
-/**
- * A start from a session the server cannot use, before it ran anything: a
- * server older than `plannedSessionId` refuses the field, and a session gone
- * since this page read it (removed or logged elsewhere) is not found.
- */
-function refusesSession(result: TimeWriteResult<unknown>): boolean {
-  if (result.isOk() || result.error.kind !== 'refused') return false;
-  const { code, message } = result.error;
-  if (code === undefined) return message.includes('"plannedSessionId"');
-  return code === 'NOT_FOUND' && message === 'planned session not found';
-}
 
 /** The timer writes, for use inside one exclusive change. */
 export type TimerOps = {
@@ -169,7 +160,8 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
       const started = await startTimer({ ...args, id }, timerWrites);
       // Without a session it can use, start the task's timer on its own.
       const result =
-        args.plannedSessionId && refusesSession(started)
+        args.plannedSessionId &&
+        refusesStartSession(started, 'plannedSessionId')
           ? await startTimer(
               { ...args, id, plannedSessionId: undefined },
               timerWrites

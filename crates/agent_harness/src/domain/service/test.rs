@@ -607,6 +607,7 @@ fn harness_with_ports_and_journal(
         None,
         None,
         None,
+        None,
     )
 }
 
@@ -624,6 +625,7 @@ fn harness_with_journal_and_policy(
     policy: Option<Arc<dyn crate::domain::conversations::ConversationPolicy>>,
     notifications: Option<Arc<dyn agent_session::domain::notifications::NotificationStore>>,
     idle_release_flags: Option<feature_flags::outbound::fake::FakeFeatureFlags>,
+    review_origins: Option<Arc<dyn crate::domain::owner_wakes::ReviewOrigins>>,
 ) -> (TestBench, TurnSignals) {
     let repo = InMemoryAgentSessionRepo::new();
     let containers = MockContainerManager::new();
@@ -683,6 +685,10 @@ fn harness_with_journal_and_policy(
     };
     let service = match notifications {
         Some(store) => service.with_notifications(store),
+        None => service,
+    };
+    let service = match review_origins {
+        Some(origins) => service.with_review_origins(origins),
         None => service,
     };
     let service = service.with_idle_release_flags(idle_release_flags);

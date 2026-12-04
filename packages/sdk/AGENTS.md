@@ -186,7 +186,14 @@ enforced by the ordinary backend APIs.
   item's `url` to link instead. Only works inside a running execution.
 - `src/entities/whatsapp/`: the owner's WhatsApp account and chat list; `WhatsAppChat.add()`
   returns an `ExternalChat`.
-- `src/entities/me/`: `macro.me.update()` sets the caller's name and profile
+- `src/entities/me/`: `macro.me.updateAgentProfile()` is an agent teammate's
+  change of its own name, picture (with the portrait look it was drawn
+  from), job description or call voice (`PATCH /team_agents/me`, its own
+  record only), and `macro.me.agentVoices()` the voices it can pick
+  (harness `GET /voices`). `macro.me.agentUsage()` is its read of its own
+  costs (`GET /team_agents/me/costs`): today, the last 7 and 30 UTC days and
+  each day, in cents, with the part counted against the AI allowance.
+  `macro.me.update()` sets the caller's name and profile
   picture; `macro.me.uploadProfilePicture()` stores the image through the auth
   service, because static file storage does not accept API keys. `update` takes a
   `StaticImage`; `macro.images.byId(savedId)` rebuilds one to switch back without

@@ -146,7 +146,12 @@ scheduler's spec.
   suggestion has a draft, its `about` keeps the draft's thread. Opening the
   draft only takes the suggestion on; the sent draft makes it done through
   `email.message_sent` on that thread, like any reply. Deleting a draft publishes no event (`email.message_deleted` comes
-  only from provider sync), so the link stays until a session replaces it.
+  only from provider sync), so the link stays until a session replaces it:
+  it is how a session knows the person deleted it. The feed alone marks each
+  returned card's draft `unsent`, in one read of the person's own inboxes
+  (`SuggestionDrafts::unsent_email_drafts`): false once it was deleted or
+  sent, and the app then shows the card as one without a draft; absent when
+  the read failed (`suggestions.drafts_unread` on the feed span).
 
 ## Start here
 
