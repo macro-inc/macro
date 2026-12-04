@@ -1,5 +1,7 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
+import { createEffect, createRoot } from 'solid-js';
 import { z } from 'zod';
 import { currentQueryAccount } from '../auth/account-scope';
 import {
@@ -18,6 +20,8 @@ const storedUndos = z.object({
     z.object({
       id: z.string(),
       at: z.number(),
+      /** Every Trash was in the cache's queue or sent without it. */
+      dispatched: z.boolean(),
       trashes: z.array(
         z.object({
           uuid: z.string(),
@@ -50,10 +54,14 @@ function writeUndos(accountId: string, undos: StoredUndo[]) {
 }
 
 export type EmailUndoIntent = {
-  /** The Trash is in the cache's queue now, or was sent on without it. */
-  queued: () => void;
+  /** Every Trash is in the cache's queue now, or was sent without it. */
+  dispatched: () => void;
   /** The restore is in the queue, answered, or no longer wanted. */
   forget: () => void;
+  /** The cache's queue, paused since a Trash went in, still holds it: the
+   * Undo stays on the device and its restore goes in behind the Trash once
+   * the queue is back. */
+  replayWhenQueued: () => void;
 };
 
 /** Keeps an Undo on this device until its restore is in the cache's queue:
@@ -65,6 +73,7 @@ export function rememberEmailUndo(
   const accountId = currentQueryAccount()?.userId;
   const id = crypto.randomUUID();
   let done = false;
+  let dispatched = false;
   const save = () => {
     if (!accountId) return;
     const others = readUndos(accountId).filter((undo) => undo.id !== id);
@@ -77,6 +86,7 @@ export function rememberEmailUndo(
             {
               id,
               at: Date.now(),
+              dispatched,
               trashes: restorePoint.trashes.map(({ write, threadIds }) => ({
                 uuid: write.uuid,
                 threadIds: [...threadIds],
@@ -88,12 +98,38 @@ export function rememberEmailUndo(
   };
   save();
   return {
-    queued: save,
+    dispatched: () => {
+      dispatched = true;
+      save();
+    },
     forget: () => {
+      if (done) return;
       done = true;
       save();
     },
+    replayWhenQueued: () => {
+      if (done) return;
+      done = true;
+      if (accountId) replayWhenQueued(accountId);
+    },
   };
+}
+
+const awaitingQueue = new Set<string>();
+
+/** Replays the account's Undos once the cache's queue can be read. */
+function replayWhenQueued(accountId: string) {
+  if (awaitingQueue.has(accountId)) return;
+  awaitingQueue.add(accountId);
+  createRoot((dispose) => {
+    createEffect(() => {
+      if (!getGraphqlCacheHost()?.inspectMutations) return;
+      dispose();
+      awaitingQueue.delete(accountId);
+      if (currentQueryAccount()?.userId !== accountId) return;
+      fireAndForget(replayEmailUndos(accountId), 'email.trash.undo_replay');
+    });
+  });
 }
 
 const restoreQueued = (variables: Record<string, unknown>) => {
@@ -106,19 +142,43 @@ const restoreQueued = (variables: Record<string, unknown>) => {
   );
 };
 
-/** Sends the restores of Undos a closed tab left: under the Trash's uuid
- * when the Trash is still queued, so the queue drops it if it was never
- * sent, and on its own when the Trash was queued at Undo and has gone since.
- * A Trash that never reached the queue left nothing to restore. */
-export async function replayEmailUndos(accountId: string): Promise<void> {
+/** Sends the restores of Undos a closed or paused tab left: under the
+ * Trash's uuid when the Trash is still queued, so the queue drops it if it
+ * was never sent, and on its own when the Trash went through the queue or
+ * was sent without it. A Trash the tab closed on before it was sent left
+ * nothing to restore. An Undo whose Trash went into the queue waits until
+ * the queue can be read, and each Undo stays until its threads are restored. */
+export function replayEmailUndos(accountId: string): Promise<void> {
+  const previous = replays.get(accountId) ?? Promise.resolve();
+  const replay = previous
+    .catch(() => {})
+    .then(() => replayStoredUndos(accountId))
+    .finally(() => {
+      if (replays.get(accountId) === replay) replays.delete(accountId);
+    });
+  replays.set(accountId, replay);
+  return replay;
+}
+
+/** One replay at a time per account: a later one reads what the earlier
+ * left. */
+const replays = new Map<string, Promise<void>>();
+
+async function replayStoredUndos(accountId: string): Promise<void> {
   const undos = readUndos(accountId);
   if (undos.length === 0) return;
   const host = getGraphqlCacheHost();
-  const queue = (await host?.inspectMutations?.()) ?? [];
+  const readable = host?.inspectMutations !== undefined;
+  const ready = readable
+    ? undos
+    : undos.filter((undo) => !undo.trashes.some((trash) => trash.queued));
+  if (ready.length < undos.length) replayWhenQueued(accountId);
+  const queue = readable ? ((await host?.inspectMutations?.()) ?? []) : [];
   const restorePoint = emailTrashRestorePoint();
-  const threadIds: string[] = [];
-  for (const { trashes } of undos)
-    for (const trash of trashes) {
+  const restoring = new Map<string, string[]>();
+  for (const undo of ready) {
+    const threadIds: string[] = [];
+    for (const trash of undo.trashes) {
       const pending = queue.find(
         (mutation) =>
           mutation.uuid === trash.uuid &&
@@ -130,20 +190,29 @@ export async function replayEmailUndos(accountId: string): Promise<void> {
         const write = emailFolderWrite(trash.uuid);
         write.enqueued(pending.transactionId);
         restorePoint.trashes.push({ write, threadIds: trash.threadIds });
-      } else if (!trash.queued) continue;
+      } else if (!trash.queued && !undo.dispatched) continue;
       threadIds.push(...trash.threadIds);
     }
-  try {
-    if (threadIds.length > 0)
-      await setEmailMailboxFolderStates(threadIds, 'TRASHED', false, {
-        restorePoint,
-        replaceTrash: true,
-      });
-  } finally {
-    const replayed = new Set(undos.map((undo) => undo.id));
-    writeUndos(
-      accountId,
-      readUndos(accountId).filter((undo) => !replayed.has(undo.id))
-    );
+    restoring.set(undo.id, threadIds);
   }
+  const threadIds = [...new Set([...restoring.values()].flat())];
+  const outcomes =
+    threadIds.length > 0
+      ? await setEmailMailboxFolderStates(threadIds, 'TRASHED', false, {
+          restorePoint,
+          replaceTrash: true,
+        })
+      : [];
+  const restored = new Set(
+    threadIds.filter((_, index) => outcomes[index]?.status === 'fulfilled')
+  );
+  const finished = new Set(
+    [...restoring]
+      .filter(([, ids]) => ids.every((threadId) => restored.has(threadId)))
+      .map(([id]) => id)
+  );
+  writeUndos(
+    accountId,
+    readUndos(accountId).filter((undo) => !finished.has(undo.id))
+  );
 }

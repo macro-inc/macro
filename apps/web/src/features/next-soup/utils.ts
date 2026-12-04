@@ -1269,10 +1269,23 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       const intent = rememberEmailUndo(restorePoint);
       const stopShowing = showEmailUndo(restorePoint, ids);
       await dispatched;
-      intent.queued();
-      // Sent without the cache's queue (it paused or retired since the trash
-      // went in), the restore would overtake the trash: wait for its answer.
-      if (!emailFolderWritesQueued()) await Promise.allSettled([done]);
+      intent.dispatched();
+      if (!emailFolderWritesQueued()) {
+        // The queue paused since a Trash went in and still holds it: a
+        // restore sent now could reach the server first.
+        if (
+          restorePoint.trashes.some(
+            ({ write }) => write.transactionId() !== undefined
+          )
+        ) {
+          intent.replayWhenQueued();
+          stopShowing();
+          return;
+        }
+        // Sent without the queue, the restore would overtake the trash: wait
+        // for its answer.
+        await Promise.allSettled([done]);
+      }
       if (failed) {
         intent.forget();
         stopShowing();

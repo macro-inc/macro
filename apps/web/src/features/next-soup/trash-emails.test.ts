@@ -56,15 +56,31 @@ vi.mock('@queries/client', () => ({
 }));
 vi.mock('@queries/email/mailbox-state', () => ({
   emailFolderWritesQueued: () => operationMocks.queues,
-  emailTrashRestorePoint: () => ({ threads: new Map() }),
+  emailTrashRestorePoint: () => ({ threads: new Map(), trashes: [] }),
   showEmailUndo: () => () => {},
   // The cache queues every request as it is made, so dispatch is immediate.
   setEmailMailboxFolderStates: (
     ids: string[],
     field: 'TRASHED',
     value: boolean,
-    options?: { onDispatched?: () => void; onRestoreRefused?: () => void }
+    options?: {
+      onDispatched?: () => void;
+      onRestoreRefused?: () => void;
+      restorePoint?: {
+        trashes: {
+          write: { transactionId: () => string | undefined };
+          threadIds: string[];
+        }[];
+      };
+    }
   ) => {
+    // A Trash the queue takes has its transaction from then on.
+    const transaction = operationMocks.queues ? 'queued' : undefined;
+    if (value)
+      options?.restorePoint?.trashes.push({
+        write: { transactionId: () => transaction },
+        threadIds: ids,
+      });
     const settled = Promise.allSettled(
       ids.map((threadId) =>
         operationMocks.setMailboxState({ threadId, field, value })
@@ -79,8 +95,10 @@ vi.mock('@queries/email/undo-intents', () => ({
   rememberEmailUndo: () => {
     operationMocks.undoIntent.push('kept');
     return {
-      queued: () => operationMocks.undoIntent.push('trash queued'),
+      dispatched: () => operationMocks.undoIntent.push('trash queued'),
       forget: () => operationMocks.undoIntent.push('forgotten'),
+      replayWhenQueued: () =>
+        operationMocks.undoIntent.push('left to the replay'),
     };
   },
 }));
@@ -259,7 +277,7 @@ describe('trashEmails', () => {
     );
   });
 
-  it('waits for the trash before restoring once the queue it went into is gone', async () => {
+  it('leaves the restore to the replay once the queue the trash went into has paused', async () => {
     let answerTrash = () => {};
     operationMocks.setMailboxState.mockImplementation((args) =>
       args.value
@@ -271,19 +289,19 @@ describe('trashEmails', () => {
     const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
     // The trash is in the queue; then the cache pauses before Undo.
     operationMocks.queues = false;
-    const undone = handle.undo();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await handle.undo();
+    answerTrash();
+    await handle.done;
+
+    // The paused queue can still send the trash after a restore sent now.
     expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
       expect.objectContaining({ value: false })
     );
-
-    answerTrash();
-    await undone;
-    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
-      threadId: 'thread-a',
-      field: 'TRASHED',
-      value: false,
-    });
+    expect(operationMocks.undoIntent).toEqual([
+      'kept',
+      'trash queued',
+      'left to the replay',
+    ]);
   });
 
   it('says once how an Undo went, whenever a refusal arrives', async () => {

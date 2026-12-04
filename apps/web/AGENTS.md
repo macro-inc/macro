@@ -1417,8 +1417,12 @@ stays cut off.
   the queue's `onEnqueued` and `onEmailTrashAcknowledged` carry the
   transaction). Undo keeps its intent on the device until its restore is
   sent (`rememberEmailUndo`, `queries/email/undo-intents.ts`: Trash uuids,
-  thread ids, whether each was queued, never content), and the outbox's
-  start for the account replays one a closed tab left (`replayEmailUndos`).
+  thread ids, whether each was queued and whether all were sent, never
+  content), and the outbox's start for the account replays one a closed
+  tab left (`replayEmailUndos`), keeping it until its threads are restored.
+  A restore never goes out past a Trash the cache's queue may still send:
+  an Undo whose Trash went into a queue that has paused since, and a replay
+  that cannot read the queue, wait until it is back.
   Undo also
   predicts each thread back as it was: the Trash keeps the fields its answer
   replaces (`EmailTrashRestoreFields`) before it is sent, and predicts them
