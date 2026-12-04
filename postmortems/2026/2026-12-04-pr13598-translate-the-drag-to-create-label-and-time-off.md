@@ -1,6 +1,6 @@
 ---
 pr: 13598
-title: "fix(calendar): translate the drag-to-create label and the time-off list toggle"
+title: "fix(calendar): translate the drag-to-create label and the team out of office section"
 date: 2026-12-04
 area: "calendar"
 crates:
@@ -37,7 +37,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(calendar): translate the drag-to-create label and the time-off list toggle
+# fix(calendar): translate the drag-to-create label and the team out of office section
 
 [#13598](https://github.com/macro-inc/macro/pull/13598), merged YYYY-MM-DD.
 
