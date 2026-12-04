@@ -1429,12 +1429,12 @@ async fn a_draining_replica_stops_managing_its_sessions() {
         .expect("the peer takes over from a draining holder");
 }
 
-/// A command sent while the handshake never completes cannot hang its caller
-/// forever - see [`HANDSHAKE_TIMEOUT`]. Without that bound, this test would
-/// simply never finish. The actor it was stuck in cannot linger afterwards
-/// either: its `commands` sender is gone from `active`, the same signal
-/// `close_session` relies on to mean the actor tore itself down.
-#[tokio::test]
+/// A command sent to a runtime that never reports its agent ready cannot hang
+/// its caller forever, nor hold it for the actor's whole handshake deadline -
+/// see [`COMMAND_WAIT_TIMEOUT`]. The actor it was stuck in cannot linger
+/// afterwards either: its `commands` sender is gone from `active`, the same
+/// signal `close_session` relies on to mean the actor tore itself down.
+#[tokio::test(start_paused = true)]
 async fn a_command_stuck_behind_a_stalled_handshake_times_out_as_disconnected() {
     let fx = fixture();
     fx.service
@@ -1442,6 +1442,7 @@ async fn a_command_stuck_behind_a_stalled_handshake_times_out_as_disconnected() 
         .await
         .expect("attach succeeds");
 
+    let sent = tokio::time::Instant::now();
     let result = fx
         .service
         .send_action(
@@ -1457,11 +1458,208 @@ async fn a_command_stuck_behind_a_stalled_handshake_times_out_as_disconnected() 
         "a stalled handshake times out rather than hanging forever, got {result:?}"
     );
     assert!(
+        sent.elapsed() < crate::domain::session::actors::HANDSHAKE_TIMEOUT,
+        "a runtime that never comes up fails at the boot wait, not the actor's \
+         deadline: {:?}",
+        sent.elapsed()
+    );
+    assert!(
         fx.service
             .active
             .get(&fx.session)
             .is_none_or(|active| active.commands.is_none()),
         "the stuck actor's connector is released, not left running"
+    );
+}
+
+/// A prompt sent to a session whose runtime came up and answered
+/// `initialize`, and whose agent has not yet answered `session/new`.
+struct PromptWaitingOnSessionNew<Answer> {
+    fx: Fixture,
+    inbound: mpsc::Sender<ToServerMessage>,
+    outbound: mpsc::Receiver<ToRuntimeMessage>,
+    /// The agent's answer to `session/new`, for when the test sends it.
+    answer: Answer,
+    sent: tokio::task::JoinHandle<Result<()>>,
+}
+
+async fn a_prompt_waiting_on_session_new()
+-> PromptWaitingOnSessionNew<impl FnOnce() -> ToServerMessage> {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{InitializeResponse, NewSessionResponse};
+
+    let fx = fixture();
+    let (outbound_tx, mut outbound) = mpsc::channel(8);
+    let (inbound, inbound_rx) = mpsc::channel(8);
+    fx.service
+        .attach_session(
+            fx.session,
+            RuntimeAttachment::solo(RecordingTransport {
+                outbound: outbound_tx,
+                inbound: inbound_rx,
+            }),
+        )
+        .await
+        .expect("attach succeeds");
+    let service = fx.service.clone();
+    let session = fx.session;
+    let sent = tokio::spawn(async move {
+        service
+            .send_action(
+                session,
+                None,
+                AgentAction::prompt("hello"),
+                AgentActionId::mint(),
+            )
+            .await
+    });
+    inbound
+        .send(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        })
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize)))) =
+        outbound.recv().await
+    else {
+        panic!("expected initialize")
+    };
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(open)))) =
+        outbound.recv().await
+    else {
+        panic!("expected session/new")
+    };
+    let answer = move || {
+        ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::response(
+            open.id,
+            Ok(serde_json::to_value(NewSessionResponse::new("acp-1")).unwrap()),
+        )))
+    };
+    PromptWaitingOnSessionNew {
+        fx,
+        inbound,
+        outbound,
+        answer,
+        sent,
+    }
+}
+
+/// An agent that takes most of the actor's handshake allowance to open its
+/// session still gets the prompt that waited for it. Agents on customers'
+/// own computers take that long; the caller's wait used to end at 30 s and
+/// stop such a session just before it opened.
+#[tokio::test(start_paused = true)]
+async fn a_command_waits_out_a_slow_handshake_the_actor_still_allows() {
+    use agent_client_protocol::RawJsonRpcMessage;
+
+    let mut waiting = a_prompt_waiting_on_session_new().await;
+    let slow = std::time::Duration::from_secs(45);
+    tokio::time::sleep(slow).await;
+    waiting
+        .inbound
+        .send((waiting.answer)())
+        .await
+        .expect("the session still waits for its session/new answer");
+
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(prompt)))) =
+        waiting.outbound.recv().await
+    else {
+        panic!("expected the waiting prompt")
+    };
+    assert_eq!(&*prompt.method, "session/prompt");
+    let result = waiting.sent.await.unwrap();
+    assert!(
+        result.is_ok(),
+        "a handshake {slow:?} long delivers what waited for it, got {result:?}"
+    );
+    waiting.fx.service.cancellation.cancel();
+}
+
+/// A handshake that starts and never finishes is ended by the actor's own
+/// deadline, which fails the prompt waiting on it; the caller's wait does
+/// not end it sooner.
+#[tokio::test(start_paused = true)]
+async fn a_command_behind_a_handshake_that_never_finishes_fails_at_the_actor_deadline() {
+    let started = tokio::time::Instant::now();
+    let waiting = a_prompt_waiting_on_session_new().await;
+
+    let result = waiting.sent.await.unwrap();
+
+    assert!(
+        matches!(result, Err(AgentSessionError::Disconnected(id)) if id == waiting.fx.session),
+        "an unfinished handshake fails what waited on it, got {result:?}"
+    );
+    assert!(
+        started.elapsed() >= crate::domain::session::actors::HANDSHAKE_TIMEOUT
+            && started.elapsed()
+                < crate::domain::session::actors::HANDSHAKE_TIMEOUT + HANDSHAKE_GRACE,
+        "the actor's deadline ends the handshake: {:?}",
+        started.elapsed()
+    );
+    waiting.fx.service.cancellation.cancel();
+}
+
+/// A session waiting on another session's `initialize` of their shared
+/// connection has its handshake under way: the runtime is up. Callers wait
+/// for it as for one the session runs itself.
+#[tokio::test(start_paused = true)]
+async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
+    let repo = InMemoryAgentSessionRepo::new();
+    let id = AgentSessionId::new();
+    repo.insert_session(test_agent_session(id));
+    let (handshake, _) = watch::channel(HandshakeStatus::InFlight);
+    let (send, _received) = mpsc::channel(8);
+    let (_inbound, inbound) = mpsc::channel(8);
+    let (_commands, commands) = mpsc::channel(8);
+    let (handshaking_until, until) = watch::channel(None);
+    let claim = claim_for_test(&repo, id).await;
+    let mut actor = SessionActor::new(
+        id,
+        None,
+        "/workspace".into(),
+        vec![],
+        PermissionPolicy::Prompt,
+        RecordingTransport {
+            outbound: send,
+            inbound,
+        },
+        LiveSessionLogWriter::fenced(repo.clone(), NoOpRealtime, claim),
+        commands,
+        handshake.clone(),
+        Arc::new(crate::domain::ports::NoOpTurnObserver),
+        Arc::new(crate::domain::ports::NoOpToolCatalog),
+    )
+    .with_handshaking_until(handshaking_until);
+
+    // One look at its inputs, none of which is due, publishes what it knows.
+    tokio::select! {
+        biased;
+        _ = actor.next_input() => panic!("no input is due"),
+        () = std::future::ready(()) => {}
+    }
+    let deadline = (*until.borrow()).expect("a handshake under way");
+    let now = tokio::time::Instant::now();
+    assert!(deadline > now && deadline <= now + crate::domain::session::actors::HANDSHAKE_TIMEOUT);
+
+    handshake.send_replace(HandshakeStatus::Pending);
+    tokio::select! {
+        biased;
+        _ = actor.next_input() => panic!("no input is due"),
+        () = std::future::ready(()) => {}
+    }
+    assert_eq!(
+        *until.borrow(),
+        None,
+        "nobody is initializing the connection"
     );
 }
 

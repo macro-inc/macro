@@ -43,7 +43,7 @@ use super::{
 };
 
 /// How long the ACP handshake has to finish before the session is declared dead.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long one caller's action has to reach the runtime.
 const COMMAND_DELIVERY_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long the session's MCP servers have to list their tools for telemetry
@@ -143,6 +143,10 @@ pub(crate) struct SessionActor<Connector: AgentConnector, Logs> {
     /// Told once the ACP session opens (`true`) or the handshake fails
     /// (`false`), for whoever is waiting to know the restore finished.
     opened: watch::Sender<Option<bool>>,
+    /// This actor's deadline for the handshake under way, `None` while there
+    /// is none, for callers deciding whether a command that has waited long
+    /// is behind a handshake the actor still allows or behind a stall.
+    handshaking_until: watch::Sender<Option<Instant>>,
 }
 
 impl<Connector, Logs> SessionActor<Connector, Logs>
@@ -212,12 +216,23 @@ where
             mcp_servers,
             tools_listed: false,
             opened: watch::Sender::new(None),
+            handshaking_until: watch::Sender::new(None),
         }
     }
 
     /// Report the handshake's outcome to `opened` once it has one.
     pub(crate) fn with_opened(mut self, opened: watch::Sender<Option<bool>>) -> Self {
         self.opened = opened;
+        self
+    }
+
+    /// Publish this actor's handshake deadline to `handshaking_until` while a
+    /// handshake is under way.
+    pub(crate) fn with_handshaking_until(
+        mut self,
+        handshaking_until: watch::Sender<Option<Instant>>,
+    ) -> Self {
+        self.handshaking_until = handshaking_until;
         self
     }
 
@@ -243,6 +258,7 @@ where
     /// batch after the machine has already advanced.
     pub(crate) async fn next_input(&mut self) -> ActorInput {
         loop {
+            self.publish_handshaking_until();
             let handshake_deadline = self.handshake_deadline;
             let handshake_timeout = async {
                 if matches!(
@@ -376,6 +392,7 @@ where
         }
         let handshake_deadline = self.handshake_deadline;
         self.finish_handshake_if_complete();
+        self.publish_handshaking_until();
         if self.handshake_span.is_none() {
             handshake_span = None;
         }
@@ -841,6 +858,25 @@ where
             }
             RuntimeStatus::Booting | RuntimeStatus::Handshaking => {}
         }
+    }
+
+    /// Tell callers whether a handshake is under way, and this actor's
+    /// deadline for it. A session waiting on another session's `initialize`
+    /// of their shared connection is under way too: its runtime is up.
+    fn publish_handshaking_until(&self) {
+        let under_way = match self.machine.status() {
+            RuntimeStatus::Handshaking => true,
+            RuntimeStatus::Booting => {
+                matches!(*self.handshake_seen.borrow(), HandshakeStatus::InFlight)
+            }
+            RuntimeStatus::Live { .. } | RuntimeStatus::Dead => false,
+        };
+        let until = under_way.then_some(self.handshake_deadline);
+        self.handshaking_until.send_if_modified(|current| {
+            let changed = *current != until;
+            *current = until;
+            changed
+        });
     }
 
     /// List the session's MCP tools for its telemetry, once, off this actor's
