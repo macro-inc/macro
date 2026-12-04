@@ -80,14 +80,19 @@ export function ActivityTimelineRow(props: {
   // Rows with a named entity, and property runs anywhere, take the count as
   // a suffix ("… 5 times", "… 3 changes"); a plain phrase without an entity
   // folds it in instead ("made 5 edits").
-  const countSuffix = () =>
-    props.display || propertyChange() ? described().countLabel : undefined;
+  const countSuffix = () => {
+    const { countLabel, countShort } = described();
+    return (props.display || propertyChange()) && countLabel && countShort
+      ? { label: countLabel, short: countShort }
+      : undefined;
+  };
   // A merge's line names what tells namesakes apart (an address, a domain),
   // so it wraps instead of cutting that off.
   const wraps = () => action().kind === 'record-merged';
   const [line, setLine] = createSignal<HTMLElement>();
   const [record, setRecord] = createSignal<HTMLElement>();
-  createRecordFit(line, record);
+  const [count, setCount] = createSignal<HTMLElement>();
+  createRecordFit(line, record, count);
 
   return (
     <div
@@ -225,12 +230,22 @@ export function ActivityTimelineRow(props: {
           </Show>
         </span>
         <Show when={countSuffix()}>
-          {(label) => (
+          {(suffix) => (
             <>
               <Show when={propertyChange()}>
                 <Separator />
               </Show>
-              <span class="shrink-0 text-ink-muted">{label()}</span>
+              <span ref={setCount} class="group/count shrink-0 text-ink-muted">
+                <span class="group-data-[short]/count:sr-only">
+                  {suffix().label}
+                </span>
+                <span
+                  aria-hidden="true"
+                  class="hidden group-data-[short]/count:inline"
+                >
+                  {suffix().short}
+                </span>
+              </span>
             </>
           )}
         </Show>

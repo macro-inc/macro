@@ -480,7 +480,7 @@ for (const device of DEVICES) {
       }
     });
 
-    test('a cut record name on a narrow Activity screen ends in an ellipsis', async ({
+    test('a cut record name on a narrow Activity screen ends in an ellipsis, its count shortening on a phone', async ({
       page,
     }) => {
       // Tall enough that the narrow feed is on screen for its screenshots.
@@ -493,9 +493,7 @@ for (const device of DEVICES) {
         page.locator('[data-activity-action="property-changed"]').first()
       ).toBeVisible({ timeout: 30_000 });
       const widths: Record<string, number[]> = {
-        // Narrower, a line with a count ("· 4 changes") has no room left
-        // for the record's icon, first letter and ellipsis.
-        'Activity screen in a narrow split': [400, 390],
+        'Activity screen in a narrow split': [400, 390, 375, 360],
       };
       for (const [name, steps] of Object.entries(widths)) {
         const feed = page.getByRole('region', { name, exact: true });
@@ -524,6 +522,29 @@ for (const device of DEVICES) {
             ).toBeGreaterThanOrEqual(10);
             await expectPersonShown(row, 0, label);
           }
+          const run = rows.filter({ hasText: 'Regions covered' });
+          const short = run.getByText('×4', { exact: true });
+          const words = run.getByText('4 changes', { exact: true });
+          if (width >= 400) {
+            await expect(
+              short,
+              `${width}px: a line with room keeps the count's words`
+            ).toBeHidden();
+          }
+          if (width <= 375) {
+            await expect(
+              short,
+              `${width}px: the count drops its word for the record's ellipsis`
+            ).toBeVisible();
+            expect(
+              (await words.evaluate(shownOf)).width,
+              `${width}px: the count's words stay for screen readers only`
+            ).toBeLessThanOrEqual(1);
+          }
+          const spoken = await run.ariaSnapshot();
+          expect(spoken, `${width}px: screen readers hear the count's words`)
+            .toContain('4 changes');
+          expect(spoken).not.toContain('×4');
           await feed.screenshot({
             path: test.info().outputPath(`cut-record-names-${width}.png`),
           });
@@ -531,7 +552,7 @@ for (const device of DEVICES) {
       }
     });
 
-    test("a change to a deleted property keeps 'a property' whole until the person is down to its icon", async ({
+    test("a change to a deleted property keeps 'a property' whole until the person is down to its icon and the count to its number", async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -546,9 +567,10 @@ for (const device of DEVICES) {
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'a property' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
-      for (const [width, whole] of [
-        [440, true],
-        [390, false],
+      for (const [width, whole, words] of [
+        [440, true, true],
+        [390, true, false],
+        [360, false, false],
       ] as const) {
         await feed.evaluate((element, px) => {
           (element as HTMLElement).style.width = `${px}px`;
@@ -579,6 +601,12 @@ for (const device of DEVICES) {
             ? `${width}px: 'a property' keeps its words`
             : `${width}px: 'a property' shortens once the person is down to its icon`
         ).toBe(!whole);
+        await expect(
+          row.getByText('×2', { exact: true }),
+          words
+            ? `${width}px: the count keeps its words`
+            : `${width}px: the count drops its word before 'a property' shortens`
+        ).toBeVisible({ visible: !words });
       }
     });
 

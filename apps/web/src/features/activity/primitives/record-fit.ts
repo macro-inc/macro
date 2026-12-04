@@ -16,20 +16,25 @@ const WORD_MIN_EM = 1.5;
  * every floor. The line clips at its edge, and the record comes last, so a
  * record held at its floor would lose its ellipsis there and read as a whole
  * name. Instead the record's floor drops by what the line lacks, down to its
- * icon and an ellipsis, and its name ends in "…" inside the line. Only then
- * do the words marked `data-activity-gives-way-last` (a property's name
+ * icon and an ellipsis, and its name ends in "…" inside the line. Short of
+ * even that, the run's count after the line drops its word (`data-short`:
+ * "· 4 changes" reads "· ×4", the words kept for screen readers), and only
+ * then do the words marked `data-activity-gives-way-last` (a property's name
  * below its floor, or "a property") shorten, when that makes room for the
  * record's icon and ellipsis. Rechecked when the line or the record resizes
  * and when the line's words change.
  */
 export function createRecordFit(
   line: Accessor<HTMLElement | undefined>,
-  record: Accessor<HTMLElement | undefined>
+  record: Accessor<HTMLElement | undefined>,
+  count: Accessor<HTMLElement | undefined>
 ) {
   const fit = () => {
     const box = line();
     const target = record();
     if (!box || !target) return;
+    const counted = count();
+    counted?.removeAttribute('data-short');
     const lastWords = [
       ...box.querySelectorAll<HTMLElement>('[data-activity-gives-way-last]'),
     ];
@@ -38,10 +43,18 @@ export function createRecordFit(
       element.style.removeProperty('max-width');
       element.style.removeProperty('flex-shrink');
     }
-    const lacking = box.scrollWidth - box.clientWidth;
+    let lacking = box.scrollWidth - box.clientWidth;
     if (lacking <= 0) return;
     const em = Number.parseFloat(getComputedStyle(target).fontSize);
     const least = RECORD_MIN_EM * em;
+    if (
+      counted?.isConnected &&
+      target.getBoundingClientRect().width - lacking - 1 < least
+    ) {
+      counted.setAttribute('data-short', '');
+      lacking = box.scrollWidth - box.clientWidth;
+      if (lacking <= 0) return;
+    }
     // scrollWidth rounds to whole pixels; one more keeps the ellipsis whole.
     const room = target.getBoundingClientRect().width - lacking - 1;
     target.style.flexShrink = '1';

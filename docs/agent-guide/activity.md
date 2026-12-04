@@ -79,8 +79,9 @@ than 640px (a phone, a narrow split) or on touch, the line of every property cha
 record, and its values are listed under it as the side panel does (`to 3` too), so the line names its record on a 390px
 phone; short of room on a line, the property name gives way first, then an inline value and the record share what is
 left, each keeping its first letters and the record its icon; then the record alone, down to its icon, a letter and an
-ellipsis, so a cut record name always ends in `…`; then the property name, or `a property` for a deleted property, which
-otherwise keeps its words; where even those floors don't fit, as beside a long teammate name on the Team tab, the line
+ellipsis, so a cut record name always ends in `…`; then a run's count drops its word (`· 4 changes` reads `· ×4`, the
+words kept for screen readers); then the property name, or `a property` for a deleted property, which otherwise keeps its
+words; where even those floors don't fit, as beside a long teammate name on the Team tab, the line
 clips at its right edge, record included), so the row count is lower than the event count (`[data-activity-run-size]`
 carries the fold size). The whole page is one virtualized list: only rows near the viewport
 are in the DOM, and scrolling near the bottom fetches the next page automatically (a
