@@ -42,6 +42,8 @@ occurrences, mutations, reminders and team availability. Scheduling lives in
 - `claim_outlook_calendar` runs every poll: index probes only, and pre-filter
   `ON CONFLICT DO UPDATE ... WHERE` (it locks rows even when false).
 - The OOO overlay filters on the typed `event_type` index, never the payload.
+- Google single-occurrence writes (`instance_id_at`) fall back from the 1-day
+  `events.instances` window to the series' live `iCalUID` exception (`instance_lookup`).
 - Hosts send `gateway_refresh` notifiers from their `event_broker_tracker`.
 
 [Team sharing](../../docs/design/calendar-team-sharing.md),
