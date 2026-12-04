@@ -32,7 +32,9 @@ export function formatEventWhen(
   if (!time) return '';
   if (time.kind === 'allDay') {
     const date = parseLocalDate(time.startDate);
-    return date ? `${formatDateLabel(date)} · ${t('calendar.allDay')}` : '';
+    return date
+      ? t('calendar.upcomingAllDay', { day: formatDateLabel(date) })
+      : '';
   }
   const start = new Date(time.startsAt);
   if (Number.isNaN(start.getTime())) return '';
