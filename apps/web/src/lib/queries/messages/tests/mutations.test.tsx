@@ -1081,6 +1081,11 @@ describe('removing link previews', () => {
     ).rejects.toThrow('forbidden');
 
     expect(shown()).toEqual(previews);
+    // The server may have removed them before the request failed.
+    expect(
+      testQueryClient.getQueryState(getMessageTimelineQueryKey(parent))
+        ?.isInvalidated
+    ).toBe(true);
   });
 
   it('keeps newer previews when a refused removal is undone', async () => {

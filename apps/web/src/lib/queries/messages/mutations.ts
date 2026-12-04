@@ -680,6 +680,9 @@ export function useRemoveLinkPreviewsMutation() {
       if (stillRemoved) {
         patchTargetMessage(vars.parent, context.target, context.previous);
       }
+      // The removal may have committed before the request failed: read the
+      // message again rather than trust the restored copy.
+      softInvalidateTargetCaches(vars.parent, context.target);
     },
   }));
 }
