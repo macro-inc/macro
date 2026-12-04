@@ -48,9 +48,21 @@ function Item(
     />
   );
 }
+function Section(
+  props: JSX.HTMLAttributes<HTMLElement> & {
+    id: string;
+    label: string;
+    pinned?: boolean;
+  }
+) {
+  const [, rest] = splitProps(props, ['id', 'label', 'pinned']);
+  return <section {...rest} />;
+}
 export const ViewSidebar = {
   Nav: (props: JSX.HTMLAttributes<HTMLElement>) => <nav {...props} />,
   Item,
   Icon: (props: JSX.HTMLAttributes<HTMLSpanElement>) => <span {...props} />,
+  Section,
+  SectionHeader: (props: { children: JSX.Element }) => props.children,
 };
 export const MobileFilterDrawer = {};
