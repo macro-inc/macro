@@ -1,3 +1,4 @@
+import { isOptimisticFolderId } from './drive-optimistic-folders';
 import type { DriveFolder, DriveFolderNode } from './types';
 
 /** Missing parents become roots; inaccessible ancestors must not hide folders. */
@@ -41,7 +42,11 @@ export function buildFolderTree(
   return roots;
 }
 
-/** Keep ancestors of matching descendants, including when their branch is closed. */
+/**
+ * Keep ancestors of matching descendants, including when their branch is
+ * closed. A folder still being created stays whatever its name: its row
+ * stands in for the name field it replaced.
+ */
 export function filterFolderTree(
   nodes: readonly DriveFolderNode[],
   search: string
@@ -49,7 +54,11 @@ export function filterFolderTree(
   const term = search.trim().toLocaleLowerCase();
   if (!term) return [...nodes];
   return nodes.flatMap((node) => {
-    if (node.name.toLocaleLowerCase().includes(term)) return [node];
+    if (
+      isOptimisticFolderId(node.id) ||
+      node.name.toLocaleLowerCase().includes(term)
+    )
+      return [node];
     const children = filterFolderTree(node.children, term);
     return children.length ? [{ ...node, children }] : [];
   });

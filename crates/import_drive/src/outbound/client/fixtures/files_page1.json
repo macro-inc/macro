@@ -1,0 +1,10 @@
+{"incompleteSearch":false,"nextPageToken":"page-2-token","files":[
+{"id":"1FolderProjects0001","name":"Projects","mimeType":"application/vnd.google-apps.folder","parents":["0AFakeRootFolder01Uk9PVA"],"createdTime":"2026-01-02T10:00:00.000Z","modifiedTime":"2026-03-04T10:00:00.000Z","capabilities":{"canDownload":true}},
+{"id":"1DocPlan00000000001","name":"Launch plan","mimeType":"application/vnd.google-apps.document","parents":["1FolderProjects0001"],"createdTime":"2026-01-05T09:00:00.000Z","modifiedTime":"2026-02-01T12:00:00.000Z","capabilities":{"canDownload":true}},
+{"id":"1PdfBrief0000000001","name":"Brief.pdf","mimeType":"application/pdf","parents":["1FolderProjects0001"],"size":"2048","createdTime":"2026-01-06T09:00:00.000Z","modifiedTime":"2026-01-06T09:00:00.000Z","capabilities":{"canDownload":true}},
+{"id":"1FolderArchive00001","name":"Archive","mimeType":"application/vnd.google-apps.folder","parents":["0AFakeRootFolder01Uk9PVA"],"capabilities":{"canDownload":true}},
+{"id":"1SheetBudget000001","name":"Budget","mimeType":"application/vnd.google-apps.spreadsheet","parents":["1FolderArchive00001"],"capabilities":{"canDownload":true}},
+{"id":"1ShortcutToBrief01","name":"Brief (shortcut)","mimeType":"application/vnd.google-apps.shortcut","parents":["0AFakeRootFolder01Uk9PVA"],"capabilities":{"canDownload":true}},
+{"id":"1FormSignup0000001","name":"Signup form","mimeType":"application/vnd.google-apps.form","parents":["0AFakeRootFolder01Uk9PVA"],"capabilities":{"canDownload":true}},
+{"id":"1SharedWithMe00001","name":"Someone else's notes","mimeType":"application/vnd.google-apps.document","parents":["0BOtherUsersFolder01"],"capabilities":{"canDownload":true}}
+]}

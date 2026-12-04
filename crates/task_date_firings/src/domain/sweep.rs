@@ -7,8 +7,11 @@
 //! value, a whole-day date first woken at its earliest possible 9:00 moves
 //! to its owner's, and only a date whose moment has come fires.
 
+use std::sync::Arc;
+
 use chrono::{DateTime, Duration, Utc};
 use model_owner::Owner;
+use properties::domain::ports::{WholeDayDates, WholeDayDatesOff};
 use rootcause::Report;
 use tracing::Instrument as _;
 
@@ -42,6 +45,9 @@ pub enum FiringOutcome {
     Corrected,
     /// The handler or a write failed; tried again after [`RETRY_AFTER`].
     Failed,
+    /// The row changed before it fired (a newer date, or another sweep took
+    /// it over once this claim's lease ran out); left to what replaced it.
+    Superseded,
     /// Done with, without firing.
     Dropped(DropReason),
 }
@@ -72,6 +78,7 @@ impl FiringOutcome {
             Self::Rescheduled => "rescheduled",
             Self::Corrected => "corrected",
             Self::Failed => "failed",
+            Self::Superseded => "superseded",
             Self::Dropped(DropReason::Gone) => "dropped_gone",
             Self::Dropped(DropReason::Cleared) => "dropped_cleared",
             Self::Dropped(DropReason::SetAfter) => "dropped_set_after",
@@ -103,6 +110,7 @@ pub struct FiringSweep<R, T, Z, H> {
     tasks: T,
     zones: Z,
     handler: H,
+    whole_days: Arc<dyn WholeDayDates>,
 }
 
 impl<R, T, Z, H> FiringSweep<R, T, Z, H>
@@ -120,7 +128,15 @@ where
             tasks,
             zones,
             handler,
+            whole_days: Arc::new(WholeDayDatesOff),
         }
+    }
+
+    /// Fire a whole day held at 00:00 UTC on the date it names for owners
+    /// `whole_days` names (see [`TaskDate::fires_at`]).
+    pub fn with_whole_day_dates(mut self, whole_days: Arc<dyn WholeDayDates>) -> Self {
+        self.whole_days = whole_days;
+        self
     }
 
     /// One round at `now`.
@@ -218,11 +234,33 @@ where
             return Ok(FiringOutcome::Corrected);
         }
 
-        let zone = match &task.owner {
-            Owner::User(owner) if !date.has_time() => self.zones.zone(owner).await,
-            _ => None,
+        let before = Duration::minutes(i64::from(firing.minutes_before));
+        let (zone, calendar_days) = match &task.owner {
+            Owner::User(owner) if !date.has_time() => {
+                let zone = self.zones.zone(owner).await;
+                let planned = |calendar_days| date.fires_at(zone, calendar_days) - before;
+                // Only owners west of UTC see a stored day as the day before,
+                // so only they need the rollout asked. A retry keeps the
+                // moment it was woken for, so it fires under the same id
+                // whatever the rollout answers by then. A row first claimed at
+                // its planned moment asks again, so one planned before the
+                // rollout changed moves, but never to a moment already past.
+                let kept = [true, false]
+                    .into_iter()
+                    .find(|&calendar_days| firing.wake_at == planned(calendar_days))
+                    .filter(|&calendar_days| firing.retry || planned(!calendar_days) <= now);
+                let calendar_days = if planned(true) == planned(false) {
+                    false
+                } else if let Some(calendar_days) = kept {
+                    calendar_days
+                } else {
+                    self.whole_days.enabled_for(owner).await
+                };
+                (zone, calendar_days)
+            }
+            _ => (None, false),
         };
-        let fire_at = date.fires_at(zone) - Duration::minutes(i64::from(firing.minutes_before));
+        let fire_at = date.fires_at(zone, calendar_days) - before;
         let span = tracing::Span::current();
         span.record("task_date.fire_at", tracing::field::display(fire_at));
         if fire_at > now {
@@ -249,6 +287,14 @@ where
             return self.discard(firing, DropReason::Closed).await;
         }
 
+        // A row the sweep reaches only after its moment fires for a moment
+        // it wasn't woken for; keep that moment on the row for a retry.
+        // Lateness already counts from it, the later of the two. An earlier
+        // moment (the owner moved east) isn't kept: lateness must keep
+        // counting from the wake.
+        if fire_at > firing.wake_at && !self.repo.pin(firing, fire_at).await? {
+            return Ok(FiringOutcome::Superseded);
+        }
         let arrived = TaskDateFiring {
             task_id: firing.task_id,
             kind: firing.kind,

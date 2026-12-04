@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandState } from './state';
 
 describe('command menu hint', () => {
@@ -41,5 +41,40 @@ describe('command menu category', () => {
     CommandState.setCategoryFilter('people');
     CommandState.onMenuOpen();
     expect(CommandState.categoryFilter()).toBe('people');
+  });
+});
+
+describe('command menu focus', () => {
+  function focusButton(name: string) {
+    const button = document.createElement('button');
+    button.textContent = name;
+    document.body.append(button);
+    button.focus();
+    return button;
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  it('returns focus to where it was before the menu opened', async () => {
+    const before = focusButton('before');
+    CommandState.open();
+    focusButton('destination');
+    CommandState.close();
+    await vi.runAllTimersAsync();
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('leaves focus where a result put it when asked to', async () => {
+    focusButton('before');
+    CommandState.open();
+    const destination = focusButton('destination');
+    CommandState.close({ returnFocus: false });
+    await vi.runAllTimersAsync();
+    expect(document.activeElement).toBe(destination);
   });
 });

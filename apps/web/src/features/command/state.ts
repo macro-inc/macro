@@ -23,7 +23,8 @@ interface ICommandState {
   setIsOpen: Setter<boolean>;
   toggle: () => void;
   open: () => void;
-  close: () => void;
+  /** `returnFocus: false` leaves focus where the selected result put it. */
+  close: (options?: { returnFocus?: boolean }) => void;
   /** Let a selected destination claim focus when the menu closes. */
   focusDestinationOnClose: Accessor<boolean>;
   setFocusDestinationOnClose: Setter<boolean>;
@@ -126,8 +127,8 @@ function createCommandState(): ICommandState {
     setIsOpen(true);
   }
 
-  function close() {
-    setIsOpen(false);
+  function close(options?: { returnFocus?: boolean }) {
+    setIsOpen(false, options?.returnFocus ?? true);
   }
 
   function clearQuery() {

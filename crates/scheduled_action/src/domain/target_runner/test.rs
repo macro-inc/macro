@@ -690,6 +690,7 @@ impl ScheduledActionRepo for UnusedRepo {
         &self,
         _: ScheduledAction,
         _: Option<crate::domain::routine_limit::RoutineLimit>,
+        _: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         unimplemented!()
     }

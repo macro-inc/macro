@@ -781,7 +781,9 @@ where
         .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
     // Event routines follow each owner's PostHog flag; without PostHog no one has it.
     // `email.labeled`, `task.due` and `task.starting` are on in development
-    // until PostHog has their flags.
+    // until PostHog has their flags. Sub-routines are on without their flag
+    // only locally: a shared environment rolls out over replicas, and one
+    // older than sub-routines refuses a task holding them.
     let in_development = matches!(
         config.environment,
         macro_env::Environment::Develop | macro_env::Environment::Local
@@ -790,6 +792,10 @@ where
         FlaggedEventRoutines::new(flags)
             .with_email_labels_without_flag(in_development)
             .with_task_dates_without_flag(in_development)
+            .with_sub_routines_without_flag(matches!(
+                config.environment,
+                macro_env::Environment::Local
+            ))
     });
     let event_dispatch = EventDispatchService::new(
         Arc::clone(&event_repo),
@@ -815,6 +821,10 @@ where
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
             ),
             owner_zones,
+            whole_days: properties::outbound::whole_day_dates::whole_day_dates(
+                matches!(config.environment, macro_env::Environment::Local),
+                routine_flags.clone(),
+            ),
         },
     );
     let suggestions_ready = ready.clone();
@@ -1395,6 +1405,7 @@ struct TaskDateTimer<A> {
     ready: tokio::sync::watch::Receiver<bool>,
     admission: A,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
+    whole_days: Arc<dyn properties::domain::ports::WholeDayDates>,
 }
 
 /// The task date timer: a consumer that keeps the schedule of task dates
@@ -1448,7 +1459,8 @@ fn start_task_dates<A: EventIngestion>(
         ),
         task_dates::CalendarOwnerZones(timer.owner_zones),
         RoutineTaskDates::new(timer.admission),
-    );
+    )
+    .with_whole_day_dates(timer.whole_days);
     let stop = lifecycle.stop_workers.clone();
     let mut ready = timer.ready;
     lifecycle.workers.spawn(async move {

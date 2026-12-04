@@ -11,8 +11,9 @@ import type { SubRoutineKey } from './subRoutineKey';
  * How a routine created by a routine's run belongs to that routine.
  */
 export interface SubRoutine {
-  /** The run that created it: the id of that run's history record, which
-exists once the run ends. */
+  /** The run that created it, or that last spawned it from a definition
+under its key: the id of that run's history record, which exists once
+the run ends. */
   created_by_run_id: string;
   /** The name its creating code gave it, when it gave one. */
   key?: SubRoutineKey;
