@@ -1,7 +1,12 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import type { TeamAgentOwnCosts } from '../generated/auth/types.gen';
-import { MeNamespace } from '../src/entities/me/namespace';
-import type { MacroClient } from '../src/utils/client';
+import { Macro } from '../src/macro';
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 test('an agent teammate reads what it cost lately from its own costs', async () => {
   const costs: TeamAgentOwnCosts = {
@@ -22,17 +27,20 @@ test('an agent teammate reads what it cost lately from its own costs', async () 
       { date: '2026-12-04', modelCostCents: 100 },
     ],
   };
-  let asked = 0;
-  const client = {
-    auth: {
-      getOwnTeamAgentCosts: async () => {
-        asked += 1;
-        return { data: costs };
-      },
-    },
-  } as unknown as MacroClient;
+  const requests: Request[] = [];
+  globalThis.fetch = (async (input) => {
+    requests.push(input instanceof Request ? input : new Request(input));
+    return new Response(JSON.stringify(costs), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+  const macro = new Macro({
+    auth: { type: 'user', token: 'agent-key' },
+    hosts: { auth: 'https://auth.example.test' },
+  });
 
-  expect(await new MeNamespace(client).agentUsage()).toEqual({
+  expect(await macro.me.agentUsage()).toEqual({
     today: { since: '2026-12-04', modelCostCents: 100, countedCostCents: 100 },
     last7Days: {
       since: '2026-11-28',
@@ -49,5 +57,7 @@ test('an agent teammate reads what it cost lately from its own costs', async () 
       { date: '2026-12-04', modelCostCents: 100 },
     ],
   });
-  expect(asked).toBe(1);
+  expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+    'GET https://auth.example.test/team_agents/me/costs',
+  ]);
 });
