@@ -1,0 +1,23 @@
+docs/development/database.md
+  s_b4f017d80d4d0a::t_9d1a6df66b5402 35-49
+tooling/just/rust.just
+  s_b4f017d80d4d0a::t_97a897d9fefa4f 190-197
+tooling/scripts/test-postgres.sh
+  s_b4f017d80d4d0a::t_2f6db7cfb32b9f 1-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "321d8fe5a70ce0f0078a8097f0b4a9881e441bac",
+  "prompts": {},
+  "sessions": {
+    "s_b4f017d80d4d0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39450a6c-d8c0-485b-b28e-f6a4448cffe6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
