@@ -147,7 +147,7 @@ function Fixture() {
         {(draft) => (
           <section
             aria-label="Event composer"
-            class="portal-scope relative w-120 max-w-full rounded-xl bg-surface"
+            class="portal-scope relative flex w-120 max-w-full flex-col self-start rounded-xl bg-surface"
           >
             <div ref={setDrawerHeader} />
             <SplitPanelContext.Provider value={panel}>
