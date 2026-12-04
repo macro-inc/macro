@@ -14,6 +14,7 @@ type PaneHistories = Record<
   panes(): readonly PaneId[];
   entry(pane: PaneId): Entry | undefined;
   settled(): Promise<void>;
+  close(pane: PaneId): boolean | Promise<boolean>;
 };
 
 function projectDetails(match: unknown) {
@@ -135,8 +136,10 @@ function showsProject(entry: Entry, projectId: string) {
 
 /**
  * After a project is deleted, leaves the page that still shows it the way its
- * Back does, or for the Projects list when nothing came before it, then drops
- * the project from every pane's history so neither Back nor Forward reopens it.
+ * Back does. When nothing came before it, its split closes if others are open,
+ * so the list beside it never shows twice, and a lone split shows the Projects
+ * list. Then drops the project from every pane's history so neither Back nor
+ * Forward reopens it.
  */
 export async function leaveDeletedProject(
   router: PaneHistories,
@@ -148,7 +151,10 @@ export async function leaveDeletedProject(
     // Also false when another navigation superseded the way back: let it land.
     await router.settled();
     const current = router.entry(page.pane);
-    if (current && shows(current)) await page.openProjects();
+    if (current && shows(current)) {
+      if (router.panes().length > 1) await router.close(page.pane);
+      else await page.openProjects();
+    }
   }
   // Removing a pane's entries cancels the navigation it has in flight.
   await router.settled();

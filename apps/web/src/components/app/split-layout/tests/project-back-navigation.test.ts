@@ -89,11 +89,12 @@ afterEach(() => {
 });
 
 function openPane(url: string) {
+  const browser = createMemoryHistory(url);
   const router = createRoot((dispose) => {
     disposeRouter = dispose;
     return createSplitRouter({
       routes,
-      history: createMemoryHistory(url),
+      history: browser,
       paneStore: createMemoryPaneStore<Entry>(),
       policy: createTestPolicy().policy,
     });
@@ -117,9 +118,12 @@ function openPane(url: string) {
   };
   return {
     router,
+    browser,
     pane,
     open: (path: string) => router.navigatePane(pane, path),
     history,
+    /** What every pane shows. */
+    shown: () => router.panes().map((of) => describeEntry(router.entry(of)!)),
     /** Deletes a project from the page a pane shows. */
     leave: (deleted: string, from: PaneId = pane) =>
       leaveDeletedProject(router, deleted, {
@@ -159,6 +163,25 @@ describe('leaveDeletedProject', () => {
       entries: ['tasks-projects'],
       current: 'tasks-projects',
     });
+  });
+
+  it('closes the split of a project nothing came before, leaving the list beside it', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${deleted}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.shown()).toEqual(['tasks-projects']);
+    pane.browser.back();
+    await pane.router.settled();
+    expect(pane.shown()).toEqual(['tasks-projects']);
+    pane.browser.forward();
+    await pane.router.settled();
+    expect(pane.shown()).toEqual(['tasks-projects']);
   });
 
   it('returns to the project before it and keeps that one', async () => {
