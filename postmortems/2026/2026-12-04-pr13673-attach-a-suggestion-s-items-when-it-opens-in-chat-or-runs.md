@@ -17,7 +17,6 @@ paths:
   - "apps/web/src/features/suggestions/suggestion-actions.ts"
   - "apps/web/src/features/suggestions/suggestion-items.tsx"
   - "Cargo.lock"
-  - "crates/mention_utils/AGENTS.md"
   - "crates/mention_utils/src/serialize.rs"
   - "crates/mention_utils/src/serialize/test.rs"
   - "crates/suggestions/AGENTS.md"
