@@ -1,5 +1,5 @@
 ---
-pr: 00000
+pr: 13697
 title: "fix(search): say why typed operators that can't meet find nothing"
 date: 2026-12-04
 area: "search"
@@ -27,7 +27,7 @@ source: written
 
 # fix(search): say why typed operators that can't meet find nothing
 
-[#00000](https://github.com/macro-inc/macro/pull/00000).
+[#13697](https://github.com/macro-inc/macro/pull/13697).
 
 ## Symptom
 
