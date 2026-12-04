@@ -133,7 +133,6 @@ type QueuedEngineRequest = {
 // the engine on the way there.
 const SLOW_REQUEST_MS = 1_000;
 
-/** Where the time of a write run in slices went, for `slow_request`. */
 /**
  * A hydrate or network write between its slices, ranked as the first
  * request queued: its own priority, and the operations whose requests wait
@@ -154,6 +153,7 @@ function waitsOnRunning(
   );
 }
 
+/** Where the time of a write run in slices went, for `slow_request`. */
 type WriteSlices = {
   prepareMs: number;
   /** Projection passes and the stage, each before the commit. */

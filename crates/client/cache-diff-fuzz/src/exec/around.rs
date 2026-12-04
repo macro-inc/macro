@@ -12,7 +12,7 @@ use std::time::Instant;
 
 impl Exec<'_> {
     /// Stages the hydrate at `index` before the op ahead of it runs, as the
-    /// browser host's `prepareHydrate` and `stageHydrate` would, so that op
+    /// browser host's `prepareHydrate` and `stageWrite` would, so that op
     /// (a write, a clear, an account switch, an authority change, another
     /// hydrate) lands between the stage and the commit. The commit must then
     /// answer as the hydrate would have, issued after that op: the other

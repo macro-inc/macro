@@ -333,7 +333,7 @@ Add tests proving:
 
 1. affected pushes are not emitted until the composite engine promise resolves;
 2. a queued user-visible read cannot run between enqueue and initial claim;
-3. standalone claim has write priority over queued observational reads;
+3. standalone claim has local-change priority over queued observational reads;
 4. claimed/not-runnable/failed outcomes pass through unchanged;
 5. write FIFO and lifecycle barriers remain unchanged.
 

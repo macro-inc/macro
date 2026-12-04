@@ -83,7 +83,7 @@ impl EngineHandle {
         return self.snapshot_hydration().await;
     }
 
-    /// Does what the browser host's `prepareHydrate` and `stageHydrate` do:
+    /// Does what the browser host's `prepareHydrate` and `stageWrite` do:
     /// reads the projections the hydrate changes and computes its write,
     /// writing nothing, with the storage position they were read at.
     pub(crate) async fn fuzz_stage_hydrate(
