@@ -31,7 +31,7 @@ impl PgGithubPullRequestRepo {
         // Guards span provider calls, so neither holders nor waiters use data connections.
         let locks = sqlx::postgres::PgPoolOptions::new()
             .max_connections(5)
-            .acquire_timeout(Duration::from_secs(5))
+            .acquire_timeout(Duration::from_secs(90))
             .connect_lazy_with(
                 (*pool.connect_options())
                     .clone()
@@ -406,6 +406,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
     #[tracing::instrument(skip_all, fields(count = github_keys.len() as i64), err)]
     async fn stored_stacks(
         &self,
+        repository_id: i64,
         github_keys: &[String],
     ) -> Result<std::collections::BTreeMap<String, Option<CodeReviewStack>>, Self::Err> {
         if github_keys.len() > 1000 {
@@ -422,7 +423,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             .execute(&mut *tx)
             .await?;
         let rows = sqlx::query!(
-            "SELECT github_key, code_review_stack FROM github_pull_request WHERE lower(github_key) = ANY($1::text[]) LIMIT 1001",
+            "SELECT github_key, repository_id, code_review_stack FROM github_pull_request WHERE lower(github_key) = ANY($1::text[]) LIMIT 1001",
             &normalized_keys
         ).fetch_all(&mut *tx).await?;
         tx.commit().await?;
@@ -433,7 +434,10 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         {
             return Err(sqlx::Error::Protocol("ambiguous stored stack keys".into()));
         }
+        // Filter identity after the indexed key lookup. A SQL repository predicate can
+        // make stale statistics choose a scan of every row in that repository.
         rows.into_iter()
+            .filter(|row| row.repository_id == Some(repository_id))
             .map(|row| {
                 Ok((
                     row.github_key,
@@ -446,6 +450,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
     #[tracing::instrument(skip_all, fields(count = updates.len()), err)]
     async fn update_stacks(
         &self,
+        repository_id: i64,
         updates: &[GithubPullRequestStackUpdate],
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
         if updates.len() > 2000 {
@@ -491,7 +496,8 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             let json = serde_json::Value::Array(json);
             let rows = sqlx::query_file!(
                 "src/outbound/pg_github_pull_request_repo/update_stacks.sql",
-                json
+                json,
+                repository_id
             )
             .fetch_all(&mut *tx)
             .await?;

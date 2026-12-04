@@ -612,6 +612,7 @@ impl<
                 &self.client,
                 &token.token,
                 &reference,
+                pull_request.repository_id,
             )
             .await
             {
@@ -704,6 +705,7 @@ impl<
                             };
                             if let Err(error) = super::pull_request_stack::sync_pull_request_stack(
                                 self.pull_request_service.as_ref(), &self.client, &token.token, &reference,
+                                pull_request.repository_id,
                             ).await {
                                 tracing::warn!(error=?error, "failed to reconcile the PR stack");
                             }

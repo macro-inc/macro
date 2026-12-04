@@ -300,6 +300,7 @@ where
 
         let record = EnrichedGithubPullRequest::from_details(pull_request.to_reference(), details);
         tracing::Span::current().record("repository_id", record.repository_id);
+        let repository_id = record.repository_id;
         let stored = store_pull_request_records(
             &self.repo,
             &self.pull_requests,
@@ -318,6 +319,7 @@ where
                 &self.client,
                 &token.token,
                 &reference,
+                repository_id,
             )
             .await
             {

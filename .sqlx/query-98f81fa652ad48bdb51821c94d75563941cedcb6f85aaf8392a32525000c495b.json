@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT github_key, code_review_stack FROM github_pull_request WHERE lower(github_key) = ANY($1::text[]) LIMIT 1001",
+  "query": "SELECT github_key, repository_id, code_review_stack FROM github_pull_request WHERE lower(github_key) = ANY($1::text[]) LIMIT 1001",
   "describe": {
     "columns": [
       {
@@ -10,6 +10,11 @@
       },
       {
         "ordinal": 1,
+        "name": "repository_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
         "name": "code_review_stack",
         "type_info": "Jsonb"
       }
@@ -21,8 +26,9 @@
     },
     "nullable": [
       false,
+      true,
       true
     ]
   },
-  "hash": "3d43c34941626b108e9b1c8245681c63313885d523d44baa072fc0545376ecf9"
+  "hash": "98f81fa652ad48bdb51821c94d75563941cedcb6f85aaf8392a32525000c495b"
 }

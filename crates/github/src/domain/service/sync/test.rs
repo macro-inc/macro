@@ -1315,6 +1315,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
 
     async fn stored_stacks(
         &self,
+        _repository_id: i64,
         _keys: &[String],
     ) -> Result<
         std::collections::BTreeMap<
@@ -1328,6 +1329,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
 
     async fn update_stacks(
         &self,
+        _repository_id: i64,
         _updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
         Ok(Default::default())
@@ -1659,6 +1661,7 @@ fn notification_pull_request_event_with_participants(
             "action": action,
             "pull_request": pull_request,
             "repository": {
+                "id": 99,
                 "name": "my-repo",
                 "owner": { "login": "my-org" }
             },
@@ -6512,6 +6515,7 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
     }
     async fn stored_stacks(
         &self,
+        repository_id: i64,
         keys: &[String],
     ) -> Result<
         std::collections::BTreeMap<
@@ -6520,6 +6524,7 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
         >,
         github_pull_requests::domain::models::GithubPullRequestError,
     > {
+        assert_eq!(repository_id, 99);
         let stored = self.stored.lock().unwrap();
         Ok(stored
             .iter()
@@ -6529,8 +6534,10 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
     }
     async fn update_stacks(
         &self,
+        repository_id: i64,
         updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
     ) -> Result<(), github_pull_requests::domain::models::GithubPullRequestError> {
+        assert_eq!(repository_id, 99);
         self.writes.lock().unwrap().extend_from_slice(updates);
         self.stored.lock().unwrap().extend(
             updates
@@ -6599,6 +6606,28 @@ fn native_stack(
 }
 
 #[tokio::test]
+async fn stack_sync_rejects_missing_or_invalid_repository_identity_before_reads() {
+    use super::super::pull_request_stack::sync_pull_request_stack;
+    use github_pull_requests::domain::models::CodeReviewReference;
+
+    let records = StackRecords::default();
+    let client = StubSyncClient::new();
+    let review = CodeReviewReference {
+        repository: "fixture/repo".into(),
+        number: 1,
+    };
+    for repository_id in [None, Some(0), Some(i64::MAX as u64 + 1)] {
+        assert!(
+            sync_pull_request_stack(&records, &client, "installation", &review, repository_id)
+                .await
+                .is_err()
+        );
+    }
+    assert!(client.stack_reads.lock().unwrap().is_empty());
+    assert!(records.writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn stack_sync_updates_members_and_rechecks_departures_from_both_previous_stacks() {
     use super::super::pull_request_stack::sync_pull_request_stack;
     use github_pull_requests::domain::models::CodeReviewReference;
@@ -6626,6 +6655,7 @@ async fn stack_sync_updates_members_and_rechecks_departures_from_both_previous_s
             repository: "fixture/repo".into(),
             number: 1,
         },
+        Some(99),
     )
     .await
     .unwrap();
@@ -6690,6 +6720,7 @@ async fn stack_sync_retains_stored_key_spelling_for_members_and_departures() {
             repository: "fixture/repo".into(),
             number: 1,
         },
+        Some(99),
     )
     .await
     .unwrap();
@@ -6732,7 +6763,8 @@ async fn stack_sync_preserves_all_snapshots_when_a_departed_member_is_unavailabl
             &CodeReviewReference {
                 repository: "fixture/repo".into(),
                 number: 1,
-            }
+            },
+            Some(99),
         )
         .await
         .is_err()
@@ -6767,7 +6799,8 @@ async fn stack_sync_rejects_incomplete_and_oversized_provider_snapshots() {
                 &CodeReviewReference {
                     repository: "fixture/repo".into(),
                     number: 1,
-                }
+                },
+                Some(99),
             )
             .await
             .is_err()

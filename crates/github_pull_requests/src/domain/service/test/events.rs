@@ -203,13 +203,13 @@ async fn stack_changes_publish_after_storage_without_per_source_member_fanout() 
     };
     assert!(
         service
-            .stored_stacks(&vec![GITHUB_KEY.into(); 1001])
+            .stored_stacks(99, &vec![GITHUB_KEY.into(); 1001])
             .await
             .is_err()
     );
     assert!(
         service
-            .update_stacks(&vec![update.clone(); 2001])
+            .update_stacks(99, &vec![update.clone(); 2001])
             .await
             .is_err()
     );
@@ -219,7 +219,7 @@ async fn stack_changes_publish_after_storage_without_per_source_member_fanout() 
         .unwrap()
         .insert(GITHUB_KEY.into(), vec![]);
     service
-        .update_stacks(std::slice::from_ref(&update))
+        .update_stacks(99, std::slice::from_ref(&update))
         .await
         .unwrap();
     assert!(events.lock().unwrap().is_empty());
@@ -228,7 +228,7 @@ async fn stack_changes_publish_after_storage_without_per_source_member_fanout() 
         .unwrap()
         .insert(GITHUB_KEY.into(), vec![member.id]);
     service
-        .update_stacks(std::slice::from_ref(&update))
+        .update_stacks(99, std::slice::from_ref(&update))
         .await
         .unwrap();
     assert_eq!(

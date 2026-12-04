@@ -345,6 +345,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
 
     async fn stored_stacks(
         &self,
+        repository_id: i64,
         github_keys: &[String],
     ) -> Result<std::collections::BTreeMap<String, Option<CodeReviewStack>>, GithubPullRequestError>
     {
@@ -354,13 +355,14 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             ));
         }
         self.repo
-            .stored_stacks(github_keys)
+            .stored_stacks(repository_id, github_keys)
             .await
             .map_err(repository_error)
     }
 
     async fn update_stacks(
         &self,
+        repository_id: i64,
         updates: &[GithubPullRequestStackUpdate],
     ) -> Result<(), GithubPullRequestError> {
         if updates.len() > 2000 {
@@ -370,7 +372,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         }
         let changed = self
             .repo
-            .update_stacks(updates)
+            .update_stacks(repository_id, updates)
             .await
             .map_err(repository_error)?;
         for (key, ids) in changed {

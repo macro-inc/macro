@@ -350,6 +350,7 @@ impl GithubPullRequestService for FakePullRequests {
 
     async fn stored_stacks(
         &self,
+        _repository_id: i64,
         _keys: &[String],
     ) -> Result<
         std::collections::BTreeMap<
@@ -363,6 +364,7 @@ impl GithubPullRequestService for FakePullRequests {
 
     async fn update_stacks(
         &self,
+        _repository_id: i64,
         _updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
     ) -> Result<(), GithubPullRequestError> {
         Ok(())

@@ -26,10 +26,15 @@ pub(crate) async fn sync_pull_request_stack<G: GithubPullRequestService, C: Gith
     client: &C,
     token: &str,
     review: &CodeReviewReference,
+    repository_id: Option<u64>,
 ) -> Result<BTreeSet<u64>, GithubError> {
+    let repository_id = repository_id
+        .and_then(|id| i64::try_from(id).ok())
+        .filter(|id| *id > 0)
+        .ok_or_else(|| invalid("missing or invalid repository identity"))?;
     let result = tokio::time::timeout(
         STACK_SYNC_TIMEOUT,
-        reconcile(service, client, token, review),
+        reconcile(service, client, token, review, repository_id),
     )
     .await
     .map_err(|_| {
@@ -48,6 +53,7 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
     client: &C,
     token: &str,
     review: &CodeReviewReference,
+    repository_id: i64,
 ) -> Result<BTreeSet<u64>, GithubError> {
     let _guard = service
         .lock_stack_sync(&review.repository)
@@ -66,7 +72,7 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
             number,
         };
         let previous = service
-            .stored_stacks(&[key(&reference, number)])
+            .stored_stacks(repository_id, &[key(&reference, number)])
             .await
             .map_err(storage_error)?;
         for (stored_key, stack) in previous {
@@ -89,7 +95,10 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
                     .iter()
                     .map(|item| key(review, item.number))
                     .collect::<Vec<_>>();
-                let previous = service.stored_stacks(&keys).await.map_err(storage_error)?;
+                let previous = service
+                    .stored_stacks(repository_id, &keys)
+                    .await
+                    .map_err(storage_error)?;
                 for (stored_key, old) in previous {
                     stored_keys.insert(stored_key.to_ascii_lowercase(), stored_key);
                     enqueue_previous(old.as_ref(), &mut pending, &mut discovered)?;
@@ -127,7 +136,7 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
         })
         .collect::<Vec<_>>();
     service
-        .update_stacks(&updates)
+        .update_stacks(repository_id, &updates)
         .await
         .map_err(storage_error)?;
     tracing::Span::current().record("items", touched.len() as i64);

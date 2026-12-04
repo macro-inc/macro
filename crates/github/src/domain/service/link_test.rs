@@ -1029,6 +1029,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
 
     async fn stored_stacks(
         &self,
+        _repository_id: i64,
         _keys: &[String],
     ) -> Result<
         std::collections::BTreeMap<
@@ -1042,6 +1043,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
 
     async fn update_stacks(
         &self,
+        _repository_id: i64,
         _updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
         Ok(Default::default())

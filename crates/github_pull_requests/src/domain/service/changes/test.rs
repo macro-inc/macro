@@ -256,6 +256,7 @@ impl GithubPullRequestService for StubPullRequests {
 
     async fn stored_stacks(
         &self,
+        _repository_id: i64,
         _keys: &[String],
     ) -> Result<
         std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>,
@@ -266,6 +267,7 @@ impl GithubPullRequestService for StubPullRequests {
 
     async fn update_stacks(
         &self,
+        _repository_id: i64,
         _updates: &[crate::domain::models::GithubPullRequestStackUpdate],
     ) -> Result<(), GithubPullRequestError> {
         unreachable!("changes never sync stacks")

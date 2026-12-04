@@ -235,6 +235,7 @@ impl GithubPullRequestRepository for StubPullRequestRows {
 
     async fn stored_stacks(
         &self,
+        _repository_id: i64,
         keys: &[String],
     ) -> Result<
         std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>,
@@ -249,6 +250,7 @@ impl GithubPullRequestRepository for StubPullRequestRows {
 
     async fn update_stacks(
         &self,
+        _repository_id: i64,
         updates: &[crate::domain::models::GithubPullRequestStackUpdate],
     ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
         let mut stacks = self.stacks.lock().unwrap();

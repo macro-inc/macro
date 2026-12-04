@@ -91,7 +91,7 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
     }
     repo.upsert_row(
         &GithubPullRequestWrite::from_metadata(&json!({
-            "githubKey": anchor, "owner": "owner", "repo": "repo", "number": 7,
+            "githubKey": anchor, "owner": "owner", "repo": "repo", "number": 7, "repositoryId": 99,
             "status": "open", "url": "https://github.com/owner/repo/pull/7",
             "displayName": "owner/repo#7",
         }))
@@ -122,10 +122,13 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
             },
         ],
     };
-    repo.update_stacks(&[GithubPullRequestStackUpdate {
-        github_key: anchor.into(),
-        stack: Some(stack),
-    }])
+    repo.update_stacks(
+        99,
+        &[GithubPullRequestStackUpdate {
+            github_key: anchor.into(),
+            stack: Some(stack),
+        }],
+    )
     .await
     .unwrap();
     let rows = repo
