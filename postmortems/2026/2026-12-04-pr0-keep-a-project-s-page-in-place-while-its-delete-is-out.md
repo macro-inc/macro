@@ -23,18 +23,20 @@ source: written
 
 ## Symptom
 
-Deleting a project from its own title menu could show "Project unavailable"
-in the page for a moment before the "Deleted" toast and the page leaving; on
-a slow connection the unavailable page stayed for seconds.
+Deleting a project from its own title menu emptied the page before the
+"Deleted" toast and the page leaving: the dialog closed, the title became
+"Project" over a loading skeleton, and sometimes "Project unavailable"
+showed. It lasted about a second on dev and several on a slow connection.
 
 ## Root cause
 
 The project delete command resolves only after the refresh that drops the
 project (`refreshProjectQueries`, awaited in the mutation's `onSuccess`). That
-refresh makes the page's project source read nothing, with a not-found error,
-while the delete is still out, so the page's `Switch` fell through to
-`ProjectUnavailable` until the delete returned and the page left through
-`leaveDeletedProject`. A document's page has no such gap: its delete dialog
+refresh puts the page's project read back to pending, then answers not found,
+while the delete is still out. The page's project source reads nothing for
+either, so its `Switch` showed the content skeleton and then
+`ProjectUnavailable`, and the header lost the title menu and its dialog, until
+the delete returned and the page left through `leaveDeletedProject`. A document's page has no such gap: its delete dialog
 stays busy over the document until the delete returns, then it toasts and
 leaves in one step.
 
@@ -49,8 +51,9 @@ source reads. The hold applies only while the page still shows that project.
 
 ## How it was found
 
-Seen once in three runs while verifying #13759 on dev, then reproduced with
-the network throttled.
+"Project unavailable" was seen once in three runs while verifying #13759 on
+dev. Deleting throwaway projects on dev, throttled and not, showed the
+skeleton every time.
 
 ## Prevention
 

@@ -59,22 +59,31 @@ it('leaves the page once a delete drops the project from its header', async () =
   expect(page.onDeleted).toHaveBeenCalledExactlyOnceWith('launch');
 });
 
-/** A page's source whose refresh can drop the project, as a delete's does. */
+/**
+ * A page's source whose refresh can drop the project, as a delete's does:
+ * the read goes back to pending, then answers not found.
+ */
 function pageSource() {
   const [shown, setShown] = createSignal<ProjectDetail | undefined>(project);
+  const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<Error>();
   const source: ProjectSource = {
     project: shown,
     properties: () => [],
-    loading: () => false,
+    loading,
     error,
     refresh: async () => {},
   };
+  const reread = () => {
+    setShown(undefined);
+    setLoading(true);
+  };
   const drop = () => {
     setShown(undefined);
+    setLoading(false);
     setError(new Error('initiative not found'));
   };
-  return { source, drop };
+  return { source, reread, drop };
 }
 
 it('keeps the project on the page while its own delete is out', async () => {
@@ -83,14 +92,15 @@ it('keeps the project on the page while its own delete is out', async () => {
   const hold = createShownProjectDeleteHold({
     id: () => 'launch',
     source: page.source,
-    remove: async () => {
-      page.drop();
-      await answer.promise;
-    },
+    remove: () => answer.promise,
   });
 
   const deleting = hold.remove('launch');
+  page.reread();
 
+  expect(hold.source.project()).toBe(project);
+  expect(hold.source.loading()).toBe(false);
+  page.drop();
   expect(hold.source.project()).toBe(project);
   expect(hold.source.error()).toBeUndefined();
   answer.resolve();

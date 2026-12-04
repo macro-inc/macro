@@ -57,9 +57,10 @@ type HeldProject = {
 /**
  * Keeps the page's project on screen while the page's own delete of it is out,
  * as a document's page does: the delete resolves only after the refresh that
- * drops the project, which would otherwise show "Project unavailable" before
- * the delete returns and the page leaves. A refused delete lets the project go
- * back to what the source reads; a finished one holds it while the page leaves.
+ * drops the project, which would otherwise empty the page to its skeleton or
+ * "Project unavailable" before the delete returns and the page leaves. A
+ * refused delete lets the project go back to what the source reads; a finished
+ * one holds it while the page leaves.
  */
 export function createShownProjectDeleteHold(options: ShownProjectHoldOptions) {
   const [held, setHeld] = createSignal<HeldProject>();
