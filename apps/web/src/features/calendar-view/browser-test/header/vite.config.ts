@@ -30,6 +30,7 @@ const STUBS: Record<string, string> = {
     'open-event-composer.ts',
   'lib/queries/soup/search.ts': 'soup-search.ts',
   'lib/queries/calendar/mention-preview.ts': 'calendar-mention-preview.ts',
+  'lib/core/context/user.ts': 'user-context.ts',
 };
 const stubFor = new Map(
   Object.entries(STUBS).map(([real, stub]) => [

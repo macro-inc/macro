@@ -1,3 +1,5 @@
+import { HEADER_FIXTURE } from '../fixture-state';
+
 export * from '../../../../../features/calendar/components/CalendarViewContext';
 
 export function useCalendarView() {
@@ -5,7 +7,9 @@ export function useCalendarView() {
     displaySettings: {
       weekStartsOn: 0,
       showWeekends: true,
-      periodView: 'dayGridMonth',
+      get periodView() {
+        return HEADER_FIXTURE.view();
+      },
     },
   };
 }
