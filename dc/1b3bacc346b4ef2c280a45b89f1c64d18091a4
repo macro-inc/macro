@@ -1,0 +1,41 @@
+apps/web/AGENTS.md
+  s_003d465c02c1f5::t_3658f730c38f0e 561-565,587,597
+  s_003d465c02c1f5::t_a5e9b06b0ecd3e 588-590
+  s_003d465c02c1f5::t_a4022ba0fd7013 591-596
+docs/agent-guide/calls.md
+  s_003d465c02c1f5::t_3658f730c38f0e 655,687-702,740,875,931-937,1140-1144,1147-1150,1152-1153
+  s_003d465c02c1f5::t_a4022ba0fd7013 876-883,964-967
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_c739a0d0405d39 249-252,375-377
+  s_003d465c02c1f5::t_4777b53128e329 24-25,248,277-278,292-293,311,325,333-334,342-343,359
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_003d465c02c1f5::t_4777b53128e329 16-17,19-21
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_003d465c02c1f5::t_4777b53128e329 8
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_9df3477628d6e4 428
+  s_003d465c02c1f5::t_1e4f4d67f8978a 388,468,508,513,516
+  s_003d465c02c1f5::t_526d05ff83c032 424-427,429-433,482,521
+  s_003d465c02c1f5::t_1b4218e2e58cfa 252,265-267,277,279-281,288
+apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_1b4218e2e58cfa 245-247,272
+apps/web/src/features/channel/Call/discussion/browser-test/recording-pill.browser.e2e.ts
+  s_003d465c02c1f5::t_a91de214361959 124
+  s_003d465c02c1f5::t_85f55e73a5d0ad 105,112-115,116-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc1b3bacc346b4ef2c280a45b89f1c64d18091a4",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
