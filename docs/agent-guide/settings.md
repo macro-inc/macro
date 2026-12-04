@@ -367,7 +367,7 @@ without adding another. A team that can't load shows "Couldn't load your
 team." with **Try again**.
 
 An empty DM with an agent teammate that is not running yet shows its setup
-in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
+in the middle (`useTeamAgentDm` `Setup`) instead of the banner above the composer:
 **Setting up <name>** with the computer's stages (**Creating the computer**, **Starting up**, **Connecting to Macro**) and
 **Load agent brain**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
