@@ -941,6 +941,7 @@ export default {
     backToMacro: 'Tilbage til Macro',
     brandLabel: 'Macro Planlægning',
     brandProduct: 'Planlægning',
+    language: 'Sprog',
     schedulingByMacro: 'Planlægning fra Macro',
     pageLoading: 'Indlæser bookingside…',
     pageUnavailable: 'Denne bookingside er ikke tilgængelig.',

@@ -976,6 +976,7 @@ export default {
     backToMacro: 'Retour à Macro',
     brandLabel: 'Macro Planification',
     brandProduct: 'Planification',
+    language: 'Langue',
     schedulingByMacro: 'Planification par Macro',
     pageLoading: 'Chargement de la page de réservation…',
     pageUnavailable: 'Cette page de réservation est indisponible.',

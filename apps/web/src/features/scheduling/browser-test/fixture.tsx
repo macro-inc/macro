@@ -2,6 +2,8 @@ import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { BookingPageFallback } from '../components/booking-page-fallback';
+import { BookingLanguageProvider } from '../context/booking-language';
+import { createBookingLanguage } from '../primitives/booking-language';
 import { BookingReceiptView } from '../views/booking-receipt-view';
 import { FixtureCalendars } from './calendars';
 import '@fontsource-variable/inter';
@@ -263,6 +265,20 @@ function Fixture() {
   onMount(() => {
     const followPreview = () => {
       const parts = location.hash.slice(1).split('/');
+      // `#receipt`: an upcoming booking's receipt, opened from its private link.
+      if (parts[0] === 'receipt') {
+        const booking = bookings().find(
+          (b) => b.status === 'confirmed' && new Date(b.startsAt) > new Date()
+        );
+        if (!booking) return;
+        setReceipt({
+          booking,
+          token: 'sample',
+          scheduleTimeZone: 'America/New_York',
+        });
+        setScreen('receipt');
+        return;
+      }
       if (parts[0] !== 'preview') return;
       const entry = Object.entries(profiles()).find(
         ([, p]) => p.id === parts[1]
@@ -565,138 +581,150 @@ function Fixture() {
             </ViewShell.Root>
           </SchedulingProvider>
         </Show>
-        <Show when={screen() === 'public' && pageFailure()}>
-          {(failure) => (
-            <BookingPageFallback
-              failure={failure()}
-              onRetry={() => setPageUnavailable(false)}
-            />
-          )}
-        </Show>
-        <Show when={screen() === 'public' && !pageFailure()}>
-          <PublicBookingView
-            profile={publicProfile()}
-            event={publicProfile().eventTypes.find((e) => e.slug === slug())}
-            onEvent={setSlug}
-            onReceipt={(r) => {
-              setReceipt(r);
-              setScreen('receipt');
-            }}
-            source={{
-              slots: async (_p, _e, date) => {
-                if (timesFailures()) {
-                  setTimesFailures(timesFailures() - 1);
-                  throw new TypeError('Failed to fetch');
+        <Show when={screen() === 'public' || screen() === 'receipt'}>
+          <BookingLanguageProvider value={createBookingLanguage()}>
+            <Show when={screen() === 'public' && pageFailure()}>
+              {(failure) => (
+                <BookingPageFallback
+                  failure={failure()}
+                  onRetry={() => setPageUnavailable(false)}
+                />
+              )}
+            </Show>
+            <Show when={screen() === 'public' && !pageFailure()}>
+              <PublicBookingView
+                profile={publicProfile()}
+                event={publicProfile().eventTypes.find(
+                  (e) => e.slug === slug()
+                )}
+                onEvent={setSlug}
+                onReceipt={(r) => {
+                  setReceipt(r);
+                  setScreen('receipt');
+                }}
+                source={{
+                  slots: async (_p, _e, date) => {
+                    if (timesFailures()) {
+                      setTimesFailures(timesFailures() - 1);
+                      throw new TypeError('Failed to fetch');
+                    }
+                    return [14, 15, 16].map((hour) => ({
+                      startsAt: `${date}T${hour}:00:00Z`,
+                      endsAt: `${date}T${hour}:30:00Z`,
+                    }));
+                  },
+                  book: async (_p, eventId, r) => {
+                    if (refuseBookings()) throw new BookingRejectedError();
+                    const lose = () => {
+                      if (!lostAnswers()) return;
+                      setLostAnswers(lostAnswers() - 1);
+                      throw new TypeError('Failed to fetch');
+                    };
+                    const existing = receipts.get(r.requestId);
+                    if (existing) {
+                      lose();
+                      return existing;
+                    }
+                    const e = current().eventTypes.find(
+                      (e) => e.id === eventId
+                    )!;
+                    const booking: PreviewBooking = {
+                      profileId: current().id,
+                      attendance: 'unknown',
+                      rescheduleCount: 0,
+                      rescheduledAt: null,
+                      id: crypto.randomUUID(),
+                      eventTypeId: eventId,
+                      title: e.title,
+                      name: r.name,
+                      email: r.email,
+                      startsAt: r.startsAt,
+                      endsAt: new Date(
+                        new Date(r.startsAt).getTime() +
+                          e.durationMinutes * 60000
+                      ).toISOString(),
+                      timeZone: r.timeZone,
+                      hosts: e.hosts,
+                      status: answerProcessing()
+                        ? 'processing'
+                        : e.requiresConfirmation
+                          ? 'pending'
+                          : 'confirmed',
+                      location: e.macroCall
+                        ? 'https://macro.com/app/meet/join/0123456789abcdef0123456789abcdef'
+                        : e.googleMeet
+                          ? 'Google Meet'
+                          : e.location,
+                      answers: r.answers,
+                    };
+                    setBookings([...bookings(), booking]);
+                    const receipt = {
+                      booking,
+                      token: crypto.randomUUID(),
+                      scheduleTimeZone: 'America/New_York',
+                    };
+                    receipts.set(r.requestId, receipt);
+                    lose();
+                    return receipt;
+                  },
+                }}
+              />
+            </Show>
+            <Show when={screen() === 'receipt'}>
+              <BookingReceiptView
+                receipt={
+                  receiptUnavailable() || receiptLinkInvalid()
+                    ? undefined
+                    : receipt()
                 }
-                return [14, 15, 16].map((hour) => ({
-                  startsAt: `${date}T${hour}:00:00Z`,
-                  endsAt: `${date}T${hour}:30:00Z`,
-                }));
-              },
-              book: async (_p, eventId, r) => {
-                if (refuseBookings()) throw new BookingRejectedError();
-                const lose = () => {
-                  if (!lostAnswers()) return;
-                  setLostAnswers(lostAnswers() - 1);
-                  throw new TypeError('Failed to fetch');
-                };
-                const existing = receipts.get(r.requestId);
-                if (existing) {
-                  lose();
-                  return existing;
-                }
-                const e = current().eventTypes.find((e) => e.id === eventId)!;
-                const booking: PreviewBooking = {
-                  profileId: current().id,
-                  attendance: 'unknown',
-                  rescheduleCount: 0,
-                  rescheduledAt: null,
-                  id: crypto.randomUUID(),
-                  eventTypeId: eventId,
-                  title: e.title,
-                  name: r.name,
-                  email: r.email,
-                  startsAt: r.startsAt,
-                  endsAt: new Date(
-                    new Date(r.startsAt).getTime() + e.durationMinutes * 60000
-                  ).toISOString(),
-                  timeZone: r.timeZone,
-                  hosts: e.hosts,
-                  status: answerProcessing()
-                    ? 'processing'
-                    : e.requiresConfirmation
-                      ? 'pending'
-                      : 'confirmed',
-                  location: e.macroCall
-                    ? 'https://macro.com/app/meet/join/0123456789abcdef0123456789abcdef'
-                    : e.googleMeet
-                      ? 'Google Meet'
-                      : e.location,
-                  answers: r.answers,
-                };
-                setBookings([...bookings(), booking]);
-                const receipt = {
-                  booking,
-                  token: crypto.randomUUID(),
-                  scheduleTimeZone: 'America/New_York',
-                };
-                receipts.set(r.requestId, receipt);
-                lose();
-                return receipt;
-              },
-            }}
-          />
-        </Show>
-        <Show when={screen() === 'receipt'}>
-          <BookingReceiptView
-            receipt={
-              receiptUnavailable() || receiptLinkInvalid()
-                ? undefined
-                : receipt()
-            }
-            failure={receiptFailure()}
-            onRetry={() => setReceiptUnavailable(false)}
-            change={change()}
-            cancel={async () => {
-              const r = receipt();
-              if (!r) throw new Error('No booking to cancel');
-              if (refuseChanges()) throw new Error('Cancel refused');
-              setChange(undefined);
-              const booking = { ...r.booking, status: 'cancelled' as const };
-              if (loseCancelAnswer()) {
-                // The server finishes the cancel; the receipt reads it 2 s later.
-                updateReceipt({ ...r.booking, status: 'processing' });
-                setChange({ kind: 'cancel', progress: 'in-flight' });
-                setTimeout(() => {
+                failure={receiptFailure()}
+                onRetry={() => setReceiptUnavailable(false)}
+                change={change()}
+                cancel={async () => {
+                  const r = receipt();
+                  if (!r) throw new Error('No booking to cancel');
+                  if (refuseChanges()) throw new Error('Cancel refused');
+                  setChange(undefined);
+                  const booking = {
+                    ...r.booking,
+                    status: 'cancelled' as const,
+                  };
+                  if (loseCancelAnswer()) {
+                    // The server finishes the cancel; the receipt reads it 2 s later.
+                    updateReceipt({ ...r.booking, status: 'processing' });
+                    setChange({ kind: 'cancel', progress: 'in-flight' });
+                    setTimeout(() => {
+                      updateReceipt(booking);
+                      setChange({ kind: 'cancel', progress: 'applied' });
+                    }, 2000);
+                    return undefined;
+                  }
                   updateReceipt(booking);
-                  setChange({ kind: 'cancel', progress: 'applied' });
-                }, 2000);
-                return undefined;
-              }
-              updateReceipt(booking);
-              return booking;
-            }}
-            loadSlots={async (date) => sampleSlots(date)}
-            reschedule={async (start) => {
-              if (refuseChanges()) throw new RescheduleRefusedError();
-              const r = receipt();
-              if (r) {
-                const duration =
-                  new Date(r.booking.endsAt).getTime() -
-                  new Date(r.booking.startsAt).getTime();
-                updateReceipt({
-                  ...r.booking,
-                  startsAt: start,
-                  rescheduleCount: (r.booking.rescheduleCount ?? 0) + 1,
-                  rescheduledAt: new Date().toISOString(),
-                  attendance: 'unknown',
-                  endsAt: new Date(
-                    new Date(start).getTime() + duration
-                  ).toISOString(),
-                });
-              }
-            }}
-          />
+                  return booking;
+                }}
+                loadSlots={async (date) => sampleSlots(date)}
+                reschedule={async (start) => {
+                  if (refuseChanges()) throw new RescheduleRefusedError();
+                  const r = receipt();
+                  if (r) {
+                    const duration =
+                      new Date(r.booking.endsAt).getTime() -
+                      new Date(r.booking.startsAt).getTime();
+                    updateReceipt({
+                      ...r.booking,
+                      startsAt: start,
+                      rescheduleCount: (r.booking.rescheduleCount ?? 0) + 1,
+                      rescheduledAt: new Date().toISOString(),
+                      attendance: 'unknown',
+                      endsAt: new Date(
+                        new Date(start).getTime() + duration
+                      ).toISOString(),
+                    });
+                  }
+                }}
+              />
+            </Show>
+          </BookingLanguageProvider>
         </Show>
       </div>
     </div>

@@ -971,6 +971,7 @@ export default {
     backToMacro: 'Torna a Macro',
     brandLabel: 'Macro Pianificazione',
     brandProduct: 'Pianificazione',
+    language: 'Lingua',
     schedulingByMacro: 'Pianificazione con Macro',
     pageLoading: 'Caricamento della pagina di prenotazione…',
     pageUnavailable: 'Questa pagina di prenotazione non è disponibile.',

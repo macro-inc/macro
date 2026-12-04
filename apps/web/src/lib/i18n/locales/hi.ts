@@ -930,6 +930,7 @@ export default {
     backToMacro: 'Macro पर वापस जाएं',
     brandLabel: 'Macro शेड्यूलिंग',
     brandProduct: 'शेड्यूलिंग',
+    language: 'भाषा',
     schedulingByMacro: 'Macro द्वारा शेड्यूलिंग',
     pageLoading: 'बुकिंग पेज लोड हो रहा है…',
     pageUnavailable: 'यह बुकिंग पेज उपलब्ध नहीं है।',
