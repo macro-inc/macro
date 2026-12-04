@@ -382,6 +382,13 @@ export function FloatingLinkMenu(props: {
               setMenuOpen(false);
               setIsEditing(false);
             }}
+            // Escape here closes this editor alone: `keydown` marks it handled
+            // (preventDefault), which a dialog around it checks before closing.
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !menuOpen()) return;
+              e.stopPropagation();
+              keydown(e);
+            }}
             ref={menuRef}
           >
             <Surface depth={2} hideBorder class="menu-surface p-1.5">

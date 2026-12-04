@@ -431,24 +431,29 @@ test('brings a search back with the Search for it had, inferring nothing again',
   await expect(inferences).toHaveText(before ?? '');
 });
 
-test("links the composer's text from the format bar with the mouse", async ({
-  page,
-}) => {
+async function openLinkEditor(page: Page) {
   const { dialog, search } = await commandK(page, '');
   const text = 'search messages from julia about budget';
   await search.fill(text);
   await expect(
     dialog.getByRole('textbox', { name: 'Search for', exact: true })
   ).toHaveText('type:channel from:julia@macro.com budget');
-  const input = dialog.getByRole('textbox', {
-    name: 'Your input',
-    exact: true,
-  });
   await page.keyboard.press('ControlOrMeta+a');
-  await expect(formatBar(page)).toBeVisible();
   await page.getByRole('button', { name: 'Insert Link', exact: true }).click();
   const url = page.getByPlaceholder('https://example.com');
   await url.click();
+  return {
+    dialog,
+    text,
+    url,
+    input: dialog.getByRole('textbox', { name: 'Your input', exact: true }),
+  };
+}
+
+test("links the composer's text from the format bar with the mouse", async ({
+  page,
+}) => {
+  const { dialog, text, url, input } = await openLinkEditor(page);
   await url.fill('https://example.com/budget');
   await page.keyboard.press('Enter');
   await expect(input.locator('a')).toHaveAttribute(
@@ -457,6 +462,21 @@ test("links the composer's text from the format bar with the mouse", async ({
   );
   await expect(input.locator('a')).toHaveText(text);
   await expect(dialog).toBeVisible();
+});
+
+test('closes the link editor, then the format bar, then Command K on Escape', async ({
+  page,
+}) => {
+  const { dialog, url, input } = await openLinkEditor(page);
+  await page.keyboard.press('Escape');
+  await expect(url).toBeHidden();
+  await expect(formatBar(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(formatBar(page)).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 });
 
 test('keeps the extracted Search for while formatting leaves the words as they were', async ({
