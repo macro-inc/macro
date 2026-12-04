@@ -61,15 +61,19 @@ async function shot(page: Page, name: string, project: string) {
 const pill = (page: Page) =>
   page.locator('[data-call-recording-pill], [data-call-recording-indicator]');
 const resumePill = (page: Page) =>
-  page.getByRole('button', { name: 'Recording stopped, resume recording' });
+  page.getByRole('button', { name: 'Recording stopped, recording options' });
 const stopPill = (page: Page) =>
-  page.getByRole('button', { name: 'Recording, stop recording' });
+  page.getByRole('button', { name: 'Recording, recording options' });
 const moreButton = (page: Page) =>
   page.getByRole('button', { name: 'More', exact: true });
-/** Asks to resume from the stopped pill: its menu, or a tap on phones. */
+/** Asks to resume from the stopped pill: its menu, or the phone chip's sheet. */
 async function requestResume(page: Page, phone: boolean, project?: string) {
   if (phone) {
     await resumePill(page).tap();
+    const item = page.locator('[data-call-recording-action="resume"]');
+    await expect(item).toBeVisible();
+    if (project) await shot(page, 'pill-menu', project);
+    await item.tap();
     return;
   }
   await pill(page).click();
@@ -79,10 +83,11 @@ async function requestResume(page: Page, phone: boolean, project?: string) {
   await item.click();
 }
 
-/** Asks to stop from the pill: its menu, or a tap on phones. */
+/** Asks to stop from the pill: its menu, or the phone chip's sheet. */
 async function requestStop(page: Page, phone: boolean) {
   if (phone) {
     await stopPill(page).tap();
+    await page.locator('[data-call-recording-action="stop"]').tap();
     return;
   }
   await pill(page).click();

@@ -60,19 +60,19 @@ async function shot(page: Page, name: string, project: string) {
  */
 const pill = (page: Page) =>
   page.locator('[data-call-recording-pill], [data-call-recording-indicator]');
-/** The owner's phone pill, a button that asks to stop the recording. */
+/** The owner's phone pill, a button that opens the recording's options. */
 const pillButton = (page: Page) =>
-  page.getByRole('button', { name: 'Recording, stop recording' });
-/** The owner's stopped phone pill, a button that resumes the recording. */
+  page.getByRole('button', { name: 'Recording, recording options' });
+/** The owner's stopped phone pill, whose options resume the recording. */
 const resumePill = (page: Page) =>
-  page.getByRole('button', { name: 'Recording stopped, resume recording' });
+  page.getByRole('button', { name: 'Recording stopped, recording options' });
 /** The separate Stop recording button the pill replaced, never shown. */
 const stopButton = (page: Page) =>
   page.getByRole('button', { name: 'Stop recording', exact: true });
 const moreButton = (page: Page) =>
   page.getByRole('button', { name: 'More', exact: true });
 
-/** Opens the owner's Stop recording from the pill: its menu, or a tap on phones. */
+/** Opens the owner's Stop recording from the pill: its menu, or the phone chip's sheet. */
 async function requestStopFromPill(
   page: Page,
   phone: boolean,
@@ -80,6 +80,10 @@ async function requestStopFromPill(
 ) {
   if (phone) {
     await pillButton(page).tap();
+    const item = page.locator('[data-call-recording-action="stop"]');
+    await expect(item).toBeVisible();
+    if (project) await shot(page, 'pill-menu', project);
+    await item.tap();
     return;
   }
   await pill(page).click();

@@ -174,6 +174,9 @@ impl CallRtcClient for RecordingRtc {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn announce_recording_discarded(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
     async fn announce_recording_resumed(
         &self,
         _room_name: &str,

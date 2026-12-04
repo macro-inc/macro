@@ -166,8 +166,12 @@ impl ActivitySource for CallTopicEvent {
             CallTopicEvent::RecordDeleted(m) => {
                 Ingest::Purge(vec![(EntityType::Call, m.call_id.to_string())])
             }
-            // Archival/processing pipeline and integration sync, not user activity.
-            CallTopicEvent::RecordUpdated(_)
+            // Archival/processing pipeline and integration sync, not user
+            // activity. A recording discard is recorded on the call itself
+            // (`recording_discarded_by`), and the activity it would join is
+            // the call's own, which a deleted record purges.
+            CallTopicEvent::RecordingDiscarded(_)
+            | CallTopicEvent::RecordUpdated(_)
             | CallTopicEvent::ListViewersUpdated(_)
             | CallTopicEvent::RecordSummarized(_)
             | CallTopicEvent::RecordingReady(_)

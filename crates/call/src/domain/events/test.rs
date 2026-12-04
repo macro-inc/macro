@@ -170,6 +170,25 @@ fn topic_events() -> Vec<(CallTopicEvent, Value)> {
                 },
             }),
         ),
+        (
+            CallTopicEvent::RecordingDiscarded(CallRecordingDiscardedMetadata {
+                call_id: uuid(CALL_ID),
+                channel_id: Some(uuid(CHANNEL_ID)),
+                actor_user_id: user_id("macro|owner@example.com"),
+                discarded_at: DateTime::parse_from_rfc3339("2026-12-04T17:30:00Z")
+                    .expect("valid time")
+                    .with_timezone(&Utc),
+            }),
+            json!({
+                "event_type": "call.recording_discarded",
+                "metadata": {
+                    "call_id": CALL_ID,
+                    "channel_id": CHANNEL_ID,
+                    "actor_user_id": "macro|owner@example.com",
+                    "discarded_at": "2026-12-04T17:30:00Z",
+                },
+            }),
+        ),
     ]
 }
 
@@ -189,6 +208,9 @@ fn macro_events() -> Vec<CallMacroEvent> {
             }
             CallTopicEvent::RecordingReady(metadata) => CallMacroEvent::recording_ready(metadata),
             CallTopicEvent::RecordImported(metadata) => CallMacroEvent::record_imported(metadata),
+            CallTopicEvent::RecordingDiscarded(metadata) => {
+                CallMacroEvent::recording_discarded(metadata)
+            }
         })
         .collect()
 }

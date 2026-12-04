@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calls\n               SET recording_discarded_at = COALESCE($2, clock_timestamp()),\n                   recording_discarded_by = CASE WHEN $2::timestamptz IS NULL\n                                                 THEN $3\n                                                 ELSE COALESCE(recording_discarded_by, $3) END,\n                   egress_id = NULL,\n                   recording_key = NULL,\n                   preview_url = NULL,\n                   recording_started_at = NULL\n             WHERE id = $1\n            RETURNING recording_discarded_at AS \"discarded_at!\",\n                      recording_discarded_by AS \"discarded_by!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "discarded_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "discarded_by!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "24a8437853f7502a08f3027d36a6499218a5ce9ebb820acfd59f4dd7f4f8ffb2"
+}

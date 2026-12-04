@@ -37,6 +37,7 @@ import { recordingGaps } from '../core/recording-parts';
 import { createRecordingDownload } from '../primitives/recording-download';
 import { createRecordingPlayback } from '../primitives/recording-playback';
 import { createRecordingTimeline } from '../primitives/recording-timeline';
+import { transcriptEmptyText } from '../utils';
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -92,13 +93,27 @@ const record = {
   })),
 } as Partial<CallRecord> as CallRecord;
 
+// `?deleted`: its owner stopped and deleted the recording partway, and
+// nothing was recorded after: no parts, no transcript, and who deleted it.
+const deletedRecord = {
+  ...record,
+  recordingUrl: null,
+  recordingParts: [],
+  transcript: [],
+  recordingStoppedAt: at(0, 20),
+  recordingDiscardedAt: at(0, 20),
+  recordingDiscardedBy: ME,
+  recordingEnabled: true,
+} as Partial<CallRecord> as CallRecord;
+
 declare global {
   interface Window {
     recordingFixture: { partPosition: () => number; time: () => number };
   }
 }
 
-function Recording() {
+function Recording(props: { record: CallRecord }) {
+  const record = props.record;
   const [videoRef, setVideoRef] = createSignal<HTMLVideoElement>();
   const playback = createRecordingPlayback(videoRef);
   const timeline = createRecordingTimeline(
@@ -155,6 +170,7 @@ function Recording() {
         <CallTranscript.Root
           transcript={record.transcript}
           record={record}
+          emptyText={transcriptEmptyText(record)}
           timelineStartMs={timeline.timelineStartMs()}
           activeSequenceNum={timeline.activeSequenceNum()}
           playing={!playback.paused()}
@@ -188,7 +204,11 @@ function Fixture() {
                   >
                     <QuickAccessProvider>
                       <main class="h-dvh overflow-y-auto bg-page text-ink">
-                        <Recording />
+                        <Recording
+                          record={
+                            params.has('deleted') ? deletedRecord : record
+                          }
+                        />
                       </main>
                     </QuickAccessProvider>
                   </ChannelDirectoryProvider>

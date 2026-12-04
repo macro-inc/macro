@@ -96,6 +96,21 @@ pub struct CallRecordDeletedMetadata {
     pub actor_user_id: Option<MacroUserIdStr<'static>>,
 }
 
+/// Metadata for [`CallTopicEvent::RecordingDiscarded`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallRecordingDiscardedMetadata {
+    /// Identifier of the live call whose recording was deleted.
+    pub call_id: Uuid,
+    /// Identifier of the channel containing the call.
+    pub channel_id: Option<Uuid>,
+    /// User who stopped the recording and deleted what it had recorded: the
+    /// call's owner, as only they may.
+    pub actor_user_id: MacroUserIdStr<'static>,
+    /// When it was deleted. Nothing recorded or transcribed in the call's
+    /// live session before this is kept.
+    pub discarded_at: DateTime<Utc>,
+}
+
 /// The list operation an explicitly addressed call viewer should apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -174,6 +189,11 @@ pub enum CallTopicEvent {
     /// An integration created or refreshed a call record.
     #[serde(rename = "call.record_imported")]
     RecordImported(CallRecordImportedMetadata),
+    /// A live call's owner stopped its recording and deleted everything it
+    /// had recorded and transcribed. Consumers older than this variant fail
+    /// to decode it and skip it.
+    #[serde(rename = "call.recording_discarded")]
+    RecordingDiscarded(CallRecordingDiscardedMetadata),
 }
 
 impl TopicEvent for CallTopicEvent {
@@ -211,6 +231,12 @@ impl CallMacroEvent {
     pub fn record_deleted(metadata: CallRecordDeletedMetadata) -> Self {
         let key = metadata.call_id.to_string();
         Self::new(key, CallTopicEvent::RecordDeleted(metadata))
+    }
+
+    /// Build a recording-discarded event keyed by the call id.
+    pub fn recording_discarded(metadata: CallRecordingDiscardedMetadata) -> Self {
+        let key = metadata.call_id.to_string();
+        Self::new(key, CallTopicEvent::RecordingDiscarded(metadata))
     }
 
     /// Build a viewer-scoped call list event keyed by the call id.

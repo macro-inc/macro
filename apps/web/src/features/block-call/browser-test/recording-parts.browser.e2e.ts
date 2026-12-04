@@ -84,3 +84,17 @@ test('Download saves the part that plays', async ({ page }, testInfo) => {
   await download(2).click();
   expect((await saved).suggestedFilename()).toBe('Weekly sync Part 2.webm');
 });
+
+test('a recording its owner deleted partway says so where the transcript was', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/?deleted');
+  const deleted = page.getByText(
+    'Everything recorded and transcribed before then is gone.'
+  );
+  await expect(deleted).toBeVisible({ timeout: 60_000 });
+  await expect(deleted).toContainText('Recording deleted');
+  await expect(parts(page)).toHaveCount(0);
+  await expect(page.locator('[data-call-transcript-row]')).toHaveCount(0);
+  await shot(page, 'deleted', testInfo.project.name);
+});

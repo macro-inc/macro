@@ -38,9 +38,10 @@ use crate::domain::models::{
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
     CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingPart,
     CallRecordingSettings, CallRecordingState, CustomSpeakerAssignment,
-    DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
-    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
-    StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
+    DeletedCallRecordStorageKeys, DiscardedCallRecording, DiscardedPartFiles,
+    EditCallRecordRepoArgs, EnrichedCallTranscript, RecordingPartFile, RecordingPartStarted,
+    RecordingPeriod, ResumedCallRecording, StoppedCallRecording, TranscriptSegmentRequest,
+    WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -449,6 +450,22 @@ impl CallRepository for PgCallRepo {
         call_id: &Uuid,
     ) -> Result<Option<StoppedCallRecording>, Self::Err> {
         self.write_recording_stopped(call_id).await
+    }
+    async fn discard_recording(
+        &self,
+        call_id: &Uuid,
+        actor: &str,
+    ) -> Result<Option<DiscardedCallRecording>, Self::Err> {
+        self.write_recording_discarded(call_id, actor).await
+    }
+    async fn list_discarded_files(&self, limit: i64) -> Result<Vec<DiscardedPartFiles>, Self::Err> {
+        self.read_discarded_files(limit).await
+    }
+    async fn mark_discarded_files_deleted(
+        &self,
+        files: &DiscardedPartFiles,
+    ) -> Result<bool, Self::Err> {
+        self.write_discarded_files_deleted(files).await
     }
     async fn resume_recording(
         &self,
@@ -1125,9 +1142,15 @@ impl CallRepository for PgCallRepo {
         .execute(tx.as_mut())
         .await?;
         // Archival moves a call by deleting its `calls` row, so only this
-        // delete, which drops the call outright, takes its parts with it.
+        // delete, which drops the call outright, takes its parts with it. A
+        // discarded part whose files are still pending stays, so the call
+        // sweeper still deletes them from storage.
         sqlx::query!(
-            "DELETE FROM call_recording_parts WHERE call_id = $1",
+            r#"
+            DELETE FROM call_recording_parts
+             WHERE call_id = $1
+               AND NOT (discarded_at IS NOT NULL AND files_deleted_at IS NULL)
+            "#,
             call_id,
         )
         .execute(tx.as_mut())
@@ -1214,6 +1237,32 @@ impl CallRepository for PgCallRepo {
         .await?;
         if active.rows_affected() > 0 {
             return Ok(true);
+        }
+
+        // Refused because the owner discarded the live session's recording
+        // meanwhile: the recorder still uploads what it captured before, so
+        // it goes on the session's first part, discarded, where its file is
+        // deleted when it finishes (or by the call sweeper), never attached.
+        let discarded = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts p
+               SET egress_id = $3,
+                   files_deleted_at = NULL
+              FROM calls c
+             WHERE c.id = $1 AND c.room_name = $2
+               AND p.call_id = c.id
+               AND p.started_at = c.created_at
+               AND p.discarded_at IS NOT NULL
+               AND p.egress_id IS NULL
+            "#,
+            call_id,
+            room_name,
+            egress_id,
+        )
+        .execute(&self.pool)
+        .await?;
+        if discarded.rows_affected() > 0 {
+            return Ok(false);
         }
 
         // If archival won, the later statements see the committed archived
@@ -1420,12 +1469,56 @@ impl CallRepository for PgCallRepo {
         segment: &TranscriptSegmentRequest,
         voice_id: Option<Uuid>,
     ) -> Result<(), Self::Err> {
-        // Only while the session in this room is live: once it is archived
-        // (and perhaps resumed in another room) the line belongs to nothing.
+        // The call's row lock, which a discard takes `FOR UPDATE`: a discard
+        // under way finishes first and is read here, and one that starts
+        // later waits for this segment, and deletes it. The insert below
+        // stores it only while the session in this room is live: once it is
+        // archived (and perhaps resumed in another room) the line belongs to
+        // nothing, though its first audio still anchors its part below.
+        let mut tx = self.pool.begin().await?;
+        let call = sqlx::query!(
+            "SELECT room_name, recording_discarded_at FROM calls WHERE id = $1 FOR KEY SHARE",
+            call_id,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?;
+        if let Some(discarded_at) = call
+            .as_ref()
+            .and_then(|call| call.recording_discarded_at)
+            .filter(|discarded_at| segment.started_at < *discarded_at)
+        {
+            // A voice made for this segment after the discard deleted the
+            // call's voices is the discarded speech's too.
+            let voices = match voice_id {
+                Some(voice_id) => sqlx::query!(
+                    r#"
+                        DELETE FROM voice
+                         WHERE id = $1 AND source_call_id = $2 AND source_spoken_at < $3
+                        "#,
+                    voice_id,
+                    call_id,
+                    discarded_at,
+                )
+                .execute(tx.as_mut())
+                .await?
+                .rows_affected(),
+                None => 0,
+            };
+            tx.commit().await?;
+            tracing::info!(call_id = %call_id, voices_deleted = voices, "dropped a transcript segment said before the recording was discarded");
+            return Ok(());
+        }
+        if call.is_none_or(|call| call.room_name != room_name) {
+            tracing::info!(call_id = %call_id, "dropped a transcript segment that arrived after its session was archived");
+        }
+
+        // The voice is stored only while it exists: a discard (of this call,
+        // or of the call whose speech it was made from) may have deleted it
+        // since ingest looked it up, and the line is kept without it.
         sqlx::query!(
             r#"
             INSERT INTO call_transcripts (call_id, segment_id, speaker_id, diarized_speaker_id, content, started_at, ended_at, voice_id, sequence_num)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $8, (
+            SELECT $1, $2, $3, $4, $5, $6, $7, (SELECT id FROM voice WHERE id = $8), (
                 SELECT COALESCE(MAX(sequence_num), 0) + 1
                 FROM call_transcripts
                 WHERE call_id = $1
@@ -1444,7 +1537,7 @@ impl CallRepository for PgCallRepo {
             voice_id,
             room_name,
         )
-        .execute(&self.pool)
+        .execute(tx.as_mut())
         .await?;
 
         // The agent's first-audio-frame wall-clock is a more accurate
@@ -1467,6 +1560,7 @@ impl CallRepository for PgCallRepo {
                 UPDATE call_recording_parts
                 SET recording_started_at = $1
                 WHERE call_id = $2
+                  AND discarded_at IS NULL
                   AND started_at <= $1
                   AND (stopped_at IS NULL OR $1 < stopped_at)
                   AND (
@@ -1478,7 +1572,7 @@ impl CallRepository for PgCallRepo {
                 stream_started_at,
                 call_id,
             )
-            .execute(&self.pool)
+            .execute(tx.as_mut())
             .await?;
             let active = sqlx::query!(
                 r#"
@@ -1499,21 +1593,23 @@ impl CallRepository for PgCallRepo {
                 call_id,
                 room_name,
             )
-            .execute(&self.pool)
+            .execute(tx.as_mut())
             .await?;
 
             // Race fallback: if `archive_call` moved the session to the
             // archive between transcript-ingest's lookup and now, the active
             // UPDATE affects 0 rows. Apply the same conditional update to the
             // record's own row when it was the call's first session; a later
-            // session of a resumed meeting is a part, anchored above. Mirrors
-            // `set_recording_started_at_by_egress_id`.
+            // session of a resumed meeting is a part, anchored above. A
+            // record whose recording was discarded has no recording of its
+            // own to anchor. Mirrors `set_recording_started_at_by_egress_id`.
             if active.rows_affected() == 0 {
                 sqlx::query!(
                     r#"
                     UPDATE call_records
                     SET recording_started_at = $1
                     WHERE id = $2 AND room_name = $3
+                      AND recording_discarded_at IS NULL
                       AND NOT EXISTS (
                         SELECT 1 FROM call_recording_parts
                          WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
@@ -1528,11 +1624,12 @@ impl CallRepository for PgCallRepo {
                     call_id,
                     room_name,
                 )
-                .execute(&self.pool)
+                .execute(tx.as_mut())
                 .await?;
             }
         }
 
+        tx.commit().await?;
         Ok(())
     }
 
@@ -1586,6 +1683,7 @@ impl CallRepository for PgCallRepo {
         if let Some(active) = sqlx::query!(
             r#"
             SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled, c.recording_stopped_at,
+                   c.recording_discarded_at, c.recording_discarded_by,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
                    ce.discussion,
@@ -1690,6 +1788,8 @@ impl CallRepository for PgCallRepo {
                 summary: None,
                 recording_enabled: active.recording_enabled,
                 recording_stopped_at: active.recording_stopped_at,
+                recording_discarded_at: active.recording_discarded_at,
+                recording_discarded_by: active.recording_discarded_by,
                 recording_parts,
                 // Live calls report the pending toggle; canonical state is
                 // written when the call is archived.
@@ -1710,6 +1810,7 @@ impl CallRepository for PgCallRepo {
         let Some(archived) = sqlx::query!(
             r#"
             SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.recording_enabled, cr.recording_stopped_at, cr.custom_name, cr.summary,
+                   cr.recording_discarded_at, cr.recording_discarded_by,
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM call_records cr
@@ -1818,6 +1919,8 @@ impl CallRepository for PgCallRepo {
             summary: archived.summary,
             recording_enabled: archived.recording_enabled,
             recording_stopped_at: archived.recording_stopped_at,
+            recording_discarded_at: archived.recording_discarded_at,
+            recording_discarded_by: archived.recording_discarded_by,
             recording_parts,
             share_with_team: archived.team_share_access_level.is_some(),
             team_share_access_level: archived.team_share_access_level,

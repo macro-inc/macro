@@ -15,6 +15,8 @@ import type { CallRecordEndedAt } from './callRecordEndedAt';
 import type { CallRecordGuest } from './callRecordGuest';
 import type { CallRecordingPart } from './callRecordingPart';
 import type { CallRecordParticipant } from './callRecordParticipant';
+import type { CallRecordRecordingDiscardedAt } from './callRecordRecordingDiscardedAt';
+import type { CallRecordRecordingDiscardedBy } from './callRecordRecordingDiscardedBy';
 import type { CallRecordRecordingPreviewUrl } from './callRecordRecordingPreviewUrl';
 import type { CallRecordRecordingStartedAt } from './callRecordRecordingStartedAt';
 import type { CallRecordRecordingStoppedAt } from './callRecordRecordingStoppedAt';
@@ -58,6 +60,11 @@ on standalone meeting calls, never on channel calls. */
   isActive: boolean;
   /** Macro-account participants (both active and historic). */
   participants: CallRecordParticipant[];
+  /** When the recording was last deleted mid-call, if it was: everything
+recorded and transcribed in that session before then is gone. */
+  recordingDiscardedAt?: CallRecordRecordingDiscardedAt;
+  /** The user who deleted it, with `recording_discarded_at`. */
+  recordingDiscardedBy?: CallRecordRecordingDiscardedBy;
   /** Whether the call's owner recorded it. When false, no recording,
 transcript or AI summary was made. Imported calls are always true. */
   recordingEnabled: boolean;

@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT created_at, egress_id, recording_key, preview_url, recording_started_at,\n               recording_stopped_at, recording_discarded_at\n          FROM calls\n         WHERE id = $1\n           FOR UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "egress_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "recording_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "preview_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "recording_started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "recording_stopped_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "recording_discarded_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "8f09a5f8517e4a64b011a4a05c85e83d211650a7ad6f4b2ed31284f938a0e034"
+}

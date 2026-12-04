@@ -2,9 +2,14 @@ import { t } from '@app/lib/i18n';
 import { cn } from '@ui';
 import { Spinner } from '@ui/components/Spinner';
 import { Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import type { CallRecordingStatus } from '../primitives/create-call-recording';
+import type { RecordingNotice } from '../primitives/create-recording-notice';
 
-/** The recording of a call that is recorded: running, or stopped by its owner. */
+/**
+ * The recording of a call that is recorded: running, stopped by its owner, or
+ * stopped and deleted by them.
+ */
 export type RecordedStatus = Exclude<CallRecordingStatus, 'off'>;
 
 /**
@@ -49,25 +54,43 @@ export function RecordingStatusDot(props: {
 }
 
 /**
- * The recording's dot and what it says: Recording, Recording resumed for a
- * moment after a resume, or Recording stopped. Any control that shows the
- * call's recording draws it, so they all read alike.
+ * The recording's dot and what it says: Recording, Recording stopped, or Not
+ * recording once its owner deleted it, and for a moment after a change
+ * Recording resumed, Recording started or Recording deleted. Any control that
+ * shows the call's recording draws it, so they all read alike.
  */
 export function RecordingStatusLabel(props: {
   status: RecordedStatus;
-  /** It resumed a moment ago. */
-  resumed: boolean;
-  /** The owner's stop or resume waits for the server. */
+  /** The recording changed a moment ago. */
+  notice?: RecordingNotice;
+  /** The owner's own change waits for the server. */
   pending?: boolean;
 }) {
-  const text = () => {
-    if (props.status === 'stopped') return t('calls.recordingStopped');
-    return props.resumed ? t('calls.recordingResumed') : t('calls.recording');
-  };
   return (
     <>
       <RecordingStatusDot status={props.status} pending={props.pending} />
-      {text()}
+      {recordingStatusText(props.status, props.notice)}
     </>
   );
+}
+
+/** What the recording's controls say about it. */
+export function recordingStatusText(
+  status: RecordedStatus,
+  notice: RecordingNotice | undefined
+) {
+  return match(status)
+    .with('discarded', () =>
+      notice === 'deleted'
+        ? t('calls.recordingDeleted')
+        : t('calls.notRecording')
+    )
+    .with('stopped', () => t('calls.recordingStopped'))
+    .with('recording', () =>
+      match(notice)
+        .with('resumed', () => t('calls.recordingResumed'))
+        .with('started', () => t('calls.recordingStarted'))
+        .otherwise(() => t('calls.recording'))
+    )
+    .exhaustive();
 }

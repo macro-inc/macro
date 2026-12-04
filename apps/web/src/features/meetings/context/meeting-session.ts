@@ -22,6 +22,8 @@ export type MeetingCredentials = {
   recordingStopped: boolean;
   /** Whether this participant may resume the stopped recording (its owner). */
   canResumeRecording: boolean;
+  /** Whether the owner deleted what it recorded when they stopped it. */
+  recordingDiscarded: boolean;
 };
 
 /** Live waiting-room capture tracks; whoever holds them must stop them. */

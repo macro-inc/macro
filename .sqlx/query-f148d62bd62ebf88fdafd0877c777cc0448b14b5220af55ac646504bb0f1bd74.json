@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE call_recording_parts\n               SET stopped_at = $2\n             WHERE call_id = $1 AND stopped_at IS NULL\n            RETURNING egress_id\n            ",
+  "query": "\n        UPDATE call_recording_parts\n           SET stopped_at = $2\n         WHERE call_id = $1 AND stopped_at IS NULL\n        RETURNING egress_id\n        ",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       true
     ]
   },
-  "hash": "826fdf3e57ccb10cd0dbd3891d24e4507bd481eb2eaa90ce9a3811f783494a94"
+  "hash": "f148d62bd62ebf88fdafd0877c777cc0448b14b5220af55ac646504bb0f1bd74"
 }

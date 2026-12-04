@@ -30,6 +30,7 @@ import { createRecordingNavigation } from '../../primitives/recording-navigation
 import { createRecordingPlayback } from '../../primitives/recording-playback';
 import { createRecordingTimeline } from '../../primitives/recording-timeline';
 import { createTranscriptFollow } from '../../primitives/transcript-scroll';
+import { transcriptEmptyText } from '../../utils';
 import { CallTranscript } from '../CallTranscript';
 import { useCallAgain } from '../use-call-again';
 import { CallRecordingChat } from './CallRecordingChat';
@@ -394,11 +395,7 @@ export function CallRecordingBody(props: {
                                 transcriptPanel() ? undefined : scrollRef()
                               }
                               follow={transcriptFollow}
-                              emptyText={
-                                record().recordingEnabled
-                                  ? undefined
-                                  : t('calls.detailNotRecorded')
-                              }
+                              emptyText={transcriptEmptyText(record())}
                               endText={recordingStoppedText(
                                 record().recordingStoppedAt
                               )}

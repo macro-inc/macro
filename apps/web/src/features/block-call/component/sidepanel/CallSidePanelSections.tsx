@@ -109,6 +109,25 @@ function DetailsSectionContent(props: { record: CallRecord }) {
           </EntityMetadataRow>
         )}
       </Show>
+      <Show when={record().recordingDiscardedBy}>
+        {(deletedBy) => (
+          <EntityMetadataRow label={t('calls.detailRecordingDeleted')}>
+            <span
+              data-call-recording-deleted
+              class="inline-flex min-w-0 items-center gap-1"
+            >
+              <OwnerLabel ownerId={deletedBy()} textOnly suppressClick />
+              <Show when={record().recordingDiscardedAt}>
+                {(at) => (
+                  <span class="shrink-0 text-ink-muted">
+                    · {dateText(at(), true)}
+                  </span>
+                )}
+              </Show>
+            </span>
+          </EntityMetadataRow>
+        )}
+      </Show>
       <EntityMetadataRow label={t('calls.detailStatus')}>
         {record().isActive
           ? t('calls.detailInProgress')

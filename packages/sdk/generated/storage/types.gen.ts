@@ -2832,6 +2832,15 @@ export type CallRecord = {
      */
     participants: Array<CallRecordParticipant>;
     /**
+     * When the recording was last deleted mid-call, if it was: everything
+     * recorded and transcribed in that session before then is gone.
+     */
+    recordingDiscardedAt?: string | null;
+    /**
+     * The user who deleted it, with `recording_discarded_at`.
+     */
+    recordingDiscardedBy?: string | null;
+    /**
      * Whether the call's owner recorded it. When false, no recording,
      * transcript or AI summary was made. Imported calls are always true.
      */
@@ -3039,6 +3048,25 @@ export type CallRecordTranscriptSegment = {
 };
 
 /**
+ * The answer to discarding a call's recording.
+ */
+export type CallRecordingDiscarded = {
+    /**
+     * The call whose recording was discarded.
+     */
+    callId: string;
+    /**
+     * When it was discarded. Nothing recorded or transcribed before this is
+     * kept, and nothing is recorded until the owner resumes it.
+     */
+    discardedAt: string;
+    /**
+     * The user who discarded it.
+     */
+    discardedBy: string;
+};
+
+/**
  * One recorded stretch of a call whose owner stopped and resumed its
  * recording, or of a scheduled meeting rejoined before its end: from the
  * call's start, a resume or a later session's start, until a stop or the
@@ -3157,6 +3185,12 @@ export type CallTokenResponse = {
      * RTC participant identity.
      */
     participantId: string;
+    /**
+     * Whether the owner discarded the recording when they last stopped it:
+     * nothing recorded before then is kept, so the client says the call is
+     * not recorded rather than paused. Only while `recording_stopped`.
+     */
+    recordingDiscarded: boolean;
     /**
      * Whether the call is recorded and transcribed, so the client can say so
      * for as long as the participant is in it.
@@ -29356,6 +29390,43 @@ export type GetCallRecordingResponses = {
 };
 
 export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type DiscardCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * The live call
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/discard';
+};
+
+export type DiscardCallRecordingErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the call's owner, or an agent's program
+     */
+    403: ErrorResponse;
+    /**
+     * No live call with this id
+     */
+    404: ErrorResponse;
+    /**
+     * The call isn't recorded, or a stop, discard or resume is under way
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DiscardCallRecordingError = DiscardCallRecordingErrors[keyof DiscardCallRecordingErrors];
+
+export type DiscardCallRecordingResponses = {
+    200: CallRecordingDiscarded;
+};
+
+export type DiscardCallRecordingResponse = DiscardCallRecordingResponses[keyof DiscardCallRecordingResponses];
 
 export type ResumeCallRecordingData = {
     body?: never;

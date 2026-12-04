@@ -348,3 +348,11 @@ fn a_stopped_room_says_whether_a_failed_resume_stopped_it() {
         serde_json::json!({ "recordingStopped": true, "resumeFailed": true })
     );
 }
+
+#[test]
+fn a_discarded_room_says_it_stopped_and_kept_nothing() {
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(RECORDING_DISCARDED_ROOM_METADATA).unwrap(),
+        serde_json::json!({ "recordingStopped": true, "recordingDiscarded": true })
+    );
+}

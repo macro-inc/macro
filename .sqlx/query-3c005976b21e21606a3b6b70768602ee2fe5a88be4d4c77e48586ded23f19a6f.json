@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    UPDATE call_records\n                       SET ended_at = GREATEST(ended_at, $2),\n                           duration_ms = duration_ms + $3,\n                           recording_stopped_at = $4,\n                           recording_discarded_at = COALESCE($5, recording_discarded_at),\n                           recording_discarded_by = CASE WHEN $5::timestamptz IS NULL\n                                                         THEN recording_discarded_by\n                                                         ELSE $6 END\n                     WHERE id = $1\n                    RETURNING ended_at, duration_ms,\n                              (SELECT COUNT(*) FROM call_record_sessions WHERE call_record_id = $1) AS \"later_sessions!\"\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "duration_ms",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "later_sessions!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "3c005976b21e21606a3b6b70768602ee2fe5a88be4d4c77e48586ded23f19a6f"
+}

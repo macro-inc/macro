@@ -54,12 +54,14 @@ describe('meeting media path', () => {
       consentRequired: true,
       recordingStopped: false,
       canResumeRecording: false,
+      recordingDiscarded: false,
       asks: true,
     },
     {
       consentRequired: false,
       recordingStopped: false,
       canResumeRecording: false,
+      recordingDiscarded: false,
       asks: false,
     },
     // A stopped recording's resume may ask anyone but its owner.
@@ -67,12 +69,14 @@ describe('meeting media path', () => {
       consentRequired: false,
       recordingStopped: true,
       canResumeRecording: false,
+      recordingDiscarded: false,
       asks: true,
     },
     {
       consentRequired: false,
       recordingStopped: true,
       canResumeRecording: true,
+      recordingDiscarded: false,
       asks: false,
     },
   ])(

@@ -95,7 +95,7 @@ fn assert_records_have_status(records: &[CallRecord], expected: CallStatus) {
     );
 }
 
-fn axis_unit_vector(axis: usize) -> Vec<f32> {
+pub(super) fn axis_unit_vector(axis: usize) -> Vec<f32> {
     let mut v = vec![0.0_f32; 256];
     v[axis] = 1.0;
     v

@@ -644,8 +644,8 @@ recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
 The owner stopping a call's recording (the recording pill's menu in the
-desktop control bar, tapping the phone's Recording chip, which is a button
-only for the owner, or the More menu's item on desktop; the confirm, a failed
+desktop control bar, the sheet the phone's Recording chip opens, which is a
+button only for the owner, or the More menu's item on desktop; the confirm, a failed
 stop, and everyone's pill or chip saying Recording stopped for as long as it is
 stopped, the chip in the same box and frame as Recording) and resuming it (the
 stopped pill or chip, or the More menu, then the confirm; everyone's pill saying
@@ -664,6 +664,11 @@ confirm hands focus back to the pill, chip or More button, and on phones the
 stage starts below the chip while the call is recorded, so it covers no tile
 action:
 `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts recording-pill.browser.e2e.ts`.
+The owner stopping and deleting it (Stop and delete recording… in the pill's
+menu, or the phone chip's sheet, beside Stop or Resume; the confirm, cancel, a
+refused delete going back with a toast, everyone's pill saying Recording
+deleted and then Not recording, a late joiner, and Start recording after) is
+`delete-recording.browser.e2e.ts` in the same full host.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the

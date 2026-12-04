@@ -42,10 +42,11 @@ in-call chat.
 - `src/domain/service/recording.rs`: the owner's recording settings, the gate
   on the recorder and transcription agent, what each join response says
   about the recording (`recording_enabled`, and `consent_required`, which is
-  never set for the owner), and the owner stopping and resuming a live call's
-  recording (`stop_recording`, `resume_recording`).
-- `src/outbound/pg_call_repo/recording.rs`: recording settings, stop/resume
-  writes, the stop/resume hold (`claim_recording_change`), and the recording
+  never set for the owner), and the owner stopping, discarding and resuming a
+  live call's recording (`stop_recording`, `discard_recording`,
+  `resume_recording`).
+- `src/outbound/pg_call_repo/recording.rs`: recording settings, stop, discard
+  and resume writes, their hold (`claim_recording_change`), and the recording
   parts (`call_recording_parts`).
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`; `?part=N` reads one part of a recording that was stopped and resumed, or of a resumed scheduled meeting.
 
@@ -175,9 +176,40 @@ in-call chat.
   `recording_started_at` stay part 0's, so older readers (previews, the call
   list, downloads without `part`) keep working; recorder webhooks update both
   by egress id. Archive closes an open part at the session's end.
-- Stop and resume each hold the call's recording (`recording_change_until`, a
-  30 s lease) for their whole run; a second one waits up to 10 s for the hold,
-  then gets 409: a stop lists and
+- Discarding a recording stores the stop and, in the same transaction, stamps
+  `calls.recording_discarded_at` and `recording_discarded_by` (copied onto
+  `call_records` at archive), marks the live session's parts
+  `discarded_at`, clears the call's own (the session's first part's)
+  recorder, file and preview, and deletes its `call_transcripts`; it runs as
+  a `RecordingChange` like a stop, announcing the discard (never a plain stop)
+  beside the media stop, then deleting the parts' files. A discard reaches
+  only the live session: parts that started at or after its
+  `calls.created_at`. An earlier session of a resumed meeting is an ended
+  record (part 0 is its recording, copied from `call_records`), so its parts,
+  record columns, transcript and summary stay. Discarded parts keep their
+  rows and file keys: a recorder that finishes later finds its part
+  discarded and its file is deleted, never attached, and a resume numbers its
+  part after them. A start-up recorder whose attach a discard refused goes on
+  the session's first part (`attach_meeting_recording`), so its file is
+  deleted the same way. A part's files stay pending (`files_deleted_at`
+  unset) until their delete succeeds; storing a key on a discarded part (a
+  late recorder, the preview handler) makes it pending again, and the stale
+  call sweeper deletes pending files (`sweep_discarded_recording_files`);
+  `delete_call` keeps pending parts for it. Readers of the record skip
+  discarded parts (`read_recording_parts`). Transcript ingest takes the call's
+  row `FOR KEY SHARE` and refuses a segment that began before the discard, so
+  a segment in flight never outlives it; a new writer of live transcript or
+  recording rows must respect `recording_discarded_at` the same way. The
+  discard also deletes the `voice` rows ingest made from the session's speech
+  (`source_call_id`, `source_spoken_at`, set only when ingest inserts one);
+  a refused late segment deletes the voice made for it. Voices are
+  first-wins deduplicated with no centroid, so another call that matched one
+  loses the reference (`ON DELETE SET NULL`) and makes its own. A new writer
+  of voices from call audio must set the source. A first discard publishes
+  `call.recording_discarded` with the actor on `macro.calls`.
+- Stop, discard and resume each hold the call's recording
+  (`recording_change_until`, a 30 s lease) for their whole run; a second one
+  waits up to 10 s for the hold, then gets 409: a stop lists and
   deletes every transcription dispatch in the room, so it must never run beside
   a resume that just dispatched one, and the later room announcement must be
   the one that holds. Each runs on its own task (`RecordingChange`) and

@@ -55,7 +55,7 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
-import { createRecordingChangeConfirm } from './primitives/create-call-recording';
+import { createOwnerRecordingChanges } from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -93,16 +93,6 @@ export function CallOverlay(props: {
   };
 }) {
   const callCtx = useCallContext();
-  const stopRecording = createRecordingChangeConfirm({
-    allowed: callCtx.recording.canStop,
-    change: callCtx.recording.stop,
-    onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
-  });
-  const resumeRecording = createRecordingChangeConfirm({
-    allowed: callCtx.recording.canResume,
-    change: callCtx.recording.resume,
-    onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
-  });
   // The confirm opens from the pill or a More menu item, which closes as it
   // opens: once the confirm closes, focus goes back to the pill or to the
   // menu's button.
@@ -125,16 +115,16 @@ export function CallOverlay(props: {
     event.preventDefault();
     recordingConfirmTrigger.focus({ preventScroll: true });
   };
-  // The owner keeps their stop and resume through their own change, which
-  // shows before the server answers.
-  const recordingStopAction = () =>
-    callCtx.recording.canStop() || callCtx.recording.pending() === 'resume'
-      ? requestFromTrigger(stopRecording.request)
-      : undefined;
-  const recordingResumeAction = () =>
-    callCtx.recording.canResume() || callCtx.recording.pending() === 'stop'
-      ? requestFromTrigger(resumeRecording.request)
-      : undefined;
+  // The owner's stop, resume (or start, after a delete) and stop and delete,
+  // each behind its confirm; their own change shows before the server
+  // answers, and goes back with a toast when it refuses.
+  const recordingChanges = createOwnerRecordingChanges({
+    recording: callCtx.recording,
+    onStopFailed: () => toast.failure(t('calls.stopRecordingFailed')),
+    onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
+    onDiscardFailed: () => toast.failure(t('calls.deleteRecordingFailed')),
+    requestFrom: requestFromTrigger,
+  });
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -505,8 +495,9 @@ export function CallOverlay(props: {
           <Show when={isMobile()}>
             <RecordingIndicator
               status={callCtx.recording.status()}
-              onStop={recordingStopAction()}
-              onResume={recordingResumeAction()}
+              onStop={recordingChanges.stopAction()}
+              onResume={recordingChanges.resumeAction()}
+              onDiscard={recordingChanges.discardAction()}
               pending={callCtx.recording.pending() !== null}
               class="absolute top-2 left-2 z-30"
             />
@@ -805,8 +796,9 @@ export function CallOverlay(props: {
                                     }
                                   : undefined
                               }
-                              onStop={recordingStopAction()}
-                              onResume={recordingResumeAction()}
+                              onStop={recordingChanges.stopAction()}
+                              onResume={recordingChanges.resumeAction()}
+                              onDiscard={recordingChanges.discardAction()}
                               pending={callCtx.recording.pending() !== null}
                               compact={compactControls()}
                               iconOnly={!sharingLabelFits()}
@@ -887,13 +879,18 @@ export function CallOverlay(props: {
                               <CallMoreMenu.StopRecording
                                 canStop={callCtx.recording.canStop()}
                                 onSelect={requestFromTrigger(
-                                  stopRecording.request
+                                  recordingChanges.stop.request
                                 )}
                               />
+                              {/* Starting again after a delete, and the
+                                  delete itself, are the recording pill's. */}
                               <CallMoreMenu.ResumeRecording
-                                canResume={callCtx.recording.canResume()}
+                                canResume={
+                                  callCtx.recording.canResume() &&
+                                  callCtx.recording.status() === 'stopped'
+                                }
                                 onSelect={requestFromTrigger(
-                                  resumeRecording.request
+                                  recordingChanges.resume.request
                                 )}
                               />
                               <CallMoreMenu.Shortcuts />
@@ -972,20 +969,38 @@ export function CallOverlay(props: {
         </div>
         <RecordingChangeDialog
           change="stop"
-          open={stopRecording.open()}
-          onOpenChange={stopRecording.setOpen}
+          open={recordingChanges.stop.open()}
+          onOpenChange={recordingChanges.stop.setOpen}
           onCloseAutoFocus={returnFocusToTrigger}
           onConfirm={() =>
-            fireAndForget(stopRecording.confirm(), 'call-stop-recording')
+            fireAndForget(
+              recordingChanges.stop.confirm(),
+              'call-stop-recording'
+            )
           }
         />
         <RecordingChangeDialog
-          change="resume"
-          open={resumeRecording.open()}
-          onOpenChange={resumeRecording.setOpen}
+          change={recordingChanges.resumeKind()}
+          open={recordingChanges.resume.open()}
+          onOpenChange={recordingChanges.resume.setOpen}
           onCloseAutoFocus={returnFocusToTrigger}
           onConfirm={() =>
-            fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
+            fireAndForget(
+              recordingChanges.resume.confirm(),
+              'call-resume-recording'
+            )
+          }
+        />
+        <RecordingChangeDialog
+          change="discard"
+          open={recordingChanges.discard.open()}
+          onOpenChange={recordingChanges.discard.setOpen}
+          onCloseAutoFocus={returnFocusToTrigger}
+          onConfirm={() =>
+            fireAndForget(
+              recordingChanges.discard.confirm(),
+              'call-discard-recording'
+            )
           }
         />
       </div>

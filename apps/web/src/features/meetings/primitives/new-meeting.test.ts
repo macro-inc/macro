@@ -34,6 +34,7 @@ const credentials = {
   canStopRecording: false,
   recordingStopped: false,
   canResumeRecording: false,
+  recordingDiscarded: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 const disposers: (() => void)[] = [];

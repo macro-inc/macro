@@ -45,7 +45,8 @@ use uuid::Uuid;
 use crate::domain::events::{
     CallArchiveReason, CallListChange, CallListViewersUpdatedMetadata, CallMacroEvent,
     CallRecordArchivedMetadata, CallRecordDeletedMetadata, CallRecordSummarizedMetadata,
-    CallRecordUpdatedMetadata, CallRecordingReadyMetadata, CallStartedMetadata,
+    CallRecordUpdatedMetadata, CallRecordingDiscardedMetadata, CallRecordingReadyMetadata,
+    CallStartedMetadata,
 };
 use crate::domain::models::{
     CallRecordPage, EditCallRecordRepoArgs, EditCallRecordRequest, EditCallTranscriptRequest,
@@ -61,13 +62,13 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingResumed,
-    CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingDiscarded,
+    CallRecordingResumed, CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
     CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
     GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
     JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
     LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus, RingStatusResponse,
-    TranscriptSegmentRequest,
+    TranscriptSegmentRequest, VoiceSource,
 };
 use super::ports::{
     CallRecordQueryService, CallRecordReader, CallRepository, CallRtcClient, CallService,
@@ -93,7 +94,7 @@ pub struct CallServiceImpl<
     connection_service: Arc<Cn>,
     entity_access_service: E,
     notification_ingress: Arc<N>,
-    recording_storage: S,
+    recording_storage: Arc<S>,
     server_url: String,
     egress_s3_config: Option<EgressS3Config>,
     internal_call_secret: Option<String>,
@@ -134,7 +135,7 @@ impl<
             connection_service: Arc::new(connection_service),
             entity_access_service,
             notification_ingress: Arc::new(notification_ingress),
-            recording_storage,
+            recording_storage: Arc::new(recording_storage),
             server_url: server_url.into(),
             egress_s3_config: None,
             internal_call_secret: None,
@@ -815,6 +816,14 @@ impl<
         self.stop_recording(actor, call_id).await
     }
 
+    async fn discard_call_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingDiscarded, CallError> {
+        self.discard_recording(actor, call_id).await
+    }
+
     async fn resume_call_recording(
         &self,
         actor: MacroUserIdStr<'_>,
@@ -1021,6 +1030,10 @@ impl<
         // A failed sweep is recorded on its span and retried next interval.
         self.sweep_orphan_rooms(&calls, now).await.ok();
         Ok(())
+    }
+
+    async fn sweep_discarded_recording_files(&self) -> Result<(), CallError> {
+        self.sweep_discarded_files().await
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -1232,6 +1245,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -1486,6 +1500,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -2048,6 +2063,20 @@ impl<
                     .await
                     .map_err(|e| CallError::Internal(e.into()))?;
 
+                // A recorder of a stretch its owner discarded: its file is
+                // deleted, never attached or announced. One that fails stays
+                // pending on its part, and the call sweeper deletes it.
+                if let Some(discarded) = part.as_ref().and_then(|part| part.discarded.as_ref()) {
+                    recording::delete_late_discarded_file(
+                        &self.repo,
+                        self.recording_storage.as_ref(),
+                        egress_id,
+                        discarded,
+                    )
+                    .await;
+                    return Ok(());
+                }
+
                 // The record's own recorder: its first session's.
                 if let Some((call_id, channel_id)) = self
                     .repo
@@ -2084,10 +2113,30 @@ impl<
                         }
                         Some(_) => {}
                         None if !updated => {
-                            tracing::warn!(
-                                egress_id,
-                                "no active call or call record found for egress_id"
-                            );
+                            // A discard that committed between the part
+                            // lookup above and the call's update moved the
+                            // call's recorder onto its discarded part 0: the
+                            // file is that part's, to delete.
+                            let late = self
+                                .repo
+                                .set_recording_part_key(egress_id, recording_key)
+                                .await
+                                .map_err(|e| CallError::Internal(e.into()))?;
+                            match late.and_then(|part| part.discarded) {
+                                Some(discarded) => {
+                                    recording::delete_late_discarded_file(
+                                        &self.repo,
+                                        self.recording_storage.as_ref(),
+                                        egress_id,
+                                        &discarded,
+                                    )
+                                    .await;
+                                }
+                                None => tracing::warn!(
+                                    egress_id,
+                                    "no active call or call record found for egress_id"
+                                ),
+                            }
                         }
                         None => {}
                     }
@@ -2323,9 +2372,17 @@ impl<
 
                 match existing_voice_id {
                     Some(voice_id) => Some(voice_id),
+                    // A new voice remembers the speech it was made from, so
+                    // discarding that speech deletes it.
                     None => self
                         .voice_repo
-                        .upsert_voice(embedding)
+                        .upsert_voice(
+                            embedding,
+                            Some(VoiceSource {
+                                call_id: call.id,
+                                spoken_at: segment.started_at,
+                            }),
+                        )
                         .await
                         .inspect_err(
                             |e| tracing::error!(error=?e, "failed to upsert voice embedding"),
@@ -2678,7 +2735,7 @@ impl<
     ) -> Result<Uuid, CallError> {
         let voice_id = self
             .voice_repo
-            .upsert_voice(embedding)
+            .upsert_voice(embedding, None)
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
         self.voice_repo
