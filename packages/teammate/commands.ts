@@ -51,7 +51,10 @@ import {
   gitCommand,
   gitTrustOf,
 } from './behavior/capabilities/heartbeat/repository.ts';
-import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
+import {
+  answersHealth,
+  markHealthy,
+} from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
 import { resetSteer } from './behavior/capabilities/steer/context.ts';
@@ -87,8 +90,6 @@ const loadedAt = Date.now();
 
 const usage = 'usage: bin/agent <run|list|describe|exec|function> [input]';
 const presenceLog = 'presence';
-/** How long a boot may take to hear Macro before it counts as failed. */
-const listeningDeadlineMs = 3 * 60_000;
 const openState = 1;
 
 const [command, ...rest] = process.argv.slice(2);
@@ -286,9 +287,10 @@ const run = async (): Promise<void> => {
           );
           // Built, credentials read, presence open, sources started and chat
           // hearing Macro: a healthy boot, so the launcher's rollback starts
-          // from this HEAD. One that can't hear in time exits, as a failed boot.
-          await phase('agent.start.healthy', async () => {
-            await markHealthy({
+          // from this HEAD. One that can't hear in time while Macro answers
+          // exits, as a failed boot; while Macro is down it waits.
+          await phase('agent.start.healthy', async (span) => {
+            const { macroDownChecks } = await markHealthy({
               git: (args) => {
                 const { argv, env } = gitCommand(
                   'git',
@@ -301,8 +303,15 @@ const run = async (): Promise<void> => {
               disk: base.disk,
               file: files.lastGood,
               listening: assistant.decorations.chat.listening,
-              deadline: () => Bun.sleep(listeningDeadlineMs),
+              macroAnswers: answersHealth(
+                [hosts.auth, hosts.connection].filter(
+                  (host): host is string => host !== undefined
+                )
+              ),
+              sleep: (milliseconds) => Bun.sleep(milliseconds),
+              now: () => Date.now(),
             });
+            span.setAttr('macro.down_checks', macroDownChecks);
             await reportRuntimeReady();
           });
           // Warmed by now if presence opened; if not, from here.
