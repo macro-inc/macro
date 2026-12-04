@@ -545,7 +545,9 @@ existing workspace intact when the flag is off.
   offers a one-click **All files** flat view. **Shared with me** surfaces
   shared folders alongside shared files, and the sidebar splits **My folders**
   from **Shared folders** with drag-and-drop spring-loaded auto-expand and
-  hover `+` subfolder creation.
+  hover `+` subfolder creation. While a new subfolder's name saves, its field
+  gives way to the folder's pending row, which stays listed under a folder
+  search; a name that fails to save brings the field back with the draft.
 - **View modes & navigation**: Desktop switches between **List** (with inline
   folder disclosure up to 3 levels deep and **Recent** time buckets) and
   two-band **Grid** (**Folders** + **Files** cards). Drop-target breadcrumbs collapse deep
