@@ -331,6 +331,7 @@ test.skipIf(!available)(
       snapshots: join(profile, 'snapshots'),
       join,
       captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
       useApproval: async (approval, danger) => {
         const fresh = approval === 'yes-to-pay' && danger === 'payment';
         if (!fresh || used.includes(approval)) return false;
