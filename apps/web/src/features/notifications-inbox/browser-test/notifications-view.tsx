@@ -584,6 +584,7 @@ function Fixture() {
       findOpenView: () => undefined,
       returnFocus: () => {},
       getOrchestrator: () => ({
+        hasBlockHandle: () => true,
         getBlockHandle: async (id: string) => ({
           goToLocationFromParams: async (params: Record<string, unknown>) => {
             window.__inboxLocated.push({ id, params });

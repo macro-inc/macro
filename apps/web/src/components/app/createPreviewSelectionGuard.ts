@@ -143,15 +143,23 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
       return true;
     }
     const location = targetLocation(target);
-    if (!location) return false;
+    const orchestrator = manager.getOrchestrator();
+    // A view without a location handler, such as a project's preview, still
+    // only comes forward and says so.
+    if (
+      !location ||
+      !orchestrator.hasBlockHandle(target.blockId, target.blockType)
+    )
+      return false;
     fireAndForget(
       Telemetry.span('preview.locate_in_open_view', async (span) => {
         span.setAttr('block.type', target.blockType);
         span.setAttr('block.id', target.blockId);
         try {
-          const handle = await manager
-            .getOrchestrator()
-            .getBlockHandle(target.blockId, target.blockType);
+          const handle = await orchestrator.getBlockHandle(
+            target.blockId,
+            target.blockType
+          );
           span.setAttr('handle.found', handle !== undefined);
           await handle?.goToLocationFromParams(location);
         } catch (error) {

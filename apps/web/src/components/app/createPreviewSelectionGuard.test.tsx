@@ -25,6 +25,7 @@ let manager: Pick<
 const returnFocus = vi.fn();
 const goToLocationFromParams = vi.fn();
 const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
+const hasBlockHandle = vi.fn(() => true);
 const activate = vi.hoisted(() => vi.fn());
 vi.mock('@app/signal/splitLayout', () => ({ globalSplitManager: vi.fn() }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: { alert: vi.fn() } }));
@@ -52,7 +53,7 @@ beforeEach(() => {
     findOpenView: registry.find,
     registerOpenViews: registry.register,
     getOrchestrator: () =>
-      ({ getBlockHandle }) as unknown as ReturnType<
+      ({ getBlockHandle, hasBlockHandle }) as unknown as ReturnType<
         SplitManager['getOrchestrator']
       >,
     returnFocus,
@@ -62,6 +63,8 @@ beforeEach(() => {
   returnFocus.mockClear();
   getBlockHandle.mockClear();
   goToLocationFromParams.mockClear();
+  hasBlockHandle.mockReset();
+  hasBlockHandle.mockReturnValue(true);
 });
 
 it('activates the split owning a preview and stops exposing it after close', () => {
@@ -344,17 +347,13 @@ it.each([undefined, 'thread'])(
 it.each([
   { held: { type: 'document', fileType: 'md', id: 'task' }, blockType: 'md' },
   { held: { type: 'crm_company', id: 'task' }, blockType: 'company' },
-  { held: { type: 'initiative', id: 'task' }, blockType: 'initiative' },
 ] as const)(
   'sends a comment to the view already showing the $blockType',
   async ({ held, blockType }) => {
     const first = setup();
     const second = setup();
     first.stack.reset(held);
-    const location =
-      blockType === 'initiative'
-        ? { section: 'overview', discussionId: 'comment' }
-        : { comment_id: 'comment' };
+    const location = { comment_id: 'comment' };
     const target = {
       blockType,
       blockId: 'task',
@@ -392,6 +391,27 @@ it('only tells a project open elsewhere where to land when a message is named', 
   expect(getBlockHandle).not.toHaveBeenCalled();
   expect(toast.alert).toHaveBeenCalledWith('Content already open');
   expect(second.selectionGuard.locateElsewhere(target)).toBe(false);
+  first.unmount();
+  second.unmount();
+});
+
+it('keeps the warning when the view showing the item takes no location', () => {
+  const first = setup();
+  const second = setup();
+  first.stack.reset({ type: 'initiative', id: 'project' });
+  hasBlockHandle.mockReturnValue(false);
+  const target = {
+    blockType: 'initiative' as const,
+    blockId: 'project',
+    aliasContext: undefined,
+    params: { section: 'overview' as const, discussionId: 'comment' },
+  };
+
+  expect(second.selectionGuard.canSelect(target)).toBe(false);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(hasBlockHandle).toHaveBeenCalledWith('project', 'initiative');
+  expect(getBlockHandle).not.toHaveBeenCalled();
+  expect(toast.alert).toHaveBeenCalledWith('Content already open');
   first.unmount();
   second.unmount();
 });

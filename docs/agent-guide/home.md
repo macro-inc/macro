@@ -146,8 +146,8 @@ If the channel is already open in another split or preview, clicking a message
 or reply notification focuses that view and jumps to the specific message,
 without a **Content already open** warning. Verify with two splits and a reply
 in a different thread from the one currently displayed; repeat on touch. A
-comment notification for a task, document, project or customer record open in
-another split does the same: that split lands on the comment and highlights it.
+comment notification for a task or document open in another split does the
+same: that split lands on the comment and highlights it.
 A Home URL containing only the channel `threadId` opens that thread's root,
 not the latest message. Reloading or opening the same URL on touch retains the
 target; an explicit reply `messageId` still takes precedence.

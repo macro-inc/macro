@@ -1,9 +1,13 @@
-import type { ProjectSection } from '@app/features/projects/core/project';
+import {
+  type ProjectSection,
+  shownProjectSection,
+} from '@app/features/projects/core/project';
 import { useOpenProjectTask } from '@app/features/projects/open-project-task';
 import { ProjectBreadcrumb } from '@app/features/projects/project-breadcrumb';
 import { ProjectDetail } from '@app/features/projects/project-detail';
 import { ProjectTasksProvider } from '@app/features/projects/project-tasks-provider';
 import { Projects } from '@app/features/projects/projects';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   createSearchParams,
   SplitRouter,
@@ -25,6 +29,7 @@ import {
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { useViewRestoration } from '@components/app/split-layout/view-restoration';
 import { viewRestorationKey } from '@components/app/split-layout/view-restoration-key';
+import { enableTimeTracking } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMethodRegistration } from '@core/orchestrator';
 import { createComputed, createSignal, Show } from 'solid-js';
@@ -118,25 +123,32 @@ export function ProjectDetailRouteView() {
   const [search] = createSearchParams(projectDetailSearch);
   const navigate = useNavigate();
   const orchestrator = useGlobalBlockOrchestrator();
+  const timeFlag = useFeatureFlag(enableTimeTracking);
   const [navigationRequest, setNavigationRequest] = createSignal<number>();
   // Notifications and links aim a project that is already open through its
   // block handle; without one the click only brings this pane forward.
   createComputed(() => {
     const projectId = params.projectId;
     const handle = orchestrator.registerBlockHandle('initiative', projectId);
+    const shownSection = () => shownProjectSection(params.section, timeFlag());
     createMethodRegistration(() => handle, {
       goToLocationFromParams: projectDiscussionOpener({
         shown: () => ({
-          section: params.section,
+          section: shownSection(),
           discussionId: search.discussionId,
         }),
+        // Moving between messages on Overview adds no history; coming from
+        // another section does, so Back returns to it.
         open: (discussionId) =>
           navigate(
             {
               route: projectDetailRoute,
               params: { projectId, section: 'overview' },
             },
-            { search: { project: { discussionId: [discussionId] } } }
+            {
+              replace: shownSection() === 'overview',
+              search: { project: { discussionId: [discussionId] } },
+            }
           ),
         landAgain: () => setNavigationRequest((count) => (count ?? 0) + 1),
       }),
