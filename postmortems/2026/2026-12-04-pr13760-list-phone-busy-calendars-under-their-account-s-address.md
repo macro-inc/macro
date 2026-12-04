@@ -45,7 +45,8 @@ The Busy list moves into `MobileBusyCalendars` (`views/mobile/busy-calendars.tsx
 which groups the sources with `groupCalendarSourcesByAccount` and puts each
 account's calendars under its address, as the drawer does, in a group named
 by that address for screen readers. It reads the page's own availability
-query, so the rows, their save and the requests sent are as before.
+query and saves through the page's mutation, so the rows, their save (and its
+error after Back) and the requests sent are as before.
 
 ## How it was found
 
