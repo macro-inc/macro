@@ -300,7 +300,7 @@ test.describe('with an input method on Firefox', () => {
     );
     await expect
       .poll(() => input.evaluate((element) => element.textContent))
-      .toBe(' ​');
+      .toBe('\u00a0\u200b');
     await page.mouse.click(5, 5);
     await expect(page.getByRole('dialog')).toBeHidden();
 
