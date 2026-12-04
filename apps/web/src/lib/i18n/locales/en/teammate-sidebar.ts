@@ -5,6 +5,8 @@ export default {
   hide: 'Hide teammate details',
   panes: 'Teammate details',
   statusOnline: 'Online',
+  /** Online, in a listening session: hearing its computer's sound. */
+  statusListening: 'Online · Listening',
   statusNotAdded: 'Not added yet',
   draftTitle: 'Nothing here yet',
   draftDescription:

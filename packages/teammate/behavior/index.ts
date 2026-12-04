@@ -248,6 +248,7 @@ export const assistant = (
     jobs: later.decorations.jobs,
     catalog: () => functionNames,
     side,
+    listeningUntil: () => listening.decorations.listeningUntil(),
   });
   const people = peopleContext(base, chat.decorations, side);
   const calls = callsContext(base, {
@@ -272,7 +273,10 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
-  const listening = listeningContext(base);
+  // A session starting or ending goes up with the status line at once.
+  const listening = listeningContext(base, () =>
+    status.decorations.status.refresh()
+  );
   const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);

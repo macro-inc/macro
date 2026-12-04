@@ -315,7 +315,10 @@ const startTiming = async (
     span.set('agent.job.timer', 'started');
   } catch (error) {
     span.set('agent.job.timer', 'start_failed');
-    await context.log.event(laterLog, { timer_start: job.id, error: String(error) });
+    await context.log.event(laterLog, {
+      timer_start: job.id,
+      error: String(error),
+    });
   }
 };
 
@@ -340,7 +343,10 @@ const stopTiming = async (
       await context.tasks.startTimer(next);
   } catch (error) {
     span.set('agent.job.timer_stop', 'failed');
-    await context.log.event(laterLog, { timer_stop: job.id, error: String(error) });
+    await context.log.event(laterLog, {
+      timer_stop: job.id,
+      error: String(error),
+    });
   }
 };
 

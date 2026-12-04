@@ -85,11 +85,19 @@ pub(crate) fn router<Store: ActivityStore, Audience: ActivityAudience>(
         )
 }
 
+/// Largest time a listening session may still have: the runtime caps a
+/// session at ten minutes, and its report may be a little late.
+const MAX_LISTENING_AHEAD: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
+
 /// What the agent sends: `line: null` only asks who watches.
+/// `listening_until` is the end of the listening session running now; a
+/// runtime from before listening sends none.
 #[derive(Deserialize)]
 struct StatusRequest {
     line: Option<String>,
     kind: ActivityKind,
+    #[serde(default)]
+    listening_until: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// Who sees the line.
@@ -111,6 +119,7 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
         agent.user.id = Empty,
         agent.team.id = Empty,
         activity.kind = Empty,
+        activity.listening = Empty,
         activity.line_sent = Empty,
         activity.changed = Empty,
         activity.screen = Empty,
@@ -189,7 +198,19 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
             r#"send {"line": string | null, "kind": "working" | "idle"}"#,
         );
     };
+    if request
+        .listening_until
+        .is_some_and(|until| until > chrono::Utc::now() + MAX_LISTENING_AHEAD)
+    {
+        return refusal(
+            &span,
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "listening_until is more than 15 minutes away",
+        );
+    }
     span.record("activity.kind", request.kind.as_ref());
+    span.record("activity.listening", request.listening_until.is_some());
     span.record("activity.line_sent", request.line.is_some());
     let line = match request
         .line
@@ -216,6 +237,7 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
             ActivityReport {
                 line,
                 kind: request.kind,
+                listening_until: request.listening_until,
             },
         )
         .instrument(span.clone())
