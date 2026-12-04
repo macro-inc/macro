@@ -21,7 +21,7 @@ source: written
 
 # fix(write): show why a Word file can't open instead of waiting forever
 
-[#13591](https://github.com/macro-inc/macro/pull/13591), merged YYYY-MM-DD.
+[#13591](https://github.com/macro-inc/macro/pull/13591), merged 2026-12-04.
 
 ## Symptom
 
