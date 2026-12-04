@@ -121,6 +121,28 @@ async fn committed_changes_publish_their_ids_and_failures_publish_nothing() {
     ));
     assert!(changes.take().is_empty());
 
+    // A move changes the folder alone, under the item lease, and publishes.
+    let moved = service
+        .move_item(
+            &owner,
+            team,
+            item,
+            Some(folder_id),
+            created.metadata.version,
+        )
+        .await
+        .expect("move");
+    assert_eq!(moved.metadata.folder_id, Some(folder_id));
+    assert_eq!(moved.metadata.name, "Work login");
+    assert_eq!(changes.take(), [VaultChange::item(team, item)]);
+    assert!(matches!(
+        service
+            .move_item(&owner, team, item, None, created.metadata.version + 1)
+            .await,
+        Err(Error::Conflict)
+    ));
+    assert!(changes.take().is_empty());
+
     service
         .delete_folder(&owner, team, folder_id)
         .await

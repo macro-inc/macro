@@ -110,7 +110,11 @@ fn expected() -> BTreeMap<&'static str, Vec<&'static str>> {
             "PasswordAgentUseBasis",
             vec!["APPROVED_GRANT", "CREATOR_GRANT"],
         ),
-        ("PasswordFolderDeletion", vec!["folders", "unfiledItems"]),
+        ("PasswordFolderDeletion", vec!["folders", "unfiledItemIds"]),
+        (
+            "PasswordItemChange",
+            vec!["GraphqlCacheDeletion", "PasswordItem"],
+        ),
         (
             "PasswordItemFilter",
             vec![
@@ -282,8 +286,9 @@ fn no_password_type_has_a_field_named_like_a_secret() {
             continue;
         }
         for name in members(ty).0 {
-            // Enum values name templates and states, not data.
-            if matches!(ty, ExtendedType::Enum(_)) {
+            // Enum values name templates and states, and union members name
+            // types, not data.
+            if matches!(ty, ExtendedType::Enum(_) | ExtendedType::Union(_)) {
                 continue;
             }
             if secret(&name) {

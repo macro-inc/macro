@@ -21,7 +21,7 @@ pub use inputs::{
     GraphqlPasswordAgentRequestDecision, GraphqlPasswordAgentRevokeScope, PasswordGrantInput,
     PasswordItemFilter,
 };
-pub use mutation::{PasswordFolderDeletion, PasswordsMutationRoot};
+pub use mutation::{GraphqlPasswordItemChange, PasswordFolderDeletion, PasswordsMutationRoot};
 pub use objects::{
     GraphqlPasswordAgentAccessRequest, GraphqlPasswordAgentAccessRequestPage,
     GraphqlPasswordAgentAccessState, GraphqlPasswordAgentItemAccess, GraphqlPasswordCredentialUse,

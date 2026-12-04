@@ -41,12 +41,10 @@ pub async fn resolve_password_vault(
     let Some((actor, team)) = vault_scope(ctx, &id)? else {
         return Ok(None);
     };
-    // The folder list is the cheapest read that runs the full admission:
-    // rollout, a human account and current membership.
     match ctx
         .data::<PasswordsGraphqlContext>()?
         .vault
-        .folders(&actor, team)
+        .vault_member(&actor, team)
         .await
     {
         Ok(_) => Ok(Some(GraphqlPasswordVault {

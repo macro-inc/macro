@@ -330,9 +330,11 @@ impl PasswordService {
     ) -> Result<VaultItem, Error> {
         let record = self.access(actor, team, item, false).await?;
         let creator_id = record.user_id.clone();
+        let grants = Self::human_grants(&record);
         Ok(VaultItem {
             view: self.metadata(actor, record).await?,
             creator_id,
+            grants,
         })
     }
     /// One page of visible metadata in the query's order, without reading any
@@ -379,20 +381,73 @@ impl PasswordService {
         let records: Vec<_> = rows.into_iter().map(|row| row.record).collect();
         let creators: std::collections::HashMap<_, _> = records
             .iter()
-            .map(|record| (record.metadata.id, record.user_id.clone()))
+            .map(|record| {
+                (
+                    record.metadata.id,
+                    (record.user_id.clone(), Self::human_grants(record)),
+                )
+            })
             .collect();
         let items: Vec<_> = self
             .views(actor, team, records, admin)
             .await?
             .into_iter()
             .filter_map(|view| {
-                let creator_id = creators.get(&view.metadata.id)?.clone();
-                Some(VaultItem { view, creator_id })
+                let (creator_id, grants) = creators.get(&view.metadata.id)?.clone();
+                Some(VaultItem {
+                    view,
+                    creator_id,
+                    grants,
+                })
             })
             .collect();
         tracing::Span::current().record("returned", items.len());
         tracing::Span::current().record("more", more);
         Ok(ItemPage { items, next_cursor })
+    }
+    /// People and team grants; agent grants are never sharing.
+    fn human_grants(record: &Record) -> Vec<Grant> {
+        record
+            .grants
+            .iter()
+            .filter(|grant| !matches!(grant.kind, GranteeKind::Agent))
+            .cloned()
+            .collect()
+    }
+    /// Admission alone (rollout, a human account, current membership), for a
+    /// reader that needs to know the viewer may open the vault at all.
+    pub async fn vault_member(&self, actor: &Actor, team: TeamId) -> Result<(), Error> {
+        self.membership(actor, team).await
+    }
+    /// File an item in a folder (or at the top level) under the item lease,
+    /// changing nothing else, so a concurrent rename is never written back.
+    #[tracing::instrument(skip_all, err, name = "passwords.item.move", fields(team_id = %team.0, item_id = %item.0))]
+    pub async fn move_item(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+        folder_id: Option<Uuid>,
+        expected_version: i32,
+    ) -> Result<ItemView, Error> {
+        let result: Result<ItemView, Error> = async {
+            let _lock = self.admit(actor, team, item).await?;
+            let mut record = self.access(actor, team, item, true).await?;
+            if expected_version != record.metadata.version {
+                return Err(Error::Conflict);
+            }
+            self.validate_folder(team, folder_id).await?;
+            record.metadata.folder_id = folder_id;
+            record.metadata.updated_at = Utc::now();
+            let version = record.metadata.version;
+            self.repository.save(&record, Some(version)).await?;
+            self.repository
+                .audit(team, item, actor, Action::Update, Uuid::now_v7())
+                .await?;
+            self.metadata(actor, record).await
+        }
+        .await;
+        self.published(result, |_| VaultChange::item(team, item))
     }
     /// The folder and every folder under it; cycles from stale data stop the walk.
     fn folder_subtree(folders: &[Folder], root: Uuid) -> Vec<Uuid> {
