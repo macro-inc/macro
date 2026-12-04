@@ -279,7 +279,7 @@ export const assistant = (
   const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
-  const workLog = workLogContext(base);
+  const workLog = workLogContext(base, later.decorations.jobs);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);

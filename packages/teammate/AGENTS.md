@@ -118,11 +118,14 @@ in `packages/sdk`:
   (`spannedWakes` in `agent/wake.ts`, `finishWake` in `agent/billing.ts`)
   through `/brain/teammate/*` on the relay
   (`behavior/context/harness.ts`: one POST, answers read against the Rust
-  route's type, every failure a value, every call given up after
+  route's type, every failure a value (a refusal with the harness's
+  `message` as its `reason`), every call given up after
   `harnessTimeoutMs` so a hung harness never holds a wake or a script). What the agent costs is its model
   calls at API prices, metered by the harness. The work
   log (`capabilities/work-log`) is for people; a failed write is logged in
-  the `work-log` stream, a failed finish in `wakes`. The local budget
+  the `work-log` stream and never fails the work, a failed finish in
+  `wakes`. A note's `taskId` that names one of the agent's jobs stands for
+  that job's Macro task (or none): a job's id is no Macro task. The local budget
   ledger (`budget.ts`) stays a safety cap on model spend.
 - Out of AI credits: the brain gateway refuses a model call with a 403 whose
   message starts with the code `out_of_ai_credits:`. `budget.ts`
