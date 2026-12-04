@@ -42,6 +42,11 @@ agent_runtime_protocol_core = {workspace = true, features = ["transport"], defau
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 
 [dev-dependencies]
+cognition_core = { workspace = true }
+jev_classifier_core = { workspace = true }
+jev_classifier_outbound = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+skills_core = { workspace = true, default-features = true }
 agent_inmem_core = { workspace = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 futures = { workspace = true }

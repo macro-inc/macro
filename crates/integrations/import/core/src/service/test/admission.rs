@@ -1,5 +1,8 @@
 use super::*;
 use ai_billing_core::{AiAdmissionError, AiAdmissionService, DenyReason};
+use connectors_core::models::{
+    McpConnections, McpHandle, Permitted, Result as ConnectorResult, Sought, Upstream,
+};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -371,11 +374,39 @@ impl ImportRepo for Repo {
     }
 }
 
-/// Connectors for a user with no connections: these paths never read one.
-pub(in crate::service) type NoConnector = connectors_outbound::composition::Connectors;
+/// These admission paths must finish without reaching the connectors service.
+pub(in crate::service) struct NoConnector;
+
+impl McpConnectionsService for NoConnector {
+    type Server = ();
+    type Tools = Tools;
+
+    async fn connections(
+        &self,
+        _: &MacroUserIdStr<'static>,
+    ) -> ConnectorResult<McpConnections<()>> {
+        panic!("unexpected connection lookup")
+    }
+
+    async fn connections_to(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Sought<'_>,
+    ) -> ConnectorResult<McpConnections<()>> {
+        panic!("unexpected scoped connection lookup")
+    }
+
+    async fn toolset(&self, _: &[McpHandle<()>]) -> Tools {
+        panic!("unexpected toolset lookup")
+    }
+
+    async fn upstream(&self, _: Permitted<'_, ()>) -> ConnectorResult<Upstream> {
+        panic!("unexpected upstream lookup")
+    }
+}
 
 pub(in crate::service) fn no_connections() -> Arc<NoConnector> {
-    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
+    Arc::new(NoConnector)
 }
 
 #[derive(Default)]
@@ -437,11 +468,17 @@ fn service(admission: Arc<Admission>) -> Service {
     .with_admission(admission)
 }
 
-struct Tools {
+pub(in crate::service) struct Tools {
     name: &'static str,
     result: serde_json::Value,
     calls: AtomicUsize,
 }
+impl UserToolset for Tools {
+    fn is_empty(&self) -> bool {
+        false
+    }
+}
+
 impl<Context: Send> ToolSet<Context> for Tools {
     fn dispatch_tool_call<'a>(
         &'a self,

@@ -564,57 +564,32 @@ async fn a_session_whose_row_is_gone_is_released() {
 }
 
 #[tokio::test]
-async fn a_kill_switch_aimed_at_dev_leaves_prod_retrying_for_the_same_owner() {
-    use feature_flags_outbound::posthog::PostHogFeatureFlags;
-    use macro_env::Environment;
-    use wiremock::matchers::body_partial_json;
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+async fn the_idle_release_kill_switch_uses_the_session_owners_flags() {
+    use feature_flags_core::{FlagSnapshot, FlagValue, fake::FakeFeatureFlags};
 
     use crate::service::IDLE_RELEASE_NO_RETRY_FLAG;
     use crate::service::idle::{FlaggedIdleReleaseRetry, IdleReleaseRetry as _};
 
-    let server = MockServer::start().await;
-    // PostHog's side: the switch targets the person property `environment = dev`.
-    Mock::given(body_partial_json(serde_json::json!({
-        "distinct_id": sender().as_ref(),
-        "person_properties": {"environment": "dev"},
-    })))
-    .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-        "flags": {IDLE_RELEASE_NO_RETRY_FLAG: {"key": IDLE_RELEASE_NO_RETRY_FLAG, "enabled": true}},
-        "errorsWhileComputingFlags": false,
-    })))
-    .with_priority(1)
-    .mount(&server)
-    .await;
-    Mock::given(wiremock::matchers::method("POST"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "flags": {IDLE_RELEASE_NO_RETRY_FLAG: {"key": IDLE_RELEASE_NO_RETRY_FLAG, "enabled": false}},
-            "errorsWhileComputingFlags": false,
-        })))
-        .mount(&server)
-        .await;
-    let in_environment = |environment| {
-        FlaggedIdleReleaseRetry(
-            PostHogFeatureFlags::new(
-                &server.uri(),
-                "test-project-key".into(),
-                Duration::from_secs(2),
-                environment,
-            )
-            .unwrap(),
-        )
-    };
+    let owner = sender();
+    let mut enabled = FakeFeatureFlags::default();
+    enabled.set(
+        owner.clone(),
+        Ok(FlagSnapshot::new([(
+            IDLE_RELEASE_NO_RETRY_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    let mut disabled = FakeFeatureFlags::default();
+    disabled.set(
+        owner.clone(),
+        Ok(FlagSnapshot::new([(
+            IDLE_RELEASE_NO_RETRY_FLAG.into(),
+            FlagValue::Boolean(false),
+        )])),
+    );
 
-    assert!(
-        in_environment(Environment::Production)
-            .retries(&sender())
-            .await
-    );
-    assert!(
-        !in_environment(Environment::Develop)
-            .retries(&sender())
-            .await
-    );
+    assert!(FlaggedIdleReleaseRetry(disabled).retries(&owner).await);
+    assert!(!FlaggedIdleReleaseRetry(enabled).retries(&owner).await);
 }
 
 /// A session another runtime runs has nothing for this process to release,

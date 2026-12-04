@@ -3,8 +3,7 @@
 ## What it is
 
 Part of frecency scoring: the adapters behind `frecency_core`'s ports. The
-Postgres storage (feature `postgres`), a mockall storage mock (feature `mock`)
-and `DefaultTime`, the system clock.
+Postgres storage (feature `postgres`) and `DefaultTime`, the system clock.
 
 ## Start here
 

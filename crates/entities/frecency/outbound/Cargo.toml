@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-mock = ["dep:mockall", "frecency_core/mock"]
 postgres = ["dep:recursion", "dep:serde_json", "dep:sqlx", "dep:thiserror"]
 
 [dependencies]
@@ -15,7 +14,6 @@ filter_ast = { workspace = true }
 frecency_core = { workspace = true  }
 item_filters = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
-mockall = { workspace = true, optional = true }
 entity_kind = { workspace = true }
 recursion = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

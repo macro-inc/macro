@@ -62,6 +62,8 @@ cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], defau
 documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+agent_runtime_protocol_outbound = { workspace = true, default-features = true }
+messages_core = { workspace = true, features = ["test-utils"] }
 agent_harness_core = { workspace = true, features = ["test-utils"], default-features = false }
 cursor_cloud_agents_inbound = { workspace = true, features = ["postgres"] }
 entity_registry_db_utils = { workspace = true }

@@ -15,8 +15,6 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 #[cfg(test)]
-mod eval;
-#[cfg(test)]
 mod test;
 
 pub use crate::entity_routing::AUTO_SKILLS;

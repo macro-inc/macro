@@ -190,6 +190,7 @@ from this import's other databases into it are not linked.
 ## Checks
 
 - `cargo test -p import_core -p import_inbound -p import_outbound` (`SQLX_OFFLINE` unset).
+- `outbound/tests/source_tools.rs` covers tool selection with the connectors service.
 
 ## Gotchas
 

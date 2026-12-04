@@ -16,9 +16,11 @@ use foreign_entity_core::{
     models::{ForeignEntity, SourceId},
     ports::ForeignEntityListQuery,
 };
-use frecency_core::models::{FrecencyPageRequest, FrecencyPageResponse};
-use frecency_core::ports::MockFrecencyQueryService;
 use frecency_core::services::FrecencyQueryServiceImpl;
+use frecency_core::{
+    models::{AggregateFrecency, FrecencyPageRequest, FrecencyPageResponse},
+    ports::{AggregateFrecencyStorage, MockFrecencyQueryService},
+};
 use github_pull_requests_core::models::{GithubPullRequestError, GithubPullRequestSortDirection};
 use grouping_types::{GroupByField, GroupingConfig};
 use item_filters::{
@@ -38,7 +40,6 @@ use rootcause::Report;
 use soup_types::document::{SoupDocument, SoupDocumentSubType};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
-use {frecency_core::models::AggregateFrecency, frecency_outbound::mock::MockFrecencyStorage};
 
 use super::*;
 
@@ -48,6 +49,27 @@ mod crm_association;
 mod crm_scope;
 mod exclusions;
 mod favorites;
+
+use std::convert::Infallible;
+
+mockall::mock! {
+    FrecencyStorage {}
+    impl AggregateFrecencyStorage for FrecencyStorage {
+        type Err = Infallible;
+
+        fn get_top_entities<'b>(&self, req: FrecencyPageRequest<'b>) -> impl Future<Output = Result<Vec<AggregateFrecency>, Infallible>> + Send;
+
+
+        fn set_aggregate(&self, frecency: AggregateFrecency) -> impl Future<Output = Result<(), Infallible>> + Send;
+
+        fn get_aggregate_for_user_entities<'a>(
+            &self,
+            user_id: MacroUserIdStr<'a>,
+            entities: &'a [Entity<'a>],
+        ) -> impl Future<Output = Result<Vec<AggregateFrecency>, Infallible>> + Send;
+    }
+
+}
 
 struct NoopEmailPreviewService;
 

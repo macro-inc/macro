@@ -54,4 +54,3 @@ ordered-float = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true }
 frecency_core = {workspace = true, features = ["mock"]}
-frecency_outbound = {workspace = true, features = ["mock"]}

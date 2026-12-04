@@ -155,7 +155,8 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   (`skills_core::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per
   session in `SessionSkills` (memory; lost on restart). Eval:
-  `route_evaluation` (ignored; needs `TYPESAFE_API_KEY`).
+  `cargo test -p agent_inmem_outbound --test skill_routing route_evaluation -- --ignored`
+  requires `TYPESAFE_API_KEY`.
 - Keep session-aware `NameSearch`, `ContentSearch`, and `ListEntities` native in
   code mode; legacy `ReadChat` must not appear in either runtime tool catalog.
 - Every turn cuts tool results over `agent::ToolResultLimit`'s limit (about

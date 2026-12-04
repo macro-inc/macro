@@ -51,4 +51,3 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 tracing-subscriber = { workspace = true }
-connectors_outbound = {workspace = true, features = ["macro_env_var", "providers", "test-fakes"], default-features = true}

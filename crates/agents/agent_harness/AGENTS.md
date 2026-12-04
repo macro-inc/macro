@@ -295,6 +295,8 @@ agent or routine attribution, or the execution header).
 
 - Cross-adapter conversation journal tests run with
   `cargo test -p backend_integration_tests --test conversation_journal`.
+- `cargo test -p agent_harness_outbound --test runtime_registry` checks that
+  a redial closes the displaced WebSocket.
 - `cargo nextest run -p agent_harness_core -p agent_harness_inbound
   -p agent_harness_outbound --lib --test-threads=2` (`SQLX_OFFLINE`
   unset). Use CI's process isolation for the full database-backed suite so each

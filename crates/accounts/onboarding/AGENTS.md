@@ -30,6 +30,7 @@ onboarding does not start an import.
 ## Checks
 
 - `cargo test -p onboarding_core -p onboarding_inbound -p onboarding_outbound` (`SQLX_OFFLINE` unset; requires local MacroDB).
+- `outbound/tests/service.rs` covers onboarding with the connectors service.
 
 ## Gotchas
 
