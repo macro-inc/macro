@@ -3,9 +3,11 @@ import '../../../index.css';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { CalendarDraftComposer } from '@core/component/AI/component/tool/calendar/DraftComposer';
 import { initializeLexical } from '@core/component/LexicalMarkdown/init';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { authKeys } from '@queries/auth/keys';
 import { handleRefreshCalendar } from '@queries/calendar/sync';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -72,7 +74,12 @@ if (root)
     () => (
       <AnalyticsContextProvider>
         <QueryClientProvider client={queryClient}>
-          <Fixture />
+          {/* The description's mention menu reads the app's channel directory. */}
+          <ChannelDirectoryProvider
+            directory={staticChannelDirectory(() => [])}
+          >
+            <Fixture />
+          </ChannelDirectoryProvider>
         </QueryClientProvider>
       </AnalyticsContextProvider>
     ),
