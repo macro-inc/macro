@@ -466,7 +466,18 @@ test('a hardware keyboard highlights the last suggestion on ArrowUp, keeps the c
   for (let step = 0; step < count; step++) await input.press('ArrowUp');
   await expect(highlighted).toHaveCount(0);
   await expect(input).not.toHaveAttribute('aria-activedescendant');
+  await expect(input).toHaveAttribute(
+    'aria-controls',
+    (await suggestions.getAttribute('id')) ?? ''
+  );
   expect(await caret()).toEqual([5, 5]);
+
+  // Focus leaving the field and coming back starts the rows over.
+  await input.press('ArrowUp');
+  await expect(highlighted).toHaveCount(1);
+  await input.blur();
+  await input.focus();
+  await expect(highlighted).toHaveCount(0);
 
   await input.press('ArrowUp');
   await input.press('ArrowUp');

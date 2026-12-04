@@ -22,6 +22,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -147,14 +148,19 @@ export function createMobileSearchSuggestions(
   };
   const pickSpan = (value: string) => write(`newer_than:${value}`, true);
   // A hardware keyboard walks the operator rows, then a date operator's
-  // spans, as one list. Every edit starts it over with none highlighted, as
+  // spans, as one list. Each edit is a new object, so every edit starts it
+  // over with none highlighted, even one that brings the same text back, as
   // in the desktop field.
   const spans = () => (typesDate() ? SEARCH_DATE_SPANS : []);
   const count = () => rows().length + spans().length;
-  const [highlight, setHighlight] = createSignal({ query: '', index: -1 });
+  const edit = createMemo(() => ({ text: query() }));
+  const [highlight, setHighlight] = createSignal<{
+    edit?: { text: string };
+    index: number;
+  }>({ index: -1 });
   const active = () => {
-    const { query: at, index } = highlight();
-    return at === query() && index < count() ? index : -1;
+    const { edit: at, index } = highlight();
+    return at === edit() && index < count() ? index : -1;
   };
   const pick = (index: number) => {
     if (index < rows().length) return pickRow(index);
@@ -164,7 +170,7 @@ export function createMobileSearchSuggestions(
   const keys: ListSearchSuggestions = {
     count,
     active,
-    setActive: (index) => setHighlight({ query: query(), index }),
+    setActive: (index) => setHighlight({ edit: edit(), index }),
     pick,
   };
   return {
@@ -172,6 +178,8 @@ export function createMobileSearchSuggestions(
     rows,
     typesDate,
     active,
+    /** Focus arriving or leaving starts the rows over, as on desktop. */
+    clearHighlight: () => setHighlight({ index: -1 }),
     pickRow,
     pickSpan,
     pickDate: (date: string) => {
@@ -185,7 +193,9 @@ export function createMobileSearchSuggestions(
      * does.
      */
     takeKey: (event: KeyboardEvent) => {
-      if (count() === 0 || event.isComposing) return false;
+      if (count() === 0 || event.isComposing || event.keyCode === 229) {
+        return false;
+      }
       if (moveSuggestionHighlight(keys, event)) return true;
       const modified =
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
@@ -204,6 +214,8 @@ export type MobileSearchSuggestions = ReturnType<
 /** The suggestion rows, in place of the results while an operator is typed. */
 export function MobileSearchSuggestionRows(props: {
   suggestions: MobileSearchSuggestions;
+  /** Whether this Search is the one in front, whose field is in the dock. */
+  front: Accessor<boolean>;
 }) {
   const listId = createUniqueId();
   const dateListId = createUniqueId();
@@ -216,23 +228,50 @@ export function MobileSearchSuggestionRows(props: {
     const span = spanActive();
     return span < 0 ? `${listId}-${active}` : `${dateListId}-${span}`;
   };
-  // The field sits in the dock, apart from the rows: they take its keys for
-  // as long as they are shown, and name its highlighted row.
+  const controls = () =>
+    [
+      props.suggestions.rows().length > 0 && listId,
+      props.suggestions.typesDate() && dateListId,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  // The field sits in the dock, apart from the rows, and the dock mounts a
+  // new one when this Search comes back to the front. While shown, the rows
+  // read the keys of whichever field is there on the window, ahead of the
+  // field, as desktop's rows do, and only for the Search in front.
+  const fromField = (event: Event) =>
+    props.front() && !!event.target && event.target === searchInput();
   onMount(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!fromField(event) || !props.suggestions.takeKey(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onFocusChange = (event: FocusEvent) => {
+      if (fromField(event)) props.suggestions.clearHighlight();
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    window.addEventListener('focusin', onFocusChange, { capture: true });
+    window.addEventListener('focusout', onFocusChange, { capture: true });
+    onCleanup(() => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      window.removeEventListener('focusin', onFocusChange, { capture: true });
+      window.removeEventListener('focusout', onFocusChange, { capture: true });
+    });
+  });
+  createEffect(
+    on(props.front, props.suggestions.clearHighlight, { defer: true })
+  );
+  createEffect(() => {
+    if (!props.front()) return;
     const input = searchInput();
     if (!input) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !props.suggestions.takeKey(event)) return;
-      event.preventDefault();
-    };
-    input.addEventListener('keydown', onKeyDown);
-    createEffect(() => {
-      const id = activeId();
-      if (id) input.setAttribute('aria-activedescendant', id);
-      else input.removeAttribute('aria-activedescendant');
-    });
+    const id = activeId();
+    input.setAttribute('aria-controls', controls());
+    if (id) input.setAttribute('aria-activedescendant', id);
+    else input.removeAttribute('aria-activedescendant');
     onCleanup(() => {
-      input.removeEventListener('keydown', onKeyDown);
+      input.removeAttribute('aria-controls');
       input.removeAttribute('aria-activedescendant');
     });
   });
