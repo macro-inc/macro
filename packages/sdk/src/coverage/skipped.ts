@@ -392,9 +392,10 @@ export const storageExcluded = [
   // are refused, so it has no SDK surface.
   'getCallRecordingSettings',
   'setCallRecordingSettings',
-  // Stopping and resuming a call's recording is its owner's decision, made in
-  // the call; programs are refused, so neither has SDK surface.
+  // Stopping, discarding and resuming a call's recording is its owner's
+  // decision, made in the call; programs are refused, so none has SDK surface.
   'stopCallRecording',
+  'discardCallRecording',
   'resumeCallRecording',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',

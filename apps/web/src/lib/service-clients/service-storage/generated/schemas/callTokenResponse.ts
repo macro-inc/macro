@@ -27,6 +27,10 @@ whose owner asked for it, and never for the owner. */
   consentRequired: boolean;
   /** RTC participant identity. */
   participantId: string;
+  /** Whether the owner discarded the recording when they last stopped it:
+nothing recorded before then is kept, so the client says the call is
+not recorded rather than paused. Only while `recording_stopped`. */
+  recordingDiscarded: boolean;
   /** Whether the call is recorded and transcribed, so the client can say so
 for as long as the participant is in it. */
   recordingEnabled: boolean;
