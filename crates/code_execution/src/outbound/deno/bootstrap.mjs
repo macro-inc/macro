@@ -119,7 +119,6 @@ async function startModule(config) {
     name: "module",
     deno: {permissions: {net: [config.proxy], read: false, write: false, env: false, run: false, ffi: false, sys: false, import: false}},
   });
-  await revokePermission({name: "net", host: config.proxy});
   const pending = new Map();
   let nextId = 0;
   let calls = 0;
@@ -162,6 +161,8 @@ async function startModule(config) {
     event.preventDefault();
     stop(`The module failed: ${event.message}`);
   };
+  // After the handlers: the worker may fail to load while this waits.
+  await revokePermission({name: "net", host: config.proxy});
   const call = (fn, args) => {
     if (broken) return Promise.reject(new Error(broken));
     if (++calls > config.maxCalls) {

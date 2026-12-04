@@ -293,10 +293,13 @@ impl DenoRunner {
         // public internet less Macro.
         let module = match &job.request.module {
             None => None,
-            Some(source) => Some(
-                self.prepare_module(root, source, &job.environment, &job.limits)
-                    .await?,
-            ),
+            Some(source) => {
+                tracing::Span::current().record("module_bytes", source.len());
+                Some(
+                    self.prepare_module(root, source, &job.environment, &job.limits)
+                        .await?,
+                )
+            }
         };
         // A proxied run reaches only its forwarder, which reaches the hosts.
         let egress = match job.environment.egress {
