@@ -245,9 +245,11 @@ loads, the rows already on screen stay, dimmed, instead of a blank list and a
 spinner. Once its own results arrive, a new search starts at the top of the list,
 wherever the list was scrolled. With the field focused, up to five recent searches containing the
 typed text are listed above the results: `ArrowDown` walks them before it
-reaches the results, `ArrowUp` from the field goes round to the last row (as in
-Search, so the cursor stays where it is; on a phone with a hardware keyboard
-too), and `Enter` or a click runs one and moves to its first result. A search is remembered, with its `in:` filter, once the person settles
+reaches the results, `ArrowUp` from the field goes round to the last row and
+from the first row back to the field (as in Search, so the cursor stays where
+it is; on a phone with a hardware keyboard too, and an arrow with a modifier
+stays the field's), and `Enter` or a click runs one and moves to its first
+result. A search is remembered, with its `in:` filter, once the person settles
 on it: `Enter` (the phone's Search key too), a picked recent search, opening a
 thread from its results, or leaving the field with that search's own results on
 screen. Leaving before they arrive, another window or app taking the focus, or

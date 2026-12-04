@@ -123,7 +123,7 @@ export function useListSearchKeys(options: ListSearchKeysOptions) {
     const suggestions = options.suggestions?.();
     if (!suggestions) return false;
 
-    if (moveSuggestionHighlight(suggestions, event.key)) return true;
+    if (moveSuggestionHighlight(suggestions, event)) return true;
 
     const active = suggestions.active();
     if (event.key === 'Enter' && active >= 0) {
@@ -185,19 +185,21 @@ export function useListSearchKeys(options: ListSearchKeysOptions) {
  * Moves the highlight over the rows under a search field for ArrowDown and
  * ArrowUp, and says whether it took the key. ArrowUp from the field goes round
  * to the last row, as Command K's list does, so it never moves the cursor
- * while rows are listed; on the first row it goes back to the field.
+ * while rows are listed; on the first row it goes back to the field. Arrows
+ * with a modifier stay the field's, to select or jump through its text.
  */
 export function moveSuggestionHighlight(
   suggestions: ListSearchSuggestions,
-  key: string
+  event: KeyboardEvent
 ) {
+  if (hasModifier(event)) return false;
   const count = suggestions.count();
   const active = suggestions.active();
-  if (key === 'ArrowDown' && active < count - 1) {
+  if (event.key === 'ArrowDown' && active < count - 1) {
     suggestions.setActive(active + 1);
     return true;
   }
-  if (key === 'ArrowUp' && count > 0) {
+  if (event.key === 'ArrowUp' && count > 0) {
     suggestions.setActive(active < 0 ? count - 1 : active - 1);
     return true;
   }

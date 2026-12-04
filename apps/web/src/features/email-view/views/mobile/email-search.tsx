@@ -55,7 +55,7 @@ export function EmailMobileSearchField(props: {
   // does.
   const moveInSuggestions = (event: KeyboardEvent) => {
     const suggestions = props.suggestions;
-    if (moveSuggestionHighlight(suggestions, event.key)) return true;
+    if (moveSuggestionHighlight(suggestions, event)) return true;
 
     const active = suggestions.active();
     if (event.key !== 'Enter' || active < 0) return false;
