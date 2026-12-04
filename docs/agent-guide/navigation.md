@@ -1039,7 +1039,9 @@ Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and go to the search service, which lists the sender's
 messages and the speaker's call segments: channel/call browsing cannot enforce
 those message-level filters, so no unfiltered browse results appear. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
-**Search for**) opens Global Search on the same text, including when the Search view is already open: a Search split, the focused one first, takes the text instead of a second Search opening (`createGlobalSearchOpener`). Shift on Command K's **Search for “…”** row opens a second Search beside when another split fits, and otherwise also goes to the open one. If extraction fails
+**Search for**) opens Global Search on the same text, including when the Search view is already open: a Search split, the focused one first, takes the text and the keyboard instead of a second Search opening
+(`createGlobalSearchOpener`; Command K closes without refocusing the split that
+had focus). Shift on Command K's **Search for “…”** row opens a second Search beside when another split fits, and otherwise also goes to the open one. If extraction fails
 or times out (or the client rejects its answer), **Search for** keeps the
 typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
 says automatic suggestions are unavailable; the person sees exactly what is

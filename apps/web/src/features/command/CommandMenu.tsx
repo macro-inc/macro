@@ -669,7 +669,9 @@ function CommandSearchMenu(
     }
 
     if (openResult(item, openInNewSplit)) {
-      CommandState.close();
+      // Search takes the keyboard in the split that runs it, which need not be
+      // the one that had focus before the menu opened.
+      CommandState.close({ returnFocus: !isSearchItem(item) });
       CommandState.setQuery('');
       return;
     }
