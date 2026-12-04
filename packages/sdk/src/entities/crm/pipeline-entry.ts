@@ -138,6 +138,8 @@ export class PipelineEntry {
    * Set fields by name: a stage by its label, a person as `'me'` or an email,
    * `null` to empty. Pass `baseVersion` (from {@link CrmPipeline.find}) to
    * refuse the change if the pipeline changed since.
+   *
+   * @write
    */
   async update(
     set: PipelineFieldInputs,
@@ -156,7 +158,11 @@ export class PipelineEntry {
     return { ...change, version };
   }
 
-  /** Delete this entry; its company or contact stays in the CRM. */
+  /**
+   * Delete this entry; its company or contact stays in the CRM.
+   *
+   * @destructive
+   */
   async remove(): Promise<void> {
     await this.pipeline.removeRecords([this]);
   }

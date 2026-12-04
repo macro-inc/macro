@@ -1,7 +1,8 @@
 /**
  * Build the code-mode assets the Rust crates embed: the Deno SDK and Handlebars
- * bundles, the agent documentation catalog, the operation catalog and the SDK
- * declarations routine code is type-checked against.
+ * bundles, the agent documentation catalog, the operation catalog, the SDK
+ * kind table agent permissions are checked against, and the SDK declarations
+ * routine code is type-checked against.
  *
  * Usage: bun scripts/generate.ts <output-directory>
  */
@@ -12,6 +13,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderSdkDocs } from '@macro-inc/sdk-docs/render';
 import ts from 'typescript6';
+import { buildKindTable } from '../../sdk-mcp/scripts/kind-table';
 import { entityDirectories } from './catalog';
 import { packageEntityDocs, readMarkdownPages } from './typedoc';
 
@@ -209,6 +211,14 @@ const hash = new Bun.CryptoHasher('sha256')
   .update(JSON.stringify(files))
   .digest('hex')
   .slice(0, 12);
+// The SDK kind table the agent language's analyzer and agent permissions read
+// (packages/sdk-mcp/scripts/kind-table.ts), stamped with the same
+// fingerprint so the host can check it matches the bundled SDK.
+await artifact(
+  'kinds.json',
+  `${JSON.stringify(buildKindTable(`${version}+${hash}`).table)}\n`
+);
+
 // Handlebars' declarations stay out of the fingerprint: only attended
 // programs import it, and routines record the fingerprint.
 const handlebars = await Bun.file(

@@ -350,6 +350,9 @@ fn api_router(state: ApiContext) -> Router {
         .merge(harnesses::inbound::axum_router::harnesses_router(
             state.harnesses_state.clone(),
         ))
+        .merge(agent_permissions::inbound::axum_router::router(
+            state.agent_permissions_state.clone(),
+        ))
         .merge(
             bots::inbound::channel_webhook_router::channel_scoped_bot_router(
                 state.channel_bot_webhook_state.clone(),

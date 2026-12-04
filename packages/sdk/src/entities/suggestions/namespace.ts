@@ -158,6 +158,8 @@ export class SuggestionNamespace {
    * @example
    * const suggestions = await macro.suggestions.list({ limit: 5 });
    * return suggestions.map((suggestion) => ({ title: suggestion.title, status: suggestion.status }));
+   *
+   * @readonly
    */
   async list(options: SuggestionListOptions = {}): Promise<Suggestion[]> {
     rejectUnknownOptions('suggestions.list', options, {
@@ -174,7 +176,11 @@ export class SuggestionNamespace {
     );
   }
 
-  /** Every suggestion of the user's, open or not, and how many more may be added. Only a suggestions generation session may. */
+  /**
+   * Every suggestion of the user's, open or not, and how many more may be added. Only a suggestions generation session may.
+   *
+   * @readonly
+   */
   async review(): Promise<SuggestionsReview> {
     const review = unwrap(
       await this.client.scheduledAction.reviewSuggestions(),
@@ -211,6 +217,8 @@ export class SuggestionNamespace {
    *   action: 'reply',
    * });
    * if (!outcome.ok) return outcome.problems;
+   *
+   * @write
    */
   async suggest(suggestion: SuggestionInput): Promise<SuggestionWriteOutcome> {
     const { about, ...rest } = suggestion;
@@ -235,6 +243,8 @@ export class SuggestionNamespace {
    *   name: 'Security',
    * });
    * if (!outcome.ok) return outcome.problems;
+   *
+   * @write
    */
   async nameTopic(
     topic: SuggestionTopicInput,
@@ -283,6 +293,8 @@ export class SuggestionNamespace {
    * @example
    * const outcome = await macro.suggestions.reportRun('Compared 3 quotes · Nothing was sent');
    * if (!outcome.ok) return outcome.problems;
+   *
+   * @write
    */
   async reportRun(report: string): Promise<SuggestionWriteOutcome> {
     return outcome(

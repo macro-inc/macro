@@ -909,6 +909,11 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
 
   /** Persisted reviews scoped to this session, with or without a code execution. */
   readonly reviews = {
+    /**
+     * Save a review block on this session.
+     *
+     * @write
+     */
     create: (input: CreateReviewOptions) =>
       SessionReview.createForSession(this.client, this, input),
     byId: (id: string) => SessionReview.byId(this.client, this, id),
@@ -916,6 +921,11 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
 
   /** Views shown in this session at once, with nothing saved. */
   readonly views = {
+    /**
+     * Show a view to the user now, saving nothing.
+     *
+     * @write
+     */
     present: (view: SessionView) => presentView(this.client, this, view),
   };
 

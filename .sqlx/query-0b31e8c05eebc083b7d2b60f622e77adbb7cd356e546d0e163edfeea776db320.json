@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_permission_agent_policy (user_id, agent_id, policy_id)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (user_id, agent_id) DO UPDATE\n            SET policy_id = excluded.policy_id, updated_at = now()\n            WHERE agent_permission_agent_policy.policy_id <> excluded.policy_id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b31e8c05eebc083b7d2b60f622e77adbb7cd356e546d0e163edfeea776db320"
+}
