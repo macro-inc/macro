@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:21
+      const o = { task, ...{ task: 1 } };
+                        ^^^^^^^^^^^^^^
+found: `...{ task: 1 }` after `task`, which holds an SDK object
+why:   plain data written here could replace that field, and a field holds SDK objects or plain data, never either
+write: write `...{ task: 1 }` before `task`

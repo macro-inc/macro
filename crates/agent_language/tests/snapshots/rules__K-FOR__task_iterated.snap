@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ITERATE] 10:19
+      for (const t of task) { }
+                      ^^^^
+found: a Task in `for…of`
+why:   only plain data, lists and SDK streams are iterated
+write: iterate over a list the SDK returns

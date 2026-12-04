@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KEY] 10:32
+      const k = 'a'; const v = ids[k];
+                                   ^
+found: `[k]` with a key that is not a number
+why:   a computed key could name a built-in member such as `constructor`, so data is read by fixed name or numeric index
+write: use a Map (`ids.get(k)`), loop with `Object.entries(ids)`, or a fixed name (`ids.name`); for an array position use `[Number(k)]`

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KIND] 10:12
+      ids.push(task);
+               ^^^^
+found: a Task pushed into `ids`, which holds plain data (declared at 7:9)
+why:   an array holds SDK objects or plain data, not both
+write: push the data you need (`ids.push({ id: task.id })`), or use a second array for tasks: `const tasks: Task[] = [];`

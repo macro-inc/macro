@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:28
+      const s = JSON.stringify(task);
+                               ^^^^
+found: a Task in `JSON.stringify`
+why:   built-in functions take plain data; an SDK object would be converted or copied
+write: use the data you need, such as `task.id` or `await task.name()`

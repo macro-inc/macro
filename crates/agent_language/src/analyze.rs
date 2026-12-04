@@ -30,6 +30,46 @@ use crate::table::{Hint, KindTable};
 
 pub use report::SiteKind;
 
+/// Every typing rule of section 3.3, by id. Each is named in a comment at
+/// the code that applies it, and has tests (`tests/rules.rs`).
+pub const RULES: &[&str] = &[
+    "K-NAME", "K-CTX", "K-BIND", "K-BIND-T", "K-PENDING", "K-ASSIGN", "K-ASSIGN-M", "K-DESTRUCT",
+    "K-LIT", "K-TEMPLATE", "K-ARRAY", "K-OBJECT", "K-NOFN", "K-SDKPROP", "K-MEMBER", "K-RAW",
+    "K-INDEX", "K-SDKCALL", "K-MODULE", "K-CALL", "K-BUILTIN", "K-DATACALL", "K-LISTCALL",
+    "K-THEN", "K-CALLBACK", "K-FN", "K-FN-FWD", "K-ANNOT", "K-AS", "K-OP", "K-EQ", "K-LOGIC",
+    "K-AWAIT", "K-FLOAT", "K-FOR", "K-TRY", "K-THROW", "K-NOSPREAD", "K-RESULT",
+];
+
+/// Every code the analyzer reports (the parser reports [`ErrorCode::PARSER`]).
+pub const ANALYZER_CODES: &[ErrorCode] = &[
+    ErrorCode::NotValue,
+    ErrorCode::Context,
+    ErrorCode::Hidden,
+    ErrorCode::Uncalled,
+    ErrorCode::NoMember,
+    ErrorCode::NotCallable,
+    ErrorCode::Index,
+    ErrorCode::Key,
+    ErrorCode::Raw,
+    ErrorCode::Kind,
+    ErrorCode::Arg,
+    ErrorCode::Mixed,
+    ErrorCode::Result,
+    ErrorCode::ModuleArg,
+    ErrorCode::Fn,
+    ErrorCode::Float,
+    ErrorCode::SdkArg,
+    ErrorCode::Spread,
+    ErrorCode::NoDataMethod,
+    ErrorCode::Unknown,
+    ErrorCode::Callee,
+    ErrorCode::ReturnType,
+    ErrorCode::AwaitTest,
+    ErrorCode::Assign,
+    ErrorCode::NotData,
+    ErrorCode::Iterate,
+];
+
 /// The most diagnostics one analysis reports (section 7).
 const MAX_DIAGNOSTICS: usize = 20;
 

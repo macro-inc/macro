@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-HIDDEN] 10:15
+      await macro.requestedAs(id);
+                  ^^^^^^^^^^^
+found: `requestedAs`, an internal member of `macro`
+why:   only the public SDK is available
+write: use the SDK method for what you need; `macro` has: agentSessions, channels, documents, email, myPrincipalId, routines, search, … (see DescribeCodeTools)

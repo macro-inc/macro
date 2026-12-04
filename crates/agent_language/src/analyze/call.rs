@@ -48,8 +48,19 @@ impl Analyzer<'_> {
             ExpressionKind::Identifier(ident) => self.name_call(ident, arguments),
             _ => {
                 // E-CALLEE: a parenthesized expression, an index, the result of a
-                // call, … Its parts are still analyzed so their keys are collected.
-                self.expr(callee);
+                // call, … Its parts are still analyzed so their keys are collected
+                // (a function name in parentheses is not a value to analyze).
+                let names_a_function = match &strip_parens(callee).kind {
+                    ExpressionKind::Identifier(ident) => self
+                        .scopes
+                        .resolve(&ident.name)
+                        .and_then(|id| self.scopes.get(id))
+                        .is_some_and(|binding| matches!(binding.slot, Slot::Function(_))),
+                    _ => false,
+                };
+                if !names_a_function {
+                    self.expr(callee);
+                }
                 self.scan_arguments(arguments);
                 self.error(
                     ErrorCode::Callee,
