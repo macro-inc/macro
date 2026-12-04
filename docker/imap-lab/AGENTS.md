@@ -23,15 +23,9 @@ All published ports bind loopback. Each username gets its own Dovecot mail home.
 
 ## Second server
 
-After preparing the CA, run `python3 docker/imap-lab/stalwart.py`. This starts
-the optional pinned Stalwart profile and configures its local domain, TLS
-certificate and two disposable mailboxes through its JMAP configuration API.
-IMAPS is on loopback 36993, SMTPS on 36465, and the configuration API on 36880.
-Use hostname `maillab.example.net` with the generated CA for TLS verification.
-The test users `stalwart-alice@example.net` and `stalwart-bob@example.net` use
-`lab-mail-pass`; these are synthetic local fixtures. No ACME or public DNS
-changes are requested. Configuration and mail persist in task-owned volumes;
-rerunning setup preserves them.
+After preparing the CA, `python3 docker/imap-lab/stalwart.py` starts the
+optional pinned Stalwart profile; its ports, hostname and synthetic users are in
+the [engine architecture](../../docs/architecture/imap-engine.md#protocol-lab).
 
 ## Full API scenarios
 
