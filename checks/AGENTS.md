@@ -37,7 +37,7 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
   `crate_hex_split.py` with a reason from `REASONS`. Remove entries once they
   stop applying.
 - `postmortem_for_fix.py` checks the pull request, not the tree: it reads
-  `PR_TITLE`, `PR_NUMBER` and `PR_FILES`, which only the PR Postmortem Check
+  `PR_TITLE`, `PR_NUMBER` and the file `PR_FILES_PATH` names, which only the PR Postmortem Check
   workflow sets (`pr_postmortem_check.rs`), and passes without them.
 
 ## Related

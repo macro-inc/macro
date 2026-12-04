@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -60,6 +61,27 @@ class PostmortemForFix(unittest.TestCase):
             PR_FILES=files(POSTMORTEM),
         )
         self.assertEqual(code, 1)
+
+    def test_a_fix_reads_its_files_from_the_listed_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            listed = Path(directory) / "pr-files.txt"
+            listed.write_text(files("apps/web/src/team.ts", POSTMORTEM) + "\n", encoding="utf-8")
+            self.assertEqual(
+                self.run_check(
+                    PR_TITLE="fix(teams): keep team inputs",
+                    PR_NUMBER="123",
+                    PR_FILES_PATH=str(listed),
+                ),
+                (0, ""),
+            )
+            listed.write_text(files("apps/web/src/team.ts") + "\n", encoding="utf-8")
+            code, out = self.run_check(
+                PR_TITLE="fix(teams): keep team inputs",
+                PR_NUMBER="123",
+                PR_FILES_PATH=str(listed),
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("pr123", out)
 
     def test_a_path_with_a_space_ending_in_a_postmortem_name_fails(self) -> None:
         code, _ = self.run_check(
