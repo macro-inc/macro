@@ -24,6 +24,7 @@ import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { useMutation } from '@tanstack/solid-query';
 import {
   currentQueryAccount,
+  type QueryAccount,
   queryAccountSession,
 } from '../auth/account-scope';
 import { answeringGraphqlCalendarHost } from './graphql/flag';
@@ -39,6 +40,8 @@ import {
   isCalendarEventCreating,
   type QueuedCalendarAnswer,
   type QueuedCalendarDeleteAnswer,
+  startRestCreate,
+  withServerEventId,
 } from './graphql/mutations';
 import { activeCalendarSyncController } from './graphql/sync-controller';
 import {
@@ -331,8 +334,9 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
     mutationFn: async (args: RsvpCalendarEventArgs) => {
       const host = answeringGraphqlCalendarHost();
       if (host) return committedEvent(await executeGraphqlRsvp(host, args));
+      const { eventId } = withServerEventId(args);
       return await throwOnErr(() =>
-        emailClient.rsvpCalendarEvent(args.eventId, {
+        emailClient.rsvpCalendarEvent(eventId, {
           response: args.response,
           respondingEmail: args.respondingEmail,
           scope: args.scope,
@@ -555,8 +559,9 @@ async function inviteCalendarEventGuests(
         span.setAttr('calendar.invite.outcome', result);
         return result;
       }
+      const { eventId } = withServerEventId(args);
       await throwOnErr(() =>
-        emailClient.inviteCalendarEventGuests(args.eventId, {
+        emailClient.inviteCalendarEventGuests(eventId, {
           calendarId: args.calendarId,
           guests: args.guests,
           scope: args.scope,
@@ -760,8 +765,9 @@ async function deleteCalendarEvent(
         }
         return {};
       }
+      const { eventId } = withServerEventId(args);
       await throwOnErr(() =>
-        emailClient.deleteCalendarEvent(args.eventId, {
+        emailClient.deleteCalendarEvent(eventId, {
           calendarId: args.calendarId,
           scope: args.scope,
           recurrenceId: args.recurrenceId,
@@ -963,8 +969,9 @@ async function updateCalendarEvent(
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     try {
       if (host) return committedEvent(await executeGraphqlUpdate(host, args));
+      const { eventId } = withServerEventId(args);
       return await throwOnErr(() =>
-        emailClient.updateCalendarEvent(args.eventId, {
+        emailClient.updateCalendarEvent(eventId, {
           ...args.patch,
           calendarId: args.calendarId,
           scope: args.scope,
@@ -1064,34 +1071,14 @@ async function createCalendarEvent(
     const host = answeringGraphqlCalendarHost();
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     let shown: ReturnType<typeof holdShownEvent> | undefined;
+    let started: ReturnType<typeof startRestCreate>;
     try {
       if (host) {
         const created = await executeGraphqlCreate(
           {
             ...args,
             onAccepted: (event, occurrence) => {
-              span.setAttr(
-                'calendar.create.shown_viewports',
-                showCreatedOccurrence(queryClient, occurrence, account)
-              );
-              shown = holdShownEvent(
-                queryClient,
-                {
-                  ids: () => {
-                    const landed = createdCalendarEventId(event.id);
-                    return landed ? [event.id, landed] : [event.id];
-                  },
-                  live: () =>
-                    isCalendarEventCreating(event.id) ||
-                    createdCalendarEventId(event.id) !== undefined,
-                  sent: {
-                    title: event.title,
-                    calendarId: event.calendarId,
-                    time: event.time,
-                  },
-                },
-                account?.session
-              );
+              shown = showLocalCreate(span, event, occurrence, account);
               args.onAccepted?.(event, occurrence);
             },
           },
@@ -1113,14 +1100,62 @@ async function createCalendarEvent(
         calendar: _calendar,
         ...request
       } = args;
-      return await throwOnErr(() => emailClient.createCalendarEvent(request));
+      started = startRestCreate(args);
+      if (started)
+        shown = showLocalCreate(
+          span,
+          started.event,
+          started.occurrence,
+          account
+        );
+      const created = await throwOnErr(() =>
+        emailClient.createCalendarEvent(request)
+      );
+      started?.land(created.id);
+      shown?.release();
+      return created;
     } catch (error) {
+      started?.fail();
       shown?.drop();
       // Provider messages can quote addresses; record only the category.
       span.error('Calendar event create failed');
       throw error;
     }
   });
+}
+
+/**
+ * Shows a created event's local copy on each week whose dates hold it, and
+ * keeps it there until its create is answered.
+ */
+function showLocalCreate(
+  span: Span,
+  event: CalendarEventEntity,
+  occurrence: CalendarOccurrenceItem,
+  account: QueryAccount | undefined
+) {
+  span.setAttr(
+    'calendar.create.shown_viewports',
+    showCreatedOccurrence(queryClient, occurrence, account)
+  );
+  return holdShownEvent(
+    queryClient,
+    {
+      ids: () => {
+        const landed = createdCalendarEventId(event.id);
+        return landed ? [event.id, landed] : [event.id];
+      },
+      live: () =>
+        isCalendarEventCreating(event.id) ||
+        createdCalendarEventId(event.id) !== undefined,
+      sent: {
+        title: event.title,
+        calendarId: event.calendarId,
+        time: event.time,
+      },
+    },
+    account?.session
+  );
 }
 
 /**
@@ -1161,10 +1196,10 @@ type CreateCallbacks = MutationCallbacks<
 
 /**
  * Creates an event on the selected calendar, defaulting to the requester's
- * primary calendar when no `calendarId` is given. With calendar reads on the
- * cache, the event shows at once under a client id the server echo replaces;
- * over REST the entity id is only known once the provider echo lands, so the
- * viewport refetches on settle.
+ * primary calendar when no `calendarId` is given. The event shows at once
+ * under a client id: on the cache, the server echo replaces it; over REST,
+ * where it shows only when the caller gives its `calendar`, the viewport
+ * refetches the provider's copy on settle.
  */
 export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
   return useMutation(() => ({
