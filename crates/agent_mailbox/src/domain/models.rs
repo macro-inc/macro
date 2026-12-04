@@ -264,6 +264,30 @@ impl From<MailMessage> for OverseenMailMessage {
     }
 }
 
+impl MailMessage {
+    /// The message with a plain-text body the agent can read. Mail sent only
+    /// as HTML (most sign-up and verification mail) has no text part, so its
+    /// text body is its HTML's text, with links as footnotes: the code or
+    /// link it carries reaches the agent, and the HTML itself still never
+    /// does. A text part, when there is one, is kept as it is.
+    #[must_use]
+    pub fn readable(mut self) -> Self {
+        let has_text = self
+            .text_body
+            .as_deref()
+            .is_some_and(|text| !text.trim().is_empty());
+        if !has_text {
+            let from_html = email_utils::body_parsed::compute_body_parsed(true, &self.html_body)
+                .filter(|text| !text.trim().is_empty());
+            tracing::Span::current().record("agent_mailbox.text_from_html", from_html.is_some());
+            if from_html.is_some() {
+                self.text_body = from_html;
+            }
+        }
+        self
+    }
+}
+
 /// Which page of messages to list.
 #[derive(Clone, Debug, Default)]
 pub struct MessagePage {
