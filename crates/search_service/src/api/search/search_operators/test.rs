@@ -126,11 +126,11 @@ fn an_or_is_no_word_unless_it_is_all_there_is() {
     let read = read_search_operators(terms("tea OR coffee or"), Kinds::ALL);
     assert_eq!(read.terms, ["tea", "coffee"]);
 
-    let read = read_search_operators(terms("type:task from:me OR from:ana"), Kinds::ALL);
+    let read = read_search_operators(terms("type:email from:ana OR from:me"), Kinds::ALL);
     assert_eq!(
         read.terms,
-        ["from:me", "from:ana"],
-        "senders a task can't have stay words, without their OR"
+        ["from:ana", "from:me"],
+        "Mail's senders stay words, without their OR"
     );
 
     let read = read_search_operators(terms("OR"), Kinds::ALL);
@@ -414,16 +414,30 @@ fn an_author_beside_a_sender_without_a_type_names_the_events_organizer() {
 }
 
 #[test]
-fn operators_that_share_no_kind_without_a_type_match_nothing() {
+fn operators_that_share_no_kind_match_nothing() {
     for query in [
         "from:me assignee:me",
         "-from:me -assignee:me",
         "status:open from:ana@example.com",
         "assignee:me in:#launch",
+        "type:task from:me",
+        "type:task -from:me",
+        "type:calendar in:launch",
+        "type:doc in:#launch",
     ] {
         let (filters, read, _) = apply(query);
         assert!(kinds(&filters).is_empty(), "{query}: {:?}", kinds(&filters));
         assert_eq!(read.operators, 2, "{query}: both are read");
+        assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+    }
+
+    for query in [
+        "status:open OR status:missed from:me author:me",
+        "type:task OR type:call from:me author:me",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert!(kinds(&filters).is_empty(), "{query}: {:?}", kinds(&filters));
+        assert_eq!(read.operators, 4, "{query}: every one is read");
         assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
     }
 }
