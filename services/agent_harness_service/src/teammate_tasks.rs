@@ -12,14 +12,15 @@ use document_sub_type::DocumentSubType;
 use documents_core::events::{DocumentMacroEvent, DocumentTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use macro_event_broker_core::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
-use system_properties_core::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use team_agents_core::tasks_changed::{
     TaskChange, TaskTeammates, TasksAudience, TasksChangedPushes,
 };
@@ -180,7 +181,7 @@ pub(crate) async fn run<Teammates: TaskTeammates, Audience: TasksAudience>(
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message: &BorrowedMessage<'_> = message.inner();
                 let span = consumer_span(kafka_message, TeammateTasksConsumerGroup::GROUP_NAME);
                 async {
                     match message.decode_payload() {

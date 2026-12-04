@@ -15,7 +15,7 @@ use feature_flags_core::FeatureFlags;
 use model_error_response::ErrorResponse;
 use team_agents_inbound::axum_router::TeamAgentApiError;
 use {
-    entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService,
+    entity_access_core::ports::EntityAccessService,
     entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
 };
 use {

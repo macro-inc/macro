@@ -3,7 +3,7 @@
 
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use system_properties_core::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use team_agents_core::tasks_changed::{TaskChange, TaskTeammate, TaskTeammates};
 
 /// [`TaskTeammates`] over the entity properties and team agent tables.

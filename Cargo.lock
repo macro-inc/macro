@@ -9607,6 +9607,7 @@ dependencies = [
  "agent_session_realtime_outbound",
  "agent_tools",
  "ai_billing_core",
+ "ai_billing_outbound",
  "ai_chat_core",
  "ai_chat_outbound",
  "ai_usage_core",
