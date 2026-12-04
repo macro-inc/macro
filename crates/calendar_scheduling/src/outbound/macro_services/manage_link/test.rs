@@ -65,10 +65,30 @@ fn an_html_line_keeps_its_link_and_its_space() {
 }
 
 #[test]
+fn an_indented_line_keeps_its_indentation() {
+    assert_eq!(
+        relabel(
+            &format!("Notes\r\n  Manage this booking: {URL}"),
+            URL,
+            Language::Italian
+        ),
+        Some(format!("Notes\r\n  Gestisci questa prenotazione: {URL}"))
+    );
+}
+
+#[test]
 fn a_line_the_host_removed_or_reworded_is_left_alone() {
     assert_eq!(relabel("Notes only", URL, Language::German), None);
     assert_eq!(
         relabel(&format!("Reschedule here: {URL}"), URL, Language::German),
+        None
+    );
+    assert_eq!(
+        relabel(
+            &format!("Do not use Manage this booking: {URL}"),
+            URL,
+            Language::German
+        ),
         None
     );
     assert_eq!(

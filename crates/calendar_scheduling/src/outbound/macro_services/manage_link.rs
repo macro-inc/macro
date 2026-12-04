@@ -21,9 +21,10 @@ pub(super) fn manage_line(language: Option<Language>, url: &str) -> String {
 
 /// `description` with the label of its management line for `url` written in
 /// `language`, or `None` when it needs no change: the line is already in
-/// that language, or the host removed or reworded it. The link may sit in an
-/// anchor and its space may be a non-breaking one, as an HTML description
-/// holds them.
+/// that language, or the host removed or reworded it, including quoting the
+/// label inside a sentence of their own. The label starts a line, possibly
+/// after an HTML tag, and the link may sit in an anchor after a non-breaking
+/// space, as an HTML description holds them.
 pub(super) fn relabel(description: &str, url: &str, language: Language) -> Option<String> {
     let (wanted, wanted_separator) = label(language);
     description.match_indices(url).find_map(|(at, _)| {
@@ -41,7 +42,7 @@ pub(super) fn relabel(description: &str, url: &str, language: Language) -> Optio
         let before = &description[..label_end];
         let (found, _) = Language::iter()
             .map(label)
-            .filter(|(label, _)| before.ends_with(label))
+            .filter(|(label, _)| before.strip_suffix(label).is_some_and(ends_a_line))
             .max_by_key(|(label, _)| label.len())?;
         if found == wanted {
             return None;
@@ -57,6 +58,14 @@ pub(super) fn relabel(description: &str, url: &str, language: Language) -> Optio
             &description[link_at..]
         ))
     })
+}
+
+/// Whether the text after `before` starts a line: it follows the start of the
+/// description, a line break or an HTML tag such as `<p>` or `<br>`, after
+/// any indentation.
+fn ends_a_line(before: &str) -> bool {
+    let before = before.trim_end_matches([' ', '\t', '\u{a0}']);
+    before.is_empty() || before.ends_with(['\n', '\r', '>'])
 }
 
 /// The label in `language` and what separates it from the link.
