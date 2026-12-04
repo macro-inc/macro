@@ -29,6 +29,8 @@ async function openEditor(page: Page, link: 'new' | 'existing') {
       .getByRole('button', { name: 'New booking link' })
       .first()
       .click();
+  } else if (await isTouch(page)) {
+    await editByLongPress(page);
   } else {
     await page
       .getByRole('button', { name: 'Options for 30 minute meeting' })
@@ -36,6 +38,32 @@ async function openEditor(page: Page, link: 'new' | 'existing') {
     await page.getByRole('menuitem', { name: 'Edit' }).click();
   }
   await expect(page.getByLabel('Duration minutes')).toBeVisible();
+}
+
+const isTouch = (page: Page) =>
+  page.evaluate(() => document.documentElement.dataset.touchDevice === 'true');
+
+/** Touch hides a link's options button: holding the row opens its actions. */
+async function editByLongPress(page: Page) {
+  const row = await page
+    .getByRole('button', { name: '30 minute meeting', exact: true })
+    .boundingBox();
+  if (!row) throw new Error('The existing link is not rendered');
+  const point = { x: row.x + row.width / 2, y: row.y + row.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [point],
+  });
+  const edit = page
+    .getByRole('dialog', { name: '30 minute meeting' })
+    .getByRole('button', { name: 'Edit', exact: true });
+  await expect(edit).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await edit.tap();
 }
 
 async function useFont(page: Page, font: (typeof FONTS)[number]) {
