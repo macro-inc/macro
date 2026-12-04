@@ -1393,7 +1393,7 @@ the task. Verify the toast at phone and tablet widths with touch
 emulation: the message and action fit without clipping, and `Open` visits the
 created task in place.
 
-1. Click the `Task` button (or `Create` → `Task T`, or keyboard `c` then `t`).
+1. Click the `Task` button (or `Create` → `Task T`, or keyboard `c` then `t` with search mode off).
 2. A dialog opens with the title contenteditable focused (placeholder `New task`), plus
    `Add description...`, and property buttons: `Not Started` (status), `Priority`, assignee
    chip (defaults to you), `Due Date`, `Project` (when Projects is enabled; the standard
@@ -1584,7 +1584,7 @@ its Home row offers. In the Tasks section, Cmd+K and Shift+Cmd+C act on the
 focused task row instead. In Home's project preview the commands live in the
 preview's own hotkey scope, so they apply once the cursor is in the preview.
 
-`New project` and the global Create menu's `Project` action (C, then P) open
+`New project` and the global Create menu's `Project` action (C, then P with search mode off) open
 the same native composer host and layout as task creation,
 with a project name, a Markdown description (`Add description...`), and the
 shared property pills for Status, Priority, Assignees, and Due date. Team

@@ -445,7 +445,7 @@ cleared; a late cache answer still joins them. A picked
 category narrows the request with its `type:` names before the service's page
 limit (All asks for every kind; People and Projects don't ask), and nothing is
 asked with the search service off or for text it doesn't search (quotes alone). Selecting a
-project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
+project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P with search mode off), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
 on desktop and a bottom drawer on touch. It keeps focus in the project-name
 input, and `Continue editing in split` transfers the current draft. Existing
@@ -2212,7 +2212,8 @@ restart rules still apply.
   navigation keys and `g` sequences included); `?` again closes it. Only the
   key opens it: the command menu does not list it, since run from there it
   would describe the menu. A view's `g` letters are listed under that view.
-- `c` then `d`/`t`/`e`/`m`/`a` — create doc / task / email / channel / AI chat.
+- `c` then `d`/`t`/`e`/`m`/`a` — create doc / task / email / channel / AI chat,
+  with the create menu's search mode off (with it on, the letter types into the search).
   Single-letter shortcuts only work when no editor has focus; press `Escape` first.
 - `/` — search everything, from every view including Email. `j`/`k` — move in
   lists. `e` — mark done.
