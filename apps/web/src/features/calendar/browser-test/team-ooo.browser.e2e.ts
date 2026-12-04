@@ -409,10 +409,10 @@ const LEASE_MS = 60_000;
 const POLL_MS = 30_000;
 
 const setPageVisible = (page: Page, visible: boolean) =>
-  page.evaluate(
-    (shown) => window.calendarFixture.setPageVisible(shown),
-    visible
-  );
+  page.evaluate((shown) => window.pageFixture.setVisible(shown), visible);
+
+const openDetails = (page: Page) =>
+  page.getByRole('status', { name: 'Open details' });
 
 /**
  * Opens a teammate's card, hides the page until the data lease runs out and
@@ -423,9 +423,11 @@ async function closeCardWhileHidden(page: Page) {
   const detailsRow = page.getByRole('button', { name: /Olive Open/ });
   await detailsRow.click();
   await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+  await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
   await setPageVisible(page, false);
   await page.clock.fastForward(LEASE_MS + 1_000);
   await expect(detailsRow).toBeHidden();
+  await expect(openDetails(page)).toBeEmpty();
   return detailsRow;
 }
 
@@ -447,6 +449,37 @@ test.describe('a teammate card the data lease closed while the page was hidden',
 
     await setPageVisible(page, true);
     await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a sync in a background tab
+  // spends the reopen before the person comes back, and the card stays shut.
+  test('waits through a sync while the page is hidden, then reopens once it is visible', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    let answered = 0;
+    await page.route(OOO_ROUTE, (route) => {
+      answered += 1;
+      return route.fulfill(absences(TEAM_ABSENCES));
+    });
+    const detailsRow = await closeCardWhileHidden(page);
+
+    const before = answered;
+    await page.evaluate(() =>
+      window.calendarFixture.refreshCalendar({
+        event: 'synced',
+        link_id: 'link-unrelated',
+        team_ooo_changed: false,
+      })
+    );
+    await expect.poll(() => answered).toBeGreaterThan(before);
+    await page.waitForLoadState('networkidle');
+    await expect(openDetails(page)).toBeEmpty();
+
+    await setPageVisible(page, true);
+    await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
   });
 
   // Class cal-team-ooo-overlay: when this fails, a card reopens for a
@@ -472,6 +505,7 @@ test.describe('a teammate card the data lease closed while the page was hidden',
     await page.clock.fastForward(POLL_MS);
     await expect(detailsRow).toBeVisible();
     await expect(detailsRow).not.toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toBeEmpty();
   });
 
   // Class cal-team-ooo-overlay: when this fails, a teammate's card the lease

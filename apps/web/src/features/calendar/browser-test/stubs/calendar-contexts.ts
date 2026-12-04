@@ -1,3 +1,7 @@
+import {
+  subscribeToTeamCalendarReset,
+  subscribeToTeamOutOfOfficeAnswers,
+} from '@queries/calendar/team-cache';
 import { createRoot, createSignal } from 'solid-js';
 import type {
   CalendarFocusOccurrence,
@@ -34,9 +38,12 @@ const close = () => {
 const teamCards = createRoot(() =>
   createTeamCardReopen({
     selected: selectedEvent,
-    anchor: selectedAnchor,
     close,
     focus,
+    sources: {
+      subscribeToReset: subscribeToTeamCalendarReset,
+      subscribeToAnswers: subscribeToTeamOutOfOfficeAnswers,
+    },
   })
 );
 

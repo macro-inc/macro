@@ -16,8 +16,10 @@ declare global {
     calendarFixture: {
       /** Hands the app a `refresh_calendar` frame, as its socket does. */
       refreshCalendar: (payload: unknown) => void;
+    };
+    pageFixture: {
       /** Hides or shows the page, as switching browser tabs does. */
-      setPageVisible: (visible: boolean) => void;
+      setVisible: (visible: boolean) => void;
     };
     teamCacheFixture: {
       /**
@@ -37,9 +39,9 @@ Object.defineProperty(document, 'hidden', {
   configurable: true,
   get: () => visibility === 'hidden',
 });
-window.calendarFixture = {
-  refreshCalendar: handleRefreshCalendar,
-  setPageVisible: (visible) => {
+window.calendarFixture = { refreshCalendar: handleRefreshCalendar };
+window.pageFixture = {
+  setVisible: (visible) => {
     visibility = visible ? 'visible' : 'hidden';
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
   },
@@ -90,6 +92,16 @@ function MyMeeting() {
   );
 }
 
+/** The title of the event whose details are open, as the details card shows it. */
+function OpenDetails() {
+  const calendarView = useCalendarView();
+  return (
+    <output aria-label="Open details" class="mt-4 text-xs">
+      {calendarView.selectedEvent()?.title ?? ''}
+    </output>
+  );
+}
+
 /** The calendar sidebar's team out-of-office list over the real queries. */
 function Fixture() {
   return (
@@ -98,6 +110,7 @@ function Fixture() {
         <h1 class="pb-2 text-sm font-medium">Team out of office</h1>
         <TeamOooUpcomingList />
         <MyMeeting />
+        <OpenDetails />
       </main>
     </QueryClientProvider>
   );
