@@ -293,6 +293,13 @@ open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
 
+Every touch Drive view (List, Grid, Recent, Shared with me, Starred, Trash, a
+folder, search results and the sidebar sheet) scrolls to its last item at
+390x844: by a touch drag in Chromium, and in WebKit, which Playwright can't
+drag a finger in, by the wheel after a synthetic touch drag shows nothing
+cancels it. The backend-free regression is
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts drive-mobile-scroll.browser.e2e.ts`.
+
 The keyboard around a tutorial entry (the real row, sidebar items and video
 dialog, with the support link stubbed out) has a backend-free regression:
 closing the video by Escape or its X returns the keyboard to the tutorial that
