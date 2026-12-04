@@ -56,7 +56,10 @@ export function usePipelineViewState(
     const stored = selectedView();
     if (stored) update(stored, change);
     else {
-      const current = personalView();
+      // Layout controls can be ready before the pipeline's schema query.
+      const current = columnIds()
+        ? personalView()
+        : { ...initial, ...settings() };
       setSettings({ query: current.query, layout: current.layout, ...change });
     }
   };

@@ -246,6 +246,9 @@ function Fixture() {
   );
 }
 function ViewSettingsEditor(props: { id: string }) {
+  const [columnsReady, setColumnsReady] = createSignal(
+    !new URLSearchParams(location.search).has('columns-pending')
+  );
   const columns = transferColumns.filter(
     (column) =>
       column.id !== new URLSearchParams(location.search).get('deleted-column')
@@ -257,13 +260,28 @@ function ViewSettingsEditor(props: { id: string }) {
       databaseId: `${props.id}-db`,
     },
     () => [],
-    () => columns.map((column) => column.id),
+    () => (columnsReady() ? columns.map((column) => column.id) : undefined),
     () => {
       throw new Error('All records must not update a shared view');
     }
   );
   return (
     <div>
+      <Show when={!columnsReady()}>
+        <Button
+          onClick={() =>
+            changeView({
+              layout: {
+                kind: 'table',
+                columns: [{ column: 'primary', width: 220 }],
+              },
+            })
+          }
+        >
+          Resize Company column
+        </Button>
+        <Button onClick={() => setColumnsReady(true)}>Load columns</Button>
+      </Show>
       <SortPanel columns={columns} view={view()} onChange={changeView} />
       <div class="mt-8 flex" role="row">
         <For each={columns}>
