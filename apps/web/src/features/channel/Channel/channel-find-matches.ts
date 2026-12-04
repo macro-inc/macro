@@ -92,9 +92,10 @@ export type ChannelFindMatches = {
 
 /**
  * The loaded messages' matches and the search's, as one list in find order
- * with each message once. The count is the search's total plus the loaded
- * matches it doesn't list where it has read (messages it hasn't indexed yet);
- * before it answers, the loaded matches alone.
+ * with each message once, up to the last hit the search has listed so far.
+ * The count is the search's total plus the loaded matches it doesn't list
+ * where it has read (messages it hasn't indexed yet); before it answers, the
+ * loaded matches alone.
  */
 export function mergeChannelFindHits(
   local: readonly ChannelFindHit[],
@@ -107,10 +108,12 @@ export function mergeChannelFindHits(
   let unlisted = 0;
   for (const hit of local) {
     if (byId.has(hit.messageId)) continue;
+    // Past the search's last read hit, a later page lists it in its place;
+    // listing it now would let a step skip the matches before it.
+    if (!server.complete && last && compareChannelFindHits(hit, last) > 0)
+      continue;
     byId.set(hit.messageId, hit);
-    // Past the search's last read hit, a later page may still list it.
-    if (server.complete || !last || compareChannelFindHits(hit, last) < 0)
-      unlisted += 1;
+    unlisted += 1;
   }
   const hits = [...byId.values()].sort(compareChannelFindHits);
   return {

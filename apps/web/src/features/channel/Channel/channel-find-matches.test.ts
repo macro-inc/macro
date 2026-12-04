@@ -144,7 +144,7 @@ describe('mergeChannelFindHits', () => {
       total: 30,
       complete: false,
     });
-    expect(merged.hits.map((h) => h.messageId)).toEqual([id(9), id(4), id(2)]);
+    expect(merged.hits.map((h) => h.messageId)).toEqual([id(9), id(4)]);
     expect(merged.count).toBe(30);
   });
 

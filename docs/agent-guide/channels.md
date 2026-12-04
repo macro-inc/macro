@@ -1187,6 +1187,26 @@ search keeps their messages in this channel, former members' included. While
 the read answers, the bar shows it is searching and sends nothing; a name
 naming no one matches nothing.
 
+With the `find-in-view-channels` flag on (`createChannelLiveFind`), the bar
+finds as you type and never changes the channel: no scroll, reload, loading
+state or refetch of the timeline while typing. The loaded timeline messages
+and their replies (each thread's cached replies, else its preview) match at
+once, a word's start ignoring case, a phrase for several words, `from:`
+applied (`matchLoadedChannelMessages`); `/search/channel` is asked 250 ms
+after typing rests and adds the full count and the older hits, merged in the
+same thread order with each message once (`mergeChannelFindHits`). The count
+reads `41` until a step and `3/41` after. Every match on screen is
+highlighted with the CSS Custom Highlight API (`createFindHighlights`,
+`::highlight(find-match)` and `find-match-active` under
+`[data-find-highlights]`), redrawn when rows mount, without touching message
+DOM. Enter and Shift+Enter step through `goToMessage` (a reply opens its
+thread), as do `Cmd+G` and `Cmd+Shift+G` while the field has the focus.
+Escape closes the bar, clears the highlights and gives the focus to the
+message list. **Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in
+the channel, open the Search view on `in:#channel` (bound to the channel's
+id, `searchChannelOperator`) and the typed text. With the flag off the bar is
+the search above, run on Enter.
+
 ## Message scrolling and navigation
 
 Thread rails end at the last reply avatar when there is no inline composer or

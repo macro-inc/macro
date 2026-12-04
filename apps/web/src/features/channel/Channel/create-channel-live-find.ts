@@ -11,6 +11,7 @@ import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isChannelMessageEntity } from '@entity';
 import { markdownToPlainText } from '@macro-inc/lexical-core';
+import { beginInteraction } from '@app/observability/flow';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { useNamedPeople } from '@queries/contacts/named-people';
@@ -49,8 +50,6 @@ const SEARCH_DEBOUNCE_MS = 250;
 const PREFETCH_THRESHOLD = 10;
 const REPLY_PREFETCH_LOOKAHEAD = 2;
 const MESSAGES_PREFETCH_LOOKAHEAD = 2;
-/** How long a step waits for its match to render before giving up on it. */
-const REVEAL_TIMEOUT_MS = 5000;
 
 /** What find reads of a message. */
 export type FindableMessage = Pick<
@@ -81,9 +80,10 @@ export type ChannelLiveFindCapabilities = {
     request: Accessor<ChannelFindSearchRequest | undefined>
   ) => ChannelFindSearch;
   /** Who a name typed after `from:` names, as the Search view resolves it. */
-  namedPeople: (
-    names: Accessor<readonly string[]>
-  ) => ChannelFindPeople['named'];
+  namedPeople: (names: Accessor<readonly string[]>) => ChannelFindPeople['named'] & {
+    /** Asks again for the names whose last read failed. */
+    retryFailed?: () => void;
+  };
   /** A loaded thread's replies, when its whole thread is cached. */
   cachedReplies: (threadId: string) => readonly FindableMessage[] | undefined;
   /** Changes when a thread's cached replies change. */
@@ -95,6 +95,7 @@ export type ChannelLiveFindCapabilities = {
 };
 
 export type ChannelLiveFindOptions = {
+  channelId: Accessor<string>;
   /** Who `from:me` names. */
   viewerId: Accessor<string | undefined>;
   /** The channel's members, empty while they load. */
@@ -127,29 +128,6 @@ function* messageContentTargets(
   }
 }
 
-/** Runs `found` once `selector` renders under `root`, or `timeout` after. */
-function whenRendered(
-  root: HTMLElement | undefined,
-  selector: string,
-  found: (rendered: boolean) => void
-) {
-  if (!root || root.querySelector(selector)) {
-    found(!!root);
-    return;
-  }
-  const observer = new MutationObserver(() => {
-    if (!root.querySelector(selector)) return;
-    finish(true);
-  });
-  const timer = setTimeout(() => finish(false), REVEAL_TIMEOUT_MS);
-  const finish = (rendered: boolean) => {
-    observer.disconnect();
-    clearTimeout(timer);
-    found(rendered);
-  };
-  observer.observe(root, { childList: true, subtree: true });
-}
-
 /**
  * Find in a channel as the person types: the loaded messages and cached
  * thread replies match at once, the channel search adds the full count and
@@ -175,12 +153,14 @@ export function createChannelLiveFindWith(
   let pattern: Accessor<RegExp | undefined> = () => undefined;
   let senderFiltered: Accessor<boolean> = () => false;
   let hitIds: Accessor<string[]> = () => [];
+  let retryFailedNames = () => {};
 
   const controller = createLiveFindBarController<ChannelFindHit>(
     ({ isOpen, query, activeIndex }) => {
       const named = capabilities.namedPeople(() =>
         isOpen() ? channelFindPersonNames(query()) : []
       );
+      retryFailedNames = () => named.retryFailed?.();
       const findQuery = createMemo<ChannelFindQuery>(() => {
         if (!isOpen()) return { kind: 'nothing' };
         return readChannelFindQuery(query(), options.viewerId(), {
@@ -252,6 +232,7 @@ export function createChannelLiveFindWith(
         });
         const span = Telemetry.span('find.query');
         span.setAttr('view.kind', 'channel');
+        span.setAttr('channel.id', options.channelId());
         span.setAttr('match.source', 'local');
         span.setAttr('match.count', hits.length);
         span.setAttr('duration_ms', performance.now() - started);
@@ -259,7 +240,8 @@ export function createChannelLiveFindWith(
         return hits;
       });
 
-      // One span per asked search, from asking to its answer.
+      // One span per search the channel search runs, from asking to its
+      // answer; a search it never runs (text it can't search) opens none.
       let serverSpan: ReturnType<typeof Telemetry.span> | undefined;
       let serverStarted = 0;
       const endServerSpan = () => {
@@ -267,15 +249,19 @@ export function createChannelLiveFindWith(
         serverSpan = undefined;
       };
       createEffect(
-        on(askedRequest, (request) => {
+        on(askedRequest, () => {
+          serverSpan?.setAttr('match.abandoned', true);
           endServerSpan();
-          if (!request || !isOpen()) return;
-          serverStarted = performance.now();
-          serverSpan = Telemetry.span('find.query');
-          serverSpan.setAttr('view.kind', 'channel');
-          serverSpan.setAttr('match.source', 'server');
         })
       );
+      createEffect(() => {
+        if (!search.isFetching() || serverSpan || search.answer()) return;
+        serverStarted = performance.now();
+        serverSpan = Telemetry.span('find.query');
+        serverSpan.setAttr('view.kind', 'channel');
+        serverSpan.setAttr('channel.id', options.channelId());
+        serverSpan.setAttr('match.source', 'server');
+      });
       createEffect(() => {
         const answer = search.answer();
         if (!answer || !serverSpan) return;
@@ -338,31 +324,33 @@ export function createChannelLiveFindWith(
         keyOf: (hit) => hit.messageId,
         totalCount: () => matches().count,
         isFetching: serverPending,
-        // Wrapping past the oldest match waits until it is truly the oldest.
+        // Wrapping past the oldest match waits until it is truly the oldest:
+        // until then the step waits for the search's next page.
         wrapPrevious: () => {
           if (serverPending()) return false;
           return serverHits()?.complete ?? true;
         },
+        wrapNext: () => {
+          if (serverPending()) return false;
+          return serverHits()?.complete ?? true;
+        },
         navigate: (hit) => {
-          const span = Telemetry.span('find.reveal');
-          span.setAttr('view.kind', 'channel');
-          span.setAttr('match.kind', hit.threadId ? 'reply' : 'message');
-          span.setAttr(
-            'match.loaded',
-            options.isMessageLoaded(hit.threadId ?? hit.messageId)
-          );
-          const started = performance.now();
-          if (hit.threadId) options.goToMessage(hit.threadId, hit.messageId);
-          else options.goToMessage(hit.messageId);
-          whenRendered(
-            options.root(),
-            `[data-message-id="${hit.messageId}"]`,
-            (rendered) => {
-              span.setAttr('match.rendered', rendered);
-              span.setAttr('duration_ms', performance.now() - started);
-              span.end();
-            }
-          );
+          const interaction = beginInteraction('find.reveal', {
+            attributes: {
+              'view.kind': 'channel',
+              'channel.id': options.channelId(),
+              'match.kind': hit.threadId ? 'reply' : 'message',
+              'match.loaded': options.isMessageLoaded(
+                hit.threadId ?? hit.messageId
+              ),
+            },
+          });
+          try {
+            if (hit.threadId) options.goToMessage(hit.threadId, hit.messageId);
+            else options.goToMessage(hit.messageId);
+          } finally {
+            interaction.end();
+          }
         },
       };
     },
@@ -378,7 +366,26 @@ export function createChannelLiveFindWith(
     activeKey: () => controller.activeResult()?.messageId,
   });
 
-  return controller;
+  // A name whose read failed is asked again when a step starts from it, as
+  // Enter on the same text did.
+  const stepFromStart = (step: () => void) => () => {
+    if (controller.activeIndex() === 0) retryFailedNames();
+    step();
+  };
+  const open = () => {
+    const span = Telemetry.span('find.open');
+    span.setAttr('view.kind', 'channel');
+    span.setAttr('channel.id', options.channelId());
+    controller.open();
+    span.end();
+  };
+  return {
+    ...controller,
+    open,
+    next: stepFromStart(controller.next),
+    previous: stepFromStart(controller.previous),
+    submit: stepFromStart(controller.submit),
+  };
 }
 
 /** The channel search over `/search/channel`, in thread order. */
@@ -444,6 +451,13 @@ function useThreadRepliesVersion(
     if (!active()) return;
     const id = channelId();
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      // Only a thread's replies arriving, changing or leaving: observers
+      // mounting and fetch states don't change what find matches.
+      const changed =
+        event.type === 'added' ||
+        event.type === 'removed' ||
+        (event.type === 'updated' && event.action.type === 'success');
+      if (!changed) return;
       const key = event.query.queryKey;
       if (key[0] !== prefix[0] || key[1] !== prefix[1]) return;
       const parent = key[2];
@@ -463,7 +477,7 @@ function useThreadRepliesVersion(
 
 /** Find as you type in a channel, over the channel's real queries. */
 export function createChannelLiveFind(
-  options: ChannelLiveFindOptions & { channelId: Accessor<string> }
+  options: ChannelLiveFindOptions
 ): ChannelLiveFind {
   const parent = () => ({ type: 'channel' as const, id: options.channelId() });
   let isOpen: Accessor<boolean> = () => false;

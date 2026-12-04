@@ -8,6 +8,8 @@ import { type Accessor, createEffect, onCleanup } from 'solid-js';
  * measured heights stay exactly as they are.
  */
 const MATCH = 'find-match';
+/** The find bar, whose own text changes are never matches to draw. */
+const FIND_BAR_SELECTOR = '[data-find-bar]';
 const ACTIVE = 'find-match-active';
 
 /** Each mounted find's ranges; a page has one highlight registry. */
@@ -172,15 +174,37 @@ export function createFindHighlights(options: FindHighlightOptions): void {
     draw();
     const root = options.root();
     if (!root || !options.pattern()) return;
-    // Rows the list mounts, and text that renders into them after mounting.
-    // Highlights never change the DOM, so drawing can't trigger itself.
-    const observer = new MutationObserver(() => draw());
+    // Rows the list mounts, and text that renders into them after mounting,
+    // drawn once per frame however many changes it brings. Highlights never
+    // change the DOM, so drawing can't trigger itself; the find bar's own
+    // field and count are not rows.
+    let frame: number | undefined;
+    const schedule = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        draw();
+      });
+    };
+    const observer = new MutationObserver((mutations) => {
+      const inRows = mutations.some(
+        (mutation) =>
+          !(mutation.target instanceof Element
+            ? mutation.target
+            : mutation.target.parentElement
+          )?.closest(FIND_BAR_SELECTOR)
+      );
+      if (inRows) schedule();
+    });
     observer.observe(root, {
       childList: true,
       subtree: true,
       characterData: true,
     });
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    });
   });
 
   onCleanup(() => {

@@ -75,6 +75,7 @@ function mount(client: QueryClient, timelineKey: readonly unknown[]): Harness {
         prefetchAround: () => {},
       },
       {
+        channelId: () => CHANNEL.id,
         viewerId: () => ALICE,
         members: () => [],
         // The timeline as the channel reads it: find only reads it.
