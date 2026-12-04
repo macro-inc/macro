@@ -751,6 +751,8 @@ export default {
   previewDateTime: '{{date}}, {{time}}',
   previewOpen: 'Open',
   previewEventGone: 'This event was deleted or cancelled.',
+  previewEventNoAccess: "You don't have access to this event",
+  previewSignedInAs: 'Signed in as {{email}}',
   askToJoin: 'Ask to join',
   joinRequested: 'Requested',
   joinInvited: 'Invited',

@@ -1,6 +1,7 @@
 import '@app/index.css';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { setInterfaceLanguage } from '@app/lib/i18n';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { UserContextProvider } from '@core/context/user';
 import { DocumentMentionNode } from '@macro-inc/lexical-core';
@@ -10,10 +11,7 @@ import type { UserInfoData } from '@queries/auth/user-info';
 import { calendarKeys } from '@queries/calendar/keys';
 import { queryClient } from '@queries/client';
 import { previewKeys } from '@queries/preview/keys';
-import type {
-  PreviewCalendarEventAccess,
-  PreviewItem,
-} from '@queries/preview/types';
+import type { PreviewItem } from '@queries/preview/types';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { For } from 'solid-js';
@@ -21,80 +19,17 @@ import { render } from 'solid-js/web';
 import { channelTheme } from '../../../theme';
 import { StaticMarkdownContext } from '../../core/StaticMarkdown';
 import { DocumentMention } from '../DocumentMention';
+import { MENTIONED_EVENTS, UNREADABLE_EVENTS } from './event-mention-events';
 
 setDecorator(DocumentMentionNode, DocumentMention);
 
 const VIEWER = 'macro|viewer@example.com';
 
-type MentionEvent = PreviewCalendarEventAccess['event'];
+// `?language=de` shows the card in German under a browser in another language.
+if (new URLSearchParams(location.search).get('language') === 'de')
+  setInterfaceLanguage('de');
 
-const meeting = (
-  event: Pick<MentionEvent, 'title'> & Partial<MentionEvent>
-): MentionEvent => ({
-  time: {
-    kind: 'timed',
-    startsAt: '2030-01-03T15:00:00Z',
-    endsAt: '2030-01-03T16:00:00Z',
-  },
-  isRecurring: false,
-  attendeeCount: 2,
-  organizerEmail: 'alex@example.com',
-  updatedAt: '2029-12-20T10:00:00Z',
-  ...event,
-});
-
-// Meetings someone mentioned in a channel, as the preview API answers for
-// the viewer: shared with one of their channels and on none of their
-// calendars, or held on their calendar under an invitation of their own.
-const events = [
-  {
-    label: 'Shared series',
-    id: '01a16d56-0000-7000-8000-000000000001',
-    event: meeting({
-      title: 'Planning review',
-      isRecurring: true,
-      attendeeCount: 3,
-      organizerName: 'Alex Example',
-      canRequestToJoin: true,
-    }),
-  },
-  {
-    label: 'Unjoinable offsite',
-    id: '01a16d56-0000-7000-8000-000000000002',
-    event: meeting({
-      title: 'Offsite',
-      time: {
-        kind: 'allDay',
-        startDate: '2030-01-07',
-        endDate: '2030-01-09',
-      },
-      canRequestToJoin: false,
-    }),
-  },
-  {
-    label: 'Declined meeting',
-    id: '01a16d56-0000-7000-8000-000000000003',
-    event: meeting({
-      title: 'Roadmap sync',
-      canRequestToJoin: true,
-      joinRequestStatus: 'declined',
-    }),
-  },
-  {
-    label: 'Invited meeting',
-    id: '01a16d56-0000-7000-8000-000000000004',
-    event: meeting({
-      title: 'Design critique',
-      attendeeCount: 1,
-      viewerEventId: '01a16d56-0000-7000-8000-0000000000ff',
-      viewerCopy: 'invitation',
-    }),
-  },
-] as const;
-
-const deletedEventId = '01a16d56-0000-7000-8000-000000000005';
-
-for (const { id, event } of events) {
+for (const { id, event } of MENTIONED_EVENTS) {
   queryClient.setQueryData(previewKeys.item(id).queryKey, {
     id,
     type: 'calendar_event',
@@ -106,12 +41,14 @@ for (const { id, event } of events) {
     event,
   } satisfies PreviewItem);
 }
-queryClient.setQueryData(previewKeys.item(deletedEventId).queryKey, {
-  id: deletedEventId,
-  type: 'calendar_event',
-  access: 'does_not_exist',
-  loading: false,
-} satisfies PreviewItem);
+for (const { id, access } of UNREADABLE_EVENTS) {
+  queryClient.setQueryData(previewKeys.item(id).queryKey, {
+    id,
+    type: 'calendar_event',
+    access,
+    loading: false,
+  } satisfies PreviewItem);
+}
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   authenticated: true,
   id: VIEWER,
@@ -146,7 +83,7 @@ queryClient.setQueryData(calendarKeys.visibleCalendars(VIEWER).queryKey, [
 function Fixture() {
   return (
     <main class="p-4 text-ink bg-page space-y-2">
-      <For each={events}>
+      <For each={MENTIONED_EVENTS}>
         {({ label, id, event }) => (
           <p>
             {label}:{' '}
@@ -161,17 +98,21 @@ function Fixture() {
           </p>
         )}
       </For>
-      <p>
-        Deleted event:{' '}
-        <DocumentMention
-          key={deletedEventId}
-          theme={channelTheme}
-          documentId={deletedEventId}
-          documentName="Standup"
-          blockName="calendar"
-          createdAt={Date.now() - 10 * 60 * 1000}
-        />
-      </p>
+      <For each={UNREADABLE_EVENTS}>
+        {({ label, id, name }) => (
+          <p>
+            {label}:{' '}
+            <DocumentMention
+              key={id}
+              theme={channelTheme}
+              documentId={id}
+              documentName={name}
+              blockName="calendar"
+              createdAt={Date.now() - 10 * 60 * 1000}
+            />
+          </p>
+        )}
+      </For>
       <ToastRegion />
     </main>
   );

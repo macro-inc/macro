@@ -1578,6 +1578,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Buka',
     previewEventGone: 'Acara ini telah dihapus atau dibatalkan.',
+    previewEventNoAccess: 'Anda tidak memiliki akses ke acara ini',
+    previewSignedInAs: 'Login sebagai {{email}}',
     askToJoin: 'Minta bergabung',
     joinRequested: 'Diminta',
     joinInvited: 'Diundang',

@@ -4,18 +4,22 @@ import {
   LANGUAGES,
   wordsIn,
 } from '../../../../../../../features/calendar/browser-test/language';
+import de from '../../../../../../i18n/locales/de';
 import en from '../../../../../../i18n/locales/en';
+import {
+  MENTIONED_EVENTS,
+  previewAnswer,
+  SHARED_SERIES_ID,
+  UNREADABLE_EVENTS,
+} from './event-mention-events';
 
 const fixture =
   '/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/event-mention.html';
 
 // Titles and names the fixture's meetings carry, not messages.
 const FIXTURE_WORDS = [
-  'Planning review',
-  'Offsite',
-  'Roadmap sync',
-  'Design critique',
-  'Standup',
+  ...MENTIONED_EVENTS.map(({ event }) => event.title),
+  ...UNREADABLE_EVENTS.map(({ name }) => name),
   'Alex Example',
 ];
 
@@ -24,6 +28,34 @@ const DATE: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
 };
+
+type Service = { joinRequested: boolean; previewReads: number };
+
+/**
+ * Answers the services the card calls: nothing reaches a real one, and the
+ * preview API answers as the fixture's meetings stand, with the viewer's join
+ * request once they have asked.
+ */
+async function stubServices(page: Page): Promise<Service> {
+  const service: Service = { joinRequested: false, previewReads: 0 };
+  await page.route('https://**', (route) => route.abort());
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+  await page.route('**/calendar-events/preview', (route) => {
+    service.previewReads += 1;
+    const body: { items: { eventId: string }[] } = route
+      .request()
+      .postDataJSON();
+    return route.fulfill({
+      json: {
+        items: previewAnswer(
+          body.items.map(({ eventId }) => eventId),
+          service.joinRequested
+        ),
+      },
+    });
+  });
+  return service;
+}
 
 function chip(page: Page, label: string) {
   return page
@@ -70,6 +102,7 @@ for (const { locale, messages } of LANGUAGES) {
     test('speaks the interface language for every kind of meeting', async ({
       page,
     }) => {
+      await stubServices(page);
       await page.goto(fixture);
 
       const shared = await openCard(page, 'Shared series');
@@ -120,23 +153,32 @@ for (const { locale, messages } of LANGUAGES) {
       const deleted = await openCard(page, 'Deleted event');
       await expect(deleted).toContainText(words.previewEventGone);
       await expect(deleted).not.toContainText(en.calendar.previewEventGone);
+
+      const hidden = await openCard(page, 'Hidden event');
+      await expect(hidden).toContainText(words.previewEventNoAccess);
+      await expect(hidden).toContainText(
+        words.previewSignedInAs.replace('{{email}}', 'viewer@example.com')
+      );
+      await expectNoEnglish(hidden, messages, FIXTURE_WORDS);
     });
 
     // Class web-cal-interface-language: when this fails, asking to join a
     // mentioned meeting answers in English whatever the interface language.
     test('answers Ask to join in the interface language', async ({ page }) => {
-      await page.route('**/calendar-events/*/join-requests', (route) =>
-        route.fulfill({
+      const service = await stubServices(page);
+      await page.route('**/calendar-events/*/join-requests', (route) => {
+        service.joinRequested = true;
+        return route.fulfill({
           json: {
             id: 'request-1',
-            eventId: '01a16d56-0000-7000-8000-000000000001',
+            eventId: SHARED_SERIES_ID,
             requesterId: 'macro|viewer@example.com',
             requesterEmail: 'viewer@example.com',
             status: 'pending',
             createdAt: '2029-12-20T10:00:00Z',
           },
-        })
-      );
+        });
+      });
       await page.goto(fixture);
 
       const shared = await openCard(page, 'Shared series');
@@ -146,6 +188,7 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(
         page.getByText(words.askedToJoin, { exact: true })
       ).toBeVisible();
+      await expect.poll(() => service.previewReads).toBeGreaterThan(0);
       await expect(
         shared.getByText(words.joinRequested, { exact: true })
       ).toBeVisible();
@@ -158,9 +201,12 @@ for (const { locale, messages } of LANGUAGES) {
     test('says Add to calendar failed in the interface language', async ({
       page,
     }) => {
-      await page.route('**/events/*/copy', (route) =>
-        route.fulfill({ status: 500, json: {} })
-      );
+      await stubServices(page);
+      let copies = 0;
+      await page.route('**/events/*/copy', (route) => {
+        copies += 1;
+        return route.fulfill({ status: 500, json: {} });
+      });
       await page.goto(fixture);
 
       const shared = await openCard(page, 'Shared series');
@@ -170,6 +216,29 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(
         page.getByText(words.addToCalendarFailed, { exact: true })
       ).toBeVisible();
+      expect(copies).toBe(1);
     });
   });
 }
+
+test.describe("a mentioned meeting's card under a browser in another language", () => {
+  test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
+  // Class web-cal-interface-language: when this fails, the card writes a
+  // meeting's dates in the browser's language rather than the interface's.
+  test('writes dates in the interface language', async ({ page }) => {
+    const words = wordsIn(de).calendar;
+    await stubServices(page);
+    await page.goto(`${fixture}?language=de`);
+
+    const shared = await openCard(page, 'Shared series');
+    await expect(shared).toContainText(words.previewNotOnCalendar);
+    await expect(shared).toContainText(
+      await shortDate(page, '2030-01-03T15:00:00Z', 'de')
+    );
+    await expect(shared).not.toContainText(
+      await shortDate(page, '2030-01-03T15:00:00Z', 'en-US')
+    );
+    await expectNoEnglish(shared, de, FIXTURE_WORDS);
+  });
+});

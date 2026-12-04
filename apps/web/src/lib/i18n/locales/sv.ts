@@ -1661,6 +1661,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Öppna',
     previewEventGone: 'Den här händelsen har tagits bort eller ställts in.',
+    previewEventNoAccess: 'Du har inte åtkomst till den här händelsen',
+    previewSignedInAs: 'Inloggad som {{email}}',
     askToJoin: 'Be om att delta',
     joinRequested: 'Förfrågan skickad',
     joinInvited: 'Inbjuden',

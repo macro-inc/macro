@@ -1683,6 +1683,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Öffnen',
     previewEventGone: 'Dieser Termin wurde gelöscht oder abgesagt.',
+    previewEventNoAccess: 'Sie haben keinen Zugriff auf diesen Termin',
+    previewSignedInAs: 'Angemeldet als {{email}}',
     askToJoin: 'Teilnahme anfragen',
     joinRequested: 'Angefragt',
     joinInvited: 'Eingeladen',

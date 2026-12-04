@@ -660,6 +660,14 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
     itemPreviewEntity().type === 'calendar_event'
       ? t('calendar.previewEventGone')
       : `This ${itemNoun()} was deleted or doesn't exist.`;
+  const noAccessMessages = () =>
+    itemPreviewEntity().type === 'calendar_event'
+      ? {
+          title: t('calendar.previewEventNoAccess'),
+          signedIn: (email: string) =>
+            t('calendar.previewSignedInAs', { email }),
+        }
+      : undefined;
 
   // Derived state
   const canOpenInChat = createCallback(() => {
@@ -1235,7 +1243,11 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                   </div>
                 </Show>
                 {noAccessItem().access === 'no_access' ? (
-                  <Unauthorized compact noun={itemNoun()} />
+                  <Unauthorized
+                    compact
+                    noun={itemNoun()}
+                    messages={noAccessMessages()}
+                  />
                 ) : (
                   <NotFound message={deletedMessage()} />
                 )}

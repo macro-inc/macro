@@ -837,8 +837,8 @@ empty time closing an open editor, then the details, before the next click
 creates an event, a New York weekly series mapped as the grid maps it
 (`?series`, its occurrence without a zone, as the server sends it) naming
 the reader's weekday in UTC and New York, with its Original time only where
-the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps an
-imported meeting), and the phone hour gutter (`axis.html`, the real
+the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps some
+imported meetings), and the phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
 hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs
@@ -958,7 +958,9 @@ dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`),
 and the card a mentioned event opens on hover
 (`LexicalMarkdown/component/decorator/browser-test/event-mention.browser.e2e.ts`:
 where the viewer holds it, its schedule, Ask to join and Add to calendar
-with their toasts, and a deleted event). Parts they share with the email
+with their toasts, a deleted event and one the viewer can't open, and its
+dates under a browser in another language; the reference menu every item's
+card shares stays English). Parts they share with the email
 invitation card take an `english` option there (`inEnglishWhen`; Add to
 calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real

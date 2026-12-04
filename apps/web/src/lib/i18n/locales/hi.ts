@@ -1620,6 +1620,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'खोलें',
     previewEventGone: 'यह इवेंट हटा दिया गया या रद्द कर दिया गया।',
+    previewEventNoAccess: 'आपके पास इस इवेंट का एक्सेस नहीं है',
+    previewSignedInAs: '{{email}} के रूप में साइन इन किया है',
     askToJoin: 'शामिल होने का अनुरोध करें',
     joinRequested: 'अनुरोध भेजा गया',
     joinInvited: 'आमंत्रित',

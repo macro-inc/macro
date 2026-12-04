@@ -1662,6 +1662,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Åbn',
     previewEventGone: 'Denne begivenhed er slettet eller aflyst.',
+    previewEventNoAccess: 'Du har ikke adgang til denne begivenhed',
+    previewSignedInAs: 'Logget ind som {{email}}',
     askToJoin: 'Bed om at deltage',
     joinRequested: 'Anmodet',
     joinInvited: 'Inviteret',

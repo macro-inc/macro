@@ -1566,6 +1566,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Mở',
     previewEventGone: 'Sự kiện này đã bị xóa hoặc hủy.',
+    previewEventNoAccess: 'Bạn không có quyền truy cập sự kiện này',
+    previewSignedInAs: 'Đã đăng nhập với tên {{email}}',
     askToJoin: 'Xin tham gia',
     joinRequested: 'Đã gửi yêu cầu',
     joinInvited: 'Đã được mời',

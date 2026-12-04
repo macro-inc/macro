@@ -1671,6 +1671,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Openen',
     previewEventGone: 'Deze afspraak is verwijderd of geannuleerd.',
+    previewEventNoAccess: 'Je hebt geen toegang tot deze afspraak',
+    previewSignedInAs: 'Ingelogd als {{email}}',
     askToJoin: 'Vragen om deel te nemen',
     joinRequested: 'Gevraagd',
     joinInvited: 'Uitgenodigd',

@@ -1506,6 +1506,8 @@ export default {
     previewDateTime: '{{date}} {{time}}',
     previewOpen: '打开',
     previewEventGone: '此日程已被删除或取消。',
+    previewEventNoAccess: '你无权访问此日程',
+    previewSignedInAs: '已登录为 {{email}}',
     askToJoin: '请求加入',
     joinRequested: '已请求',
     joinInvited: '已受邀',

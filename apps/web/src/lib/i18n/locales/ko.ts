@@ -1559,6 +1559,8 @@ export default {
     previewDateTime: '{{date}} {{time}}',
     previewOpen: '열기',
     previewEventGone: '이 일정은 삭제되었거나 취소되었습니다.',
+    previewEventNoAccess: '이 일정에 액세스할 권한이 없습니다',
+    previewSignedInAs: '{{email}}(으)로 로그인됨',
     askToJoin: '참여 요청',
     joinRequested: '요청함',
     joinInvited: '초대됨',

@@ -1521,6 +1521,8 @@ export default {
     previewDateTime: '{{date}} {{time}}',
     previewOpen: 'เปิด',
     previewEventGone: 'กิจกรรมนี้ถูกลบหรือยกเลิกแล้ว',
+    previewEventNoAccess: 'คุณไม่มีสิทธิ์เข้าถึงกิจกรรมนี้',
+    previewSignedInAs: 'ลงชื่อเข้าใช้เป็น {{email}}',
     askToJoin: 'ขอเข้าร่วม',
     joinRequested: 'ส่งคำขอแล้ว',
     joinInvited: 'เชิญแล้ว',

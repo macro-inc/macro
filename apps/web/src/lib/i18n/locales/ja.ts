@@ -1566,6 +1566,8 @@ export default {
     previewDateTime: '{{date}} {{time}}',
     previewOpen: '開く',
     previewEventGone: 'この予定は削除またはキャンセルされました。',
+    previewEventNoAccess: 'この予定にアクセスする権限がありません',
+    previewSignedInAs: '{{email}}としてログイン中',
     askToJoin: '参加をリクエスト',
     joinRequested: 'リクエスト済み',
     joinInvited: '招待済み',

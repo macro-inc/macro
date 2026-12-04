@@ -1737,6 +1737,8 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Apri',
     previewEventGone: 'Questo evento è stato eliminato o annullato.',
+    previewEventNoAccess: 'Non hai accesso a questo evento',
+    previewSignedInAs: 'Accesso effettuato come {{email}}',
     askToJoin: 'Chiedi di partecipare',
     joinRequested: 'Richiesto',
     joinInvited: 'Invitato',
