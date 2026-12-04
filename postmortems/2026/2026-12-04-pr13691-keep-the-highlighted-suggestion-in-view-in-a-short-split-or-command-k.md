@@ -33,7 +33,7 @@ In a short Search split, or a very short Command K, the arrows could highlight a
 
 ## Fix
 
-The list scrolls its highlighted row into view whenever the row or the list's room changes, which also scrolls Command K's card when rows that fit the list are still cut off. Rows listed in the Search view take the room between their slot and the split's visible bottom, with no least room, so only the list scrolls and the split never does.
+When the rows fit the list but the nearest box clipping them is one a person can scroll (Command K's card), the list now scrolls its highlighted row into view through that box; a box that only hides what overflows it, such as a split, is still never scrolled for them. Rows listed in the Search view take the room between their slot and the split's visible bottom, with no least room, so only the list scrolls and the split never does.
 
 ## How it was found
 
