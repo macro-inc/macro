@@ -39,14 +39,20 @@ does; `ARCHITECTURE.md` is how the code is laid out and the rules it keeps;
 - Every commit on `main` pulls the remote's `main` with `--rebase`, then
   pushes. A pull that conflicts is aborted: the commits stay local, the owner
   is told once, and the next commit tries again.
-- New code takes effect when the agent restarts. A supervised agent restarts
-  itself after a landing (exit 75); a boot that comes up healthy (chat's
-  stream open and Macro answering) records its HEAD as the last good one,
-  which the supervisor rolls back to when boots keep failing. A boot that
-  can't hear for 3 minutes while Macro's services answer their health checks
-  exits as a failed one. While they don't, the boot keeps waiting and the 3
-  minutes start again once they do, so a Macro outage right after a landing
-  never rolls a correct landing back. A broken `tsconfig.json` doesn't fail a boot (the
+- New code takes effect when the agent restarts. A landing leaves a restart
+  pending (`state/run/heartbeat/restart.json`, so a crash doesn't forget it),
+  and a supervised agent restarts itself onto it (the restart marker) once no
+  wake, job or call is running: checked every minute, never within 10 minutes
+  of the last restart, and after 30 minutes even if something still runs,
+  logging what it cut off (`heartbeat/idle-restart.ts`). Landings made before
+  one restart share its boot, so a rollback after failed boots takes them all
+  back. A boot that comes up healthy (chat's stream open and Macro answering)
+  records its HEAD as the last good one, which the supervisor rolls back to
+  when boots keep failing. A boot that can't hear for 3 minutes while Macro's
+  services answer their health checks exits as a failed one. While they
+  don't, the boot keeps waiting and the 3 minutes start again once they do,
+  so a Macro outage right after a landing never rolls a correct landing back.
+  A broken `tsconfig.json` doesn't fail a boot (the
   script checker is made on first use), so it is never rolled back. Each
   process that makes a checker after it broke (a script, or the agent's first
   `describe`) fails until it is fixed; a checker the agent already made keeps
