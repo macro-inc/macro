@@ -43,6 +43,7 @@ const USER_ENTITY_TYPE: &str = "user";
 const WEBHOOK_ENTITY_TYPE: &str = "webhook";
 const AGENT_SESSION_ENTITY_TYPE: &str = "agent_session";
 const PASSWORD_ITEM_ENTITY_TYPE: &str = "password_item";
+const PASSWORD_CREDENTIAL_REQUEST_ENTITY_TYPE: &str = "password_credential_request";
 const AGENT_MAIL_MESSAGE_ENTITY_TYPE: &str = "agent_mail_message";
 
 /// Webhook event ingestion error.
@@ -441,21 +442,36 @@ pub(crate) fn normalized_user_event(
 }
 
 /// Normalize one vault fact addressed to a single account and remove its
-/// private routing field. The entity is the vault item; the recipient is the
-/// only audience.
+/// private routing field. The entity is the vault item, or the credential
+/// request for a request's own facts; the addressed agent is the only
+/// audience.
 pub(crate) fn normalized_password_event(
     event: &Event<PasswordTopicEvent>,
 ) -> Result<(NormalizedWebhookEvent, MacroUserIdStr<'static>), WebhookEventIngestionError> {
-    let (event_name, recipient, item_id) = match &event.event {
+    let (event_name, recipient, entity_type, entity_id) = match &event.event {
         PasswordTopicEvent::AccessRequestResolved(metadata) => (
             "passwords.access_request.resolved",
             metadata.recipient_user_id.clone(),
+            PASSWORD_ITEM_ENTITY_TYPE,
             metadata.item_id.to_string(),
         ),
         PasswordTopicEvent::CredentialChanged(metadata) => (
             "passwords.credential.changed",
             metadata.recipient_user_id.clone(),
+            PASSWORD_ITEM_ENTITY_TYPE,
             metadata.item_id.to_string(),
+        ),
+        PasswordTopicEvent::CredentialRequested(metadata) => (
+            "passwords.credential_request.created",
+            metadata.agent_user_id.clone(),
+            PASSWORD_CREDENTIAL_REQUEST_ENTITY_TYPE,
+            metadata.request_id.to_string(),
+        ),
+        PasswordTopicEvent::CredentialRequestAnswered(metadata) => (
+            "passwords.credential_request.answered",
+            metadata.recipient_user_id.clone(),
+            PASSWORD_CREDENTIAL_REQUEST_ENTITY_TYPE,
+            metadata.request_id.to_string(),
         ),
     };
     let mut broker_envelope = serde_json::to_value(event)?;
@@ -470,8 +486,8 @@ pub(crate) fn normalized_password_event(
             event.event_id,
             event.schema_version,
             event_name,
-            PASSWORD_ITEM_ENTITY_TYPE,
-            &item_id,
+            entity_type,
+            &entity_id,
             broker_envelope,
         ),
         recipient,

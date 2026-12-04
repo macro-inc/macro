@@ -24087,7 +24087,20 @@ export const ExecuteCode = z
     execution_id: z.union([z.string(), z.null()]).optional(),
     acting_as: z.enum(['requester', 'owner']),
     turn_id: z.string().uuid(),
-    source: z.string(),
+    source: z.union([z.string(), z.null()]).optional(),
+    revise: z
+      .union([
+        z
+          .object({
+            execution_id: z.string(),
+            edits: z.array(
+              z.object({ old_text: z.string(), new_text: z.string() }).strict()
+            ),
+          })
+          .strict(),
+        z.null(),
+      ])
+      .optional(),
     timeout_ms: z.number().int().gte(0).optional(),
   })
   .strict();

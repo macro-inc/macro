@@ -120,6 +120,7 @@ struct Actions {
     owner: MacroUserIdStr<'static>,
     archived: AtomicBool,
     prompter: Mutex<Option<TurnPrompter>>,
+    active_turn: Mutex<Option<agent_runtime_protocol::domain::action::AgentActionId>>,
     calls: Mutex<Vec<String>>,
     actors: Mutex<Vec<String>>,
     presentations: Mutex<Vec<ReviewId>>,
@@ -172,6 +173,7 @@ impl ReviewActions for Actions {
             owner: self.owner.clone(),
             archived: self.archived.load(Ordering::SeqCst),
             prompter: self.prompter.lock().unwrap().clone(),
+            active_turn: *self.active_turn.lock().unwrap(),
         })
     }
     async fn approvable(
@@ -293,6 +295,7 @@ impl Fixture {
             owner,
             archived: AtomicBool::new(false),
             prompter: Mutex::new(None),
+            active_turn: Mutex::new(None),
             calls: Mutex::default(),
             actors: Mutex::default(),
             presentations: Mutex::default(),
@@ -379,6 +382,22 @@ impl Fixture {
         .expect("review task completed")
     }
 }
+/// A review records the turn running when it was created, read from the
+/// session rather than the caller, and none when no turn is running; the
+/// record keeps it out of what it shows the app.
+#[tokio::test]
+async fn a_review_records_the_turn_running_when_it_was_created() {
+    let f = Fixture::new();
+    let draft = json!({"subject":"x", "body":"Hello", "to":[{"email":"ada@example.com"}]});
+    assert_eq!(f.create(vec![draft.clone()]).await.turn_id, None);
+    let turn = agent_runtime_protocol::domain::action::AgentActionId::mint();
+    *f.actions.active_turn.lock().unwrap() = Some(turn);
+    let record = f.create(vec![draft]).await;
+    assert_eq!(record.turn_id, Some(turn.as_uuid()));
+    let stored = f.store.get(f.session, record.id).await.unwrap();
+    assert_eq!(stored.turn_id, Some(turn.as_uuid()));
+}
+
 #[tokio::test]
 async fn owner_receipt_execution_and_archive_are_enforced_before_creation() {
     let f = Fixture::new();

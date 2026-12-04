@@ -82,7 +82,6 @@ function useTaskDuplicateMatches() {
         matchIds: matchesToDismiss.map((match) => match.id),
         otherDocumentIds: matchesToDismiss.map((match) => match.taskId),
       });
-      toast.success(plural ? 'Duplicates dismissed.' : 'Duplicate dismissed.');
     } catch {
       toast.failure(
         plural

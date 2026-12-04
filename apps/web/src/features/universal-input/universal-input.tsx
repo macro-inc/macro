@@ -69,7 +69,8 @@ function InputContent(props: {
   const inference = createInferenceSource(
     actions.taskDefinitions,
     surface,
-    telemetry.parent
+    telemetry.parent,
+    actions.eventTimeZone
   );
   onCleanup(inference.dispose);
   const controller = createUniversalInput({

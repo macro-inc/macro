@@ -9,6 +9,9 @@
   guest,
   macrod,
   harnessd,
+  # This tree's agent runtime, not the image's pinned release, so the test
+  # runs today's teammate on today's starter.
+  runtime,
 }:
 let
   # A prebuilt glibc binary as an agent would download it: generic loader,
@@ -121,6 +124,7 @@ pkgs.testers.runNixOSTest {
       dataDisk
     ];
     macro.box.macrod = macrod;
+    macro.box.agent.runtime = runtime;
     macro.box.harnessd.package = harnessd;
     virtualisation.memorySize = 4096;
     virtualisation.cores = 4;
@@ -140,6 +144,7 @@ pkgs.testers.runNixOSTest {
       dataDisk
     ];
     macro.box.macrod = macrod;
+    macro.box.agent.runtime = runtime;
     macro.box.harnessd.package = harnessd;
     virtualisation.memorySize = 4096;
     virtualisation.diskSize = 4096;
@@ -160,6 +165,7 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
+      agent.runtime = runtime;
       agentMode = true;
       dataDisk = null;
       # The guest's interactive tools are incidental to this node's checks.
@@ -225,6 +231,7 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
+      agent.runtime = runtime;
       dataDisk = null;
       enrollFrom = "file:/etc/macro-box-test/enrollment.json";
     };
@@ -483,6 +490,23 @@ pkgs.testers.runNixOSTest {
           agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")
           assert where() == ["X=300", "Y=300"], where()
 
+      with subtest("while a person drives, the agent keeps running and its DevTools refuse input only"):
+          agent.wait_for_unit("macro-agent-cdpgate.service")
+          agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version")
+          # Chromium's own port is the gate's alone.
+          agent.fail(f"{on_desktop} ${pkgs.bash}/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/9224'")
+          devtools = f"{on_desktop} ${pkgs.bun}/bin/bun ${./files/test-cdpgate-calls.ts} http://127.0.0.1:9223"
+          assert agent.succeed(devtools).strip() == "input=ok evaluate=ok screenshot=ok", "before a take-over"
+          agent.succeed("su - macro -s /bin/sh -c 'touch /run/macro-agent-screen/driver'")
+          agent.succeed("sleep 0.5")
+          assert agent.succeed(devtools).strip() == "input=refused evaluate=ok screenshot=ok", "while a person drives"
+          # Nothing freezes the agent: its slice isn't frozen, and its display (in it) answers.
+          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup/macro-agent.slice/cgroup.events")
+          agent.succeed(f"timeout 5 {on_desktop} ${pkgs.lib.getExe pkgs.xdotool} getmouselocation")
+          agent.succeed("rm /run/macro-agent-screen/driver")
+          agent.succeed("sleep 0.5")
+          assert agent.succeed(devtools).strip() == "input=ok evaluate=ok screenshot=ok", "after the hand-back"
+
       with subtest("the agent's clipboard round-trips on its desktop"):
           xclip = "${pkgs.lib.getExe pkgs.xclip}"
           agent.succeed(f"{on_desktop} sh -c 'printf clip-test | {xclip} -selection clipboard -loops 1' >/dev/null 2>&1 &")
@@ -540,8 +564,8 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
           agent.succeed("[ $(systemctl show macro-agent.service --property=User --value) = macro ]")
           agent.succeed("[ $(stat -c %U /home/macro/agent/workspace) = macro ]")
-          # The image's packages, with muppet and the SDK beside them.
-          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = ${nodes.agent.macro.box.agent.runtime}/node_modules ]")
+          # The runtime's packages, with muppet and the SDK beside them.
+          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = ${runtime}/node_modules ]")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/sdk/dist/src/macro.js")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/muppet/package.json")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/observability/src/core.ts")
