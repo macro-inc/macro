@@ -41,7 +41,7 @@ export function ComposerTitle(
         aria-multiline="false"
         autofocus={props.autofocus ?? !model.isEdit()}
         aria-label={t('calendar.composerTitle')}
-        placeholder={t('calendar.composerNewEvent')}
+        placeholder={t('calendar.newEvent')}
       />
     </TextField>
   );

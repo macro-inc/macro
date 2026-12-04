@@ -9,7 +9,7 @@ import { PhoneMenuTrigger } from '../../../components/composer/phone-menu/PhoneM
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
 import type { ComposerReminderOptions } from '../../../primitives/create-composer-reminders';
 import { createComposerReminders } from '../../../primitives/create-composer-reminders';
-import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
+import { formatReminderOffset } from '../../../utils/event-reminders';
 
 export function MobileComposerReminders(props: ComposerReminderOptions) {
   const menus = usePhoneComposerMenu();
@@ -23,7 +23,7 @@ export function MobileComposerReminders(props: ComposerReminderOptions) {
     <For each={reminders.offsets()}>
       {(offset) => (
         <PhoneMenuChoice
-          label={formatReminderOffsetInEnglish(offset)}
+          label={formatReminderOffset(offset)}
           selected={offset === selected()}
           disabled={props.minutes.includes(offset) && offset !== selected()}
           onChoose={() => {
@@ -44,8 +44,8 @@ export function MobileComposerReminders(props: ComposerReminderOptions) {
             <div class="min-w-0 flex-1">
               <PhoneMenuTrigger
                 menu="reminders"
-                title={formatReminderOffsetInEnglish(minutes)}
-                value={formatReminderOffsetInEnglish(minutes)}
+                title={formatReminderOffset(minutes)}
+                value={formatReminderOffset(minutes)}
                 disabled={props.disabled}
                 icon={
                   <Show when={index() === 0}>
@@ -59,7 +59,7 @@ export function MobileComposerReminders(props: ComposerReminderOptions) {
               variant="ghost"
               size="icon-lg"
               aria-label={t('calendar.removeNotification', {
-                offset: formatReminderOffsetInEnglish(minutes),
+                offset: formatReminderOffset(minutes),
               })}
               disabled={props.disabled}
               onClick={() => reminders.remove(index())}
