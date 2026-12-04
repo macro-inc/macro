@@ -18,7 +18,10 @@ import {
 } from '../components/element-properties';
 import { useArtifactLibrary } from '../context/artifact-library';
 import { staticImageReference } from '../core/artifact-document';
-import { sourceEditMessage } from '../core/artifact-source-edit';
+import {
+  type PickedElement,
+  sourceEditMessage,
+} from '../core/artifact-source-edit';
 import { sourceColors, stylesheetFontFamilies } from '../core/element-style';
 import {
   createArtifactEditing,
@@ -221,27 +224,35 @@ export function ArtifactEditor(props: {
                   </p>
                 }
               >
-                {(picked) => (
-                  <ElementProperties
-                    picked={picked()}
-                    source={editing.source()}
-                    fonts={fonts()}
-                    colors={colors()}
-                    onStyle={editing.setStyle}
-                    onAttribute={editing.setAttribute}
-                    onRetag={editing.retag}
-                    onDuplicate={editing.duplicate}
-                    onRemove={editing.remove}
-                    onReplaceImage={
-                      artifacts.images
-                        ? () => {
-                            replacing = editing.target();
-                            imageInput?.click();
-                          }
-                        : undefined
-                    }
-                  />
-                )}
+                {(picked) => {
+                  // The panel can update once more before it goes, as when
+                  // the slide changes: it keeps the element it last showed.
+                  const shown = createMemo<PickedElement>(
+                    (last) => editing.picked() ?? last,
+                    picked()
+                  );
+                  return (
+                    <ElementProperties
+                      picked={shown()}
+                      source={editing.source()}
+                      fonts={fonts()}
+                      colors={colors()}
+                      onStyle={editing.setStyle}
+                      onAttribute={editing.setAttribute}
+                      onRetag={editing.retag}
+                      onDuplicate={editing.duplicate}
+                      onRemove={editing.remove}
+                      onReplaceImage={
+                        artifacts.images
+                          ? () => {
+                              replacing = editing.target();
+                              imageInput?.click();
+                            }
+                          : undefined
+                      }
+                    />
+                  );
+                }}
               </Show>
               <ArtifactSourceField
                 label="HTML"
