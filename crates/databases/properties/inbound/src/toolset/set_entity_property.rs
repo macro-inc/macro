@@ -174,6 +174,7 @@ impl SetEntityProperty {
             return Ok(Some(SetPropertyValue::Date {
                 value: v,
                 has_time: self.date_has_time.unwrap_or(false),
+                time_zone: None,
             }));
         }
         if let Some(v) = &self.date_range_value {

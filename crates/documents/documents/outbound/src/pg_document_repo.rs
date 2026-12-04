@@ -884,6 +884,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             SET "uploaded" = true,
                 "contentState" = 'ready',
                 "contentLocation" = COALESCE("contentLocation", 'unknown'),
+                "contentFailure" = NULL,
                 "updatedAt" = NOW()
             WHERE id = $1
             "#,
@@ -907,7 +908,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
     ) -> Result<Option<DocumentContent>, Self::Err> {
         let Some(row) = sqlx::query(
             r#"
-            SELECT "contentState", "contentLocation"
+            SELECT "contentState", "contentLocation", "contentFailure"
             FROM "Document"
             WHERE id = $1
             LIMIT 1
@@ -922,8 +923,11 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
 
         let state: Option<String> = row.try_get("contentState")?;
         let location: Option<String> = row.try_get("contentLocation")?;
+        let failure: Option<String> = row.try_get("contentFailure")?;
 
-        Ok(state.and_then(|state| DocumentContent::from_db_columns(&state, location.as_deref())))
+        Ok(state.and_then(|state| {
+            DocumentContent::from_db_columns(&state, location.as_deref(), failure.as_deref())
+        }))
     }
 
     #[tracing::instrument(err, skip(self, content))]
@@ -940,6 +944,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             SET "uploaded" = $2,
                 "contentState" = $3,
                 "contentLocation" = $4,
+                "contentFailure" = $5,
                 "updatedAt" = NOW()
             WHERE id = $1
             "#,
@@ -948,6 +953,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         .bind(uploaded)
         .bind(content.state_db_value())
         .bind(content.location_db_value())
+        .bind(content.failure_db_value())
         .execute(&self.pool)
         .await?;
 
@@ -971,6 +977,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             SET "uploaded" = TRUE,
                 "contentState" = $2,
                 "contentLocation" = $3,
+                "contentFailure" = $5,
                 "updatedAt" = $4
             WHERE id = $1 AND NOT "uploaded"
             "#,
@@ -978,6 +985,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             content.state_db_value(),
             content.location_db_value(),
             edited_at.naive_utc(),
+            content.failure_db_value(),
         )
         .execute(&self.pool)
         .await?;

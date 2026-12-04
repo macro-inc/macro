@@ -11,6 +11,7 @@ ai_tools = ["email_core/ai_tools", "soup_types/schema", "soup_core/ai_tools"]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 bot_id = { workspace = true }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 cowlike = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 entity_kind = { workspace = true }

@@ -64,9 +64,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/trigger.rs`: turns channel/webhook triggers into sessions.
 - `src/pull_request_archive.rs`: consumes `macro.github_pull_requests` (group
   `agent-harness-pull-request-archive`) and auto-archives sessions whose
-  linked pull requests finished (`agent_session_core::auto_archive`), and
-  ends their work registrations first
-  (`agent_session_core::work_registration`).
+  linked pull requests finished (`agent_session_core::auto_archive`).
 - `src/internal_mcp.rs`: the internal MCP server exposed to running sessions.
   Each call runs in an `internal_mcp.call_tool` span parented from the
   request's `_meta` trace context, which the in-process agent sends

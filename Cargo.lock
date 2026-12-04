@@ -7867,6 +7867,7 @@ dependencies = [
  "sqs_worker",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tower-http",
  "tracing",
@@ -13172,6 +13173,7 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
+ "mockall",
  "redis",
  "reqwest 0.13.4",
  "serde",
@@ -13597,6 +13599,7 @@ dependencies = [
 name = "graphql_email"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "async-graphql",
  "chrono",
  "email_core",
@@ -13752,6 +13755,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
+ "chrono-tz",
  "entity_access_core",
  "entity_kind",
  "futures",
@@ -13772,20 +13776,10 @@ dependencies = [
 name = "graphql_registered_work"
 version = "0.1.0"
 dependencies = [
- "agent_session_core",
  "async-graphql",
- "async-stream",
- "attention_feed_core",
- "chrono",
- "entity_kind",
  "futures",
  "graphql_common",
  "graphql_soup",
- "macro_user_id",
- "soup_realtime_core",
- "tokio",
- "tracing",
- "uuid",
  "workspace-hack",
 ]
 
@@ -13818,6 +13812,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
+ "chrono-tz",
  "email_core",
  "email_inbound",
  "entity_access_core",
@@ -13939,6 +13934,7 @@ name = "grouping_types"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "serde",
  "utoipa",
  "uuid",
@@ -21311,6 +21307,7 @@ dependencies = [
  "anyhow",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "entity_access_core",
  "entity_kind",
@@ -21424,6 +21421,7 @@ name = "properties_types"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "schemars 1.2.1",
  "serde",
@@ -25033,6 +25031,7 @@ dependencies = [
  "call_core",
  "channels_core",
  "chrono",
+ "chrono-tz",
  "cool_asserts",
  "cowlike",
  "crm_core",
@@ -25125,6 +25124,7 @@ dependencies = [
  "anyhow",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "cowlike",
  "document_sub_type",
  "email_core",

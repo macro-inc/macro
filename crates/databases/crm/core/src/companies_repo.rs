@@ -467,24 +467,19 @@ pub trait CompaniesRepository:
     ) -> impl Future<Output = Result<Vec<String>, CrmError>> + Send;
 
     /// Reverses [`populate_contact`] for one `(link_id, email)`: drops the
-    /// matching `crm_contact_sources` row, then `crm_contacts` if no other
-    /// source rows remain for that contact, then `crm_companies` (cascading
-    /// to `crm_domains`) if no other contact rows remain for that company
-    /// **and** the company has `email_sync = true`. Companies with
-    /// `email_sync = false` are kept because that flag is an explicit
-    /// team-side opt-out (the team turned off email sharing for this
-    /// company) — preserving the row makes the choice survive a link
-    /// teardown so a future populate doesn't re-discover the company
-    /// in a "default sync = true" state.
+    /// matching `crm_contact_sources` row and deletes what
+    /// [`depopulate_link_in_team`] would for that one person, by the same
+    /// rule (`mailbox_removal/qualify.sql`). The contact goes when the link
+    /// was their only source and nobody made, edited, noted, favorited, set
+    /// a reminder on, shared by rule or referenced them or their company.
+    /// The company (cascading to `crm_domains`) goes with its last contact
+    /// when nobody worked on it either. Archived companies and companies
+    /// with `email_sync = false` stay with their people: that flag is the
+    /// team's explicit opt-out, and keeping the row makes the choice survive
+    /// a teardown so a future populate doesn't re-discover the company in a
+    /// "default sync = true" state. Whoever stays loses only this source.
     ///
-    /// Source and contact rows are derived data and are always cleaned
-    /// up regardless of the company's `email_sync` — except rows with
-    /// `manually_created = TRUE` (user-created via
-    /// [`create_contact_for_company`] / [`create_company_for_team`]),
-    /// which are never deleted by this teardown.
-    ///
-    /// [`create_contact_for_company`]: CompaniesRepository::create_contact_for_company
-    /// [`create_company_for_team`]: CompaniesRepository::create_company_for_team
+    /// [`depopulate_link_in_team`]: CompaniesRepository::depopulate_link_in_team
     ///
     /// The whole cascade runs in a single transaction that begins by
     /// acquiring the same advisory lock [`populate_contact`] takes (key
@@ -569,7 +564,7 @@ pub trait CompaniesRepository:
     /// Returns the team id that `macro_id` belongs to. When the user is on
     /// multiple teams the highest-privileged role wins (Postgres orders the
     /// `team_role` enum as `member < admin < owner`), matching the
-    /// behavior of `entity_access::ports::get_user_team`. Returns
+    /// behavior of `entity_access_core::ports::get_user_team`. Returns
     /// `Ok(None)` when the user has no team membership.
     fn get_team_id_for_user(
         &self,

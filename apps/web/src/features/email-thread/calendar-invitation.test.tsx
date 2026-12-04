@@ -2,8 +2,10 @@ import {
   DEFAULT_GUEST_POLICY,
   NO_VIEWER_CAPABILITIES,
 } from '@app/features/calendar/types';
+import { UserContextProvider } from '@core/context/user';
 import type { InvitationResolution } from '@service-email/generated/schemas/invitationResolution';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { type Accessor, createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarInvitation } from '../email-message/core/calendar-invitation';
@@ -12,6 +14,18 @@ import {
   invitationFixtures,
 } from '../email-message/core/calendar-invitation-fixtures';
 import { EmailCalendarInvitation } from './calendar-invitation';
+
+/** The providers the thread view mounts for Connect calendar's inbox list. */
+function InvitationHost(props: { children?: JSX.Element }) {
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <UserContextProvider>{props.children}</UserContextProvider>
+    </QueryClientProvider>
+  );
+}
+
+const mount = (ui: () => JSX.Element) =>
+  render(ui, { wrapper: InvitationHost });
 
 const calendarUi = vi.hoisted(() => ({
   addSharedEvent: true,
@@ -153,7 +167,7 @@ describe('email invitation production host', () => {
     const [failed, setFailed] = createSignal(false);
     queryState.failed = failed;
     queryState.data = { [`message:${invitationFixture.id}`]: wire };
-    render(() => (
+    mount(() => (
       <EmailCalendarInvitation
         threadId="thread"
         messageId="message"
@@ -199,7 +213,7 @@ describe('email invitation production host', () => {
           time_zone: 'America/Los_Angeles',
         },
       };
-      render(() => (
+      mount(() => (
         <EmailCalendarInvitation
           threadId="thread"
           messageId="message"
@@ -219,7 +233,7 @@ describe('forwarded event email', () => {
   const shared = invitationFixtures.shared;
   const key = `message:${shared.id}`;
   const renderShared = () =>
-    render(() => (
+    mount(() => (
       <EmailCalendarInvitation
         threadId="thread"
         messageId="message"
@@ -313,7 +327,7 @@ it('leaves before opening the calendar so a dialog around the card can close fir
   queryState.failed = () => false;
   queryState.data = { [`message:${invitationFixture.id}`]: wire };
   const order: string[] = [];
-  render(() => (
+  mount(() => (
     <EmailCalendarInvitation
       threadId="thread"
       messageId="message"
@@ -332,7 +346,7 @@ it('asks for a new split when Open in calendar is shift-clicked', () => {
   queryState.failed = () => false;
   queryState.data = { [`message:${invitationFixture.id}`]: wire };
   const opened: (boolean | undefined)[] = [];
-  render(() => (
+  mount(() => (
     <EmailCalendarInvitation
       threadId="thread"
       messageId="message"

@@ -6,17 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 async-graphql = { workspace = true }
-async-stream = { workspace = true }
-chrono = { workspace = true }
 futures = { workspace = true }
 graphql_common = { workspace = true }
 graphql_soup = { workspace = true }
-macro_user_id = { workspace = true }
-entity_kind = { workspace = true }
-soup_realtime_core = { workspace = true }
-tokio = { workspace = true, features = ["macros", "sync", "time"] }
-tracing = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
-attention_feed_core = {workspace = true, default-features = false}
-agent_session_core = {workspace = true, default-features = false}

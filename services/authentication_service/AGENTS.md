@@ -211,8 +211,10 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   provisional: a code request or SSO sign-in without `is_agent` reverts it
   (`revert_unconfirmed_agent`) until a key exists, setup is confirmed, or an
   agent invite is pending.
-- `POST /user/agent_setup` joins the inviting team and replaces the
-  `Agent signup` API key. It is repeatable until `tutorialComplete` is true.
+- `POST /user/agent_setup` joins the inviting team and mints the
+  `Agent signup` API key when the account holds none. A repeat keeps that key
+  (the agent may be using it) and answers without `api_key`; only
+  `?rotate=true` replaces it. It is repeatable until `tutorialComplete` is true.
 - `POST /user/profile_picture/file` reserves an SFS upload for API-key callers,
   since `static_file_service` cannot check keys. It caps a picture at 16 MB and a
   user at 20 uploads an hour, and signs the declared size into the upload URL so
@@ -232,7 +234,7 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   tracks the referral before the session starts
   (`src/service/user/email_code_signup.rs`). Never grant anything on the code
   request alone.
-- `POST /user/agent_setup` refuses an agent's program or a bot (`middleware::refuse_program_agent_setup`, 403): it returns the agent account's lasting API key and replaces the old one. The operator finishes setup in the browser, signed in as the agent.
+- `POST /user/agent_setup` refuses an agent's program or a bot (`middleware::refuse_program_agent_setup`, 403): it returns the agent account's lasting API key, and with `rotate` revokes the old one. The operator finishes setup in the browser, signed in as the agent.
 - `POST /link/gmail` and `POST /link/github` refuse an agent's program or a bot (`middleware::refuse_program_link`, 403): the consent URL they return works in any browser, and whoever finishes it gets a sign-in on this account. A person links in Settings. The callback is not bound to the browser that started the link; binding it is the deeper fix.
 - `GET /jwt/macro_api_token` refuses a program (`macro_authorization::is_program_run`, 403): it would turn a run's minute-long credential into an hour-long token the model can read. A person's session or API key still exchanges.
 - Match Google link email display names without ASCII case sensitivity: FusionAuth preserves Google's capitalization, while Macro normalizes email addresses. Keep refresh, token lookup, removal, and grant relocation consistent.

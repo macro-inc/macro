@@ -77,6 +77,7 @@ fn calendar_date(date: NaiveDate, zone: Tz) -> anyhow::Result<SetPropertyValue> 
     Ok(SetPropertyValue::Date {
         value,
         has_time: false,
+        time_zone: None,
     })
 }
 

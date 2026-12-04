@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
+test-utils = ["dep:mockall"]
 default = ["link", "sync"]
 installation_claims = []
 link = ["dep:entity_access_core"]
@@ -44,6 +45,7 @@ upstream_error = { workspace = true, default-features = false }
 url = { workspace = true }
 uuid = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
+mockall = { workspace = true, optional = true }
 
 [dev-dependencies]
 document_sub_type = { workspace = true, default-features = true }

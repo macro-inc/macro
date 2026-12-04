@@ -67,10 +67,7 @@ fn lock_timeout_as_contended(error: CrmError) -> CrmError {
 /// how far its teardown cascades.
 struct DepopulateTarget {
     contact_id: Uuid,
-    contact_manually_created: bool,
     company_id: Option<Uuid>,
-    email_sync: bool,
-    company_manually_created: bool,
 }
 
 /// PostgreSQL-backed [`CompaniesRepository`].
@@ -665,10 +662,7 @@ impl CompaniesRepositoryImpl {
             r#"
             SELECT
                 ct.id AS contact_id,
-                ct.manually_created AS "contact_manually_created!",
-                co.id AS "company_id?",
-                COALESCE(co.email_sync, TRUE) AS "email_sync!",
-                COALESCE(co.manually_created, FALSE) AS "company_manually_created!"
+                co.id AS "company_id?"
             FROM crm_contact_emails ce
             JOIN crm_contacts ct ON ct.id = ce.contact_id
             LEFT JOIN crm_companies co ON co.id = ct.company_id
@@ -1784,7 +1778,26 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             return Ok(outcome);
         }
 
-        // 1. Drop the per-link source row.
+        // Someone editing this person now works on them: lock the row, so
+        // the check below sees the edit or the edit waits for the teardown.
+        // Companies are locked above, in the order edits take.
+        sqlx::query!(
+            "SELECT id FROM crm_contacts WHERE id = $1 FOR UPDATE",
+            row.contact_id
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        // 1. What goes, by the rule a mailbox teardown uses, for this person
+        //    alone: they go when this mailbox was their only source and nobody
+        //    worked on them or their company, and their company goes with
+        //    its last person if nobody worked on it either.
+        let found = Self::qualify_in(&mut tx, *team_id, *link_id, false, Some(row.contact_id))
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        // 2. Drop the per-link source row.
         let source_result = sqlx::query!(
             r#"
             DELETE FROM crm_contact_sources
@@ -1803,91 +1816,33 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             gate.resume.notified().await;
         }
 
-        // 2. Manually created or edited contacts are user data. Their
-        //    source rows may be removed, but the contact survives teardown.
-        if row.contact_manually_created {
-            tx.commit()
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            return Ok(outcome);
+        // 3. Delete the person, then the company (crm_domains cascades).
+        if found.contacts.contains(&row.contact_id) {
+            let contact_result = sqlx::query!(
+                r#"DELETE FROM crm_contacts WHERE id = $1 AND manually_created = FALSE"#,
+                row.contact_id,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            outcome.contact_deleted = contact_result.rows_affected() > 0;
+            if outcome.contact_deleted {
+                Self::record_contact_matching_change(&mut tx, *team_id, row.contact_id).await?;
+            }
         }
-
-        //    Otherwise keep the contact iff any other link in the team
-        //    still references it.
-        let other_sources = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS(
-                SELECT 1 FROM crm_contact_sources WHERE contact_id = $1 LIMIT 1
-            ) AS "exists!"
-            "#,
-            row.contact_id,
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        if other_sources {
-            tx.commit()
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            return Ok(outcome);
-        }
-
-        let contact_result = sqlx::query!(
-            r#"DELETE FROM crm_contacts WHERE id = $1 AND manually_created = FALSE"#,
-            row.contact_id,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        outcome.contact_deleted = contact_result.rows_affected() > 0;
-        if outcome.contact_deleted {
-            Self::record_contact_matching_change(&mut tx, *team_id, row.contact_id).await?;
-        }
-
-        // 3. Company-less contacts have nothing more to tear down. Keep
-        //    killswitched companies — dropping would erase the
-        //    opt-out and a future populate would recreate as enabled.
-        //    Manually created companies are likewise user data and
-        //    survive teardown even when empty.
-        let Some(company_id) = row
+        if let Some(company_id) = row
             .company_id
-            .filter(|_| row.email_sync && !row.company_manually_created)
-        else {
-            tx.commit()
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            return Ok(outcome);
-        };
-
-        let other_contacts = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS(
-                SELECT 1 FROM crm_contacts WHERE company_id = $1 LIMIT 1
-            ) AS "exists!"
-            "#,
-            company_id,
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        if other_contacts {
-            tx.commit()
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            return Ok(outcome);
-        }
-
-        // crm_domains cascades via FK.
-        let company_result =
-            sqlx::query!(r#"DELETE FROM crm_companies WHERE id = $1"#, company_id,)
-                .execute(&mut *tx)
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        outcome.company_deleted = company_result.rows_affected() > 0;
-        if outcome.company_deleted {
-            Self::record_company_matching_change(&mut tx, *team_id, company_id).await?;
+            .filter(|company| found.companies.contains(company))
+        {
+            let company_result =
+                sqlx::query!(r#"DELETE FROM crm_companies WHERE id = $1"#, company_id,)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            outcome.company_deleted = company_result.rows_affected() > 0;
+            if outcome.company_deleted {
+                Self::record_company_matching_change(&mut tx, *team_id, company_id).await?;
+            }
         }
 
         tx.commit()
@@ -1990,7 +1945,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // 1. What only this link added and nobody worked on, by the rule a
         //    removal uses. Archived companies stay with their people, as
         //    companies with email sync off always have.
-        let found = Self::qualify_in(&mut tx, *team_id, *link_id, false)
+        let found = Self::qualify_in(&mut tx, *team_id, *link_id, false, None)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let contacts_referenced = Self::has_contact_rule_references(&mut tx, *team_id).await?;

@@ -21,6 +21,7 @@ fn maps_email_view_to_soup_request() {
         filters: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -39,6 +40,7 @@ fn defaults_email_view_to_inbox() {
         filters: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -63,6 +65,7 @@ fn maps_soup_cursor_continuation() {
         email_view: Some(GraphqlEmailView::Sent),
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     })
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -84,6 +87,7 @@ fn maps_notified_at_to_notified_soup_request() {
         filters: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -109,6 +113,7 @@ fn continues_a_notified_cursor_as_a_notified_request() {
         email_view: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     })
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -128,6 +133,7 @@ fn rejects_ascending_notified_at() {
         filters: None,
         sort_direction: Some(GraphqlSortDirection::Asc),
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![]);
 
@@ -148,6 +154,7 @@ fn rejects_grouped_notified_at() {
         limit: None,
         sort_method: Some(GraphqlSimpleSortMethod::NotifiedAt),
         filters: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id());
 
@@ -165,6 +172,7 @@ fn maps_touched_by_me_to_touched_soup_request() {
         filters: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -196,6 +204,7 @@ fn continues_a_touched_cursor_as_a_touched_request() {
         email_view: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     })
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -215,6 +224,7 @@ fn rejects_ascending_touched_by_me_initial_and_continued() {
         filters: None,
         sort_direction: Some(GraphqlSortDirection::Asc),
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![]);
     let continued = SoupInput::Continuation(SoupContinuationInput {
@@ -223,6 +233,7 @@ fn rejects_ascending_touched_by_me_initial_and_continued() {
         email_view: None,
         sort_direction: Some(GraphqlSortDirection::Asc),
         channel_reads: None,
+        time_zone: None,
     })
     .into_request(test_macro_user_id(), vec![]);
 
@@ -244,6 +255,7 @@ fn rejects_grouped_touched_by_me() {
         limit: None,
         sort_method: Some(GraphqlSimpleSortMethod::TouchedByMe),
         filters: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id());
 
@@ -264,6 +276,7 @@ fn maps_initial_grouped_input() {
         limit: Some(42),
         sort_method: Some(GraphqlSimpleSortMethod::UpdatedAt),
         filters: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id())
     .unwrap();
@@ -296,6 +309,7 @@ fn maps_grouped_cursor_continuation() {
         },
         group_key: "document".to_owned(),
         cursor: cursor.to_string(),
+        time_zone: None,
     })
     .into_request(test_macro_user_id())
     .unwrap();
@@ -389,6 +403,7 @@ fn date_range_grouping_preserves_custom_keys_and_timestamp_sorting() {
         limit: Some(25),
         sort_method: Some(GraphqlSimpleSortMethod::UpdatedAt),
         filters: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id())
     .unwrap();
@@ -415,6 +430,7 @@ fn property_sort_keeps_null_position_without_a_query_context() {
         filters: None,
         sort_direction: Some(GraphqlSortDirection::Asc),
         channel_reads: None,
+        time_zone: None,
     }))
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -438,6 +454,7 @@ fn property_sort_keeps_null_position_without_a_query_context() {
         email_view: None,
         sort_direction: None,
         channel_reads: None,
+        time_zone: None,
     })
     .into_request(test_macro_user_id(), vec![])
     .unwrap();
@@ -445,7 +462,7 @@ fn property_sort_keeps_null_position_without_a_query_context() {
         panic!("expected property cursor")
     };
     assert!(
-        matches!(query.sort_method(), DynamicSort::Property { property_definition_id, direction: SoupSortDirection::Asc } if *property_definition_id == definition)
+        matches!(query.sort_method(), DynamicSort::Property { property_definition_id, direction: SoupSortDirection::Asc, whole_days_in: None } if *property_definition_id == definition)
     );
     assert_eq!(query.vals().1.unwrap().key(), None);
 }
@@ -462,6 +479,7 @@ fn channel_reads_default_to_the_replica_and_follow_each_page() {
             filters: None,
             sort_direction: None,
             channel_reads,
+            time_zone: None,
         }))
     };
     let continuation = |channel_reads| {
@@ -471,6 +489,7 @@ fn channel_reads_default_to_the_replica_and_follow_each_page() {
             email_view: None,
             sort_direction: None,
             channel_reads,
+            time_zone: None,
         })
     };
 
@@ -510,10 +529,151 @@ fn maps_spam_and_trash_email_views_to_their_folders() {
             email_view: Some(view),
             sort_direction: None,
             channel_reads: None,
+            time_zone: None,
         })
         .into_request(test_macro_user_id(), vec![])
         .unwrap();
 
         assert_eq!(request.email_preview_view.to_string(), expected);
+    }
+}
+
+fn due_date_cursor(sort_zone: Option<chrono_tz::Tz>, filter_zone: &str) -> String {
+    use item_filters::ast::properties::{
+        DateRange, PropertiesLiteral, PropertyMatchValue, WholeDayZone,
+    };
+    let sort = DynamicSort::Property {
+        property_definition_id: Uuid::from_u128(18),
+        direction: SoupSortDirection::Asc,
+        whole_days_in: sort_zone,
+    };
+    Base64Str::encode_json(CursorWithValAndFilter {
+        id: Uuid::from_u128(1),
+        limit: 10,
+        val: pagination_types::CursorVal {
+            sort_type: sort,
+            last_val: sort.position(None, None, chrono::DateTime::default()),
+        },
+        filter: EntityFilterAst {
+            properties_filter: Some(std::sync::Arc::new(filter_ast::Expr::val(
+                PropertiesLiteral {
+                    property_definition_id: Uuid::from_u128(18),
+                    entity_type: None,
+                    value: PropertyMatchValue::DateRange(DateRange {
+                        start: None,
+                        end: None,
+                        whole_days_in: Some(WholeDayZone::new(filter_zone).unwrap()),
+                    }),
+                },
+            ))),
+            ..EntityFilterAst::default()
+        },
+    })
+    .type_erase()
+}
+
+fn zones_read(
+    query: &Query<Uuid, DynamicSort, EntityFilterAst>,
+) -> (Option<String>, Option<String>) {
+    use item_filters::ast::properties::{PropertiesLiteral, PropertyMatchValue};
+    let DynamicSort::Property { whole_days_in, .. } = query.sort_method() else {
+        panic!("expected a property sort")
+    };
+    let Some(filter_ast::Expr::Literal(PropertiesLiteral {
+        value: PropertyMatchValue::DateRange(range),
+        ..
+    })) = query.filter().properties_filter.as_deref()
+    else {
+        panic!("expected a date literal")
+    };
+    (
+        whole_days_in.map(|zone| zone.name().to_owned()),
+        range
+            .whole_days_in
+            .as_ref()
+            .map(|zone| zone.as_str().to_owned()),
+    )
+}
+
+#[test]
+fn each_page_reads_whole_days_in_the_zone_it_sends() {
+    for (time_zone, expected) in [
+        (
+            Some("America/Los_Angeles"),
+            Some("America/Los_Angeles".to_owned()),
+        ),
+        // A page without a zone reads by instant, whatever its cursor held.
+        (None, None),
+    ] {
+        let request = SoupInput::Continuation(SoupContinuationInput {
+            cursor: due_date_cursor(Some(chrono_tz::Europe::Berlin), "Europe/Berlin"),
+            expand: None,
+            email_view: None,
+            sort_direction: None,
+            channel_reads: None,
+            time_zone: time_zone.map(str::to_owned),
+        })
+        .into_request(test_macro_user_id(), vec![])
+        .unwrap();
+        let SoupQuery::Property(query) = request.cursor else {
+            panic!("expected property cursor")
+        };
+        assert_eq!(zones_read(&query), (expected.clone(), expected));
+    }
+}
+
+#[test]
+fn grouped_pages_read_whole_days_in_the_zone_they_send() {
+    let initial = GroupedSoupInput::Initial(Box::new(GroupedSoupInitialInput {
+        sort_property_definition_id: Some(ID::from(Uuid::from_u128(18).to_string())),
+        sort_direction: Some(GraphqlSortDirection::Asc),
+        group_by: date_range_input(),
+        limit: Some(25),
+        sort_method: Some(GraphqlSimpleSortMethod::Property),
+        filters: None,
+        time_zone: Some("Pacific/Auckland".to_owned()),
+    }))
+    .into_request(test_macro_user_id())
+    .unwrap();
+    let (_, ranges) = initial.grouping.field.date_ranges().unwrap();
+    assert_eq!(ranges.whole_days_in, Some(chrono_tz::Pacific::Auckland));
+    assert!(matches!(
+        initial.cursor.sort_method(),
+        DynamicSort::Property {
+            whole_days_in: Some(chrono_tz::Pacific::Auckland),
+            ..
+        }
+    ));
+
+    let continued = GroupedSoupInput::Continuation(GroupedSoupContinuationInput {
+        group_by: date_range_input(),
+        group_key: "review-window".to_owned(),
+        cursor: due_date_cursor(None, "UTC"),
+        time_zone: Some("Europe/Berlin".to_owned()),
+    })
+    .into_request(test_macro_user_id())
+    .unwrap();
+    let (_, ranges) = continued.grouping.field.date_ranges().unwrap();
+    assert_eq!(ranges.whole_days_in, Some(chrono_tz::Europe::Berlin));
+    let berlin = Some("Europe/Berlin".to_owned());
+    assert_eq!(zones_read(&continued.cursor), (berlin.clone(), berlin));
+}
+
+#[test]
+fn a_time_zone_the_tz_database_does_not_know_is_rejected() {
+    for time_zone in ["Mars/Olympus_Mons", "PST8PDT'; --", ""] {
+        let result = SoupInput::Initial(Box::new(SoupInitialInput {
+            limit: None,
+            expand: None,
+            sort_method: None,
+            sort_property_definition_id: None,
+            email_view: None,
+            filters: None,
+            sort_direction: None,
+            channel_reads: None,
+            time_zone: Some(time_zone.to_owned()),
+        }))
+        .into_request(test_macro_user_id(), vec![]);
+        assert!(result.is_err(), "{time_zone:?}");
     }
 }

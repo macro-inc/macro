@@ -790,6 +790,11 @@ where
             }
         };
 
+        let writer_zone = match &value {
+            Some(SetPropertyValue::Date { time_zone, .. }) => *time_zone,
+            _ => None,
+        };
+
         // Validate property options at service layer (before upserting)
         let option_ids = extract_option_ids_from_property_value(&property_value);
         if entity_type == EntityType::Initiative
@@ -878,6 +883,7 @@ where
                 property_definition_id,
                 property_value,
                 source.as_ref(),
+                writer_zone,
             )
             .await?;
 

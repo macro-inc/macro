@@ -158,6 +158,7 @@ pub async fn handler(
             &filter,
             conversion_timeout(&from_file_type, &to_file_type),
         )
+        .await
         .map_err(|e| {
             tracing::error!(error=?e, job_id=%job_id, "conversion failed");
             (

@@ -22,6 +22,15 @@ pub(crate) type ChannelSettings =
     notification_core::channel_settings::ChannelNotificationSettingsService<
         notification_outbound::channel_settings::PgChannelNotificationSettingsRepository,
     >;
+pub(crate) type AgentSessionSettings =
+    notification_core::agent_session_settings::AgentSessionNotificationSettingsService<
+        notification_outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository,
+        crate::ping::outbound::entity_access::EntityAccessLinks<
+            entity_access_core::service::EntityAccessServiceImpl<
+                entity_access_outbound::PgAccessRepository,
+            >,
+        >,
+    >;
 
 #[derive(Clone, FromRef)]
 pub struct ApiContext {
@@ -30,6 +39,7 @@ pub struct ApiContext {
     pub item_preferences: ItemPreferences,
     pub channel_settings: ChannelSettings,
     pub section_settings: SectionSettings,
+    pub(crate) agent_session_settings: AgentSessionSettings,
     pub db: PgPool,
     pub sns_client: Arc<sns_client::SNS>,
     pub config: Arc<Config>,

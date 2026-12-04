@@ -21,7 +21,8 @@ use github_core::service::InstallationTokenService;
 mod test;
 
 const GITHUB_API_BASE_URL: &str = "https://api.github.com";
-const READ_PERMISSIONS: &[(&str, &str)] = &[("pull_requests", "read")];
+// GitHub requires contents access for the diff representation, even when PR metadata is readable.
+const READ_PERMISSIONS: &[(&str, &str)] = &[("pull_requests", "read"), ("contents", "read")];
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// GitHub REST adapter for a pull request's diff.

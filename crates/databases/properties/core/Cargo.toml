@@ -15,6 +15,7 @@ activity_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 entity_access_core = { workspace = true, default-features = false  }
 macro_event_broker_core = { workspace = true, default-features = false }

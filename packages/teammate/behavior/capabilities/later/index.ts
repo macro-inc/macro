@@ -282,11 +282,14 @@ const report = async (
     if (digest === undefined) throw new Error(`taskId: no task ${taskId}`);
     if (finalOf(digest) !== undefined || finished(digest))
       throw new Error(`${taskId} is already finished`);
-    // A blocker after an answer is news, even word for word: compare with
-    // what was said since the last answer only.
+    // A milestone after an answer is news: compare with what was said since
+    // the last answer only. A blocker said again word for word is not, even
+    // after one: the message that resumed the job wasn't an answer to it
+    // (any message in its conversation resumes it), so it is kept back and
+    // the job waits on the post it repeats.
     const since = digest.answers.at(-1)?.at;
     const earlier =
-      since === undefined
+      since === undefined || kind === 'blocker'
         ? digest.reports
         : digest.reports.filter(
             ({ at: when }) =>

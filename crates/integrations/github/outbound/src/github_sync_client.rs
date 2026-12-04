@@ -81,7 +81,7 @@ impl GithubSyncClientImpl {
     }
 
     #[cfg(test)]
-    fn with_api_base_url(api_base_url: String) -> Self {
+    pub(super) fn with_api_base_url(api_base_url: String) -> Self {
         Self {
             client: build_client(),
             api_base_url: Some(api_base_url),

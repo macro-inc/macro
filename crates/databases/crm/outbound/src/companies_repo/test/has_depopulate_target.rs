@@ -45,16 +45,17 @@ async fn true_only_for_a_contact_on_a_tracked_domain(pool: PgPool) -> anyhow::Re
     Ok(())
 }
 
-/// A contact no link sources is still a target: `depopulate_contact`
-/// deletes it as an orphan even when the calling link never contributed it.
+/// A contact no link sources is still a target, but `depopulate_contact`
+/// keeps it: a mailbox's teardown takes only what that mailbox added, and a
+/// person left without sources is one somebody worked on.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn agrees_with_depopulate_contact(pool: PgPool) -> anyhow::Result<()> {
+async fn a_target_no_mailbox_sources_is_kept(pool: PgPool) -> anyhow::Result<()> {
     let team_id = Uuid::now_v7();
     let owner_id = "macro|owner@owner.test";
     seed_team(&pool, team_id, owner_id).await?;
     let link_id = insert_email_link(&pool, owner_id, "user@macro.com").await?;
     let company_id = insert_company(&pool, team_id, true, &["acme.test"]).await?;
-    insert_contact(&pool, company_id, "orphan@acme.test").await?;
+    let orphan = insert_contact(&pool, company_id, "orphan@acme.test").await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     assert!(
@@ -64,18 +65,12 @@ async fn agrees_with_depopulate_contact(pool: PgPool) -> anyhow::Result<()> {
     let outcome = repo
         .depopulate_contact(&team_id, &link_id, "acme.test", "orphan@acme.test")
         .await?;
-    assert!(outcome.contact_deleted);
-    assert!(outcome.company_deleted);
-
-    assert!(
-        !repo
-            .has_depopulate_target(&team_id, "acme.test", "orphan@acme.test")
-            .await?
-    );
-    let outcome = repo
-        .depopulate_contact(&team_id, &link_id, "acme.test", "orphan@acme.test")
-        .await?;
     assert!(!outcome.removed_anything());
+    assert!(
+        repo.get_contact_for_team(&team_id, &orphan, true)
+            .await?
+            .is_some()
+    );
     Ok(())
 }
 

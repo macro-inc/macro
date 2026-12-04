@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 schemars = { workspace = true }
 serde = { workspace = true }

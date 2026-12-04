@@ -6,7 +6,9 @@ use graphql_common::{parse_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use super::{EmailMutationService, EmailThreadMutationOutput, mutation_error, reload_thread};
+use super::{
+    EmailMutationService, EmailThreadMutationOutput, mutation_error, reload_thread, run_on_own_task,
+};
 
 const MAX_FOLDER_THREADS: usize = 32;
 
@@ -86,34 +88,43 @@ pub(super) async fn set_folder_states<S: EmailMutationService, O: EmailThreadMut
         EmailThreadFolderField::Junk => MailboxAction::Junk(input.value),
         EmailThreadFolderField::Trashed => MailboxAction::Trashed(input.value),
     };
-    let service = ctx.data::<Arc<S>>()?;
-    let mut outcomes = Vec::with_capacity(thread_ids.len());
-    let mut processed = HashSet::new();
-    let mut first_error = None;
+    let service = Arc::clone(ctx.data::<Arc<S>>()?);
+    let writer = user_id.clone();
+    let (written, first_error) = run_on_own_task(async move {
+        let mut written = Vec::with_capacity(thread_ids.len());
+        let mut processed = HashSet::new();
+        let mut first_error = None;
 
-    // Each domain call authorizes and writes one thread through its inbox.
-    // Serial writes avoid competing for the same provider mailbox lock.
-    for thread_id in thread_ids {
-        if !processed.insert(thread_id) {
-            continue;
+        // Each domain call authorizes and writes one thread through its inbox.
+        // Serial writes avoid competing for the same provider mailbox lock.
+        for thread_id in thread_ids {
+            if !processed.insert(thread_id) {
+                continue;
+            }
+            let error = service
+                .set_email_thread_state(writer.clone(), thread_id, action.clone())
+                .await
+                .err()
+                .map(|error| {
+                    let error = mutation_error(&error);
+                    let message = error.message.clone();
+                    first_error.get_or_insert(error);
+                    message
+                });
+            written.push((thread_id, error));
         }
-        let error = service
-            .set_email_thread_state(user_id.clone(), thread_id, action.clone())
-            .await
-            .err()
-            .map(|error| {
-                let error = mutation_error(&error);
-                let message = error.message.clone();
-                first_error.get_or_insert(error);
-                message
-            });
-        outcomes.push(EmailThreadFolderOutcome {
+        (written, first_error)
+    })
+    .await?;
+    let outcomes: Vec<_> = written
+        .into_iter()
+        .map(|(thread_id, error)| EmailThreadFolderOutcome {
             thread_id,
             user_id: user_id.clone(),
             error,
             output: PhantomData,
-        });
-    }
+        })
+        .collect();
     // With no commits, the ordinary queue rejection/retry rules still apply.
     if outcomes.iter().all(|outcome| outcome.error.is_some())
         && let Some(error) = first_error

@@ -79,6 +79,22 @@ impl NotificationRepository for SandboxNotificationRepository {
             .await
     }
 
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<
+        HashMap<
+            MacroUserIdStr<'static>,
+            notification_core::agent_session_settings::AgentSessionNotificationSettings,
+        >,
+        Report,
+    > {
+        self.inner
+            .get_agent_session_notification_settings(session_id, user_ids)
+            .await
+    }
+
     async fn get_channel_section_settings<'a>(
         &self,
         user_ids: &[MacroUserIdStr<'a>],

@@ -190,7 +190,7 @@ screen split's own controls) and says so when the computer was deleted; Mail
 lists its mailbox read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total. The sidebar replaces the floating Work panel in these DMs.
+against the AI allowance on a line under the total.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
@@ -207,7 +207,7 @@ shows its address on top (while its mailbox, made when it is added, is still
 being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
-month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
+month's actual model usage at API prices, in total and per day.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -797,6 +797,16 @@ server's people instead and keeps them in place for that query.
 When the people read fails, the menu reads it again once by itself and shows
 "Couldn't load people" with Retry if that fails too, or if nothing has answered
 by the time the rows stop waiting. People never disappears without a message.
+
+In a channel or DM the `@` menu's People offers the conversation's
+participants only: nobody else can be mentioned there. Until they load,
+People waits with loading rows as above instead of listing no one, and a
+failed read shows "Couldn't load people" with Retry. A typed name no
+participant has shows "Only participants can be mentioned here" under
+People, rather than an empty People beside, say, that person's DM under
+Channels. To check, type the name of a teammate who is not in a channel you
+are in, on desktop and at phone width. The channels end-to-end suite covers
+this as CMP-17 (desktop), CMP-18 (phone) and CMP-19 (members still loading).
 
 The shared `@` menu also offers `Recent agent sessions` after Channels and
 before Companies (the latest 500 accessible sessions, searchable by title or
@@ -2344,21 +2354,3 @@ For tab performance QA, switch Attachments → Calls → Participants → Messag
 in both the routed channel and a block split. Each actual selection should
 produce one `channel.tab` interaction with its `channel.*.view` child; repeat
 the current selection and confirm it does not create a new interaction.
-
-## Work in a DM with an agent account
-
-Behind `enable-agent-work`, a 1:1 DM shows the other account's registered work
-when that account is an agent (`isAgentAccount`) and has work you can open. The
-rule lives in `features/agent-work/core/work-visibility.ts`. DMs with people,
-group DMs, and channels show nothing.
-
-The side panel toggle appears in the top bar only while there's work, using the
-floating `SidePanel` the agent session uses. When the agent goes from no work to
-some, a "<name> started working" label appears beside the toggle for six
-seconds without opening the panel; clicking it opens the panel. Clicking a row
-opens the session in a new split. Rows keep their order as state changes.
-
-To exercise it, register a session as the agent account through the SDK
-(`session.registerAsWork()`), share it with the viewer, and watch the DM update
-live. `session.unregisterAsWork()` removes it. A registered session the viewer
-can't open stays hidden.

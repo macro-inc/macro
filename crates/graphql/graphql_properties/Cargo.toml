@@ -8,6 +8,7 @@ version = "0.1.0"
 futures = { workspace = true }
 async-graphql = { workspace = true, features = ["dataloader"] }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 graphql_common = { workspace = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }

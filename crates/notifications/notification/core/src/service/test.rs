@@ -1,12 +1,14 @@
 //! Unit tests for the notification services.
 
 mod access_request_delivery;
+mod agent_session_settings;
 mod android;
 mod channel_settings;
 mod ios_navigation;
 mod mobile_push_preference;
 mod status_updates;
 
+use crate::agent_session_settings::AgentSessionNotificationSettings;
 use crate::channel_settings::ChannelNotificationSettings;
 use crate::models::apple::APNSPushNotification;
 use crate::models::device::DeviceType;
@@ -114,6 +116,8 @@ struct MockRepository {
     type_disabled_users: HashSet<MacroUserIdStr<'static>>,
     disabled_types: HashMap<&'static str, HashSet<MacroUserIdStr<'static>>>,
     channel_settings: HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>,
+    agent_session_settings:
+        HashMap<(Uuid, MacroUserIdStr<'static>), AgentSessionNotificationSettings>,
     section_settings:
         HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
     device_endpoints: HashMap<MacroUserIdStr<'static>, Vec<DeviceEndpoint>>,
@@ -142,6 +146,7 @@ impl MockRepository {
             type_disabled_users: HashSet::new(),
             disabled_types: HashMap::new(),
             channel_settings: HashMap::new(),
+            agent_session_settings: HashMap::new(),
             section_settings: HashMap::new(),
             device_endpoints: HashMap::new(),
             created_notifications: Mutex::new(Vec::new()),
@@ -249,6 +254,17 @@ impl MockRepository {
         self
     }
 
+    fn with_agent_session_settings(
+        mut self,
+        session_id: Uuid,
+        user_id: MacroUserIdStr<'static>,
+        settings: AgentSessionNotificationSettings,
+    ) -> Self {
+        self.agent_session_settings
+            .insert((session_id, user_id), settings);
+        self
+    }
+
     fn with_device_endpoint(
         mut self,
         user_id: MacroUserIdStr<'static>,
@@ -327,6 +343,19 @@ impl NotificationRepository for MockRepository {
             .iter()
             .filter(|(user_id, _)| user_ids.contains(user_id))
             .map(|(user_id, settings)| (user_id.clone(), settings.clone()))
+            .collect())
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        Ok(self
+            .agent_session_settings
+            .iter()
+            .filter(|((session, user_id), _)| *session == session_id && user_ids.contains(user_id))
+            .map(|((_, user_id), settings)| (user_id.clone(), settings.clone()))
             .collect())
     }
 
@@ -701,6 +730,16 @@ impl NotificationRepository for std::sync::Arc<MockRepository> {
     ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
         (**self)
             .get_channel_notification_settings(channel_id, user_ids)
+            .await
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        (**self)
+            .get_agent_session_notification_settings(session_id, user_ids)
             .await
     }
 

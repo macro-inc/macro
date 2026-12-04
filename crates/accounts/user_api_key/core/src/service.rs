@@ -81,6 +81,24 @@ where
     }
 
     #[tracing::instrument(err, skip_all)]
+    async fn create_key_once(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+    ) -> Result<Option<CreatedUserApiKey>, UserApiKeyError> {
+        let name = normalize_key_name(name)?;
+        let id = UserApiKeyId::generate();
+        let key = UserApiKey::generate();
+        let hash = key.hash();
+        let info = self
+            .repo
+            .insert_key_unless_named(user_id, id, &name, &hash)
+            .await
+            .map_err(|e| rootcause::Report::new(e).into_dynamic())?;
+        Ok(info.map(|info| CreatedUserApiKey::new(info, &key)))
+    }
+
+    #[tracing::instrument(err, skip_all)]
     async fn list_keys(
         &self,
         user_id: &MacroUserIdStr<'_>,

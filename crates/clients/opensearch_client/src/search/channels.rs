@@ -40,6 +40,23 @@ pub(crate) struct ChannelMessageIndex {
 /// The channel index field of a message's link URLs.
 pub(crate) const LINKS_KEY: &str = "links";
 
+/// What `links` holds in place of each `_`. Its `pattern` analyzer keeps `_`
+/// inside a word, so `wiki/Solar_System` would be the one token
+/// `solar_system`; it splits at any other character but an ASCII letter or
+/// digit, so this makes `solar`, `system`, as `.` splits a host. The indexer
+/// ends a URL at fullwidth punctuation, so no indexed link holds it already.
+const LINK_UNDERSCORE: &str = "\u{FF3F}";
+
+/// A link as `links` holds it ([`LINK_UNDERSCORE`]).
+pub(crate) fn link_for_index(link: &str) -> String {
+    link.replace('_', LINK_UNDERSCORE)
+}
+
+/// A `links` highlight with its links as they were written.
+pub(crate) fn link_as_written(indexed: &str) -> String {
+    indexed.replace(LINK_UNDERSCORE, "_")
+}
+
 #[derive(Default)]
 pub(crate) struct ChannelMessageSearchConfig;
 

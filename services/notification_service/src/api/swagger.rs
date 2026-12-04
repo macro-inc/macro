@@ -67,6 +67,8 @@ use crate::{
                 notification_settings::reset_channel_settings,
                 notification_settings::sections::list_section_settings,
                 notification_settings::sections::update_section_settings,
+                notification_settings::agent_sessions::list_agent_session_settings,
+                notification_settings::agent_sessions::update_agent_session_settings,
         ),
         components(
             schemas(
@@ -87,6 +89,10 @@ use crate::{
                         notification_settings::sections::SectionNotificationSettingsResponse,
                         notification_settings::sections::ListSectionNotificationSettingsResponse,
                         notification_settings::sections::UpdateSectionNotificationSettingsRequest,
+                        notification_settings::agent_sessions::AgentSessionNotificationSettingsResponse,
+                        notification_settings::agent_sessions::ListAgentSessionNotificationSettingsResponse,
+                        notification_settings::agent_sessions::UpdateAgentSessionNotificationSettingsRequest,
+                        notification_core::agent_session_settings::AgentSessionNotificationKind,
                         notification_core::section_settings::ChannelSection,
                         notification_core::section_settings::SectionMute,
                         DeviceType,

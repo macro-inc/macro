@@ -53,6 +53,7 @@ import type {
   UserQuota,
 } from './generated/schemas';
 import type { AgentApiKey } from './generated/schemas/agentApiKey';
+import type { AgentSetupParams } from './generated/schemas/agentSetupParams';
 import type { AgentSetupResponse } from './generated/schemas/agentSetupResponse';
 import type { AppleLoginRequest } from './generated/schemas/appleLoginRequest';
 import type { BillingInterval } from './generated/schemas/billingInterval';
@@ -478,9 +479,9 @@ export const authServiceClient = {
       )
     ).map((result) => result);
   },
-  async agentSetup() {
+  async agentSetup(args: AgentSetupParams) {
     return await fetchWithAuth<AgentSetupResponse>(
-      `${authHost}/user/agent_setup`,
+      `${authHost}/user/agent_setup${args.rotate === true ? '?rotate=true' : ''}`,
       { method: 'POST' }
     );
   },

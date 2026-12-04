@@ -3,6 +3,7 @@
 //! This service handles the caller-facing side of notifications:
 //! filtering recipients, persisting to DB, and publishing to the queue.
 
+use crate::agent_session_settings::AgentSessionNotificationKind;
 use crate::channel_settings::ChannelNotificationKind;
 use crate::item_preferences::is_direct_mention;
 use crate::models::apple::{APNSPushNotification, Aps};
@@ -365,8 +366,9 @@ where
     /// - Sender (sender cannot receive their own notification)
     /// - Muted notifications
     /// - Unsubscribed from item (a mentions-only preference lets direct mentions through)
-    /// - Notification type disabled, globally or by the notification's
-    ///   channel and Chat section settings
+    /// - Notification type disabled, globally, by the notification's
+    ///   channel and Chat section settings, or by the recipient's settings
+    ///   for its agent session
     /// - Every Chat section holding the notification's channel muted
     ///
     /// A channel message or reply also reaches the users it @mentions whose
@@ -382,6 +384,7 @@ where
             mention_fallback_count = tracing::field::Empty,
             excluded_count = tracing::field::Empty,
             channel_settings_excluded_count = tracing::field::Empty,
+            agent_session_settings_excluded_count = tracing::field::Empty,
             section_muted_count = tracing::field::Empty,
         ),
         err
@@ -395,6 +398,8 @@ where
         let channel_kind = req
             .channel_settings_kind
             .or_else(|| notification_type.parse().ok());
+        let agent_session =
+            settings_agent_session(&req.req.notification_entity, &notification_type);
         let mention_fallback = std::mem::take(&mut req.mention_fallback_recipient_ids);
         let lookup_ids: Vec<_> = req
             .req
@@ -411,6 +416,7 @@ where
             type_disabled_users,
             channel_settings,
             section_settings,
+            agent_session_settings,
         ) = tokio::try_join!(
             self.repository.get_muted_users(&lookup_ids),
             self.repository.get_unsubscribed_users(
@@ -435,6 +441,16 @@ where
                     Some(_) => {
                         self.repository
                             .get_channel_section_settings(&lookup_ids)
+                            .await
+                    }
+                    None => Ok(HashMap::new()),
+                }
+            },
+            async {
+                match agent_session {
+                    Some((session_id, _)) => {
+                        self.repository
+                            .get_agent_session_notification_settings(session_id, &lookup_ids)
                             .await
                     }
                     None => Ok(HashMap::new()),
@@ -494,12 +510,23 @@ where
             }
         }
 
+        let session_turned_off_users: HashSet<_> = agent_session
+            .map(|(_, kind)| {
+                agent_session_settings
+                    .into_iter()
+                    .filter(|(_, settings)| !settings.allows(kind))
+                    .map(|(user_id, _)| user_id)
+                    .collect()
+            })
+            .unwrap_or_default();
+
         let (out, excluded) = req.update_recipients(
             muted_users,
             unsubscribed_users,
             type_disabled_users,
             turned_off_users,
             section_muted_users,
+            session_turned_off_users,
         );
 
         let count_excluded = |reason| {
@@ -517,6 +544,10 @@ where
         span.record(
             "section_muted_count",
             count_excluded(ExclusionReason::MutedBySections),
+        );
+        span.record(
+            "agent_session_settings_excluded_count",
+            count_excluded(ExclusionReason::DisabledForAgentSession),
         );
 
         Ok(out)
@@ -630,6 +661,20 @@ fn settings_channel(entity: &Entity<'_>, event_type: &str) -> Option<Uuid> {
     }
 
     entity.entity_id.parse().ok()
+}
+
+/// The agent session whose notification settings apply to this
+/// notification, with the kind that decides it: one of the session's own
+/// notifications, or a ping linking to it.
+fn settings_agent_session(
+    entity: &Entity<'_>,
+    event_type: &str,
+) -> Option<(Uuid, AgentSessionNotificationKind)> {
+    if entity.entity_type != EntityType::AgentSession {
+        return None;
+    }
+
+    Some((entity.entity_id.parse().ok()?, event_type.parse().ok()?))
 }
 
 /// A lightweight [`NotificationIngress`] implementation that serializes

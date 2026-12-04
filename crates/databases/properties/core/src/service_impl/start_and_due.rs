@@ -1,5 +1,6 @@
 //! An entity's Start Date never lands after its Due Date.
 
+use chrono_tz::Tz;
 use macro_event_broker_core::MacroEventBroker;
 use properties_types::EntityType;
 use properties_types::service::property_change_source::PropertyChangeSource;
@@ -31,6 +32,8 @@ where
     /// the due date, and a due date set before the start pulls the start back
     /// to it. That start is written before the due date, so a failed due date
     /// write still leaves a start no later than the stored due date.
+    ///
+    /// `writer_zone` is the zone the date was picked in, when the writer said.
     pub(crate) async fn keep_start_on_or_before_due(
         &self,
         access: &EditReceipt,
@@ -38,6 +41,7 @@ where
         property_definition_id: Uuid,
         value: Option<PropertyValue>,
         source: Option<&PropertyChangeSource>,
+        writer_zone: Option<Tz>,
     ) -> Result<Option<PropertyValue>, PropertiesErr> {
         let Some(PropertyValue::Date(date)) = value else {
             return Ok(value);
@@ -51,7 +55,7 @@ where
                 .await
                 .map_err(anyhow::Error::from)?;
             return Ok(match due {
-                Some(PropertyValue::Date(due)) if starts_after(date, due) => {
+                Some(PropertyValue::Date(due)) if starts_after(date, due, writer_zone) => {
                     Some(PropertyValue::Date(due))
                 }
                 _ => value,
@@ -70,7 +74,7 @@ where
         let Some(PropertyValue::Date(start)) = start else {
             return Ok(value);
         };
-        if !starts_after(start, date) {
+        if !starts_after(start, date, writer_zone) {
             return Ok(value);
         }
 
@@ -96,10 +100,17 @@ where
     }
 }
 
-/// Whether `start` comes after `due`, by their stored instants. A whole day
-/// is held at a time within it (midnight or the end of the day where it was
-/// picked), so a start and due date on the same day can compare either way,
-/// and moving the start to the due date then keeps it on that day.
-fn starts_after(start: DateValue, due: DateValue) -> bool {
-    start.at() > due.at()
+/// Whether `start` comes after `due`.
+///
+/// In the writer's zone, when either is a whole day, by the calendar day each
+/// names there: a start at 15:00 on a whole day's due date is not after it.
+/// Two times, and every write without a zone, compare by instant. A whole
+/// day held at a time within it (midnight or the end of the day where it was
+/// picked) can then compare either way with one on the same day, and moving
+/// the start to the due date keeps it on that day.
+fn starts_after(start: DateValue, due: DateValue, writer_zone: Option<Tz>) -> bool {
+    match writer_zone {
+        Some(zone) if !start.has_time() || !due.has_time() => start.day_in(zone) > due.day_in(zone),
+        _ => start.at() > due.at(),
+    }
 }

@@ -161,6 +161,10 @@ export const bootstrapResponses = new Map<
     { body: CHANNEL_NOTIFICATION_SETTINGS },
   ],
   [
+    'GET /notification/notification_settings/agent_sessions',
+    { body: { sessions: [] } },
+  ],
+  [
     'GET /notification/notification_settings/sections',
     { body: SECTION_NOTIFICATION_SETTINGS },
   ],

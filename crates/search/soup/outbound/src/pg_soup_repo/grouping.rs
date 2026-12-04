@@ -1,6 +1,8 @@
 //! SQL grouping and property-value expressions for Soup queries.
 
+use chrono_tz::Tz;
 use grouping_types::{GroupByField, date_bucket_sql_key, date_bucket_sql_order};
+use item_filters::ast::properties::WholeDayZone;
 use std::borrow::Cow;
 use system_properties_core::model::SystemPropertyKey;
 
@@ -32,10 +34,27 @@ struct PropertyTypeSql {
 }
 
 /// Guard a DATE value before casting its JSON payload.
-pub(super) fn property_date_expression(alias: &str) -> String {
-    format!(
-        "CASE WHEN {alias}.values->>'type' = 'Date' THEN ({alias}.values->>'value')::timestamptz END"
-    )
+///
+/// With `whole_days_in`, a date without a time stored at 00:00 UTC is that
+/// calendar day, so it compares, sorts and groups as the day's midnight in
+/// the viewer's zone; every other value keeps its instant. The zone is
+/// inlined from the compiled tz database's own name, never caller text.
+pub(super) fn property_date_expression(alias: &str, whole_days_in: Option<Tz>) -> String {
+    let instant = format!("({alias}.values->>'value')::timestamptz");
+    let value = match whole_days_in {
+        None => instant,
+        Some(zone) => format!(
+            "CASE WHEN {alias}.values->'has_time' IS DISTINCT FROM 'true'::jsonb AND ({instant} AT TIME ZONE 'UTC')::time = '00:00' THEN ({instant} AT TIME ZONE 'UTC')::date::timestamp AT TIME ZONE '{zone}' ELSE {instant} END",
+            zone = zone.name(),
+        ),
+    };
+    format!("CASE WHEN {alias}.values->>'type' = 'Date' THEN {value} END")
+}
+
+/// The zone a filter's whole days are read in. A name the tz database does
+/// not know, which only a hand-made cursor could carry, reads by instant.
+pub(super) fn zone_of(zone: Option<&WholeDayZone>) -> Option<Tz> {
+    zone.and_then(|zone| zone.as_str().parse().ok())
 }
 
 /// Derive sorting and grouping from the same per-type rules.
@@ -46,8 +65,9 @@ pub(super) fn property_value_sql(
     data_type: &str,
     element: &str,
     option_alias: &str,
+    whole_days_in: Option<Tz>,
 ) -> PropertyValueSql {
-    let date = property_date_expression(alias);
+    let date = property_date_expression(alias, whole_days_in);
     let option_order = format!("{option_alias}.display_order::double precision");
     // Keep the map lookup independent of the item so PostgreSQL can build it once as an InitPlan.
     let selected_order = format!(
@@ -147,6 +167,7 @@ pub fn group_select_expr(field: &GroupByField) -> Cow<'static, str> {
                 "ep_group.data_type",
                 "ep_group.val",
                 "po_group",
+                None,
             )
             .group_key,
         ),

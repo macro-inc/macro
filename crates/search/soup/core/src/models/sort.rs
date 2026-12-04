@@ -1,6 +1,8 @@
 //! Sort descriptors and position values for Soup's dynamic query.
 
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
+use item_filters::ast::{EntityFilterAst, properties::WholeDayZone};
 use pagination_types::{Cursor, CursorVal, Query, SimpleSortMethod, Sortable};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
@@ -61,7 +63,22 @@ pub enum DynamicSort {
         property_definition_id: Uuid,
         /// Ascending or descending property values, with missing values last.
         direction: SoupSortDirection,
+        /// The viewer's time zone. A date without a time stored at 00:00 UTC
+        /// is that calendar day, so it sorts as the day's midnight in this
+        /// zone; every other value, and every value when this is absent, by
+        /// its instant.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        whole_days_in: Option<Tz>,
     },
+}
+
+/// Read every DATE range in `filter` in `zone`, or by instant without one.
+///
+/// Filters name the zone as text, since they also build into the browser
+/// cache, which carries no tz database; every zone name fits that text.
+pub fn filter_whole_days_in(filter: EntityFilterAst, zone: Option<Tz>) -> EntityFilterAst {
+    let zone = zone.and_then(|zone| WholeDayZone::new(zone.name()).ok());
+    filter.with_whole_days_in(zone.as_ref())
 }
 
 impl From<SimpleSortMethod> for DynamicSort {
@@ -84,6 +101,39 @@ impl DynamicSort {
         Self::Name {
             name: NameSortTag,
             direction,
+        }
+    }
+
+    /// Order whole days by `zone` when this is a property sort, or by instant
+    /// without one; other sorts are unchanged.
+    pub fn with_whole_days_in(self, zone: Option<Tz>) -> Self {
+        match self {
+            Self::Property {
+                property_definition_id,
+                direction,
+                ..
+            } => Self::Property {
+                property_definition_id,
+                direction,
+                whole_days_in: zone,
+            },
+            Self::Timestamp(_) | Self::Name { .. } => self,
+        }
+    }
+
+    /// Read a selected-sort query's whole days in `zone`, or by instant
+    /// without one: its property sort and every DATE filter range. Replaces
+    /// whatever zone a continuation cursor carried.
+    pub fn read_whole_days_in(
+        query: Query<Uuid, Self, EntityFilterAst>,
+        zone: Option<Tz>,
+    ) -> Query<Uuid, Self, EntityFilterAst> {
+        match query.map_filter(|filter| filter_whole_days_in(filter, zone)) {
+            Query::Sort(sort, filter) => Query::Sort(sort.with_whole_days_in(zone), filter),
+            Query::Cursor(mut cursor) => {
+                cursor.val.sort_type = cursor.val.sort_type.with_whole_days_in(zone);
+                Query::Cursor(cursor)
+            }
         }
     }
 

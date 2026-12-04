@@ -7,6 +7,7 @@ import { FixtureCalendars } from './calendars';
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { ViewShell } from '@app/components/view-shell';
+import { interfaceLanguageReady } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
@@ -56,6 +57,7 @@ function Fixture() {
     searchSettings(settingsGroups, settingsSearch())
   );
   const [lostAnswers, setLostAnswers] = createSignal(0);
+  const [timesFailures, setTimesFailures] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
   const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
@@ -439,6 +441,14 @@ function Fixture() {
         </button>
         <button
           type="button"
+          onClick={() => setTimesFailures(timesFailures() + 1)}
+        >
+          {timesFailures()
+            ? `Failing ${timesFailures()} times reads`
+            : 'Fail loading times'}
+        </button>
+        <button
+          type="button"
           aria-pressed={answerProcessing()}
           onClick={() => setAnswerProcessing(!answerProcessing())}
         >
@@ -550,11 +560,16 @@ function Fixture() {
               setScreen('receipt');
             }}
             source={{
-              slots: async (_p, _e, date) =>
-                [14, 15, 16].map((hour) => ({
+              slots: async (_p, _e, date) => {
+                if (timesFailures()) {
+                  setTimesFailures(timesFailures() - 1);
+                  throw new TypeError('Failed to fetch');
+                }
+                return [14, 15, 16].map((hour) => ({
                   startsAt: `${date}T${hour}:00:00Z`,
                   endsAt: `${date}T${hour}:30:00Z`,
-                })),
+                }));
+              },
               book: async (_p, eventId, r) => {
                 const lose = () => {
                   if (!lostAnswers()) return;
@@ -662,4 +677,6 @@ function Fixture() {
   );
 }
 const root = document.getElementById('root');
+// Like the app's boot, paint once the browser language's messages are in.
+await interfaceLanguageReady(1000);
 if (root) render(() => <Fixture />, root);

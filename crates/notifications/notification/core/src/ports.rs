@@ -16,6 +16,7 @@ use uuid::Uuid;
 use entity_kind::Entity;
 use pagination_types::{CreatedAt, Query};
 
+use crate::agent_session_settings::AgentSessionNotificationSettings;
 use crate::channel_settings::ChannelNotificationSettings;
 use crate::models::device::DeviceType;
 use crate::models::{NotificationStatusPayload, TaggedContent};
@@ -83,6 +84,16 @@ pub trait NotificationRepository: Send + Sync + 'static {
         user_ids: &[MacroUserIdStr<'a>],
     ) -> impl Future<
         Output = Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report>,
+    > + Send;
+
+    /// Each of these users' own settings for an agent session. Users who
+    /// turned nothing off for it are omitted.
+    fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> impl Future<
+        Output = Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report>,
     > + Send;
 
     /// Each of these users' settings for any of their Chat sections. Users

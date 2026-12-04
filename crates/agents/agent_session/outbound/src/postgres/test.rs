@@ -7,7 +7,6 @@ mod recovery;
 mod search;
 mod session_task;
 mod user_cleanup;
-mod work_registration;
 mod working_branch;
 use agent_client_protocol::RawJsonRpcMessage;
 use agent_client_protocol::schema::v1::RequestId;

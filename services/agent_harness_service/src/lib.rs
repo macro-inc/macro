@@ -106,6 +106,7 @@ use agent_inmem_outbound::log_frames::LogFrameSource;
 use agent_inmem_outbound::manager::InMemAgentManager;
 use agent_inmem_outbound::tool_catalog::McpToolCatalog;
 use agent_runtime_directory::PgAgentRuntimeDirectory;
+use agent_session_core::session_list_realtime::SessionListRealtime;
 use agent_session_outbound::broker_lifecycle_publisher::BrokerLifecyclePublisher;
 use agent_session_outbound::connection_gateway_realtime::ConnectionGatewayAgentSessionRealtime;
 use agent_session_outbound::name_generator::HaikuAgentSessionNameGenerator;
@@ -209,10 +210,6 @@ use {agent_session_core::ports::NoOpRealtime, agent_session_core::ports::Session
 use {
     agent_session_core::service::AgentSessionService,
     agent_session_core::service::AgentSessionServiceImpl,
-};
-use {
-    agent_session_core::work_registration::SessionListRealtime,
-    agent_session_core::work_registration::WorkRegistrationService,
 };
 use {
     agent_session_inbound::axum_router::AgentSessionControlState,
@@ -419,20 +416,19 @@ pub async fn run() -> anyhow::Result<()> {
         macro_event_broker_outbound::spawner::GlobalSpawner,
     );
     // A session's viewers hear its list-field changes as Soup patches, which the GraphQL process
-    // already streams to each of them: their Soup lists and registered work re-read the row.
-    // Signals run off the publishing task.
-    let work_registration_signal =
-        soup_realtime_outbound::agent_sessions::SoupWorkRegistrationSignal(Arc::new(
-            soup_realtime_core::service::SoupRealtimeServiceImpl::new(
-                soup_realtime_outbound::entity_access::EntityAccessExpander::new(
-                    (*entity_access).clone(),
-                ),
-                soup_realtime_outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
-                    broker.clone(),
-                ),
+    // already streams to each of them: their Soup lists re-read the row. Signals run off the
+    // publishing task.
+    let session_list_signal = soup_realtime_outbound::agent_sessions::SoupSessionListSignal(
+        Arc::new(soup_realtime_core::service::SoupRealtimeServiceImpl::new(
+            soup_realtime_outbound::entity_access::EntityAccessExpander::new(
+                (*entity_access).clone(),
             ),
-        ));
-    let work_registration_tasks = tokio_util::task::TaskTracker::new();
+            soup_realtime_outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
+                broker.clone(),
+            ),
+        )),
+    );
+    let session_list_tasks = tokio_util::task::TaskTracker::new();
     let notifications = Arc::new(notification_core::service::SqsNotificationIngress {
         queue: notification_outbound::queue::SqsQueue::new(
             aws_sdk_sqs::Client::new(&aws_config),
@@ -507,8 +503,8 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 redis.clone(),
             ),
-            work_registration_signal.clone(),
-            work_registration_tasks.clone(),
+            session_list_signal.clone(),
+            session_list_tasks.clone(),
         ),
         // After each finished turn Jev decides whether a generated name has
         // stopped fitting; only then does Haiku propose a new one. Without a
@@ -1037,8 +1033,8 @@ pub async fn run() -> anyhow::Result<()> {
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
+        session_list_signal.clone(),
+        session_list_tasks.clone(),
     );
     let auto_archive_settings = agent_session_core::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
@@ -2280,8 +2276,8 @@ pub async fn run() -> anyhow::Result<()> {
                     connection_gateway.clone(),
                     session_audience.clone(),
                 ),
-                work_registration_signal.clone(),
-                work_registration_tasks.clone(),
+                session_list_signal.clone(),
+                session_list_tasks.clone(),
             ),
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),
@@ -2470,21 +2466,6 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let work_registrations_service = WorkRegistrationService::new(
-        session_repo.clone(),
-        Arc::new(agent_session_core::audience::EntityAccessSessionView::new(
-            (*entity_access).clone(),
-        )),
-        work_registration_signal.clone(),
-    );
-    let work_registrations =
-        agent_session_inbound::axum_router::work_registration::work_registration_router(
-            AgentSessionRouterState::new(
-                work_registrations_service.clone(),
-                entity_access.clone(),
-                MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-            ),
-        );
     let code_executions = agent_code_mode_inbound::axum_router::code_execution_router(
         agent_code_mode_inbound::axum_router::CodeExecutionRouterState::new(
             code_mode,
@@ -2663,7 +2644,6 @@ pub async fn run() -> anyhow::Result<()> {
             .with_session_tasks(session_task_links)
             .with_updates(updates)
             .with_auto_archive(auto_archive)
-            .with_work_registrations(work_registrations)
             .with_tool_approvals(tool_approval_answers)
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
@@ -2839,8 +2819,8 @@ pub async fn run() -> anyhow::Result<()> {
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
+        session_list_signal.clone(),
+        session_list_tasks.clone(),
     );
     let recovery = tokio::spawn(async move {
         let mut ticker =
@@ -2888,26 +2868,12 @@ pub async fn run() -> anyhow::Result<()> {
         },
     ));
 
-    let work_registration_sweep = work_registrations_service.clone();
-    let work_registration_sweep_shutdown = service_shutdown.clone();
-    tokio::spawn(async move {
-        agent_session_inbound::work_registration_sweep::run_work_registration_sweep(
-            &work_registration_sweep,
-            agent_session_inbound::work_registration_sweep::WORK_REGISTRATION_SWEEP_INITIAL_DELAY,
-            agent_session_inbound::work_registration_sweep::WORK_REGISTRATION_SWEEP_INTERVAL,
-            work_registration_sweep_shutdown.cancelled_owned(),
-        )
-        .await;
-    });
-
-    let pull_request_work_registrations = work_registrations_service;
     let pull_request_archive_shutdown = service_shutdown.clone();
     let pull_request_archive_brokers = config.kafka_brokers.as_ref().to_owned();
     tokio::spawn(async move {
         if let Err(error) = pull_request_archive::run(
             &pull_request_archive_brokers,
             &pull_request_archive,
-            &pull_request_work_registrations,
             pull_request_archive_shutdown.clone(),
         )
         .await
@@ -3225,8 +3191,8 @@ pub async fn run() -> anyhow::Result<()> {
     auto_archive_tasks.wait().await;
     activity_summary_tasks.close();
     activity_summary_tasks.wait().await;
-    work_registration_tasks.close();
-    work_registration_tasks.wait().await;
+    session_list_tasks.close();
+    session_list_tasks.wait().await;
     http.abort();
     if let Err(error) = agent_git::drain(&agent_git_tasks).await {
         tracing::warn!(error = ?error, "agent git processes outlived shutdown");

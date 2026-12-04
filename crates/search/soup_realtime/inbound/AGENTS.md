@@ -91,7 +91,7 @@ crate: a mapping edit rebuilds only this crate and DSS.
   changes (turn state, rename, archive, pull request, branch, task) reach
   every session's viewers from the harness, through `agent_session`'s
   `SessionListRealtime` and `soup_realtime_outbound`'s `agent_sessions.rs`
-  `SoupWorkRegistrationSignal`. Channel references and linked pull requests
+  `SoupSessionListSignal`. Channel references and linked pull requests
   patch sessions too.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property

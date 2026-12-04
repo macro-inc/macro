@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod test;
 
+use crate::agent_session_settings::settings_for_recipients as agent_session_settings_for_recipients;
 use crate::channel_settings::settings_for_recipients;
 use crate::device_registration::DeviceRegistrationDbOps;
 use crate::section_settings::section_settings_for_recipients;
@@ -10,6 +11,7 @@ use chrono::{DateTime, Utc};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
+use notification_core::agent_session_settings::AgentSessionNotificationSettings;
 use notification_core::channel_settings::ChannelNotificationSettings;
 use notification_core::models::device::DeviceType;
 use notification_core::models::request::{
@@ -362,6 +364,15 @@ pub trait NotificationDbOps: DeviceRegistrationDbOps + Send + Sync + 'static {
         Output = Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report>,
     > + Send;
 
+    /// Each of these users' own settings for an agent session.
+    fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> impl std::future::Future<
+        Output = Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report>,
+    > + Send;
+
     /// Each of these users' settings for any of their Chat sections.
     fn get_channel_section_settings<'a>(
         &self,
@@ -624,6 +635,14 @@ impl NotificationDbOps for PgPool {
         user_ids: &[MacroUserIdStr<'a>],
     ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
         settings_for_recipients(self, channel_id, user_ids).await
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        agent_session_settings_for_recipients(self, session_id, user_ids).await
     }
 
     async fn get_channel_section_settings<'a>(
@@ -1646,6 +1665,16 @@ impl<D: NotificationDbOps + Send + Sync> NotificationRepository for DbNotificati
     ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
         self.db
             .get_channel_notification_settings(channel_id, user_ids)
+            .await
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        self.db
+            .get_agent_session_notification_settings(session_id, user_ids)
             .await
     }
 

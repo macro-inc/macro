@@ -2433,6 +2433,7 @@ async fn property_cursor_with_missing_key_is_not_restarted() {
     let sort = DynamicSort::Property {
         property_definition_id: Uuid::from_u128(17),
         direction: SoupSortDirection::Asc,
+        whole_days_in: None,
     };
     let cursor = pagination_types::Base64Str::encode_json(CursorWithValAndFilter {
         id: Uuid::from_u128(1),

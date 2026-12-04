@@ -606,10 +606,12 @@ fn date_property_filters_use_server_queries_instead_of_partial_local_matches() {
         PropertyMatchValue::DateRange(DateRange {
             start: None,
             end: None,
+            whole_days_in: None,
         }),
         PropertyMatchValue::DateRange(DateRange {
             start: Some("2026-03-08T05:00:00Z".parse().unwrap()),
             end: None,
+            whole_days_in: None,
         }),
     ] {
         for negated in [false, true] {

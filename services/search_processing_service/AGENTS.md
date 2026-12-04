@@ -111,7 +111,9 @@ OpenSearch, and exposes backfill HTTP routes for each.
   `http(s)://` or `www.` URL in its text and pastes, each once, up to its
   query, without a fragment that is not an app route (`#/board`), and at
   most 2 KB (the `pattern` analyzer would fail the
-  document on a token over Lucene's term limit). A message
+  document on a token over Lucene's term limit). A URL ends at fullwidth
+  punctuation; keep it so, since the index holds `_` as U+FF3F and a snippet
+  turns every U+FF3F back into `_`. A message
   indexed before the `links` mapping gains them only when it is reindexed
   (`POST /internal/backfill/channels`) or edited.
 - A thread reindex deletes, and a message upsert skips, every message its

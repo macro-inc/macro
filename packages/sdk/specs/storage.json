@@ -44634,6 +44634,17 @@
         "description": "API-visible content lifecycle and location metadata.",
         "required": ["state"],
         "properties": {
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentContentFailure",
+                "description": "Why the content can't be prepared, when `state` is `failed`."
+              }
+            ]
+          },
           "location": {
             "oneOf": [
               {
@@ -44651,6 +44662,11 @@
           }
         }
       },
+      "DocumentContentFailure": {
+        "type": "string",
+        "description": "Why a document's content can't be prepared from its stored file.",
+        "enum": ["password_protected", "damaged", "not_word_document"]
+      },
       "DocumentContentLocation": {
         "type": "string",
         "description": "Where document content is, or is expected to be, read from.",
@@ -44665,7 +44681,7 @@
       "DocumentContentState": {
         "type": "string",
         "description": "API-visible content lifecycle state derived from current document metadata.",
-        "enum": ["unknown", "pending", "ready"]
+        "enum": ["unknown", "pending", "ready", "failed"]
       },
       "DocumentContentUploadedMetadata": {
         "type": "object",

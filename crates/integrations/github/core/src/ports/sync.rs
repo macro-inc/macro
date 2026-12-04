@@ -16,7 +16,7 @@ use crate::models::{
 ///
 /// All methods perform database operations — SQL queries are written
 /// directly in the outbound adapter implementation.
-#[cfg_attr(test, mockall::automock(type Err = anyhow::Error;))]
+#[cfg_attr(any(test, feature = "test-utils"), mockall::automock(type Err = anyhow::Error;))]
 pub trait GithubSyncRepo: Send + Sync + 'static {
     /// The error type returned by repository operations.
     type Err: Into<anyhow::Error> + Send + std::fmt::Debug;

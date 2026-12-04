@@ -183,6 +183,7 @@ impl SoupApiSort {
                 DynamicSort::Property {
                     property_definition_id: property.ok_or(SoupHandlerErr::Expand)?,
                     direction,
+                    whole_days_in: None,
                 },
                 filters,
             )),
@@ -234,6 +235,7 @@ impl GroupedSoupSort {
             return Ok(DynamicSort::Property {
                 property_definition_id: property.ok_or(SoupHandlerErr::Expand)?,
                 direction: direction.map(Into::into).unwrap_or_default(),
+                whole_days_in: None,
             });
         }
         if property.is_some() {

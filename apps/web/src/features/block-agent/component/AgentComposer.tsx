@@ -18,6 +18,7 @@ import {
 
 import { isMacroHarness } from '@app/features/agents-view/core/agent-kind';
 import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
+import { createChatUsage } from '@app/features/usage/chat-usage';
 import {
   type InputAttachmentData,
   uploadInputAttachments,
@@ -213,6 +214,8 @@ export function AgentComposer(props: {
     turn() === 'disconnected' &&
     messages().some((message) => message.pending) &&
     !hasPendingStop(messages());
+  // Usage is read again when each reply ends.
+  const usage = createChatUsage({ busy });
 
   const pendingPermissions = () =>
     interactions.pending().filter((request) => request.kind === 'permission');
@@ -337,6 +340,7 @@ export function AgentComposer(props: {
           </div>
         </div>
       </Show>
+      {usage.notice()}
       <Show when={resuming()}>
         <ComposerNotice text="Waking the agent's sandbox…" active />
       </Show>
@@ -412,43 +416,48 @@ export function AgentComposer(props: {
         }}
         registerQuoteInsert={registerQuoteInsert}
         modelControl={
-          <UnifiedModelSelector
-            state={{
-              model:
-                changingModel(messages(), metadata()?.model ?? null) ??
-                sessionModel(),
-              models: catalog(),
-              suggestedModels: catalog(),
-              effort: effort(),
-              effortValue: changingEffort(),
-              defaultEffortValue: defaultEffortValue(),
-              effortDisabled:
-                changingModel(messages(), metadata()?.model ?? null) !==
-                undefined,
-              speeds: speedOption()?.option.options.map(
-                (option) => option.value
-              ),
-              speedValue: speed(),
-              disabled:
-                loadFailed() ||
-                readOnly() ||
-                pending() ||
-                configuring() ||
-                changingEffort() !== undefined,
-              onModel: chooseModel,
-              onEffort: (choice) => {
-                if (
-                  changingModel(messages(), metadata()?.model ?? null) !==
-                  undefined
-                )
-                  return;
-                const model = sessionModel();
-                if (model) return chooseModel(model, choice);
-              },
-              onSpeed: setPreferredSpeed,
-              onCloseAutoFocus: restoreInputFocus,
-            }}
-          />
+          <div class="flex min-w-0 items-center gap-1">
+            {usage.meter()}
+            <div class="min-w-0">
+              <UnifiedModelSelector
+                state={{
+                  model:
+                    changingModel(messages(), metadata()?.model ?? null) ??
+                    sessionModel(),
+                  models: catalog(),
+                  suggestedModels: catalog(),
+                  effort: effort(),
+                  effortValue: changingEffort(),
+                  defaultEffortValue: defaultEffortValue(),
+                  effortDisabled:
+                    changingModel(messages(), metadata()?.model ?? null) !==
+                    undefined,
+                  speeds: speedOption()?.option.options.map(
+                    (option) => option.value
+                  ),
+                  speedValue: speed(),
+                  disabled:
+                    loadFailed() ||
+                    readOnly() ||
+                    pending() ||
+                    configuring() ||
+                    changingEffort() !== undefined,
+                  onModel: chooseModel,
+                  onEffort: (choice) => {
+                    if (
+                      changingModel(messages(), metadata()?.model ?? null) !==
+                      undefined
+                    )
+                      return;
+                    const model = sessionModel();
+                    if (model) return chooseModel(model, choice);
+                  },
+                  onSpeed: setPreferredSpeed,
+                  onCloseAutoFocus: restoreInputFocus,
+                }}
+              />
+            </div>
+          </div>
         }
       />
     </>

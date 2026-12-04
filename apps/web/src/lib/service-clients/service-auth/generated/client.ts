@@ -6,6 +6,7 @@
  */
 import type {
   AgentApiKey,
+  AgentSetupParams,
   AgentSetupResponse,
   AgentVoice,
   AiBillingErrorBody,
@@ -7858,8 +7859,9 @@ export const setTeamAgentVoice = async (
 };
 
 /**
- * Safe to repeat until the agent confirms it saved the token: a reload replaces
-the key, and a failed join stays pending for the next attempt.
+ * Safe to repeat until the agent confirms it saved the token: a repeat keeps
+the token already issued (the agent may be using it) unless `rotate` asks
+for a new one, and a failed join stays pending for the next attempt.
  * @summary Finishes an agent's signup: joins the team that invited it and mints its
 SDK token.
  */
@@ -7904,14 +7906,27 @@ export type agentSetupResponse =
   | agentSetupResponseSuccess
   | agentSetupResponseError;
 
-export const getAgentSetupUrl = () => {
-  return `/user/agent_setup`;
+export const getAgentSetupUrl = (params?: AgentSetupParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/user/agent_setup?${stringifiedParams}`
+    : `/user/agent_setup`;
 };
 
 export const agentSetup = async (
+  params?: AgentSetupParams,
   options?: RequestInit
 ): Promise<agentSetupResponse> => {
-  const res = await fetch(getAgentSetupUrl(), {
+  const res = await fetch(getAgentSetupUrl(params), {
     ...options,
     method: 'POST',
   });

@@ -971,6 +971,8 @@ export * from './documentBasicFileType';
 export * from './documentBasicProjectId';
 export * from './documentBasicSubType';
 export * from './documentContent';
+export * from './documentContentFailure';
+export * from './documentContentFailureProperty';
 export * from './documentContentLocation';
 export * from './documentContentLocationProperty';
 export * from './documentContentState';

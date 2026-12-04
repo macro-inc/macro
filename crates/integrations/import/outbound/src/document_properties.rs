@@ -212,6 +212,7 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
                 Ok(value) => Some(SetPropertyValue::Date {
                     value,
                     has_time: false,
+                    time_zone: None,
                 }),
                 Err(error) => {
                     tracing::warn!(

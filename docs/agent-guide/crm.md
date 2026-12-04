@@ -480,8 +480,10 @@ and tablet.
 
 Their information panel is the same floating bubble. On a pane at least 960px
 wide it opens beside the record on each visit and the overview pads so the
-bubble does not cover it; clicks on the record leave it open. Narrower panes
-keep it closed until the toggle, and then it covers the record until a click
+bubble does not cover it; clicks on the record leave it open. When another
+split narrows the pane below 960px the bubble closes, and it opens again when
+the pane widens. Narrower panes keep it closed until the toggle, and then it
+covers the record until a click
 outside or the toggle dismisses it. Touch uses the bottom drawer. The open
 state is not restored on a later visit.
 It copies the record's direct URL and its icon turns into a check (no toast); this is also
@@ -533,7 +535,8 @@ composer where the sending account can be changed. Ask Macro opens a new agent
 split with the company attached. People are added from the **Team** section.
 Recent emails
 shows up to five threads with the company, collapses, and its View all opens
-the Emails section.
+the Emails section. A thread opens over the Overview; Shift-click opens it in a
+new split, and one already open in another split comes forward.
 Pipelines stacks one full-width card
 per row of a pipeline you can open that references the record. A card's header
 strip names the pipeline (a lock marks a private one); below it, the row's fields
@@ -636,8 +639,10 @@ returns to the captured section and entry state. The item URL is nested under
 `/<record-type>/<record-id>/<tasks-emails-or-calls>/<item-id>`, without
 repeating the item type or a task's `md/task` suffix. Redundant typed URLs for
 these sections do not resolve. Workspace activity retains
-`/<item-type>/<item-id>` and document metadata. Record Files and overview notes
-retain document metadata on routes restricted to those sections.
+`/<item-type>/<item-id>` and document metadata. Record Files and Overview items
+(notes, and threads opened from Recent emails) keep `/<item-type>/<item-id>`,
+with document metadata for documents, on routes restricted to those sections, so
+closing a thread opened from Recent emails returns to the Overview.
 Back and Forward restore the item and source; selecting the source breadcrumb or
 closing the item returns to the source list or record with its entry state.
 Reload keeps the selected item's URL. Shift-click uses the existing separate
@@ -1087,16 +1092,14 @@ company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM
 
-These controls require `enable-crm-thread-exclusions`, off by default everywhere.
-The API also refuses set/clear while its rollout flag is unavailable or disabled.
-Keep the flag off until ingestion and Team email reader binaries both support
-thread exceptions; older inlined readers ignore them.
+These controls require `enable-crm-thread-exclusions`, on for everyone in
+PostHog since 2026-12-03. The API refuses set/clear while the flag is
+unavailable or disabled.
 
 Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
-The desktop header also has an exclusion icon immediately before the reminder
-bell; an excluded thread offers **Remove from excluded threads**, even after
-mailbox sharing is turned off. Both surfaces disable exclusion with a reason for another member’s thread, an unshared
+An excluded thread offers **Remove from excluded threads** there, even after
+mailbox sharing is turned off. The menu disables exclusion with a reason for another member’s thread, an unshared
 mailbox, or unavailable privacy state. The phone header keeps its existing
 title and Info controls. This stops
 sharing your copy through CRM, including mail already contributed, on the next
@@ -1119,7 +1122,7 @@ existing interaction dates remain; later population recomputes dates from
 eligible history. Labels and folders are not supported yet.
 
 Members denied CRM viewing can still manage their own mailbox consent and
-exclude or restore their own threads from the email header and the excluded-thread
+exclude or restore their own threads from the email thread menu and the excluded-thread
 list in CRM settings. The list uses owner-scoped email references, so a member can
 open and remove an exclusion without fetching CRM record, company, or contact data.
 Viewing access does not authorize changes to another member's contribution.

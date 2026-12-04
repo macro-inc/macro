@@ -206,6 +206,7 @@ fn values(properties: &[CapturedProperty], project: bool) -> (Vec<Uuid>, Vec<Pro
                 PropertyValue::Date(value) => SetPropertyValue::Date {
                     value: value.at(),
                     has_time: value.has_time(),
+                    time_zone: None,
                 },
                 PropertyValue::DateRange(value) => SetPropertyValue::DateRange { value: *value },
                 PropertyValue::SelectOption(options) if property.multi => {

@@ -88,6 +88,24 @@ pub enum DocumentContentState {
     Pending,
     /// Content is finalized and should be readable from `location`.
     Ready,
+    /// Content can't be prepared from the stored file, for the reason in
+    /// `failure`. Another attempt won't change that.
+    Failed,
+}
+
+/// Why a document's content can't be prepared from its stored file.
+#[derive(
+    serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, Copy, utoipa::ToSchema,
+)]
+#[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentContentFailure {
+    /// The file is encrypted with a password.
+    PasswordProtected,
+    /// The file is damaged and can't be read.
+    Damaged,
+    /// The file isn't a Word document, whatever its name says.
+    NotWordDocument,
 }
 
 /// Where document content is, or is expected to be, read from.
@@ -120,6 +138,9 @@ pub struct DocumentContent {
     /// The content location, when known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location: Option<DocumentContentLocation>,
+    /// Why the content can't be prepared, when `state` is `failed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<DocumentContentFailure>,
 }
 
 impl Default for DocumentContent {
@@ -134,6 +155,7 @@ impl DocumentContent {
         Self {
             state: DocumentContentState::Unknown,
             location: None,
+            failure: None,
         }
     }
 
@@ -142,6 +164,7 @@ impl DocumentContent {
         Self {
             state: DocumentContentState::Pending,
             location: None,
+            failure: None,
         }
     }
 
@@ -151,6 +174,7 @@ impl DocumentContent {
         Self {
             state: DocumentContentState::Pending,
             location: Some(location),
+            failure: None,
         }
     }
 
@@ -159,6 +183,24 @@ impl DocumentContent {
         Self {
             state: DocumentContentState::Ready,
             location: Some(location),
+            failure: None,
+        }
+    }
+
+    /// Content can't be prepared from the stored file, for good.
+    pub fn failed(failure: DocumentContentFailure) -> Self {
+        Self {
+            state: DocumentContentState::Failed,
+            location: None,
+            failure: Some(failure),
+        }
+    }
+
+    /// The same content, read from `location`.
+    pub fn at_location(self, location: DocumentContentLocation) -> Self {
+        Self {
+            location: Some(location),
+            ..self
         }
     }
 
@@ -191,10 +233,15 @@ impl DocumentContent {
     }
 
     /// Convert database column values into content metadata.
-    pub fn from_db_columns(state: &str, location: Option<&str>) -> Option<Self> {
+    pub fn from_db_columns(
+        state: &str,
+        location: Option<&str>,
+        failure: Option<&str>,
+    ) -> Option<Self> {
         Some(Self {
             state: DocumentContentState::from_db_value(state)?,
             location: location.and_then(DocumentContentLocation::from_db_value),
+            failure: failure.and_then(DocumentContentFailure::from_db_value),
         })
     }
 
@@ -207,6 +254,11 @@ impl DocumentContent {
     pub fn location_db_value(&self) -> Option<&'static str> {
         self.location.map(|location| location.db_value())
     }
+
+    /// Database value for the failure column.
+    pub fn failure_db_value(&self) -> Option<&'static str> {
+        self.failure.map(|failure| failure.db_value())
+    }
 }
 
 impl DocumentContentState {
@@ -215,6 +267,7 @@ impl DocumentContentState {
             Self::Unknown => "unknown",
             Self::Pending => "pending",
             Self::Ready => "ready",
+            Self::Failed => "failed",
         }
     }
 
@@ -223,6 +276,26 @@ impl DocumentContentState {
             "unknown" => Some(Self::Unknown),
             "pending" => Some(Self::Pending),
             "ready" => Some(Self::Ready),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+}
+
+impl DocumentContentFailure {
+    fn db_value(self) -> &'static str {
+        match self {
+            Self::PasswordProtected => "password_protected",
+            Self::Damaged => "damaged",
+            Self::NotWordDocument => "not_word_document",
+        }
+    }
+
+    fn from_db_value(value: &str) -> Option<Self> {
+        match value {
+            "password_protected" => Some(Self::PasswordProtected),
+            "damaged" => Some(Self::Damaged),
+            "not_word_document" => Some(Self::NotWordDocument),
             _ => None,
         }
     }

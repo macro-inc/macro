@@ -84,6 +84,9 @@ link flow, following the hexagonal architecture pattern.
 
 ## Gotchas
 
+- Request both `pull_requests:read` and `contents:read` for repository-scoped
+  diff tokens; GitHub accepts PR metadata with the former alone but refuses
+  the diff representation.
 - Missing FusionAuth identities/grants require reauthentication; infrastructure
   errors remain errors (outages as `GithubError::Upstream`, below). After OAuth proves GitHub identity, refresh the grant
   before returning an existing link. Reassign every sharer when its grant owner

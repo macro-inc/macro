@@ -43,9 +43,8 @@ that reason. Product pages render fresh after load and can read it freely.
 Use a pale blue selection highlight (#b8d5ff) with dark text (#101820) in both website entry styles. Keep public website text selectable with native browser behavior; restrict `user-select: none` to interactive controls that need it, never the page globally.
 
 The homepage uses the feature-page hero.
-Break the H1 “The best software and agents at the lowest possible price.” before “at”
-and allow its text to wrap on narrow screens. Let the supporting H2 wrap
-within the hero width. Below 700px, left-align the hero. Keep Get
+Let the H1 wrap naturally. Below 700px, left-align the hero, include “SaaS”
+before “apps” in the supporting H2, and cap its width at 360px. Keep Get
 Macro (signup) beside Book a demo. `HomepageTour` follows in an 800px
 maximum desktop frame at 16:9. Each module
 (Home, Mail, Chat, Tasks, Calendar, Docs, CRM, Calls) has a tab showing its

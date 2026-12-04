@@ -145,6 +145,7 @@ async fn date_literals_match_nothing_and_preserve_negation(pool: PgPool) {
         value: PropertyMatchValue::DateRange(DateRange {
             start: None,
             end: None,
+            whole_days_in: None,
         }),
     }));
     for (filter, count) in [(literal.clone(), 0), (Expr::is_not(literal), 1)] {

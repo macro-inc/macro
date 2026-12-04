@@ -37,6 +37,8 @@ foreign_entity_core = {workspace = true,  default-features = false, optional = t
 github_pull_requests_core = {workspace = true, default-features = false, features = ["schema"]}
 
 [dev-dependencies]
+github_core = { workspace = true, features = ["sync", "test-utils"] }
+mockall = { workspace = true }
 axum = { workspace = true }
 macro_db_migrator = { workspace = true }
 tokio = { workspace = true }

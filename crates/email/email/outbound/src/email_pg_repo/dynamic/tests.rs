@@ -56,6 +56,7 @@ async fn date_literals_match_nothing_and_preserve_negation(pool: sqlx::PgPool) {
         value: PropertyMatchValue::DateRange(DateRange {
             start: None,
             end: None,
+            whole_days_in: None,
         }),
     }));
     for (filter, expected) in [(literal.clone(), false), (Expr::is_not(literal), true)] {

@@ -57,9 +57,7 @@ use graphql_properties::{
     NoOpEntityPropertyWriter, PropertiesMutationRoot, PropertyCatalogMutationRoot,
     load_property_definitions, load_property_options, load_tag_sets,
 };
-use graphql_registered_work::{
-    GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot, resolve_registered_work,
-};
+use graphql_registered_work::{GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot};
 use graphql_scheduled_action::{GraphqlScheduledAction, resolve_scheduled_actions};
 use graphql_soup::{
     GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GraphqlSoupInitiative,
@@ -315,6 +313,10 @@ impl FromRef<SchemaOnlyState> for MacroAuthorizationState<SchemaOnlyAuthorizatio
 /// state, and reader generics without requiring values of those types.
 type ServicesMarker<E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> =
     PhantomData<fn() -> (E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR)>;
+
+/// The always-empty `registeredWork` list of the removed registered work stub.
+type RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> =
+    Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>;
 
 /// Root GraphQL query object for Soup.
 pub struct SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> {
@@ -1071,20 +1073,17 @@ where
         .await
     }
 
-    /// The agent sessions `accountIds` registered as their work that the
-    /// authenticated user can view, newest first, at most 50 accounts.
-    /// Registrations of sessions the user cannot view are completely hidden.
+    /// The removed registered work of `accountIds`: always empty. Kept so
+    /// documents from older clients validate.
+    #[graphql(
+        deprecation = "Registered work was removed; this is always empty. Remove after 2027-01-05."
+    )]
     async fn registered_work(
         &self,
-        ctx: &Context<'_>,
         account_ids: Vec<ID>,
-    ) -> async_graphql::Result<Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>> {
-        resolve_registered_work::<SoupEdges<NR, PR, ER, FR, AR, AcR>>(
-            ctx,
-            self.user_id.clone(),
-            account_ids,
-        )
-        .await
+    ) -> RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> {
+        let _ = account_ids;
+        Vec::new()
     }
 
     /// A page of the authenticated user's notifications inbox, newest group

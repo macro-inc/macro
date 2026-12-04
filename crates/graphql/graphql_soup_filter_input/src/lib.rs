@@ -367,6 +367,7 @@ impl GraphqlFilterPropertyMatchValue {
                         .transpose()
                         .map_err(|err| InputError::new(format!("invalid dateRange.end: {err}")))?
                         .map(|value| value.with_timezone(&Utc)),
+                    whole_days_in: None,
                 })
             }
         })

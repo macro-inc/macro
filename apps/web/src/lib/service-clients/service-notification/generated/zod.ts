@@ -16,6 +16,88 @@ export const healthHandlerResponse = zod
   );
 
 /**
+ * @summary List the authenticated user's agent sessions that have any kind turned off.
+ */
+export const listAgentSessionNotificationSettingsResponse = zod.object({
+  sessions: zod
+    .array(
+      zod
+        .object({
+          enabled: zod
+            .array(
+              zod
+                .enum([
+                  'agent_session_settled',
+                  'agent_session_waiting_for_input',
+                  'ping',
+                ])
+                .describe(
+                  'An agent session notification a user can turn off for one session.\n\nEach kind is one notification event type, which is also its wire form.\nA ping is a kind here only when it links to the session.'
+                )
+            )
+            .describe(
+              'Exactly the kinds the session notifies the user about. A kind\nturned off for the whole account stays off whatever this says.'
+            ),
+          sessionId: zod.uuid(),
+        })
+        .describe("One agent session's notification settings for the user.")
+    )
+    .describe(
+      'Every session with any kind turned off; any other session notifies\nfor every kind.'
+    ),
+});
+
+/**
+ * @summary Choose which kinds one agent session notifies the authenticated user
+about. Nobody else's notifications change. A session the user can't see
+answers 404, like one that doesn't exist.
+ */
+export const updateAgentSessionNotificationSettingsParams = zod.object({
+  session_id: zod.uuid().describe('The agent session the settings apply to.'),
+});
+
+export const updateAgentSessionNotificationSettingsBody = zod
+  .object({
+    enabled: zod
+      .array(
+        zod
+          .enum([
+            'agent_session_settled',
+            'agent_session_waiting_for_input',
+            'ping',
+          ])
+          .describe(
+            'An agent session notification a user can turn off for one session.\n\nEach kind is one notification event type, which is also its wire form.\nA ping is a kind here only when it links to the session.'
+          )
+      )
+      .describe(
+        'Exactly the kinds the session should notify the user about; the rest\nare turned off.'
+      ),
+  })
+  .describe("The user's new settings for one session, replacing the old ones.");
+
+export const updateAgentSessionNotificationSettingsResponse = zod
+  .object({
+    enabled: zod
+      .array(
+        zod
+          .enum([
+            'agent_session_settled',
+            'agent_session_waiting_for_input',
+            'ping',
+          ])
+          .describe(
+            'An agent session notification a user can turn off for one session.\n\nEach kind is one notification event type, which is also its wire form.\nA ping is a kind here only when it links to the session.'
+          )
+      )
+      .describe(
+        'Exactly the kinds the session notifies the user about. A kind\nturned off for the whole account stays off whatever this says.'
+      ),
+    sessionId: zod.uuid(),
+  })
+  .describe("One agent session's notification settings for the user.");
+
+/**
  * @summary List the authenticated user's channels that have notification settings.
  */
 export const listChannelNotificationSettingsResponse = zod.object({

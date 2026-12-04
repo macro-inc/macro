@@ -647,7 +647,12 @@ again up to three times (after 1, 2 and 4 seconds) while showing `Loading bookin
 page…`, then says `We could not load this booking page.` with **Try again**. A link
 the server refuses (no such page, or not an id) says `This booking page is
 unavailable.` at once, without Try again; a rate limit offers Try again without
-retrying by itself. The private receipt reads the same way.
+retrying by itself. The private receipt reads the same way. A day's times read
+the same way while showing `Checking calendars…`, except a 503 (a host's
+calendar needs reconnecting or is behind on sync), then say `Availability could
+not be loaded. Please retry or contact the host.` with **Try again** where the
+times go. Try again reads that day again and leaves the keyboard on Refresh; a
+503 or a refused read says so at once.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
@@ -818,9 +823,11 @@ controls. Previous/next and Today precede the month title on the left; view tabs
 and New stay on the right. The hidden sidebar's toggle leads the same row.
 The header measures its own controls in both the full calendar and Home preview,
 restoring labels whenever they fit. It collapses Search to its expanding icon,
-view tabs to a menu, and New to + before shortening the month title and dropping
-the year. Today keeps its label until the narrowest fallback, where it shows the
-date number. These decisions follow content fit, not fixed pane breakpoints.
+view tabs to a menu, and New to + before shortening the month title, then
+tightens the spacing between controls before dropping the year. Today keeps its
+label until the narrowest fallback, where it shows the date number. These
+decisions follow content fit, not fixed pane breakpoints, so a label a pane drops
+stays dropped in every narrower pane.
 The title keeps the width of the year's longest month at each length, so paging
 between months never changes which labels fit or moves the grid. When even the
 shortest labels don't fit, the view menu, New and Search wrap to a second row
@@ -944,8 +951,13 @@ and calendar connect together). Calendar's entry points (this item, the setup
 banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
 sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
 card and an agent's event draft) title the chooser `Connect calendar` when
-they open it; Booking links opens it only to connect a new account, and goes
-straight to the consent of an inbox without calendar access. Every other
+they open it. Booking links, an invitation card's `Connect calendar` (shown
+when the viewer has no calendar) and an agent draft's (shown when its
+requested calendar's account is gone) open it only to connect a new account,
+and go straight to the consent of the viewer's own inbox without working
+calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
+when its requested calendar's inbox lost access) goes straight to that inbox's
+consent. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
@@ -1079,8 +1091,10 @@ The same command runs the desktop header's case (`browser-test/header/`, its own
 Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
 sidebar open or closed, the whole month and year sit on one row; paging through a
 year at narrow pane widths never changes the header's rows or height or moves the
-grid; and the loading skeleton shows the header's title and takes as many rows,
-except within 8px of where the header changes either.
+grid; the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either; a narrower pane never
+shows a label or longer title that a wider one dropped; and an open Search in a
+one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

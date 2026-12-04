@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+agent_attribution = { workspace = true }
 async-graphql = { workspace = true, features = ["dataloader"] }
 chrono = { workspace = true }
 email_thread_id = { workspace = true }

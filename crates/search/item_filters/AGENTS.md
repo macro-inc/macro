@@ -70,6 +70,7 @@ logically-combinable query form.
 - Represent DATE presence as `DateRange` with both bounds open and absence as its negation; `start` is inclusive and `end` exclusive.
 - Export filter intervals as `PropertyDateFilterRange` in schemas to distinguish half-open optional bounds from stored, inclusive `properties_types::DateRange` values.
 - Keep DATE evaluation in Soup/OpenSearch; call, email, and frecency treat date literals as false and preserve ordinary boolean negation.
+- `DateRange.whole_days_in` is the viewer's zone, set by Soup from the request (`EntityFilterAst::with_whole_days_in`), not part of the filter language. `WholeDayZone` checks the name's shape only: this crate builds into the browser cache, which has no tz database.
 
 ## Related
 

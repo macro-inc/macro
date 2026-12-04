@@ -17,6 +17,3 @@ pub mod toolset;
 
 /// Internal system event ingress.
 pub mod notifications;
-
-/// The schedule ending work registrations that are due.
-pub mod work_registration_sweep;
