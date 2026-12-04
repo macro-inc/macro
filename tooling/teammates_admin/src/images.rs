@@ -21,6 +21,8 @@ use crate::control_plane::ControlPlane;
 mod test;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// How often `wait-staged` asks.
+const WAIT_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ImagesCommandLine {
@@ -40,6 +42,17 @@ pub enum ImagesCommandLine {
         /// Who publishes it (a workflow run's URL, or your name).
         #[arg(long)]
         by: Actor,
+    },
+    /// Wait until a published image is staged on every admitting host, so
+    /// it may be set desired; fails if it is not published or the wait
+    /// runs out.
+    WaitStaged {
+        /// The published image version.
+        version: ImageVersion,
+        /// How long to wait: staging downloads the files and builds the
+        /// goldens.
+        #[arg(long, default_value_t = 180)]
+        timeout_minutes: u64,
     },
     /// Set the image a family's computers should run.
     SetDesired {
@@ -100,6 +113,54 @@ fn publish(
     })
 }
 
+/// Where a release stands, from the newest releases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Staging {
+    /// Staged: it may be set desired.
+    Staged,
+    /// Published, not staged yet.
+    Pending,
+    /// Not among the published releases.
+    NotPublished,
+}
+
+fn staging(releases: &[ImageRelease], version: &ImageVersion) -> Staging {
+    match releases.iter().find(|release| release.version == *version) {
+        Some(release) if release.staged => Staging::Staged,
+        Some(_) => Staging::Pending,
+        None => Staging::NotPublished,
+    }
+}
+
+/// Ask for the releases until `version` is staged.
+async fn wait_staged(
+    control_plane: &ControlPlane,
+    version: &ImageVersion,
+    timeout: Duration,
+) -> Result<(), rootcause::Report> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        let releases = match images(control_plane, ImagesCommand::Releases {}).await? {
+            ImagesOutcome::Releases { releases } => releases,
+            other => return Err(unexpected(&other)),
+        };
+        match staging(&releases, version) {
+            Staging::Staged => {
+                println!("{version} is staged");
+                return Ok(());
+            }
+            Staging::NotPublished => {
+                return Err(rootcause::report!("{version} is not published"));
+            }
+            Staging::Pending => {}
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(rootcause::report!("{version} is not staged yet"));
+        }
+        tokio::time::sleep(WAIT_INTERVAL).await;
+    }
+}
+
 /// Run one `images` subcommand.
 pub async fn run(command: ImagesCommandLine) -> Result<(), rootcause::Report> {
     let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
@@ -140,6 +201,17 @@ pub async fn run(command: ImagesCommandLine) -> Result<(), rootcause::Report> {
             ImagesOutcome::Published { release } => print_release(&release),
             other => return Err(unexpected(&other)),
         },
+        ImagesCommandLine::WaitStaged {
+            version,
+            timeout_minutes,
+        } => {
+            wait_staged(
+                &control_plane,
+                &version,
+                Duration::from_secs(timeout_minutes.saturating_mul(60)),
+            )
+            .await?;
+        }
         ImagesCommandLine::SetDesired {
             family,
             version,
