@@ -1,0 +1,8235 @@
+{
+ "context": {
+  "execution": {
+   "object": [
+    "CodeExecution"
+   ]
+  },
+  "macro": {
+   "object": [
+    "macro"
+   ]
+  },
+  "session": {
+   "object": [
+    "AgentSession"
+   ]
+  }
+ },
+ "errorFields": [
+  "column",
+  "data",
+  "op",
+  "reason",
+  "retryAfterSeconds",
+  "row",
+  "status",
+  "taken"
+ ],
+ "images": [
+  "CanvasRenderImage",
+  "GeneratedImage",
+  "StaticImage"
+ ],
+ "receivers": {
+  "AgentSession": {
+   "class": "AgentSession",
+   "extends": "MacroEntity",
+   "members": {
+    "archive": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "archivedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "archivedBy": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "autoArchive": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "autoArchivePreferences": "hidden",
+    "byId": "hidden",
+    "changes": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "changesPatch": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "chooseMode": "hidden",
+    "client": "hidden",
+    "codingPreferences": "hidden",
+    "constructor": "hidden",
+    "control": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "createManaged": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "defaultSandboxSize": "hidden",
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "fetch": "hidden",
+    "field": "hidden",
+    "foldedLog": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "forPullRequest": "hidden",
+    "harness": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "instructions": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "linkPullRequest": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "linkTask": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "LinkedTask"
+       }
+      }
+     }
+    },
+    "log": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "model": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "modifiedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mutate": "hidden",
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "notificationSettings": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "origin": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "prompt": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "pullRequests": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "shape": "SessionPullRequest"
+        }
+       }
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "refreshChanges": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "repoUrl": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "repositories": "hidden",
+    "repositoryBranches": "hidden",
+    "sandboxSize": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setArchived": "hidden",
+    "setAutoArchive": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setAutoArchivePreferences": "hidden",
+    "setCodingPreferences": "hidden",
+    "setDefaultSandboxSize": "hidden",
+    "setNotificationSettings": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setSandboxSize": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sharePermissions": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "status": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "unarchive": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "unlinkPullRequest": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updates": "hidden",
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden",
+    "workspace": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    }
+   }
+  },
+  "CalendarEvent": {
+   "class": "CalendarEvent",
+   "extends": "MacroEntity",
+   "members": {
+    "addToCalendar": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CalendarEvent"
+        ]
+       }
+      }
+     }
+    },
+    "attendees": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "description": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "fetch": "hidden",
+    "field": "hidden",
+    "fromRecord": "hidden",
+    "guestPolicy": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "ics": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "inviteGuests": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CalendarEvent"
+        ]
+       }
+      }
+     }
+    },
+    "isReadOnly": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "location": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "providerUrl": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "record": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recurrenceLines": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "rsvp": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CalendarEvent"
+        ]
+       }
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "status": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "time": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "title": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "transparency": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "update": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CalendarEvent"
+        ]
+       }
+      }
+     }
+    },
+    "viewerCan": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "CallRecord": {
+   "class": "CallRecord",
+   "extends": "FavoritableEntity",
+   "members": {
+    "byId": "hidden",
+    "channel": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "channelName": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "constructor": "hidden",
+    "creator": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "decline": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "durationMs": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editTranscript": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "endedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CallRecord"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fromLive": "hidden",
+    "guests": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "historicParticipants": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "isActive": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "kind": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CallRecord"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "recordingParts": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recordingPreviewUrl": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recordingStartedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recordingUrl": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "ringState": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "roomName": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setTeamShare": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithTeam": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "startedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "status": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "summary": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "teamShareAccessLevel": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toggleTeamShare": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "transcript": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CallRecord"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CallRecord"
+        ]
+       }
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "CanvasRenderImage": {
+   "class": "CanvasRenderImage",
+   "extends": "StaticImage",
+   "members": {
+    "byId": "hidden",
+    "constructor": "hidden",
+    "crop": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "height": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "objects": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "revision": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "textLayout": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "toJSON": "hidden",
+    "toMarkdown": {
+     "call": {
+      "declaredIn": "StaticImage",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "unavailable": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "url": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "width": {
+     "prop": {
+      "kind": "data"
+     }
+    }
+   }
+  },
+  "Channel": {
+   "class": "Channel",
+   "extends": "PropertiedEntity",
+   "members": {
+    "activeCall": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CallRecord"
+        ]
+       }
+      }
+     }
+    },
+    "addParticipants": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "attachmentPages": "hidden",
+    "attachments": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "cancelAccessRequest": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "constructor": "hidden",
+    "create": "hidden",
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "dm": "hidden",
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fromListing": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "join": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "joinCode": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "leave": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "message": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Message"
+       ]
+      }
+     }
+    },
+    "messages": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "messagesAfter": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "notificationSettings": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "participants": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "private": "hidden",
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDetailField": "hidden",
+    "removeParticipants": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "resetNotificationSettings": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "search": "hidden",
+    "send": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "setNotificationSettings": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setPicture": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "timeline": "hidden",
+    "timelinePage": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "record": {
+         "entries": {
+          "list": {
+           "oneOf": [
+            {
+             "record": {
+              "activity": {
+               "record": {
+                "actor": {
+                 "object": [
+                  "User"
+                 ]
+                }
+               }
+              }
+             }
+            },
+            {
+             "record": {
+              "message": {
+               "object": [
+                "Message"
+               ]
+              }
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "type": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "typing": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Chat": {
+   "class": "Chat",
+   "extends": "PropertiedEntity",
+   "members": {
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "copy": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Chat"
+        ]
+       }
+      }
+     }
+    },
+    "create": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Chat"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "history": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "messages": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "model": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Chat"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "project": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDetailField": "hidden",
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "restore": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sharePermissions": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toMention": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Chat"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Chat"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "CodeExecution": {
+   "class": "CodeExecution",
+   "extends": "MacroEntity",
+   "members": {
+    "byId": "hidden",
+    "calls": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "constructor": "hidden",
+    "detail": "hidden",
+    "error": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "parent": "hidden",
+    "readDetailField": "hidden",
+    "refresh": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CodeExecution"
+        ]
+       }
+      }
+     }
+    },
+    "result": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "reviews": {
+     "prop": {
+      "kind": {
+       "object": [
+        "CodeExecution.reviews"
+       ]
+      }
+     }
+    },
+    "session": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "AgentSession"
+       ]
+      }
+     }
+    },
+    "source": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "status": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "views": {
+     "prop": {
+      "kind": {
+       "object": [
+        "CodeExecution.views"
+       ]
+      }
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "CodeExecution.reviews": {
+   "members": {
+    "create": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "SessionReview"
+        ]
+       }
+      }
+     }
+    },
+    "list": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "SessionReview"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "CodeExecution.views": {
+   "members": {
+    "present": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    }
+   }
+  },
+  "Comment": {
+   "class": "Comment",
+   "extends": "MacroEntity",
+   "members": {
+    "author": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "document": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Document"
+       ]
+      }
+     }
+    },
+    "documentId": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "edit": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Comment"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "from": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "path": "hidden",
+    "readDetailField": "hidden",
+    "reply": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Comment"
+        ]
+       }
+      }
+     }
+    },
+    "text": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "threadId": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "updatedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Company": {
+   "class": "Company",
+   "extends": "PropertiedEntity",
+   "members": {
+    "addDomain": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "client": "hidden",
+    "commentParent": "hidden",
+    "constructor": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "description": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "domain": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "domains": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "emailSync": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Company"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "from": "hidden",
+    "hidden": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "hide": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Company"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDetailField": "hidden",
+    "removeDomain": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setEmailSync": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setHidden": "hidden",
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Company"
+        ]
+       }
+      }
+     }
+    },
+    "unhide": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Company"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Document": {
+   "class": "Document",
+   "extends": "PropertiedEntity",
+   "members": {
+    "access": {
+     "prop": {
+      "kind": {
+       "object": [
+        "Document.access"
+       ]
+      }
+     }
+    },
+    "appearance": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "branchName": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "branchedFrom": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "byId": "hidden",
+    "bytes": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "canvas": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Document.canvas"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "comment": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Comment"
+        ]
+       }
+      }
+     }
+    },
+    "commentOnText": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "TextComment"
+       }
+      }
+     }
+    },
+    "comments": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "shape": "CommentThread"
+        }
+       }
+      }
+     }
+    },
+    "constructor": "hidden",
+    "content": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "contentWithRevision": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "copy": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "copyPresentation": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "PresentationCopy"
+       }
+      }
+     }
+    },
+    "create": "hidden",
+    "createSkill": "hidden",
+    "createSnippet": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deletedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "download": "hidden",
+    "edit": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editPresentation": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editWord": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fileType": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "githubPullRequests": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "move": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "owner": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permissionsToken": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "prepareSave": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "project": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDesign": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "readIllustrator": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readPhotoshop": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readPresentation": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readWord": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recent": "hidden",
+    "recentlyDeleted": "hidden",
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "restore": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "save": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setAppearance": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setContent": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setSkillDescription": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setTeamShare": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sharePermissions": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shortId": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "simpleSave": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "skillDescription": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "teamShare": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "timelinePage": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "record": {
+         "entries": {
+          "list": {
+           "oneOf": [
+            {
+             "record": {
+              "activity": {
+               "record": {
+                "actor": {
+                 "object": [
+                  "User"
+                 ]
+                }
+               }
+              }
+             }
+            },
+            {
+             "record": {
+              "message": {
+               "object": [
+                "Comment"
+               ]
+              }
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toMention": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "trashed": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Document.access": {
+   "members": {
+    "cancel": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "direct": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "record": {
+          "user": {
+           "object": [
+            "User"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "entity": "hidden",
+    "entityType": "hidden",
+    "grant": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "path": "hidden",
+    "remove": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "resolve": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden"
+   }
+  },
+  "Document.canvas": {
+   "members": {
+    "apply": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "document": {
+     "prop": {
+      "kind": {
+       "object": [
+        "Document"
+       ]
+      }
+     }
+    },
+    "edit": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "render": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CanvasRenderImage"
+        ]
+       }
+      }
+     }
+    },
+    "scene": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    }
+   }
+  },
+  "EmailMessage": {
+   "class": "EmailMessage",
+   "extends": "MacroEntity",
+   "members": {
+    "addLabel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "bcc": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "body": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "cc": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "completeDraftAttachment": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "constructor": "hidden",
+    "detail": "hidden",
+    "downloadEml": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "forwardDraft": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "from": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "labels": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "operationStatus": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "removeLabel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "resolveOperation": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "send": "hidden",
+    "sendConfirmed": "hidden",
+    "sendReviewedDraft": "hidden",
+    "sentAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "subject": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "thread": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "to": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "transferDraft": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "EmailThread": {
+   "class": "EmailThread",
+   "extends": "PropertiedEntity",
+   "members": {
+    "accessLevel": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "addEventToCalendar": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CalendarEvent"
+        ]
+       }
+      }
+     }
+    },
+    "addLabel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "archive": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "archiveMany": "hidden",
+    "byId": "hidden",
+    "calendarInvitations": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "constructor": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "followup": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "fromPreview": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "inboxVisible": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "isRead": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "latestInboundAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "latestNonSpamAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "latestOutboundAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "markSeen": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "messages": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "EmailMessage"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "moveToProject": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "operations": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "participants": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "project": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "providerId": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "removeLabel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "reply": {
+     "call": {
+      "hint": "send",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailMessage"
+        ]
+       }
+      }
+     }
+    },
+    "search": "hidden",
+    "setFollowup": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "subject": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "update": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateState": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "GeneratedImage": {
+   "class": "GeneratedImage",
+   "extends": "StaticImage",
+   "members": {
+    "byId": "hidden",
+    "constructor": "hidden",
+    "height": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mimeType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "note": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "sizeBytes": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "toJSON": "hidden",
+    "toMarkdown": {
+     "call": {
+      "declaredIn": "StaticImage",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "url": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "width": {
+     "prop": {
+      "kind": "data"
+     }
+    }
+   }
+  },
+  "Message": {
+   "class": "Message",
+   "extends": "FavoritableEntity",
+   "members": {
+    "author": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "byId": "hidden",
+    "channel": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Channel"
+       ]
+      }
+     }
+    },
+    "channelId": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "client": "hidden",
+    "constructor": "hidden",
+    "content": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "context": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "MessageContext"
+       }
+      }
+     }
+    },
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "edit": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "editedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "from": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "mentions": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "path": "hidden",
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "react": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "reply": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "unreact": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Message"
+        ]
+       }
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Project": {
+   "class": "Project",
+   "extends": "PropertiedEntity",
+   "members": {
+    "accessLevel": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "create": "hidden",
+    "createdAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "items": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "parent": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDetailField": "hidden",
+    "rename": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "restore": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sharePermissions": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "PropertyDefinition": {
+   "class": "PropertyDefinition",
+   "members": {
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "create": "hidden",
+    "createdAt": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    },
+    "dataType": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    },
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteOption": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "displayName": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    },
+    "fetch": "hidden",
+    "fromRecord": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "isMultiSelect": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    },
+    "isSystem": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    },
+    "owner": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    },
+    "updatedAt": {
+     "prop": {
+      "hint": "read",
+      "kind": {
+       "promise": "data"
+      },
+      "request": true
+     }
+    }
+   }
+  },
+  "Routine": {
+   "class": "Routine",
+   "extends": "MacroEntity",
+   "members": {
+    "activateTemplate": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Routine"
+        ]
+       }
+      }
+     }
+    },
+    "appearance": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "children": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "Routine"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "client": "hidden",
+    "constructor": "hidden",
+    "delete": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "enabled": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "execute": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "AgentSession",
+         "Chat"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "from": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "keepAsOwn": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "key": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "name": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "nextRunAt": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "owner": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "parent": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Routine"
+        ]
+       }
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "revision": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "runVisibility": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setAppearance": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setEnabled": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sourceTemplate": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Routine"
+        ]
+       }
+      }
+     }
+    },
+    "stop": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "stopSharingTemplate": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toTemplate": "hidden",
+    "trigger": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "update": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "SessionReview": {
+   "class": "SessionReview",
+   "extends": "MacroEntity",
+   "members": {
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "create": "hidden",
+    "createForSession": "hidden",
+    "decide": "hidden",
+    "detail": "hidden",
+    "dismissAll": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fromRecord": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "kind": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "list": "hidden",
+    "mappedField": "hidden",
+    "mutate": "hidden",
+    "parent": "hidden",
+    "readDetailField": "hidden",
+    "reference": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "refresh": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "SessionReview"
+        ]
+       }
+      }
+     }
+    },
+    "session": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "AgentSession"
+       ]
+      }
+     }
+    },
+    "submitAll": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "title": {
+     "call": {
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "withListed": "hidden"
+   }
+  },
+  "Spreadsheet": {
+   "class": "Spreadsheet",
+   "extends": "Document",
+   "members": {
+    "access": {
+     "prop": {
+      "kind": {
+       "object": [
+        "Spreadsheet.access"
+       ]
+      }
+     }
+    },
+    "appearance": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "applyEdits": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "branchName": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "branchedFrom": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "byId": "hidden",
+    "bytes": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "calculate": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "canvas": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Spreadsheet.canvas"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "comment": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Comment"
+        ]
+       }
+      }
+     }
+    },
+    "commentOnText": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "TextComment"
+       }
+      }
+     }
+    },
+    "comments": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "shape": "CommentThread"
+        }
+       }
+      }
+     }
+    },
+    "constructor": "hidden",
+    "content": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "contentWithRevision": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "copy": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "copyPresentation": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "PresentationCopy"
+       }
+      }
+     }
+    },
+    "create": "hidden",
+    "createSkill": "hidden",
+    "createSnippet": "hidden",
+    "createdAt": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deletedAt": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "download": "hidden",
+    "edit": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editPresentation": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editWord": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Spreadsheet"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fileType": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "githubPullRequests": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "move": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Spreadsheet"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "owner": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permissionsToken": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "prepareSave": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "project": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "read": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDesign": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "readIllustrator": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readPhotoshop": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readPresentation": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readWord": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recent": "hidden",
+    "recentlyDeleted": "hidden",
+    "rename": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "restore": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "save": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setAppearance": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setContent": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setSkillDescription": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setTeamShare": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sharePermissions": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shortId": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "simpleSave": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "skillDescription": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "teamShare": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "timelinePage": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "record": {
+         "entries": {
+          "list": {
+           "oneOf": [
+            {
+             "record": {
+              "activity": {
+               "record": {
+                "actor": {
+                 "object": [
+                  "User"
+                 ]
+                }
+               }
+              }
+             }
+            },
+            {
+             "record": {
+              "message": {
+               "object": [
+                "Comment"
+               ]
+              }
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toMention": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "trashed": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Spreadsheet"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Spreadsheet"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Spreadsheet.access": {
+   "members": {
+    "cancel": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "direct": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "record": {
+          "user": {
+           "object": [
+            "User"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "entity": "hidden",
+    "entityType": "hidden",
+    "grant": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "path": "hidden",
+    "remove": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "resolve": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden"
+   }
+  },
+  "Spreadsheet.canvas": {
+   "members": {
+    "apply": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "document": {
+     "prop": {
+      "kind": {
+       "object": [
+        "Spreadsheet"
+       ]
+      }
+     }
+    },
+    "edit": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "render": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CanvasRenderImage"
+        ]
+       }
+      }
+     }
+    },
+    "scene": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    }
+   }
+  },
+  "StaticImage": {
+   "class": "StaticImage",
+   "members": {
+    "byId": "hidden",
+    "constructor": "hidden",
+    "height": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "toJSON": "hidden",
+    "toMarkdown": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "url": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "width": {
+     "prop": {
+      "kind": "data"
+     }
+    }
+   }
+  },
+  "Task": {
+   "class": "Task",
+   "extends": "Document",
+   "members": {
+    "access": {
+     "prop": {
+      "kind": {
+       "object": [
+        "Task.access"
+       ]
+      }
+     }
+    },
+    "appearance": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "branchName": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "branchedFrom": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "byId": "hidden",
+    "bytes": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "canvas": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Task.canvas"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "comment": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Comment"
+        ]
+       }
+      }
+     }
+    },
+    "commentOnText": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "TextComment"
+       }
+      }
+     }
+    },
+    "comments": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "shape": "CommentThread"
+        }
+       }
+      }
+     }
+    },
+    "completed": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "constructor": "hidden",
+    "content": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "contentWithRevision": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "copy": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "copyPresentation": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "PresentationCopy"
+       }
+      }
+     }
+    },
+    "create": "hidden",
+    "createSkill": "hidden",
+    "createSnippet": "hidden",
+    "createdAt": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "delete": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deletedAt": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "download": "hidden",
+    "edit": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editPresentation": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "editWord": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fileType": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "findSimilar": "hidden",
+    "forPullRequest": "hidden",
+    "githubPullRequests": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "mappedField": "hidden",
+    "move": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "owner": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "permissionsToken": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "prepareSave": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "priority": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "project": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Project"
+        ]
+       }
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDesign": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readDetailField": "hidden",
+    "readIllustrator": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readPhotoshop": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readPresentation": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "readWord": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "recent": "hidden",
+    "recentlyDeleted": "hidden",
+    "rename": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "restore": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "save": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "search": "hidden",
+    "setAppearance": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setContent": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setPriority": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setSkillDescription": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setStatus": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setTeamShare": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "sharePermissions": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shareWithChannel": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "shortId": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "simpleSave": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "skillDescription": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "slug": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "summaries": "hidden",
+    "teamShare": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "timeLogged": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "timelinePage": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "record": {
+         "entries": {
+          "list": {
+           "oneOf": [
+            {
+             "record": {
+              "activity": {
+               "record": {
+                "actor": {
+                 "object": [
+                  "User"
+                 ]
+                }
+               }
+              }
+             }
+            },
+            {
+             "record": {
+              "message": {
+               "object": [
+                "Comment"
+               ]
+              }
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toMention": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "trashed": "hidden",
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updateSharePermissions": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updatedAt": {
+     "call": {
+      "declaredIn": "Document",
+      "hint": "read",
+      "lazy": true,
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "Task.access": {
+   "members": {
+    "cancel": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "direct": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "record": {
+          "user": {
+           "object": [
+            "User"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "entity": "hidden",
+    "entityType": "hidden",
+    "grant": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "path": "hidden",
+    "remove": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "resolve": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden"
+   }
+  },
+  "Task.canvas": {
+   "members": {
+    "apply": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "document": {
+     "prop": {
+      "kind": {
+       "object": [
+        "Task"
+       ]
+      }
+     }
+    },
+    "edit": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "render": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "CanvasRenderImage"
+        ]
+       }
+      }
+     }
+    },
+    "scene": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "webUrl": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    }
+   }
+  },
+  "User": {
+   "class": "User",
+   "extends": "PropertiedEntity",
+   "members": {
+    "activity": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": "hidden",
+    "client": "hidden",
+    "constructor": "hidden",
+    "deleteProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "detail": "hidden",
+    "dm": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "email": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "entityType": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "favorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "fetch": "hidden",
+    "field": "hidden",
+    "fromName": "hidden",
+    "id": {
+     "prop": {
+      "kind": "data"
+     }
+    },
+    "isAgent": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "mappedField": "hidden",
+    "me": "hidden",
+    "mutate": "hidden",
+    "muteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "name": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "named": "hidden",
+    "permission": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "properties": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "propertyEntityType": "hidden",
+    "propertyReference": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "readDetailField": "hidden",
+    "setProperty": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "toJSON": "hidden",
+    "toMention": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": "data"
+     }
+    },
+    "unfavorite": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "unmuteNotifications": {
+     "call": {
+      "declaredIn": "FavoritableEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "updatePropertyOptions": {
+     "call": {
+      "declaredIn": "PropertiedEntity",
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "withListed": "hidden"
+   }
+  },
+  "agentSessions": {
+   "members": {
+    "autoArchivePreferences": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "AgentSession"
+       ]
+      }
+     }
+    },
+    "chooseMode": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "codingPreferences": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "createManaged": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "AgentSession"
+        ]
+       }
+      }
+     }
+    },
+    "defaultSandboxSize": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "forPullRequest": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "AgentSession"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "repositories": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "repositoryBranches": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setAutoArchivePreferences": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setCodingPreferences": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "setDefaultSandboxSize": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "updates": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "AgentSessionUpdates"
+       }
+      }
+     }
+    }
+   }
+  },
+  "channels": {
+   "members": {
+    "active": "hidden",
+    "activeSince": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "Channel"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "create": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "dm": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "list": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "listed": "hidden",
+    "private": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    },
+    "records": "hidden",
+    "search": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Channel"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "documents": {
+   "members": {
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "Document"
+       ]
+      }
+     }
+    },
+    "byTeamSlug": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "client": "hidden",
+    "create": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "createCanvas": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "createSkill": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "createSnippet": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "createSpreadsheet": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Spreadsheet"
+        ]
+       }
+      }
+     }
+    },
+    "createUpload": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "record": {
+         "document": {
+          "object": [
+           "Document"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "recent": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "recentlyDeleted": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "Document"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "search": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Document",
+         "Spreadsheet",
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "spreadsheet": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "Spreadsheet"
+       ]
+      }
+     }
+    },
+    "trashed": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "upload": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Document"
+        ]
+       }
+      }
+     }
+    },
+    "validatePermissionsToken": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "record": {
+         "document": {
+          "object": [
+           "Document"
+          ]
+         },
+         "user": {
+          "object": [
+           "User"
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "email": {
+   "members": {
+    "archive": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "EmailThread"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "blockSender": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "blockedSenders": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "EmailThread"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "connectionProviders": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "contacts": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "deleteLabel": {
+     "call": {
+      "hint": "delete",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "inbox": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "message": {
+     "call": {
+      "hint": "read",
+      "request": false,
+      "returns": {
+       "object": [
+        "EmailMessage"
+       ]
+      }
+     }
+    },
+    "recoverDraftTransfer": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "reminders": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "record": {
+         "thread": {
+          "object": [
+           "EmailThread"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "scheduledPages": "hidden",
+    "search": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "EmailThread"
+        ]
+       }
+      }
+     }
+    },
+    "send": {
+     "call": {
+      "hint": "send",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "EmailMessage"
+        ]
+       }
+      }
+     }
+    },
+    "unblockSender": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    }
+   }
+  },
+  "macro": {
+   "members": {
+    "_client": "hidden",
+    "agentSessions": {
+     "prop": {
+      "kind": {
+       "object": [
+        "agentSessions"
+       ]
+      }
+     }
+    },
+    "channels": {
+     "prop": {
+      "kind": {
+       "object": [
+        "channels"
+       ]
+      }
+     }
+    },
+    "documents": {
+     "prop": {
+      "kind": {
+       "object": [
+        "documents"
+       ]
+      }
+     }
+    },
+    "email": {
+     "prop": {
+      "kind": {
+       "object": [
+        "email"
+       ]
+      }
+     }
+    },
+    "events": "hidden",
+    "myPrincipalId": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "opts": "hidden",
+    "requestedAs": "hidden",
+    "routines": {
+     "prop": {
+      "kind": {
+       "object": [
+        "routines"
+       ]
+      }
+     }
+    },
+    "search": {
+     "prop": {
+      "kind": {
+       "object": [
+        "search"
+       ]
+      }
+     }
+    },
+    "tasks": {
+     "prop": {
+      "kind": {
+       "object": [
+        "tasks"
+       ]
+      }
+     }
+    },
+    "users": {
+     "prop": {
+      "kind": {
+       "object": [
+        "users"
+       ]
+      }
+     }
+    },
+    "webAppUrl": {
+     "prop": {
+      "kind": "data"
+     }
+    }
+   }
+  },
+  "routines": {
+   "members": {
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "Routine"
+       ]
+      }
+     }
+    },
+    "check": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    },
+    "client": "hidden",
+    "create": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Routine"
+        ]
+       }
+      }
+     }
+    },
+    "list": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "Routine"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "spawn": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Routine"
+        ]
+       }
+      }
+     }
+    },
+    "suggest": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": "data"
+      }
+     }
+    }
+   }
+  },
+  "search": {
+   "members": {
+    "all": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "oneOf": [
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "AgentSession"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "CalendarEvent"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "CallRecord"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "Channel"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "Chat"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "Company"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "Document",
+             "Spreadsheet",
+             "Task"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "EmailThread"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "channel": {
+            "object": [
+             "Channel"
+            ]
+           },
+           "entity": {
+            "object": [
+             "Message"
+            ]
+           }
+          }
+         },
+         {
+          "record": {
+           "entity": {
+            "object": [
+             "Project"
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    "allPages": "hidden",
+    "client": "hidden",
+    "fetch": "hidden",
+    "page": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "shape": "SearchPage"
+       }
+      }
+     }
+    },
+    "request": "hidden"
+   }
+  },
+  "tasks": {
+   "members": {
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "Task"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "create": {
+     "call": {
+      "hint": "write",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "findSimilar": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "shape": "SimilarTask"
+        }
+       }
+      }
+     }
+    },
+    "forPullRequest": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "Task"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "search": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "Task"
+        ]
+       }
+      }
+     }
+    },
+    "summaries": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "shape": "TaskSummary"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "users": {
+   "members": {
+    "byId": {
+     "call": {
+      "request": false,
+      "returns": {
+       "object": [
+        "User"
+       ]
+      }
+     }
+    },
+    "client": "hidden",
+    "inList": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "stream": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "me": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "object": [
+         "User"
+        ]
+       }
+      }
+     }
+    },
+    "profilePictures": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": "opaque"
+      }
+     }
+    },
+    "search": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "User"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "teammates": {
+     "call": {
+      "hint": "read",
+      "request": true,
+      "returns": {
+       "promise": {
+        "list": {
+         "object": [
+          "User"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "sdk": "fixture:sdk-mcp",
+ "types": {
+  "AgentSession": {
+   "object": [
+    "AgentSession"
+   ]
+  },
+  "AgentSessionUpdate": {
+   "record": {
+    "session": {
+     "object": [
+      "AgentSession"
+     ]
+    }
+   }
+  },
+  "AgentSessionUpdates": {
+   "record": {
+    "items": {
+     "list": {
+      "shape": "AgentSessionUpdate"
+     }
+    }
+   }
+  },
+  "CalendarEvent": {
+   "object": [
+    "CalendarEvent"
+   ]
+  },
+  "CallRecord": {
+   "object": [
+    "CallRecord"
+   ]
+  },
+  "CanvasRenderImage": {
+   "object": [
+    "CanvasRenderImage"
+   ]
+  },
+  "Channel": {
+   "object": [
+    "Channel"
+   ]
+  },
+  "Chat": {
+   "object": [
+    "Chat"
+   ]
+  },
+  "CodeExecution": {
+   "object": [
+    "CodeExecution"
+   ]
+  },
+  "Comment": {
+   "object": [
+    "Comment"
+   ]
+  },
+  "CommentThread": {
+   "record": {
+    "comments": {
+     "list": {
+      "object": [
+       "Comment"
+      ]
+     }
+    }
+   }
+  },
+  "Company": {
+   "object": [
+    "Company"
+   ]
+  },
+  "Document": {
+   "object": [
+    "Document"
+   ]
+  },
+  "EmailMessage": {
+   "object": [
+    "EmailMessage"
+   ]
+  },
+  "EmailThread": {
+   "object": [
+    "EmailThread"
+   ]
+  },
+  "GeneratedImage": {
+   "object": [
+    "GeneratedImage"
+   ]
+  },
+  "LinkedTask": {
+   "record": {
+    "task": {
+     "object": [
+      "Task"
+     ]
+    }
+   }
+  },
+  "Macro": {
+   "object": [
+    "macro"
+   ]
+  },
+  "Message": {
+   "object": [
+    "Message"
+   ]
+  },
+  "MessageContext": {
+   "record": {
+    "after": {
+     "list": {
+      "object": [
+       "Message"
+      ]
+     }
+    },
+    "before": {
+     "list": {
+      "object": [
+       "Message"
+      ]
+     }
+    },
+    "message": {
+     "object": [
+      "Message"
+     ]
+    },
+    "root": {
+     "object": [
+      "Message"
+     ]
+    },
+    "thread": {
+     "shape": "ReplyContext"
+    }
+   }
+  },
+  "PresentationCopy": {
+   "record": {
+    "document": {
+     "object": [
+      "Document",
+      "Spreadsheet",
+      "Task"
+     ]
+    }
+   }
+  },
+  "Project": {
+   "object": [
+    "Project"
+   ]
+  },
+  "PropertyDefinition": {
+   "object": [
+    "PropertyDefinition"
+   ]
+  },
+  "ReplyContext": {
+   "record": {
+    "after": {
+     "list": {
+      "object": [
+       "Message"
+      ]
+     }
+    },
+    "before": {
+     "list": {
+      "object": [
+       "Message"
+      ]
+     }
+    }
+   }
+  },
+  "Routine": {
+   "object": [
+    "Routine"
+   ]
+  },
+  "SearchPage": {
+   "record": {
+    "results": {
+     "list": {
+      "oneOf": [
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "AgentSession"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "CalendarEvent"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "CallRecord"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "Channel"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "Chat"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "Company"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "Document",
+           "Spreadsheet",
+           "Task"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "EmailThread"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "channel": {
+          "object": [
+           "Channel"
+          ]
+         },
+         "entity": {
+          "object": [
+           "Message"
+          ]
+         }
+        }
+       },
+       {
+        "record": {
+         "entity": {
+          "object": [
+           "Project"
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  "SessionPullRequest": {
+   "record": {
+    "linkedBy": {
+     "object": [
+      "User"
+     ]
+    }
+   }
+  },
+  "SessionReview": {
+   "object": [
+    "SessionReview"
+   ]
+  },
+  "SimilarTask": {
+   "record": {
+    "task": {
+     "object": [
+      "Task"
+     ]
+    }
+   }
+  },
+  "Spreadsheet": {
+   "object": [
+    "Spreadsheet"
+   ]
+  },
+  "StaticImage": {
+   "object": [
+    "StaticImage"
+   ]
+  },
+  "Task": {
+   "object": [
+    "Task"
+   ]
+  },
+  "TaskSummary": {
+   "record": {
+    "owner": {
+     "object": [
+      "User"
+     ]
+    },
+    "task": {
+     "object": [
+      "Task"
+     ]
+    }
+   }
+  },
+  "TextComment": {
+   "record": {
+    "comment": {
+     "object": [
+      "Comment"
+     ]
+    }
+   }
+  },
+  "User": {
+   "object": [
+    "User"
+   ]
+  }
+ },
+ "version": 1
+}
