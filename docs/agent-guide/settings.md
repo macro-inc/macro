@@ -280,7 +280,7 @@ onboarding's surface, and sign-in holds that surface while the session
 resolves and it leaves, so the whole path from the invite to the workspace
 stays on one surface in light and dark. Returning from sign-in, the page
 waits until the location shows the invite before it reads `id` or `link`.
-Finishing onboarding after joining opens Home, never the invite again: the
+Finishing onboarding after joining opens the default page, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
