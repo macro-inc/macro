@@ -982,6 +982,7 @@ export default {
       'Je gegevens worden gedeeld met de organisatoren van de afspraak.',
     requestRejected:
       'De aanvraag is niet geaccepteerd. Controleer je gegevens en vernieuw de beschikbaarheid voordat je het opnieuw probeert.',
+    timeTaken: 'Die tijd is niet meer beschikbaar. Kies een andere tijd.',
     finishingTitle: 'Je boeking wordt afgerond',
     finishingHint: 'Dit duurt even. Houd deze pagina open.',
     slowTitle: 'Je boeking wordt nog afgerond',

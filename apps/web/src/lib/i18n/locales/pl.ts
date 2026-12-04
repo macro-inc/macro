@@ -1040,6 +1040,7 @@ export default {
     detailsShared: 'Twoje dane są udostępniane organizatorom spotkania.',
     requestRejected:
       'Prośba nie została przyjęta. Sprawdź swoje dane i odśwież dostępność, zanim spróbujesz ponownie.',
+    timeTaken: 'Ten termin nie jest już dostępny. Wybierz inny termin.',
     finishingTitle: 'Finalizujemy Twoją rezerwację',
     finishingHint: 'To potrwa chwilę. Nie zamykaj tej strony.',
     slowTitle: 'Wciąż finalizujemy Twoją rezerwację',

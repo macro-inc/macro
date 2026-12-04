@@ -980,6 +980,7 @@ export default {
     detailsShared: 'Dine oplysninger deles med mødets værter.',
     requestRejected:
       'Anmodningen blev ikke accepteret. Tjek dine oplysninger, og opdater de ledige tider, før du prøver igen.',
+    timeTaken: 'Det tidspunkt er ikke længere ledigt. Vælg et andet tidspunkt.',
     finishingTitle: 'Afslutter din booking',
     finishingHint: 'Det tager et øjeblik. Hold siden åben.',
     slowTitle: 'Afslutter stadig din booking',

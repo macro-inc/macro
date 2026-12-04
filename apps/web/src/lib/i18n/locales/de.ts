@@ -990,6 +990,7 @@ export default {
     detailsShared: 'Ihre Angaben werden mit den Gastgebern geteilt.',
     requestRejected:
       'Die Anfrage wurde nicht angenommen. Prüfen Sie Ihre Angaben und aktualisieren Sie die Verfügbarkeit, bevor Sie es erneut versuchen.',
+    timeTaken: 'Diese Zeit ist nicht mehr frei. Wählen Sie eine andere Zeit.',
     finishingTitle: 'Ihre Buchung wird abgeschlossen',
     finishingHint: 'Das dauert einen Moment. Lassen Sie diese Seite geöffnet.',
     slowTitle: 'Ihre Buchung wird noch abgeschlossen',

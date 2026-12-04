@@ -978,6 +978,7 @@ export default {
     detailsShared: 'Opplysningene dine deles med vertene for møtet.',
     requestRejected:
       'Forespørselen ble ikke godtatt. Sjekk opplysningene dine og oppdater ledige tider før du prøver igjen.',
+    timeTaken: 'Det tidspunktet er ikke lenger ledig. Velg et annet tidspunkt.',
     finishingTitle: 'Fullfører bookingen din',
     finishingHint: 'Dette tar et øyeblikk. La siden være åpen.',
     slowTitle: 'Fullfører fortsatt bookingen din',

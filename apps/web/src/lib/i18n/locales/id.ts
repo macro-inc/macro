@@ -955,6 +955,7 @@ export default {
     detailsShared: 'Detail Anda dibagikan kepada penyelenggara rapat.',
     requestRejected:
       'Permintaan tidak diterima. Periksa detail Anda dan muat ulang ketersediaan sebelum mencoba lagi.',
+    timeTaken: 'Waktu tersebut sudah tidak tersedia. Pilih waktu lain.',
     finishingTitle: 'Menyelesaikan pemesanan Anda',
     finishingHint:
       'Ini butuh waktu sebentar. Biarkan halaman ini tetap terbuka.',

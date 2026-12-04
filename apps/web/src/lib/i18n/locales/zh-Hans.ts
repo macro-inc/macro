@@ -926,6 +926,7 @@ export default {
     previewOnly: '预览中无法预约',
     detailsShared: '你的信息会分享给会议组织者。',
     requestRejected: '请求未被接受。请检查你的信息并刷新可预约时间后再试。',
+    timeTaken: '该时间已不可预约。请选择其他时间。',
     finishingTitle: '正在完成你的预约',
     finishingHint: '这需要一点时间，请保持此页面打开。',
     slowTitle: '仍在完成你的预约',
