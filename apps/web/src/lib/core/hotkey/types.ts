@@ -94,7 +94,6 @@ export interface HotkeyRegistrationOptions {
    * We use Mac modifier abbreviations (i.e. 'ctrl', 'opt', 'shift' and 'cmd').
    * Modifiers must be listed in this order: 'ctrl', 'opt', 'shift', 'cmd'.
    * Avoid combining 'cmd' and 'ctrl' unless the binding is Mac-only with a separate non-Mac shortcut.
-   * 'super+<key>' is the Windows or Super key off the Mac, where 'cmd' means Ctrl.
    * Can be a single hotkey or an array of hotkeys.
    */
   hotkey?: ValidHotkey | ValidHotkey[];
@@ -435,8 +434,7 @@ export type ValidHotkey =
   | `shift+cmd+${BaseKeyboardValue}`
   | `cmd+${BaseKeyboardValue}`
   | `ctrl+opt+shift+${BaseKeyboardValue}`
-  | `opt+shift+cmd+${BaseKeyboardValue}`
-  | `super+${BaseKeyboardValue}`;
+  | `opt+shift+cmd+${BaseKeyboardValue}`;
 
 /**
  * Context object passed to hotkey interceptor subscribers before hotkey command

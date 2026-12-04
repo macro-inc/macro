@@ -5,20 +5,12 @@ import { getPrettyHotkeyStringByToken } from '@core/hotkey/utils';
 import { createMemo, For, type JSX, Show, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 
-/** The Meta key, which a hotkey calls 'super' off the Mac. */
-function superKeyLabel() {
-  if (IS_MAC) return '⌘';
-
-  return navigator.userAgent.includes('Windows') ? 'Win' : 'Super';
-}
-
 const modifierMap = {
   shift: IS_MAC ? '⇧' : 'Shift',
   ctrl: IS_MAC ? '⌃' : 'Ctrl',
   meta: IS_MAC ? '⌘' : 'Ctrl',
   cmd: IS_MAC ? '⌘' : 'Ctrl',
   opt: IS_MAC ? '⌥' : 'Alt',
-  super: superKeyLabel(),
 } as const;
 
 const symbolMap = {

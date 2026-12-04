@@ -24,19 +24,18 @@ function focusOwnsArrowKeys(event: KeyboardEvent | undefined) {
 }
 
 /**
- * Back or Forward's keys. The desktop app adds Meta+Arrow: Cmd on the Mac,
- * listed first so tooltips show it, and the Windows or Super key elsewhere,
- * listed after Alt because Windows, GNOME and KDE snap windows with it by
- * default and the app never sees the key. The web leaves it to the browser.
+ * Back or Forward's keys. The macOS desktop app adds Cmd+Arrow, listed first
+ * so tooltips show it. Windows and Linux snap or tile windows with
+ * Win/Super+Arrow, and the web leaves Cmd+Arrow to the browser, so both keep
+ * only Option/Alt+bracket.
  */
 function historyHotkeys(
   arrow: 'arrowleft' | 'arrowright',
   optionKey: ValidHotkey
 ): ValidHotkey[] {
-  if (!isDesktopPlatform()) return [optionKey];
-  if (IS_MAC) return [`cmd+${arrow}`, optionKey];
+  if (isDesktopPlatform() && IS_MAC) return [`cmd+${arrow}`, optionKey];
 
-  return [optionKey, `super+${arrow}`];
+  return [optionKey];
 }
 
 /**

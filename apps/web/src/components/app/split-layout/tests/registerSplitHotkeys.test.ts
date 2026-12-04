@@ -3,6 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusAdjacentSplit } from '../layoutUtils';
 import { registerSplitHotkeys } from '../registerSplitHotkeys';
 
+const platform = vi.hoisted(() => ({ desktop: false, mac: false }));
+
+vi.mock('@core/util/platform', () => ({
+  isDesktopPlatform: () => platform.desktop,
+}));
+
+vi.mock('@core/constant/isMac', () => ({
+  get IS_MAC() {
+    return platform.mac;
+  },
+}));
+
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => undefined,
 }));
@@ -51,6 +63,14 @@ const register = () =>
     isNotUnifiedList: () => false,
   });
 
+const historyKeys = () => {
+  const calls = vi.mocked(registerHotkey).mock.calls;
+  const keysOf = (token: string) =>
+    calls.find(([options]) => options.hotkeyToken === token)?.[0].hotkey;
+
+  return [keysOf('split.go.back'), keysOf('split.go.forward')];
+};
+
 const goBackHandler = () =>
   vi
     .mocked(registerHotkey)
@@ -70,6 +90,30 @@ describe('registerSplitHotkeys', () => {
     vi.mocked(registerHotkey).mockClear();
     vi.mocked(focusAdjacentSplit).mockClear();
     document.body.innerHTML = '';
+    platform.desktop = false;
+    platform.mac = false;
+  });
+
+  it('adds Cmd+Arrow to Back and Forward in the macOS desktop app only', () => {
+    platform.desktop = true;
+    platform.mac = true;
+    register();
+    expect(historyKeys()).toEqual([
+      ['cmd+arrowleft', 'opt+['],
+      ['cmd+arrowright', 'opt+]'],
+    ]);
+
+    for (const [desktop, mac] of [
+      [true, false],
+      [false, true],
+      [false, false],
+    ]) {
+      vi.mocked(registerHotkey).mockClear();
+      platform.desktop = desktop;
+      platform.mac = mac;
+      register();
+      expect(historyKeys()).toEqual([['opt+['], ['opt+]']]);
+    }
   });
 
   it('leaves Shift+Arrow to a focused control that owns arrow keys', () => {

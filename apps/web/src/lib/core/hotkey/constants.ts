@@ -155,21 +155,18 @@ export const EVENT_MODIFIER_KEYS = new Set(['meta', 'control', 'alt', 'shift']);
 
 const CMD_OR_CTRL: 'meta' | 'control' = IS_MAC ? 'meta' : 'control';
 
-// 'super' is the Meta key off the Mac (Windows key, Super): 'cmd' means Ctrl
-// there. On the Mac the Meta key is 'cmd', so no Mac hotkey says 'super'.
 export const HOTKEY_TO_EVENT_NAME_MAP = {
   ctrl: 'control',
   opt: 'alt',
   shift: 'shift',
   cmd: CMD_OR_CTRL,
-  super: 'meta',
 } as const;
 
 export const EVENT_TO_HOTKEY_NAME_MAP = {
   control: 'ctrl',
   alt: 'opt',
   shift: 'shift',
-  meta: IS_MAC ? 'cmd' : 'super',
+  meta: 'cmd',
   [CMD_OR_CTRL]: 'cmd',
 } as const;
 
@@ -187,12 +184,7 @@ export const MODIFIER_LIST_MAC = [
   'metaKey',
 ] as const;
 
-export const MODIFIER_LIST_NON_MAC = [
-  'ctrlKey',
-  'altKey',
-  'shiftKey',
-  'metaKey',
-] as const;
+export const MODIFIER_LIST_NON_MAC = ['ctrlKey', 'altKey', 'shiftKey'] as const;
 
 // Hotkey tags are for sorting and filtering hotkeys in the command menu (and
 // other similar systems).

@@ -28,8 +28,6 @@ interface KeyDef {
 
 const cmdOrCtrl = IS_MAC ? 'cmd' : 'ctrl';
 const CmdOrCtrl = IS_MAC ? 'MetaLeft' : 'ControlLeft';
-// The Meta key: Cmd on the Mac, the Windows or Super key elsewhere.
-const metaKey = IS_MAC ? 'cmd' : 'super';
 
 const KEYS: KeyDef[] = [
   // Row 1: Function keys
@@ -932,15 +930,15 @@ const shortcutSections: ShortcutSection[] = [
         codes: ['AltLeft', 'BracketRight'],
         description: 'Go forward in current split',
       },
-      ...(isDesktopPlatform()
+      ...(isDesktopPlatform() && IS_MAC
         ? [
             {
-              keys: [`${metaKey}+arrowleft`],
+              keys: ['cmd+arrowleft'],
               codes: ['MetaLeft', 'ArrowLeft'],
               description: 'Go back in current split (desktop app)',
             },
             {
-              keys: [`${metaKey}+arrowright`],
+              keys: ['cmd+arrowright'],
               codes: ['MetaLeft', 'ArrowRight'],
               description: 'Go forward in current split (desktop app)',
             },
