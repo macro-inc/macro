@@ -11,7 +11,7 @@ starter-task blueprints. Projects are initiatives, never Drive folders.
   `queries/application.ts`: cleared fields and stable application identities.
 - `views/project-template-controls.tsx`: picker and editor dialogs.
 - `../projects/views/create-project.tsx`: the form shared by creation and
-  template authoring.
+  template authoring. Templates store no tags; apply sends drafted ones.
 
 ## Boundaries
 
@@ -38,8 +38,6 @@ starter-task blueprints. Projects are initiatives, never Drive folders.
   (`views/starter-tasks-editor.tsx`) stays unmounted until redesigned.
 - Starter dates resolve from project start, or the apply day without one. Cap
   starter tasks at 100 and keep blueprint identities stable while reordering.
-- Templates store no tags: applying one clears the draft's tags, the editor
-  has no Tags pill, and tags picked afterwards ride the apply request.
 - New-template visibility comes from the footer ownership switch; existing
   ownership is locked and the created project keeps its sharing choice.
 
