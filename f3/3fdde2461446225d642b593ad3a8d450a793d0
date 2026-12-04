@@ -1,0 +1,19 @@
+packages/sdk/src/entities/files/namespace.ts
+  s_b4f017d80d4d0a::t_8cea70fbe91cab 20-23,32,34-36,41,73-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f33fdde2461446225d642b593ad3a8d450a793d0",
+  "prompts": {},
+  "sessions": {
+    "s_b4f017d80d4d0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39450a6c-d8c0-485b-b28e-f6a4448cffe6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
