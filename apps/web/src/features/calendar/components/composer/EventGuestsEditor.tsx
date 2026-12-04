@@ -1,3 +1,4 @@
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { type IUser, idToEmail, recipientEntityMapper } from '@core/user';
 import XIcon from '@icon/system/regular/x.svg';
@@ -86,6 +87,8 @@ export function EventGuestPicker(props: {
   onClose: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** Shown in English, for a surface that isn't translated yet. */
+  english?: boolean;
 }) {
   const known = () => [...(props.excluded ?? []), ...props.selected];
   const users = createMemo((): IUser[] => {
@@ -104,7 +107,12 @@ export function EventGuestPicker(props: {
     <PropertyEntitySelector
       config={{
         isMultiSelect: true,
-        placeholder: 'Add guests...',
+        placeholder: inEnglishWhen(props.english, () =>
+          t('calendar.guestSearchPlaceholder')
+        ),
+        emptyMessage: inEnglishWhen(props.english, () =>
+          t('calendar.noGuestMatches')
+        ),
         specificEntityType: 'USER',
         additionalUsers: users,
         excludedIds,
@@ -150,7 +158,10 @@ export function AddOnlyGuestsEditor(props: {
   addedControls?: (guest: SelectedEventEditorGuest) => JSX.Element;
   /** What the added people are, for assistive technology. */
   addedLabel?: string;
+  /** Shown in English, for a surface that isn't translated yet. */
+  english?: boolean;
 }) {
+  const say = (read: () => string) => inEnglishWhen(props.english, read);
   return (
     <div class="flex min-h-0 flex-col">
       <EventGuestPicker
@@ -159,11 +170,14 @@ export function AddOnlyGuestsEditor(props: {
         excluded={[...props.current, ...props.added]}
         onChange={(picked) => props.onAddedChange([...props.added, ...picked])}
         onClose={props.onClose}
+        english={props.english}
       />
       <div class="flex min-h-0 flex-col overflow-y-auto p-1.5">
         <Show when={props.added.length > 0}>
           <ul
-            aria-label={props.addedLabel ?? 'New guests'}
+            aria-label={
+              props.addedLabel ?? say(() => t('calendar.detailsNewGuests'))
+            }
             class="flex flex-col"
           >
             <For each={props.added}>
@@ -172,8 +186,16 @@ export function AddOnlyGuestsEditor(props: {
                   <EventGuestRow guest={guest}>
                     {props.addedControls?.(guest)}
                     <Button
-                      aria-label={`Remove ${guestDisplayName(guest)}`}
-                      tooltip={`Remove ${guestDisplayName(guest)}`}
+                      aria-label={say(() =>
+                        t('calendar.detailsRemoveGuest', {
+                          name: guestDisplayName(guest),
+                        })
+                      )}
+                      tooltip={say(() =>
+                        t('calendar.detailsRemoveGuest', {
+                          name: guestDisplayName(guest),
+                        })
+                      )}
                       variant="ghost"
                       size="icon-sm"
                       class="shrink-0 text-ink-muted"
@@ -192,8 +214,13 @@ export function AddOnlyGuestsEditor(props: {
           </ul>
         </Show>
         <Show when={props.current.length > 0}>
-          <p class="px-2 pt-2 pb-1 text-xs text-ink-muted">Invited</p>
-          <ul aria-label="Invited guests" class="flex flex-col">
+          <p class="px-2 pt-2 pb-1 text-xs text-ink-muted">
+            {say(() => t('calendar.detailsInvited'))}
+          </p>
+          <ul
+            aria-label={say(() => t('calendar.detailsInvitedGuests'))}
+            class="flex flex-col"
+          >
             <For each={props.current}>
               {(guest) => (
                 <li>

@@ -1,3 +1,4 @@
+import { inEnglish } from '@app/lib/i18n';
 import { getMeetingShareToken, getMeetingUrl } from '@channel/Call/call-link';
 import { toast } from '@core/component/Toast/Toast';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
@@ -47,9 +48,9 @@ import {
   canForwardInvitation,
   type EventGuestEditing,
   eventGuestEditing,
-  FORWARD_INVITATION_INSTEAD,
   GUEST_EDITS_RESTRICTED,
   guestEditsRestricted,
+  guestInviteRestrictionMessage,
   guestInvitesRestrictedReason,
   guestListChanged,
   guestListHidden,
@@ -265,10 +266,11 @@ export function useEventEditor(props: UseEventEditorProps) {
     const event = props.event();
     const reason = event && guestInvitesRestrictedReason(event);
     if (!reason) return undefined;
-    return (props.invitationForwardEnabled?.() ?? false) &&
-      canForwardInvitation(event)
-      ? `${reason} ${FORWARD_INVITATION_INSTEAD}`
-      : reason;
+    const canForward =
+      (props.invitationForwardEnabled?.() ?? false) &&
+      canForwardInvitation(event);
+    // The composer isn't translated yet.
+    return inEnglish(() => guestInviteRestrictionMessage(reason, canForward));
   };
   // A refusal means the stored guest policy was newer than the event shown,
   // so the details lock without waiting for the refetch.
