@@ -1,14 +1,15 @@
 //! Folder SELECT failure tracking and bounded probes of a stale selected mailbox.
 //! Derived from EmailEngine v2.89.0 mailbox.js and imap/stale-view.js.
+use crate::domain::ids::{UidNext, UidValidity};
 use serde::{Deserialize, Serialize};
 
 /// STATUS values are always scoped to the same wire mailbox.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FolderStatus {
     /// Folder incarnation. UIDs in a different epoch are incomparable.
-    pub uid_validity: Option<u32>,
+    pub uid_validity: Option<UidValidity>,
     /// Value of UIDNEXT reported by this session or the store.
-    pub uid_next: Option<u32>,
+    pub uid_next: Option<UidNext>,
     /// Current MESSAGES count.
     pub messages: u32,
 }
@@ -47,18 +48,18 @@ pub fn known_uid_next(stored: Option<u32>, observed: Option<u32>) -> Option<u32>
 #[derive(Debug, Default, Clone)]
 pub struct StaleView {
     checked_at_ms: i64,
-    uid_next: Option<u32>,
+    uid_next: Option<UidNext>,
     confirmations: u8,
 }
 impl StaleView {
     /// Decide whether this quiet connection warrants STATUS from an independent socket.
     pub fn should_probe(
         &mut self,
-        known_uid_next: Option<u32>,
+        known_uid_next: Option<UidNext>,
         now_ms: i64,
         interval_ms: i64,
     ) -> bool {
-        let uid = known_uid_next.filter(|n| *n != 0);
+        let uid = known_uid_next;
         if interval_ms <= 0 || uid.is_none() {
             *self = Self::default();
             return false;
@@ -81,16 +82,14 @@ impl StaleView {
         server: Option<FolderStatus>,
         now_ms: i64,
     ) -> bool {
-        let uid = known.uid_next.filter(|n| *n != 0);
+        let uid = known.uid_next;
         if uid.is_none() || self.uid_next != uid {
             self.reset(uid, now_ms);
             return false;
         }
         self.checked_at_ms = now_ms;
         let ahead = server.is_some_and(|s| {
-            s.uid_next > uid
-                && s.uid_validity == known.uid_validity
-                && known.uid_validity.is_some_and(|n| n != 0)
+            s.uid_next > uid && s.uid_validity == known.uid_validity && known.uid_validity.is_some()
         });
         self.confirmations = if ahead {
             self.confirmations.saturating_add(1)
@@ -104,7 +103,7 @@ impl StaleView {
         true
     }
 
-    fn reset(&mut self, uid_next: Option<u32>, now_ms: i64) {
+    fn reset(&mut self, uid_next: Option<UidNext>, now_ms: i64) {
         self.uid_next = uid_next;
         self.checked_at_ms = now_ms;
         self.confirmations = 0;

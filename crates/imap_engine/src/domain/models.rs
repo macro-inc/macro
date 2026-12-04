@@ -9,6 +9,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::ZeroizeOnDrop;
 
+pub use super::ids::*;
+
 /// Maximum selectable folders retained in the operational catalog.
 pub const MAX_FOLDER_CATALOG: usize = 1000;
 /// Journal entries kept per folder; an older cursor is outdated and restarts.
@@ -454,9 +456,9 @@ impl Error {
 pub struct Location {
     /// Folder identity.
     pub folder_id: String,
-    /// UIDVALIDITY epoch.
-    pub uid_validity: u32,
-    /// Folder-local UID.
+    /// UIDVALIDITY epoch; `None` for a move reserved without COPYUID.
+    pub uid_validity: Option<UidValidity>,
+    /// Folder-local UID; 0 for a move reserved without COPYUID.
     pub uid: u32,
     /// Move-stable message identity.
     pub message_id: String,
@@ -465,7 +467,7 @@ pub struct Location {
     /// Flags at the last comparison, without `\Recent`, sorted.
     pub flags: Vec<String>,
     /// MODSEQ at the last comparison.
-    pub modseq: Option<u64>,
+    pub modseq: Option<ModSeq>,
     /// Gmail labels at the last comparison.
     pub gmail_labels: Option<Vec<String>>,
     /// When this location took a fresh id; a vanish seen within the window relinks it.
@@ -478,14 +480,14 @@ impl Location {
     /// A live location without comparison state yet.
     pub fn new(
         folder_id: String,
-        uid_validity: u32,
+        uid_validity: UidValidity,
         uid: u32,
         message_id: String,
         fingerprint: MessageFingerprint,
     ) -> Self {
         Self {
             folder_id,
-            uid_validity,
+            uid_validity: Some(uid_validity),
             uid,
             message_id,
             fingerprint,
@@ -497,9 +499,28 @@ impl Location {
         }
     }
 
+    /// A move into `folder_id` the server confirmed without COPYUID: the next
+    /// sync of that folder finds its UID.
+    pub fn reserved(
+        folder_id: String,
+        message_id: String,
+        fingerprint: MessageFingerprint,
+    ) -> Self {
+        Self {
+            uid_validity: None,
+            uid: 0,
+            ..Self::new(folder_id, UidValidity::MIN, 0, message_id, fingerprint)
+        }
+    }
+
     /// Stable byte-ordered key used by persistence and duplicate match selection.
     pub fn storage_key(&self) -> String {
-        format!("{}:{}:{}", self.folder_id, self.uid_validity, self.uid)
+        format!(
+            "{}:{}:{}",
+            self.folder_id,
+            self.uid_validity.map_or(0, UidValidity::get),
+            self.uid
+        )
     }
 }
 
@@ -514,7 +535,7 @@ pub struct FolderState {
     pub virtual_label: Option<String>,
     /// UIDNEXT at the last checkpointed SELECT (`imap_folder_state`).
     #[serde(skip)]
-    pub uid_next: Option<u32>,
+    pub uid_next: Option<UidNext>,
     /// MESSAGES at the last checkpointed SELECT; None before the first.
     #[serde(skip)]
     pub messages: Option<u32>,
@@ -534,11 +555,11 @@ pub struct FolderState {
     pub folder: Folder,
     /// Original wire name.
     pub path: String,
-    /// UIDVALIDITY epoch.
-    pub uid_validity: u32,
+    /// UIDVALIDITY epoch; `None` until the folder is first selected.
+    pub uid_validity: Option<UidValidity>,
     /// HIGHESTMODSEQ at the last checkpointed SELECT.
     #[serde(skip)]
-    pub highest_modseq: Option<u64>,
+    pub highest_modseq: Option<ModSeq>,
     /// Scanned on the server, as opposed to a Gmail label feed derived from All Mail.
     #[serde(default)]
     pub physical: bool,
@@ -630,7 +651,7 @@ impl FolderState {
             detected_role: None,
             folder,
             path,
-            uid_validity: 0,
+            uid_validity: None,
             highest_modseq: None,
             physical: false,
             progress: SyncProgress::default(),

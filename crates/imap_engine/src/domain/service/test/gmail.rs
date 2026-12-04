@@ -105,7 +105,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
         .unwrap()
         .clone();
     receipt.uid = 77;
-    receipt.uid_validity = 20;
+    receipt.uid_validity = UidValidity::new(20);
     receipt.folder_id = "trash".into();
     let remote = |labels: &[&str]| RemoteMessage {
         gmail_labels: Some(labels.iter().map(|l| (*l).to_owned()).collect()),
@@ -124,11 +124,11 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
     assert_eq!(state.messages["g:2a"].folder_id, "trash");
     assert_eq!(state.locations.len(), 1);
     assert_eq!(state.locations[0].uid, 77);
-    assert_eq!(state.locations[0].uid_validity, 20);
+    assert_eq!(state.locations[0].uid_validity, UidValidity::new(20));
     assert_ne!(state.messages["g:2a"].version, old);
     receipt.folder_id = "all".into();
     receipt.uid = 88;
-    receipt.uid_validity = 30;
+    receipt.uid_validity = UidValidity::new(30);
     let inbox = remote(&["\\Inbox", "Project"]);
     gmail_projection(&mut state, "g:2a", &inbox, &receipt).unwrap();
     assert_eq!(state.messages["g:2a"].folder_id, "inbox");
@@ -136,7 +136,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
         state
             .locations
             .iter()
-            .all(|l| l.uid == 88 && l.uid_validity == 30)
+            .all(|l| l.uid == 88 && l.uid_validity == UidValidity::new(30))
     );
     let mut custom = inbox.clone();
     custom.gmail_labels = Some(vec!["\\Inbox".into(), "Another".into()]);

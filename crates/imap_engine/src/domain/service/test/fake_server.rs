@@ -164,10 +164,14 @@ impl FakeState {
     fn status(&self, path: &str) -> Option<MailboxStatus> {
         let folder = self.folders.get(path)?;
         (!folder.refuses).then(|| MailboxStatus {
-            uid_validity: Some(folder.uid_validity),
-            uid_next: Some(folder.uid_next),
+            uid_validity: Some(UidValidity::new(folder.uid_validity).unwrap()),
+            uid_next: Some(UidNext::new(folder.uid_next).unwrap()),
             messages: u32::try_from(folder.messages.len()).unwrap(),
-            highest_modseq: self.caps.condstore.then_some(folder.highest_modseq),
+            highest_modseq: self
+                .caps
+                .condstore
+                .then_some(folder.highest_modseq)
+                .and_then(ModSeq::new),
         })
     }
     /// Rename a folder in the catalog; its id and contents stay.
@@ -328,7 +332,7 @@ fn row(uid: u32, message: &FakeMessage, partial: bool, modseq: bool) -> ServerRo
     ServerRow {
         uid,
         flags: (!partial).then(|| message.flags.clone()),
-        modseq: modseq.then_some(message.modseq),
+        modseq: modseq.then_some(message.modseq).and_then(ModSeq::new),
         labels: message.labels.clone(),
         internal_date: Some(message.internal_date),
         size: Some(message.size()),
@@ -371,8 +375,9 @@ impl FolderReader for FakeReader {
         &mut self,
         set: FetchSet,
         items: FetchItems,
-        changed_since: Option<u64>,
+        changed_since: Option<ModSeq>,
     ) -> Result<(), Error> {
+        let changed_since = changed_since.map(ModSeq::get);
         let path = self.selected.clone().ok_or(Error::ConnectionUnavailable)?;
         let mut state = self.server.0.lock().unwrap();
         let described = match &set {
@@ -644,9 +649,10 @@ impl MailTransport for Arc<FakeServer> {
         &self,
         _: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Option<RemoteMessage>, Error> {
+        let epoch = epoch.get();
         let state = self.0.lock().unwrap();
         let Some(folder) = state
             .folders
@@ -662,7 +668,11 @@ impl MailTransport for Arc<FakeServer> {
             mime: m.header.clone().into(),
             size: m.size(),
             received_at: m.internal_date,
-            modseq: state.caps.condstore.then_some(m.modseq),
+            modseq: state
+                .caps
+                .condstore
+                .then_some(m.modseq)
+                .and_then(ModSeq::new),
             gmail_message_id: None,
             native_message_id: m.native.message_id.clone(),
             native_thread_id: m.native.thread_id.clone(),
@@ -672,9 +682,10 @@ impl MailTransport for Arc<FakeServer> {
         &self,
         _: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Vec<u8>, Error> {
+        let epoch = epoch.get();
         let state = self.0.lock().unwrap();
         let message = state
             .folders
@@ -704,10 +715,11 @@ impl MailTransport for Arc<FakeServer> {
         &self,
         _: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
+        let epoch = epoch.get();
         let mut state = self.0.lock().unwrap();
         if state
             .folders
@@ -729,7 +741,7 @@ impl MailTransport for Arc<FakeServer> {
                 let new_uid = state.move_message(folder, uid, &destination);
                 let epoch = state.folders[&destination].uid_validity;
                 Ok(RemoteWriteReceipt {
-                    destination_uid: uidplus.then_some((epoch, new_uid)),
+                    destination_uid: uidplus.then_some((UidValidity::new(epoch).unwrap(), new_uid)),
                 })
             }
             RemoteAction::Flag { flag, enabled } => {

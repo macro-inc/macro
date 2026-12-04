@@ -12,7 +12,7 @@ pub(super) fn committed_inbox() -> FolderState {
     FolderState {
         monitored: true,
         virtual_label: None,
-        uid_next: Some(2),
+        uid_next: Some(UidNext::new(2).unwrap()),
         phantom: None,
         detected_role: Some(FolderRole::Inbox),
         folder: Folder {
@@ -25,8 +25,8 @@ pub(super) fn committed_inbox() -> FolderState {
             total_items: Some(1),
         },
         path: "INBOX".into(),
-        uid_validity: 1,
-        highest_modseq: Some(1),
+        uid_validity: UidValidity::new(1),
+        highest_modseq: Some(ModSeq::new(1).unwrap()),
         messages: None,
         last_full_sync: None,
         full_sync_due: None,
@@ -75,7 +75,7 @@ pub(super) async fn lab_snapshot(
         let mut uids = Vec::new();
         if let Some(last) = selected
             .uid_next
-            .map(|next| next.saturating_sub(1))
+            .map(|next| next.get() - 1)
             .filter(|last| *last > 0)
         {
             reader
@@ -104,7 +104,7 @@ pub(super) async fn lab_snapshot(
                         uid: row.uid,
                         flags: row.flags.unwrap_or_default(),
                         labels: row.labels,
-                        modseq: row.modseq,
+                        modseq: row.modseq.map(ModSeq::get),
                         native: row.native,
                         size: row.size.unwrap_or(0),
                         mime: rows.headers.remove(&row.uid).unwrap_or_default(),
@@ -115,8 +115,8 @@ pub(super) async fn lab_snapshot(
         folders.push(LabFolder {
             folder: entry.folder.clone(),
             path: entry.path.clone(),
-            uid_validity: selected.uid_validity.unwrap_or(0),
-            highest_modseq: selected.highest_modseq,
+            uid_validity: selected.uid_validity.map_or(0, UidValidity::get),
+            highest_modseq: selected.highest_modseq.map(ModSeq::get),
             virtual_label: entry.virtual_label.clone(),
             messages,
         });
@@ -248,7 +248,12 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
     assert_eq!(inbox.messages.len(), 1);
     let message = &inbox.messages[0];
     let source = protocol
-        .source(&credentials, &inbox.path, inbox.uid_validity, message.uid)
+        .source(
+            &credentials,
+            &inbox.path,
+            UidValidity::new(inbox.uid_validity).unwrap(),
+            message.uid,
+        )
         .await
         .unwrap();
     assert!(
@@ -260,7 +265,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
         .apply(
             &credentials,
             &inbox.path,
-            inbox.uid_validity,
+            UidValidity::new(inbox.uid_validity).unwrap(),
             message.uid,
             RemoteAction::Flag {
                 flag: "\\Seen".into(),
@@ -275,10 +280,10 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
                 .apply(
                     &credentials,
                     &inbox.path,
-                    inbox.uid_validity,
+                    UidValidity::new(inbox.uid_validity).unwrap(),
                     message.uid,
                     RemoteAction::IfUnchanged {
-                        modseq,
+                        modseq: ModSeq::new(modseq).unwrap(),
                         action: Box::new(RemoteAction::Flag {
                             flag: "\\Flagged".into(),
                             enabled: true
@@ -293,7 +298,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
         .apply(
             &credentials,
             &inbox.path,
-            inbox.uid_validity,
+            UidValidity::new(inbox.uid_validity).unwrap(),
             message.uid,
             RemoteAction::Move("Archive".into()),
         )
@@ -765,7 +770,12 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
         .find(|m| String::from_utf8_lossy(&m.mime).contains(&unique.to_string()))
         .unwrap();
     let fetched = protocol
-        .source(&credentials, &inbox.path, inbox.uid_validity, message.uid)
+        .source(
+            &credentials,
+            &inbox.path,
+            UidValidity::new(inbox.uid_validity).unwrap(),
+            message.uid,
+        )
         .await
         .unwrap();
     assert!(String::from_utf8_lossy(&fetched).contains(&format!("Real Stalwart source {unique}")));
@@ -773,7 +783,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
         .apply(
             &credentials,
             &inbox.path,
-            inbox.uid_validity,
+            UidValidity::new(inbox.uid_validity).unwrap(),
             message.uid,
             RemoteAction::Flag {
                 flag: "\\Seen".into(),
@@ -786,7 +796,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
         .apply(
             &credentials,
             &inbox.path,
-            inbox.uid_validity,
+            UidValidity::new(inbox.uid_validity).unwrap(),
             message.uid,
             RemoteAction::Move(destination.clone()),
         )

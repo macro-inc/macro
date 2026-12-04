@@ -16,7 +16,7 @@ fn folder(id: &str, path: &str, label: Option<&str>, role: FolderRole) -> Folder
             total_items: None,
         },
         path: path.into(),
-        uid_validity: 1,
+        uid_validity: UidValidity::new(1),
         highest_modseq: None,
         messages: None,
         last_full_sync: None,

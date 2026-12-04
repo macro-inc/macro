@@ -5,7 +5,7 @@ impl ProtocolTransport {
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Option<RemoteMessage>, Error> {
         timeout(IO_TIMEOUT, async {
@@ -27,7 +27,7 @@ impl ProtocolTransport {
                     .await
             }
             .map_err(|e| imap_error(e, false))?;
-            if selected.uid_validity != Some(epoch) {
+            if selected.uid_validity.and_then(UidValidity::new) != Some(epoch) {
                 return Err(Error::Conflict);
             }
             let native = identity::fetch_native(
@@ -65,7 +65,7 @@ impl ProtocolTransport {
                         .internal_date()
                         .map(|d| d.with_timezone(&Utc))
                         .unwrap_or(chrono::DateTime::UNIX_EPOCH),
-                    modseq: item.modseq,
+                    modseq: item.modseq.and_then(ModSeq::new),
                     gmail_message_id: item.gmail_msg_id().copied(),
                     native_message_id: native.get(&uid).and_then(|(m, _, _)| m.clone()),
                     native_thread_id: native.get(&uid).and_then(|(_, t, _)| t.clone()),

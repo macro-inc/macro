@@ -64,7 +64,7 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
                 total_items: Some(0),
             },
             path: "INBOX".into(),
-            uid_validity: 1,
+            uid_validity: UidValidity::new(1),
             highest_modseq: None,
             messages: None,
             last_full_sync: None,
@@ -132,7 +132,7 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
     );
     writer.state.locations.push(Location::new(
         "inbox".into(),
-        1,
+        UidValidity::new(1).unwrap(),
         1,
         "m:one".into(),
         MessageFingerprint::new(

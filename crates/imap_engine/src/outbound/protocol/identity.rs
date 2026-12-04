@@ -92,7 +92,7 @@ pub(super) async fn transfer(
     uid: u32,
     destination: &str,
     moving: bool,
-) -> Result<Option<(u32, u32)>, Error> {
+) -> Result<Option<(crate::domain::ids::UidValidity, u32)>, Error> {
     use imap_proto::{ResponseCode, rfc4315::UidSetMember};
     let verb = if moving { "MOVE" } else { "COPY" };
     let tag = session
@@ -125,7 +125,8 @@ pub(super) async fn transfer(
                 _ => None,
             };
             if single(source) == Some(uid) {
-                mapped = single(target).map(|uid| (*epoch, uid));
+                // A zero UIDVALIDITY is not a usable epoch.
+                mapped = crate::domain::ids::UidValidity::new(*epoch).zip(single(target));
             }
         }
         if done {

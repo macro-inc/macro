@@ -1,8 +1,8 @@
 use super::*;
 fn status(epoch: u32, next: u32, n: u32) -> FolderStatus {
     FolderStatus {
-        uid_validity: Some(epoch),
-        uid_next: Some(next),
+        uid_validity: Some(UidValidity::new(epoch).unwrap()),
+        uid_next: Some(UidNext::new(next).unwrap()),
         messages: n,
     }
 }
@@ -27,17 +27,17 @@ fn quiet_primary_requires_two_independent_ahead_observations_in_the_same_epoch()
     let server = status(8, 12, 3);
     assert_eq!(known_uid_next(Some(10), Some(0)), Some(10));
     assert_eq!(known_uid_next(Some(10), Some(12)), Some(12));
-    assert!(!stale.should_probe(Some(10), 0, 500));
-    assert!(!stale.should_probe(Some(10), 499, 500));
-    assert!(stale.should_probe(Some(10), 500, 500));
+    assert!(!stale.should_probe(Some(UidNext::new(10).unwrap()), 0, 500));
+    assert!(!stale.should_probe(Some(UidNext::new(10).unwrap()), 499, 500));
+    assert!(stale.should_probe(Some(UidNext::new(10).unwrap()), 500, 500));
     assert!(!stale.stale_after_probe(primary, Some(server), 500));
-    assert!(stale.should_probe(Some(10), 1000, 500));
+    assert!(stale.should_probe(Some(UidNext::new(10).unwrap()), 1000, 500));
     assert!(!stale.stale_after_probe(primary, Some(status(9, 12, 3)), 1000));
-    assert!(stale.should_probe(Some(10), 1500, 500));
+    assert!(stale.should_probe(Some(UidNext::new(10).unwrap()), 1500, 500));
     assert!(!stale.stale_after_probe(primary, Some(server), 1500));
-    assert!(stale.should_probe(Some(10), 2000, 500));
+    assert!(stale.should_probe(Some(UidNext::new(10).unwrap()), 2000, 500));
     assert!(stale.stale_after_probe(primary, Some(server), 2000));
-    assert!(stale.should_probe(Some(10), 2500, 500));
+    assert!(stale.should_probe(Some(UidNext::new(10).unwrap()), 2500, 500));
     assert!(!stale.stale_after_probe(status(8, 11, 2), Some(server), 2500));
     assert!(!stale.should_probe(None, 3000, 500));
 }

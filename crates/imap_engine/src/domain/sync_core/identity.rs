@@ -11,6 +11,7 @@
 //! hands its older id to that arrival.
 use super::*;
 use crate::domain::fingerprint::MessageFingerprint;
+use crate::domain::ids::UidValidity;
 
 /// One location in a folder incarnation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -18,14 +19,19 @@ pub struct Locator {
     /// Folder id.
     pub folder_id: String,
     /// UIDVALIDITY.
-    pub uid_validity: u32,
+    pub uid_validity: Option<UidValidity>,
     /// UID; 0 is a MOVE placeholder without COPYUID.
     pub uid: u32,
 }
 impl Locator {
     /// The byte-ordered key shared with storage, used to choose among equal fingerprints.
     pub fn storage_key(&self) -> String {
-        format!("{}:{}:{}", self.folder_id, self.uid_validity, self.uid)
+        format!(
+            "{}:{}:{}",
+            self.folder_id,
+            self.uid_validity.map_or(0, UidValidity::get),
+            self.uid
+        )
     }
 }
 

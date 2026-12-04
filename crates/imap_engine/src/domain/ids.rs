@@ -1,0 +1,169 @@
+//! IMAP identifiers and counters as distinct types, each validated where IMAP
+//! has a rule. The raw value is read only at the wire and database edges.
+use serde::{Deserialize, Serialize};
+use std::num::{NonZeroU32, NonZeroU64};
+
+/// A value outside an identifier's protocol range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{0} out of range")]
+pub struct OutOfRange(pub &'static str);
+
+macro_rules! nonzero_u32 {
+    ($(#[$doc:meta])* $name:ident, $label:literal) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(NonZeroU32);
+
+        impl $name {
+            /// The smallest valid value.
+            pub const MIN: Self = Self(NonZeroU32::MIN);
+            /// The largest valid value.
+            pub const MAX: Self = Self(NonZeroU32::MAX);
+            /// `None` for zero, which IMAP does not allow.
+            pub const fn new(value: u32) -> Option<Self> {
+                match NonZeroU32::new(value) {
+                    Some(value) => Some(Self(value)),
+                    None => None,
+                }
+            }
+            /// The wire and database value.
+            pub const fn get(self) -> u32 {
+                self.0.get()
+            }
+        }
+        impl TryFrom<u32> for $name {
+            type Error = OutOfRange;
+            fn try_from(value: u32) -> Result<Self, OutOfRange> {
+                Self::new(value).ok_or(OutOfRange($label))
+            }
+        }
+        /// PostgreSQL stores the unsigned 32-bit value in a BIGINT.
+        impl TryFrom<i64> for $name {
+            type Error = OutOfRange;
+            fn try_from(value: i64) -> Result<Self, OutOfRange> {
+                u32::try_from(value)
+                    .ok()
+                    .and_then(Self::new)
+                    .ok_or(OutOfRange($label))
+            }
+        }
+        impl From<$name> for i64 {
+            fn from(value: $name) -> i64 {
+                i64::from(value.get())
+            }
+        }
+        impl From<$name> for u32 {
+            fn from(value: $name) -> u32 {
+                value.get()
+            }
+        }
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
+}
+
+nonzero_u32!(
+    /// A message's UID within one UIDVALIDITY epoch (RFC 3501 §2.3.1.1): nonzero
+    /// and strictly ascending as messages are added.
+    Uid,
+    "UID"
+);
+nonzero_u32!(
+    /// A folder's UIDVALIDITY epoch (RFC 3501 §2.3.1.1): nonzero. UIDs are only
+    /// comparable within one epoch.
+    UidValidity,
+    "UIDVALIDITY"
+);
+nonzero_u32!(
+    /// The UID the server will assign next (RFC 3501 §2.3.1.1, UIDNEXT): every
+    /// existing message's UID is below it.
+    UidNext,
+    "UIDNEXT"
+);
+
+impl Uid {
+    /// The UID after this one, unless this is the largest.
+    pub fn next(self) -> Option<Self> {
+        self.get().checked_add(1).and_then(Self::new)
+    }
+    /// The UID before this one, unless this is the first.
+    pub fn previous(self) -> Option<Self> {
+        Self::new(self.get() - 1)
+    }
+}
+
+impl UidNext {
+    /// The highest UID an existing message can have, or `None` for an empty
+    /// folder that has never assigned one.
+    pub fn last_assigned(self) -> Option<Uid> {
+        Uid::new(self.get() - 1)
+    }
+    /// Whether `uid` was assigned before this UIDNEXT was observed.
+    pub fn covers(self, uid: Uid) -> bool {
+        uid.get() < self.get()
+    }
+}
+
+/// A CONDSTORE mod-sequence (RFC 7162 §3.1.1): a nonzero 63-bit counter that
+/// only grows within one UIDVALIDITY epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u64", into = "u64")]
+pub struct ModSeq(NonZeroU64);
+
+impl ModSeq {
+    /// The largest value RFC 7162 allows, 2^63 - 1.
+    pub const MAX_VALUE: u64 = i64::MAX as u64;
+    /// `None` for zero or a value above `MAX_VALUE`.
+    pub const fn new(value: u64) -> Option<Self> {
+        if value > Self::MAX_VALUE {
+            return None;
+        }
+        match NonZeroU64::new(value) {
+            Some(value) => Some(Self(value)),
+            None => None,
+        }
+    }
+    /// The wire value.
+    pub const fn get(self) -> u64 {
+        self.0.get()
+    }
+}
+impl TryFrom<u64> for ModSeq {
+    type Error = OutOfRange;
+    fn try_from(value: u64) -> Result<Self, OutOfRange> {
+        Self::new(value).ok_or(OutOfRange("MODSEQ"))
+    }
+}
+/// PostgreSQL stores it in a BIGINT; every valid value fits.
+impl TryFrom<i64> for ModSeq {
+    type Error = OutOfRange;
+    fn try_from(value: i64) -> Result<Self, OutOfRange> {
+        u64::try_from(value)
+            .ok()
+            .and_then(Self::new)
+            .ok_or(OutOfRange("MODSEQ"))
+    }
+}
+impl From<ModSeq> for u64 {
+    fn from(value: ModSeq) -> u64 {
+        value.get()
+    }
+}
+impl From<ModSeq> for i64 {
+    fn from(value: ModSeq) -> i64 {
+        // `new` caps the value at i64::MAX.
+        value.get() as i64
+    }
+}
+impl std::fmt::Display for ModSeq {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+#[cfg(test)]
+mod test;

@@ -2,6 +2,7 @@
 //! `sync-operations.js:510` syncFetchedChunk, `:588` gapDeletions, `:616` expungeTrailing,
 //! and `tools.js:1082` compareExisting, by UID only.
 use super::*;
+use crate::domain::ids::ModSeq;
 
 /// Native identities a FETCH row may carry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,7 +21,7 @@ pub struct ServerRow {
     /// None for a partial row that came back without FLAGS (`classifyFetchRow`).
     pub flags: Option<Vec<String>>,
     /// MODSEQ, on a CONDSTORE session.
-    pub modseq: Option<u64>,
+    pub modseq: Option<ModSeq>,
     /// X-GM-LABELS, on Gmail.
     pub labels: Option<Vec<String>>,
     /// INTERNALDATE.
@@ -51,7 +52,7 @@ pub struct StoredRow {
     /// Flags at the last comparison, without `\Recent`, sorted.
     pub flags: Vec<String>,
     /// MODSEQ at the last comparison.
-    pub modseq: Option<u64>,
+    pub modseq: Option<ModSeq>,
     /// Gmail labels at the last comparison.
     pub labels: Option<Vec<String>>,
     /// A reply without FLAGS left the stored flags stale.
@@ -66,7 +67,7 @@ pub struct ChangedRow {
     /// The new flags, without `\Recent`, sorted.
     pub flags: Vec<String>,
     /// The new MODSEQ.
-    pub modseq: Option<u64>,
+    pub modseq: Option<ModSeq>,
     /// The new Gmail labels.
     pub labels: Option<Vec<String>>,
     /// Whether flags or labels differ, as opposed to MODSEQ alone.

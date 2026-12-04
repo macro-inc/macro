@@ -146,13 +146,13 @@ fn flag_changes_ignore_recent_and_order() {
 #[test]
 fn a_modseq_only_change_is_recorded_but_not_visible() {
     let mut server = row(1, &[]);
-    server.modseq = Some(9);
+    server.modseq = Some(ModSeq::new(9).unwrap());
     let mut old = stored(1, &[]);
-    old.modseq = Some(4);
+    old.modseq = Some(ModSeq::new(4).unwrap());
     let diff = reconcile_page(&page(vec![server]), &[old], RANGE, true);
     assert_eq!(diff.changed.len(), 1);
     assert!(!diff.changed[0].visible);
-    assert_eq!(diff.changed[0].modseq, Some(9));
+    assert_eq!(diff.changed[0].modseq, ModSeq::new(9));
 }
 
 #[test]
@@ -337,16 +337,16 @@ fn a_missing_label_set_compares_as_empty_like_compare_existing() {
 #[test]
 fn a_modseq_only_change_is_written_without_a_visible_change() {
     let mut moved = row(1, &["\\Seen"]);
-    moved.modseq = Some(9);
+    moved.modseq = Some(ModSeq::new(9).unwrap());
     let mut known = stored(1, &["\\Seen"]);
-    known.modseq = Some(5);
+    known.modseq = Some(ModSeq::new(5).unwrap());
     let diff = reconcile_page(&page(vec![moved]), &[known], RANGE, true);
     assert_eq!(diff.changed.len(), 1);
     assert!(
         !diff.changed[0].visible,
         "stored for the next comparison, not journaled"
     );
-    assert_eq!(diff.changed[0].modseq, Some(9));
+    assert_eq!(diff.changed[0].modseq, ModSeq::new(9));
 }
 
 #[test]

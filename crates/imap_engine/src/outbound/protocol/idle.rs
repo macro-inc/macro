@@ -10,10 +10,10 @@ pub(super) fn selected_changed(committed: &FolderState, selected: &Mailbox) -> b
         .as_deref()
         .is_none_or(|label| label == "\\All");
     committed.monitored
-        && (selected.uid_validity != Some(committed.uid_validity)
-            || selected.uid_next != committed.uid_next
+        && (selected.uid_validity.and_then(UidValidity::new) != committed.uid_validity
+            || selected.uid_next.and_then(UidNext::new) != committed.uid_next
             || (physical_count && Some(selected.exists) != committed.folder.total_items)
-            || selected.highest_modseq != committed.highest_modseq)
+            || selected.highest_modseq.and_then(ModSeq::new) != committed.highest_modseq)
 }
 
 pub(super) fn unsolicited_changed(response: &UnsolicitedResponse) -> bool {

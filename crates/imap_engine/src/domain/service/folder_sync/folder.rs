@@ -15,9 +15,7 @@ fn phantom_status(status: Option<&MailboxStatus>) -> FolderStatus {
 /// The last UID a scan of `status` covers: SELECT's UIDNEXT - 1, or every UID when
 /// the server omitted UIDNEXT (deviation: upstream walks sequence numbers).
 pub(super) fn scan_end(status: &MailboxStatus) -> u32 {
-    status
-        .uid_next
-        .map_or(u32::MAX, |next| next.saturating_sub(1))
+    status.uid_next.map_or(u32::MAX, |next| next.get() - 1)
 }
 
 impl Engine {
@@ -129,7 +127,7 @@ impl Engine {
         let mut plan = sync_core::plan(&stored, &observed, caps, now);
         span.record("folder.decision", plan.decision());
         if let FolderPlan::Rebuild { .. } = plan {
-            folder.uid_validity = epoch;
+            folder.uid_validity = Some(epoch);
             account.state.mark_notification_pending();
             folder.messages = None;
             folder.uid_next = None;
@@ -151,7 +149,7 @@ impl Engine {
                 reason: FullScanReason::FirstSync,
             };
         }
-        folder.uid_validity = epoch;
+        folder.uid_validity = Some(epoch);
         self.follow_feed_epoch(account, &folder).await?;
         let key = FolderKey {
             folder_id: folder.folder.id.clone(),

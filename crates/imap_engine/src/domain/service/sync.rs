@@ -3,7 +3,7 @@ use super::*;
 #[derive(Serialize, Deserialize)]
 struct Cursor {
     folder_id: String,
-    epoch: u32,
+    epoch: Option<UidValidity>,
     /// The feed projection generation; a rebuild outdates both cursor kinds.
     generation: u32,
     sequence: u64,
@@ -172,7 +172,7 @@ pub(super) fn changes(
 pub(super) fn organization_version(
     folder: &str,
     flags: &[String],
-    modseq: Option<u64>,
+    modseq: Option<ModSeq>,
 ) -> Result<String, Error> {
     let mut flags = flags
         .iter()
@@ -182,7 +182,7 @@ pub(super) fn organization_version(
     flags.sort();
     Ok(format!(
         "v1:{}:{:x}",
-        modseq.unwrap_or(0),
+        modseq.map_or(0, ModSeq::get),
         Sha256::digest(serde_json::to_vec(&(folder, flags)).map_err(|_| Error::Invalid)?)
     ))
 }
@@ -252,7 +252,7 @@ pub(super) fn remote_organization_version(
 pub(super) fn organization_version_with_labels(
     folder: &str,
     flags: &[String],
-    modseq: Option<u64>,
+    modseq: Option<ModSeq>,
     labels: Option<&[String]>,
 ) -> Result<String, Error> {
     let base = organization_version(folder, flags, modseq)?;

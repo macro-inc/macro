@@ -74,7 +74,7 @@ impl Engine {
                 arrival: Arrival {
                     locator: Locator {
                         folder_id: key.folder_id.clone(),
-                        uid_validity: key.uid_validity,
+                        uid_validity: Some(key.uid_validity),
                         uid: row.uid,
                     },
                     native_message_id: row.native.message_id.clone(),
@@ -294,7 +294,7 @@ impl Engine {
             };
             let location = Location {
                 folder_id: key.folder_id.clone(),
-                uid_validity: key.uid_validity,
+                uid_validity: Some(key.uid_validity),
                 uid: row.uid,
                 message_id: id.clone(),
                 fingerprint: item.arrival.fingerprint,

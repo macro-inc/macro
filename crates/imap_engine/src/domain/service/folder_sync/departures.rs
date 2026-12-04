@@ -21,7 +21,7 @@ impl Engine {
         for row in vanished {
             let locator = Locator {
                 folder_id: key.folder_id.clone(),
-                uid_validity: key.uid_validity,
+                uid_validity: Some(key.uid_validity),
                 uid: row.uid,
             };
             match &row.message_id {

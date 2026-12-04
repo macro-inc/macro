@@ -188,10 +188,10 @@ async fn status_reads_counters_without_selecting() {
     assert_eq!(
         status,
         MailboxStatus {
-            uid_validity: Some(7),
-            uid_next: Some(4),
+            uid_validity: Some(UidValidity::new(7).unwrap()),
+            uid_next: Some(UidNext::new(4).unwrap()),
             messages: 3,
-            highest_modseq: Some(42),
+            highest_modseq: Some(ModSeq::new(42).unwrap()),
         }
     );
     assert_eq!(
@@ -207,7 +207,7 @@ async fn a_window_streams_bounded_chunks_and_keeps_partial_and_unidentified_rows
     script.unidentified = true;
     let mut peer = peer(script).await;
     let selected = peer.reader.select("INBOX").await.unwrap().unwrap();
-    assert_eq!(selected.highest_modseq, Some(42));
+    assert_eq!(selected.highest_modseq, ModSeq::new(42));
     peer.reader
         .fetch(
             FetchSet::Window(UidRange { first: 1, last: 3 }),
@@ -229,7 +229,7 @@ async fn a_window_streams_bounded_chunks_and_keeps_partial_and_unidentified_rows
         first.page.rows[1].flags, None,
         "a row without FLAGS is partial"
     );
-    assert_eq!(first.page.rows[0].modseq, Some(11));
+    assert_eq!(first.page.rows[0].modseq, ModSeq::new(11));
     let second = peer.reader.next_rows(2).await.unwrap().unwrap();
     assert_eq!(
         second.page.rows.iter().map(|r| r.uid).collect::<Vec<_>>(),
@@ -250,7 +250,7 @@ async fn changedsince_is_one_command_for_the_whole_folder() {
         .fetch(
             FetchSet::Stream(UidRange { first: 1, last: 3 }),
             FetchItems { headers: false },
-            Some(12),
+            Some(ModSeq::new(12).unwrap()),
         )
         .await
         .unwrap();

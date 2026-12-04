@@ -1,0 +1,41 @@
+use super::*;
+
+#[test]
+fn zero_is_not_an_imap_uid_epoch_or_next_uid() {
+    assert_eq!(Uid::new(0), None);
+    assert_eq!(UidValidity::new(0), None);
+    assert_eq!(UidNext::new(0), None);
+    assert_eq!(Uid::try_from(0_i64), Err(OutOfRange("UID")));
+    assert_eq!(
+        Uid::try_from(i64::from(u32::MAX) + 1),
+        Err(OutOfRange("UID"))
+    );
+    assert_eq!(Uid::try_from(-1_i64), Err(OutOfRange("UID")));
+    assert_eq!(Uid::try_from(7_i64).map(Uid::get), Ok(7));
+    assert!(serde_json::from_str::<Uid>("0").is_err());
+    assert_eq!(serde_json::to_string(&Uid::new(9).unwrap()).unwrap(), "9");
+}
+
+#[test]
+fn uid_next_bounds_the_uids_already_assigned() {
+    let next = UidNext::new(5).unwrap();
+    assert_eq!(next.last_assigned(), Uid::new(4));
+    assert!(next.covers(Uid::new(4).unwrap()));
+    assert!(!next.covers(Uid::new(5).unwrap()));
+    assert_eq!(UidNext::MIN.last_assigned(), None);
+    assert_eq!(Uid::MAX.next(), None);
+    assert_eq!(Uid::MIN.previous(), None);
+}
+
+#[test]
+fn a_mod_sequence_is_nonzero_and_fits_63_bits() {
+    assert_eq!(ModSeq::new(0), None);
+    assert_eq!(ModSeq::new(ModSeq::MAX_VALUE + 1), None);
+    let largest = ModSeq::new(ModSeq::MAX_VALUE).unwrap();
+    assert_eq!(i64::from(largest), i64::MAX);
+    assert!(serde_json::from_str::<ModSeq>("0").is_err());
+    assert_eq!(
+        serde_json::from_str::<ModSeq>("42").unwrap(),
+        ModSeq::new(42).unwrap()
+    );
+}

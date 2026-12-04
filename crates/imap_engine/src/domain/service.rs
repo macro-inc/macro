@@ -637,7 +637,7 @@ impl Engine {
                 .source(
                     &credentials,
                     &folder.path,
-                    location.uid_validity,
+                    location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                     location.uid,
                 )
                 .await?;

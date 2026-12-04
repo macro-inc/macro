@@ -163,7 +163,7 @@ impl Engine {
             .cloned()
             .collect::<Vec<_>>();
         for mut feed in feeds {
-            let replaced = feed.uid_validity != 0;
+            let replaced = feed.uid_validity.is_some();
             feed.uid_validity = physical.uid_validity;
             feed.progress.backfill_after = Some(0);
             if replaced {

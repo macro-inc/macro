@@ -2,6 +2,7 @@
 //! (`48f2fd0`) `lib/email-client/imap/mailbox.js` and `sync-operations.js`.
 //! No IMAP, SQL, clock or I/O: the driver in `service/folder_sync.rs` feeds it
 //! observed counters and rows and applies what it returns.
+use crate::domain::ids::{ModSeq, UidNext, UidValidity};
 use chrono::{DateTime, Duration, Utc};
 
 pub mod identity;
@@ -35,13 +36,13 @@ pub const MAX_MESSAGE_HEADER_BYTES: usize = 25 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MailboxStatus {
     /// None for a missing or non-positive UIDVALIDITY (`tools.js:2508` validUidValidity).
-    pub uid_validity: Option<u32>,
+    pub uid_validity: Option<UidValidity>,
     /// None when the server omitted UIDNEXT.
-    pub uid_next: Option<u32>,
+    pub uid_next: Option<UidNext>,
     /// MESSAGES or EXISTS.
     pub messages: u32,
     /// HIGHESTMODSEQ, only from a CONDSTORE server.
-    pub highest_modseq: Option<u64>,
+    pub highest_modseq: Option<ModSeq>,
 }
 
 /// The folder's last checkpoint (`mailbox.js:455` getStoredStatus) and the
@@ -83,7 +84,7 @@ pub enum ScanKind {
     /// in bounded UID windows, each `CHANGEDSINCE modseq`.
     ChangedSince {
         /// The stored HIGHESTMODSEQ the sweep compares against.
-        modseq: u64,
+        modseq: ModSeq,
     },
 }
 impl ScanKind {

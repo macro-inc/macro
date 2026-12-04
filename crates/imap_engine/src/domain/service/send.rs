@@ -205,7 +205,7 @@ impl Engine {
                     .apply(
                         &credentials,
                         &folder.path,
-                        location.uid_validity,
+                        location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                         location.uid,
                         RemoteAction::Flag {
                             flag: "\\Answered".into(),

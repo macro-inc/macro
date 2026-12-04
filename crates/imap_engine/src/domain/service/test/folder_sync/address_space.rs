@@ -230,7 +230,7 @@ fn locators_resolve_to_their_own_mailbox(rig: &Rig, server: &FakeServer, history
         let occupant = server.with(|s| {
             s.folders
                 .get(&folder.path)
-                .filter(|mailbox| mailbox.uid_validity == location.uid_validity)
+                .filter(|mailbox| UidValidity::new(mailbox.uid_validity) == location.uid_validity)
                 .and_then(|mailbox| mailbox.messages.get(&location.uid))
                 .and_then(|message| message.native.message_id.clone())
         });

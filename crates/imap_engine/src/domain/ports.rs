@@ -265,7 +265,7 @@ pub struct RemoteMessage {
     /// Server INTERNALDATE.
     pub received_at: DateTime<Utc>,
     /// Server MODSEQ, if available.
-    pub modseq: Option<u64>,
+    pub modseq: Option<ModSeq>,
     /// Gmail's immutable message id, when available.
     pub gmail_message_id: Option<u64>,
     /// Native RFC8474 EMAILID, already wrapped in an opaque provider id.
@@ -287,7 +287,7 @@ pub struct TransportSubmission {
 #[derive(Debug, Clone, Default)]
 pub struct RemoteWriteReceipt {
     /// Destination UIDVALIDITY and UID when UIDPLUS returned COPYUID.
-    pub destination_uid: Option<(u32, u32)>,
+    pub destination_uid: Option<(UidValidity, u32)>,
 }
 
 /// The supported safe IMAP write vocabulary; no caller supplies a raw command.
@@ -295,7 +295,7 @@ pub enum RemoteAction {
     /// Apply only if the server supports the observed MODSEQ (never interpolate an unchecked token).
     IfUnchanged {
         /// Observed server MODSEQ.
-        modseq: u64,
+        modseq: ModSeq,
         /// Desired operation.
         action: Box<RemoteAction>,
     },
@@ -362,7 +362,7 @@ pub trait MailTransport: Send + Sync {
         &self,
         credentials: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Option<RemoteMessage>, Error>;
     /// Download one source lazily, validating the folder epoch before reading bytes.
@@ -370,7 +370,7 @@ pub trait MailTransport: Send + Sync {
         &self,
         credentials: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Vec<u8>, Error>;
     /// Compare the selected folder to committed catalog state before arming IDLE.
@@ -395,7 +395,7 @@ pub trait MailTransport: Send + Sync {
         &self,
         credentials: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError>;
@@ -499,7 +499,7 @@ pub trait FolderReader: Send {
         &mut self,
         set: FetchSet,
         items: FetchItems,
-        changed_since: Option<u64>,
+        changed_since: Option<ModSeq>,
     ) -> Result<(), Error>;
     /// The next at most `max` rows of the running FETCH; None after its tagged OK.
     /// Header bytes come back beside rows when `items.headers` was requested.
@@ -566,7 +566,7 @@ pub struct FolderKey {
     /// Folder id.
     pub folder_id: String,
     /// UIDVALIDITY.
-    pub uid_validity: u32,
+    pub uid_validity: UidValidity,
 }
 
 /// A location the next repair refetches.
@@ -586,7 +586,7 @@ pub struct PageCommit {
     /// only the entries to append.
     pub folders: Vec<FolderState>,
     /// New or updated locations by (folder, UIDVALIDITY, UID).
-    pub locations: BTreeMap<(String, u32, u32), Location>,
+    pub locations: BTreeMap<(String, Option<UidValidity>, u32), Location>,
     /// Locations found gone at the commit time.
     pub vanished: Vec<sync_core::identity::Locator>,
     /// Pending-vanish locations consumed by a move, and relinked arrivals.
@@ -724,7 +724,7 @@ pub trait FolderIndex: Send + Sync {
         &self,
         account: &Account,
         folders: &[String],
-        uid_validity: u32,
+        uid_validity: UidValidity,
         uids: &[u32],
     ) -> Result<Vec<Location>, Error>;
     /// Of `message_ids`, those with a live location in `key`'s incarnation at a UID

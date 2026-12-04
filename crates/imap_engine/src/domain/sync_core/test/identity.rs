@@ -15,7 +15,7 @@ fn digest(n: u32) -> MessageFingerprint {
 fn at(folder: &str, uid: u32) -> Locator {
     Locator {
         folder_id: folder.into(),
-        uid_validity: 1,
+        uid_validity: UidValidity::new(1),
         uid,
     }
 }

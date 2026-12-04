@@ -266,7 +266,7 @@ impl MailTransport for ProtocolTransport {
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Option<RemoteMessage>, Error> {
         self.read_remote(c, folder, epoch, uid).await
@@ -275,7 +275,7 @@ impl MailTransport for ProtocolTransport {
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Vec<u8>, Error> {
         timeout(IO_TIMEOUT, async {
@@ -285,7 +285,7 @@ impl MailTransport for ProtocolTransport {
                 .select(folder)
                 .await
                 .map_err(|e| imap_error(e, false))?;
-            if selected.uid_validity != Some(epoch) {
+            if selected.uid_validity.and_then(UidValidity::new) != Some(epoch) {
                 return Err(Error::Conflict);
             }
             let fetched = session
@@ -466,7 +466,7 @@ impl MailTransport for ProtocolTransport {
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
@@ -546,7 +546,7 @@ impl ProtocolTransport {
         c: &Credentials,
         mut session: commands::Command,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, Error> {
@@ -567,7 +567,7 @@ impl ProtocolTransport {
                 .await
         }
         .map_err(|e| imap_error(e, false))?;
-        if selected.uid_validity != Some(epoch) {
+        if selected.uid_validity.and_then(UidValidity::new) != Some(epoch) {
             return Err(Error::Conflict);
         }
         let (action, expected) = match action {
@@ -576,7 +576,6 @@ impl ProtocolTransport {
         };
         let conditional = if selected.highest_modseq.is_some() {
             expected
-                .filter(|m| *m > 0)
                 .map(|m| format!("(UNCHANGEDSINCE {m}) "))
                 .unwrap_or_default()
         } else {
@@ -676,9 +675,7 @@ impl ProtocolTransport {
                 .await?;
             }
             RemoteAction::Move(destination) => {
-                if let Some(expected) =
-                    expected.filter(|m| *m > 0 && selected.highest_modseq.is_some())
-                {
+                if let Some(expected) = expected.filter(|_| selected.highest_modseq.is_some()) {
                     let current = session
                         .limit_response(ResponseLimit::Metadata)
                         .uid_fetch(uid.to_string(), "(UID MODSEQ)")
@@ -688,7 +685,9 @@ impl ProtocolTransport {
                         .try_collect::<Vec<_>>()
                         .await
                         .map_err(|e| imap_error(e, false))?;
-                    if current.first().and_then(|m| m.modseq) != Some(expected) {
+                    if current.first().and_then(|m| m.modseq).and_then(ModSeq::new)
+                        != Some(expected)
+                    {
                         return Err(Error::Conflict);
                     }
                 }

@@ -69,7 +69,7 @@ pub(super) fn tags(labels: Option<&[String]>, flags: &[String]) -> Vec<String> {
 pub(super) struct FeedRemoval {
     feed_id: String,
     message_id: String,
-    epoch: u32,
+    epoch: Option<UidValidity>,
     uid: u32,
 }
 
@@ -143,9 +143,13 @@ impl Engine {
     ) -> Result<(), Error> {
         let mut by_feed = BTreeMap::<FolderKey, (BTreeSet<String>, Vec<u32>)>::new();
         for removal in removals {
+            // A feed location without an epoch is a reservation, with nothing to remove.
+            let Some(uid_validity) = removal.epoch else {
+                continue;
+            };
             let key = FolderKey {
                 folder_id: removal.feed_id,
-                uid_validity: removal.epoch,
+                uid_validity,
             };
             let (ids, uids) = by_feed.entry(key).or_default();
             ids.insert(removal.message_id);
@@ -234,8 +238,10 @@ impl Engine {
                     // All Mail has not been indexed yet; its own scan projects new rows.
                     break;
                 }
+                let Some(epoch) = physical.uid_validity else {
+                    break;
+                };
                 batches_left -= 1;
-                let epoch = physical.uid_validity;
                 let physical_key = FolderKey {
                     folder_id: physical.folder.id.clone(),
                     uid_validity: epoch,
@@ -375,7 +381,7 @@ impl Engine {
                     }
                 }
                 feed.progress.backfill_after = (!done).then_some(end);
-                feed.uid_validity = epoch;
+                feed.uid_validity = Some(epoch);
                 // The feed row carries the cursor; journal entries already updated its sequence.
                 if let Some(state) = account.state.folders.get(&feed_id) {
                     feed.sequence = state.sequence;

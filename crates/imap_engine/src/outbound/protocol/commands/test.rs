@@ -173,7 +173,11 @@ async fn concurrent_body_reads_keep_three_command_sessions_and_leave_sync_indepe
     for _ in 0..8 {
         let transport = transport.clone();
         let credentials = credentials.clone();
-        reads.spawn(async move { transport.source(&credentials, "INBOX", 1, 1).await });
+        reads.spawn(async move {
+            transport
+                .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+                .await
+        });
     }
     for _ in 0..3 {
         connections.recv().await.unwrap();
@@ -188,7 +192,9 @@ async fn concurrent_body_reads_keep_three_command_sessions_and_leave_sync_indepe
     let mut shared_mailbox = credentials.clone();
     shared_mailbox.binding.as_mut().unwrap().link_id = uuid::Uuid::now_v7();
     assert!(matches!(
-        transport.source(&shared_mailbox, "INBOX", 1, 1).await,
+        transport
+            .source(&shared_mailbox, "INBOX", UidValidity::new(1).unwrap(), 1)
+            .await,
         Err(Error::AccountBusy)
     ));
     // The account actor's independent sync socket does not wait on read slots.
@@ -214,7 +220,7 @@ async fn concurrent_body_reads_keep_three_command_sessions_and_leave_sync_indepe
     for _ in 0..5 {
         assert!(
             transport
-                .source(&credentials, "INBOX", 1, 1)
+                .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
                 .await
                 .unwrap()
                 .ends_with(b"Test body\r\n")
@@ -269,7 +275,7 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
                 total_items: Some(1),
             },
             path: "INBOX".into(),
-            uid_validity: 1,
+            uid_validity: UidValidity::new(1),
             highest_modseq: None,
             messages: None,
             last_full_sync: None,
@@ -301,7 +307,7 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
     );
     state.locations.push(Location::new(
         "inbox".into(),
-        1,
+        UidValidity::new(1).unwrap(),
         1,
         "m:one".into(),
         MessageFingerprint::new(
@@ -418,7 +424,11 @@ async fn idle_start_and_sent_recovery_do_not_wait_behind_body_reads() {
     for _ in 0..3 {
         let transport = transport.clone();
         let credentials = credentials.clone();
-        reads.spawn(async move { transport.source(&credentials, "INBOX", 1, 1).await });
+        reads.spawn(async move {
+            transport
+                .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+                .await
+        });
     }
     for _ in 0..3 {
         fetches.recv().await.unwrap();
@@ -584,14 +594,30 @@ async fn apply_admission_is_retryable_but_a_lost_store_reply_is_uncertain() {
         enabled: true,
     };
     assert!(matches!(
-        transport.apply(&credentials, "INBOX", 1, 1, action()).await,
+        transport
+            .apply(
+                &credentials,
+                "INBOX",
+                UidValidity::new(1).unwrap(),
+                1,
+                action()
+            )
+            .await,
         Err(ApplyError::NotStarted(Error::AccountBusy))
     ));
     assert_eq!(stores.load(Ordering::SeqCst), 0);
     drop(held);
     close_after_store.store(true, Ordering::SeqCst);
     assert!(matches!(
-        transport.apply(&credentials, "INBOX", 1, 1, action()).await,
+        transport
+            .apply(
+                &credentials,
+                "INBOX",
+                UidValidity::new(1).unwrap(),
+                1,
+                action()
+            )
+            .await,
         Err(ApplyError::Uncertain(Error::ConnectionUnavailable))
     ));
     assert_eq!(stores.load(Ordering::SeqCst), 1);
@@ -610,7 +636,10 @@ async fn a_pooled_connection_can_read_more_than_512_mib_across_bounded_commands(
     } = peer_with_source(vec![b'x'; 20 * 1024 * 1024]).await;
     release.add_permits(30);
     for _ in 0..30 {
-        let source = transport.source(&credentials, "INBOX", 1, 1).await.unwrap();
+        let source = transport
+            .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+            .await
+            .unwrap();
         assert_eq!(source.len(), 20 * 1024 * 1024);
     }
     assert_eq!(maximum.load(Ordering::SeqCst), 1);

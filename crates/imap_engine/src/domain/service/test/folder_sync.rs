@@ -294,7 +294,10 @@ async fn a_uidvalidity_change_rebuilds_only_that_folder_and_keeps_identities() {
     rig.server.with(|s| s.recreate("INBOX"));
     let transcript = rig.pass().await;
     assert!(!transcript.contains(&"SELECT Archive".to_owned()));
-    assert_eq!(rig.state().folders["inbox"].uid_validity, 2);
+    assert_eq!(
+        rig.state().folders["inbox"].uid_validity,
+        UidValidity::new(2)
+    );
     assert_eq!(
         (
             rig.id_at("inbox", 1).unwrap(),
@@ -512,7 +515,7 @@ mod during_a_pass {
         assert!(!rig.live("inbox").contains(&1_501));
         assert_eq!(
             rig.state().folders["inbox"].uid_next,
-            Some(1_501),
+            UidNext::new(1_501),
             "SELECT-time counters"
         );
         let transcript = rig.pass().await;
@@ -606,7 +609,10 @@ mod during_a_pass {
                 .is_err()
         );
         rig.pass().await;
-        assert_eq!(rig.state().folders["inbox"].uid_validity, 2);
+        assert_eq!(
+            rig.state().folders["inbox"].uid_validity,
+            UidValidity::new(2)
+        );
         let after = (1..=3)
             .map(|uid| rig.id_at("inbox", uid).unwrap())
             .collect::<Vec<_>>();
@@ -622,7 +628,10 @@ mod during_a_pass {
             .with(|s| s.append("INBOX", FakeMessage::numbered(3)));
         rig.server.before("SELECT INBOX", |s| s.recreate("INBOX"));
         rig.pass().await;
-        assert_eq!(rig.state().folders["inbox"].uid_validity, 2);
+        assert_eq!(
+            rig.state().folders["inbox"].uid_validity,
+            UidValidity::new(2)
+        );
         assert_eq!(rig.id_at("inbox", 1), Some(id));
         assert_eq!(rig.live("inbox"), [1, 2, 3]);
     }
@@ -696,7 +705,7 @@ async fn gmail_all_mail_labels_project_into_feeds() {
     assert_eq!(rig.id_at("inbox", 1).as_deref(), Some("g:a1"));
     assert_eq!(
         rig.state().folders["inbox"].uid_validity,
-        1,
+        UidValidity::new(1),
         "a feed shares All Mail's epoch"
     );
     rig.server
@@ -719,7 +728,7 @@ async fn an_all_mail_uidvalidity_change_moves_its_feeds_to_the_new_epoch() {
     rig.server.with(|s| s.recreate("[Gmail]/All Mail"));
     rig.pass().await;
     let state = rig.state();
-    assert_eq!(state.folders["inbox"].uid_validity, 2);
+    assert_eq!(state.folders["inbox"].uid_validity, UidValidity::new(2));
     let live = state
         .locations
         .iter()
@@ -728,7 +737,7 @@ async fn an_all_mail_uidvalidity_change_moves_its_feeds_to_the_new_epoch() {
     assert_eq!(live.len(), 1);
     assert_eq!(
         (live[0].uid_validity, live[0].message_id.as_str()),
-        (2, "g:a1")
+        (UidValidity::new(2), "g:a1")
     );
 }
 
@@ -1141,7 +1150,7 @@ mod audit2 {
         );
         rig.settle().await;
         assert_eq!(rig.live("inbox").len(), 5_001);
-        assert_eq!(rig.state().folders["inbox"].uid_next, Some(5_002));
+        assert_eq!(rig.state().folders["inbox"].uid_next, UidNext::new(5_002));
         assert!(rig.state().folders["inbox"].progress.scan.is_none());
     }
 

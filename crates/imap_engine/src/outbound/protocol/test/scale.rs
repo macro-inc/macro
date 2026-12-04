@@ -77,8 +77,9 @@ impl FolderReader for CountingReader {
         &mut self,
         set: FetchSet,
         items: FetchItems,
-        changed_since: Option<u64>,
+        changed_since: Option<ModSeq>,
     ) -> Result<(), Error> {
+        let changed_since = changed_since.map(ModSeq::get);
         let kind = match (&set, items.headers, changed_since) {
             (_, _, Some(_)) => "FETCH CHANGEDSINCE".to_owned(),
             (FetchSet::Window(_), _, _) => "FETCH WINDOW".to_owned(),
@@ -86,7 +87,9 @@ impl FolderReader for CountingReader {
             (FetchSet::Uids(uids), _, _) => format!("FETCH HEADERS {}", uids.len()),
         };
         self.commands.lock().unwrap().push(kind);
-        self.inner.fetch(set, items, changed_since).await
+        self.inner
+            .fetch(set, items, changed_since.and_then(ModSeq::new))
+            .await
     }
     async fn next_rows(&mut self, max: usize) -> Result<Option<FetchedRows>, Error> {
         self.inner.next_rows(max).await
@@ -132,19 +135,25 @@ impl MailTransport for Counting {
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Option<RemoteMessage>, Error> {
-        self.inner.message(c, folder, epoch, uid).await
+        let epoch = epoch.get();
+        self.inner
+            .message(c, folder, UidValidity::new(epoch).unwrap(), uid)
+            .await
     }
     async fn source(
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
     ) -> Result<Vec<u8>, Error> {
-        self.inner.source(c, folder, epoch, uid).await
+        let epoch = epoch.get();
+        self.inner
+            .source(c, folder, UidValidity::new(epoch).unwrap(), uid)
+            .await
     }
     async fn wait_change(
         &self,
@@ -166,11 +175,14 @@ impl MailTransport for Counting {
         &self,
         c: &Credentials,
         folder: &str,
-        epoch: u32,
+        epoch: UidValidity,
         uid: u32,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
-        self.inner.apply(c, folder, epoch, uid, action).await
+        let epoch = epoch.get();
+        self.inner
+            .apply(c, folder, UidValidity::new(epoch).unwrap(), uid, action)
+            .await
     }
     async fn submit(
         &self,

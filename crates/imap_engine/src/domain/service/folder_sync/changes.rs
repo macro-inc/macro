@@ -56,7 +56,7 @@ impl Engine {
             }
             let stored_location = locations.iter().find(|location| {
                 location.folder_id == key.folder_id
-                    && location.uid_validity == key.uid_validity
+                    && location.uid_validity == Some(key.uid_validity)
                     && location.uid == row.stored.uid
             });
             let (Some(stored_location), Some(stored_message)) = (stored_location, messages.get(id))

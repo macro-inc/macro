@@ -14,16 +14,18 @@ fn uid(value: i64) -> Result<u32, Error> {
     u32::try_from(value).map_err(corrupt_state)
 }
 
-fn modseq(value: Option<i64>) -> Result<Option<u64>, Error> {
-    value
-        .map(|m| u64::try_from(m).map_err(corrupt_state))
-        .transpose()
+fn uid_validity(value: i64) -> Result<UidValidity, Error> {
+    UidValidity::try_from(value).map_err(corrupt_state)
 }
 
-fn stored_modseq(value: Option<u64>) -> Result<Option<i64>, Error> {
-    value
-        .map(|m| i64::try_from(m).map_err(|_| Error::Invalid))
-        .transpose()
+/// A stored MODSEQ of zero is no usable mod-sequence: the next comparison
+/// reads the message's flags in full.
+fn modseq(value: Option<i64>) -> Option<ModSeq> {
+    value.and_then(|m| ModSeq::try_from(m).ok())
+}
+
+fn stored_modseq(value: Option<ModSeq>) -> Option<i64> {
+    value.map(i64::from)
 }
 
 struct RangeRow {
@@ -42,7 +44,7 @@ impl TryFrom<RangeRow> for StoredRow {
             uid: uid(row.uid)?,
             message_id: row.message_id,
             flags: row.flags,
-            modseq: modseq(row.modseq)?,
+            modseq: modseq(row.modseq),
             labels: row.gmail_labels,
             needs_refresh: row.needs_refresh,
         })
@@ -70,12 +72,12 @@ impl LocationRow {
         };
         Ok(Some(Location {
             folder_id: self.folder_id,
-            uid_validity: uid(self.uid_validity)?,
+            uid_validity: Some(uid_validity(self.uid_validity)?),
             uid: uid(self.uid)?,
             message_id,
             fingerprint: MessageFingerprint::from_bytes(&fingerprint)?,
             flags: self.flags,
-            modseq: modseq(self.modseq)?,
+            modseq: modseq(self.modseq),
             gmail_labels: self.gmail_labels,
             fresh_since: self.fresh_since,
             vanished_at: self.vanished_at,
@@ -117,14 +119,14 @@ impl<'a> LocationRecord<'a> {
         use base64::Engine as _;
         Ok(Self {
             folder_id: &location.folder_id,
-            uid_validity: i64::from(location.uid_validity),
+            uid_validity: location.uid_validity.map_or(0, i64::from),
             uid: i64::from(location.uid),
             message_id: Some(&location.message_id),
             fingerprint: Some(
                 base64::engine::general_purpose::STANDARD.encode(location.fingerprint.as_bytes()),
             ),
             flags: &location.flags,
-            modseq: stored_modseq(location.modseq)?,
+            modseq: stored_modseq(location.modseq),
             gmail_labels: location.gmail_labels.as_deref(),
             fresh_since: location.fresh_since,
             unreadable_reason: None,
@@ -154,7 +156,7 @@ impl<'a> From<&'a Locator> for LocatorRecord<'a> {
     fn from(locator: &'a Locator) -> Self {
         Self {
             folder_id: &locator.folder_id,
-            uid_validity: i64::from(locator.uid_validity),
+            uid_validity: locator.uid_validity.map_or(0, i64::from),
             uid: i64::from(locator.uid),
         }
     }
@@ -164,7 +166,7 @@ impl<'a> From<&'a Location> for LocatorRecord<'a> {
     fn from(location: &'a Location) -> Self {
         Self {
             folder_id: &location.folder_id,
-            uid_validity: i64::from(location.uid_validity),
+            uid_validity: location.uid_validity.map_or(0, i64::from),
             uid: i64::from(location.uid),
         }
     }
@@ -332,15 +334,27 @@ pub(super) async fn delete_reservations(
     Ok(())
 }
 
-/// Queue the folder's current incarnation for retirement when it is being replaced
-/// by `next` (None: the folder leaves the catalog). Epoch 0 (a feed before it
+/// What replaces a folder's current incarnation.
+enum Successor {
+    /// The folder leaves the catalog.
+    Gone,
+    /// The folder continues in this epoch; `None` before it is first selected.
+    Epoch(Option<UidValidity>),
+}
+
+/// Queue the folder's current incarnation for retirement unless `successor`
+/// keeps its epoch. Epoch 0 (a folder never selected, or a feed before it
 /// follows All Mail) holds no locations.
 async fn queue_retirement(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     link: Uuid,
     folder_id: &str,
-    next: Option<u32>,
+    successor: Successor,
 ) -> Result<(), Error> {
+    let next = match successor {
+        Successor::Gone => None,
+        Successor::Epoch(epoch) => Some(epoch.map_or(0, i64::from)),
+    };
     sqlx::query!(
         r#"
         INSERT INTO imap_location_retirements (link_id, folder_id, uid_validity)
@@ -354,7 +368,7 @@ async fn queue_retirement(
         "#,
         link,
         folder_id,
-        next.map(i64::from),
+        next,
     )
     .execute(&mut **tx)
     .await
@@ -371,10 +385,16 @@ async fn write_progress(
     link: Uuid,
     folder: &FolderState,
 ) -> Result<(), Error> {
-    queue_retirement(tx, link, &folder.folder.id, Some(folder.uid_validity)).await?;
+    queue_retirement(
+        tx,
+        link,
+        &folder.folder.id,
+        Successor::Epoch(folder.uid_validity),
+    )
+    .await?;
     let scan = folder.progress.scan;
     let changed_since = match scan.map(|scan| scan.kind) {
-        Some(ScanKind::ChangedSince { modseq }) => stored_modseq(Some(modseq))?,
+        Some(ScanKind::ChangedSince { modseq }) => Some(i64::from(modseq)),
         _ => None,
     };
     sqlx::query!(
@@ -414,7 +434,7 @@ async fn write_progress(
         "#,
         link,
         folder.folder.id,
-        i64::from(folder.uid_validity),
+        folder.uid_validity.map_or(0, i64::from),
         scan.map(|scan| i64::from(scan.after)),
         scan.and_then(|scan| scan.started.uid_next).map(i64::from),
         scan.map(|scan| i64::from(scan.started.messages)),
@@ -687,7 +707,7 @@ impl FolderIndex for PgRepository {
         &self,
         account: &Account,
         folders: &[String],
-        uid_validity: u32,
+        uid_validity: UidValidity,
         uids: &[u32],
     ) -> Result<Vec<Location>, Error> {
         let uids = uids
@@ -773,7 +793,7 @@ impl FolderIndex for PgRepository {
             .collect::<Vec<_>>();
         let epochs = excluding
             .iter()
-            .map(|locator| i64::from(locator.uid_validity))
+            .map(|locator| locator.uid_validity.map_or(0, i64::from))
             .collect::<Vec<_>>();
         let uids = excluding
             .iter()
@@ -832,7 +852,7 @@ impl FolderIndex for PgRepository {
             .collect::<Vec<_>>();
         let epochs = excluding
             .iter()
-            .map(|locator| i64::from(locator.uid_validity))
+            .map(|locator| locator.uid_validity.map_or(0, i64::from))
             .collect::<Vec<_>>();
         let uids = excluding
             .iter()
@@ -1052,10 +1072,8 @@ impl FolderIndex for PgRepository {
         .await
         .map_err(db_error)?;
         for reservation in reservations {
-            let mut location = Location::new(
+            let mut location = Location::reserved(
                 reservation.folder_id,
-                0,
-                0,
                 reservation.message_id,
                 MessageFingerprint::from_bytes(&reservation.fingerprint)?,
             );
@@ -1241,7 +1259,7 @@ impl FolderIndex for PgRepository {
         let stale = commit
             .stale
             .iter()
-            .map(|(key, uid)| LocatorRecord::new(&key.folder_id, key.uid_validity, *uid))
+            .map(|(key, uid)| LocatorRecord::new(&key.folder_id, key.uid_validity.get(), *uid))
             .collect::<Vec<_>>();
         for chunk in stale.chunks(RECORD_CHUNK) {
             let data = serde_json::to_value(chunk).map_err(|_| Error::Invalid)?;
@@ -1295,7 +1313,13 @@ impl FolderIndex for PgRepository {
     async fn checkpoint(&self, account: &mut Account, folder: &FolderState) -> Result<(), Error> {
         let link = account.binding.link_id;
         let mut tx = self.fenced(account).await?;
-        queue_retirement(&mut tx, link, &folder.folder.id, Some(folder.uid_validity)).await?;
+        queue_retirement(
+            &mut tx,
+            link,
+            &folder.folder.id,
+            Successor::Epoch(folder.uid_validity),
+        )
+        .await?;
         sqlx::query!(
             r#"
             INSERT INTO imap_folder_state (link_id, folder_id, uid_validity, uid_next, messages,
@@ -1311,10 +1335,10 @@ impl FolderIndex for PgRepository {
             "#,
             link,
             folder.folder.id,
-            i64::from(folder.uid_validity),
+            folder.uid_validity.map_or(0, i64::from),
             folder.uid_next.map(i64::from),
             folder.messages.map(i64::from),
-            stored_modseq(folder.highest_modseq)?,
+            stored_modseq(folder.highest_modseq),
             folder.last_full_sync,
             folder.full_sync_due,
         )
@@ -1361,12 +1385,18 @@ impl FolderIndex for PgRepository {
             "#,
             link,
             folder.folder.id,
-            i64::from(folder.uid_validity),
+            folder.uid_validity.map_or(0, i64::from),
         )
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        queue_retirement(&mut tx, link, &folder.folder.id, Some(folder.uid_validity)).await?;
+        queue_retirement(
+            &mut tx,
+            link,
+            &folder.folder.id,
+            Successor::Epoch(folder.uid_validity),
+        )
+        .await?;
         sqlx::query!(
             r#"
             INSERT INTO imap_folder_state (link_id, folder_id, uid_validity)
@@ -1392,7 +1422,7 @@ impl FolderIndex for PgRepository {
             "#,
             link,
             folder.folder.id,
-            i64::from(folder.uid_validity),
+            folder.uid_validity.map_or(0, i64::from),
         )
         .execute(&mut *tx)
         .await
@@ -1440,7 +1470,7 @@ impl FolderIndex for PgRepository {
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        queue_retirement(&mut tx, link, folder_id, None).await?;
+        queue_retirement(&mut tx, link, folder_id, Successor::Gone).await?;
         sqlx::query!(
             r#"
             DELETE FROM imap_folder_state

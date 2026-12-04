@@ -187,7 +187,7 @@ impl FolderCounts {
 fn stored_status(folder: &FolderState) -> StoredStatus {
     StoredStatus {
         status: folder.messages.map(|messages| MailboxStatus {
-            uid_validity: (folder.uid_validity > 0).then_some(folder.uid_validity),
+            uid_validity: folder.uid_validity,
             uid_next: folder.uid_next,
             messages,
             highest_modseq: folder.highest_modseq,
@@ -205,7 +205,8 @@ fn stored_status(folder: &FolderState) -> StoredStatus {
 /// a pass so that a move's source vanishes before its destination arrives.
 fn shows_deletion(stored: &StoredStatus, status: &MailboxStatus) -> bool {
     stored.status.is_some_and(|previous| {
-        i64::from(status.uid_next.unwrap_or(0)) - i64::from(previous.uid_next.unwrap_or(0))
+        i64::from(status.uid_next.map_or(0, UidNext::get))
+            - i64::from(previous.uid_next.map_or(0, UidNext::get))
             != i64::from(status.messages) - i64::from(previous.messages)
     })
 }

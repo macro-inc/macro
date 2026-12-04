@@ -260,7 +260,7 @@ async fn range_reads_window_ends_writes_and_expiry(pool: PgPool) {
         .unwrap();
     let key = FolderKey {
         folder_id: "inbox".into(),
-        uid_validity: 1,
+        uid_validity: UidValidity::new(1).unwrap(),
     };
     assert_eq!(
         repository.window_end(&account, &key, 0, 2).await.unwrap(),
@@ -283,7 +283,7 @@ async fn range_reads_window_ends_writes_and_expiry(pool: PgPool) {
             PageCommit {
                 vanished: vec![Locator {
                     folder_id: "inbox".into(),
-                    uid_validity: 1,
+                    uid_validity: UidValidity::new(1),
                     uid: 2,
                 }],
                 unreadable: vec![(key.clone(), 9, UnreadableReason::HeaderTooLarge)],
@@ -374,7 +374,7 @@ async fn page_writes_keep_only_the_retained_journal(pool: PgPool) {
         },
         "INBOX".into(),
     );
-    folder.uid_validity = 1;
+    folder.uid_validity = UidValidity::new(1);
     folder.sequence = JOURNAL_RETAINED + 2;
     folder.journal = (1..=3)
         .map(|sequence| Change {
@@ -530,7 +530,7 @@ async fn expiry_is_fenced_even_when_it_only_deletes_locations(pool: PgPool) {
             PageCommit {
                 vanished: vec![Locator {
                     folder_id: "inbox".into(),
-                    uid_validity: 1,
+                    uid_validity: UidValidity::new(1),
                     uid: 1,
                 }],
                 ..PageCommit::default()
@@ -589,7 +589,7 @@ async fn expiry_keeps_live_younger_and_fallback_messages_and_runs_in_batches(poo
     let old = now - chrono::Duration::hours(1);
     let at = |uid| Locator {
         folder_id: "inbox".into(),
-        uid_validity: 1,
+        uid_validity: UidValidity::new(1),
         uid,
     };
     repository
@@ -660,7 +660,7 @@ async fn a_uidvalidity_reset_retires_old_rows_in_bounded_fenced_rounds(pool: PgP
         .await
         .unwrap();
     let mut folder = account.state.folders["inbox"].clone();
-    folder.uid_validity = 2;
+    folder.uid_validity = UidValidity::new(2);
     repository
         .reset_folder(&mut account, &folder)
         .await
@@ -841,19 +841,21 @@ async fn scan_progress_and_repairs_survive_a_reload(pool: PgPool) {
         },
         "INBOX".into(),
     );
-    folder.uid_validity = 7;
+    folder.uid_validity = UidValidity::new(7);
     folder.physical = true;
     let started = crate::domain::sync_core::MailboxStatus {
-        uid_validity: Some(7),
-        uid_next: Some(90_001),
+        uid_validity: Some(UidValidity::new(7).unwrap()),
+        uid_next: Some(UidNext::new(90_001).unwrap()),
         messages: 90_000,
-        highest_modseq: Some(55),
+        highest_modseq: Some(ModSeq::new(55).unwrap()),
     };
     folder.progress = SyncProgress {
         scan: Some(crate::domain::sync_core::ScanProgress {
             after: 64_000,
             started,
-            kind: crate::domain::sync_core::ScanKind::ChangedSince { modseq: 40 },
+            kind: crate::domain::sync_core::ScanKind::ChangedSince {
+                modseq: ModSeq::new(40).unwrap(),
+            },
             window_end: None,
         }),
         rescan_required: true,
@@ -1403,7 +1405,7 @@ pub(super) mod audit2 {
             .await
             .unwrap();
         let mut folder = account.state.folders["inbox"].clone();
-        folder.uid_validity = 2;
+        folder.uid_validity = UidValidity::new(2);
         repository
             .reset_folder(&mut account, &folder)
             .await
@@ -1796,7 +1798,7 @@ mod audit3 {
             .await
             .unwrap();
         let mut folder = account.state.folders["inbox"].clone();
-        folder.uid_validity = 2;
+        folder.uid_validity = UidValidity::new(2);
         repository
             .reset_folder(&mut account, &folder)
             .await
@@ -2145,7 +2147,7 @@ mod audit3 {
         // A COPYUID destination in a folder the engine never scans: no typed state.
         account.state.locations.push(Location::new(
             "excluded".into(),
-            9,
+            UidValidity::new(9).unwrap(),
             42,
             "m:copied".into(),
             MessageFingerprint::new(b"copied", Utc::now(), 1),

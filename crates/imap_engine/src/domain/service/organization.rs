@@ -37,7 +37,7 @@ impl Engine {
             .message(
                 &credentials,
                 &folder.path,
-                location.uid_validity,
+                location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                 location.uid,
             )
             .instrument(tracing::info_span!("imap.organization.fetch"))
@@ -79,7 +79,7 @@ impl Engine {
             .message(
                 &credentials,
                 &source.path,
-                location.uid_validity,
+                location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                 location.uid,
             )
             .await?
@@ -126,7 +126,7 @@ impl Engine {
             .apply(
                 &credentials,
                 &source.path,
-                location.uid_validity,
+                location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                 location.uid,
                 remote,
             )
@@ -141,7 +141,7 @@ impl Engine {
                     .message(
                         &credentials,
                         &source.path,
-                        location.uid_validity,
+                        location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                         location.uid,
                     )
                     .await?
@@ -162,7 +162,7 @@ impl Engine {
                 message.is_sent |= destination.folder.role == FolderRole::Sent;
                 if let Some((epoch, uid)) = receipt
                     .destination_uid
-                    .filter(|(epoch, _)| *epoch == destination.uid_validity)
+                    .filter(|(epoch, _)| Some(*epoch) == destination.uid_validity)
                 {
                     if current.gmail_labels.is_some()
                         && let Some(label) = destination
@@ -227,10 +227,8 @@ impl Engine {
                         .iter()
                         .any(|l| l.message_id == id && l.folder_id == destination.folder.id)
                     {
-                        a.state.locations.push(Location::new(
+                        a.state.locations.push(Location::reserved(
                             destination.folder.id.clone(),
-                            destination.uid_validity,
-                            0,
                             id.clone(),
                             location.fingerprint,
                         ));
@@ -247,7 +245,7 @@ impl Engine {
                     .message(
                         &credentials,
                         &source.path,
-                        location.uid_validity,
+                        location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
                         location.uid,
                     )
                     .await?

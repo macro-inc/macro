@@ -34,8 +34,8 @@ pub(crate) fn indexed_inbox(header: &[u8], size: u32) -> AccountState {
         },
         "INBOX".into(),
     );
-    folder.uid_validity = 1;
-    folder.uid_next = Some(2);
+    folder.uid_validity = UidValidity::new(1);
+    folder.uid_next = Some(UidNext::new(2).unwrap());
     folder.messages = Some(1);
     folder.sequence = 1;
     let id = "m:indexed".to_owned();
@@ -47,7 +47,7 @@ pub(crate) fn indexed_inbox(header: &[u8], size: u32) -> AccountState {
     let mut state = AccountState::default();
     state.locations.push(Location::new(
         "inbox".into(),
-        1,
+        UidValidity::new(1).unwrap(),
         1,
         id.clone(),
         MessageFingerprint::new(header, received, size),
@@ -253,7 +253,7 @@ async fn a_counter_only_change_is_checkpointed_without_notification() {
     f.sync().await;
     assert_eq!(
         f.repository.state.lock().unwrap().folders["inbox"].uid_next,
-        Some(4)
+        UidNext::new(4)
     );
     assert_eq!(f.notifier.0.lock().unwrap().len(), 1);
 }

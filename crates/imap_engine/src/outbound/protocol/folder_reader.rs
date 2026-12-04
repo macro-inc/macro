@@ -41,7 +41,7 @@ pub(super) struct ProtocolFolderReader {
     login: Login,
     transfer: Arc<TransferBudget>,
     caps: ServerCaps,
-    selected: Option<(String, u32)>,
+    selected: Option<(String, UidValidity)>,
     running: Option<Running>,
     /// Reads still arriving then are dropped (`FetchedRows::cut`).
     deadline: Option<tokio::time::Instant>,
@@ -132,7 +132,7 @@ fn parse_row(attributes: &[AttributeValue<'_>]) -> (Option<ServerRow>, Option<Ve
             AttributeValue::Flags(flags) => {
                 row.flags = Some(flags.iter().map(|f| f.to_string()).collect())
             }
-            AttributeValue::ModSeq(value) => row.modseq = Some(*value),
+            AttributeValue::ModSeq(value) => row.modseq = ModSeq::new(*value),
             AttributeValue::GmailLabels(labels) => {
                 row.labels = Some(
                     labels
@@ -256,10 +256,13 @@ impl ProtocolFolderReader {
         };
         match selected {
             Ok(mailbox) => Ok(Some(MailboxStatus {
-                uid_validity: mailbox.uid_validity.filter(|v| *v > 0),
-                uid_next: mailbox.uid_next,
+                uid_validity: mailbox.uid_validity.and_then(UidValidity::new),
+                uid_next: mailbox.uid_next.and_then(UidNext::new),
                 messages: mailbox.exists,
-                highest_modseq: mailbox.highest_modseq.filter(|_| self.caps.condstore),
+                highest_modseq: mailbox
+                    .highest_modseq
+                    .and_then(ModSeq::new)
+                    .filter(|_| self.caps.condstore),
             })),
             Err(async_imap::error::Error::No(_)) => Ok(None),
             Err(error) => Err(imap_error(error, false)),
@@ -549,10 +552,13 @@ impl FolderReader for ProtocolFolderReader {
             .await
         {
             Ok(mailbox) => Ok(Some(MailboxStatus {
-                uid_validity: mailbox.uid_validity.filter(|v| *v > 0),
-                uid_next: mailbox.uid_next,
+                uid_validity: mailbox.uid_validity.and_then(UidValidity::new),
+                uid_next: mailbox.uid_next.and_then(UidNext::new),
                 messages: mailbox.exists,
-                highest_modseq: mailbox.highest_modseq.filter(|_| self.caps.condstore),
+                highest_modseq: mailbox
+                    .highest_modseq
+                    .and_then(ModSeq::new)
+                    .filter(|_| self.caps.condstore),
             })),
             Err(async_imap::error::Error::No(_)) => Ok(None),
             Err(error) => Err(imap_error(error, false)),
@@ -575,7 +581,7 @@ impl FolderReader for ProtocolFolderReader {
         &mut self,
         set: FetchSet,
         items: FetchItems,
-        changed_since: Option<u64>,
+        changed_since: Option<ModSeq>,
     ) -> Result<(), Error> {
         if self.running.is_some() || self.selected.is_none() {
             return Err(Error::Invalid);

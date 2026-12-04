@@ -1,5 +1,6 @@
 //! The per-folder decision: `syncOnce` (STATUS) then `onOpen` (SELECT).
 use super::*;
+use crate::domain::ids::{ModSeq, UidNext, UidValidity};
 
 /// What the STATUS counters allow without selecting the folder (`mailbox.js:892` syncOnce).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +50,7 @@ pub enum FolderPlan {
     /// `runPartialSync` with CONDSTORE: `UID FETCH 1:* (...) (CHANGEDSINCE modseq)`.
     ChangedSince {
         /// Stored HIGHESTMODSEQ.
-        modseq: u64,
+        modseq: ModSeq,
     },
     /// `runFullSync`.
     FullScan {
@@ -62,7 +63,7 @@ pub enum FolderPlan {
     /// `seedMailboxIndex` after a UIDVALIDITY change: reset the folder, then scan it in full.
     Rebuild {
         /// The incarnation being replaced.
-        previous_uid_validity: u32,
+        previous_uid_validity: UidValidity,
     },
 }
 impl FolderPlan {
@@ -122,11 +123,14 @@ pub fn can_use_condstore_partial_sync(
     stored: &StoredStatus,
     observed: &MailboxStatus,
 ) -> bool {
-    let stored_modseq = stored.status.and_then(|s| s.highest_modseq).unwrap_or(0);
+    let stored_modseq = stored
+        .status
+        .and_then(|s| s.highest_modseq)
+        .map_or(0, ModSeq::get);
     caps.condstore
         && observed
             .highest_modseq
-            .is_some_and(|modseq| stored_modseq < modseq)
+            .is_some_and(|modseq| stored_modseq < modseq.get())
         && stored_messages(stored) <= i64::from(observed.messages)
         && deltas_agree(stored, observed)
 }
@@ -242,7 +246,7 @@ pub fn plan(
         return match (caps.condstore, previous.highest_modseq) {
             (true, Some(modseq)) => FolderPlan::ChangedSince { modseq },
             _ => FolderPlan::NewOnly {
-                from_uid: previous.uid_next.unwrap_or(1),
+                from_uid: previous.uid_next.map_or(1, UidNext::get),
             },
         };
     }

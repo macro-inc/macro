@@ -7,10 +7,10 @@ fn status(
     highest_modseq: Option<u64>,
 ) -> MailboxStatus {
     MailboxStatus {
-        uid_validity: Some(uid_validity),
-        uid_next: Some(uid_next),
+        uid_validity: Some(UidValidity::new(uid_validity).unwrap()),
+        uid_next: Some(UidNext::new(uid_next).unwrap()),
         messages,
-        highest_modseq,
+        highest_modseq: highest_modseq.and_then(ModSeq::new),
     }
 }
 
@@ -141,7 +141,7 @@ fn plan_rebuilds_only_when_both_uidvalidity_values_are_valid_and_differ() {
     assert_eq!(
         plan(&s, &status(8, 3, 2, None), &PLAIN, now()),
         FolderPlan::Rebuild {
-            previous_uid_validity: 7
+            previous_uid_validity: UidValidity::new(7).unwrap()
         }
     );
     let mut missing = status(8, 3, 2, None);
@@ -177,12 +177,16 @@ fn plan_uses_changedsince_when_condstore_only_moved_modseq_or_added_mail() {
     // flags only
     assert_eq!(
         plan(&s, &status(7, 11, 10, Some(95)), &CONDSTORE, now()),
-        FolderPlan::ChangedSince { modseq: 90 }
+        FolderPlan::ChangedSince {
+            modseq: ModSeq::new(90).unwrap()
+        }
     );
     // new mail, counters agree
     assert_eq!(
         plan(&s, &status(7, 13, 12, Some(97)), &CONDSTORE, now()),
-        FolderPlan::ChangedSince { modseq: 90 }
+        FolderPlan::ChangedSince {
+            modseq: ModSeq::new(90).unwrap()
+        }
     );
 }
 
@@ -304,12 +308,14 @@ fn helpers_match_upstream_on_their_edge_values() {
     for plan in [
         FolderPlan::Skip(SkipReason::Empty),
         FolderPlan::NewOnly { from_uid: 1 },
-        FolderPlan::ChangedSince { modseq: 1 },
+        FolderPlan::ChangedSince {
+            modseq: ModSeq::new(1).unwrap(),
+        },
         FolderPlan::FullScan {
             reason: FullScanReason::TimerDue,
         },
         FolderPlan::Rebuild {
-            previous_uid_validity: 1,
+            previous_uid_validity: UidValidity::new(1).unwrap(),
         },
     ] {
         assert!(
@@ -333,7 +339,7 @@ fn a_uidvalidity_change_during_a_first_scan_is_a_rebuild() {
     assert_eq!(
         plan(&stored, &status(8, 10, 9, None), &PLAIN, now()),
         FolderPlan::Rebuild {
-            previous_uid_validity: 7
+            previous_uid_validity: UidValidity::new(7).unwrap()
         }
     );
     // The same epoch resumes the stored position.
@@ -349,7 +355,9 @@ fn stored_positions_resume_as_the_plan_that_stored_them() {
     for kind in [
         ScanKind::Full,
         ScanKind::NewOnly,
-        ScanKind::ChangedSince { modseq: 40 },
+        ScanKind::ChangedSince {
+            modseq: ModSeq::new(40).unwrap(),
+        },
     ] {
         let scan = ScanProgress {
             after: 50,
@@ -398,7 +406,9 @@ fn a_due_timer_wins_over_new_mail_without_condstore() {
             &CONDSTORE,
             now()
         ),
-        FolderPlan::ChangedSince { modseq: 40 }
+        FolderPlan::ChangedSince {
+            modseq: ModSeq::new(40).unwrap()
+        }
     );
 }
 

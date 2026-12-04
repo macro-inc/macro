@@ -183,7 +183,7 @@ impl Engine {
         reader: &mut dyn FolderReader,
         range: UidRange,
         headers: bool,
-        changed_since: Option<u64>,
+        changed_since: Option<ModSeq>,
         counts: &mut FolderCounts,
     ) -> Result<WindowAttempt, Error> {
         reader
@@ -224,7 +224,7 @@ impl Engine {
         folder: &mut FolderState,
         key: &FolderKey,
         observed: &MailboxStatus,
-        modseq: u64,
+        modseq: ModSeq,
         budget: &mut WorkBudget,
         counts: &mut FolderCounts,
         now: DateTime<Utc>,
@@ -279,7 +279,7 @@ impl Engine {
         folder: &mut FolderState,
         key: &FolderKey,
         start: ScanProgress,
-        modseq: u64,
+        modseq: ModSeq,
         budget: &mut WorkBudget,
         counts: &mut FolderCounts,
         now: DateTime<Utc>,

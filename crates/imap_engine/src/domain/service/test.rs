@@ -58,13 +58,13 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
         },
         "INBOX".into(),
     );
-    folder.uid_validity = 10;
+    folder.uid_validity = UidValidity::new(10);
     folder.sequence = 501;
     for n in 0..501 {
         let id = format!("m:{n:04}");
         state.locations.push(Location::new(
             "inbox".into(),
-            10,
+            UidValidity::new(10).unwrap(),
             n + 1,
             id.clone(),
             MessageFingerprint::new(
@@ -86,7 +86,7 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
     state.locations.retain(|l| l.message_id != "m:0001");
     state.locations.push(Location::new(
         "inbox".into(),
-        10,
+        UidValidity::new(10).unwrap(),
         999,
         "m:0000a".into(),
         MessageFingerprint::new(b"new", chrono::DateTime::from_timestamp(0, 0).unwrap(), 0),

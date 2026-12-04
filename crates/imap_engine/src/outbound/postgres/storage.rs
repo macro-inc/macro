@@ -60,7 +60,12 @@ pub(super) fn folder_entries(folder: &FolderState) -> Result<Vec<Entry>, Error> 
     for c in std::mem::take(&mut folder.journal) {
         let mut e = Entry::new(
             StateEntryKind::Change,
-            format!("{}:{}:{:020}", id, folder.uid_validity, c.sequence),
+            format!(
+                "{}:{}:{:020}",
+                id,
+                folder.uid_validity.map_or(0, UidValidity::get),
+                c.sequence
+            ),
             &c,
         )?;
         e.folder_id = Some(id.clone());
@@ -698,9 +703,13 @@ impl PgRepository {
                     continue;
                 };
                 let small = |value: i64| u32::try_from(value).map_err(corrupt_state);
-                let modseq = |value: i64| u64::try_from(value).map_err(corrupt_state);
-                let same_epoch = row.uid_validity == i64::from(folder.uid_validity);
-                folder.uid_next = row.uid_next.map(small).transpose()?;
+                let modseq = |value: i64| ModSeq::try_from(value).map_err(corrupt_state);
+                let same_epoch = row.uid_validity == folder.uid_validity.map_or(0, i64::from);
+                folder.uid_next = row
+                    .uid_next
+                    .map(UidNext::try_from)
+                    .transpose()
+                    .map_err(corrupt_state)?;
                 folder.messages = row.messages.map(small).transpose()?.filter(|_| same_epoch);
                 folder.highest_modseq = row.highest_modseq.map(modseq).transpose()?;
                 folder.last_full_sync = row.last_full_sync_at;
@@ -723,9 +732,12 @@ impl PgRepository {
                             after: small(after)?,
                             window_end: row.scan_window_end.map(small).transpose()?,
                             started: crate::domain::sync_core::MailboxStatus {
-                                uid_validity: (folder.uid_validity > 0)
-                                    .then_some(folder.uid_validity),
-                                uid_next: row.scan_uid_next.map(small).transpose()?,
+                                uid_validity: folder.uid_validity,
+                                uid_next: row
+                                    .scan_uid_next
+                                    .map(UidNext::try_from)
+                                    .transpose()
+                                    .map_err(corrupt_state)?,
                                 messages: small(messages)?,
                                 highest_modseq: row.scan_highest_modseq.map(modseq).transpose()?,
                             },
