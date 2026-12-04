@@ -778,9 +778,7 @@ test('a search hit opens the document at its match', async ({ browser }) => {
         const paragraphs = (await editor?.paragraphs()) ?? [];
         return paragraphs.find((p) => p.id === at)?.text ?? '';
       });
-    await expect
-      .poll(caretParagraph)
-      .toMatch(/^This Agreement shall remain/);
+    await expect.poll(caretParagraph).toMatch(/^This Agreement shall remain/);
     await expect(page.locator('[data-docx-find-status]')).not.toHaveText(
       /^1 of /
     );

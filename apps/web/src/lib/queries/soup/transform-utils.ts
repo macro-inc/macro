@@ -133,22 +133,20 @@ const getSearchData = (data: TypedInnerSearchResult): SearchData => {
             searchRawQuery: data.searchQuery,
             highlightTerms: extractSearchTerms(mergedContent),
           };
+          const pageHit = (page: number): ContentHitData => ({
+            type: 'pdf' as const,
+            content: mergedContent,
+            location: { type: 'pdf' as const, searchPage: page, ...found },
+          });
           return match(node)
             .with({ kind: 'block' }, ({ blockId }) => ({
               type: 'docx' as const,
               content: mergedContent,
               location: { type: 'docx' as const, blockId, ...found },
             }))
-            .with({ kind: 'page' }, P.nullish, (pageNode) => ({
-              type: 'pdf' as const,
-              content: mergedContent,
-              location: {
-                type: 'pdf' as const,
-                searchPage: pageNode?.page ?? 0,
-                ...found,
-              },
-            }))
-            .exhaustive();
+            .with({ kind: 'page' }, ({ page }) => pageHit(page))
+            .with(P.nullish, () => pageHit(0))
+            .exhaustive(() => pageHit(0));
         });
       });
       break;

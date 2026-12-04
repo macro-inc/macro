@@ -168,21 +168,25 @@ export function DocxEditorView(props: DocxEditorViewProps) {
     reveal: (match) => reveal(match.rects[0]),
   });
 
+  async function openAtHit(hit: WordSearchHit) {
+    const at = { block: hit.blockId, offset: 0 };
+    editor.run([{ op: 'select', anchor: at, focus: at }]);
+    if (!hit.query) return;
+    // The find starts from the selection, so it runs once the move landed,
+    // unless a newer hit came in meanwhile.
+    await editor.idle();
+    if (props.searchHit?.()?.seek !== hit.seek) return;
+    find.seek(hit.query);
+  }
+
   // A search hit opens the document at its paragraph: the caret goes to the
-  // paragraph and the find bar selects the hit's text from there on.
+  // paragraph and the find bar makes the hit's match current from there on.
   createEffect(
     on(
       () => [props.searchHit?.(), editor.ready()] as const,
       ([hit, ready]) => {
         if (!ready || !hit) return;
-        const at = { block: hit.blockId, offset: 0 };
-        editor.run([{ op: 'select', anchor: at, focus: at }]);
-        if (hit.query) {
-          editor
-            .idle()
-            .then(() => find.seek(hit.query))
-            .catch((error: unknown) => props.onError?.(error));
-        }
+        fireAndForget(openAtHit(hit), 'docx-search-hit');
       }
     )
   );
