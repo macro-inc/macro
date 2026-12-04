@@ -75,7 +75,7 @@ A user report of a disconnect that seemed not to take effect, then code reading 
 
 ## Prevention
 
-`link-removal.test.ts` covers the removal state (own inbox kept as removing, shared inbox dropped, default reads hiding it, which inboxes finished removing); `email_db_client/src/links/get/test.rs` and `email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `domain/models/link/test.rs` covers the status precedence.
+`link-removal.test.ts` covers the helpers the links read and the remove mutation use (own inbox marked removing, shared inbox dropped, removing inboxes left out of usable links, which inboxes finished removing); a local stack walk covered their wiring in Settings and Mail; `email_db_client/src/links/get/test.rs` and `email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `domain/models/link/test.rs` covers the status precedence.
 
 ## Prior art
 

@@ -103,6 +103,14 @@ function useInboxSelection() {
   /** The selected inbox, or the only one while all are shown. */
   const shownOption = () =>
     selectedOption() ?? (isAll() ? soleInbox() : undefined);
+  const label = () => {
+    const sole = selectedOption();
+    if (sole) return sole.label;
+    if (isAll()) return t('viewMenus.allInboxes');
+    const count = state.inboxIds?.length ?? 0;
+    if (count === 0) return t('viewMenus.noInboxes');
+    return t('viewMenus.inboxCount', { count });
+  };
 
   return {
     options,
@@ -142,14 +150,10 @@ function useInboxSelection() {
         });
       else setInboxIds([option.id]);
     },
-    label: () => {
-      const sole = selectedOption();
-      if (sole) return sole.label;
-      if (isAll()) return t('emailAccounts.allInboxes');
-      const count = state.inboxIds?.length ?? 0;
-      if (count === 0) return t('emailAccounts.noInboxes');
-      return t('emailAccounts.inboxCount', { count });
-    },
+    /** What the pickers name: the shown inbox, the selection, or that none is connected. */
+    shownLabel: () =>
+      shownOption()?.label ??
+      (options().length ? label() : t('emailAccounts.noInboxesConnected')),
   };
 }
 
@@ -255,11 +259,7 @@ function InboxAccountGroup(props: {
 }) {
   const selection = props.selection;
   const selectedOption = selection.shownOption;
-  const label = () =>
-    selectedOption()?.label ??
-    (selection.options().length
-      ? selection.label()
-      : t('emailAccounts.noInboxesConnected'));
+  const label = selection.shownLabel;
 
   return (
     <ViewSidebar.Section
@@ -315,7 +315,7 @@ function InboxAccountGroup(props: {
                   value={ALL_INBOXES_ID}
                   icon={<AllInboxesAvatar options={selection.options()} />}
                 >
-                  {t('emailAccounts.allInboxes')}
+                  {t('viewMenus.allInboxes')}
                 </InboxRadioItem>
               </Show>
               <For each={selection.options()}>
@@ -341,7 +341,7 @@ function InboxAccountGroup(props: {
           onClick={selection.addInbox}
         >
           <PlusIcon class="size-4" />
-          {t('emailAccounts.connectAnotherAccount')}
+          {t('viewMenus.connectAnotherAccount')}
         </Button>
       </div>
     </ViewSidebar.Section>
@@ -358,7 +358,7 @@ function InboxAccountList(props: {
       class={cn('flex shrink-0 flex-col gap-(--sidebar-row-gap)', props.class)}
     >
       <ViewSidebar.Nav
-        aria-label={t('emailAccounts.inboxes')}
+        aria-label={t('viewMenus.inboxes')}
         class="max-h-[calc(4*var(--sidebar-row-height)+3*var(--sidebar-row-gap))] overflow-y-auto overscroll-none touch:max-h-[calc(11rem+3*var(--sidebar-row-gap))]"
       >
         <Show when={selection.hasMultipleInboxes()}>
@@ -375,7 +375,7 @@ function InboxAccountList(props: {
                 <CheckIcon class="size-4 text-accent" />
               </Show>
             </ViewSidebar.Icon>
-            <span class="truncate">{t('emailAccounts.allInboxes')}</span>
+            <span class="truncate">{t('viewMenus.allInboxes')}</span>
           </ViewSidebar.Item>
         </Show>
         <For each={selection.options()}>
@@ -419,7 +419,7 @@ function InboxAccountList(props: {
         <ViewSidebar.Icon>
           <PlusIcon class="size-4" />
         </ViewSidebar.Icon>
-        <span class="truncate">{t('emailAccounts.connectAnotherAccount')}</span>
+        <span class="truncate">{t('viewMenus.connectAnotherAccount')}</span>
       </ViewSidebar.Item>
     </div>
   );
@@ -478,7 +478,7 @@ export function EmailInboxFilter(props: { class?: string }) {
                     value={ALL_INBOXES_ID}
                     icon={<AllInboxesAvatar options={selection.options()} />}
                   >
-                    {t('emailAccounts.allInboxes')}
+                    {t('viewMenus.allInboxes')}
                   </InboxRadioItem>
                   <For each={selection.options()}>
                     {(option) => (
@@ -508,8 +508,9 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
   const selection = useInboxSelection();
 
   const radioValue = () =>
-    selection.shownOption()?.id ?? (selection.isAll() ? ALL_INBOXES_ID : '');
-  const label = () => selection.shownOption()?.label ?? selection.label();
+    selection.shownOption()?.id ??
+    (selection.isAll() && selection.hasMultipleInboxes() ? ALL_INBOXES_ID : '');
+  const label = selection.shownLabel;
 
   const onRadioChange = (value: string) => {
     if (value === ALL_INBOXES_ID) selection.selectAll();
@@ -549,7 +550,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
                   value={ALL_INBOXES_ID}
                   icon={<AllInboxesAvatar options={selection.options()} />}
                 >
-                  {t('emailAccounts.allInboxes')}
+                  {t('viewMenus.allInboxes')}
                 </InboxRadioItem>
               </Show>
               <For each={selection.options()}>
@@ -573,9 +574,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
               >
                 <PlusIcon class="size-4" />
               </span>
-              <span class="flex-1">
-                {t('emailAccounts.connectAnotherAccount')}
-              </span>
+              <span class="flex-1">{t('viewMenus.connectAnotherAccount')}</span>
             </Dropdown.Item>
           </Dropdown.Group>
         </Dropdown.Content>
@@ -627,7 +626,7 @@ export function EmailInboxDrawerSection(props: { value: string }) {
             onChange={selection.selectAll}
             icon={<TrayIcon class="size-4" />}
           >
-            {t('emailAccounts.allInboxes')}
+            {t('viewMenus.allInboxes')}
           </MobileFilterDrawer.Option>
           <For each={selection.options()}>
             {(option) => (
