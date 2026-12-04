@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13744
 title: "fix(scheduling): write a booking link's duration one way everywhere"
 date: 2026-12-04
 area: "scheduling"
@@ -55,7 +55,7 @@ source: written
 
 # fix(scheduling): write a booking link's duration one way everywhere
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13744](https://github.com/macro-inc/macro/pull/13744), merged 2026-12-04.
 
 ## Symptom
 
