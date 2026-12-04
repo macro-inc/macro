@@ -1,6 +1,6 @@
 ---
 pr: 13743
-title: "fix(time-tracking): refused typed times, arrow keys on the kinds, the panel's place"
+title: "fix(time-tracking): refused typed times, kind arrow keys, panel place"
 date: 2026-12-04
 area: "time-tracking"
 crates:
@@ -21,7 +21,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(time-tracking): refused typed times, arrow keys on the kinds, the panel's place
+# fix(time-tracking): refused typed times, kind arrow keys, panel place
 
 [#13743](https://github.com/macro-inc/macro/pull/13743), merged 2026-12-04.
 
