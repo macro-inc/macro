@@ -22,6 +22,7 @@ export const entityDirectories: readonly string[] = [
   'activity',
   'ai',
   'images',
+  'files',
   'imports',
   'bots',
   'calendar',
