@@ -18,13 +18,13 @@ import {
   onCleanup,
 } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
-import { createLatestSender } from './create-latest-sender';
 import {
   type EquationRef,
   type InsertionPoint,
   insertTemplate,
   type SelectedEquation,
 } from '../core/equations';
+import { createLatestSender } from './create-latest-sender';
 
 export type EquationTarget =
   | { kind: 'new'; where: InsertionPoint }

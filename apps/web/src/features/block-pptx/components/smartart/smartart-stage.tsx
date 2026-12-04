@@ -8,13 +8,13 @@ import type {
   ShapeOutline,
   SmartArtNodeOutline,
 } from '@core/pptx-engine/types';
-import { Telemetry } from '@macro-inc/observability';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
+import { Telemetry } from '@macro-inc/observability';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { nodeBox, PROMPT } from '../../core/smartart';
-import type { SmartArtState } from '../../primitives/create-smart-art';
 import { createLatestSender } from '../../primitives/create-latest-sender';
+import type { SmartArtState } from '../../primitives/create-smart-art';
 import { SmartArtTextPane } from './text-pane';
 
 /** The Text Pane's width in CSS pixels (see `SmartArtTextPane`). */

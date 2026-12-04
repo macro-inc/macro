@@ -172,6 +172,10 @@ import { createEquationEditor } from '../primitives/create-equation-editor';
 import { createFormatPainter } from '../primitives/create-format-painter';
 import { createGuides } from '../primitives/create-guides';
 import {
+  createLatestSender,
+  type LatestSender,
+} from '../primitives/create-latest-sender';
+import {
   createMasterView,
   pageAddressedEngine,
 } from '../primitives/create-master-view';
@@ -179,10 +183,6 @@ import { createMediaUrls } from '../primitives/create-media-urls';
 import { createPictureImages } from '../primitives/create-picture-images';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
-import {
-  createLatestSender,
-  type LatestSender,
-} from '../primitives/create-latest-sender';
 import { createSlideEditor } from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
