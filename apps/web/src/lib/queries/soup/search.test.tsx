@@ -16,7 +16,8 @@ vi.mock('@queries/client', async () => {
     }),
   };
 });
-vi.mock('@core/constant/featureFlags', () => ({
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
   ENABLE_SEARCH_SERVICE: true,
 }));
 vi.mock('@core/context/channels', () => ({
