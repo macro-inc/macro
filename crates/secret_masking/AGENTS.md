@@ -56,6 +56,19 @@ token may start, so masking is idempotent and costs one pass per kind.
   linear however often a `holds` check fails; a secret that fills the window
   and holds is then matched to its end.
 
+## Known exceptions
+
+These mask on their own, on purpose; don't add a second secret table to them.
+
+- `apps/web/tauri/src-tauri/src/crash_reports/scrub.rs`: a PII word
+  tokenizer in the desktop app's own Cargo workspace, which takes no path
+  dependency on `crates/`.
+- `infra/k8s/observability/cluster/modules/derived-metrics/errors.nix`: OTTL
+  rules that run in the collector, outside Rust and TypeScript.
+- URL and field stripping (`macro_tower_layers` path params,
+  `genai_telemetry` `redact_uri`, sign-in URL logging, `telemetryUrl.ts`,
+  webhook stored headers, WAF field lists): structure by name, not shape.
+
 ## Related
 
 - Rules: `.agents/rules/secret-masking.md`
