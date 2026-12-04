@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13737
 title: "fix(scheduling): say booking link instead of event type across Scheduling"
 date: 2026-12-04
 area: "scheduling"
@@ -21,7 +21,7 @@ source: written
 
 # fix(scheduling): say booking link instead of event type across Scheduling
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13737](https://github.com/macro-inc/macro/pull/13737), merged 2026-12-04.
 
 ## Symptom
 
