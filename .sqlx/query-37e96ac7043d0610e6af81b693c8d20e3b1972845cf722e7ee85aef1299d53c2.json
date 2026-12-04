@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, macro_id, fusionauth_user_id, email_address, provider as \"provider: _\",\n               is_sync_active, is_primary, needs_reauth, last_sync_error_at, created_at, updated_at\n        FROM email_links\n        WHERE macro_id = $1 AND LOWER(email_address) = $2\n        ORDER BY created_at DESC\n        LIMIT 1\n        ",
+  "query": "\n        SELECT id, macro_id, fusionauth_user_id, email_address, provider as \"provider: _\",\n               is_sync_active, is_primary, needs_reauth, last_sync_error_at, created_at, updated_at\n        FROM email_links\n        WHERE macro_id = $1 AND provider IN ('GMAIL', 'OUTLOOK')\n        ORDER BY created_at DESC\n        LIMIT 1\n        ",
   "describe": {
     "columns": [
       {
@@ -71,7 +71,6 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Text"
       ]
     },
@@ -89,5 +88,5 @@
       false
     ]
   },
-  "hash": "286734198c1d9f78365847be644b9172a73b4d0a9c2f95dd053dc948647fc2ff"
+  "hash": "37e96ac7043d0610e6af81b693c8d20e3b1972845cf722e7ee85aef1299d53c2"
 }
