@@ -29,6 +29,13 @@ pub struct CalendarEventForIndex {
     pub creator_email: Option<String>,
     /// Attendee addresses, lowercased for the keyword filter.
     pub attendee_emails: Vec<String>,
+    /// Every name the organizer goes by: the one the provider gives, the
+    /// organizer's own guest row's, the one the event's inbox keeps for the
+    /// address and the Macro profile's.
+    pub organizer_names: Vec<String>,
+    /// Every name an attendee goes by, by the same sources as
+    /// `organizer_names`.
+    pub attendee_names: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -40,6 +47,9 @@ pub async fn get_calendar_event_for_index(
     db: &Pool<Postgres>,
     event_id: Uuid,
 ) -> anyhow::Result<Option<CalendarEventForIndex>> {
+    // The organizer's own guest row is read behind `OFFSET 0`: without it the
+    // planner reaches it through `calendar_event_attendees_email_idx`
+    // (`lower(email)`), reading that address's guest rows in every calendar.
     let row = sqlx::query!(
         r#"
         SELECT
@@ -74,7 +84,60 @@ pub async fn get_calendar_event_for_index(
                       AND source.title <> ''
                 ),
                 '{}'
-            ) AS "source_titles!"
+            ) AS "source_titles!",
+            COALESCE(
+                (
+                    SELECT array_agg(DISTINCT btrim(person.name) ORDER BY btrim(person.name))
+                    FROM (
+                        SELECT event.organizer_name AS name
+                        UNION ALL
+                        SELECT guest.display_name
+                        FROM (
+                            SELECT attendee.email, attendee.display_name
+                            FROM calendar_event_attendees attendee
+                            WHERE attendee.event_id = event.id
+                            OFFSET 0
+                        ) guest
+                        WHERE lower(guest.email) = lower(event.organizer_email)
+                        UNION ALL
+                        SELECT contact.name
+                        FROM email_contacts contact
+                        WHERE contact.link_id = event.source_link_id
+                          AND contact.email_address = lower(event.organizer_email)
+                        UNION ALL
+                        SELECT concat_ws(' ', NULLIF(info.first_name, 'N/A'), NULLIF(info.last_name, 'N/A'))
+                        FROM macro_user account
+                        JOIN macro_user_info info ON info.macro_user_id = account.id
+                        WHERE account.email = lower(event.organizer_email)
+                    ) person
+                    WHERE btrim(person.name) <> ''
+                      AND lower(btrim(person.name)) IS DISTINCT FROM lower(event.organizer_email)
+                ),
+                '{}'
+            ) AS "organizer_names!",
+            COALESCE(
+                (
+                    SELECT array_agg(DISTINCT btrim(person.name) ORDER BY btrim(person.name))
+                    FROM calendar_event_attendees attendee
+                    CROSS JOIN LATERAL (
+                        SELECT attendee.display_name AS name
+                        UNION ALL
+                        SELECT contact.name
+                        FROM email_contacts contact
+                        WHERE contact.link_id = event.source_link_id
+                          AND contact.email_address = lower(attendee.email)
+                        UNION ALL
+                        SELECT concat_ws(' ', NULLIF(info.first_name, 'N/A'), NULLIF(info.last_name, 'N/A'))
+                        FROM macro_user account
+                        JOIN macro_user_info info ON info.macro_user_id = account.id
+                        WHERE account.email = lower(attendee.email)
+                    ) person
+                    WHERE attendee.event_id = event.id
+                      AND btrim(person.name) <> ''
+                      AND lower(btrim(person.name)) IS DISTINCT FROM lower(attendee.email)
+                ),
+                '{}'
+            ) AS "attendee_names!"
         FROM calendar_events event
         WHERE event.id = $1
         "#,
@@ -99,7 +162,12 @@ pub async fn get_calendar_event_for_index(
         organizer_email: row.organizer_email,
         creator_email: row.creator_email,
         attendee_emails: row.attendee_emails,
+        organizer_names: row.organizer_names,
+        attendee_names: row.attendee_names,
         created_at: row.created_at,
         updated_at: row.updated_at,
     }))
 }
+
+#[cfg(test)]
+mod test;
