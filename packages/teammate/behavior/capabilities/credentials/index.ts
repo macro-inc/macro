@@ -7,6 +7,7 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { fill } from '../../prompt/fill.ts';
+import { listeners } from './config.ts';
 import type { CredentialsContext } from './context.ts';
 import type { ListenerInfo } from './listeners.ts';
 import docs from './prompt.md' with { type: 'text' };
@@ -73,7 +74,10 @@ export const credentialsModule = module({
   name: 'vaultCredentials',
   summary:
     "Use a vault item as an API token in your own code without seeing it: https calls, sockets, and listeners that wake you per message. Your running process sends the value, only to the item's pinned hosts.",
-  docs: fill(docs),
+  docs: fill(docs, {
+    mostListeners: String(listeners.most),
+    wakesPerDay: String(listeners.wakesPerDay),
+  }),
   file: import.meta.path,
   functions: {
     httpRequest,

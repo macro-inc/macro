@@ -1,0 +1,20 @@
+query InitiativeSeed {
+  user {
+    id
+    soup(input: {initial: {limit: 100}}) {
+      items {
+        __typename id isFavorited cacheProjection
+        ... on GraphqlSoupInitiative {
+          properties {
+            id propertyDefinitionId
+            value {
+              __typename
+              ... on GraphqlSelectOptionPropertyValue { optionIds }
+              ... on GraphqlEntityReferencePropertyValue { references { entityId } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
