@@ -3,16 +3,19 @@ apps/web/src/features/channel/Call/discussion/browser-test/recording-consent.bro
 apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
   s_003d465c02c1f5::t_1af5046dc1509b 76-80,86-89,150
   s_003d465c02c1f5::t_8befbce01f0538 57-63,66,75,81-85,90-112,131,140-147,161-162,202,220
+  s_003d465c02c1f5::t_7bc45638a53e1c 245-247,272
 apps/web/src/features/channel/Call/discussion/browser-test/overlay.vite.config.ts
   s_003d465c02c1f5::t_6da51382770f6f 33
 apps/web/src/features/channel/Call/discussion/browser-test/recording-pill.browser.e2e.ts
   s_003d465c02c1f5::t_fb505963233fea 1-58,60-85,87-104,106-111,125-210,214-271
   s_003d465c02c1f5::t_d418babae86721 59,86,211-213
+  s_003d465c02c1f5::t_7bc45638a53e1c 105,112-124
 apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
   s_003d465c02c1f5::t_6da51382770f6f 35-37,448-453
   s_003d465c02c1f5::t_38f27f472a0dc9 434-435
 apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
   s_003d465c02c1f5::t_1af5046dc1509b 57-62,69-104,133-137,142,184,189-190,192-193,199-200,202,206,214,219,228,235,240
+  s_003d465c02c1f5::t_7bc45638a53e1c 252,265-267,277,279-281,288,388,424-433,468,482,508,513,516,521
 apps/web/src/features/channel/Call/discussion/browser-test/call-overlay.tsx
   s_003d465c02c1f5::t_6da51382770f6f 12,193-206
 ---
