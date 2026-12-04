@@ -52,6 +52,8 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   showUnrollNotifications?: boolean;
   /** Show the Project column (Projects enabled). */
   showProject?: boolean;
+  /** Show the Assignees column; on unless the host says every task has its assignee. */
+  showAssignees?: boolean;
   referencePropertyIds?: readonly string[];
   /** Called when "filter by tag" is clicked on an entity row tag. */
   onFilterByTag?: (optionId: string) => void;
@@ -132,6 +134,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
     chars: chars(),
     onProjectClick: props.onProjectClick,
     showProject: props.showProject,
+    showAssignees: props.showAssignees,
     referencePropertyIds: props.referencePropertyIds,
     onFilterByTag: props.onFilterByTag,
     onFilterByAssignee: props.onFilterByAssignee,

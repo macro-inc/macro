@@ -243,7 +243,9 @@ The entry and its dropped values wrap in the side panel instead of cutting
 that detail off. The review names each record the same way, the one kept
 included (the preview's `survivor` and `sources` carry it as `label` only when
 a namesake needs one), in its summary ("… goes away. Links to them open …"),
-its sections, the people a company merge lists and the toast.
+its sections, the people a company merge lists and the toast. Under
+**Different values** the name beside a dropped value wraps in its column on a
+phone instead of running past it.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -956,11 +958,11 @@ Settings > CRM, with the same member and admin permissions; check both roles.
 Proven denial closes these in-workspace settings and hides their sidebar entry;
 individually shared pipelines remain reachable. Members without CRM access keep
 their email contribution controls in **Settings > CRM**. Revoke access while that
-separate settings page is open: **Stages** and **Email sync** disappear while
+separate settings page is open: **Default stages for new pipelines** and **Email sync** disappear while
 contribution settings remain usable, including the owner’s excluded-thread list
 and email mentions. Open an excluded thread and remove its exclusion while CRM
 access is denied; no CRM record data is required. Restoring access returns
-Stages and Email sync.
+the default stages and Email sync.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
@@ -1202,7 +1204,7 @@ Only a proven denial shows the access-denied screen or closes CRM dialogs; a
 transient proof failure retains the last proven state. Access restored while a
 window still shows a recorded denial reopens it without a reload, whichever
 window verified the change; a denial the cache could not record clears at that
-window's next successful check. **Settings → CRM** keeps Stages and Email sync
+window's next successful check. **Settings → CRM** keeps the default stages and Email sync
 while the check is pending or has failed, with **Try again** after a failure;
 only a proven denial removes them. Network failures back off
 once before a second attempt with a shorter timeout; stale generations retry
