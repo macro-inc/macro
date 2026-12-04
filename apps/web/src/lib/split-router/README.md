@@ -67,18 +67,22 @@ Back rewrote away from, ones from before a reload, or ones of a closed pane.
 Back always takes another step, so it can leave the app; when the browser
 doesn't move (nothing comes before a tab's first entry), that entry shows where
 Back started from instead. Forward returns where it started when no entry is
-known beyond. An Undo that brings back what a removal hid releases it
-(`releaseRemoval` with the removal's predicate; the split layout's
-`globalRemoveFromSplitHistory` returns the call): its rule ends and its ids are
-no longer forgotten, so Back and Forward reach those entries again, while the
-panes' histories stay without them. The adapters keep the ids in the tab's
-`sessionStorage`, so a reload still passes over them; the rules last until a
-reload. The Solid Router
-adapter passes over only in path mode: under `HashRouter` (the desktop and
-mobile apps) it keeps Back and Forward as they were, since those apps' Back and
-Forward controls go through the panes' own histories. A webview's own Back
-there, such as a mouse back button the webview handles, still reaches removed
-entries.
+known beyond. The adapters keep the ids in the tab's `sessionStorage`, so a
+reload still passes over them; the rules last until a reload.
+
+What a removal hid can come back, such as a trashed email thread on Undo or
+when the Trash fails. Then the removal is released (`releaseRemoval` with its
+predicate; the split layout's `globalRemoveFromSplitHistory` returns the call):
+its rule ends and its ids are no longer forgotten, so Back and Forward reach
+those entries again, while the panes' histories stay without them. A released
+predicate stays released, also for a removal that runs or commits after the
+release.
+
+The Solid Router adapter passes over only in path mode: under `HashRouter`
+(the desktop and mobile apps) it keeps Back and Forward as they were, since
+those apps' Back and Forward controls go through the panes' own histories. A
+webview's own Back there, such as a mouse back button the webview handles,
+still reaches removed entries.
 
 ## Outlets
 

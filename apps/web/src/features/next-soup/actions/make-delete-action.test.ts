@@ -150,8 +150,8 @@ describe('makeDeleteAction.execute', () => {
     it('lets Back reach the threads again once Undo restores them, not when it fails', async () => {
       mocks.splitManager = {};
       const releaseHistory = vi.fn();
-      mocks.removeHistory.mockReturnValue(releaseHistory);
       const pressUndo = async (outcome: 'restored' | 'failed') => {
+        mocks.removeHistory.mockReturnValueOnce(releaseHistory);
         mocks.undoTrashWithNotice.mockImplementationOnce(
           async (_handle, notice) => notice[outcome]?.()
         );
@@ -168,6 +168,24 @@ describe('makeDeleteAction.execute', () => {
       expect(releaseHistory).not.toHaveBeenCalled();
       await pressUndo('restored');
       expect(releaseHistory).toHaveBeenCalledOnce();
+    });
+
+    it('lets Back reach the threads again when the Trash fails', async () => {
+      mocks.splitManager = {};
+      const releaseHistory = vi.fn();
+      mocks.removeHistory.mockReturnValueOnce(releaseHistory);
+      let refuse!: (error: Error) => void;
+      mocks.trashEmails.mockReturnValueOnce({
+        done: new Promise<void>((_, reject) => {
+          refuse = reject;
+        }),
+        undo: vi.fn(),
+      });
+
+      await execute([email]);
+      expect(releaseHistory).not.toHaveBeenCalled();
+      refuse(new Error('refused'));
+      await vi.waitFor(() => expect(releaseHistory).toHaveBeenCalledOnce());
     });
 
     it('drops trashed threads from split history', async () => {

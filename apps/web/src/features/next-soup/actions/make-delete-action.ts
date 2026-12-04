@@ -14,7 +14,7 @@ import type { EntityActionListState } from './entity-action-context';
 
 type TrashedEmailThreads = {
   handle: ReturnType<typeof trashEmails>;
-  /** The threads are back: the browser's Back and Forward reach them again. */
+  /** The threads are back (Undo, or a failed Trash): the browser's Back and Forward reach them again. */
   releaseHistory: () => void;
 };
 
@@ -95,6 +95,8 @@ function reportTrashedEmails(
 
   // Surface background API failures
   handle.done.catch(() => {
+    // A failed Trash puts the threads back, as Undo does.
+    releaseHistory();
     toast.failure(t('entityActions.toastMoveToTrashFailed'));
   });
 }

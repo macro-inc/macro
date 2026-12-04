@@ -35,7 +35,7 @@ export function createUrl(options: {
   const { routes, history, panes } = options;
   let lastKnown: ExternalLocation = history.read();
   let removals: Removal[] = [];
-  // A removal released before its navigation commits forgets nothing then.
+  // A released removal forgets and passes over nothing, also if it runs or commits later.
   const released = new WeakSet<(entry: Entry) => boolean>();
 
   /** Entry ids in some pane's history, open or parked. */
@@ -97,20 +97,25 @@ export function createUrl(options: {
     },
 
     /**
-     * For the rest of the session, Back and Forward also pass over a host entry
-     * showing what `showed` matches under an id no pane holds: one the
-     * router's own Back rewrote, one from before a reload, or one of a closed pane.
+     * Until `release`, for the rest of the session, Back and Forward also pass
+     * over a host entry showing what `showed` matches under an id no pane
+     * holds: one the router's own Back rewrote, one from before a reload, or
+     * one of a closed pane.
      */
     passOverShowing(showed: (entry: Entry) => boolean) {
-      released.delete(showed);
-      if (removals.some((removal) => removal.showed === showed)) return;
+      if (
+        released.has(showed) ||
+        removals.some((removal) => removal.showed === showed)
+      )
+        return;
 
       removals = [...removals, { showed, remember: [] }].slice(-REMOVALS_LIMIT);
     },
 
     /**
-     * What `showed`'s removal hid is back (an Undo): Back and Forward stop
-     * passing over the entries it dropped and the host entries showing it.
+     * What `showed`'s removal hid is back (an Undo, or a failed write): Back
+     * and Forward stop passing over the entries it dropped and the host
+     * entries showing it.
      */
     release(showed: (entry: Entry) => boolean) {
       released.add(showed);
