@@ -536,3 +536,76 @@ describe('sectioned static markdown', () => {
     rendered.unmount();
   });
 });
+
+describe('static text colors', () => {
+  const savedText = (texts: Array<{ text: string; style: string }>) =>
+    JSON.stringify({
+      root: {
+        type: 'root',
+        version: 1,
+        direction: null,
+        format: '',
+        indent: 0,
+        children: [
+          {
+            type: 'paragraph',
+            version: 1,
+            direction: null,
+            format: '',
+            indent: 0,
+            textFormat: 0,
+            textStyle: '',
+            children: texts.map(({ text, style }) => ({
+              type: 'text',
+              version: 1,
+              text,
+              format: 0,
+              style,
+              mode: 'normal',
+              detail: 0,
+            })),
+          },
+        ],
+      },
+    });
+
+  it('draws palette colors from saved text and ignores any other style', () => {
+    const rendered = render(() => (
+      <StaticLexical
+        serializedState={savedText([
+          {
+            text: 'marked',
+            style:
+              'font-size: 40px; color: var(--md-text-red); background-color: var(--md-bg-yellow);',
+          },
+          { text: 'styled', style: 'background-image: url(https://x.test/a)' },
+        ])}
+      />
+    ));
+    const [marked, styled] = rendered.container.querySelectorAll('span');
+
+    expect(marked.getAttribute('style')).toBe(
+      'color: var(--md-text-red);background-color: var(--md-bg-yellow);'
+    );
+    expect(styled.hasAttribute('style')).toBe(false);
+  });
+
+  it('draws colors from internal Markdown', () => {
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <StaticMarkdown
+          markdown='Plain <span background="green">done</span>'
+          lazy={false}
+        />
+      </StaticMarkdownContext>
+    ));
+    const done = [...rendered.container.querySelectorAll('span')].find(
+      (span) => span.textContent === 'done'
+    );
+
+    expect(rendered.container.textContent).toBe('Plain done');
+    expect(done?.getAttribute('style')).toBe(
+      'background-color: var(--md-bg-green);'
+    );
+  });
+});

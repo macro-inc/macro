@@ -197,7 +197,7 @@ describe('HTML text format Markdown transformers', () => {
 describe('text color Markdown transformers', () => {
   const RED = 'color: var(--md-text-red);';
   const BLUE_ON_YELLOW =
-    'color: var(--md-text-blue); background-color: var(--md-bg-yellow);';
+    'color: var(--md-text-blue);background-color: var(--md-bg-yellow);';
 
   it('writes palette colors inside Markdown delimiters and reads them back', () => {
     const editor = createEditorFromText([

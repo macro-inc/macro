@@ -5,7 +5,6 @@ import { TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';
 import BugIcon from '@icon/system/regular/bug.svg';
 import TextCode from '@icon/system/regular/code.svg';
-import TextHighlight from '@icon/system/regular/paint-roller.svg';
 import TextBold from '@icon/system/regular/text-b.svg';
 import TextItalic from '@icon/system/regular/text-italic.svg';
 import TextStrikethrough from '@icon/system/regular/text-strikethrough.svg';
@@ -55,13 +54,6 @@ const INLINE_FORMATS: InlineFormatDef[] = [
     description: 'Strikethrough',
     icon: TextStrikethrough,
     hotkey: 'shift+cmd+x',
-  },
-  {
-    token: TOKENS.md.highlight,
-    format: 'highlight',
-    description: 'Highlight',
-    icon: TextHighlight,
-    hotkey: 'shift+cmd+h',
   },
   {
     token: TOKENS.md.inlineCode,

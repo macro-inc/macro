@@ -75,7 +75,10 @@ export function readTextColors(style: string): TextColors {
   return colors;
 }
 
-/** The TextNode style for a pair of palette colors. */
+/**
+ * The TextNode style for a pair of palette colors, written as Lexical's
+ * `$patchStyleText` writes it so text colored either way merges.
+ */
 export function textColorsStyle(colors: TextColors): string {
   return (['text', 'background'] as const)
     .flatMap((kind) => {
@@ -85,5 +88,5 @@ export function textColorsStyle(colors: TextColors): string {
         `${TEXT_COLOR_CSS_PROPERTY[kind]}: ${textColorCssValue(kind, color)};`,
       ];
     })
-    .join(' ');
+    .join('');
 }

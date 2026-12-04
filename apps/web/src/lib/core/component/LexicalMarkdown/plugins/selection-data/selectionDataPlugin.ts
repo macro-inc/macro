@@ -11,7 +11,7 @@ import {
   $isTableCellNode,
   $isTableSelection,
 } from '@lexical/table';
-import type { ElementName } from '@macro-inc/lexical-core';
+import type { ElementName, TextColor } from '@macro-inc/lexical-core';
 import {
   $getSelection,
   $isNodeSelection,
@@ -24,6 +24,7 @@ import {
 } from 'lexical';
 import { createStore, type SetStoreFunction } from 'solid-js/store';
 import type { LexicalWrapper } from '../../context/LexicalWrapperContext';
+import { $selectedTextColor } from '../text-color/textColor';
 
 /**
  * Useful data about Lexical's current selection. If the selection is Lexical
@@ -43,6 +44,9 @@ export type SelectionData = {
   superscript: boolean;
   subscript: boolean;
   highlight: boolean;
+  /** The palette colors on all the selected text, null when none or mixed. */
+  textColor: TextColor | null;
+  backgroundColor: TextColor | null;
   elementsInRange: Set<ElementName>;
   nodeKeys: Set<NodeKey>;
   hasLinks: boolean;
@@ -60,6 +64,8 @@ export const defaultSelectionData: SelectionData = {
   superscript: false,
   subscript: false,
   highlight: false,
+  textColor: null,
+  backgroundColor: null,
   elementsInRange: new Set(),
   nodeKeys: new Set(),
   hasLinks: false,
@@ -83,6 +89,8 @@ function $getSelectionData(selection: BaseSelection | null): SelectionData {
     data.type = 'table';
     const cells = selection.getNodes().filter($isTableCellNode);
     data.onMergableCells = cells.length > 1;
+    data.textColor = $selectedTextColor(selection, 'text');
+    data.backgroundColor = $selectedTextColor(selection, 'background');
     data.onSplittableCells = cells.some(
       (cell) => cell.getColSpan() > 1 || cell.getRowSpan() > 1
     );
@@ -99,6 +107,8 @@ function $getSelectionData(selection: BaseSelection | null): SelectionData {
     data.superscript = selection.hasFormat('superscript');
     data.subscript = selection.hasFormat('subscript');
     data.highlight = selection.hasFormat('highlight');
+    data.textColor = $selectedTextColor(selection, 'text');
+    data.backgroundColor = $selectedTextColor(selection, 'background');
     data.elementsInRange = $extractNodeTypes(selection);
     data.hasLinks = $hasLinks(selection);
     const cell = $getTableCellNodeFromLexicalNode(selection.anchor.getNode());
