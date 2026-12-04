@@ -82,11 +82,7 @@ pub fn deck_with_embedded_fonts(slides: &[&str], fonts: &[EmbeddedFontPart<'_>])
     build_deck(slides, &[], fonts)
 }
 
-fn build_deck(
-    slides: &[&str],
-    media: &[(&str, &[u8])],
-    fonts: &[EmbeddedFontPart<'_>],
-) -> Vec<u8> {
+fn build_deck(slides: &[&str], media: &[(&str, &[u8])], fonts: &[EmbeddedFontPart<'_>]) -> Vec<u8> {
     let mut w = Writer::new();
     let mut ct = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="fntdata" ContentType="application/x-fontdata"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#,
@@ -140,7 +136,9 @@ fn build_deck(
     } else {
         let entries: String = typefaces
             .iter()
-            .map(|(t, slots)| format!(r#"<p:embeddedFont><p:font typeface="{t}"/>{slots}</p:embeddedFont>"#))
+            .map(|(t, slots)| {
+                format!(r#"<p:embeddedFont><p:font typeface="{t}"/>{slots}</p:embeddedFont>"#)
+            })
             .collect();
         format!("<p:embeddedFontLst>{entries}</p:embeddedFontLst>")
     };

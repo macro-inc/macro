@@ -53,10 +53,22 @@ fn lists_embedded_fonts_with_their_status() {
     assert_eq!(
         summary,
         vec![
-            ("Brand Serif", FontSlot::Regular, EmbeddedFontStatus::Installable),
-            ("Brand Serif", FontSlot::Bold, EmbeddedFontStatus::Installable),
+            (
+                "Brand Serif",
+                FontSlot::Regular,
+                EmbeddedFontStatus::Installable
+            ),
+            (
+                "Brand Serif",
+                FontSlot::Bold,
+                EmbeddedFontStatus::Installable
+            ),
             ("Locked", FontSlot::Regular, EmbeddedFontStatus::Restricted),
-            ("Viewable", FontSlot::Regular, EmbeddedFontStatus::PreviewPrint),
+            (
+                "Viewable",
+                FontSlot::Regular,
+                EmbeddedFontStatus::PreviewPrint
+            ),
             ("Broken", FontSlot::Italic, EmbeddedFontStatus::Unreadable),
         ]
     );

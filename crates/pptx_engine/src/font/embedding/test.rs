@@ -59,8 +59,8 @@ fn reports_compressed_eot() {
 fn undoes_ecma_obfuscation_with_the_part_name() {
     // Each of the first 32 bytes XOR'd with the GUID's bytes, last first.
     let key = [
-        0x0F, 0x1E, 0x2D, 0x3C, 0x4B, 0x5A, 0x69, 0x78, 0x87, 0x96, 0xA5, 0xB4, 0xC3, 0xD2,
-        0xE1, 0xF0,
+        0x0F, 0x1E, 0x2D, 0x3C, 0x4B, 0x5A, 0x69, 0x78, 0x87, 0x96, 0xA5, 0xB4, 0xC3, 0xD2, 0xE1,
+        0xF0,
     ];
     let mut obfuscated = CALADEA.to_vec();
     for (i, b) in obfuscated.iter_mut().take(32).enumerate() {
@@ -68,24 +68,45 @@ fn undoes_ecma_obfuscation_with_the_part_name() {
     }
     let part = format!("/ppt/fonts/{GUID}.fntdata");
     assert_eq!(part_name_key(&part), GUID);
-    assert_eq!(unwrap(&obfuscated, Some(part_name_key(&part))).unwrap(), CALADEA);
+    assert_eq!(
+        unwrap(&obfuscated, Some(part_name_key(&part))).unwrap(),
+        CALADEA
+    );
     assert_eq!(unwrap(&obfuscated, None), Err(UnwrapError::Unrecognized));
 }
 
 #[test]
 fn rejects_other_bytes() {
-    assert_eq!(unwrap(b"not a font at all", Some(GUID)), Err(UnwrapError::Unrecognized));
+    assert_eq!(
+        unwrap(b"not a font at all", Some(GUID)),
+        Err(UnwrapError::Unrecognized)
+    );
     assert_eq!(unwrap(&[], None), Err(UnwrapError::Unrecognized));
 }
 
 #[test]
 fn reads_embedding_permissions() {
     assert_eq!(embedding(&with_fs_type(CALADEA, 0)), Embedding::Installable);
-    assert_eq!(embedding(&with_fs_type(CALADEA, 0x0002)), Embedding::Restricted);
-    assert_eq!(embedding(&with_fs_type(CALADEA, 0x0004)), Embedding::PreviewPrint);
-    assert_eq!(embedding(&with_fs_type(CALADEA, 0x0008)), Embedding::Editable);
+    assert_eq!(
+        embedding(&with_fs_type(CALADEA, 0x0002)),
+        Embedding::Restricted
+    );
+    assert_eq!(
+        embedding(&with_fs_type(CALADEA, 0x0004)),
+        Embedding::PreviewPrint
+    );
+    assert_eq!(
+        embedding(&with_fs_type(CALADEA, 0x0008)),
+        Embedding::Editable
+    );
     // The least restrictive bit set wins.
-    assert_eq!(embedding(&with_fs_type(CALADEA, 0x000C)), Embedding::Editable);
+    assert_eq!(
+        embedding(&with_fs_type(CALADEA, 0x000C)),
+        Embedding::Editable
+    );
     // Bitmap-only embedding gives the engine nothing to draw.
-    assert_eq!(embedding(&with_fs_type(CALADEA, 0x0208)), Embedding::Restricted);
+    assert_eq!(
+        embedding(&with_fs_type(CALADEA, 0x0208)),
+        Embedding::Restricted
+    );
 }
