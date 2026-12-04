@@ -87,11 +87,12 @@ event names:
   `channel.participant_added`, `channel.participant_removed`, and
   `channel.access_requested` (someone outside a private or team channel asked
   to join; the payload carries the request id).
-- Messages, on channels and document discussions alike: `message.posted`,
+- Messages, on every message parent alike: `message.posted`,
   `message.patched`, `message.deleted`, `message.attachment_created`,
   `message.attachment_removed`, `message.mentioned`, `message.reaction_added`,
   and `message.reaction_removed`. Each payload carries the message's `parent`
-  (`{"type": "channel" | "document", "id": ...}`). Reaction payloads add the
+  (`{"type": "channel" | "document" | "call" | "initiative" | "crm_company" |
+  "crm_contact", "id": ...}`). Reaction payloads add the
   `emoji`, the reacting `actor`, and `added_at` or `removed_at`; re-adding a
   reaction the user already has publishes nothing.
 - Webhooks: `webhook.created`, `webhook.updated`, `webhook.deleted`, and
