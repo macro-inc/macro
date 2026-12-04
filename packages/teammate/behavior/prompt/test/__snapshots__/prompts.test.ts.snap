@@ -1238,8 +1238,8 @@ Change what you do rather than relying on remembering to behave differently.
   from. Work in a git worktree under \`.worktrees/\`, on a branch from \`main\`,
   run \`bun run check\` there, and bring it in with \`land\`, which checks the
   exact commit again and refuses if it fails. When it lands and you are
-  supervised you restart onto the new code (its result says \`restarting\`), so
-  make the landing the last thing a run does.
+  supervised you restart onto the new code once nothing is running, this run
+  included (its result says \`restarting\`); until then the old code runs.
 - Your notes and \`AGENT.md\` are edited in place: commit and push them
   often, as you go, a step at a time, with git's \`commit\` then \`push\`.
   Messages are Conventional Commits, \`type(scope): subject\`, type one of

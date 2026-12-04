@@ -150,7 +150,9 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
    changes `bun.lock` or a `package.json` dependency is refused before the
    check: the image holds the packages, and a new set needs a new image.
 2. A red check refuses; `main` doesn't move.
-3. A green check fast-forwards `main`, pushes, and touches the restart marker;
+3. A green check fast-forwards `main`, pushes, and leaves a restart pending.
+   Once no wake, job or call is running (at most once in 10 minutes, and
+   after 30 minutes regardless), the agent touches the restart marker and
    the image's path unit restarts the service.
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
