@@ -1,5 +1,6 @@
 import { MAX_PAGES_PER_LOAD } from '@app/features/email-view/queries/advance-empty-pages';
 import { ThrownResultError } from '@core/util/result';
+import { isSearchEntity } from '@entity/types/search';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
@@ -675,6 +676,60 @@ describe('Search results from the service', () => {
       // `in:` still keeps the results to the kinds it reaches.
       expect(ids, typed).not.toContain('task-1');
     }
+  });
+});
+
+describe("Search for a member's address", () => {
+  it("shows the address beside a channel name that doesn't show the person, on name and service rows", () => {
+    vi.useFakeTimers();
+    const channel = (id: string, name: string) => ({
+      type: 'channel',
+      id,
+      name,
+      channelType: 'public',
+      participantIds: ['user-1', 'macro|ana@example.com'],
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    mocks.localPool = [
+      { data: channel('launch', 'Launch') },
+      { data: channel('roadmap', 'Roadmap') },
+    ];
+    // The service sends a channel without its members.
+    const { participantIds: _, ...roadmap } = channel('roadmap', 'Roadmap');
+    mocks.serviceRows = [
+      {
+        ...roadmap,
+        search: {
+          nameHighlight: null,
+          senderHighlightTerms: null,
+          contentHitData: null,
+          source: 'service',
+        },
+      },
+    ];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+
+    view.setSearchText('ana@example');
+    vi.advanceTimersByTime(400);
+    const shown = new Map(
+      view
+        .rows()
+        .map(({ original }) => [
+          original.id,
+          isSearchEntity(original) ? original.search.memberAddress : 'none',
+        ])
+    );
+
+    expect(shown).toEqual(
+      new Map([
+        ['roadmap', 'ana@example.com'],
+        ['launch', 'ana@example.com'],
+      ])
+    );
   });
 });
 

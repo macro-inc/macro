@@ -6907,7 +6907,7 @@ export type CrmTeamSettingsResponse = {
      */
     delete_records_role: CrmPermissionRole;
     /**
-     * Who can change the deal stage set in CRM settings.
+     * Who can change the default stages for new pipelines.
      */
     edit_stages_role: CrmPermissionRole;
     /**
@@ -20191,6 +20191,25 @@ export type ReplaceCrmStagesRequest = {
 };
 
 /**
+ * A planned session a stopped timer's entry replaced, as it stood: what
+ * Undo on that switch sends back to plan it again.
+ */
+export type ReplacedSession = {
+    /**
+     * When it was planned to end.
+     */
+    endsAt: string;
+    /**
+     * The session's id.
+     */
+    id: string;
+    /**
+     * When it was planned to start.
+     */
+    startsAt: string;
+};
+
+/**
  * Requester submission; an existing pending request requires its revision.
  */
 export type RequestAccess = {
@@ -24224,6 +24243,7 @@ export type StartTimerRequest = {
      * timer saves replaces it.
      */
     plannedSessionId?: string | null;
+    restoreSession?: null | ReplacedSession;
     /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
@@ -24243,11 +24263,7 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
-    /**
-     * The planned session that saved entry replaced, when the previous timer
-     * was started from one.
-     */
-    stoppedReplacedSessionId?: string | null;
+    stoppedReplacedSession?: null | ReplacedSession;
     /**
      * The timer now running.
      */

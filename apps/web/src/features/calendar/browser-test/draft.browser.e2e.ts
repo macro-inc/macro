@@ -1,7 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { answerCalendar, outlookCalendar } from './calendar-routes';
+import { expectNoEnglish, LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
+
+// A test can end while the preview's lazy chunks are still being relayed;
+// closing the context disposes those responses mid-relay.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 /** One of the viewer's inboxes, its import finished. */
 const inbox = (overrides: Record<string, unknown> = {}) => ({
@@ -182,4 +189,77 @@ for (const device of ['desktop', 'phone'] as const) {
       await expect(row).toBeFocused();
     });
   });
+}
+
+for (const { locale, messages } of LANGUAGES) {
+  const words = wordsIn(messages).calendar;
+  for (const device of ['desktop', 'phone'] as const) {
+    test.describe(`an agent's event draft in ${locale} (${device})`, () => {
+      test.use({
+        locale,
+        ...(device === 'phone'
+          ? {
+              viewport: { width: 390, height: 844 },
+              hasTouch: true,
+              isMobile: true,
+            }
+          : {}),
+      });
+
+      /** Opens the draft once the language's messages have loaded. */
+      async function openInLanguage(page: Page, links: unknown[]) {
+        await answerCalendar(page, { events: [] });
+        await page.route('**/email/links', (route) =>
+          route.fulfill({ json: { links } })
+        );
+        await openFixture(page, '/draft.html');
+        const draft = page.getByRole('region', { name: 'Agent draft' });
+        await expect(
+          draft.getByLabel(words.composerTitle, { exact: true })
+        ).toHaveValue('Customer demo');
+        return draft;
+      }
+
+      // Class web-cal-interface-language: when this fails, an agent's event
+      // draft says what to do about its calendar, or labels its preview, in
+      // English beside fields in the interface language.
+      test('asks to connect a calendar in the interface language', async ({
+        page,
+      }) => {
+        const draft = await openInLanguage(page, []);
+        await expect(
+          draft.getByText(words.draftNoCalendar, { exact: true })
+        ).toBeVisible();
+        await expect(
+          draft.getByRole('button', {
+            name: words.draftConnectCalendar,
+            exact: true,
+          })
+        ).toBeVisible();
+        await expect(
+          draft.getByRole('region', { name: words.previewRegion })
+        ).toBeVisible();
+        await expectNoEnglish(draft, messages);
+        await screenshot(page, `language-${locale}-${device}`);
+      });
+
+      // Class web-cal-interface-language: when this fails, the draft asks to
+      // reconnect a calendar in English.
+      test('asks to reconnect in the interface language', async ({ page }) => {
+        const draft = await openInLanguage(page, [
+          inbox({ needs_calendar_permission: true }),
+        ]);
+        await expect(
+          draft.getByText(words.draftReconnect, { exact: true })
+        ).toBeVisible();
+        await expect(
+          draft.getByRole('button', {
+            name: words.draftReconnectCalendar,
+            exact: true,
+          })
+        ).toBeVisible();
+        await expectNoEnglish(draft, messages);
+      });
+    });
+  }
 }

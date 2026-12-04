@@ -24,7 +24,7 @@ function createWith(config: ImportCategoryConfig): string {
     .with(
       'crm',
       () =>
-        'Check ListCompanies first so nothing is duplicated, then use CreateCompany and CreateContact. Set stage, owner, and other properties with SetEntityProperty when the source has them.'
+        'Check ListCompanies first so nothing is duplicated, then use CreateCompany and CreateContact. When the source has them, set custom properties with SetEntityProperty and add deals (stage, owner, revenue) to a pipeline with AddToPipeline.'
     )
     .with(
       'channels',

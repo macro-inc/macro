@@ -24,8 +24,10 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { IS_MAC } from '@core/constant/isMac';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
+import type { ValidHotkey } from '@core/hotkey/types';
 import { typesAnAddress } from '@core/util/member-address-match';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg?component-solid';
@@ -65,7 +67,10 @@ import {
 import { Portal } from 'solid-js/web';
 import { createSearchOperatorLookup } from '../search-operator-lookup';
 import { searchOperatorHighlights } from './search-operator-highlight';
-import { SearchOperatorSuggestions } from './search-operator-suggestions';
+import {
+  clippingBox,
+  SearchOperatorSuggestions,
+} from './search-operator-suggestions';
 import {
   createSearchOperatorValues,
   createSearchPeopleValues,
@@ -105,6 +110,15 @@ interface SoupSearchbarProps {
   suggestionsHost?: Accessor<HTMLElement | undefined>;
 }
 
+/** Escape never clears: it closes the suggestions, then leaves the field. */
+type ClearSearchHotkey = Exclude<ValidHotkey, 'escape'>;
+
+// On a Mac, Cmd+Backspace clears the whole field, as it deletes back to the
+// line's start in any field. Elsewhere Ctrl+Backspace keeps deleting a word.
+const CLEAR_SEARCH_HOTKEY: ClearSearchHotkey | undefined = IS_MAC
+  ? 'cmd+backspace'
+  : undefined;
+
 // Both pill variants draw the shared SearchBar pill; they differ only in
 // emphasis. The inline variant draws no pill.
 const variantStyles: Record<SearchbarVariant, string> = {
@@ -138,25 +152,46 @@ type ActiveRow = { edit: FieldEdit | undefined; index: number };
 const NO_ACTIVE_ROW: ActiveRow = { edit: undefined, index: -1 };
 
 /**
- * The room below `field` for its menu: down to the edge of the nearest box
- * around it that clips what overflows it, inside that box's padding, or to
- * the bottom of the window.
+ * How far down what sits inside `element` can be seen: to the edge of the
+ * nearest box around it that clips what overflows it, inside that box's
+ * padding, or to the bottom of the window.
  */
+function visibleBottom(element: HTMLElement): number {
+  const box = clippingBox(element);
+  if (!box) return window.innerHeight;
+  return Math.min(
+    window.innerHeight,
+    box.getBoundingClientRect().bottom -
+      (Number.parseFloat(getComputedStyle(box).paddingBottom) || 0)
+  );
+}
+
+/** The room below `field` for its menu, down to where it can be seen. */
 function roomBelow(field: HTMLElement): number {
-  let bottom = window.innerHeight;
-  for (let box = field.parentElement; box; box = box.parentElement) {
-    const style = getComputedStyle(box);
-    if (style.overflowY === 'visible') continue;
-    bottom = Math.min(
-      bottom,
-      box.getBoundingClientRect().bottom -
-        (Number.parseFloat(style.paddingBottom) || 0)
-    );
-    break;
-  }
   return Math.max(
     MIN_MENU_ROOM,
-    Math.floor(bottom - field.getBoundingClientRect().bottom - MENU_GAP)
+    Math.floor(
+      visibleBottom(field) - field.getBoundingClientRect().bottom - MENU_GAP
+    )
+  );
+}
+
+/**
+ * The room for rows listed in the page's flow inside `frame`, from inside its
+ * top edge and padding down to where it can be seen, less its bottom ones. A
+ * split doesn't scroll, so they never take more, however little that is.
+ */
+function roomListed(frame: HTMLElement): number {
+  const style = getComputedStyle(frame);
+  const edges = [
+    style.paddingTop,
+    style.paddingBottom,
+    style.borderTopWidth,
+    style.borderBottomWidth,
+  ].reduce((sum, size) => sum + (Number.parseFloat(size) || 0), 0);
+  return Math.max(
+    0,
+    Math.floor(visibleBottom(frame) - frame.getBoundingClientRect().top - edges)
   );
 }
 
@@ -292,7 +327,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     <SearchbarInput
       {...props}
       operators={operators}
-      escapeClears
+      clearCommand={{ hotkey: CLEAR_SEARCH_HOTKEY }}
       bindings={searchBindings()}
       knownNames={knownNames()}
       onBind={(binding) =>
@@ -314,6 +349,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         panel.panelRef()?.focus({ preventScroll: true });
         return true;
       }}
+      leaveToResults={() => panel.panelRef()?.focus({ preventScroll: true })}
       shortcut={hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
@@ -360,15 +396,21 @@ export function SearchbarInput(
      * false when there is none to land on, so the key stays in the field.
      */
     focusResults?: () => boolean;
+    /**
+     * Hands the keyboard to the results when Escape leaves the field, without
+     * moving their highlighted row.
+     */
+    leaveToResults?: () => void;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
     onMarkdownChange?: (markdown: string) => void;
     /**
-     * Escape clears what is typed before it leaves the field: an open
-     * suggestion list closes first, and an empty field lets go of focus.
+     * Lists Clear search in Command K, and clears what is typed with `hotkey`
+     * from the field. Escape never clears: it closes open suggestions, then
+     * leaves the field.
      */
-    escapeClears?: boolean;
+    clearCommand?: { hotkey?: ClearSearchHotkey };
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the
@@ -505,6 +547,7 @@ export function SearchbarInput(
       }
       editor.controls.blur();
       props.onDismiss?.();
+      props.leaveToResults?.();
       return true;
     })
     .onTab(() => false)
@@ -689,7 +732,7 @@ export function SearchbarInput(
     }
     return rows[0];
   };
-  // An arrow the rows don't take goes on to the results, so they close. A
+  // ArrowDown past the last row goes on to the results, so they close. A
   // host that owns the arrows (find in a channel) keeps the keyboard in the
   // field, and the rows with it.
   const leaveRows = () => {
@@ -714,8 +757,13 @@ export function SearchbarInput(
         if (props.focusResults()) dismissRows(true);
         return true;
       case 'ArrowUp':
-        if (active < 0) return leaveRows();
-        moveActive(-1);
+        // From the field it goes round to the last row, as Command K's list
+        // does, so the cursor never jumps to the field's start.
+        if (active < 0) {
+          setActiveRow({ edit: fieldEdit(), index: rows.length - 1 });
+        } else {
+          moveActive(-1);
+        }
         return true;
       case 'Enter': {
         const row = rowToTake();
@@ -747,9 +795,10 @@ export function SearchbarInput(
     props.onChange('');
   };
   const inline = () => props.variant === 'inline';
-  // Inline rows stay inside whatever holds the field. When that clips what
-  // overflows it (Command K's scrolling body), rows past its edge would be
-  // hidden, so the menu takes the room left below the field and scrolls.
+  // Rows stay inside whatever holds them: the field (Command K's scrolling
+  // body) or, listed in the page, the split. When that clips what overflows
+  // it, rows past its edge would be hidden, so the rows take the room left
+  // below them and scroll.
   const [room, setRoom] = createSignal<number>();
   const suggestions = (listed = false) => (
     <SearchOperatorSuggestions
@@ -757,7 +806,7 @@ export function SearchbarInput(
       active={activeIndex()}
       listId={listId}
       inline={listed}
-      maxHeight={listed ? undefined : room()}
+      maxHeight={room()}
       onPick={(index) => {
         const row = operatorRows()[index];
         if (row) pickOperator(row);
@@ -765,14 +814,25 @@ export function SearchbarInput(
     />
   );
   let wrapper: HTMLDivElement | undefined;
+  let listedFrame: HTMLDivElement | undefined;
   createEffect(() => {
-    if (props.suggestionsHost?.()) return;
-    if (operatorRows().length === 0 || !wrapper) return;
-    const field = wrapper;
-    const measure = () => setRoom(roomBelow(field));
+    if (operatorRows().length === 0) return;
+    const listed = !!props.suggestionsHost?.();
+    const anchor = listed ? listedFrame : wrapper;
+    if (!anchor) return;
+    const measure = () =>
+      setRoom(listed ? roomListed(anchor) : roomBelow(anchor));
     measure();
     window.addEventListener('resize', measure);
-    onCleanup(() => window.removeEventListener('resize', measure));
+    // A split that gets shorter with the rows open, as the bottom panel
+    // opening does, moves where they are cut off without a window resize.
+    const box = clippingBox(anchor);
+    const resized = box ? new ResizeObserver(measure) : undefined;
+    if (box) resized?.observe(box);
+    onCleanup(() => {
+      window.removeEventListener('resize', measure);
+      resized?.disconnect();
+    });
   });
   // Open rows take their keys before the browser moves the cursor and before
   // the surface around the field: global Search's results and its Escape are
@@ -867,14 +927,19 @@ export function SearchbarInput(
       }
     )
   );
-  const escapeClears = untrack(() => props.escapeClears);
-  let attachEscapeScope: ((element: Element) => void) | undefined;
-  if (escapeClears) {
+  const clearCommand = untrack(() => props.clearCommand);
+  const leaveToResults = untrack(() => props.leaveToResults);
+  let attachFieldScope: ((element: Element) => void) | undefined;
+  let fieldScopeId: string | undefined;
+  if (clearCommand || leaveToResults) {
     const [attach, scopeId] = useHotkeyDOMScope('search-field');
-    attachEscapeScope = attach;
+    attachFieldScope = attach;
+    fieldScopeId = scopeId;
+  }
+  if (clearCommand && fieldScopeId) {
     registerHotkey({
-      hotkey: 'escape',
-      scopeId,
+      hotkey: clearCommand.hotkey,
+      scopeId: fieldScopeId,
       hotkeyToken: TOKENS.soup.clearSearch,
       description: () => t('searchResults.clearSearch'),
       runWithInputFocused: true,
@@ -883,15 +948,33 @@ export function SearchbarInput(
         // Command K runs it without a key. A key clears only from the field:
         // its scope stays active after focus leaves for the page (Enter blurs
         // the field) or for a region that keeps the scope (the sidebar rail).
-        // Open rows (taken on the window) and the people menu keep their
-        // Escape.
+        // The whole field goes, wherever the cursor is, as one step Cmd+Z
+        // brings back; the people menu keeps its keys.
         if (event) {
           if (event.isComposing || event.keyCode === 229) return false;
           if (!wrapper?.contains(document.activeElement)) return false;
-          if (rowsOpen() || editor.controls.isInlineMenuOpen()) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
         }
         clearField();
         editor.controls.getLexical().getRootElement()?.focus();
+        return true;
+      },
+    });
+  }
+  // The editor leaves for the results on its own Escape; the clear button,
+  // which Tab reaches, does the same.
+  if (leaveToResults && fieldScopeId) {
+    registerHotkey({
+      hotkey: 'escape',
+      scopeId: fieldScopeId,
+      description: () => t('searchResults.goToResults'),
+      hide: true,
+      keyDownHandler: () => {
+        const focused = document.activeElement;
+        if (!focused || !wrapper?.contains(focused)) return false;
+        if (focused === editor.controls.getLexical().getRootElement())
+          return false;
+        leaveToResults();
         return true;
       },
     });
@@ -900,7 +983,7 @@ export function SearchbarInput(
     <div
       ref={(element) => {
         wrapper = element;
-        attachEscapeScope?.(element);
+        attachFieldScope?.(element);
       }}
       class={cn(
         'min-w-0',
@@ -993,14 +1076,7 @@ export function SearchbarInput(
               <XIcon class="size-4 mobile:size-6" />
             </Tooltip.Trigger>
             <Tooltip.Portal>
-              <Tooltip.Content>
-                <div class="flex items-center gap-2">
-                  <div class="min-w-0">{t('searchResults.clearSearch')}</div>
-                  <Show when={escapeClears}>
-                    <Hotkey token={TOKENS.soup.clearSearch} theme="subtle" />
-                  </Show>
-                </div>
-              </Tooltip.Content>
+              <Tooltip.Content>{t('common.clear')}</Tooltip.Content>
             </Tooltip.Portal>
           </Tooltip.Root>
         </Show>
@@ -1021,7 +1097,10 @@ export function SearchbarInput(
         >
           {(host) => (
             <Portal mount={host()}>
-              <div class="border-b border-edge-muted py-1 pr-1 pl-7">
+              <div
+                ref={listedFrame}
+                class="border-b border-edge-muted py-1 pr-1 pl-7"
+              >
                 {suggestions(true)}
               </div>
             </Portal>

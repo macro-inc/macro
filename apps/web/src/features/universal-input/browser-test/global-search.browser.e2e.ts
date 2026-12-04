@@ -300,6 +300,38 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await expect(query).toBeFocused();
 });
 
+test('ArrowUp in Search for with no row highlighted takes the last row, not the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(rows.getByRole('option', { selected: true })).toHaveCount(0);
+  const last = await rows.getByRole('option').last().textContent();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+  await expect(query).toBeFocused();
+});
+
 test('Cmd+K lists names from the search service while the cache is not answering', async ({
   page,
 }) => {
@@ -412,6 +444,43 @@ test('a short Command K keeps every Search for suggestion it highlights in view'
   if (dir)
     await page.screenshot({
       path: `${dir}/short-command-k-suggestions-${test.info().project.name}.png`,
+    });
+});
+
+test('a very short Command K scrolls to a Search for suggestion its card cuts off', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 320 });
+  const dialog = await compose(page, 'search all my documents about Scope');
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  // Three rows fit the list's least room, so the list itself never scrolls.
+  await page.keyboard.type(' type:m');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(3);
+  expect(
+    await rows.evaluate((list) => list.scrollHeight <= list.clientHeight)
+  ).toBe(true);
+  const highlighted = rows.getByRole('option', { selected: true });
+  for (let press = 0; press < 3; press++) {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  await expect(query).toBeFocused();
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/very-short-command-k-suggestions-${test.info().project.name}.png`,
     });
 });
 

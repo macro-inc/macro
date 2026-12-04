@@ -1,3 +1,4 @@
+import { EntityPropertiesSection } from '@app/features/property/side-panel/properties/EntityPropertiesSection';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
 import { createOpenTracker } from '@core/internal/open-tracker';
@@ -28,7 +29,6 @@ import { CompanyContactsSection } from './company-contacts-section';
 import { CompanyEmailsSection } from './company-emails-section';
 import { CompanyHeader } from './company-header';
 import { CompanyListsSection } from './company-list-membership';
-import { CompanyPropertiesSection } from './company-properties-section';
 import { CompanySharingSection } from './company-sharing-section';
 import { CompanyRecentEmails } from './recent-emails';
 import {
@@ -37,7 +37,7 @@ import {
   RecordReferencesSection,
 } from './record-associations';
 import { RecordDetailsSection } from './record-details-section';
-import { useCompanyQuery } from './use-crm';
+import { useCompanyQuery, useCrmPermissions } from './use-crm';
 
 /**
  * Root of the company detail view, laid out like a project: the host's top
@@ -92,6 +92,7 @@ function CompanyContent(props: CompanyProps) {
     }))
   );
   const listsEnabled = context.listsEnabled();
+  const { canEditCrm } = useCrmPermissions();
   const { company, query } = useCompanyQuery(() => props.companyId);
   usePending('crm.record', () => query.isLoading);
   // Its sections read by the shown id, which a merged company no longer has.
@@ -194,8 +195,10 @@ function CompanyContent(props: CompanyProps) {
         order={RECORD_PANEL_ORDER.properties}
         defaultOpen
         render={(renderSection) => (
-          <CompanyPropertiesSection
-            companyId={props.companyId}
+          <EntityPropertiesSection
+            entityId={props.companyId}
+            entityType="COMPANY"
+            canEdit={canEditCrm()}
             renderSection={renderSection}
           />
         )}

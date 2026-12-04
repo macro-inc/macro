@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeActivityEvent } from './decode';
+import { decodeActivityEvent, decodeToolEntityType } from './decode';
 import {
   callStartedEvent,
   createdEvent,
@@ -92,6 +92,17 @@ describe('decodeActivityEvent', () => {
     });
   });
 
+  it('decodes CRM people and companies, so their rows can name them', () => {
+    expect(
+      decodeActivityEvent({ ...createdEvent, entityType: 'CRM_CONTACT' })
+        .entityType
+    ).toBe('crm-contact');
+    expect(
+      decodeActivityEvent({ ...createdEvent, entityType: 'CRM_COMPANY' })
+        .entityType
+    ).toBe('crm-company');
+  });
+
   it('decodes database activity now that its editor is available', () => {
     expect(
       decodeActivityEvent({ ...createdEvent, entityType: 'DATABASE' })
@@ -131,6 +142,18 @@ describe('decodeActivityEvent merges', () => {
           value: { type: 'String', value: 'Silver' },
         },
       ],
+    });
+  });
+});
+
+describe('decodeToolEntityType', () => {
+  it("reads the agent tool's snake-case names, CRM records included", () => {
+    expect(decodeToolEntityType('email_thread')).toBe('email-thread');
+    expect(decodeToolEntityType('crm_contact')).toBe('crm-contact');
+    expect(decodeToolEntityType('crm_company')).toBe('crm-company');
+    expect(decodeToolEntityType('team')).toEqual({
+      kind: 'unsupported',
+      raw: 'team',
     });
   });
 });

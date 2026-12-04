@@ -2,6 +2,8 @@ import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { OpenEntityTarget } from '../context/activity-context';
 import type { ActivityEntityType } from '../core/event';
+import { decodeActivityEvent } from '../queries/decode';
+import { createdEvent } from '../queries/fixtures';
 import {
   createMockActivityContext,
   type MockActivityContext,
@@ -58,6 +60,26 @@ describe('createEntityOpener', () => {
       vi.fn()
     );
     expect(opener()).toBeUndefined();
+  });
+
+  it('names and opens CRM people and companies as their records', () => {
+    const asked: string[] = [];
+    const base = createMockActivityContext();
+    const context = createMockActivityContext({
+      entityDisplay: (entityId, entityType) => {
+        asked.push(entityType());
+        return base.entityDisplay(entityId, entityType);
+      },
+    });
+    for (const entityType of ['CRM_CONTACT', 'CRM_COMPANY'] as const) {
+      const onOpen = vi.fn();
+      const event = decodeActivityEvent({ ...createdEvent, entityType });
+      const opener = setup(context, event.entityType, onOpen);
+      expect(opener()?.display.name()).toBe('Entity doc-1');
+      opener()?.handlers?.onClick(click(false));
+      expect(onOpen).toHaveBeenCalledOnce();
+    }
+    expect(asked).toEqual(['CONTACT', 'COMPANY']);
   });
 
   it('resolves databases as a linkable entity', () => {

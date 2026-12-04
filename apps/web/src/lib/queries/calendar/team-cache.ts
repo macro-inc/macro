@@ -5,6 +5,7 @@ import {
   AVAILABILITY_CALENDAR_MUTATION_KEY,
   type CalendarOccurrenceQueryRange,
   calendarKeys,
+  isCalendarOccurrenceQueryRange,
 } from './keys';
 import { calendarTeamKeys, calendarTeamMutationKeys } from './team-keys';
 
@@ -155,18 +156,6 @@ export interface TeamOutOfOfficeAnswer {
   whileHidden: boolean;
 }
 
-const isQueryRange = (value: unknown): value is CalendarOccurrenceQueryRange =>
-  typeof value === 'object' &&
-  value !== null &&
-  'start' in value &&
-  typeof value.start === 'string' &&
-  'end' in value &&
-  typeof value.end === 'string' &&
-  'startDate' in value &&
-  typeof value.startDate === 'string' &&
-  'endDate' in value &&
-  typeof value.endDate === 'string';
-
 /** Calls `listener` with each out-of-office answer as it lands. */
 export function subscribeToTeamOutOfOfficeAnswers(
   listener: (answer: TeamOutOfOfficeAnswer) => void
@@ -178,7 +167,7 @@ export function subscribeToTeamOutOfOfficeAnswers(
     // [scope, name, userId, range, teamId], from calendarKeys.teamOutOfOffice.
     const range = key[3];
     const items: unknown = event.action.data;
-    if (isQueryRange(range) && Array.isArray(items))
+    if (isCalendarOccurrenceQueryRange(range) && Array.isArray(items))
       listener({ range, items, whileHidden: !focusManager.isFocused() });
   });
 }
