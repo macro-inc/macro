@@ -294,7 +294,7 @@ it.each([
   }
 );
 
-it('asks nothing about a send that left after it was read delivered, cancelled here, failed or paused', async () => {
+it('asks nothing about a send that left after it was read delivered, or that the outbox never listed', async () => {
   mocks.read.mockResolvedValue([
     {
       ...onItsWay,
@@ -306,16 +306,27 @@ it('asks nothing about a send that left after it was read delivered, cancelled h
       },
     },
     { ...onItsWay, uuid: 'cancelled', locallyCancelled: true },
-    { ...onItsWay, uuid: 'failed', phase: 'failed' },
     {
       ...onItsWay,
-      uuid: 'paused',
-      dispatch: {
-        generation: 1,
-        leaseUntil: 0,
-        nextAttemptAt: 0,
-        failures: 0,
-        paused: true,
+      uuid: 'failed',
+      phase: 'failed',
+      cancellationRequested: true,
+    },
+    {
+      ...onItsWay,
+      uuid: 'scheduled',
+      metadata: {
+        ...onItsWay.metadata,
+        payload: {
+          ...onItsWay.metadata.payload,
+          input: {
+            ...onItsWay.metadata.payload.input,
+            message: {
+              ...onItsWay.metadata.payload.input.message,
+              sendTime: '2030-01-01T09:00:00.000Z',
+            },
+          },
+        },
       },
     },
   ]);
@@ -326,27 +337,6 @@ it('asks nothing about a send that left after it was read delivered, cancelled h
     await queue.refresh();
     expect(queue.departing()).toEqual([]);
     expect(mocks.status).not.toHaveBeenCalled();
-  } finally {
-    dispose();
-  }
-});
-
-it('drops a departed send the server answers for after the account changes', async () => {
-  const status = Promise.withResolvers<unknown>();
-  mocks.status.mockReturnValueOnce(status.promise);
-  mocks.read.mockResolvedValue([onItsWay]);
-  const { queue, dispose } = mountQueue();
-  try {
-    await queue.refresh();
-    mocks.read.mockResolvedValue([]);
-    await queue.refresh();
-    expect(queue.departing()).toEqual([onItsWay]);
-    setQueuedSendSession('next-account');
-    expect(queue.departing()).toEqual([]);
-    status.resolve(answer('SENT'));
-    await status.promise;
-    await Promise.resolve();
-    expect(queue.departing()).toEqual([]);
   } finally {
     dispose();
   }

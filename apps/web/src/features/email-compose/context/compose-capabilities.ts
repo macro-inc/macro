@@ -270,7 +270,7 @@ export interface EmailDelivery {
   /**
    * Durable sends on their way; cancelled, failed and scheduled sends are
    * excluded. A send that leaves the queue before it was read delivered stays
-   * until the server says how it ended, and once more if it was delivered.
+   * until a status check answers, and once more if it was delivered.
    */
   outgoing?: () => OutgoingEmail[];
   /** Reports each change until the send is sent, fails, is cancelled, or leaves this device. */

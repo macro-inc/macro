@@ -140,12 +140,12 @@ it('keeps a delivered send after it leaves the outbox and reads the thread once'
   }
 });
 
-it('keeps one sent reply when the outbox names it delivered only after it left the queue, and the next read misses it', () => {
+it('keeps one sent reply when the outbox lists it delivered under the server id just before dropping it, until a read shows that copy', () => {
   const state = setup();
   try {
     state.setSends([outgoing]);
-    // The queue dropped the send before this page read it delivered; the
-    // outbox lists it until the server says it was, under the server's id.
+    // A send that left the queue before this page read it delivered is listed
+    // once more as delivered, under the server's id, then dropped.
     state.setSends([
       { ...outgoing, delivered: true, messageIds: ['draft', 'server-copy'] },
     ]);

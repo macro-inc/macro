@@ -1,60 +1,48 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import { ResultAsync } from 'neverthrow';
 import { batch, createSignal, onCleanup, onMount } from 'solid-js';
 import { noteQueuedSends, resetDepartedSends } from './departed-sends';
-import { emailSendInProgress } from './send-intent';
 import {
   type EmailSendIntent,
+  emailSendListed,
   fetchEmailSendStatus,
   readEmailSendIntents,
   settledSendAttempt,
   watchEmailSends,
 } from './send-queue';
-import {
-  emailSendFailureKind,
-  recordEmailSend,
-  traceEmailSend,
-} from './send-telemetry';
+import { emailSendFailureKind, recordEmailSend } from './send-telemetry';
 
 // One snapshot per document, so a surface that mounts after Send, such as the
 // thread it opens, starts from what earlier surfaces already read.
 const [intents, setIntents] = createSignal<EmailSendIntent[]>([]);
 const [ready, setReady] = createSignal(false);
 // The queue drops a send once it is delivered, and the app can deliver and drop
-// it between two reads here. A send that left while on its way stays listed
-// until the server says how it ended; a delivered one, once more, as delivered.
+// it between two reads here. A listed send that left while on its way stays
+// listed until one status check answers; a delivered one, once more, as
+// delivered. A check that fails drops it, as if it had been undone.
 const [departing, setDeparting] = createSignal<EmailSendIntent[]>([]);
 let generation = 0;
-let session = 0;
 let storageFailureReported = false;
 let observers = 0;
 let stopObserving: (() => void) | undefined;
 
 async function settleDeparture(intent: EmailSendIntent) {
-  const current = session;
-  const started = performance.now();
   const { attempt } = intent.metadata.payload.input;
-  const status = await ResultAsync.fromPromise(
-    traceEmailSend('status', attempt, () => fetchEmailSendStatus(attempt)),
-    (error) => error
-  );
-  recordEmailSend(
-    status.isOk()
-      ? {
-          operation: 'status',
-          outcome: 'observed',
-          status: status.value?.status,
-          durationMs: performance.now() - started,
-        }
-      : {
-          operation: 'status',
-          outcome: 'error',
-          failureKind: emailSendFailureKind(status.error),
-          durationMs: performance.now() - started,
-        },
-    intent
-  );
-  if (current !== session) return;
+  const status = await Telemetry.span('email.send.departure', async (span) => {
+    span.setAttr('email_send.attempt_id', attempt.attemptId);
+    span.setAttr('email_send.link_id', attempt.linkId);
+    const answer = await ResultAsync.fromPromise(
+      fetchEmailSendStatus(attempt),
+      (error) => error
+    );
+    if (answer.isErr())
+      span.error(
+        `Email departure check failed: ${emailSendFailureKind(answer.error)}`
+      );
+    else span.setAttr('email_send.status', answer.value?.status ?? 'NONE');
+    return answer;
+  });
   const sent =
     status.isOk() && status.value?.status === 'SENT' ? status.value : null;
   setDeparting((list) =>
@@ -82,7 +70,10 @@ function noteDepartures(rows: EmailSendIntent[]) {
     (intent) => !queued(intent) && settledSendAttempt(intent)?.status !== 'SENT'
   );
   const left = intents().filter(
-    (intent) => emailSendInProgress(intent) && !queued(intent)
+    (intent) =>
+      emailSendListed(intent) &&
+      settledSendAttempt(intent)?.status !== 'SENT' &&
+      !queued(intent)
   );
   if (!left.length && held.length === departing().length) return;
   setDeparting([...held, ...left]);
@@ -133,7 +124,6 @@ function observe() {
  * sends never carry over. */
 export function setQueuedSendSession(accountId: string | undefined) {
   generation++;
-  session++;
   storageFailureReported = false;
   batch(() => {
     setIntents([]);
