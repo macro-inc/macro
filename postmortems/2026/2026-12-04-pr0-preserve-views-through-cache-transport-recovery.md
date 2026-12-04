@@ -6,7 +6,6 @@ area: "cache"
 crates:
   - "apps/web"
 paths:
-  - "apps/web/AGENTS.md"
   - "apps/web/docs/graphql-normalized-cache-plan.md"
   - "apps/web/src/lib/service-clients/service-storage/crm-access-cache.ts"
   - "apps/web/src/lib/service-clients/service-storage/crm-access-cache.test.ts"
