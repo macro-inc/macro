@@ -27,6 +27,14 @@ const MAX_CUE_DELAY_MS = 250;
 export function createSoundPlayer(outputDeviceId?: () => string | null) {
   let context: AudioContext | undefined;
   let stream: MediaStreamAudioDestinationNode | undefined;
+  /**
+   * The routed stream's only input, connected for the player's lifetime.
+   * Safari loops the last few milliseconds a MediaStreamAudioDestinationNode
+   * received once its last input disconnects (WebKit bug 275656), which
+   * replayed each cue's tail as a beep for the rest of a call, so cues connect
+   * and disconnect here instead of on the stream.
+   */
+  let bus: GainNode | undefined;
   let output: HTMLAudioElement | undefined;
   let routing: Promise<void> | undefined;
   let starting: Promise<void> | undefined;
@@ -56,8 +64,10 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
 
   /** The element feeding the chosen speaker, created on first use. */
   function routedOutput(current: AudioContext): HTMLAudioElement {
-    if (!stream || !output) {
+    if (!stream || !bus || !output) {
       stream = current.createMediaStreamDestination();
+      bus = current.createGain();
+      bus.connect(stream);
       output = new Audio();
       output.srcObject = stream.stream;
     }
@@ -131,6 +141,9 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
   /** WebKit reports "running" until a suspend settles, so track it here. */
   async function suspend(current: AudioContext): Promise<void> {
     suspending += 1;
+    // A suspended context feeds the routed element nothing, and Safari then
+    // loops the last audio it had; the next unlock starts the element again.
+    output?.pause();
     try {
       await current.suspend();
     } finally {
@@ -198,7 +211,7 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
       const current = context;
       if (disposed || !current) return;
       const routed = chosenOutput() !== null;
-      const destination = routed ? stream : current.destination;
+      const destination = routed ? bus : current.destination;
       if (!destination) return;
       const expired = performance.now() - requestedAt >= MAX_CUE_DELAY_MS;
       const outputReady =

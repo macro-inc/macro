@@ -21,6 +21,7 @@ declare global {
   interface Window {
     deliverNotification: (tag: string) => void;
     setCallActive: (active: boolean) => void;
+    setCallSpeaker: (deviceId: string | null) => void;
     playCallSound: (event: 'join' | 'leave') => void;
   }
 }
@@ -39,8 +40,14 @@ function Fixture() {
   );
   // A stand-in for a browser call: its sound player, without the room.
   const [callActive, setCallActive] = createSignal(false);
+  const [speaker, setSpeaker] = createSignal<string | null>(null);
   window.setCallActive = setCallActive;
-  window.playCallSound = createCallSoundPlayer(() => USER_ID, callActive);
+  window.setCallSpeaker = setSpeaker;
+  window.playCallSound = createCallSoundPlayer(
+    () => USER_ID,
+    callActive,
+    speaker
+  );
   window.deliverNotification = (tag) => {
     // The hook reads only the event tag and lifecycle state.
     const notification = {
