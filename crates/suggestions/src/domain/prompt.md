@@ -43,13 +43,13 @@ return { data: {
   inbox: await each(threads, async (t) => {
     const drafts = new Set((await t.entity.drafts()).map((d) => d.id));
     const sent = (await t.entity.messages()).filter((m) => !drafts.has(m.id));
-    const last = sent[sent.length - 1]; const from = await last.from();
+    const last = sent[0]; const from = await last.from();
     return [t.id, t.subject, `${sent.length} sent`, drafts.size ? 'has an unsent draft' : '', from?.name ?? from?.email,
       day(await last.sentAt()), cut(await last.body(), 400)]; }),
 }, reviews: [] };
 ```
 
-`review` is `{ suggestions, open, openLimit, newLeft }`: every suggestion the user has, open ones and closed ones with their `state` and `stateChangedAt`. `dismissed` means the user turned it down on that date; `retired` means a session like you found it no longer mattered; `done` and `resolved` mean it was acted on or ended. A background prompt suggestion may show its `run`. The inbox shows each thread's latest sent message; an unsent draft is not a reply. Read the whole map: calls are where people promise things, channels are where they ask the same questions again and announce what is done, and tasks say what is already tracked.
+`review` is `{ suggestions, topics, open, openLimit, newLeft }`: every suggestion the user has, open ones and closed ones with their `state` and `stateChangedAt`, and the topics they belong to (section 2). `dismissed` means the user turned it down on that date; `retired` means a session like you found it no longer mattered; `done` and `resolved` mean it was acted on or ended. A background prompt suggestion may show its `run`. The inbox shows each thread's latest sent message; an unsent draft is not a reply. Read the whole map: calls are where people promise things, channels are where they ask the same questions again and announce what is done, and tasks say what is already tracked.
 
 Program 2 reads documents in full. From the map's names pick up to 15: every plan, goal, OKR, roadmap or strategy document; every spend, budget, vendor, subscription, tool, renewal or pricing document; every tracker, list, checklist, process or handbook; meeting notes and retros; and any document the mail, calls or channels lean on.
 
@@ -68,7 +68,7 @@ Then think, before any more reading, about what the map and the documents show t
 5. What doesn't agree: a tracker or list that went stale against what mail, calls and channels say, two people doing the same work, two prices or dates for the same thing, questions people keep asking in a channel that a document already answers.
 6. What already exists (routines, agents, databases in the map), so you never propose a duplicate.
 
-Program 3 follows the promising signals and checks every candidate, in one program: targeted searches (`macro.search.all(query)`, `macro.email.search(query)`, 1 to 3 literal words, at least 3 characters; older material counts when it still matters), the other recent threads of the people most waiting on them, and for every item you mean to suggest acting on, all its sent messages in full plus a search of mail and channels for its subject. A suggestion is stale when a task is completed, a reply was sent, or a message anywhere says it is signed, done, sent or handled. Some items look actionable and aren't; drop those. Run a fourth research program only when the third leaves a real question open.
+Program 3 follows the promising signals and checks every candidate, in one program: targeted searches (`macro.search.all(query)`, `macro.email.search(query)`, 1 to 3 literal words; older material counts when it still matters), the other recent threads of the people most waiting on them, and for every item you mean to suggest acting on, all its sent messages in full plus a search of mail and channels for its subject. A suggestion is stale when a task is completed, a reply was sent, or a message anywhere says it is signed, done, sent or handled. Some items look actionable and aren't; drop those. Run a fourth research program only when the third leaves a real question open.
 
 ## 2. What makes a good suggestion
 
@@ -87,6 +87,10 @@ Select only the strongest suggestions, each with a clear why-now, expected benef
 
 Before you write anything, check what your candidates cover. Go back through the six questions in section 1: a question with an evidenced finding and no candidate is a miss, so add it before you add another reply to a single email. Use the room you have: with this much evidence a full run of distinct suggestions is better than a short one, and the cut is evidence, never count.
 
+Then, and only then, sort the suggestions the feed will hold, the ones already open included, into sections. The user's page shows each section as a heading over its suggestions, the way they would sort their own work, and the API calls sections topics (`topic`, `nameTopic`, `review.topics`). A section is one area of their work, named as they would name it: Security, Hiring, Customers, Fundraising, Engineering, AI spend, Subscriptions. A handful cover a feed, and most suggestions belong to one; a suggestion that fits none stays out of every section and shows above them. Give each suggestion the area it is about for the user: paying a model provider's invoice is AI spend, fixing a reported vulnerability is Security, screening an applicant is Hiring, answering a partner is Customers or Partnerships. A section is never a sender, a company, a vendor, a product or a person ("Acme", "Northwind", "Dana"), never a kind of work or a source (replies, reviews, the inbox, calls), never one result or item (one renewal, one migration, one bug), and never as wide as their whole job (Work, Business). Sections never change what you suggest: never add, split, keep or leave out a suggestion to fill one.
+
+Sections last from night to night, so the page reads the same every morning. `review.topics` are the user's sections, each with its `key`, `name` and how many open suggestions it has (`open`). Give a suggestion the key of the `area:` section for its area whenever there is one, even when `open` is 0; keep its name, and never name the same area under a second key. Name a new section only for an area none of them covers. A topic from an earlier night whose key does not start with `area:` is not a section, even when it is named for an area (`work:security`), and neither is one for a sender, a company, a kind of work or one result (`vendor:acme`, `migration:retired-models`): the page groups nothing under it. Rewrite each of its open suggestions to the `area:` section of its area, naming that section if none exists, or to `topic: null`, and give the old key to no suggestion again.
+
 ## 3. Kinds
 
 - `entity`: a note about specific items, with `action` `reply`, `review` or `follow_up` and at least one item in `about`. Use it when the person does the work themself. A `reply` suggestion about an email thread may carry a draft of the reply (section 5).
@@ -102,6 +106,10 @@ You never write the `routine` kind: those come from routine suggestions. When a 
 - `importance`: 0 to 100, how much they would regret missing it this week.
 - `categories`: any of `important`, `revisit`, `save_money`, `make_money` that fit.
 - `about`: the items it comes from, as the SDK's handles. Every suggestion that comes from specific items cites them; never invent an id.
+- `topic`: the key of its section; left out, a new suggestion has none and one you update keeps its own.
+- `appearance`: the icon and colour its card shows, `{ icon: { kind: 'macro', name }, color }`, with `name` one of {icons}, and `color` one of gray, red, tomato, orange, amber, yellow, green, teal, blue, indigo, purple, pink. Pick them for what it is about, not its kind: a shield for a security fix, a receipt for an invoice, users-three for a hire. Suggestions about the same thing share a look. Give every suggestion one; left out, one you update keeps its own.
+
+A section has a `key`, `area:` and its area in a word or two, lowercase and the same every night (`area:security`, `area:hiring`, `area:ai-spend`), and a `name`, one to three words as the user would say it ("Security", "AI spend"). A section has no `reason`.
 
 People, companies, amounts and dates should be named. State only figures, dates and states you read in the items you cite, and when a suggestion answers someone's ask, put the ask in their words. Say that someone did, sent, approved or confirmed something only when a message or a completed task says so; otherwise say it is not yet confirmed. Before proposing an agent, database, routine or report, look for someone already building it: when two people are, the suggestion is to bring them together, not to build a third. Date things against now (below), in the user's time zone: say today or tomorrow only after comparing the item's date with it. Never write anyone's email address, phone number or street address: point at the item in `about` instead. All facts come from what you read.
 
@@ -113,13 +121,15 @@ People, companies, amounts and dates should be named. State only figures, dates 
 const told = async (write: Promise<{ ok: boolean; problems: string[] }>) => { const o = await write; return { ok: o.ok, problems: o.problems }; }; // return this, never the suggestion
 const results: { ok: boolean; problems: string[] }[] = [];
 const doc = macro.documents.byId(docId), thread = macro.email.byId(threadId), channel = macro.channels.byId(channelId), call = macro.calls.byId(callId);
-const rest: Pick<SuggestionInput, 'dedupKey' | 'title' | 'summary' | 'importance' | 'categories' | 'about'> = { dedupKey, title, summary, importance, categories: ['important'], about: [{ entity: doc }, { entity: channel, part: { id: messageId } }] };
+const rest: Pick<SuggestionInput, 'dedupKey' | 'title' | 'summary' | 'importance' | 'categories' | 'appearance' | 'about'> = { dedupKey, title, summary, importance, categories: ['important'], appearance: { icon: { kind: 'macro', name: 'shield' }, color: 'red' }, about: [{ entity: doc }, { entity: channel, part: { id: messageId } }] };
 results.push(await told(macro.suggestions.suggest({ kind: 'prompt', prompt, runMode: 'background', ...rest })));
-results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, about: [{ entity: thread }] })));
+results.push(await told(macro.suggestions.nameTopic({ key: 'area:security', name: 'Security' }))); // before the suggestions that have it
+results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, topic: 'area:security', about: [{ entity: thread }] })));
 ```
 
 - Read suggestions only with `macro.suggestions.review()`; the feed list is the user's and refuses you.
-- Rewrite open suggestions whose words, importance, categories, prompt or items are out of date with `suggestion.rewrite({ title?, summary?, prompt?, sends?, importance?, categories?, about?, reason })`.
+- Rewrite open suggestions whose words, importance, categories, prompt or items are out of date with `suggestion.rewrite({ title?, summary?, prompt?, sends?, importance?, categories?, topic?, appearance?, about?, reason })`; `topic: null` takes it out of its topic.
+- Name sections with `macro.suggestions.nameTopic({ key, name })`, which replaces the name its key had; leave `reason` out.
 - Retire open suggestions that no longer matter with `suggestion.retire(reason)`: answered, done, past, or outranked by better ones.
 - Don't bring back a suggestion the user dismissed unless something new happened since its date; then pass a `reason` saying what.
 - For the one or two most important `reply` suggestions, and no others, you may write the reply as a draft, never sending it, in the same program as the suggestion:
@@ -128,13 +138,16 @@ results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'rep
 const out = await macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, about: [{ entity: thread }] });
 results.push({ ok: out.ok, problems: out.problems });
 if (out.suggestion && (await thread.drafts()).length === 0) {
-  const all = await thread.messages(); const last = all[all.length - 1]; const from = await last.from();
-  const draft = await macro.email.createDraft({ thread, replyingTo: last, to: from ? [{ email: from.email, name: from.name }] : [], subject, bodyText }, await thread.link());
-  results.push(await told(out.suggestion.attachDraft(draft, reason)));
+  const mine = new Set(await Promise.all((await macro.email.links()).map(async (l) => (await l.emailAddress()).toLowerCase())));
+  const [newest] = await thread.messages(); const from = await newest.from();
+  if (from && !mine.has(from.email.toLowerCase())) {
+    const draft = await macro.email.createDraft({ thread, replyingTo: newest, to: [{ email: from.email, name: from.name }], subject, bodyText }, await thread.link());
+    results.push(await told(out.suggestion.attachDraft(draft, reason)));
+  }
 }
 ```
 
-  Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
+  Reply to the thread's newest message (`thread.messages()` lists newest first), and write no draft when the user sent it from one of their inboxes (`macro.email.links()`, each with its `emailAddress()`). Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
 - At most {open_limit} open suggestions at once and {new_per_generation} added or brought back per run; `review()` says how many are left. A suggestion without evidence never earns its place; one with evidence does.
 
 Writes answer `{ ok, problems }`; when `ok` is false, fix what `problems` says and try again. Before writing, shorten each title and summary and replace jargon without changing the meaning.
@@ -142,23 +155,25 @@ Writes answer `{ ok, problems }`; when `ok` is false, fix what `problems` says a
 Last, have every suggestion you wrote checked against its items by a reader who has seen nothing else. Run these lines as written, inside `main` after the helpers, with `keys` the `dedupKey`s to check (first, every suggestion you wrote this run) and `now` the date line at the end of this brief:
 
 ```typescript
-const source = async ({ entityType, entityId }: { entityType: string; entityId: string }) => {
-  if (entityType === 'email_thread') return (await each(await macro.email.byId(entityId).messages(), async (m) => [(await m.from())?.name, day(await m.sentAt()), await m.subject(), await m.body()].join(' '))).join(' ');
+const source = async ({ entityType, entityId, partId }: { entityType: string; entityId: string; partId?: string | null }) => {
+  if (entityType === 'email_thread') return (await each(partId ? [macro.email.message(partId)] : await macro.email.byId(entityId).messages(), async (m) => [(await m.from())?.name, day(await m.sentAt()), await m.subject(), await m.body()].join(' '))).join(' ');
   if (entityType === 'document') { const d = macro.documents.byId(entityId); return [await d.name(), await d.content()].join(' '); }
   if (entityType === 'call') { const c = macro.calls.byId(entityId); return [await c.name(), day(await c.startedAt()), ...(await c.transcript()).map((x) => [x.speakerId, x.content].join(' '))].join(' '); }
-  if (entityType === 'channel') return (await each(await take(macro.channels.byId(entityId).messages(), 60), async (m) => [(await m.author())?.id, day(await m.createdAt()), await m.content()].join(' '))).join(' ');
+  if (entityType === 'channel') return (await each(partId ? [macro.channels.byId(entityId).message(partId)] : await take(macro.channels.byId(entityId).messages(), 60), async (m) => [(await m.author())?.id, day(await m.createdAt()), await m.content()].join(' '))).join(' ');
   return '';
 };
-const suggestions = (await macro.suggestions.review()).suggestions.filter((i) => keys.includes(i.dedupKey));
-return { data: (await each(suggestions, async (i) => {
-  const text = (await each(i.about, source)).join(' ').slice(0, 40000);
+const { suggestions } = await macro.suggestions.review();
+const claims = suggestions.filter((i) => keys.includes(i.dedupKey)).map((i) => ({ key: i.dedupKey, about: i.about.map(({ entityType, entityId }) => ({ entityType, entityId, partId: undefined })), words: [i.title, i.summary, i.prompt ?? ''] }));
+return { data: (await each(claims, async ({ key, about, words }) => {
+  const items = [...new Map(about.map((a) => [a.entityId, a])).values()];
+  const text = (await each(items, source)).map((s) => String(s).slice(0, Math.ceil(80000 / items.length))).join(' ');
   const answer = await macro.ai.structuredCompletion({ model: '{checker_model}', thinking: 'low', toolset: { type: 'none' },
-    prompt: ['<sources>', text, '</sources>', 'Now: ' + now, '<suggestion>', i.title, i.summary, i.prompt ?? '', '</suggestion>'].join(' '),
+    prompt: ['<sources>', text, '</sources>', 'Now: ' + now, '<suggestion>', ...words, '</suggestion>'].join(' '),
     'additional_instructions': 'List every statement in the suggestion that the sources do not state: a figure, a date or deadline, a name, a status, an approval, or that someone did, said, sent, agreed to or asked for something. Sums and rates the sources do not give count. Quote the words from the suggestion and say in a few words what the sources say instead, or that they say nothing. What the suggestion proposes to do next is not a statement. Answer with an empty list when the sources state everything.',
     'output_schema': { name: 'Unsupported', schema: { type: 'object', properties: { unsupported: { type: 'array', items: { type: 'string' } } }, required: ['unsupported'] } } });
   const outcome = answer.outcome;
-  return { key: i.dedupKey, unsupported: outcome.status === 'completed' ? (outcome.result as { unsupported: string[] }).unsupported : [outcome.reason] };
+  return { key, unsupported: outcome.status === 'completed' ? (outcome.result as { unsupported: string[] }).unsupported : [outcome.reason] };
 })).filter((x) => !('unsupported' in x) || x.unsupported.length !== 0), reviews: [] };
 ```
 
-The answer lists only the suggestions with a problem; a suggestion not listed passed. `unsupported` is what a suggestion states that its items don't. For each entry: when another item you read does state it, add that item to the suggestion's `about`; otherwise take the statement out, or word it as the open question it is ("not yet confirmed", "no date given"). Fix every listed suggestion with `suggestion.rewrite` in one program, and retire one left with nothing to say. Then run the check again with only the keys you rewrote, and repeat until it lists nothing, three checks at most. Then stop with one short line.
+The answer lists only the suggestions with a problem; one not listed passed. `unsupported` is what a suggestion states that its items don't. For each entry: when another item you read does state it, add that item to the suggestion's `about`; otherwise take the statement out, or word it as the open question it is ("not yet confirmed", "no date given"). Fix every listed suggestion with `suggestion.rewrite` in one program, and retire one left with nothing to say. Then run the check again with only the keys you rewrote, and repeat until it lists nothing, three checks at most. Then stop with one short line.

@@ -13,12 +13,13 @@ import type { CallRecordDurationMs } from './callRecordDurationMs';
 import type { CallRecordEgressId } from './callRecordEgressId';
 import type { CallRecordEndedAt } from './callRecordEndedAt';
 import type { CallRecordGuest } from './callRecordGuest';
+import type { CallRecordingPart } from './callRecordingPart';
 import type { CallRecordParticipant } from './callRecordParticipant';
 import type { CallRecordRecordingPreviewUrl } from './callRecordRecordingPreviewUrl';
 import type { CallRecordRecordingStartedAt } from './callRecordRecordingStartedAt';
+import type { CallRecordRecordingStoppedAt } from './callRecordRecordingStoppedAt';
 import type { CallRecordRecordingUrl } from './callRecordRecordingUrl';
 import type { CallRecordRoomName } from './callRecordRoomName';
-import type { CallRecordSession } from './callRecordSession';
 import type { CallRecordSourceProperty } from './callRecordSourceProperty';
 import type { CallRecordStatus } from './callRecordStatus';
 import type { CallRecordSummary } from './callRecordSummary';
@@ -57,6 +58,16 @@ on standalone meeting calls, never on channel calls. */
   isActive: boolean;
   /** Macro-account participants (both active and historic). */
   participants: CallRecordParticipant[];
+  /** Whether the call's owner recorded it. When false, no recording,
+transcript or AI summary was made. Imported calls are always true. */
+  recordingEnabled: boolean;
+  /** The recorded stretches of a call whose owner stopped and resumed its
+recording, or of a scheduled meeting that emptied and was rejoined
+before its end (one or more per session), in order, each with its own
+file; what was said between them was not recorded. Empty for a call
+never stopped or resumed: its one recording is `recording_url`, which
+is also part 0's file. */
+  recordingParts: CallRecordingPart[];
   /** Presigned URL for the call recording preview image, if available. */
   recordingPreviewUrl?: CallRecordRecordingPreviewUrl;
   /** When the egress recording actually began. `None` until the
@@ -64,15 +75,13 @@ on standalone meeting calls, never on channel calls. */
 `started_at`). Frontend should anchor transcript-to-audio sync to
 this value when present, falling back to `started_at` otherwise. */
   recordingStartedAt?: CallRecordRecordingStartedAt;
+  /** When the call's owner stopped its recording partway through, if they
+did and it stayed stopped. The recording and transcript end there. */
+  recordingStoppedAt?: CallRecordRecordingStoppedAt;
   /** Presigned URL for the call recording, if available. */
   recordingUrl?: CallRecordRecordingUrl;
   /** The RTC room name. `None` for imported calls, which never had a room. */
   roomName?: CallRecordRoomName;
-  /** The call's RTC sessions in order, once archived. One, unless a
-scheduled meeting emptied and was rejoined before its end. Empty while
-the call is live, for imported calls, and in list contexts. The
-top-level recording fields describe the first session. */
-  sessions: CallRecordSession[];
   /** Whether the call is shared with the creator's team. While the call is
 live this is the pending toggle applied at archive; afterwards it
 mirrors `team_share_access_level`. */

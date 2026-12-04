@@ -2,9 +2,9 @@ import {
   dismissIncomingCallEverywhere,
   useVisibleIncomingCalls,
 } from '@app/features/block-call/sidebar/incoming-calls';
+import { t } from '@app/lib/i18n';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { getMeetingPath, getMeetingShareToken } from '@channel/Call/call-link';
-import { joinChannelCall } from '@channel/Call/join-channel-call';
 import { openChannelCallTab } from '@channel/Call/open-channel-call-tab';
 import { DebugSuspense } from '@channel/DebugSuspense';
 import { toast } from '@core/component/Toast/Toast';
@@ -33,10 +33,10 @@ async function selectChannelCall(call: {
 }) {
   if (call.joined) return openChannelCallTab(call.channelId);
   try {
-    await joinChannelCall(call.channelId, { kind: 'join', callId: call.id });
+    await openChannelCallTab(call.channelId, { callId: call.id });
   } catch (error) {
-    console.error('Failed to join call', error);
-    toast.failure('Failed to join call');
+    console.error('Failed to open call', error);
+    toast.failure(t('calls.openFailed'));
   }
 }
 

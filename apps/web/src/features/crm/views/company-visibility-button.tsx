@@ -11,6 +11,7 @@ import {
 export function CompanyVisibilityButton(props: {
   companyId: string;
   grouped?: boolean;
+  labelled?: boolean;
   identity?: boolean;
 }) {
   const context = useCrmContext();
@@ -26,6 +27,7 @@ export function CompanyVisibilityButton(props: {
           name={current().name}
           hidden={current().hidden}
           grouped={props.grouped}
+          labelled={props.labelled}
           canManage={isAdmin()}
           pending={mutation.isPending}
           onChange={(hidden, success, failure) =>

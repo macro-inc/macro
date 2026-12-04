@@ -15,9 +15,6 @@ use models_permissions::share_permission::team_share::{
 };
 use uuid::Uuid;
 
-mod sessions;
-pub use sessions::CallRecordSession;
-
 /// Represents an active call in a channel.
 #[derive(Debug, Clone)]
 pub struct Call {
@@ -88,6 +85,9 @@ pub struct ArchivedCall {
     /// archived. Teardown stops this one: a recorder attached later finds the
     /// session ended and stops itself.
     pub egress_id: Option<String>,
+    /// Whether the recorder had already finished and its file was stored
+    /// before the call was archived, e.g. because its owner stopped it.
+    pub recording_ready: bool,
     /// Macro accounts that joined the call over its lifetime, once each.
     pub participants: Vec<String>,
     /// Whether the call's discussion is a thread in its channel.
@@ -137,6 +137,193 @@ pub struct CallTokenResponse {
     pub room_name: String,
     /// The RTC server URL for the frontend SDK to connect to.
     pub server_url: String,
+    /// Whether the call is recorded and transcribed, so the client can say so
+    /// for as long as the participant is in it.
+    pub recording_enabled: bool,
+    /// Whether this participant must agree to be recorded before their
+    /// microphone, camera or screen is published. Only on a recorded call
+    /// whose owner asked for it, and never for the owner.
+    pub consent_required: bool,
+    /// Whether this participant may stop the recording: the call's owner,
+    /// while the call is recorded.
+    pub can_stop_recording: bool,
+    /// Whether the call's owner stopped its recording and it may resume:
+    /// nothing is recorded now, and `recording_enabled` is false.
+    pub recording_stopped: bool,
+    /// Whether this participant may resume the stopped recording: the call's
+    /// owner, while it is stopped.
+    pub can_resume_recording: bool,
+}
+
+/// A person's recording choices for the calls they own: channel calls they
+/// start and meetings they organize. Each call keeps the choices its owner
+/// had when it started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingSettings {
+    /// Record and transcribe calls. Off starts no recording, transcript or
+    /// AI summary.
+    pub recording_enabled: bool,
+    /// Ask everyone else who joins to agree to be recorded before their
+    /// microphone, camera or screen is published. Has no effect while
+    /// recording is off.
+    pub require_consent: bool,
+}
+
+impl Default for CallRecordingSettings {
+    /// Calls are recorded, and nobody is asked, as before the setting.
+    fn default() -> Self {
+        Self {
+            recording_enabled: true,
+            require_consent: false,
+        }
+    }
+}
+
+impl CallRecordingSettings {
+    /// Whether someone other than the owner must agree before publishing.
+    pub fn asks_consent(&self) -> bool {
+        self.recording_enabled && self.require_consent
+    }
+}
+
+/// A live call's recording: the choices it started with, whether its owner
+/// has stopped it now, and the stretches recorded so far.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallRecordingState {
+    /// The owner's choices when the call started.
+    pub settings: CallRecordingSettings,
+    /// When the owner stopped the recording and transcription, while it is
+    /// stopped; `None` while it records.
+    pub stopped_at: Option<DateTime<Utc>>,
+    /// The recorded stretches, in order, once the owner has stopped the
+    /// recording at least once. Empty for a call never stopped: it has been
+    /// recorded since it started.
+    pub periods: Vec<RecordingPeriod>,
+}
+
+/// One stretch of a call that was recorded: from its start until the owner
+/// stopped it, or on while `stopped_at` is `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordingPeriod {
+    /// When the stretch started: the call's start, or a resume.
+    pub started_at: DateTime<Utc>,
+    /// When it stopped; `None` while it records.
+    pub stopped_at: Option<DateTime<Utc>>,
+}
+
+impl From<CallRecordingSettings> for CallRecordingState {
+    /// A call that started with these choices and was never stopped.
+    fn from(settings: CallRecordingSettings) -> Self {
+        Self {
+            settings,
+            stopped_at: None,
+            periods: Vec::new(),
+        }
+    }
+}
+
+impl CallRecordingState {
+    /// Whether the call is recorded and transcribed right now.
+    pub fn is_recording(&self) -> bool {
+        self.settings.recording_enabled && self.stopped_at.is_none()
+    }
+
+    /// Whether the owner stopped the recording and it may resume.
+    pub fn is_stopped(&self) -> bool {
+        self.settings.recording_enabled && self.stopped_at.is_some()
+    }
+
+    /// Whether someone other than the owner must agree before publishing.
+    /// Not while the recording is stopped: nothing is recorded to agree to.
+    pub fn asks_consent(&self) -> bool {
+        self.settings.asks_consent() && self.stopped_at.is_none()
+    }
+
+    /// Whether a transcript segment said from `started_at` to `ended_at`
+    /// belongs to a recorded stretch of the call. Nothing said while the
+    /// recording was stopped is kept, including a segment that began in the
+    /// gap and ended after a resume.
+    pub fn transcribes(&self, started_at: DateTime<Utc>, ended_at: DateTime<Utc>) -> bool {
+        if !self.settings.recording_enabled {
+            return false;
+        }
+        if self.periods.is_empty() {
+            return self.stopped_at.is_none_or(|stopped| ended_at <= stopped);
+        }
+        self.periods.iter().any(|period| {
+            period.started_at <= started_at
+                && period.stopped_at.is_none_or(|stopped| ended_at <= stopped)
+        })
+    }
+}
+
+/// A live call whose recording was just marked stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoppedCallRecording {
+    /// When the recording stopped: this stop's first time, however often it
+    /// is asked before a resume.
+    pub stopped_at: DateTime<Utc>,
+    /// The recorder of the stretch that stopped, if one was attached.
+    pub egress_id: Option<String>,
+}
+
+/// A live call's recording after its owner asked to resume it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResumedCallRecording {
+    /// The recording was stopped and records again from now, in a new part.
+    Resumed(RecordingPartStarted),
+    /// It was already recording (resumed before): the part that records now.
+    AlreadyRecording(RecordingPartStarted),
+    /// It was never stopped, so there is nothing to resume.
+    NeverStopped,
+}
+
+/// A resumed part's recorder finished and its file is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordingPartFile {
+    /// The part's call.
+    pub call_id: Uuid,
+    /// Whether the call is archived already.
+    pub archived: bool,
+    /// The archived call's channel.
+    pub channel_id: Option<Uuid>,
+}
+
+/// The part a resumed recording records into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordingPartStarted {
+    /// The part's index; part 0 is the stretch from the call's start.
+    pub part_index: i16,
+    /// When the part started: the resume.
+    pub started_at: DateTime<Utc>,
+    /// Its recorder, once one is attached.
+    pub egress_id: Option<String>,
+}
+
+/// The answer to resuming a call's recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingResumed {
+    /// The call whose recording resumed.
+    pub call_id: Uuid,
+    /// When it resumed. What was said while it was stopped is not recorded,
+    /// transcribed or summarized.
+    pub resumed_at: DateTime<Utc>,
+}
+
+/// The answer to stopping a call's recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingStopped {
+    /// The call whose recording stopped.
+    pub call_id: Uuid,
+    /// When it stopped. The recording, transcript and AI summary cover only
+    /// the call before this.
+    pub stopped_at: DateTime<Utc>,
 }
 
 /// Options for an authenticated call join.
@@ -668,6 +855,32 @@ pub struct CallRecordGuest {
     pub left_at: Option<DateTime<Utc>>,
 }
 
+/// One recorded stretch of a call whose owner stopped and resumed its
+/// recording, or of a scheduled meeting rejoined before its end: from the
+/// call's start, a resume or a later session's start, until a stop or the
+/// session's end. Each part has its own file.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingPart {
+    /// The part's place in the call, from 0.
+    pub index: i16,
+    /// When the stretch started.
+    pub started_at: DateTime<Utc>,
+    /// When the owner stopped it or the call ended; `None` while it records.
+    pub stopped_at: Option<DateTime<Utc>>,
+    /// When its recorder began capturing: the file's time 0, for transcript
+    /// sync. Falls back to `started_at` when unknown.
+    pub recording_started_at: Option<DateTime<Utc>>,
+    /// Its file's S3 object key, once the recorder finished (internal).
+    #[serde(skip_serializing)]
+    pub recording_key: Option<String>,
+    /// Presigned URL for the part's file, once it is ready. Left out for an
+    /// agent's program, which reads it through
+    /// `GET /call/record/{id}/recording?part={index}`.
+    pub recording_url: Option<String>,
+}
+
 /// Full record of a call, unifying rows from `calls` (active) and
 /// `call_records` (archived) into a single response shape.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -726,6 +939,19 @@ pub struct CallRecord {
     pub share_with_team: bool,
     /// Whether the call is currently active (from `calls` table).
     pub is_active: bool,
+    /// Whether the call's owner recorded it. When false, no recording,
+    /// transcript or AI summary was made. Imported calls are always true.
+    pub recording_enabled: bool,
+    /// When the call's owner stopped its recording partway through, if they
+    /// did and it stayed stopped. The recording and transcript end there.
+    pub recording_stopped_at: Option<DateTime<Utc>>,
+    /// The recorded stretches of a call whose owner stopped and resumed its
+    /// recording, or of a scheduled meeting that emptied and was rejoined
+    /// before its end (one or more per session), in order, each with its own
+    /// file; what was said between them was not recorded. Empty for a call
+    /// never stopped or resumed: its one recording is `recording_url`, which
+    /// is also part 0's file.
+    pub recording_parts: Vec<CallRecordingPart>,
     /// Viewer-relative call status when fetched in the context of a specific user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<CallStatus>,
@@ -748,11 +974,6 @@ pub struct CallRecord {
     /// External provenance for calls imported from another provider; `None`
     /// for calls recorded in Macro.
     pub source: Option<CallRecordSource>,
-    /// The call's RTC sessions in order, once archived. One, unless a
-    /// scheduled meeting emptied and was rejoined before its end. Empty while
-    /// the call is live, for imported calls, and in list contexts. The
-    /// top-level recording fields describe the first session.
-    pub sessions: Vec<CallRecordSession>,
 }
 
 /// Where an imported call came from.
@@ -771,6 +992,8 @@ pub struct CallRecordSource {
 pub struct DeletedCallRecordStorageKeys {
     /// S3 object key for the MP4 recording, without the `calls/` prefix.
     pub recording_key: Option<String>,
+    /// The files of the recording's later parts, after a resume.
+    pub part_recording_keys: Vec<String>,
     /// Stored S3 object key/path for the preview image.
     pub preview_key: Option<String>,
 }

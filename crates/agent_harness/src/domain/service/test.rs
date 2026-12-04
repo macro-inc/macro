@@ -7,6 +7,7 @@ mod coding_preferences;
 mod command_workers;
 mod external_mcp;
 mod external_replies;
+mod fanout;
 mod followers;
 mod idle_release;
 mod notifications;
@@ -15,6 +16,7 @@ mod permission_refresh;
 mod presentation;
 mod quota;
 mod runtime_access;
+mod runtime_credential;
 mod user_cleanup;
 mod warm;
 
@@ -74,7 +76,6 @@ use crate::testing::helpers::agent::FakeAgent;
 use crate::testing::helpers::announcer::AnnouncerMock;
 use crate::testing::helpers::containers::{ContainerMock, ContainerSender, MockContainerManager};
 use crate::testing::helpers::egress::{EgressProvisionerMock, test_egress};
-use crate::testing::helpers::mentions::PromptMentionsMock;
 use crate::testing::helpers::notifier::NotifierMock;
 use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::ReplicaId;
@@ -82,6 +83,14 @@ use agent_session::domain::ports::{NoOpAgentSessionNameGenerator, NoOpTurnObserv
 use agent_session::domain::ports::{
     OpenExternalAgentSession, OpenManagedSession, SessionOpener as _,
 };
+
+/// Funding that admits all session work and knows no keys.
+fn admitting_funding() -> agent_api_keys::domain::SessionFunding {
+    agent_api_keys::domain::SessionFunding::new(
+        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        Arc::new(ai_billing::DisabledAiAdmissionService),
+    )
+}
 
 fn sender() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("asker@example.com").expect("a valid user id")
@@ -289,7 +298,7 @@ type TestHarness = AgentHarnessService<
     AgentSessionServiceImpl<
         InMemoryAgentSessionRepo,
         FoldedMessageService<InMemoryAgentSessionRepo>,
-        NoOpRealtime,
+        FollowersAtPublish,
     >,
     MockContainerManager,
     AnnouncerMock,
@@ -298,7 +307,6 @@ type TestHarness = AgentHarnessService<
     PromptComposerMock,
     EgressProvisionerMock,
     RecordingLifecyclePublisher,
-    PromptMentionsMock,
     NotifierMock,
 >;
 
@@ -415,6 +423,14 @@ impl agent_session::domain::ports::SessionTurnObserver for SignallingTurnObserve
     fn runtime_closed(&self, id: AgentSessionId) {
         agent_session::domain::ports::SessionTurnObserver::runtime_closed(&self.harness, id);
     }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        agent_session::domain::ports::SessionTurnObserver::runtime_credential(
+            &self.harness,
+            id,
+            stale,
+        );
+    }
 }
 
 /// The test's half of [`SignallingTurnObserver`], plus the lifecycle facts
@@ -423,6 +439,56 @@ struct TurnSignals {
     ended: mpsc::UnboundedReceiver<AgentSessionId>,
     lifecycle: RecordingLifecyclePublisher,
     notifier: NotifierMock,
+    published: FollowersAtPublish,
+}
+
+/// A session and who followed it when one of its updates was published.
+type FollowersAtUpdate = (AgentSessionId, Vec<MacroUserIdStr<'static>>);
+
+/// Session realtime that records, for each session update it publishes, who followed the session
+/// at that moment: what a viewer's list re-read of the session would find.
+#[derive(Clone)]
+struct FollowersAtPublish {
+    repo: InMemoryAgentSessionRepo,
+    seen: Arc<Mutex<Vec<FollowersAtUpdate>>>,
+}
+
+impl FollowersAtPublish {
+    fn new(repo: InMemoryAgentSessionRepo) -> Self {
+        Self {
+            repo,
+            seen: Arc::default(),
+        }
+    }
+
+    /// Followers of `session` at each of its updates so far, in order.
+    fn followers_at_updates(&self, session: AgentSessionId) -> Vec<Vec<MacroUserIdStr<'static>>> {
+        self.seen
+            .lock()
+            .expect("published updates lock")
+            .iter()
+            .filter(|(id, _)| *id == session)
+            .map(|(_, followers)| followers.clone())
+            .collect()
+    }
+}
+
+impl agent_session::domain::ports::AgentSessionRealtime for FollowersAtPublish {
+    async fn publish(
+        &self,
+        _event: agent_session::domain::model::LogAppended,
+    ) -> Result<(), rootcause::Report> {
+        Ok(())
+    }
+
+    async fn publish_updated(&self, session: AgentSessionId) -> Result<(), rootcause::Report> {
+        let followers = self.repo.followers(session);
+        self.seen
+            .lock()
+            .expect("published updates lock")
+            .push((session, followers));
+        Ok(())
+    }
 }
 
 impl TurnSignals {
@@ -468,20 +534,7 @@ fn harness_with_signals(
     prompt_context: PromptContextMock,
     prompt_composer: PromptComposerMock,
 ) -> (TestBench, TurnSignals) {
-    harness_with_mentions(prompt_context, prompt_composer, PromptMentionsMock::new())
-}
-
-fn harness_with_mentions(
-    prompt_context: PromptContextMock,
-    prompt_composer: PromptComposerMock,
-    mentions: PromptMentionsMock,
-) -> (TestBench, TurnSignals) {
-    harness_with_policies_and_mentions(
-        prompt_context,
-        prompt_composer,
-        KindDefaultPolicies,
-        mentions,
-    )
+    harness_with_policy(prompt_context, prompt_composer, KindDefaultPolicies)
 }
 
 fn harness_with_policy(
@@ -489,26 +542,11 @@ fn harness_with_policy(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
 ) -> (TestBench, TurnSignals) {
-    harness_with_policies_and_mentions(
-        prompt_context,
-        prompt_composer,
-        permission_policies,
-        PromptMentionsMock::new(),
-    )
-}
-
-fn harness_with_policies_and_mentions(
-    prompt_context: PromptContextMock,
-    prompt_composer: PromptComposerMock,
-    permission_policies: impl crate::domain::ports::PermissionPolicySource,
-    mentions: PromptMentionsMock,
-) -> (TestBench, TurnSignals) {
     harness_with_ports(
         prompt_context,
         prompt_composer,
         permission_policies,
         HarnessDefaultCodingAgents,
-        mentions,
         EgressProvisionerMock::new(),
     )
 }
@@ -520,7 +558,6 @@ fn harness_with_egress(egress: EgressProvisionerMock) -> (TestBench, TurnSignals
         PromptComposerMock::default(),
         KindDefaultPolicies,
         HarnessDefaultCodingAgents,
-        PromptMentionsMock::new(),
         egress,
     )
 }
@@ -531,7 +568,6 @@ fn harness_with_coding_choice(chosen: bool) -> (TestBench, TurnSignals) {
         PromptComposerMock::default(),
         KindDefaultPolicies,
         ChosenCodingAgents(chosen),
-        PromptMentionsMock::new(),
         EgressProvisionerMock::new(),
     )
 }
@@ -541,7 +577,6 @@ fn harness_with_ports(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
     coding_agents: impl crate::domain::ports::CodingAgentSource,
-    mentions: PromptMentionsMock,
     egress: EgressProvisionerMock,
 ) -> (TestBench, TurnSignals) {
     harness_with_ports_and_journal(
@@ -549,7 +584,6 @@ fn harness_with_ports(
         prompt_composer,
         permission_policies,
         coding_agents,
-        mentions,
         egress,
         None,
     )
@@ -560,7 +594,6 @@ fn harness_with_ports_and_journal(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
     coding_agents: impl crate::domain::ports::CodingAgentSource,
-    mentions: PromptMentionsMock,
     egress: EgressProvisionerMock,
     journal: Option<Arc<dyn crate::domain::conversation_turns::ConversationTurnStore>>,
 ) -> (TestBench, TurnSignals) {
@@ -569,7 +602,6 @@ fn harness_with_ports_and_journal(
         prompt_composer,
         permission_policies,
         coding_agents,
-        mentions,
         egress,
         journal,
         None,
@@ -587,7 +619,6 @@ fn harness_with_journal_and_policy(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
     coding_agents: impl crate::domain::ports::CodingAgentSource,
-    mentions: PromptMentionsMock,
     egress: EgressProvisionerMock,
     journal: Option<Arc<dyn crate::domain::conversation_turns::ConversationTurnStore>>,
     policy: Option<Arc<dyn crate::domain::conversations::ConversationPolicy>>,
@@ -605,12 +636,13 @@ fn harness_with_journal_and_policy(
     // the session service, everything else from the harness.
     let lifecycle = RecordingLifecyclePublisher::new();
     let notifier = NotifierMock::new();
+    let published = FollowersAtPublish::new(repo.clone());
     let service = AgentHarnessService::new(
         policy,
         AgentSessionServiceImpl::new(
             repo.clone(),
             FoldedMessageService::new(repo.clone()),
-            NoOpRealtime,
+            published.clone(),
             NoOpAgentSessionNameGenerator,
             turn_observer.clone(),
             Arc::new(lifecycle.clone()),
@@ -642,9 +674,9 @@ fn harness_with_journal_and_policy(
         ),
         lifecycle.clone(),
         crate::domain::pending::PendingCommands::new(),
-        mentions,
         notifier.clone(),
-    );
+    )
+    .with_session_funding(admitting_funding());
     let service = match journal {
         Some(journal) => service.with_conversation_turns(journal),
         None => service,
@@ -665,6 +697,7 @@ fn harness_with_journal_and_policy(
             ended: ended_rx,
             lifecycle,
             notifier,
+            published,
         },
     )
 }
@@ -703,8 +736,8 @@ fn harness_sharing_repo_with_bindings(
         None,
         AgentSessionServiceImpl::new(
             repo.clone(),
-            FoldedMessageService::new(repo),
-            NoOpRealtime,
+            FoldedMessageService::new(repo.clone()),
+            FollowersAtPublish::new(repo),
             NoOpAgentSessionNameGenerator,
             turn_observer.clone(),
             Arc::new(lifecycle),
@@ -727,9 +760,9 @@ fn harness_sharing_repo_with_bindings(
         }),
         RecordingLifecyclePublisher::new(),
         crate::domain::pending::PendingCommands::new(),
-        PromptMentionsMock::new(),
         NotifierMock::new(),
-    );
+    )
+    .with_session_funding(admitting_funding());
     turn_observer.bind(NoOpTurnObserver);
     service
 }
@@ -3406,9 +3439,9 @@ async fn a_managed_session_opens_as_the_managed_default_bot() {
         .with_managed_bot(inmem_bot),
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
-        crate::domain::ports::NoPromptMentions,
         crate::domain::ports::NoopAgentSessionNotifier,
-    );
+    )
+    .with_session_funding(admitting_funding());
 
     let session = service
         .open_managed_session(agent_session::domain::ports::OpenManagedSession {
@@ -3987,9 +4020,9 @@ async fn commands_for_a_peer_managed_session_forward_through_redis() {
         },
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
-        crate::domain::ports::NoPromptMentions,
         crate::domain::ports::NoopAgentSessionNotifier,
-    );
+    )
+    .with_session_funding(admitting_funding());
 
     service
         .execute(id, HarnessCommand::Delete)
@@ -4041,9 +4074,9 @@ async fn unmanaged_external_session_forwards_to_its_remote_harness() {
         },
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
-        crate::domain::ports::NoPromptMentions,
         crate::domain::ports::NoopAgentSessionNotifier,
-    );
+    )
+    .with_session_funding(admitting_funding());
     let session = service
         .open_external_session(open_external_request("/srv/agent"))
         .await
@@ -4175,135 +4208,30 @@ mod lifecycle_events {
         );
     }
 
+    /// A person named in a prompt is who the agent should work with, not
+    /// someone to tell: the mention reaches the agent and notifies nobody.
     #[tokio::test]
-    async fn a_prompt_naming_others_publishes_mentioned_without_its_author() {
-        let mentions = PromptMentionsMock::new();
-        let reviewer = MacroUserIdStr::try_from_email("reviewer@macro.com").unwrap();
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions.clone(),
-        );
+    async fn a_prompt_naming_someone_reaches_the_agent_and_notifies_nobody() {
+        let ((service, _, containers, _, _), turns) =
+            harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
         let id = AgentSessionId::new();
-        let _container = live_session(&service, &containers, id).await;
+        let container = live_session(&service, &containers, id).await;
         turns.lifecycle_published(4).await;
-        // The author names themself and a reviewer; only the reviewer is news.
-        mentions.mentions(vec![staff_sender(), reviewer.clone()]);
+        let notified_before = turns.notifier.notified().len();
+        let prompt = r#"Find time with <m-user-mention>{"userId":"macro|reviewer@macro.com"}</m-user-mention>"#;
 
-        service
-            .execute(
-                id,
-                HarnessCommand::Deliver(forward_message("@reviewer look")),
-            )
-            .await
-            .expect("the prompt is accepted");
-        turns.lifecycle_published(6).await;
-
-        let events = turns.lifecycle();
-        let origin = forward_message("")
-            .announce
-            .expect("a channel prompt announces");
-        assert!(
-            matches!(
-                &events[4..6],
-                [Lifecycle::Mentioned(mentioned), Lifecycle::TurnStarted(_)]
-                    if mentioned.identity.session_id == id
-                        && mentioned.mentioned_by == Some(staff_sender())
-                        && mentioned.mentioned == vec![reviewer.clone()]
-                        && mentioned.origin_message_id == Some(origin.message_id)
-            ),
-            "mentioned is published on accept, before the turn starts: {events:#?}"
-        );
-        assert_eq!(
-            mentions.prompts().last(),
-            Some(&"@reviewer look".to_owned())
-        );
-        // The channel message that carried the prompt already notified the
-        // reviewer of the mention; the session does not tell them twice.
-        let notified = turns.notifier.notified();
-        assert!(
-            !notified
-                .iter()
-                .any(|notification| matches!(notification, PlannedNotification::Mentioned(_))),
-            "no mention notification for a prompt posted as a message: {notified:#?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_prompt_from_the_session_view_notifies_the_people_it_names() {
-        let mentions = PromptMentionsMock::new();
-        let reviewer = MacroUserIdStr::try_from_email("reviewer@macro.com").unwrap();
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions.clone(),
-        );
-        let id = AgentSessionId::new();
-        let _container = live_session(&service, &containers, id).await;
-        turns.lifecycle_published(4).await;
-        mentions.mentions(vec![reviewer.clone()]);
-
-        // Typed into the session view: no message spoke for it anywhere.
+        // Typed into the session view by someone who can edit it.
         service
             .execute(
                 id,
                 HarnessCommand::Deliver(DeliverAction::prompt(
-                    AgentAction::prompt("@reviewer look"),
+                    AgentAction::prompt(prompt),
                     Some(staff_sender()),
                     None,
                 )),
             )
             .await
             .expect("the prompt is accepted");
-        turns.lifecycle_published(6).await;
-
-        let events = turns.lifecycle();
-        assert!(
-            matches!(
-                &events[4..6],
-                [Lifecycle::Mentioned(mentioned), Lifecycle::TurnStarted(_)]
-                    if mentioned.mentioned == vec![reviewer.clone()]
-                        && mentioned.origin_message_id.is_none()
-            ),
-            "mentioned is published without an origin message: {events:#?}"
-        );
-        // Beside whatever the first turn settled with: exactly one mention.
-        let notified = turns.notifier.notified();
-        let mentions_sent: Vec<_> = notified
-            .iter()
-            .filter_map(|notification| match notification {
-                PlannedNotification::Mentioned(notify) => Some(notify),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            matches!(
-                mentions_sent.as_slice(),
-                [notify]
-                    if notify.recipients == vec![reviewer.clone()]
-                        && notify.metadata.session.session_id == id.as_uuid()
-            ),
-            "one mention notification for the reviewer: {notified:#?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_prompt_naming_only_its_author_publishes_nothing() {
-        let mentions = PromptMentionsMock::new();
-        mentions.mentions(vec![staff_sender()]);
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions,
-        );
-        let id = AgentSessionId::new();
-        let _container = live_session(&service, &containers, id).await;
-        turns.lifecycle_published(4).await;
-
-        service
-            .execute(id, HarnessCommand::Deliver(forward_message("note to self")))
-            .await
-            .expect("the prompt is accepted");
         turns.lifecycle_published(5).await;
 
         assert!(
@@ -4311,42 +4239,18 @@ mod lifecycle_events {
                 turns.lifecycle().as_slice(),
                 [.., Lifecycle::TurnStarted(_)]
             ),
-            "no mentioned event: {:#?}",
-            turns.lifecycle()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_mention_lookup_failure_never_holds_up_the_prompt() {
-        let mentions = PromptMentionsMock::new();
-        mentions.fails("lexical service unreachable");
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions,
-        );
-        let id = AgentSessionId::new();
-        let container = live_session(&service, &containers, id).await;
-        turns.lifecycle_published(4).await;
-
-        service
-            .execute(id, HarnessCommand::Deliver(forward_message("@someone")))
-            .await
-            .expect("the prompt is accepted despite the failure");
-        turns.lifecycle_published(5).await;
-
-        assert!(
-            matches!(
-                turns.lifecycle().as_slice(),
-                [.., Lifecycle::TurnStarted(_)]
-            ),
-            "the turn starts and nothing about mentions is published: {:#?}",
+            "the prompt starts a turn and publishes nothing about who it names: {:#?}",
             turns.lifecycle()
         );
         assert_eq!(
-            prompts(&container.agent()).len(),
-            2,
-            "the prompt reached the agent"
+            turns.notifier.notified().len(),
+            notified_before,
+            "nobody is notified on accepting the prompt"
+        );
+        assert_eq!(
+            prompts(&container.agent()).last(),
+            Some(&vec![ContentBlock::from(prompt)]),
+            "the agent reads the mention"
         );
     }
 

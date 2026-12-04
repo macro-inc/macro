@@ -1,0 +1,223 @@
+//! [`RuntimeUpdates`] for [`FakeRepo`]: requests in memory, leased by one
+//! holder at a time, with the Postgres adapter's stamp rules.
+
+use chrono::{DateTime, Duration, Utc};
+use uuid::Uuid;
+
+use super::{FakeError, FakeRepo, now};
+use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::runtime_update::{
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress, RuntimeUpdates,
+};
+
+/// One stored request and its timing stamps.
+#[derive(Clone)]
+pub struct StoredRuntimeUpdate {
+    /// Request id; newer requests have larger ids.
+    pub id: Uuid,
+    /// The computer it updates.
+    pub computer: ComputerId,
+    /// The bundle it installs.
+    pub bundle: RuntimeBundle,
+    /// Upper bound on retries.
+    pub deadline: DateTime<Utc>,
+    /// The lease's holder, if claimed.
+    pub lease_holder: Option<Uuid>,
+    /// The terminal outcome.
+    pub outcome: Option<RuntimeUpdateOutcome>,
+    /// The runtime it replaced.
+    pub from_version: Option<String>,
+    /// When the fence went up.
+    pub fenced_at: Option<DateTime<Utc>>,
+    /// When the agent's restart began.
+    pub restarted_at: Option<DateTime<Utc>>,
+    /// When the agent reported online again.
+    pub back_online_at: Option<DateTime<Utc>>,
+}
+
+impl StoredRuntimeUpdate {
+    /// A pending, unclaimed request due 65 minutes after [`now`].
+    pub fn pending(id: Uuid, computer: ComputerId, bundle: RuntimeBundle) -> Self {
+        Self {
+            id,
+            computer,
+            bundle,
+            deadline: now() + Duration::minutes(65),
+            lease_holder: None,
+            outcome: None,
+            from_version: None,
+            fenced_at: None,
+            restarted_at: None,
+            back_online_at: None,
+        }
+    }
+}
+
+impl FakeRepo {
+    fn leased_runtime_update<Out>(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+        change: impl FnOnce(&mut StoredRuntimeUpdate) -> Out,
+    ) -> Option<Out> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        updates
+            .iter_mut()
+            .find(|update| {
+                update.id == id && update.lease_holder == Some(holder) && update.outcome.is_none()
+            })
+            .map(change)
+    }
+}
+
+impl RuntimeUpdates for FakeRepo {
+    type Err = FakeError;
+
+    async fn request_runtime_update(
+        &self,
+        computer: ComputerId,
+        bundle: &RuntimeBundle,
+    ) -> Result<Option<Uuid>, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        if updates
+            .iter()
+            .any(|update| update.computer == computer && update.outcome.is_none())
+        {
+            return Ok(None);
+        }
+        let id = Uuid::now_v7();
+        updates.push(StoredRuntimeUpdate::pending(id, computer, bundle.clone()));
+        Ok(Some(id))
+    }
+
+    async fn runtime_update_outcome(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<RuntimeUpdateOutcome>, FakeError> {
+        let updates = self.runtime_updates.lock().unwrap();
+        let update = updates
+            .iter()
+            .find(|update| update.id == id)
+            .ok_or(FakeError::Storage)?;
+        Ok(update.outcome)
+    }
+
+    async fn claim_runtime_update(
+        &self,
+        holder: Uuid,
+        _lease: Duration,
+        _hosts: &[HostId],
+    ) -> Result<Option<RuntimeUpdate>, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let Some(update) = updates
+            .iter_mut()
+            .find(|update| update.outcome.is_none() && update.lease_holder.is_none())
+        else {
+            return Ok(None);
+        };
+        update.lease_holder = Some(holder);
+        Ok(Some(RuntimeUpdate {
+            id: update.id,
+            computer: update.computer,
+            bundle: update.bundle.clone(),
+            deadline: update.deadline,
+            attempted: false,
+        }))
+    }
+
+    async fn defer_runtime_update_settlement(
+        &self,
+        _holder: Uuid,
+        _id: Uuid,
+    ) -> Result<bool, FakeError> {
+        Ok(false)
+    }
+
+    async fn record_runtime_update_progress(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+        progress: &RuntimeUpdateProgress,
+        at: DateTime<Utc>,
+    ) -> Result<bool, FakeError> {
+        if self
+            .fail_runtime_update_stamps
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(FakeError::Storage);
+        }
+        let stamped = self
+            .leased_runtime_update(holder, id, |update| match progress {
+                RuntimeUpdateProgress::Replacing(version) => {
+                    update.from_version = Some(version.clone());
+                }
+                RuntimeUpdateProgress::Fenced => {
+                    update.fenced_at = Some(at);
+                    update.restarted_at = None;
+                    update.back_online_at = None;
+                }
+                RuntimeUpdateProgress::Restarted => {
+                    update.restarted_at = Some(at);
+                    update.back_online_at = None;
+                }
+            })
+            .is_some();
+        self.runtime_update_stamped.notify_one();
+        Ok(stamped)
+    }
+
+    async fn runtime_update_back_online(
+        &self,
+        computer: ComputerId,
+        at: DateTime<Utc>,
+    ) -> Result<Option<RuntimeUpdateDowntime>, FakeError> {
+        if self
+            .fail_runtime_update_stamps
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(FakeError::Storage);
+        }
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let Some(newest) = updates
+            .iter_mut()
+            .filter(|update| update.computer == computer)
+            .max_by_key(|update| update.id)
+        else {
+            return Ok(None);
+        };
+        let Some(restarted_at) = newest
+            .restarted_at
+            .filter(|restarted| *restarted <= at && *restarted > at - BACK_ONLINE_WINDOW)
+        else {
+            return Ok(None);
+        };
+        if newest.back_online_at.is_some() {
+            return Ok(None);
+        }
+        newest.back_online_at = Some(at);
+        Ok(Some(RuntimeUpdateDowntime {
+            id: newest.id,
+            to_version: newest.bundle.version.clone(),
+            from_version: newest.from_version.clone(),
+            outcome: newest.outcome,
+            fenced_at: newest.fenced_at,
+            restarted_at,
+            back_online_at: at,
+        }))
+    }
+
+    async fn finish_runtime_update(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+        outcome: RuntimeUpdateOutcome,
+    ) -> Result<bool, FakeError> {
+        Ok(self
+            .leased_runtime_update(holder, id, |update| {
+                update.outcome = Some(outcome);
+                update.lease_holder = None;
+            })
+            .is_some())
+    }
+}

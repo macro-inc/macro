@@ -2,8 +2,8 @@
 
 use crate::domain::channel_settings::ChannelNotificationKind;
 use crate::domain::models::{
-    ExclusionReason, FilteredRecipient, MobilePushRecipients, Notification, NotificationExtEmail,
-    NotificationExtIos, RecipientExclusion, TaggedContent,
+    ExclusionReason, FilteredRecipient, MobilePushPreference, MobilePushRecipients, Notification,
+    NotificationExtEmail, NotificationExtIos, RecipientExclusion, TaggedContent,
     apple::APNSPushNotification,
     mobile::{self, MessageAttributes},
     queue_message::EmailCreateBundle,
@@ -98,6 +98,9 @@ where
 pub(crate) struct BuildApnsOutput<U> {
     pub(crate) notif: APNSPushNotification<U>,
     pub(crate) attr: MessageAttributes,
+    /// Recipients who disabled this setting get no mobile push.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) preference: Option<MobilePushPreference>,
 }
 
 /// Full notification request with optional delivery channel builders.
@@ -156,6 +159,7 @@ impl<'a, T: NotificationExtIos, U> SendNotificationRequest<'a, T, U> {
             push_type: mobile::PushType::Alert,
             collapse_key,
         };
+        let preference = req.notification.content.mobile_push_preference();
         let build_apns = req
             .notification
             .content
@@ -163,6 +167,7 @@ impl<'a, T: NotificationExtIos, U> SendNotificationRequest<'a, T, U> {
             .map(|apns| BuildApnsOutput {
                 notif: apns,
                 attr: attrs,
+                preference,
             });
 
         SendNotificationRequest {
@@ -244,6 +249,7 @@ impl<'a, T, U> SendNotificationRequest<'a, T, U> {
         type_disabled_users: HashSet<MacroUserIdStr<'a>>,
         channel_kind_disabled_users: HashSet<MacroUserIdStr<'a>>,
         section_muted_users: HashSet<MacroUserIdStr<'a>>,
+        session_kind_disabled_users: HashSet<MacroUserIdStr<'a>>,
     ) -> (Self, Vec<RecipientExclusion<'a>>) {
         let recipient_is_sender = |id: FilteredRecipient<'a>| match (id, &self.req.sender_id) {
             (FilteredRecipient::Allowed(macro_user_id_str), Some(sender))
@@ -317,6 +323,18 @@ impl<'a, T, U> SendNotificationRequest<'a, T, U> {
             x => x,
         };
 
+        let user_disabled_session_kind = |id: FilteredRecipient<'a>| match id {
+            FilteredRecipient::Allowed(macro_user_id_str)
+                if session_kind_disabled_users.contains(&macro_user_id_str) =>
+            {
+                FilteredRecipient::Excluded(RecipientExclusion {
+                    user_id: macro_user_id_str,
+                    reason: ExclusionReason::DisabledForAgentSession,
+                })
+            }
+            x => x,
+        };
+
         let recipients = std::mem::take(&mut self.req.recipient_ids);
 
         let (allowed, excluded): (HashSet<_>, Vec<_>) = recipients
@@ -328,6 +346,7 @@ impl<'a, T, U> SendNotificationRequest<'a, T, U> {
             .map(user_disabled_type)
             .map(user_disabled_channel_kind)
             .map(muted_by_sections)
+            .map(user_disabled_session_kind)
             .partition_map(|r| match r {
                 FilteredRecipient::Allowed(a) => itertools::Either::Left(a),
                 FilteredRecipient::Excluded(b) => itertools::Either::Right(b),

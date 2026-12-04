@@ -178,9 +178,15 @@ export function registerHotkey(
 
   // Tokens are shared across scopes on purpose (a list and an open entity
   // both bind entity.step.end), and getActiveCommandByToken resolves them by
-  // the active branch. Only a same-token command in this scope is a conflict.
+  // the active branch. Only a same-token command in this scope is a conflict,
+  // and not a persistent one this override replaces below (a soup view's j/k
+  // left on the split scope when the next view's list binds the token).
   const existingCommand = hotkeyToken
-    ? scopeNode.commands.find((c) => c.hotkeyToken === hotkeyToken)
+    ? scopeNode.commands.find(
+        (c) =>
+          c.hotkeyToken === hotkeyToken &&
+          (registrationType !== 'override' || ownerBoundCommands.has(c))
+      )
     : undefined;
   if (existingCommand && hotkeys && existingCommand.hotkeys) {
     // Yes, you should be able to register multiple hotkeys with the same token. But if you do this, they should be "the same" hotkey.
@@ -505,30 +511,35 @@ export function useHotkeyDOMScope(
       return console.error(
         'Trying to attach hotkeys to an element that does exist.'
       );
-    const DOMScope = hotkeyScopeTree.get(scopeId);
-    // Attach this scope to the closest parent scope.
-    // Note: this only works in "ideal" circumstances, where children are attached sequentially after parents. This is not always the case.
-    let parentScopeId;
-    if (!detachedScope) {
-      parentScopeId = findClosestParentScopeId(el);
-      const parentScope = hotkeyScopeTree.get(parentScopeId);
-      if (parentScope) {
-        parentScope.childScopeIds.push(scopeId);
+    const currentDataAttribute = el.getAttribute('data-hotkey-scope');
+    // Solid re-runs a spread ref on the same element whenever another spread
+    // prop changes (a Kobalte tooltip trigger spreads its open state), and the
+    // re-run's cleanup has just removed the focus listener. Re-add only that.
+    const reattaching = currentDataAttribute === scopeId;
+    if (!reattaching) {
+      const DOMScope = hotkeyScopeTree.get(scopeId);
+      // Attach this scope to the closest parent scope.
+      // Note: this only works in "ideal" circumstances, where children are attached sequentially after parents. This is not always the case.
+      let parentScopeId;
+      if (!detachedScope) {
+        parentScopeId = findClosestParentScopeId(el);
+        const parentScope = hotkeyScopeTree.get(parentScopeId);
+        if (parentScope) {
+          parentScope.childScopeIds.push(scopeId);
+        }
       }
-    }
-    if (DOMScope?.type === 'dom') {
-      DOMScope.parentScopeId = parentScopeId;
+      if (DOMScope?.type === 'dom') {
+        DOMScope.parentScopeId = parentScopeId;
+      }
+      if (currentDataAttribute) {
+        Telemetry.error(
+          `Attempting to attach ${scopeId} hotkey scope, but the specified element already has a hotkey scope attached to it. This is an error and will break the hotkey scope tree. Please use that scope, ${currentDataAttribute}, instead of inventing your own.`
+        );
+      }
+      el.setAttribute('data-hotkey-scope', scopeId);
     }
 
     el.addEventListener('focusin', handleFocusIn);
-
-    const currentDataAttribute = el.getAttribute('data-hotkey-scope');
-    if (currentDataAttribute) {
-      Telemetry.error(
-        `Attempting to attach ${scopeId} hotkey scope, but the specified element already has a hotkey scope attached to it. This is an error and will break the hotkey scope tree. Please use that scope, ${currentDataAttribute}, instead of inventing your own.`
-      );
-    }
-    el.setAttribute('data-hotkey-scope', scopeId);
 
     onCleanup(() => {
       el.removeEventListener('focusin', handleFocusIn);
@@ -625,8 +636,17 @@ export function useHotKeyRoot() {
     typeof e.key !== 'string' ||
     (!e.isTrusted && import.meta.env.MODE !== 'test');
 
+  // A control marked `data-owns-keyboard` (the agent screen viewer while it
+  // drives a remote computer) takes every key itself: no app hotkey may run,
+  // or typing "macro" into the remote desktop opens Create at the "c". Its
+  // key-ups still release keys pressed before focus moved in, or they would
+  // stick (a Tab pressed on a button, let go in the viewer).
+  const insideKeyboardOwner = (target: EventTarget | null) =>
+    target instanceof Element &&
+    target.closest('[data-owns-keyboard]') !== null;
+
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (shouldIgnoreKeyEvent(e)) return;
+    if (shouldIgnoreKeyEvent(e) || insideKeyboardOwner(e.target)) return;
     document.documentElement.dataset.modality = 'keyboard';
     const key = normalizeEventKeyPress(e);
 
@@ -681,7 +701,14 @@ export function useHotKeyRoot() {
       );
     }
 
+    if (insideKeyboardOwner(e.target)) return;
     checkHotKeys(e);
+  };
+
+  // Keys still down as focus enters a keyboard owner never get their key-up
+  // here (the owner may cancel it): forget them, as on window blur.
+  const handleFocusIn = (e: FocusEvent) => {
+    if (insideKeyboardOwner(e.target)) setPressedKeys(new Set<string>());
   };
 
   // Clear all pressed keys when window loses focus
@@ -692,12 +719,14 @@ export function useHotKeyRoot() {
   onMount(() => {
     document.addEventListener('keydown', handleKeyDown, { capture: true });
     document.addEventListener('keyup', handleKeyUp, { capture: true });
+    document.addEventListener('focusin', handleFocusIn, { capture: true });
     window.addEventListener('blur', handleWindowBlur);
   });
 
   onCleanup(() => {
     document.removeEventListener('keydown', handleKeyDown, { capture: true });
     document.removeEventListener('keyup', handleKeyUp, { capture: true });
+    document.removeEventListener('focusin', handleFocusIn, { capture: true });
     window.removeEventListener('blur', handleWindowBlur);
   });
 

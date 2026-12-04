@@ -12,7 +12,6 @@ use crate::domain::meetings::{CreateMeetingRequest, MeetingRtcParticipant};
 use crate::domain::models::{LeaveCallResponse, LiveCallParticipant, TranscriptSegmentRequest};
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
-use crate::outbound::scheduled_call_resume::AlwaysResumeScheduledCalls;
 use sqlx::{Pool, Postgres};
 
 const HOST_ID: Uuid = Uuid::from_u128(0x5c4e_d000_0000_0000_0000_0000_0000_00a1);
@@ -165,6 +164,19 @@ impl CallRtcClient for RecordingRtc {
         self.report(RtcRequest::Transcription(room_name.to_string()));
         Ok(())
     }
+    async fn stop_transcription(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+    async fn announce_recording_resumed(
+        &self,
+        _room_name: &str,
+        _consent_required: bool,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 struct Harness {
@@ -187,7 +199,7 @@ struct Harness {
 }
 
 impl Harness {
-    async fn new(pool: &Pool<Postgres>, resume: bool) -> anyhow::Result<Self> {
+    async fn new(pool: &Pool<Postgres>) -> anyhow::Result<Self> {
         let host = user(HOST);
         let attendee = user(ATTENDEE);
         insert_user_mapping(pool, &host, HOST_ID).await?;
@@ -213,11 +225,6 @@ impl Harness {
             secret: "test".into(),
         })
         .with_event_broker(events.clone());
-        let service = if resume {
-            service.with_scheduled_call_resume_gate(AlwaysResumeScheduledCalls)
-        } else {
-            service
-        };
         Ok(Self {
             service,
             requests,
@@ -321,7 +328,7 @@ async fn live_room(pool: &Pool<Postgres>, call_id: Uuid) -> anyhow::Result<Optio
 async fn a_scheduled_meeting_rejoined_before_its_end_is_one_call_in_two_rooms(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    let mut harness = Harness::new(&pool, true).await?;
+    let mut harness = Harness::new(&pool).await?;
     let meeting = harness.scheduled_meeting().await?;
     let token = meeting.share_token.clone();
 
@@ -413,7 +420,27 @@ async fn a_scheduled_meeting_rejoined_before_its_end_is_one_call_in_two_rooms(
     )
     .fetch_all(&pool)
     .await?;
-    assert_eq!(sessions, vec![second_room]);
+    assert_eq!(sessions, vec![second_room.clone()]);
+
+    // Each session's recording is a part of the one record: the first
+    // session's (the record's own) and the second's, which its recorder
+    // attached to.
+    let parts = sqlx::query!(
+        "SELECT part_index, egress_id FROM call_recording_parts WHERE call_id = $1 ORDER BY part_index",
+        call_id
+    )
+    .fetch_all(&pool)
+    .await?
+    .into_iter()
+    .map(|part| (part.part_index, part.egress_id))
+    .collect::<Vec<_>>();
+    assert_eq!(
+        parts,
+        vec![
+            (0, Some(format!("egress:{first_room}"))),
+            (1, Some(format!("egress:{second_room}")))
+        ]
+    );
 
     // One call started; each session's end archived it.
     assert_eq!(harness.published("call.started", call_id), 1);
@@ -440,7 +467,7 @@ async fn a_scheduled_meeting_rejoined_before_its_end_is_one_call_in_two_rooms(
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn an_instant_meeting_rejoined_is_two_calls(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let harness = Harness::new(&pool, true).await?;
+    let harness = Harness::new(&pool).await?;
     let meeting = harness
         .service
         .create_meeting(
@@ -478,45 +505,6 @@ async fn an_instant_meeting_rejoined_is_two_calls(pool: Pool<Postgres>) -> anyho
             .call_ended
     );
     assert_eq!(records_for_meeting(&pool, meeting.id).await?, 2);
-    Ok(())
-}
-
-#[sqlx::test(
-    fixtures(path = "../../../../fixtures", scripts("call_repo")),
-    migrator = "MACRO_DB_MIGRATIONS"
-)]
-async fn without_the_resume_gate_a_rejoined_scheduled_meeting_is_two_calls(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    let harness = Harness::new(&pool, false).await?;
-    let meeting = harness.scheduled_meeting().await?;
-    let token = meeting.share_token.clone();
-    let first = harness
-        .service
-        .join_meeting(token.clone(), harness.host.copied())
-        .await?;
-    assert!(
-        harness
-            .leave(first.call_id, harness.host.copied())
-            .await?
-            .call_ended
-    );
-
-    let second = harness
-        .service
-        .join_meeting(token, harness.attendee.copied())
-        .await?;
-    assert!(second.started);
-    assert_ne!(second.call_id, first.call_id);
-    assert!(
-        harness
-            .leave(second.call_id, harness.attendee.copied())
-            .await?
-            .call_ended
-    );
-    assert_eq!(records_for_meeting(&pool, meeting.id).await?, 2);
-    assert_eq!(harness.published("call.started", first.call_id), 1);
-    assert_eq!(harness.published("call.started", second.call_id), 1);
     Ok(())
 }
 
@@ -577,7 +565,7 @@ fn transcript_line(segment_id: &str, speaker: &'static str) -> TranscriptSegment
 async fn an_earlier_sessions_summary_never_describes_the_resumed_session(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    let harness = Harness::new(&pool, true).await?;
+    let harness = Harness::new(&pool).await?;
     let repo = PgCallRepo::new(pool.clone());
     let summarizer = CountingSummarizer::default();
     let (requests, _) = mpsc::unbounded_channel();

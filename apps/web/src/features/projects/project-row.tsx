@@ -1,4 +1,5 @@
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
+import { useProjectsContext } from './context/projects-context';
 import '@app/features/tasks-view/components/task-list/task-list.css';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -27,51 +28,57 @@ export function ProjectListHeader(props: {
   updatedSelected?: boolean;
   onTimestampWidthChange?: (width: number) => void;
 }) {
+  const projects = useProjectsContext();
   return (
-    <div
-      role="row"
-      class="task-grid-row task-grid-icon-creator project-grid-row grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted"
-      style={GRID_STYLE}
-    >
-      <span role="columnheader" style={{ 'grid-area': 'indicator' }} />
-      <span
-        role="columnheader"
-        class="ms-2 truncate"
-        style={{ 'grid-area': 'content' }}
+    <Show when={!isTouchDevice()}>
+      <div
+        role="row"
+        class={cn(
+          'task-grid-row task-grid-icon-creator project-grid-row grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
+          projects.startDatesEnabled?.() && 'task-grid-dates'
+        )}
+        style={GRID_STYLE}
       >
-        Project
-      </span>
-      <ListColumnHeader
-        label="Status"
-        area="status"
-        narrowIcon={<StatusIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Priority"
-        area="priority"
-        narrowIcon={<PriorityIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Assignees"
-        area="assignees"
-        narrowIcon={<UsersIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Due date"
-        area="dueDate"
-        narrowIcon={<CalendarIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Updated"
-        area="timestamp"
-        class="task-updated-cell @max-[840px]/u-list:justify-center"
-        align="end"
-        narrowIcon={<ClockIcon class="size-4" />}
-        onClick={props.onSortUpdated}
-        active={props.updatedSelected}
-        onWidthChange={props.onTimestampWidthChange}
-      />
-    </div>
+        <span role="columnheader" style={{ 'grid-area': 'indicator' }} />
+        <span
+          role="columnheader"
+          class="ms-2 truncate"
+          style={{ 'grid-area': 'content' }}
+        >
+          Project
+        </span>
+        <ListColumnHeader
+          label="Status"
+          area="status"
+          narrowIcon={<StatusIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Priority"
+          area="priority"
+          narrowIcon={<PriorityIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Assignees"
+          area="assignees"
+          narrowIcon={<UsersIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Due date"
+          area="dueDate"
+          narrowIcon={<CalendarIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Updated"
+          area="timestamp"
+          class="task-updated-cell @max-[840px]/u-list:justify-center"
+          align="end"
+          narrowIcon={<ClockIcon class="size-4" />}
+          onClick={props.onSortUpdated}
+          active={props.updatedSelected}
+          onWidthChange={props.onTimestampWidthChange}
+        />
+      </div>
+    </Show>
   );
 }
 
@@ -113,6 +120,7 @@ export function ProjectRow(props: ProjectRowProps) {
         tabIndex={-1}
         onClick={props.onOpen}
         onMouseMove={props.onFocus}
+        data-press-surface
         class={cn(
           'soup-list-entity @container/entity relative flex min-h-10 w-[calc(100%-0.5rem)] flex-col rounded-xl py-0.5 mx-1 mobile:mx-0 mobile:py-0',
           {

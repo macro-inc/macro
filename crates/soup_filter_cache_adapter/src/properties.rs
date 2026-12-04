@@ -2,11 +2,12 @@
 //! reused, then upgraded with explicit property snapshots in the same write.
 //! No database schema or queued-mutation format change is required.
 
-use super::SoupFilterCacheAdapterError;
+use super::{SoupFilterCacheAdapterError, WriteResponse};
 use crate::mail::ProjectionError;
 use cache_core::predicate::{
     ProjectionMutation, ProjectionState, apply_authoritative_projection_mutations,
 };
+use cache_core::store::DurableRead;
 use item_filter_index::{properties as facts, vocabulary};
 use predicate_index::{
     ExactFact, IndexDocument, OptimisticProjectionMutation, Profile, RecordKey, Token,
@@ -16,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod optimistic;
 mod prepare;
+pub(crate) use prepare::{PARENT_INPUTS, PARENTS, PROPERTY_INPUTS};
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod test;
 
@@ -95,6 +97,16 @@ fn extend_document(
     properties: Option<Vec<ExactFact>>,
 ) -> ProjectionMutation {
     document.profile = current_profile(&document.profile);
+    if document.partition == item_filter_index::calls::partition() {
+        return ProjectionMutation::Replace(document);
+    }
+    if crate::crm::is_partition(&document.partition)
+        || document.partition == item_filter_index::agent_sessions::partition()
+    {
+        // CRM lists and session legs compile without property or favorite
+        // filters, so their documents are complete without that evidence.
+        return ProjectionMutation::Replace(document);
+    }
     let Some(properties) = properties.filter(|facts| {
         facts
             .iter()
@@ -127,16 +139,20 @@ pub async fn augment_authoritative<S: cache_core::predicate::PredicateIndexStora
     reuse_stored_identity: bool,
     mutations: Vec<ProjectionMutation>,
 ) -> Result<Vec<ProjectionMutation>, ProjectionError<S::Error>> {
-    let changes = prepare(
-        schema,
-        storage,
-        query,
-        operation,
-        variables,
-        data,
-        reuse_stored_identity,
-    )
-    .await?;
+    let response = WriteResponse::new(schema, query, operation, variables, data);
+    augment_authoritative_response(storage, &response, reuse_stored_identity, mutations).await
+}
+
+/// [`augment_authoritative`] over a response the other passes share.
+pub async fn augment_authoritative_response<S: DurableRead>(
+    storage: &S,
+    response: &WriteResponse<'_>,
+    reuse_stored_identity: bool,
+    mutations: Vec<ProjectionMutation>,
+) -> Result<Vec<ProjectionMutation>, ProjectionError<S::Error>> {
+    let (operation, variables, data) =
+        (response.operation(), response.variables(), response.data());
+    let changes = prepare(storage, response, reuse_stored_identity).await?;
     let mut by_key: BTreeMap<RecordKey, Vec<ProjectionMutation>> = BTreeMap::new();
     for mutation in mutations {
         by_key
@@ -150,7 +166,7 @@ pub async fn augment_authoritative<S: cache_core::predicate::PredicateIndexStora
     let keys: Vec<_> = by_key.keys().cloned().collect();
     let bases = if reuse_stored_identity {
         storage
-            .load_projection_states(&keys)
+            .read_projection_states(&keys)
             .await
             .map_err(ProjectionError::Storage)?
     } else {
@@ -191,20 +207,24 @@ pub async fn augment_authoritative<S: cache_core::predicate::PredicateIndexStora
             result.push(ProjectionMutation::Delete(key));
         }
     }
-    if matches!(
-        operation,
-        Some("SoupBackfill" | "SoupMailBackfill" | "SoupSharedMailBackfill")
-    ) && result
-        .iter()
-        .any(|mutation| matches!(mutation, ProjectionMutation::MarkIncomplete { .. }))
+    if crate::backfill_requirements(operation).complete_properties
+        && result
+            .iter()
+            .any(|mutation| matches!(mutation, ProjectionMutation::MarkIncomplete { .. }))
     {
         return Err(error("Soup backfill contains an incomplete property projection").into());
     }
     if reuse_stored_identity && operation == Some("Soup") {
+        result.extend(crate::calls::first_page_updates(storage, variables, data, &result).await?);
+        result.extend(crate::agent_sessions::first_page_updates(storage, variables, data).await?);
         result.extend(
             crate::mail::reconciliation::first_page_updates(storage, variables, data, &result)
                 .await?,
         );
+    }
+    // Quick Access reads its companies with the preview page.
+    if reuse_stored_identity && matches!(operation, Some("Soup" | "SoupPreviewPage")) {
+        result.extend(crate::crm::first_page_updates(storage, variables, data, &result).await?);
     }
     Ok(result)
 }

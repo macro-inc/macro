@@ -51,7 +51,11 @@ pub fn build_appimage() -> Workflow {
 pub fn build_appimage_job(ref_expr: Expr<Str>) -> Job {
     Job::default()
         .name("Build AppImage")
-        .runs_on(runners::Runner::Mid.with_cache_tag("desktop-linux"))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag("desktop-linux")
+                .with_priority(runners::JobPriority::Production),
+        )
         .add_step(steps::checkout_ref(ref_expr.clone()))
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix())
@@ -78,7 +82,11 @@ pub fn prepare_desktop_release(ref_expr: Expr<Str>) -> Step<Run> {
 }
 
 /// Publish desktop artifacts from the workflow run to the release tag.
-pub fn publish_job(ref_expr: Expr<Str>, artifacts_path: xtask_paths::RuntimePath<'_>) -> Job {
+pub fn publish_job(
+    ref_expr: Expr<Str>,
+    artifacts_path: xtask_paths::RuntimePath<'_>,
+    artifact_pattern: Option<&str>,
+) -> Job {
     Job::default()
         .name("Upload Release Artifacts")
         .runs_on("ubuntu-latest")
@@ -87,9 +95,10 @@ pub fn publish_job(ref_expr: Expr<Str>, artifacts_path: xtask_paths::RuntimePath
             ..Default::default()
         })
         .add_step(steps::derive_artifact_metadata(ref_expr))
-        .add_step(steps::download_artifacts(xtask_paths::runtime_path!(
-            "release-artifacts"
-        )))
+        .add_step(steps::download_artifacts(
+            xtask_paths::runtime_path!("release-artifacts"),
+            artifact_pattern,
+        ))
         .add_step(steps::upload_release_artifacts(artifacts_path))
 }
 

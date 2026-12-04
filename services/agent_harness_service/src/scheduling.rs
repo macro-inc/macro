@@ -10,7 +10,7 @@ use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccess
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use github::outbound::pg_installation_claims::PgGithubInstallationClaims;
-use jev::{domain::JevClassifier, outbound::SystemOneJev};
+use jev::domain::JevClassifier;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_authorization::{
     InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
@@ -23,6 +23,7 @@ mod routine_analytics;
 mod routine_drafting;
 mod routine_run_notifications;
 pub mod routine_suggestions;
+mod task_dates;
 use config::Config;
 use scheduled_action::domain::code_upgrade;
 use scheduled_action::domain::drafts::finding::DraftFinding;
@@ -30,7 +31,7 @@ use scheduled_action::domain::drafts::jobs::DraftJobs;
 use scheduled_action::domain::drafts::{DraftAgent, RoutineDrafts};
 use scheduled_action::domain::event_rollout::FlaggedEventRoutines;
 use scheduled_action::domain::event_runs::{
-    PageSize, admission::EventAdmissionService, condition::ConditionGate,
+    EventIngestion, PageSize, admission::EventAdmissionService, condition::ConditionGate,
     dispatch::EventDispatchService,
 };
 use scheduled_action::domain::models::CreatedItem;
@@ -39,6 +40,7 @@ use scheduled_action::domain::ports::{
     ScheduledActionDispatcher, SessionCreations,
 };
 use scheduled_action::domain::program_runner::ProgramRunner;
+use scheduled_action::domain::run_stops::RunStops;
 use scheduled_action::domain::service::ScheduledActionServiceImpl;
 use scheduled_action::domain::suggestions::{
     RoutineBriefing, RoutineSuggestionService, StoredSuggestionOrigins,
@@ -56,11 +58,13 @@ use scheduled_action::inbound::kafka_consumer::run_scheduled_action_event_consum
 use scheduled_action::inbound::suggestion_router::{
     RoutineSuggestionRouterState, routine_suggestion_router,
 };
+use scheduled_action::inbound::task_dates::RoutineTaskDates;
 use scheduled_action::inbound::template_router::{
     RoutineTemplateRouterState, routine_template_router,
 };
 use scheduled_action::outbound::agent_session_client::AgentSessionClient;
 use scheduled_action::outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
+use scheduled_action::outbound::email_owner_inboxes::EmailOwnerInboxes;
 use scheduled_action::outbound::event_access::EventAccessAdapter;
 use scheduled_action::outbound::event_content::EventContentAdapter;
 use scheduled_action::outbound::inprocess_executor::InProcessExecutor;
@@ -73,8 +77,10 @@ use scheduled_action::outbound::pg_polling_dispatcher::{
     PgPollingDispatcher, PgPollingDispatcherLifecycle,
 };
 use scheduled_action::outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
+use scheduled_action::outbound::pg_run_stops::{PgStopRelay, listen_for_stops};
 use scheduled_action::outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
 use scheduled_action::outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
+use scheduled_action::outbound::routine_plans::EntitlementRoutinePlans;
 use scheduled_action::swagger::ApiDoc;
 use suggestion_generation::domain::audience::PaidAudience;
 use suggestion_generation::domain::model::GenerationAgent;
@@ -90,6 +96,11 @@ use suggestions::outbound::email_drafts::EmailSuggestionDrafts;
 use suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo;
 use suggestions::outbound::reply_waits::ItemReplyWaits;
 use suggestions::outbound::suggestion_access::EntitySuggestionAccess;
+use task_date_firings::domain::schedule::DateSchedule;
+use task_date_firings::domain::sweep::FiringSweep;
+use task_date_firings::inbound::kafka_consumer::run_task_date_consumer;
+use task_date_firings::inbound::sweeper::run_task_date_sweeper;
+use task_date_firings::outbound::pg_firing_repo::PgFiringRepo;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -303,6 +314,7 @@ where
                 action: action.clone(),
                 prompt: prompt.to_owned(),
                 context: None,
+                withhold_content: false,
             })
             .await
         {
@@ -557,6 +569,7 @@ pub async fn build<Ingress, S>(
     notifications: Arc<Ingress>,
     search: search_service_client::SearchServiceClient,
     connectors: Arc<S>,
+    owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
 ) -> Result<SchedulingRuntime>
 where
     Ingress: notification::domain::service::NotificationIngress,
@@ -625,7 +638,7 @@ where
     let typesafe = config
         .typesafe_api_key
         .value()
-        .map(SystemOneJev::typesafe)
+        .map(crate::typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?;
     let conditions_enabled = typesafe.is_some();
@@ -681,6 +694,16 @@ where
         .with_code(Arc::clone(&code), Arc::clone(&upgrades))
         .with_knob_entities(Arc::clone(&knob_entities)),
     );
+    // A stop of a run can reach any instance; every instance hears it through
+    // Postgres and the one running the run ends it.
+    let run_stops = RunStops::new(Some(Arc::new(PgStopRelay::new(db.clone()))));
+    listen_for_stops(
+        db.clone(),
+        run_stops.clone(),
+        &lifecycle.workers,
+        lifecycle.stop_workers.clone(),
+    )
+    .await;
     let dispatcher_executor = InProcessExecutor::new(
         Arc::clone(&repo),
         runner,
@@ -688,6 +711,7 @@ where
         lifecycle.executions.clone(),
         lifecycle.stop_executions.clone(),
     )
+    .with_stops(run_stops.clone())
     .with_admission(Arc::clone(&ai_admission))
     .with_observer(Arc::new((
         routine_analytics::RoutineAnalytics(
@@ -753,7 +777,17 @@ where
         .transpose()
         .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
     // Event routines follow each owner's PostHog flag; without PostHog no one has it.
-    let event_routines = routine_flags.clone().map(FlaggedEventRoutines::new);
+    // `email.labeled`, `task.due` and `task.starting` are on in development
+    // until PostHog has their flags.
+    let in_development = matches!(
+        config.environment,
+        macro_env::Environment::Develop | macro_env::Environment::Local
+    );
+    let event_routines = routine_flags.clone().map(|flags| {
+        FlaggedEventRoutines::new(flags)
+            .with_email_labels_without_flag(in_development)
+            .with_task_dates_without_flag(in_development)
+    });
     let event_dispatch = EventDispatchService::new(
         Arc::clone(&event_repo),
         Arc::clone(&event_access),
@@ -763,6 +797,23 @@ where
     .with_conditions(Arc::new(conditions));
     let brokers = config.kafka_brokers.to_string();
     let suggestions_brokers = brokers.clone();
+    start_task_dates(
+        event_routines.is_some(),
+        &lifecycle,
+        TaskDateTimer {
+            db: db.clone(),
+            registrar: registrar.clone(),
+            brokers: brokers.clone(),
+            ready: ready.clone(),
+            admission: EventAdmissionService::new(
+                Arc::clone(&event_repo),
+                Arc::clone(&event_access),
+                Arc::clone(&inbox_delegates),
+                PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
+            ),
+            owner_zones,
+        },
+    );
     let suggestions_ready = ready.clone();
     let intake_shutdown = lifecycle.stop_consumers.clone();
     let mut worker_ready = ready.clone();
@@ -827,6 +878,10 @@ where
             access.clone(),
         )
         .with_event_routines(event_routines)
+        .with_run_stops(run_stops)
+        .with_routine_plans(EntitlementRoutinePlans::new(
+            ai_billing::composition::pg_entitlement_source(db.clone()),
+        ))
         .with_conditions_enabled(conditions_enabled)
         .with_target_validation(
             TargetValidation::new(Arc::clone(&sessions)).with_knob_entities(knob_entities),
@@ -836,6 +891,9 @@ where
         .with_suggestion_origins(Arc::new(StoredSuggestionOrigins(Arc::clone(
             &suggestion_repo,
         ))))
+        .with_owner_inboxes(Arc::new(EmailOwnerInboxes(
+            email::outbound::EmailPgRepo::new(db.clone()),
+        )))
         .with_github_links(PgGithubInstallationClaims::new(db.clone()))
         .with_code(code, upgrades),
     );
@@ -914,34 +972,47 @@ where
     // non-billable (`SessionBilling::NonBillable`), so their usage is
     // recorded, never billed. Suggestions sessions write through `macro.suggestions.*`;
     // routines sessions through `macro.routines.suggest`, reading the newest
-    // mail through email_service, which reads it from the provider.
+    // mail through email_service, which reads it from the provider. With
+    // `routine-suggestions-find-work` on, onboarding first finds the work in
+    // the person's month of mail in one model call, recorded with the
+    // first drafting session's usage.
     let generations = Arc::new(PgGenerationRepo::new(db.clone()));
     let plans: Arc<dyn suggestion_generation::domain::ports::Plans> = Arc::new(EntitlementPlans(
         ai_billing::composition::pg_entitlement_source(db.clone()),
     ));
-    let suggestions = Arc::new(RoutineSuggestionService::new(
-        Arc::clone(&service),
-        suggestion_repo,
-        Arc::new(routine_suggestions::HarnessSuggestionSources {
-            email: Arc::new(EmailServiceClient::new(
-                config.internal_api_key.to_string(),
-                EmailServiceUrl::new()?.to_string(),
-            )),
-            apps: crate::routine_sessions::RoutineConnectedApps::new(connectors),
-            teams: entity_access::outbound::PgAccessRepository::new(db.clone()),
-            crm: crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-        }),
-        suggestion_code,
-        request_sessions,
-        generations.clone(),
-        generations.clone(),
-        routine_flags.clone(),
-        RoutineBriefing {
-            guide: agent_code_mode::domain::entity_guide("routines").unwrap_or_default(),
-            agent_model: chat::domain::models::FREE_MODEL.to_owned(),
-            conditions: conditions_enabled,
-        },
-    ));
+    let suggestions = Arc::new(
+        RoutineSuggestionService::new(
+            Arc::clone(&service),
+            suggestion_repo,
+            Arc::new(routine_suggestions::HarnessSuggestionSources {
+                email: Arc::new(EmailServiceClient::new(
+                    config.internal_api_key.to_string(),
+                    EmailServiceUrl::new()?.to_string(),
+                )),
+                apps: crate::routine_sessions::RoutineConnectedApps::new(connectors),
+                teams: entity_access::outbound::PgAccessRepository::new(db.clone()),
+                crm: crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+            }),
+            suggestion_code,
+            request_sessions,
+            generations.clone(),
+            generations.clone(),
+            routine_flags.clone(),
+            RoutineBriefing {
+                guide: agent_code_mode::domain::entity_guide("routines").unwrap_or_default(),
+                agent_model: chat::domain::models::FREE_MODEL.to_owned(),
+                conditions: conditions_enabled,
+            },
+        )
+        .with_work_model(Arc::new(routine_suggestions::RouterWorkModel {
+            recorder: ai_billing::composition::pg_settling_recorder(
+                db.clone(),
+                config.enable_ai_usage_enforcement,
+                config.ai_pricing(),
+                config.settlement_route()?,
+            ),
+        })),
+    );
     let feed_repo = Arc::new(PgSuggestionRepo::new(db.clone()));
     let suggestion_access = Arc::new(EntitySuggestionAccess {
         access: access.as_ref().clone(),
@@ -1301,6 +1372,80 @@ fn spawn_ticker<F, Fut>(
                 _ = ticks.tick() => tick().await,
             }
         }
+    });
+}
+
+/// What the task date timer runs on.
+struct TaskDateTimer<A> {
+    db: sqlx::PgPool,
+    registrar: OwnedEntityRegistrar<PgBotsRepo>,
+    brokers: String,
+    ready: tokio::sync::watch::Receiver<bool>,
+    admission: A,
+    owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
+}
+
+/// The task date timer: a consumer that keeps the schedule of task dates
+/// from property events, and a sweep that hands each date that arrives to
+/// routines' event admission as `task.due` or `task.starting`. On with event
+/// intake, as only event routines read what it admits. Both wait for the
+/// listener, like intake.
+fn start_task_dates<A: EventIngestion>(
+    enabled: bool,
+    lifecycle: &ServiceLifecycle,
+    timer: TaskDateTimer<A>,
+) {
+    if !enabled {
+        return;
+    }
+    let wake = Arc::new(tokio::sync::Notify::new());
+    let schedule = Arc::new(DateSchedule::new(
+        PgFiringRepo::new(timer.db.clone()),
+        Arc::clone(&wake),
+    ));
+    let consumer_ready = timer.ready.clone();
+    let shutdown = lifecycle.stop_consumers.clone();
+    let brokers = timer.brokers;
+    lifecycle.consumers.spawn(supervise_consumer(
+        move || {
+            let schedule = Arc::clone(&schedule);
+            let brokers = brokers.clone();
+            let shutdown = shutdown.clone();
+            let mut ready = consumer_ready.clone();
+            async move {
+                tokio::select! {
+                    biased;
+                    _ = shutdown.cancelled() => return Ok(()),
+                    result = ready.wait_for(|ready| *ready) => if result.is_err() { return Ok(()); },
+                }
+                run_task_date_consumer(&brokers, &schedule, shutdown.cancelled()).await
+            }
+        },
+        lifecycle.stop_consumers.clone(),
+        CONSUMER_RESTART_DELAY,
+    ));
+
+    let sweep = FiringSweep::new(
+        PgFiringRepo::new(timer.db.clone()),
+        task_dates::PgCurrentTasks::new(
+            documents::outbound::pg_document_repo::PgDocumentRepo::new(
+                timer.db.clone(),
+                timer.registrar,
+            ),
+            properties::PropertiesPgRepo::new(timer.db),
+        ),
+        task_dates::CalendarOwnerZones(timer.owner_zones),
+        RoutineTaskDates::new(timer.admission),
+    );
+    let stop = lifecycle.stop_workers.clone();
+    let mut ready = timer.ready;
+    lifecycle.workers.spawn(async move {
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => return,
+            result = ready.wait_for(|ready| *ready) => if result.is_err() { return; },
+        }
+        run_task_date_sweeper(sweep, wake, stop).await;
     });
 }
 

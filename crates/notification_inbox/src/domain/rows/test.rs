@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use super::*;
 use crate::domain::models::InboxScope;
 
+mod chat;
+
 const CHANNEL: u128 = 0xC0;
 const ROOT: u128 = 0x7A;
 const DOC: u128 = 0xD0;
@@ -569,6 +571,51 @@ fn a_team_holds_one_row_per_password_request_and_none_for_invites() {
         rows_of(&team, &[invite]).is_empty(),
         "an invite alone lists nothing"
     );
+}
+
+#[test]
+fn a_team_stacks_its_crm_email_sharing_notices_on_one_row_beside_its_requests() {
+    let sharing = |id: u128, minute: u32| {
+        notification(
+            id,
+            entity(EntityType::Team, TEAM),
+            "crm_email_sharing_changed",
+            json!({ "teamId": uuid(TEAM), "reason": "companies_merged" }),
+            minute,
+            NotificationState::Unseen,
+        )
+    };
+    let request = notification(
+        3,
+        entity(EntityType::Team, TEAM),
+        "password_access_requested",
+        json!({
+            "requestId": uuid(0xA1),
+            "teamId": uuid(TEAM),
+            "itemId": uuid(0x1E),
+            "itemName": "Deploy key",
+        }),
+        3,
+        NotificationState::Unseen,
+    );
+    let team = group(EntityType::Team, TEAM);
+    let listed = rows_of(&team, &[sharing(1, 1), sharing(2, 2), request]);
+    assert_eq!(
+        shape(&listed),
+        vec![
+            (InboxRowType::PasswordAccessRequested, vec![uuid(3)], vec![]),
+            (
+                InboxRowType::CrmEmailSharingChanged,
+                vec![uuid(2), uuid(1)],
+                vec![]
+            ),
+        ]
+    );
+    assert_eq!(
+        listed[1].actions,
+        vec![action(InboxRowActionKind::Open, None, None)]
+    );
+    assert_eq!(listed[1].also_listed_as, vec![InboxRowType::Email]);
 }
 
 fn calendar_reminder(id: u128, ends_minute: u32) -> FeedNotification {

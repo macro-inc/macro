@@ -93,6 +93,12 @@ and inert, so it keeps its scroll, and takes focus when Back returns to it.
 Collapse controls and `Cmd+.` are off there; wide layouts are unchanged.
 `aside.fillsShell()` is true while the list fills the shell, so a list that
 follows the keyboard into a preview can wait for Enter instead.
+A hosted top bar (`SplitHeaderScope.TopBar`) without a leading action keeps
+these automatic controls in a list-aside shell, so a preview shows Back when
+narrow and Show navigation when the list is hidden. While Main has the list's
+place it provides the return-to-list context, so a view nested in it (the
+Calendar a notification opens) shows Back in place of its own navigation.
+
 
 `ViewBreadcrumbs.Outlet` accepts `activeItem` to replace the current breadcrumb
 with a title control while retaining parent navigation. `EntityDetailTopBar`
@@ -136,6 +142,10 @@ The sheet occupies no resize track and does not resize or remount the list or
 preview. Detail headers add no sidebar trigger; floating channel headers keep
 their measured local chrome.
 
+Use `<ViewShell.TopBar touch>` to display an explicit touch composition without
+caller-owned responsive visibility classes. It retains the same measured islands
+and default navigation behavior.
+
 On touch, `ViewShell.TopBar` inside `ViewShell.Main`, `ViewShell.Detail`, or a
 `CollectionPanes` detail floats over the pane as mobile chrome, like the split
 header of a standalone view. Wrap its title in `ViewShell.TopBarTitle`, its
@@ -158,7 +168,10 @@ legacy Block. Details not yet split contribute through `SplitHeaderLeft`,
 `SplitHeaderRight`, and the title file menu (`FileSplitHeader` for Drive files,
 `PrSplitHeader` for pull requests). `entityDetailHostsSplitHeader`
 lists the detail types that do; add a type there once its detail renders its
-standalone header without a Block. A `SplitHeaderScope.Root` that is off hides
+standalone header without a Block. It does not say which viewer a document
+opens in: `entityDetailOpensMarkdown` does (notes, tasks, snippets and skills
+in `MarkdownDetail`, files in their own detail), for `EntityDetail` and the
+hosts that wrap a detail themselves (Drive's detail stack, the CRM item view). A `SplitHeaderScope.Root` that is off hides
 any enclosing scope from its content, so `useSplitHeaderScope` answers for the
 nearest host only. Inline block previews (`PreviewFrame`) use the same scope.
 
@@ -196,3 +209,20 @@ widths before saving so switching layouts or devices does not compound scaling.
 A docked touch sidebar is the view's list, as on a phone, so it has no title or
 collapse toggle: `ViewSidebar.Header` renders only the top safe area there.
 Sheets and overlays keep their header.
+
+## Returning to the list from the app rail
+
+Pressing the app rail button (or mobile dock button) of the view the active
+split shows asks the split to return to its list
+(`SplitManager.listReturns`, `useListReturn` in
+`split-layout/list-return.ts`). A view answers only while an open item hides
+its list, with the same action as the item's Back; the press otherwise changes
+nothing, including at wide widths where the list stays beside the item.
+`ViewShell.Root` answers for `asideList` while Main fills a narrow shell, and
+`CollectionPanes` for its detail while the list is hidden, with
+`returnToList` (default `onBack`). A view with its own list and item layout
+calls `useListReturn` itself, as Email's desktop panes and the Passwords item
+header do. The newest registration in the split that answers wins, so a nested
+shell or skeleton with nothing open defers to the view around it. Inline
+previews register nothing. A press that interrupts a pending navigation only
+cancels it.

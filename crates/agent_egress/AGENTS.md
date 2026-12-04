@@ -28,8 +28,8 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   `Forwarder`.
 - `src/outbound/mcp_credentials.rs` / `macro_mcp.rs` / `github_tokens.rs`:
   the credential resolvers. Connected apps and custom servers resolve only
-  through `connectors::McpConnectionsService` (`connections(owner)
-  .scoped(selection).permit(key)` then `upstream`); never read a connection
+  through `connectors::McpConnectionsService` (`connections_to(owner,
+  sought).scoped(selection).permit(key)` then `upstream`); never read a connection
   store, the flag or the overlay table here.
 - The agent's selected app list (`SessionGrant::selection`, from the
   session's `AgentMcpServers`) is a permission: a destination outside it is
@@ -46,6 +46,14 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   answers the connect prompt. A `how_to_connect` call that reaches a
   connected app or server is answered locally too (the upstream has no
   such tool), saying its tools arrive with the next session.
+- `AccountMcpExchange` (`src/domain/service/account.rs`): `tools/list`/
+  `tools/call` on an account's own connected apps and custom servers, with no
+  session: an agent teammate's scripts calling with its own key. It resolves
+  over everything the account connected (`Selection::All`), never reaches
+  Macro's own server or previews, holds nothing for approval, and shares the
+  budgeted transport. `McpCaller` names who an exchange is for: a session
+  (whose agent Macro's own server signs in, and whose upstream MCP sessions
+  are its own) or an account (one upstream MCP session per app it calls).
 - `src/inbound/axum_router.rs`: the HTTP entry point the sandbox calls.
 - `SessionMcpExchange` (`src/domain/service/actor.rs`): in-process
   `tools/list`/`tools/call` on a connected app or custom server for a caller

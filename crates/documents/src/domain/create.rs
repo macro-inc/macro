@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 use models_permissions::share_permission::LinkShareState;
 
-use crate::domain::content::{DocumentContent, DocumentContentLocation};
+use crate::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use crate::domain::models::{
     CreateTaskRequest, DocumentError, EMPTY_SHA256, InitialLinkShare, NewDocument, PropertyInput,
 };
@@ -573,7 +573,8 @@ where
     }
 
     /// Create a plaintext document using the lifecycle implied by its file type.
-    #[tracing::instrument(skip(self, document), err)]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_plain_text(
         &self,
         principal: &CreationPrincipal,
@@ -647,7 +648,8 @@ where
     }
 
     /// Create a markdown text document and initialize sync-service.
-    #[tracing::instrument(skip(self, document), err)]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_markdown_text(
         &self,
         principal: &CreationPrincipal,
@@ -667,6 +669,124 @@ where
         .await
     }
 
+    /// Create or resume a task with a stable ID. A ready task is never reset on replay.
+    /// The caller serializes attempts for this ID.
+    #[tracing::instrument(skip(self, principal, document), err)]
+    pub async fn create_task_replay_safe(
+        &self,
+        principal: &CreationPrincipal,
+        document: NewMarkdownTextDocument,
+    ) -> Result<CreatedDocument, DocumentError> {
+        let NewMarkdownTextDocument {
+            metadata,
+            markdown,
+            subtype,
+        } = document;
+        let id = metadata.id.ok_or_else(|| {
+            DocumentError::BadRequest(
+                "replay-safe task creation requires a document ID".to_string(),
+            )
+        })?;
+        let MarkdownSubtype::Task {
+            property_values,
+            pinned_property_definition_ids,
+            share_with_team,
+            team_id,
+        } = subtype
+        else {
+            return Err(DocumentError::BadRequest(
+                "expected a task subtype".to_string(),
+            ));
+        };
+        let document_id = id.to_string();
+        let request = CreateTaskRequest {
+            task_name: metadata.document_name.clone(),
+            markdown: None,
+            project_id: metadata.project_id,
+            team_id,
+            property_values,
+            pinned_property_definition_ids,
+            share_with_team,
+        };
+        let existing = self
+            .document_service
+            .existing_task(principal, &document_id)
+            .await?;
+        let mut response = match existing {
+            Some(response) => response,
+            None => {
+                let new_document = metadata.into_new_document(RepoDocumentKind {
+                    file_type: Some(FileType::Md),
+                    sha: EMPTY_SHA256.to_string(),
+                    subtype: RepoDocumentSubtype::MarkdownTask,
+                    team_id,
+                    share_with_team,
+                });
+                match self
+                    .document_service
+                    .create_document(principal, new_document, None)
+                    .await
+                {
+                    Ok(response) => response,
+                    Err(error @ DocumentError::Conflict(_)) => self
+                        .document_service
+                        .existing_task(principal, &document_id)
+                        .await?
+                        .ok_or(error)?,
+                    Err(error) => return Err(error),
+                }
+            }
+        };
+        if response.document_response.document_metadata.content.state == DocumentContentState::Ready
+        {
+            return Ok(CreatedDocument::new(response));
+        }
+
+        // Pending is the recovery marker: only mark content ready after all
+        // property writes succeed, so acknowledged retries leave later edits intact.
+        let snapshot = if self
+            .document_service
+            .task_content_exists(&document_id)
+            .await?
+        {
+            None
+        } else {
+            Some(
+                self.markdown_initializer
+                    .initialize_existing_markdown(
+                        &document_id,
+                        &markdown,
+                        MarkdownInitializationOptions {
+                            initial_pins: request.pinned_property_definition_ids.clone(),
+                            await_persistence: true,
+                        },
+                    )
+                    .await?,
+            )
+        };
+        self.document_service
+            .apply_task_properties_strict(principal, &document_id, &request)
+            .await?;
+        self.document_service
+            .set_document_content(
+                &document_id,
+                DocumentContent::ready(DocumentContentLocation::SyncService),
+            )
+            .await?;
+        if let Err(error) = self
+            .mention_tracker
+            .track_document_mentions(&document_id, principal.user(), &markdown)
+            .await
+        {
+            tracing::error!(?error, %document_id, "unable to track document mentions");
+        }
+        response.document_response.document_metadata.content =
+            DocumentContent::ready(DocumentContentLocation::SyncService);
+        Ok(match snapshot {
+            Some(snapshot) => CreatedDocument::new_markdown(response, snapshot),
+            None => CreatedDocument::new(response),
+        })
+    }
     /// Create a markdown document from a Notion page and initialize
     /// sync-service.
     #[tracing::instrument(skip(self, document), err)]
@@ -715,6 +835,10 @@ where
         };
 
         let task_name = metadata.document_name.clone();
+        let source_edited = match &content {
+            MarkdownContent::Notion(_) => metadata.updated_at,
+            MarkdownContent::Markdown(_) => None,
+        };
         let project_id = metadata.project_id;
         let team_id = if let Some((_, _, _, team_id)) = task.as_ref() {
             *team_id
@@ -754,6 +878,7 @@ where
         // their existing implicit editor defaults.
         let options = MarkdownInitializationOptions {
             initial_pins: task.as_ref().and_then(|(_, pins, _, _)| pins.clone()),
+            ..Default::default()
         };
         let finalize_result = async {
             let initialized = match &content {
@@ -771,12 +896,18 @@ where
                 }
             };
 
-            self.document_service
-                .set_document_content(
-                    &document_id,
-                    DocumentContent::ready(DocumentContentLocation::SyncService),
-                )
-                .await?;
+            if let Some(edited_at) = source_edited {
+                self.document_service
+                    .ready_imported_document(&document_id, edited_at)
+                    .await?;
+            } else {
+                self.document_service
+                    .set_document_content(
+                        &document_id,
+                        DocumentContent::ready(DocumentContentLocation::SyncService),
+                    )
+                    .await?;
+            }
 
             // Assignments publish events that can start agents immediately.
             // Make the task body readable before applying its properties.

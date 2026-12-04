@@ -14,6 +14,7 @@ import { settingsTabToSlug } from './settingsTabsConfig';
 
 export type SettingsTab =
   | 'Calendar'
+  | 'Calls'
   | 'Account'
   | 'API Keys'
   | 'Account Managers'
@@ -27,8 +28,8 @@ export type SettingsTab =
   | 'AI Memory'
   | 'Inbox'
   | 'Shortcuts'
-  | 'Mobile App'
-  | 'Desktop App'
+  | 'Downloads'
+  | 'Native App'
   | 'Agent'
   | 'Agents'
   | 'Routines'

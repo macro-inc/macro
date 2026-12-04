@@ -28,6 +28,9 @@ const TASK_LINK_MSG = '019e84b9-b21a-724a-80c8-8e26374779f7'; // "should be able
 const TASK_GEN_BUTTON = '019e839e-1d90-7731-92a8-bed4f25116ee'; // "add generate task button to messages"
 const TASK_REVIEW_PR = '019e8f72-7699-7a45-aa3c-c7d5c2a8e7f4'; // "review guys pr"
 const CH_MACRO = '0194671b-3624-747a-840e-69d944fe411a'; // "macro" channel
+// A message in a channel the dev account is in, also shown by `channelMessage`.
+const CH_MESSAGE_CHANNEL = '019467c2-49d0-7d99-b0b9-d535811a337d';
+const CH_MESSAGE = '019eb2e2-c4f5-730e-8aee-70794417ddbd';
 
 const SAMPLE_ENTITIES = [
   { id: TASK_GROUP_TOOLS, type: 'document' as const },
@@ -80,6 +83,31 @@ const CATALOG: Array<{ label: string; widget: Widget }> = [
     },
   },
   {
+    // A message shows its channel and opens at the message; one without its
+    // channel cannot load, so it shows no chip.
+    label: 'timeline · channel messages',
+    widget: {
+      type: 'timeline',
+      title: 'Where it was discussed',
+      events: [
+        {
+          time: '10:05am',
+          title: 'Raised in a channel',
+          entity: {
+            id: CH_MESSAGE,
+            type: 'channel_message',
+            channelId: CH_MESSAGE_CHANNEL,
+          },
+        },
+        {
+          time: '2:30pm',
+          title: 'Message ref without its channel',
+          entity: { id: CH_MESSAGE, type: 'channel_message' },
+        },
+      ],
+    },
+  },
+  {
     label: 'list',
     widget: {
       type: 'list',
@@ -91,8 +119,8 @@ const CATALOG: Array<{ label: string; widget: Widget }> = [
     label: 'channelMessage',
     widget: {
       type: 'channelMessage',
-      channelId: '019467c2-49d0-7d99-b0b9-d535811a337d',
-      messageId: '019eb2e2-c4f5-730e-8aee-70794417ddbd',
+      channelId: CH_MESSAGE_CHANNEL,
+      messageId: CH_MESSAGE,
     },
   },
   {
@@ -192,6 +220,26 @@ const CATALOG: Array<{ label: string; widget: Widget }> = [
           color: 'blue',
           description: 'Specs, guides and notes',
         },
+      ],
+    },
+  },
+  {
+    // Numbers the agent worked out; calendar-day labels read as dates.
+    label: 'chart',
+    widget: {
+      type: 'chart',
+      kind: 'line',
+      title: 'Trials and conversions',
+      labels: [
+        '2026-11-16',
+        '2026-11-17',
+        '2026-11-18',
+        '2026-11-19',
+        '2026-11-20',
+      ],
+      series: [
+        { name: 'Trials', values: [6, 5, 8, 4, 6] },
+        { name: 'Paid', values: [1, 2, 3, 1, 2] },
       ],
     },
   },
@@ -318,8 +366,8 @@ const COMPOSED: View[] = [
     widgets: [
       {
         type: 'channelMessage',
-        channelId: '019467c2-49d0-7d99-b0b9-d535811a337d',
-        messageId: '019eb2e2-c4f5-730e-8aee-70794417ddbd',
+        channelId: CH_MESSAGE_CHANNEL,
+        messageId: CH_MESSAGE,
       },
       {
         type: 'md',

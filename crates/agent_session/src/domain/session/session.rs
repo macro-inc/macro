@@ -16,6 +16,7 @@ use agent_runtime_protocol::domain::action::{
     AgentAction, AgentActionId, AgentPermissionAction, MODEL_CONFIG_ID, PermissionAnswer,
     permission_response,
 };
+use agent_runtime_protocol::domain::credential::RuntimeCredentialStaleNotification;
 use agent_runtime_protocol::domain::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
@@ -197,6 +198,11 @@ impl<Token> SessionMachine<Token> {
     /// Number of accepted actions that have not reached the transport.
     pub fn pending_count(&self) -> usize {
         self.pending.len()
+    }
+
+    /// MCP servers currently configured for this connection.
+    pub(crate) fn mcp_servers(&self) -> &[McpServer] {
+        &self.mcp_servers
     }
 
     /// The id of the elicitation this connection is holding for the user, if
@@ -505,6 +511,10 @@ impl<Token> SessionMachine<Token> {
     }
 
     fn on_frame(&mut self, frame: RawJsonRpcMessage, effects: &mut Vec<Effect<Token>>) {
+        if let Some(stale) = self.reports_runtime_credential(&frame) {
+            effects.push(Effect::RuntimeCredential { stale });
+            return;
+        }
         if matches!(self.phase, SessionPhase::Live { .. }) {
             // The in-flight turn's answer ends the turn whichever shape it
             // takes: a result carries the stop reason, an error is the agent
@@ -859,6 +869,32 @@ impl<Token> SessionMachine<Token> {
                         .ok()
                 })
                 .is_some_and(|closed| &closed.session_id == session_id)
+    }
+
+    /// What the runtime's `_session/credential_stale` for the open ACP session
+    /// says, if `frame` is one. It follows the session's load, so it may
+    /// arrive while the session's model is still being configured.
+    fn reports_runtime_credential(&self, frame: &RawJsonRpcMessage) -> Option<bool> {
+        let RawJsonRpcMessage::Notification(notification) = frame else {
+            return None;
+        };
+        let (SessionPhase::Live { session_id, .. }
+        | SessionPhase::ConfiguringModel { session_id, .. }) = &self.phase
+        else {
+            return None;
+        };
+        if !RuntimeCredentialStaleNotification::matches_method(&notification.method) {
+            return None;
+        }
+        notification
+            .params
+            .clone()
+            .and_then(|params| {
+                serde_json::from_value::<RuntimeCredentialStaleNotification>(params.into_value())
+                    .ok()
+            })
+            .filter(|reported| &reported.session_id == session_id)
+            .map(|reported| reported.stale)
     }
 
     /// A `session/request_permission` from the agent. The agent blocks until

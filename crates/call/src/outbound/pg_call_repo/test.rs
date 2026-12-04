@@ -2,8 +2,8 @@ use std::{ops::Deref, sync::Arc, sync::LazyLock};
 
 use crate::domain::meetings::{GuestId, MeetingCallAllocation};
 use crate::domain::models::{
-    AddParticipantError, CallRecord, CallRecordPage, CallRecordPreview, CustomSpeakerAssignment,
-    EditCallRecordRepoArgs, TranscriptSegmentRequest,
+    AddParticipantError, CallRecord, CallRecordPage, CallRecordPreview, CallRecordingSettings,
+    CustomSpeakerAssignment, EditCallRecordRepoArgs, TranscriptSegmentRequest,
 };
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
@@ -157,9 +157,16 @@ async fn a_calls_discussion_is_stored_with_it_and_outlives_archival(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     let threaded = Uuid::now_v7();
-    repo.create_call(&threaded, &CH2, "room-ch2", USER_B.deref().copied(), true)
-        .await?
-        .expect("should create new call");
+    repo.create_call(
+        &threaded,
+        &CH2,
+        "room-ch2",
+        USER_B.deref().copied(),
+        true,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("should create new call");
 
     let live = repo.get_call_record_by_call_id(&threaded).await?.unwrap();
     assert_eq!(
@@ -194,7 +201,14 @@ async fn create_call_returns_call(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     let id = Uuid::now_v7();
     let call = repo
-        .create_call(&id, &CH2, "room-ch2", USER_B.deref().copied(), false)
+        .create_call(
+            &id,
+            &CH2,
+            "room-ch2",
+            USER_B.deref().copied(),
+            false,
+            CallRecordingSettings::default(),
+        )
         .await?
         .expect("should create new call");
 
@@ -245,6 +259,7 @@ async fn create_call_returns_none_on_duplicate_channel(pool: Pool<Postgres>) -> 
             "room-dup",
             USER_A.deref().copied(),
             false,
+            CallRecordingSettings::default(),
         )
         .await?;
 
@@ -547,9 +562,16 @@ async fn add_participant_rejects_user_already_active_in_other_call(
     let repo = repo(pool);
 
     // Seed a second active call in ch2 (the fixture leaves ch2 empty).
-    repo.create_call(&CALL2, &CH2, "room-ch2", USER_C.deref().copied(), false)
-        .await?
-        .expect("should create call2 in ch2");
+    repo.create_call(
+        &CALL2,
+        &CH2,
+        "room-ch2",
+        USER_C.deref().copied(),
+        false,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("should create call2 in ch2");
 
     // user-a is already active in call1 (ch1) per the fixture. Trying to
     // add them to call2 (ch2) must hit the partial unique index and surface
@@ -595,9 +617,16 @@ async fn add_participant_allows_join_other_call_after_leave(
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
 
-    repo.create_call(&CALL2, &CH2, "room-ch2", USER_C.deref().copied(), false)
-        .await?
-        .expect("should create call2 in ch2");
+    repo.create_call(
+        &CALL2,
+        &CH2,
+        "room-ch2",
+        USER_C.deref().copied(),
+        false,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("should create call2 in ch2");
 
     // user-a leaves call1, freeing them up to join call2.
     repo.remove_participant(&CALL1, USER_A.deref().copied())
@@ -3423,7 +3452,11 @@ async fn live_call_join_access_requires_membership_or_invitation(
 
     let meeting = repo.create_meeting(standalone_meeting()).await?;
     let call = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
         .call()
         .clone();
@@ -3486,7 +3519,11 @@ async fn standalone_meeting_archives_guest_names_and_preserves_invitation(
     let repo = repo(pool);
     let meeting = repo.create_meeting(standalone_meeting()).await?;
     let MeetingCallAllocation::Started(call) = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
     else {
         panic!("expected a new call");
@@ -3532,7 +3569,11 @@ async fn standalone_meeting_archives_guest_names_and_preserves_invitation(
         meeting.id
     );
     let MeetingCallAllocation::Started(next) = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
     else {
         panic!("expected a new call");
@@ -3553,7 +3594,11 @@ async fn guest_join_racing_archival_fails_instead_of_stranding_a_guest(
     let repo = repo(pool);
     let meeting = repo.create_meeting(standalone_meeting()).await?;
     let call = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
         .call()
         .clone();
@@ -3585,8 +3630,8 @@ async fn concurrent_meeting_joins_allocate_exactly_one_session(
     let first = Uuid::now_v7();
     let second = Uuid::now_v7();
     let (one, two) = tokio::join!(
-        repo.get_or_create_meeting_call(&meeting.id, &first, false),
-        repo.get_or_create_meeting_call(&meeting.id, &second, false)
+        repo.get_or_create_meeting_call(&meeting.id, &first, CallRecordingSettings::default()),
+        repo.get_or_create_meeting_call(&meeting.id, &second, CallRecordingSettings::default())
     );
     let (one, two) = (one?, two?);
     assert_eq!(one.call().id, two.call().id);
@@ -3653,9 +3698,13 @@ async fn meeting_cancellation_is_owner_only_and_revokes_join(
     assert!(repo.cancel_meeting(&meeting.id, USER_B.as_ref()).await?);
     assert!(repo.get_meeting(&meeting.share_token).await?.is_none());
     assert!(
-        repo.get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
-            .await
-            .is_err()
+        repo.get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default()
+        )
+        .await
+        .is_err()
     );
     Ok(())
 }
@@ -3679,9 +3728,13 @@ async fn channel_invitation_is_pinned_to_original_session(
     assert_eq!(resolved.call_id, None);
     assert_eq!(resolved.channel_call_id, Some(CALL1));
     assert!(
-        repo.get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
-            .await
-            .is_err()
+        repo.get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default()
+        )
+        .await
+        .is_err()
     );
     Ok(())
 }
@@ -3699,7 +3752,11 @@ async fn authenticated_meeting_attendee_gets_only_call_access_and_owner_keeps_ow
     let repo = repo(pool.clone());
     let meeting = repo.create_meeting(standalone_meeting()).await?;
     let call = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
         .call()
         .clone();
@@ -3738,7 +3795,11 @@ async fn standalone_archive_never_translates_pending_intent_into_team_memory(
     let repo = repo(pool.clone());
     let meeting = repo.create_meeting(standalone_meeting()).await?;
     let call = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
         .call()
         .clone();
@@ -3785,7 +3846,11 @@ async fn standalone_call_list_requires_individual_grants_live_and_archived(
     let repo = repo(pool.clone());
     let meeting = repo.create_meeting(standalone_meeting()).await?;
     let call = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), false)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?
         .call()
         .clone();

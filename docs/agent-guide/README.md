@@ -9,7 +9,7 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 | --- | --- |
 | [login.md](login.md) | Passwordless login end to end, Mailpit, known crash + recovery |
 | [navigation.md](navigation.md) | Routes, sidebar, command menu, keyboard model, splits |
-| [documents.md](documents.md) | Creating docs, typing in the editor, AI edit, comments, Word (DOCX) editor, PowerPoint presentations, Figma designs, Photoshop and Illustrator editors, Photoshop and Illustrator documents (AI tools, search), side panel |
+| [documents.md](documents.md) | Creating docs, typing in the editor, prompt blocks, AI edit, comments, Word (DOCX) editor, PowerPoint presentations, Figma designs, video review and comments, Photoshop and Illustrator editors, Photoshop and Illustrator documents (AI tools, search), side panel |
 | [databases.md](databases.md) | Properties, records, kanban boards, saved views, AI questions, live answers |
 | [forms.md](forms.md) | Forms: create doors, builder (drag and drop, gates), respond route, Responses grid, sharing, polls |
 | [ai-chat.md](ai-chat.md) | Standalone and doc-scoped AI chat |
@@ -17,12 +17,13 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 | [tasks.md](tasks.md) | Task list and creation dialog |
 | [view-tours.md](view-tours.md) | Desktop feature flyovers, dismissal, targeting, and embedded videos |
 | [reminders.md](reminders.md) | Email snoozing, the reminder command menu, delivery, and safe failure verification |
-| [home.md](home.md) | Home, New Home, and the mobile Notifications inbox |
+| [home.md](home.md) | Home and the mobile Notifications inbox |
 | [email.md](email.md) | Mail: threads, read state, trash, cached filtering, reminders |
 | [calendar.md](calendar.md) | Calendar views, Scheduling workspace, booking links, events, and invitations in email |
 | [search.md](search.md) | Search |
 | [files.md](files.md) | Files (Drive) |
 | [calls.md](calls.md) | Calls, call links, guests, and sharing |
+| [agent-screen.md](agent-screen.md) | An agent teammate's computer screen: route, entry points, watching, take over and hand back |
 | [crm.md](crm.md) | Customers (CRM) |
 | [passwords.md](passwords.md) | Team vault, inline editing, sharing and recent sign-in |
 | [pull-requests.md](pull-requests.md) | Pull request review |
@@ -64,7 +65,7 @@ On mobile, the single hamburger opens and closes navigation; there is no separat
 caret. Check Escape focus return and keyboard wrapping inside the open menu.
 Standalone marketing dev/preview servers hand `/app/*` navigation to
 `VITE_APP_BASE_URL` (`https://macro.com` by default); verify that signup leaves the local website instead of
-showing an empty header. Click both the hero and header signup links and confirm a document request to `/app/signup`, not only a client-side URL change. On touch phones, both should load `/mobile-signup`. Use an `apps/web` preview for local signup testing.
+showing an empty header. Click both the hero and header signup links and confirm a document request to `/app/signup`, not only a client-side URL change. Touch phones load `/app/signup` too. Use an `apps/web` preview for local signup testing.
 
 For the homepage, verify one opening section on desktop and mobile: the Macro
 logo surrounded by the 12 decorative app logos from the production welcome

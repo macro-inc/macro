@@ -10,10 +10,13 @@ import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { blockMetadataSignal } from '@core/signal/load';
 import { useGetPermissions } from '@core/signal/permissions';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { buildEntityData } from '@entity';
 import IconShared from '@icon/share.svg';
+import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import type { CallRecord } from '@service-call/client';
-import { createRecordingDownloadOps } from './recording-download-ops';
+import { useRecordingPartPosition } from '../../component/CallRecording/CallRecordingRoot';
+import { createRecordingDownload } from '../../primitives/recording-download';
 
 /**
  * The call recording block's title menu operations, its entity for the
@@ -31,10 +34,30 @@ export function useCallRecordingHeaderTools(record: () => CallRecord) {
     userPermissions: permissions(),
     owner: blockMetadataSignal()?.owner,
   }));
-  const downloadOps = createRecordingDownloadOps(record, callName);
+  const [partPosition] = useRecordingPartPosition();
+  const recordingDownload = createRecordingDownload(
+    record,
+    callName,
+    partPosition
+  );
   const ops = (): FileOperation[] => [
     { op: 'rename' },
-    ...downloadOps(),
+    ...(recordingDownload.available()
+      ? [
+          {
+            group: 'file' as const,
+            get label() {
+              return recordingDownload.label();
+            },
+            icon: DownloadSimple,
+            action: () =>
+              fireAndForget(
+                recordingDownload.start(),
+                'call-recording-download'
+              ),
+          },
+        ]
+      : []),
     { op: 'delete' },
   ];
 

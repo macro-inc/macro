@@ -2,30 +2,27 @@ import type { DownloadSource } from '@core/util/createFileDownload';
 import type { CallRecord } from '@service-call/client';
 import { fetchPresignedBlobWithProgress } from '@service-storage/util/fetchPresigned';
 import { fileExtension } from '@service-storage/util/filename';
+import type { PlayablePart } from '../core/recording-parts';
 
 /**
- * A call's recording, saved under `fileName` with the recording's own
- * extension, or undefined while it has no recording. `part` picks one of the
- * record's sessions (0-based); without it this is the first session's
- * recording, the record's own `recordingUrl`.
+ * A call's recording, saved as `fileName` with the recording's own
+ * extension, or undefined while the call has no recording. A recording that
+ * was stopped and resumed saves the one `part` asked for.
  */
 export function callRecordingDownloadSource(
   record: CallRecord,
   fileName: string,
-  part?: number
+  part?: PlayablePart
 ): DownloadSource | undefined {
-  const url =
-    part === undefined
-      ? record.recordingUrl
-      : record.sessions[part]?.recordingUrl;
+  const url = part?.url ?? record.recordingUrl;
   if (!url) return undefined;
   return {
-    // The presigned URL is re-signed on every refetch; the call and part are stable.
-    id: part === undefined ? record.callId : `${record.callId}:${part}`,
+    // The presigned URL is re-signed on every refetch; the call is stable.
+    id: part ? `${record.callId}:${part.index}` : record.callId,
     name: fileName,
     load: async ({ signal, onProgress }) => {
-      const urlFileName = new URL(url).pathname.split('/').at(-1);
-      const name = `${fileName}.${fileExtension(urlFileName) ?? 'mp4'}`;
+      const urlName = new URL(url, location.href).pathname.split('/').at(-1);
+      const name = `${fileName}.${fileExtension(urlName) ?? 'mp4'}`;
       const result = await fetchPresignedBlobWithProgress(url, onProgress, {
         signal,
       });

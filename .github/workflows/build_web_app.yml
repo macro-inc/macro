@@ -16,7 +16,7 @@ on:
 jobs:
   build:
     name: Build
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     env:
       CI: 'true'
       WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs-deploy

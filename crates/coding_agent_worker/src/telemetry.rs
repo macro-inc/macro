@@ -1,4 +1,6 @@
 //! Opt-in service/enrollment tracing; stdout remains the daemon protocol.
+pub(crate) mod operational;
+
 use hosted_runtimes::domain::ids::ComputerId;
 use opentelemetry::trace::TracerProvider;
 use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};
@@ -149,13 +151,7 @@ pub(crate) fn install(exporter: Option<Exporter>) -> Telemetry {
         // The trigger and workspace spans carry ids, timings and outcomes only.
         tracing_opentelemetry::layer()
             .with_tracer(provider.tracer("macrod"))
-            .with_filter(tracing_subscriber::filter::filter_fn(|metadata| {
-                metadata.name().starts_with("macrod.enroll")
-                    || metadata.name().starts_with("macrod.trigger.")
-                    || metadata.name() == "macrod.workspace.worktree"
-                    || metadata.name() == "run_enroll"
-                    || metadata.name() == "macrod.agent.apply"
-            }))
+            .with_filter(tracing_subscriber::filter::filter_fn(exported_span))
     });
     // Without a filter the registry logs every dependency at TRACE.
     let stderr = tracing_subscriber::fmt::layer()
@@ -169,4 +165,35 @@ pub(crate) fn install(exporter: Option<Exporter>) -> Telemetry {
         .with(layer)
         .init();
     Telemetry(provider)
+}
+
+pub(crate) fn exported_span(metadata: &tracing::Metadata<'_>) -> bool {
+    metadata.is_span()
+        && (metadata.name().starts_with("macrod.enroll")
+            || metadata.name().starts_with("macrod.trigger.")
+            || metadata.name() == "macrod.workspace.worktree"
+            || metadata.name() == "run_enroll"
+            || metadata.name() == "macrod.agent.apply")
+}
+
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub(crate) struct CapturedLogs(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+#[cfg(test)]
+impl CapturedLogs {
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+#[cfg(test)]
+impl std::io::Write for CapturedLogs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }

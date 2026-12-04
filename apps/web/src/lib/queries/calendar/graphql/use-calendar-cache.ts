@@ -1,9 +1,17 @@
 import { createTabLeaderSignal } from '@core/cross-tab/tab-leader';
+import { createReconnectEffect } from '@macro-inc/collaboration/websocket';
 import { queryClient } from '@queries/client';
+import { ws } from '@service-connection/websocket';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import { subscribeGraphqlSoupReconnected } from '@service-storage/graphql-soup';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from 'solid-js';
 import { calendarKeys } from '../keys';
 import { createCalendarOccurrenceQueryRange } from '../occurrences';
 import { runCalendarBackfill } from './backfill';
@@ -25,6 +33,12 @@ import {
 
 const SYNCING_POLL_MS = 60_000;
 const DAY_MS = 86_400_000;
+/**
+ * A tab hidden for less than this missed nothing: the gateway still delivers
+ * `refresh_calendar` pokes to a hidden tab, and a dropped socket resyncs on
+ * reconnect. Longer, the browser may have frozen the tab, so it resyncs.
+ */
+const VISIBLE_RESYNC_AFTER_HIDDEN_MS = 5 * 60_000;
 
 /**
  * Reads the server's viewer-wide ingestion state. Viewports already in the
@@ -56,8 +70,8 @@ function startSyncStatusRefresh(owner: CalendarSyncController): void {
 
 /**
  * Keeps the cached calendar current while calendar reads use the cache:
- * pokes (`refresh_calendar`), reconnects, coming online, becoming visible,
- * and cache generation changes run a delta, with a slow poll while the
+ * pokes (`refresh_calendar`), reconnects, coming online, becoming visible
+ * after a long hidden spell, and cache generation changes run a delta, with a slow poll while the
  * server is still syncing. Starting, and each of those except pokes, also
  * reads the server's sync status, so a reload whose viewports are all cached
  * still learns that a first import is running. The cross-tab leader also
@@ -85,7 +99,9 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     const unsubscribeReconnect = subscribeGraphqlSoupReconnected(() =>
       resync('reconnect')
     );
-    const untrackCreates = trackCalendarCreateSettlements(cacheHost);
+    // Calendar pokes arrive on the connection gateway, which can drop and come
+    // back while the Soup socket stays up: resync for its reconnect too.
+    createReconnectEffect(ws, () => resync('reconnect'));
     const unsubscribeGeneration = cacheHost.onCacheGenerationChanged(() => {
       resync('generation');
       setGeneration((value) => value + 1);
@@ -93,13 +109,19 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     const removeOnline = makeEventListener(window, 'online', () =>
       resync('online')
     );
+    let hiddenAt =
+      document.visibilityState === 'visible' ? undefined : Date.now();
     const removeVisibility = makeEventListener(
       document,
       'visibilitychange',
       () => {
-        if (document.visibilityState === 'visible') {
-          resync('visible');
+        if (document.visibilityState !== 'visible') {
+          hiddenAt ??= Date.now();
+          return;
         }
+        const hiddenFor = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
+        hiddenAt = undefined;
+        if (hiddenFor >= VISIBLE_RESYNC_AFTER_HIDDEN_MS) resync('visible');
       }
     );
     const poll = setInterval(() => {
@@ -112,12 +134,21 @@ export function useCalendarCache(active: Accessor<boolean>): void {
       removeOnline();
       unsubscribeGeneration();
       unsubscribeReconnect();
-      untrackCreates();
       controller.dispose();
       if (activeCalendarSyncController() === controller) {
         setActiveCalendarSyncController(undefined);
       }
     });
+  });
+
+  // A paused host is out of reach here, and settles creates before it returns.
+  const settling = createMemo<ReturnType<typeof host>>(
+    (last) => host() ?? last
+  );
+  createEffect(() => {
+    const cacheHost = settling();
+    if (!cacheHost || !active()) return;
+    onCleanup(trackCalendarCreateSettlements(cacheHost));
   });
 
   createEffect(() => {

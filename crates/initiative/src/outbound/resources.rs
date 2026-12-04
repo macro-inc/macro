@@ -5,7 +5,7 @@ use entity_access::domain::{
         AccessError, AccessLevel, BotAccessScope, BotReceiptScope, EditAccessLevel, Entity,
         EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
     },
-    ports::EntityAccessService,
+    ports::{EntityAccessService, EntityAudienceLookup},
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::service::property_value::PropertyValue;
@@ -43,13 +43,42 @@ impl<P, S, A> ProjectResources<P, S, A> {
     }
 }
 
-impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> InitiativeResources
-    for ProjectResources<P, S, A>
+impl<P, S, A> InitiativeResources for ProjectResources<P, S, A>
+where
+    P: PropertiesService,
+    S: SystemPropertiesService,
+    A: EntityAccessService + EntityAudienceLookup,
 {
     fn initialize(&self, id: InitiativeId) -> ResourceFuture<'_, ()> {
         Box::pin(async move {
             self.system_properties
                 .attach_initiative_properties(vec![id.to_string()])
+                .await
+                .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))
+        })
+    }
+    fn initial_property_values(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: InitiativeId,
+        property_ids: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<'_, HashMap<uuid::Uuid, PropertyValue>> {
+        Box::pin(async move {
+            if property_ids.is_empty() {
+                return Ok(HashMap::new());
+            }
+            let receipt = self
+                .access
+                .generate_entity_access_receipt::<ViewAccessLevel>(
+                    &owner,
+                    None,
+                    &id.to_string(),
+                    EntityType::Initiative,
+                )
+                .await
+                .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?;
+            self.properties
+                .get_property_values(&receipt, &property_ids)
                 .await
                 .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))
         })
@@ -114,6 +143,16 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
             Ok(())
         })
     }
+    fn audience(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<MacroUserIdStr<'static>>> {
+        Box::pin(async move {
+            // Read now: the cached audience can still hold the pre-write answer.
+            // It includes the owner's team while the link share is `TEAM`.
+            self.access
+                .get_current_entity_users(EntityType::Initiative, &id.to_string())
+                .await
+                .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))
+        })
+    }
     fn purge(&self, receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()> {
         Box::pin(async move {
             let id: InitiativeId = receipt
@@ -129,7 +168,7 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
             // consumers hear about it. The write is internal: it records no activity.
             let tasks = self
                 .system_properties
-                .project_task_ids(id.as_uuid())
+                .project_task_ids(id.as_uuid(), None)
                 .await
                 .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?;
             for task_id in tasks {
@@ -158,7 +197,7 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
     fn project_tasks(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<String>> {
         Box::pin(async move {
             self.system_properties
-                .project_task_ids(id.as_uuid())
+                .project_task_ids(id.as_uuid(), None)
                 .await
                 .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))
         })
@@ -278,6 +317,7 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
                 SystemPropertyKey::PRIORITY_UUID,
                 SystemPropertyKey::ASSIGNEES_UUID,
                 SystemPropertyKey::DUE_DATE_UUID,
+                SystemPropertyKey::START_DATE_UUID,
             ];
             let mut output = HashMap::new();
             for batch in receipts.chunks(100) {
@@ -313,8 +353,12 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
                                     refs.into_iter().map(|entity| entity.entity_id).collect()
                             }
                             (Some(SystemPropertyKey::DueDate), Some(PropertyValue::Date(date))) => {
-                                snapshot.due_date = Some(date)
+                                snapshot.due_date = Some(date.at())
                             }
+                            (
+                                Some(SystemPropertyKey::StartDate),
+                                Some(PropertyValue::Date(date)),
+                            ) => snapshot.start_date = Some(date.at()),
                             _ => (),
                         }
                     }
@@ -332,6 +376,7 @@ fn initial_property_error(error: PropertiesErr) -> InitiativeError {
         PropertiesErr::Validation(_)
         | PropertiesErr::NotFound
         | PropertiesErr::OptionNotFound
+        | PropertiesErr::OptionInAnotherDefinition
         | PropertiesErr::PermissionDenied
         | PropertiesErr::SystemPropertyNotModifiable
         | PropertiesErr::TeamMembershipRequired

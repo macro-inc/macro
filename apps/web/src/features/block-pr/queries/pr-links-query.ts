@@ -1,4 +1,3 @@
-import { clause, compileClause, confine } from '@app/features/soup/filters';
 import { throwOnErr } from '@core/util/result';
 import {
   type EntityData,
@@ -11,10 +10,9 @@ import {
 } from '@entity/utils/task-properties';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { agentSessionPullRequestKeys } from '@queries/agent-session/keys';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
+import type { SoupEntityRef } from '@queries/soup/graphql/entity-input';
+import { fetchGraphqlSoupEntities } from '@queries/soup/graphql/fetch-page';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import type { MessageParent } from '@service-agent-harness/generated/schemas';
 import { storageServiceClient } from '@service-storage/client';
@@ -83,35 +81,20 @@ const sessionParent = (
   }
 };
 
-/** The Soup id field of each entity target fetched by id. */
-const SOUP_ID_FIELDS = {
-  df: 'documentId',
-  ccf: 'crmCompanyId',
-  asf: 'agentSessionId',
-} as const;
-
-/** Soup rows for exactly `ids` of one entity target, with their properties. */
+/** Soup rows for exactly `ids` of one entity type, with their properties. */
 async function fetchSoupEntitiesById(
-  target: keyof typeof SOUP_ID_FIELDS,
+  entityType: SoupEntityRef['entityType'],
   ids: readonly string[]
 ): Promise<EntityData[]> {
   if (ids.length === 0) return [];
-  const field = SOUP_ID_FIELDS[target];
-  const page = await throwOnErr(() =>
-    storageServiceClient.getSoupAstItems({
-      params: {},
-      body: {
-        ...compileClause(
-          confine({
-            [target]: clause.or(...ids.map((id) => clause.eq(field, id))),
-          })
-        ),
-        limit: ids.length,
-        expand: true,
-      },
-    })
+  const page = await fetchGraphqlSoupEntities(
+    ids.map((entityId) => ({ entityType, entityId })),
+    { requestPolicy: 'network-only' }
   );
-  return page.items.filter(isDisplayableSoupItem).map(mapApiSoupItemToEntity);
+  return page.items.flatMap((record) => {
+    const entity = graphqlSoupEntity(record);
+    return entity ? [entity] : [];
+  });
 }
 
 const toLinkTask = (entity: EntityData): PrLinkTask | undefined => {
@@ -197,8 +180,8 @@ export async function fetchPrLinks(
     ),
   ];
   const [taskEntities, openerEntities] = await Promise.all([
-    fetchSoupEntitiesById('df', taskIds),
-    fetchSoupEntitiesById('asf', openerIds),
+    fetchSoupEntitiesById('DOCUMENT', taskIds),
+    fetchSoupEntitiesById('AGENT_SESSION', openerIds),
   ]);
   const tasks = new Map(
     taskEntities.flatMap((entity) => {
@@ -235,7 +218,7 @@ export async function fetchPrLinks(
     ...new Set([...links.values()].flatMap((link) => link.companyIds)),
   ];
   const companies = new Map(
-    (await fetchSoupEntitiesById('ccf', companyIds)).map((entity) => [
+    (await fetchSoupEntitiesById('COMPANY', companyIds)).map((entity) => [
       entity.id,
       { id: entity.id, name: entity.name },
     ])

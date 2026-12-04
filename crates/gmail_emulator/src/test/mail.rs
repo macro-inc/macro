@@ -131,11 +131,25 @@ async fn a_sent_message_is_stored_as_sent_and_arrives_in_the_recipients_mailbox(
 
     let sent = client.send_message(&ada, mime, None).await.unwrap();
 
-    let found = client
-        .find_sent_message(&ada, "lunch-1@macro.test")
-        .await
+    // Gmail replaces the Message-ID the sender wrote with one of its own.
+    let stored = client.get_message(&ada, &sent.id).await.unwrap().unwrap();
+    let message_id = stored
+        .payload
+        .headers
+        .iter()
+        .find(|header| header.name.eq_ignore_ascii_case("Message-ID"))
+        .map(|header| header.value.trim_matches(['<', '>']).to_string())
         .unwrap();
+    assert_ne!(message_id, "lunch-1@macro.test");
+    let found = client.find_sent_message(&ada, &message_id).await.unwrap();
     assert_eq!(found.unwrap().id, sent.id);
+    assert!(
+        client
+            .find_sent_message(&ada, "lunch-1@macro.test")
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         client
             .get_message_label_ids(&ada, &sent.id)
@@ -401,4 +415,115 @@ async fn saving_a_draft_replaces_its_message_and_sending_it_keeps_the_thread() {
         vec!["SENT".to_string()]
     );
     assert_eq!(emulator.messages(BOB).unwrap()[0].snippet, "second");
+}
+
+#[tokio::test]
+async fn dated_lists_keep_inbox_and_sent_mail_in_their_folders() {
+    let emulator = two_mailboxes().await;
+    let client = client(&emulator);
+    emulator
+        .deliver(ADA, &mail("grace@example.com", "Last month", "o"))
+        .unwrap();
+    emulator
+        .deliver(
+            ADA,
+            &NewMessage {
+                labels: Some(vec!["SENT".to_owned()]),
+                ..mail(ADA, "Sent last month", "o")
+            },
+        )
+        .unwrap();
+    emulator.advance_clock(std::time::Duration::from_secs(40 * 24 * 60 * 60));
+    let since = emulator.now() - chrono::Duration::days(30);
+    let new = emulator
+        .deliver(ADA, &mail("grace@example.com", "This week", "n"))
+        .unwrap();
+    let sent = emulator
+        .deliver(
+            ADA,
+            &NewMessage {
+                labels: Some(vec!["SENT".to_owned()]),
+                ..mail(ADA, "Sent this week", "n")
+            },
+        )
+        .unwrap();
+    let ada = token(&emulator, ADA);
+
+    let page = client
+        .list_messages_since(
+            ada.expose_secret(),
+            500,
+            &["INBOX"],
+            since.timestamp(),
+            None,
+        )
+        .await
+        .unwrap();
+    let ids: Vec<String> = page
+        .messages
+        .unwrap_or_default()
+        .into_iter()
+        .map(|message| message.id)
+        .collect();
+    assert_eq!(ids, vec![new.id]);
+    let sent_page = client
+        .list_messages_since(ada.expose_secret(), 500, &["SENT"], since.timestamp(), None)
+        .await
+        .unwrap();
+    let sent_ids: Vec<_> = sent_page
+        .messages
+        .unwrap_or_default()
+        .into_iter()
+        .map(|message| message.id)
+        .collect();
+    assert_eq!(sent_ids, [sent.id]);
+    assert_eq!(
+        client
+            .list_messages(ada.expose_secret(), 10, &["INBOX"])
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn a_message_given_trash_leaves_the_inbox_for_good() {
+    let emulator = GmailEmulator::start(Seed {
+        mailboxes: vec![mailbox_with(
+            ADA,
+            vec![mail("grace@example.com", "One", "1")],
+        )],
+        ..Seed::default()
+    })
+    .await
+    .unwrap();
+    let client = client(&emulator);
+    let ada = emulator.access_token(ADA).unwrap();
+    let ids = client.list_messages(&ada, 10, &[]).await.unwrap();
+    let inbox = "INBOX".to_string();
+    let trash = "TRASH".to_string();
+    let labels = async || {
+        client
+            .get_message_label_ids(&ada, &ids[0])
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert!(labels().await.contains(&inbox));
+
+    client
+        .batch_modify_message_labels(&ada, &ids[..1], std::slice::from_ref(&trash), &[])
+        .await
+        .unwrap();
+    let trashed = labels().await;
+    assert!(trashed.contains(&trash) && !trashed.contains(&inbox));
+
+    // Taking TRASH away alone leaves the message archived, as at Gmail.
+    client
+        .modify_message_labels(&ada, &ids[0], &[], std::slice::from_ref(&trash))
+        .await
+        .unwrap();
+    let restored = labels().await;
+    assert!(!restored.contains(&trash) && !restored.contains(&inbox));
 }

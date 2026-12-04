@@ -16,18 +16,12 @@ in-call chat.
 - `src/domain/meetings.rs`: scheduled-meeting ↔ call association (used by
   `calendar_events`/`calendar_scheduling` meeting links), and
   `Meeting::resumes_call`: when a rejoin continues the meeting's ended call.
-- `src/domain/models/sessions.rs`: a call record's RTC sessions
-  (`CallRecordSession`); the first session's window is derived from the
-  record's talk time.
 - `src/domain/notification_events.rs`: public call event contract for
   access-checked webhook and stream subscribers.
 - `src/inbound/axum_router.rs`, `src/inbound/stale_call_sweeper.rs`: HTTP routes
   and the sweeper that ends abandoned calls and deletes orphaned RTC rooms
   (`src/domain/service/orphan_rooms.rs`).
 - `src/outbound/livekit_rtc_client.rs`: LiveKit adapter.
-- `src/outbound/scheduled_call_resume.rs`: `enable-scheduled-call-resume`,
-  read for the meeting's owner; always on in local stacks, and a service built
-  without a gate never resumes.
 - `src/outbound/programmatic_calls.rs`: per-caller server flag for explicit
   start and leave, and nonhuman join-by-ID requests. Human sessions can join
   existing calls by ID while the flag is disabled; legacy GET remains available.
@@ -45,7 +39,15 @@ in-call chat.
   room (`MeetingCallAllocation`).
 - `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
   call recording/summarization.
-- Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
+- `src/domain/service/recording.rs`: the owner's recording settings, the gate
+  on the recorder and transcription agent, what each join response says
+  about the recording (`recording_enabled`, and `consent_required`, which is
+  never set for the owner), and the owner stopping and resuming a live call's
+  recording (`stop_recording`, `resume_recording`).
+- `src/outbound/pg_call_repo/recording.rs`: recording settings, stop/resume
+  writes, the stop/resume hold (`claim_recording_change`), and the recording
+  parts (`call_recording_parts`).
+- Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`; `?part=N` reads one part of a recording that was stopped and resumed, or of a resumed scheduled meeting.
 
 ## Scope
 
@@ -77,7 +79,7 @@ in-call chat.
 
 ## Gotchas
 
-- `GET /call/record/{id}` leaves out the presigned `recordingUrl` and `recordingPreviewUrl` for a program (`is_program_run`): they are bearer secrets for as long as they last. A program reads the bytes through `GET /call/record/{id}/recording` (`?session=N` for a later session; 0 is the first).
+- `GET /call/record/{id}` leaves out the presigned `recordingUrl` and `recordingPreviewUrl` for a program (`is_program_run`): they are bearer secrets for as long as they last. A program reads the bytes through `GET /call/record/{id}/recording` (`?part=N` for a later recording part).
 - `POST /call/record/{id}/link` refuses an agent's program or a bot (`refuse_program_link`, 403): a new meeting link lets anyone holding it join as a guest. Meeting responses still carry `shareToken`, because the SDK keys meetings on it and it grants only a guest join.
 - A call's discussion is stored in `call_entities.discussion` when it is created, and can't be
   inferred from `channel_id`: past channel calls keep `call_chat`. See
@@ -86,8 +88,8 @@ in-call chat.
   `call_entities` row: archiving moves it in one transaction. The exception is
   a resumed scheduled meeting: while it is live again its id is in `calls`
   (the live session) and `call_records` (the earlier sessions), and the live
-  row must win every read. A reader that checks `call_records` first shows a
-  live call as ended. `call_entities.ended_at` keeps the previous end meanwhile.
+  row must win every read (the call list's lateral lookup tries `calls`
+  first). A reader that checks `call_records` first shows a live call as ended. `call_entities.ended_at` keeps the previous end meanwhile.
   Background work that reads the record after an archive (summarization) skips
   a record that reads as live, and writes only if `ended_at` hasn't moved
   (`insert_call_summary` takes it): a merge moves it.
@@ -99,10 +101,18 @@ in-call chat.
   resume. A resume publishes the session's notifications but not a second
   `call.started`; each session's end publishes `call.record_archived`.
 - The record's own room and media columns describe its first session; each
-  later session is a `call_record_sessions` row keyed by its room. Late
-  writers (recording attach, egress webhooks, transcript anchor, preview
-  image) find their session by room or egress, never by call id alone.
-  Deleting a record is refused (409) while its call is live again.
+  later session is a `call_record_sessions` row keyed by its room, and its
+  recording is a recording part. A resume carries the record's
+  `recording_enabled` and an owner's stop that was never undone; when the
+  call was still recording, it makes the earlier recording part 0 (if the
+  call has no parts yet) and opens the next part, starting at the session's
+  `calls.created_at`, which the session's recorder attaches to
+  (`attach_meeting_recording`). Late writers (recording attach, egress
+  webhooks, transcript ingest) find their session by room or egress, never by
+  call id alone. Deleting a record is refused (409) while its call is live again.
+- Publish viewer-scoped attendance after a successful participant write. Share
+  edits and deletions capture the list audience before altering the grants
+  and publish it in batches of at most 500 viewers.
 - Declining a call on one device must stop ringing on every other device — this
   regressed once (#7092); route the decline through the shared call state, not
   a per-device signal.
@@ -136,6 +146,36 @@ in-call chat.
   outlive the run and cannot be revoked. A program can drop the header with a
   raw `fetch`, so the signed claims carry the refusal. The guest join has no
   credential and checks the header only.
+- A call copies its owner's recording settings (`call_recording_settings`) onto
+  its `calls` row when it starts: the creator of a channel call, the organizer
+  of a meeting. Read a live call's choices from that row, never the owner's
+  current settings, and gate any new media started for a call (recorder,
+  transcription agent, bots that capture audio) on `recording_enabled`.
+- Stopping a recording stores `calls.recording_stopped_at` (set only while it
+  is stopped) before it stops anything: `attach_meeting_recording` refuses a
+  recorder after it, and transcript ingest drops segments outside a recorded
+  stretch, so a late recorder or an agent that outlives the stop never reaches
+  the record. Gate any new capture on `CallRecordingState::is_recording`, not
+  `recording_enabled` alone.
+- A recording's stretches live in `call_recording_parts`, keyed by call id (so
+  archiving moves nothing; deleting the record deletes them). A call never
+  stopped has no rows and keeps its one recording on its own row; the first
+  stop writes part 0 from that row, and each resume adds a part with its own
+  recorder (`attach_recording_part`); so does each later session of a resumed
+  scheduled meeting. The record's own `egress_id`, `recording_key` and
+  `recording_started_at` stay part 0's, so older readers (previews, the call
+  list, downloads without `part`) keep working; recorder webhooks update both
+  by egress id. Archive closes an open part at the session's end.
+- Stop and resume each hold the call's recording (`recording_change_until`, a
+  30 s lease) for their whole run, and a second one gets 409: a stop lists and
+  deletes every transcription dispatch in the room, so it must never run beside
+  a resume that just dispatched one, and the later room announcement must be
+  the one that holds. A resume announces before it starts the recorder and the
+  agent, so a participant who never agreed unpublishes first, and when any of
+  those three fails it runs the stop's steps (`roll_back_resume`) before it
+  answers, so nobody is told it records while nothing does. The call's
+  start-up agent dispatch holds the recording too, and dispatches nothing once
+  the owner has stopped it (a resume dispatches its own agent).
 - `edit_call_record_handler` refuses share permission and team sharing
   changes from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field

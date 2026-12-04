@@ -7,6 +7,7 @@ import {
   AnalyticsContextProvider,
   useAnalytics,
 } from '@app/lib/analytics/analytics-context';
+import { rememberMetaClick } from '@app/lib/analytics/metaClickIds';
 import { PosthogProvider, usePosthog } from '@app/lib/analytics/posthog';
 import { rememberMobileEmailAttribution } from '@app/lib/analytics/signupAttribution';
 import { trackSignupCompletion } from '@app/lib/analytics/signupCompletion';
@@ -38,7 +39,6 @@ import { MaybeTauriProvider } from '@macro/tauri';
 import { useNotificationCoverTimeout } from '@macro/tauri/notification-launch';
 import { TauriRouteListener } from '@macro/tauri/TauriProvider';
 import { Telemetry } from '@macro-inc/observability';
-import { BrowserNotificationModal } from '@notifications';
 import { invalidateUserInfo, prefetchUserInfo } from '@queries/auth/user-info';
 import { createAppChannelDirectory } from '@queries/channel/directory';
 import { MetaProvider, Title } from '@solidjs/meta';
@@ -67,6 +67,7 @@ const rootPreload: RoutePreloadFunc = async (args) => {
   // Before any await: the desktop link's ad parameters have to be stored
   // before signup navigates away to the identity provider.
   rememberMobileEmailAttribution();
+  rememberMetaClick();
 
   await prefetchUserInfo();
 
@@ -232,7 +233,6 @@ export function Root() {
             <EntityProvider>
               <UserContextProvider>
                 <EmailLinksContextProvider>
-                  <BrowserNotificationModal />
                   <FullScreenCallPrompt />
                   <IosPushNotificationModal />
                   <IpadUnsupportedDialog />

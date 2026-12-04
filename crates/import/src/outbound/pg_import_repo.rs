@@ -5,10 +5,10 @@
 //! reporting whether it happened via `RETURNING` / rows-affected.
 
 use crate::domain::models::{
-    ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunStatus,
-    ScanCounts, TEAMMATE_STOPPED,
+    ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunErrorKind,
+    RunStatus, ScanCounts,
 };
-use crate::domain::ports::{ImportError, ImportRepo, Result};
+use crate::domain::ports::{HeldWrite, ImportError, ImportRepo, Result};
 use agent_session::domain::notifications::NotificationWriter;
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
@@ -78,6 +78,28 @@ struct ImportEntityDbRow {
     updated_at: DateTime<Utc>,
 }
 
+/// Every source this build manages. Stale-row repair touches only these, so
+/// a binary never "repairs" the rows or runs of a source it does not know
+/// (one a newer binary added) during a rolling deploy or a rollback.
+fn managed_sources() -> Vec<String> {
+    ImportSource::all()
+        .iter()
+        .map(|source| source.as_ref().to_owned())
+        .collect()
+}
+
+/// Whether this build knows `source`, logging one it does not.
+fn known_source(source: &str) -> bool {
+    let known = ImportSource::from_str(source).is_ok();
+    if !known {
+        tracing::warn!(
+            source,
+            "skipping an import row of a source this build does not know"
+        );
+    }
+    known
+}
+
 impl TryFrom<ImportEntityDbRow> for ImportEntity {
     type Error = ImportError;
 
@@ -122,11 +144,23 @@ struct ImportRunDbRow {
     source: String,
     status: String,
     error: Option<String>,
+    error_kind: Option<String>,
     updated_at: DateTime<Utc>,
     scanned_pages: Option<i32>,
     scanned_data_sources: Option<i32>,
     review_id: Option<Uuid>,
     review_session_id: Option<Uuid>,
+    plan_warnings: Option<serde_json::Value>,
+}
+
+/// A stored error kind; one this build does not know (written by a newer
+/// one) reads as `Internal`, so a list or report still loads.
+pub(super) fn decode_error_kind(kind: Option<String>) -> Option<RunErrorKind> {
+    let kind = kind?;
+    Some(RunErrorKind::from_str(&kind).unwrap_or_else(|_| {
+        tracing::warn!(kind, "unknown import run error kind");
+        RunErrorKind::Internal
+    }))
 }
 
 impl TryFrom<ImportRunDbRow> for ImportRun {
@@ -148,10 +182,15 @@ impl TryFrom<ImportRunDbRow> for ImportRun {
             source,
             status,
             error: row.error,
+            error_kind: decode_error_kind(row.error_kind),
             updated_at: row.updated_at,
             scanned,
             review_id: row.review_id,
             review_session_id: row.review_session_id,
+            plan_warnings: match row.plan_warnings {
+                Some(warnings) => serde_json::from_value(warnings)?,
+                None => Vec::new(),
+            },
         })
     }
 }
@@ -162,23 +201,25 @@ fn run_status_strings(statuses: &[RunStatus]) -> Vec<String> {
 
 /// Send the rows waiting on `holders`, which stopped being written, back to
 /// staged. Run after the update that moved the holders, as its own
-/// statement, so it sees waiters that committed meanwhile.
+/// statement, so it sees waiters that committed meanwhile. Returns the
+/// users whose rows were released.
 async fn release_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     holders: &[Uuid],
-) -> Result<u64> {
-    let result = sqlx::query!(
+    message: &str,
+) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar!(
         r#"
         UPDATE import_entity
         SET status = 'staged', waiting_on = NULL, last_error = $2, updated_at = NOW()
         WHERE waiting_on = ANY($1::uuid[]) AND status = 'importing'
+        RETURNING user_id
         "#,
         holders,
-        TEAMMATE_STOPPED,
+        message,
     )
-    .execute(&mut **transaction)
-    .await?;
-    Ok(result.rows_affected())
+    .fetch_all(&mut **transaction)
+    .await
 }
 
 impl ImportRepo for PgImportRepo {
@@ -203,7 +244,11 @@ impl ImportRepo for PgImportRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
-        row.map(ImportEntity::try_from).transpose()
+        // A row of a source this build does not know (written by a newer
+        // binary during a rollout) reads as absent, not as a failure.
+        row.filter(|row| known_source(&row.source))
+            .map(ImportEntity::try_from)
+            .transpose()
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -344,7 +389,11 @@ impl ImportRepo for PgImportRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
-        row.map(ImportEntity::try_from).transpose()
+        // A row of a source this build does not know (written by a newer
+        // binary during a rollout) reads as absent, not as a failure.
+        row.filter(|row| known_source(&row.source))
+            .map(ImportEntity::try_from)
+            .transpose()
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -354,6 +403,10 @@ impl ImportRepo for PgImportRepo {
         source: Option<ImportSource>,
         status: Option<ImportStatus>,
     ) -> Result<Vec<ImportEntity>> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
         let rows = sqlx::query_as!(
             ImportEntityDbRow,
             r#"
@@ -367,14 +420,15 @@ impl ImportRepo for PgImportRepo {
             )
             AND ($2::text IS NULL OR source = $2)
             AND ($3::text IS NULL OR status = $3)
-            ORDER BY (user_id = $1) DESC, created_at DESC
+            ORDER BY (user_id = $1) DESC, created_at DESC, id ASC
             "#,
             user.as_ref(),
             source.map(|s| s.as_ref().to_string()) as Option<String>,
             status.map(|s| s.as_ref().to_string()) as Option<String>,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *transaction)
         .await?;
+        transaction.commit().await?;
 
         // Own rows come first (see ORDER BY); drop teammate rows that
         // duplicate an own row on (source, foreign_id), then restore
@@ -402,7 +456,11 @@ impl ImportRepo for PgImportRepo {
                 }
             }
         }
-        entities.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        entities.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
         Ok(entities)
     }
 
@@ -442,46 +500,15 @@ impl ImportRepo for PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
     ) -> Result<Option<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
-        let row = sqlx::query_as!(
-            ImportEntityDbRow,
-            r#"
-            UPDATE import_entity
-            SET status = 'imported', entity_id = $3, entity_type = $4,
-                team_id = COALESCE($5, team_id), waiting_on = NULL,
-                last_error = NULL, updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
-                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
-                      updated_at
-            "#,
-            user.as_ref(),
-            id,
-            entity_id,
-            entity_type,
-            team_id,
+        Ok(
+            match self
+                .finish_importing(user, id, entity_id, entity_type, team_id, None)
+                .await?
+            {
+                HeldWrite::Done(finish) => Some(finish.row),
+                HeldWrite::Skipped | HeldWrite::LeaseLost => None,
+            },
         )
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if row.is_some() {
-            // Its own statement, so it sees waiters that committed while the
-            // update above waited for their lock on this row.
-            sqlx::query!(
-                r#"
-                UPDATE import_entity
-                SET status = 'imported', entity_id = $2, entity_type = $3, waiting_on = NULL,
-                    last_error = NULL, updated_at = NOW()
-                WHERE waiting_on = $1 AND status = 'importing'
-                "#,
-                id,
-                entity_id,
-                entity_type,
-            )
-            .execute(&mut *transaction)
-            .await?;
-        }
-        transaction.commit().await?;
-        row.map(ImportEntity::try_from).transpose()
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -491,26 +518,10 @@ impl ImportRepo for PgImportRepo {
         id: Uuid,
         error: &str,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
-        let result = sqlx::query!(
-            r#"
-            UPDATE import_entity
-            SET status = 'staged', last_error = $3, team_id = NULL, waiting_on = NULL,
-                updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            "#,
-            user.as_ref(),
-            id,
-            error,
-        )
-        .execute(&mut *transaction)
-        .await?;
-        let moved = result.rows_affected() > 0;
-        if moved {
-            release_waiters(&mut transaction, &[id]).await?;
-        }
-        transaction.commit().await?;
-        Ok(moved)
+        Ok(matches!(
+            self.fail_importing(user, id, error, None).await?,
+            HeldWrite::Done(())
+        ))
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -526,11 +537,14 @@ impl ImportRepo for PgImportRepo {
                 last_error = 'the import was interrupted — select it again to retry',
                 updated_at = NOW()
             WHERE user_id = $1 AND status = 'importing'
-              AND NOT (source IN ('notion', 'linear', 'jira') AND metadata->'plan' IS NOT NULL)
+              AND source = ANY($3::text[])
+              AND NOT (source = ANY($4::text[]) AND metadata->'plan' IS NOT NULL)
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
+            &managed_sources(),
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -602,11 +616,11 @@ impl ImportRepo for PgImportRepo {
         let rows = sqlx::query_as!(
             ImportRunDbRow,
             r#"
-            SELECT source, status::text AS "status!", error, updated_at,
+            SELECT source, status::text AS "status!", error, error_kind, updated_at,
                    CASE WHEN status = 'running' THEN scanned_pages END AS scanned_pages,
                    CASE WHEN status = 'running' THEN scanned_data_sources END
                        AS scanned_data_sources,
-                   review_id, review_session_id
+                   review_id, review_session_id, plan_warnings
             FROM import_run WHERE user_id = $1
             ORDER BY source
             "#,
@@ -614,7 +628,12 @@ impl ImportRepo for PgImportRepo {
         )
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter().map(ImportRun::try_from).collect()
+        // Runs of a source this build does not know (written by a newer
+        // binary during a rollout) are left out rather than failing the list.
+        rows.into_iter()
+            .filter(|row| known_source(&row.source))
+            .map(ImportRun::try_from)
+            .collect()
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -630,10 +649,11 @@ impl ImportRepo for PgImportRepo {
             INSERT INTO import_run (user_id, source, status)
             VALUES ($1, $2, 'running')
             ON CONFLICT (user_id, source) DO UPDATE
-            SET status = 'running', error = NULL, updated_at = NOW(),
+            SET status = 'running', error = NULL, error_kind = NULL, updated_at = NOW(),
                 scanned_pages = NULL, scanned_data_sources = NULL,
                 lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
-                review_session_id = NULL, review_id = NULL
+                review_session_id = NULL, review_id = NULL, write_review_id = NULL,
+                plan_warnings = NULL
             WHERE import_run.status::text = ANY($3::text[])
             "#,
             user.as_ref(),
@@ -656,19 +676,24 @@ impl ImportRepo for PgImportRepo {
             UPDATE import_run
             SET status = 'failed',
                 error = 'discovery was interrupted — try again',
+                error_kind = 'interrupted',
                 updated_at = NOW()
-            WHERE user_id = $1 AND status IN ('running', 'importing') AND source NOT IN ('notion', 'linear', 'jira')
+            WHERE user_id = $1 AND status IN ('running', 'importing')
+              AND source = ANY($3::text[])
+              AND NOT source = ANY($4::text[])
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
+            &managed_sources(),
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
         Ok(result.rows_affected())
     }
 
-    #[tracing::instrument(skip(self, user), err)]
+    #[tracing::instrument(skip(self, user, error), err)]
     async fn finish_run(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -681,6 +706,7 @@ impl ImportRepo for PgImportRepo {
             UPDATE import_run
             SET status = $3::text::import_run_status,
                 error = $4,
+                error_kind = NULL,
                 updated_at = NOW()
             WHERE user_id = $1 AND source = $2 AND status = 'running'
             "#,
@@ -702,4 +728,13 @@ impl From<sqlx::Error> for ImportError {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(rootcause::report!(e).into_dynamic())
     }
+}
+
+/// The sources whose reviewed workspace runs the discovery reapers skip.
+fn workspace_sources() -> Vec<String> {
+    ImportSource::all()
+        .into_iter()
+        .filter(|source| source.imports_workspaces())
+        .map(|source| source.as_ref().to_string())
+        .collect()
 }

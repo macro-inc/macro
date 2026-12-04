@@ -5,6 +5,7 @@ import {
   type SplitSearchState,
 } from '@app/lib/split-router';
 import { uuidRouteReference } from '@components/app/split-layout/split-router/mention-links';
+import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { z } from 'zod';
 import { pipelineIdOfTab } from './core/navigation';
 import { COMPANY_SECTIONS, CONTACT_SECTIONS } from './core/record';
@@ -35,6 +36,8 @@ export const crmRecordSearch = {
   schema: z.object({ commentId: z.string(), seek: z.string() }),
   defaults: { commentId: '', seek: '' },
 };
+
+export const crmRecordSearchCodec = createSearchParamsCodec(crmRecordSearch);
 
 export const crmPipelineParams = z.object({ pipelineId: z.string().min(1) });
 
@@ -76,11 +79,13 @@ export const crmRecordItemParams = crmRecordParams
     ...CRM_SECTION_ITEM_TYPES[params.section],
   }));
 
-/** Files and overview notes need document metadata, unlike typed sections. */
+/**
+ * Files and Overview items name their type, and documents their metadata,
+ * unlike typed sections. Overview lists emails (Recent emails) as well as notes.
+ */
 export const crmRecordFileItemParams = crmRecordParams.extend({
   ...crmItemParams.shape,
   section: z.enum(['overview', 'files']).optional(),
-  itemType: z.literal('document'),
 });
 
 /** The canonical entity kind used by item claims, references, and fallback names. */
@@ -90,7 +95,7 @@ export function crmItemBlockType({
   itemSubType,
 }: CrmItemParams) {
   return itemType === 'document'
-    ? (itemSubType ?? itemFileType ?? 'md')
+    ? (itemSubType ?? fileTypeToBlockName(itemFileType))
     : itemType;
 }
 

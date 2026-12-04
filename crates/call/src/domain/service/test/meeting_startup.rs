@@ -99,6 +99,7 @@ async fn prepared_room_skips_external_creation_and_a_concurrent_join_does_not_de
     let call = started_event_call(user(ARCHIVED_EVENT_CREATOR).as_ref());
     let call_id = call.id;
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting_preparation()
         .times(1)
         .returning(move |_| {
@@ -211,6 +212,7 @@ async fn meeting_allocation_does_not_wait_for_recording_or_transcription() {
     let call = started_event_call(user(ARCHIVED_EVENT_CREATOR).as_ref());
     let call_id = call.id;
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting_preparation()
         .returning(|_| Box::pin(async { Ok(None) }));
     repo.expect_get_or_create_meeting_call()
@@ -271,6 +273,7 @@ async fn meeting_allocation_does_not_wait_for_recording_or_transcription() {
         "wss://example.com",
     );
     let service = service.with_egress(test_egress_config());
+    allow_live_recording(&mut background_repo);
     configure_repository_clone(&service.repo, background_repo);
     let prepared = tokio::time::timeout(
         Duration::from_millis(200),
@@ -405,4 +408,43 @@ async fn recording_webhook_can_link_before_the_startup_response() {
             .await
             .unwrap();
     }
+}
+
+/// A meeting takes its organizer's recording choices, not the joiner's.
+#[tokio::test]
+async fn a_meeting_keeps_its_organizers_choice_to_not_record() {
+    let mut meeting = invitation_for_test();
+    meeting.call_id = None;
+    let organizer = meeting.user_id.clone();
+    let call = started_event_call(&organizer);
+    let off = CallRecordingSettings {
+        recording_enabled: false,
+        require_consent: false,
+    };
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_recording_settings()
+        .times(1)
+        .returning(move |owner| {
+            assert_eq!(owner, organizer);
+            Box::pin(async move { Ok(off) })
+        });
+    repo.expect_get_meeting_preparation()
+        .returning(|_| Box::pin(async { Ok(None) }));
+    repo.expect_get_or_create_meeting_call()
+        .times(1)
+        .return_once(move |_, _, recording| {
+            assert_eq!(recording, off);
+            Box::pin(async move { Ok(MeetingCallAllocation::Started(call)) })
+        });
+    let mut rtc = MockCallRtcClient::new();
+    rtc.expect_create_room()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    rtc.expect_dispatch_transcription_agent().never();
+    rtc.expect_start_room_composite_egress().never();
+    let service = service(repo, rtc).with_egress(test_egress_config());
+
+    let allocation = service.prepare_meeting_call(&meeting).await.unwrap();
+
+    assert!(matches!(allocation, MeetingCallAllocation::Started(_)));
 }

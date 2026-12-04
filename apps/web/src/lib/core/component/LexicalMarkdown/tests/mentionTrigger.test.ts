@@ -65,6 +65,7 @@ import {
 } from 'lexical';
 import { createSignal } from 'solid-js';
 import { actionsPlugin } from '../plugins/actions/actionsPlugin';
+import { agentCommandsPlugin } from '../plugins/agent-commands/agentCommandsPlugin';
 import { emojisPlugin } from '../plugins/emojis/emojisPlugin';
 import {
   INSERT_USER_MENTION_COMMAND,
@@ -420,6 +421,7 @@ describe('@ trigger position', () => {
 describe.each([
   { name: 'emoji', symbol: ':', plugin: emojisPlugin },
   { name: 'actions', symbol: '/', plugin: actionsPlugin },
+  { name: 'agent commands', symbol: '/', plugin: agentCommandsPlugin },
   { name: 'skills', symbol: '/', plugin: skillsPlugin },
   { name: 'snippets', symbol: ';', plugin: snippetsPlugin },
   { name: 'tags', symbol: '#', plugin: tagsPlugin },

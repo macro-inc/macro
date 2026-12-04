@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::domain::model::{ListedSessions, PermissionPolicyConfig, RuntimeAccessFacts};
 use agent_client_protocol::schema::v1::SessionId;
+use agent_runtime_protocol::domain::credential::PresentedCredential;
 use agent_session::domain::connection::RuntimeAttachment;
 use agent_session::domain::model::{AgentMcpServers, AgentSessionId, SandboxSize};
 use agent_session::domain::ports::AgentConnector;
@@ -172,6 +173,10 @@ pub struct RuntimeAccepts {
     /// `ToRuntimeMessage::ApplyAgent`: without it the runtime can't run an
     /// agent teammate.
     pub apply_agent: bool,
+    /// Its image keeps the browser network's key from the agent: without
+    /// it, `ApplyAgent` goes without the key, and the computer's browser
+    /// browses directly.
+    pub browser_network_key: bool,
 }
 
 /// A harness and one of its runtime connections.
@@ -259,51 +264,6 @@ pub trait UserTimeZones: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Option<String>> + Send;
-}
-
-/// Who a prompt names, made able to open the session it is for.
-///
-/// Mentioning someone in a prompt is an invitation: when the author can
-/// drive the session (edit access), everyone they name is granted edit
-/// access too, so the notification that follows leads somewhere they can
-/// act. An author who cannot drive the session amplifies nobody - only the
-/// people who could already open it are returned. The author is never in
-/// the answer.
-pub trait PromptMentions: Send + Sync + 'static {
-    /// The users `prompt_markdown` mentions who can now open `session_id`.
-    fn share_with_mentioned<'a>(
-        &'a self,
-        session_id: AgentSessionId,
-        actor: Option<&'a MacroUserIdStr<'static>>,
-        prompt_markdown: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send + 'a>>;
-}
-
-impl<Mentions: PromptMentions + ?Sized> PromptMentions for Arc<Mentions> {
-    fn share_with_mentioned<'a>(
-        &'a self,
-        session_id: AgentSessionId,
-        actor: Option<&'a MacroUserIdStr<'static>>,
-        prompt_markdown: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send + 'a>> {
-        (**self).share_with_mentioned(session_id, actor, prompt_markdown)
-    }
-}
-
-/// A [`PromptMentions`] that finds nobody and shares with nobody: tests and
-/// tooling that never notify.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoPromptMentions;
-
-impl PromptMentions for NoPromptMentions {
-    fn share_with_mentioned<'a>(
-        &'a self,
-        _session_id: AgentSessionId,
-        _actor: Option<&'a MacroUserIdStr<'static>>,
-        _prompt_markdown: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send + 'a>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
 }
 
 /// Delivers the notifications a lifecycle fact warrants to whoever sends
@@ -450,6 +410,21 @@ pub trait RuntimeConnections: Send + Sync + 'static {
         bot: BotId,
         session: AgentSessionId,
     ) -> impl Future<Output = Option<RuntimeAttachment<Self::Connector>>> + Send;
+
+    /// The Macro credential the agent `bot`'s runtime runs for the ACP session
+    /// `session` was launched with, while that agent still runs.
+    ///
+    /// Asked before binding a session that has run on the runtime before, so a
+    /// running agent keeps the credential it holds. `None` when the bot has no
+    /// connection here, the runtime does not answer this, no agent runs, or the
+    /// runtime does not answer in time; the caller then provisions a fresh
+    /// credential. Never log or record what this returns. Required, so a
+    /// wrapper never drops the question by falling back to a default.
+    fn session_credential(
+        &self,
+        bot: BotId,
+        session: &SessionId,
+    ) -> impl Future<Output = Option<PresentedCredential>> + Send;
 
     /// The harness a bot's sessions currently bind to, without attaching
     /// anything. `None` for an unbound bot. Same resolution as [`bind`], for

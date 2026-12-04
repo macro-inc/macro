@@ -39,4 +39,5 @@ spec:
     app.kubernetes.io/component: distributor
     app.kubernetes.io/instance: tempo
     app.kubernetes.io/name: tempo
+  trafficDistribution: PreferSameZone
   type: ClusterIP

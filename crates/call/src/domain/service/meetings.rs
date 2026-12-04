@@ -338,7 +338,6 @@ impl<
         {
             return Ok(MeetingCallAllocation::Joined(call));
         }
-        let resume_allowed = self.scheduled_call_resume_allowed(meeting).await;
         let preparation = self.repo.get_meeting_preparation(&meeting.id).await?;
         let candidate_id = preparation
             .as_ref()
@@ -350,9 +349,10 @@ impl<
                 .await
                 .map_err(CallError::Internal)?;
         }
+        let recording = self.owner_recording_settings(&meeting.user_id).await?;
         let allocated = self
             .repo
-            .get_or_create_meeting_call(&meeting.id, &candidate_id, resume_allowed)
+            .get_or_create_meeting_call(&meeting.id, &candidate_id, recording)
             .await;
         // The candidate room hosts the session this request opened; a join
         // that lost the race, or failed, leaves it unused.
@@ -379,7 +379,7 @@ impl<
                 channel_id: None,
                 created_by,
                 created_at: call.created_at,
-                recording_enabled: self.egress_s3_config.is_some(),
+                recording_enabled: self.records(recording),
             }));
         }
         if allocation.opened_session() {
@@ -391,36 +391,55 @@ impl<
             let rtc = self.rtc_client.clone();
             let repo = self.repo.clone();
             let config = self.egress_s3_config.clone();
-            let room_name = call.room_name.clone();
-            let call_id = call.id;
-            tokio::spawn(async move {
-                let transcription = async {
-                    rtc.dispatch_transcription_agent(&room_name).await
-                        .inspect_err(|error| tracing::error!(error=?error, "failed to dispatch meeting transcription agent")).ok();
-                };
-                let recording = start_meeting_recording(&repo, rtc.as_ref(), call_id, &room_name, config.as_ref());
-                tokio::join!(transcription, recording);
-            }.instrument(tracing::info_span!("start_meeting_media", call_id = %call_id, call.room = %call.room_name)));
+            // A resumed call keeps the choices it started with and any stop
+            // its owner never undid, not the owner's current settings.
+            let recording = match &allocation {
+                MeetingCallAllocation::Resumed(call) => self.resumed_recording(call).await,
+                _ => recording,
+            };
+            let started_call = call.clone();
+            let span = tracing::info_span!(
+                "start_meeting_media",
+                call_id = %call.id,
+                call.room = %call.room_name,
+                call.recording_enabled = tracing::field::Empty,
+            );
+            tokio::spawn(
+                async move {
+                    super::recording::start_recording_and_transcription(
+                        &repo,
+                        rtc.as_ref(),
+                        &started_call,
+                        config.as_ref(),
+                        recording,
+                    )
+                    .await;
+                }
+                .instrument(span),
+            );
         }
         Ok(allocation)
     }
 
-    /// Whether a join with no live session may resume the meeting's ended
-    /// call. Only a scheduled meeting can, so the owner's flag is read only then.
-    async fn scheduled_call_resume_allowed(&self, meeting: &Meeting) -> bool {
-        let scheduled = meeting.scheduled_start.is_some() && meeting.scheduled_end.is_some();
-        let Some(gate) = self
-            .scheduled_call_resume_gate
-            .as_ref()
-            .filter(|_| scheduled)
-        else {
-            return false;
-        };
-        match MacroUserIdStr::parse_from_str(&meeting.user_id) {
-            Ok(owner) => gate.enabled_for(owner).await,
+    /// What a resumed session starts recording with: the call's own choices,
+    /// and nothing while its owner's stop holds. A failed read counts as
+    /// stopped, like the first agent's dispatch.
+    async fn resumed_recording(&self, call: &Call) -> CallRecordingSettings {
+        match self.repo.get_call_recording(&call.id).await {
+            Ok(Some(state)) => CallRecordingSettings {
+                recording_enabled: state.is_recording(),
+                require_consent: state.settings.require_consent,
+            },
+            Ok(None) => CallRecordingSettings {
+                recording_enabled: false,
+                require_consent: false,
+            },
             Err(error) => {
-                tracing::warn!(error = ?error, "meeting owner is not a user id; not resuming");
-                false
+                tracing::error!(error=?error, "failed to read a resumed call's recording");
+                CallRecordingSettings {
+                    recording_enabled: false,
+                    require_consent: false,
+                }
             }
         }
     }
@@ -464,6 +483,9 @@ impl<
         let allocation = self.prepare_meeting_call(&meeting).await?;
         let started = allocation.opened_session();
         let call = allocation.call().clone();
+        let recording = self
+            .recording_for_participant(&call, actor.as_ref())
+            .await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(actor.copied())
@@ -493,7 +515,7 @@ impl<
             .add_meeting_participant(&call.id, actor.copied())
             .await
         {
-            Ok(_) => {}
+            Ok(_) => self.publish_call_attendance(call.id, actor.copied()),
             Err(AddParticipantError::UserAlreadyActive) => {
                 return Err(CallError::InOtherCall);
             }
@@ -553,6 +575,11 @@ impl<
             server_url: self.server_url.clone(),
             participant_id: actor.to_string(),
             share_token: Some(token.into()),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
+            recording_stopped: recording.stopped,
+            can_resume_recording: recording.can_resume,
         })
     }
 
@@ -574,6 +601,10 @@ impl<
         let started = allocation.opened_session();
         let call = allocation.call().clone();
         let guest_id = GuestId::generate();
+        // Read before the guest is admitted, so a failed read admits no one.
+        let recording = self
+            .recording_for_participant(&call, &guest_id.to_string())
+            .await?;
         // Lock and persist before minting so a join racing archival fails here.
         self.repo.add_guest(&call.id, guest_id, &name).await?;
         let rtc_token = match self
@@ -601,6 +632,11 @@ impl<
             server_url: self.server_url.clone(),
             participant_id: guest_id.to_string(),
             share_token: Some(token.into()),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
+            recording_stopped: recording.stopped,
+            can_resume_recording: recording.can_resume,
         })
     }
 

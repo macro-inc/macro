@@ -18,6 +18,7 @@ use routine_program::{AgentStep, StepRecord};
 
 use super::event_runs::ConfigurationRevision;
 use super::event_trigger::ActionTrigger;
+use super::routine_limit::RoutineLimit;
 
 #[cfg(test)]
 mod test;
@@ -290,14 +291,25 @@ pub enum ActionPolicyError {
     NoFutureFirings,
     #[error("event-trigger management is not enabled")]
     EventManagementDisabled,
+    #[error("email label triggers are not enabled")]
+    EmailLabelsDisabled,
+    #[error("task due and start triggers are not enabled")]
+    TaskDatesDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]
     GithubNotLinked,
+    #[error("pick only inboxes you have connected or that are shared with you")]
+    UnknownInboxes,
     #[error("a routine description can be at most {MAX_DESCRIPTION_CHARS} characters")]
     DescriptionTooLong,
     #[error("scheduled action changed or is running; reload before updating")]
     UpdateConflict,
+    #[error(
+        "You've reached your plan's limit of {} active routines. Pause or delete a routine to activate another.",
+        .0.max_active()
+    )]
+    RoutineLimitReached(RoutineLimit),
     #[error("{0}")]
     InvalidAppearance(String),
     #[error("only a routine suggestion session may suggest routines")]
@@ -623,6 +635,10 @@ pub struct ExecutionResult {
     /// What started the run and when, for runs of programs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunInfo>,
+    /// The owner stopped the run before it finished. Older records, and
+    /// replicas built before it, leave it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 impl ExecutionResult {
@@ -635,6 +651,7 @@ impl ExecutionResult {
             steps: Vec::new(),
             configuration_revision: None,
             run: None,
+            stopped: false,
         }
     }
 
@@ -647,6 +664,12 @@ impl ExecutionResult {
     /// What started the run and when.
     pub fn with_run(mut self, run: Option<RunInfo>) -> Self {
         self.run = run;
+        self
+    }
+
+    /// Whether the owner stopped the run.
+    pub fn with_stopped(mut self, stopped: bool) -> Self {
+        self.stopped = stopped;
         self
     }
 
@@ -840,3 +863,71 @@ impl std::fmt::Display for OwnerNotUserError {
 }
 
 impl std::error::Error for OwnerNotUserError {}
+
+/// A run refused over the apps its routine requires. It names them, so the
+/// run's history and the person starting the run are told which to fix.
+/// Callers at the HTTP boundary map this to 422 with the apps.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RoutineAppsError {
+    /// The owner hasn't connected every one of these apps.
+    #[error("{}", not_connected(.0))]
+    NotConnected(Vec<String>),
+    /// The routine's agent can't use apps added to a routine.
+    #[error("{}", unsupported(.0))]
+    Unsupported(Vec<String>),
+}
+
+impl RoutineAppsError {
+    /// The routine's apps by name, each once.
+    pub fn apps(&self) -> &[String] {
+        match self {
+            Self::NotConnected(apps) | Self::Unsupported(apps) => apps,
+        }
+    }
+
+    /// Which refusal, for logs. The names are the routine's configuration,
+    /// shown to its owner, so logs carry this and the count instead.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NotConnected(_) => "apps_not_connected",
+            Self::Unsupported(_) => "apps_unsupported",
+        }
+    }
+}
+
+/// The agent session names no app, so every app the routine requires is
+/// named: when it requires one, that is the one to connect. The routine's
+/// own Connections section connects each of them; Settings → Integrations
+/// doesn't list some (Google Sheets, for one).
+fn not_connected(apps: &[String]) -> String {
+    match apps {
+        [] => "Under Connections on the routine's page, connect every app it requires, then run it again."
+            .to_owned(),
+        [app] => format!(
+            "This routine needs {app} connected. Connect it under Connections on the routine's page, then run it again."
+        ),
+        _ => format!(
+            "This routine needs {} connected. Under Connections on the routine's page, connect any that aren't, then run it again.",
+            app_list(apps)
+        ),
+    }
+}
+
+fn unsupported(apps: &[String]) -> String {
+    let apps = match apps {
+        [] => "its apps".to_owned(),
+        _ => app_list(apps),
+    };
+    format!(
+        "The agent this routine runs on can't use apps. Remove {apps} from the routine or pick another agent, then run it again."
+    )
+}
+
+/// "Linear", "Linear and Slack", "Linear, Notion and Slack".
+fn app_list(apps: &[String]) -> String {
+    match apps {
+        [] => String::new(),
+        [app] => app.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}

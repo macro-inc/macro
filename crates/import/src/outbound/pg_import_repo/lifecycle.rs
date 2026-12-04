@@ -35,7 +35,12 @@ impl PgImportRepo {
             user.as_ref(), import_id, reason,
         ).fetch_optional(&mut *transaction).await?;
         if changed.is_some() {
-            super::release_waiters(&mut transaction, &[import_id]).await?;
+            super::release_waiters(
+                &mut transaction,
+                &[import_id],
+                crate::domain::models::TEAMMATE_STOPPED,
+            )
+            .await?;
         }
         transaction.commit().await?;
         Ok(changed.is_some())
@@ -131,7 +136,7 @@ impl PgImportRepo {
                 team_id = NULL, waiting_on = NULL, review_id = NULL, last_error = $3,
                 metadata = CASE WHEN jsonb_typeof(metadata->'plan') = 'object'
                     THEN metadata #- '{plan,alreadyImported}' #- '{plan,reason}' #- '{plan,sharedReason}'
-                    ELSE metadata END - 'personalFolderId' - 'separateFolder',
+                    ELSE metadata END - 'personalFolderId' - 'separateFolder' - 'warnings',
                 updated_at = NOW()
             WHERE id = $1
             "#,

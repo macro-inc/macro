@@ -59,7 +59,6 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       listAgentConversations listAgentRepositories listAgentRepositoryBranches
       agentSessionsForPullRequest getAgentSessionActivity listExecutionConnectedApps
       listConnectedAppTools listExecutionReviews listAgentSessionPullRequests getAgentSessionQueue
-      listAgentWorkRegistrations
       listAgentSessionUpdates listCodingAgents
     `,
     searched: 'discoverConnectedApps searchConnectedAppTools',
@@ -67,7 +66,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     edited: `
       putAgentAutoArchivePreferences putAgentCodingPreferences putAgentSandboxSize chooseAgentMode
       putAgentSessionAutoArchive updateAgentSessionPermissions editQueuedAction
-      putAgentSessionSandboxSize
+      putAgentSessionSandboxSize setAgentNextWake
     `,
     renamed: 'renameAgentSession',
     archived: 'setAgentSessionArchived',
@@ -82,31 +81,33 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     unlinked: 'unlinkAgentSessionPullRequest',
     added: 'addConnectedMcpServer',
-    removed: 'removeQueuedAction unregisterAgentSessionWork',
+    removed: 'removeQueuedAction',
     submitted: 'answerAgentSessionToolApproval',
     approved: 'decideSessionReview',
     requested: 'openInApp',
     shared: 'presentSessionView',
-    registered: 'registerAgentSessionWork',
   },
   'scheduled-action': {
     generated: 'suggestRoutine',
     checked: 'checkScheduledAction',
     listed: 'listScheduledActions listScheduledActionHistory listSuggestions',
     read: 'getScheduledAction getScheduledActionTemplate reviewSuggestions reviewRoutineSuggestions',
-    created: 'createScheduledAction addSuggestion',
+    created: 'createScheduledAction addSuggestion nameSuggestionTopic',
     deleted: 'deleteScheduledAction',
     edited:
       'updateScheduledAction detachScheduledAction rewriteSuggestion setScheduledActionAppearance',
     enabled: 'setScheduledActionEnabled activateScheduledActionTemplate',
     ran: 'executeScheduledActionNow',
+    stopped: 'stopScheduledActionRun',
     unshared: 'unshareScheduledActionTemplate',
     shared: 'shareScheduledActionTemplate',
     archived: 'retireSuggestion retireRoutineSuggestion',
     linked: 'attachSuggestionDraft',
+    submitted: 'reportSuggestionRun',
     approved: 'acceptSuggestion',
     rejected: 'dismissSuggestion',
     restored: 'restoreSuggestion',
+    cancelled: 'stopSuggestionRun',
   },
   unfurl: { read: 'getUnfurl getUnfurlBulk' },
   auth: {
@@ -124,7 +125,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       'getAvailabilityCalendars listCalendars listBookings listBookingRescheduleSlots listBookingLinks',
     read: `
       calendarEventProviderUrl calendarReplacementStatus getManagedBooking getBookingInsights
-      getBookingSettings getTeamSharing
+      getBookingSettings getTeamSharing getTimeZone
     `,
     checked: 'prepareCalendarReplacement',
     created: 'createCalendarEvent createBookingLink',
@@ -132,7 +133,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     deleted: 'deleteCalendarEvent',
     edited: `
       setAvailabilityCalendar updateCalendarEvent changeBooking editBookingLink saveBookingSettings
-      setTeamSharing
+      setCalendarColor setTeamSharing setTimeZone
     `,
     invited: 'inviteCalendarEventGuests',
     confirmed: 'rsvpCalendarEvent confirmCalendarReplacement',
@@ -148,7 +149,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getChatPermissions getUserActivity readExplicitMemory readMyActivity readSkill
     `,
     searched: 'searchWeb',
-    queried: 'decisions structuredCompletion',
+    queried: 'decisions decisionsBatch structuredCompletion',
     created: 'createConfirmedCalendarEvent createChat',
     deleted: 'deleteChat permanentlyDeleteChat',
     edited: `
@@ -161,15 +162,15 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'generateImage',
     stopped: 'stopChatStream',
   },
-  contacts: { searched: 'searchPeople' },
+  contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {
     read: `
       getAttachment getAttachmentDocumentId messageOperationStatus resolveMessageOperation
       getMessage getMessageEml mailboxSettingsOperations getThread getThreadCalendarInvitations
-      getThreadReadReceipts
+      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage getAgentMailboxSendCaps
     `,
     listed: `
-      listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
+      listAgentMailboxMessages listAgentMailboxArrivals listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
       previewsInboxCursor getThreadMessagesHandler
     `,
     blocked: 'blockSender',
@@ -183,16 +184,18 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     uploaded: 'completeDraftAttachment',
     moved: 'transferDraft',
     edited: 'upsertEmailFilter updateThreadState updateThreadProject',
-    sent: 'sendMessage',
+    sent: 'sendMessage sendAgentMailboxMessage replyAgentMailboxMessage',
     labeled: 'addRemoveLabel addRemoveThreadLabel',
     archived: 'archiveThreads archiveThread',
     ran: 'threadOperations',
     marked: 'threadSeen',
     copied: 'copyThreadCalendarInvitation',
+    cancelled: 'cancelAgentMailboxQueuedSend',
   },
   notification: {
     removed: 'removeUnsubscribeItem resetChannelNotificationSettings',
     listed: `
+      listAgentSessionNotificationSettings
       listChannelNotificationSettings
       listTypedNotifications
       getNotificationTypePreferences
@@ -206,7 +209,10 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       unsubscribeItem
     `,
     enabled: 'enableNotificationType',
-    edited: 'updateChannelNotificationSettings',
+    edited: `
+      updateAgentSessionNotificationSettings
+      updateChannelNotificationSettings
+    `,
     sent: 'sendPing',
   },
   properties: {
@@ -228,7 +234,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'renderCanvas',
     rejected: 'declineCall',
     read: `
-      getAccountManagerGrant getDocumentAnchors getSelfBot getBot meetingLookup
+      getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
       meetingInvitePermissions getCallRecord previewSmartTag getActivity getChannel
       getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCompany getCompanyByDomain
       getCrmPipeline getCrmPipelinePermissions getCrmPipelineStageRequirements getCrmPipelineTable
@@ -245,9 +251,9 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getProjectUserAccessLevel getProjectPermissionsV2 getEmailFollowup getDocumentPermissionsV2
       getWebhook whatsappAccount eventIcs getChannelJoinLink getCrmPipelineViewPositions
       exportDocument streamEvents
-      passwordsAgentDisclose passwordsAgentMyRequest passwordsAgentTotpCode
+      passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
-      getTaskTemplate
+      getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime getCrmTrashRemoval
     `,
     listed: `
       listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
@@ -262,14 +268,15 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getPinsHandler getProjectContentHandler recentlyDeleted listEmailReminders listUserApiKeys
       listWebhooks whatsappChats
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
-      listTaskTemplates
+      listTaskTemplates listProjectTemplates listTimeEntries listCrmSharedMailboxes listCrmTrash
     `,
     searched: `
       searchContacts taskSimilaritySearchHandler passwordsAgentSearch
       findCrmPipelineEntries searchCrmPipelineEntries
     `,
     queried: `
-      previewCrmEmailRules validateCrmEmailRules
+      previewCrmEmailRules validateCrmEmailRules previewCrmMerge
+      previewCrmMailboxRemoval
       queryCrmPipelineRows queryDatabases postItemsSoupAst
       calculateSpreadsheet
     `,
@@ -287,7 +294,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createTaskHandler externalChatAdd createForm createHarnessPairing createInitiative
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
-      createTaskTemplate passwordsAgentCreate
+      createTaskTemplate createProjectTemplate applyProjectTemplate passwordsAgentCreate
     `,
     edited: `
       passwordsAgentUpdate passwordsAgentSetTotp
@@ -303,8 +310,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       updateInitiative entityMessageEdit entityMessagePatchThread editThreadV2 editProjectV2
       patchWebhook
       setDatabaseAppearance setDocumentAppearance setFormAppearance setInitiativeAppearance
-      applyCanvasEdits editCanvasWithAi editCrmPipeline editPresentation editSpreadsheet editSpreadsheetWithAi editWordDocument patchAgent addCrmContactEmail removeCrmContactEmail setCrmContactEmail updateCrmPipelineEntries updateSavedViewDefinition setSavedViewAppearance writeDocumentMarkdown
-      updateTaskTemplate
+      applyCanvasEdits editCanvasWithAi editCrmPipeline editPresentation editSpreadsheet editSpreadsheetWithAi editWordDocument patchAgent addCrmContactEmail removeCrmContactEmail setCrmContactEmail addCrmCompanyDomain removeCrmCompanyDomain updateCrmPipelineEntries updateSavedViewDefinition setSavedViewAppearance writeDocumentMarkdown
+      updateTaskTemplate updateProjectTemplate updateTimeEntry commitCrmMerge
     `,
     renamed: 'renameChannelLabel renameCrmPipeline',
     deleted: `
@@ -315,15 +322,15 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       entityMessageDeleteMessage entityMessageDeleteThread deleteProjectHandler
       permanentlyDeleteProject deleteUserApiKey deleteWebhook
       deleteSavedViewDefinition
-      deleteTaskTemplate
+      deleteTaskTemplate deleteProjectTemplate deleteTimeEntry
     `,
     removed: `
       removeBotFromChannelByBot removeParticipants removeFavoriteByEntity removePinHandler
-      removeCrmPipelineEntries
+      removeCrmPipelineEntries removeCrmMailboxRecords
     `,
     added: `
       addChannelBot addParticipants addFavorite addPinHandler
-      addCrmPipelineEntries
+      addCrmPipelineEntries logTime
     `,
     blocked: 'blockCrmDomain',
     unblocked: 'unblockCrmDomain',
@@ -337,14 +344,15 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     uploaded: 'uploadFile externalChatUpload',
     archived: 'trashCrmPipeline',
-    restored: 'revertDeleteDocument revertDeleteProject',
+    restored: 'revertDeleteDocument revertDeleteProject restoreCrmTrashRecords',
     shared: `
       meetingShare toggleShareWithTeam shareCrmPipeline accessRequestsDirect
       shareWithChannel
     `,
     unshared: 'revokeAccountManagerGrant',
     invited: 'meetingInvite meetingInviteUsers',
-    cancelled: 'meetingCancel cancelChannelAccessRequest accessRequestsCancel',
+    cancelled:
+      'meetingCancel cancelChannelAccessRequest accessRequestsCancel discardTimer',
     joined: `
       joinChannel
       joinCall meetingGuestJoin meetingJoin
@@ -375,7 +383,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     labeled: 'setChannelLabel',
     marked: 'setEmailFollowup externalChatRead',
-    ran: 'claimAccountManagerToken',
+    ran: 'claimAccountManagerToken startTimer',
+    stopped: 'stopTimer',
   },
 };
 

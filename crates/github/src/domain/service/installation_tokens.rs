@@ -137,24 +137,7 @@ where
                 ))
             })?;
 
-        // Cheapest first: a personal installation needs no team lookup at all.
-        if sources.iter().any(|source| {
-            matches!(source, GithubAppInstallationSource::User(user) if user == macro_user_id.as_ref())
-        }) {
-            return Ok(());
-        }
-
-        let teams = self
-            .installations
-            .get_user_team_ids(macro_user_id.as_ref())
-            .await
-            .map_err(|error| {
-                GithubError::Internal(anyhow::anyhow!("could not read user teams: {error:?}"))
-            })?;
-
-        if sources.iter().any(|source| {
-            matches!(source, GithubAppInstallationSource::Team(team) if teams.contains(team))
-        }) {
+        if user_has_claim(&self.installations, macro_user_id, &sources).await? {
             return Ok(());
         }
 
@@ -165,4 +148,30 @@ where
         );
         Err(GithubError::RepositoryUnavailable)
     }
+}
+
+/// Whether `macro_user_id` may use an installation with these sources: one
+/// made for them, or for a team they belong to.
+pub(super) async fn user_has_claim<Installations: GithubSyncRepo>(
+    installations: &Installations,
+    macro_user_id: &MacroUserIdStr<'_>,
+    sources: &[GithubAppInstallationSource],
+) -> Result<bool, GithubError> {
+    // Cheapest first: a personal installation needs no team lookup at all.
+    if sources.iter().any(|source| {
+        matches!(source, GithubAppInstallationSource::User(user) if user == macro_user_id.as_ref())
+    }) {
+        return Ok(true);
+    }
+
+    let teams = installations
+        .get_user_team_ids(macro_user_id.as_ref())
+        .await
+        .map_err(|error| {
+            GithubError::Internal(anyhow::anyhow!("could not read user teams: {error:?}"))
+        })?;
+
+    Ok(sources.iter().any(
+        |source| matches!(source, GithubAppInstallationSource::Team(team) if teams.contains(team)),
+    ))
 }

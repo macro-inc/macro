@@ -8,20 +8,19 @@ import { ViewSidebar } from './ViewSidebar';
 /**
  * Shared desktop New action, including polymorphic dropdown triggers. Inside
  * an `@container/split-header` 600px or narrower it shows only its icon (and
- * its caret, for a menu), as header actions do.
+ * its caret, for a menu), unless the host controls fitting with `iconOnly`.
  */
 export function ViewCreateButton(
   props: ButtonProps & {
     presentation?: 'sidebar' | 'toolbar';
     menu?: boolean;
-    /** The visible label, when the button says more than "New". */
-    text?: string;
+    iconOnly?: boolean;
   }
 ) {
   const [local, rest] = splitProps(props, [
     'presentation',
     'menu',
-    'text',
+    'iconOnly',
     'class',
     'children',
     'aria-label',
@@ -29,19 +28,24 @@ export function ViewCreateButton(
   ]);
   const sidebar = () => local.presentation === 'sidebar';
   const label = () => local['aria-label'] ?? t('create.new');
+  // A plain accessor: a conditional written in the JSX prop compiles to a
+  // memo, which Tooltip's event handlers would create outside any root.
+  const tooltip = () =>
+    sidebar() ? local.tooltip : (local.tooltip ?? label());
 
   return (
     <Button
       {...rest}
       variant="secondary"
       finish="raised"
-      size="md"
+      size={local.iconOnly ? 'icon-md' : 'md'}
       aria-label={label()}
-      tooltip={sidebar() ? local.tooltip : (local.tooltip ?? label())}
+      tooltip={tooltip()}
       class={cn(
         sidebar() &&
           'h-(--sidebar-row-height) w-full min-w-0 justify-start gap-(--sidebar-label-gap) px-(--sidebar-item-inset) text-left',
         !sidebar() &&
+          local.iconOnly === undefined &&
           !local.menu &&
           '@max-[600px]/split-header:w-8 @max-[600px]/split-header:px-0',
         local.class
@@ -52,12 +56,19 @@ export function ViewCreateButton(
           <PlusIcon class="size-4" />
         </ViewSidebar.Icon>
       </Show>
-      <span
-        class={cn('truncate', !sidebar() && '@max-[600px]/split-header:hidden')}
-      >
-        {local.text ?? t('create.new')}
-      </span>
-      <Show when={local.menu}>
+      <Show when={!local.iconOnly}>
+        <span
+          class={cn(
+            'truncate',
+            !sidebar() &&
+              local.iconOnly === undefined &&
+              '@max-[600px]/split-header:hidden'
+          )}
+        >
+          {t('create.new')}
+        </span>
+      </Show>
+      <Show when={local.menu && !local.iconOnly}>
         <Show when={sidebar()} fallback={<CaretDownIcon class="size-3" />}>
           <ViewSidebar.Trailing>
             <CaretDownIcon class="size-3" />

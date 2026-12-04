@@ -21,7 +21,7 @@ impl PgCallRepo {
         // earlier session of a resumed meeting finds nothing to archive.
         let call = sqlx::query!(
             r#"
-            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id,
+            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, share_permission_id, share_with_team, meeting_id,
                    (SELECT title FROM call_meetings WHERE id = calls.meeting_id) AS meeting_title
             FROM calls
             WHERE id = $1 AND room_name = $2
@@ -73,6 +73,7 @@ impl PgCallRepo {
             .signed_duration_since(call.created_at)
             .num_milliseconds()
             .max(0);
+        let recording_ready = call.recording_key.is_some();
         let share_with_team = crate::domain::models::permitted_team_memory_intent(
             call.channel_id,
             call.share_with_team,
@@ -95,8 +96,8 @@ impl PgCallRepo {
                 // `share_with_team` from canonical state.
                 sqlx::query!(
                     r#"
-                    INSERT INTO call_records (id, channel_id, room_name, created_by, started_at, ended_at, duration_ms, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id, custom_name)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                    INSERT INTO call_records (id, channel_id, room_name, created_by, started_at, ended_at, duration_ms, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id, custom_name, recording_enabled, recording_stopped_at)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
                     "#,
                     call_id,
                     call.channel_id,
@@ -113,6 +114,8 @@ impl PgCallRepo {
                     share_with_team,
                     call.meeting_id,
                     call.meeting_title,
+                    call.recording_enabled,
+                    call.recording_stopped_at,
                 )
                 .execute(tx.as_mut())
                 .await?;
@@ -124,26 +127,26 @@ impl PgCallRepo {
                 let session_ended_at = ended_at.max(call.created_at);
                 sqlx::query!(
                     r#"
-                    INSERT INTO call_record_sessions (room_name, call_record_id, started_at, ended_at, egress_id, recording_key, preview_url, recording_started_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    INSERT INTO call_record_sessions (room_name, call_record_id, started_at, ended_at)
+                    VALUES ($1, $2, $3, $4)
                     "#,
                     call.room_name,
                     call_id,
                     call.created_at,
                     session_ended_at,
-                    call.egress_id,
-                    call.recording_key,
-                    call.preview_url,
-                    call.recording_started_at,
                 )
                 .execute(tx.as_mut())
                 .await?;
-                // The record's own columns keep describing the first session;
-                // only the whole call's end and talk time move.
+                // The record's own columns keep describing the first session,
+                // whose recording is part 0; this session recorded into the
+                // parts its resume opened. Only the whole call's end, talk
+                // time and where its recording stopped move.
                 let merged = sqlx::query!(
                     r#"
                     UPDATE call_records
-                       SET ended_at = GREATEST(ended_at, $2), duration_ms = duration_ms + $3
+                       SET ended_at = GREATEST(ended_at, $2),
+                           duration_ms = duration_ms + $3,
+                           recording_stopped_at = $4
                      WHERE id = $1
                     RETURNING ended_at, duration_ms,
                               (SELECT COUNT(*) FROM call_record_sessions WHERE call_record_id = $1) AS "later_sessions!"
@@ -151,6 +154,7 @@ impl PgCallRepo {
                     call_id,
                     session_ended_at,
                     duration_ms,
+                    call.recording_stopped_at,
                 )
                 .fetch_one(tx.as_mut())
                 .await?;
@@ -163,6 +167,20 @@ impl PgCallRepo {
             }
         };
         tracing::Span::current().record("call.sessions", sessions);
+
+        // A part a resume started records until the session ends. The part
+        // keeps the call's id, so it needs no copy to stay with the record.
+        sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET stopped_at = GREATEST(started_at, $2)
+             WHERE call_id = $1 AND stopped_at IS NULL
+            "#,
+            call_id,
+            ended_at,
+        )
+        .execute(tx.as_mut())
+        .await?;
 
         // Translate the live intent into canonical team sharing: View for the
         // creator's current team when the toggle was on, nothing otherwise.
@@ -319,6 +337,7 @@ impl PgCallRepo {
             ended_at,
             duration_ms,
             egress_id: call.egress_id,
+            recording_ready,
             participants,
             channel_thread,
         };

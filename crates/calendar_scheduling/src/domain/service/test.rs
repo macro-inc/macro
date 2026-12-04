@@ -9,6 +9,9 @@ use std::{
 #[derive(Default)]
 struct Memory {
     fail_completion: AtomicBool,
+    /// Request lookups that miss, as a resend's does when it reads before its
+    /// first attempt has reserved.
+    missed_request_lookups: AtomicUsize,
     reserve_barrier: Option<tokio::sync::Barrier>,
     reserve_calls: AtomicUsize,
     profiles: Mutex<HashMap<Uuid, OwnedProfile>>,
@@ -182,6 +185,13 @@ impl Repository for Arc<Memory> {
         Ok(self.bookings.lock().unwrap().get(&id).cloned())
     }
     async fn booking_request(&self, id: Uuid) -> Result<Option<BookingRecord>, Error> {
+        if self
+            .missed_request_lookups
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            return Ok(None);
+        }
         Ok(self
             .bookings
             .lock()
@@ -237,10 +247,22 @@ struct Calendar {
     lose_cancel_response: AtomicBool,
     events: Mutex<HashMap<Uuid, Uuid>>,
     busy: Mutex<Vec<BusyRange>>,
+    /// The inbox each availability read was told the booking lands on.
+    busy_inboxes: Mutex<Vec<Option<Uuid>>>,
+    /// The host has connected no calendar that can take bookings.
+    no_accounts: AtomicBool,
+}
+/// The calendar the fake pins for a host's booking: one per host, or one per
+/// connected inbox when the link names one.
+fn pinned_calendar(host: &str, inbox: Option<Uuid>) -> Uuid {
+    match inbox {
+        Some(inbox) => Uuid::new_v5(&Uuid::NAMESPACE_OID, inbox.as_bytes()),
+        None => Uuid::new_v5(&Uuid::NAMESPACE_OID, host.as_bytes()),
+    }
 }
 impl Calendars for Arc<Calendar> {
-    async fn creation_calendar(&self, host: &str) -> Result<Uuid, Error> {
-        Ok(Uuid::new_v5(&Uuid::NAMESPACE_OID, host.as_bytes()))
+    async fn creation_calendar(&self, host: &str, inbox: Option<Uuid>) -> Result<Uuid, Error> {
+        Ok(pinned_calendar(host, inbox))
     }
     async fn busy(
         &self,
@@ -248,7 +270,9 @@ impl Calendars for Arc<Calendar> {
         _: DateTime<Utc>,
         _: DateTime<Utc>,
         _: Option<Uuid>,
+        inbox: Option<Uuid>,
     ) -> Result<Vec<BusyRange>, Error> {
+        self.busy_inboxes.lock().unwrap().push(inbox);
         Ok(self.busy.lock().unwrap().clone())
     }
     async fn create(&self, record: &BookingRecord, _: &EventType) -> Result<(Uuid, String), Error> {
@@ -336,6 +360,7 @@ fn profile(team: Option<Uuid>) -> Profile {
         location: String::new(),
         macro_call: false,
         google_meet: false,
+        email_link_id: None,
         enabled: true,
         schedule_id: schedule.id,
         mode: if team.is_some() {
@@ -453,6 +478,39 @@ async fn booking_retry_is_idempotent_and_another_request_conflicts() {
     );
 }
 #[tokio::test]
+async fn a_resend_that_finds_its_time_taken_by_its_first_attempt_gets_that_booking() {
+    let cal = Arc::new(Calendar::default());
+    let repo = Arc::new(Memory::default());
+    let service = TestService::new(repo.clone(), cal.clone(), Members);
+    let p = service.save("admin", None, profile(None)).await.unwrap();
+    let r = request();
+    let first = service
+        .book(p.id, p.event_types[0].id, r.clone())
+        .await
+        .unwrap();
+    repo.missed_request_lookups.store(1, Ordering::SeqCst);
+    let resent = service
+        .book(p.id, p.event_types[0].id, r.clone())
+        .await
+        .unwrap();
+    assert_eq!(resent.booking.id, first.booking.id);
+    assert_eq!(cal.creates.load(Ordering::SeqCst), 1);
+    repo.missed_request_lookups.store(1, Ordering::SeqCst);
+    assert!(matches!(
+        service
+            .book(
+                p.id,
+                p.event_types[0].id,
+                BookingRequest {
+                    email: "another@example.com".into(),
+                    ..r
+                }
+            )
+            .await,
+        Err(Error::Conflict)
+    ));
+}
+#[tokio::test]
 async fn concurrent_round_robin_bookings_use_distinct_hosts_and_calendars() {
     let repo = Arc::new(Memory {
         reserve_barrier: Some(tokio::sync::Barrier::new(2)),
@@ -474,11 +532,7 @@ async fn concurrent_round_robin_bookings_use_distinct_hosts_and_calendars() {
     for record in [&a, &b] {
         assert_eq!(
             record.calendar_id,
-            Some(
-                cal.creation_calendar(&record.booking.hosts[0])
-                    .await
-                    .unwrap()
-            )
+            Some(pinned_calendar(&record.booking.hosts[0], None))
         );
     }
     assert_eq!(cal.creates.load(Ordering::SeqCst), 2);
@@ -1682,10 +1736,37 @@ async fn attaching_booking_targets_requires_current_access_and_an_enabled_saved_
 }
 
 impl AttachmentReadiness for Arc<Calendar> {
-    async fn ready(&self, _: &str) -> Result<(), Error> {
+    async fn ready(&self, _: &str, _: Option<Uuid>) -> Result<(), Error> {
         Ok(())
     }
 }
+impl BookingAccounts for Arc<Calendar> {
+    async fn booking_accounts(
+        &self,
+        _: &str,
+    ) -> Result<Vec<crate::domain::booking_link_models::BookingAccount>, Error> {
+        if self.no_accounts.load(Ordering::SeqCst) {
+            return Ok(vec![]);
+        }
+        Ok(vec![
+            crate::domain::booking_link_models::BookingAccount {
+                email_link_id: WORK_INBOX,
+                email_address: "work@example.com".into(),
+                video_meetings: true,
+            },
+            crate::domain::booking_link_models::BookingAccount {
+                email_link_id: SIDE_INBOX,
+                email_address: "side@example.com".into(),
+                video_meetings: false,
+            },
+        ])
+    }
+}
+/// A connected inbox other than the host's primary one.
+const WORK_INBOX: Uuid = Uuid::from_u128(0x7);
+/// Another connected inbox, whose calendar cannot add video meetings.
+const SIDE_INBOX: Uuid = Uuid::from_u128(0x8);
+mod booking_account;
 mod booking_links;
 
 mod management;

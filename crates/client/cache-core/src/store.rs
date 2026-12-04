@@ -25,6 +25,7 @@ use crate::search::{
     SearchCursor, SearchDocument, SearchDocumentRef, SearchProfile, SearchQuery,
     project_search_documents,
 };
+use crate::sync::SyncLaneRow;
 use crate::value::{EntityKey, Record};
 use maybe_send::MaybeSend;
 use predicate_index::{
@@ -37,6 +38,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod calendar;
+mod sync;
 
 /// Whether a storage implementation can provide queue diagnostics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,10 +61,91 @@ pub struct QueueDiagnostics {
     pub oldest_created_at_ms: Option<i64>,
 }
 
+/// Where a storage stands in its history of commits. Two equal positions
+/// from one storage mean it committed nothing in between.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WritePosition {
+    /// Changes whenever the storage starts its history over, such as a new log.
+    pub epoch: u64,
+    /// Advances with every commit within an epoch.
+    pub offset: u64,
+}
+
+/// The durable reads a projection pass makes before a write. Every
+/// [`Storage`] serves them; [`crate::engine::PassReads`] serves them through
+/// the engine's hot tier and reads each key once, so the write that follows
+/// does not read again.
+pub trait DurableRead {
+    type Error: std::error::Error + MaybeSend + 'static;
+    /// The storage underneath, for the reads this trait does not cover.
+    type Storage: crate::predicate::PredicateIndexStorage<Error = Self::Error>;
+
+    /// The storage underneath.
+    fn storage(&self) -> &Self::Storage;
+
+    /// Durable records aligned with `keys`, as [`Storage::get_batch`].
+    fn read_records(
+        &self,
+        keys: &[EntityKey<'_>],
+    ) -> impl Future<Output = Result<Vec<Option<Record>>, Self::Error>> + MaybeSend;
+
+    /// Projection states aligned with `keys`, as
+    /// [`Storage::load_projection_states`].
+    fn read_projection_states(
+        &self,
+        keys: &[PredicateRecordKey],
+    ) -> impl Future<Output = Result<Vec<Option<ProjectionState>>, Self::Error>> + MaybeSend;
+
+    /// The queued mutations, as [`Storage::load_mutation_queue`].
+    fn read_mutation_queue(
+        &self,
+    ) -> impl Future<Output = Result<Vec<QueuedMutation>, Self::Error>> + MaybeSend;
+}
+
+impl<S: crate::predicate::PredicateIndexStorage> DurableRead for S {
+    type Error = S::Error;
+    type Storage = S;
+
+    fn storage(&self) -> &S {
+        self
+    }
+
+    fn read_records(
+        &self,
+        keys: &[EntityKey<'_>],
+    ) -> impl Future<Output = Result<Vec<Option<Record>>, Self::Error>> + MaybeSend {
+        self.get_batch(keys)
+    }
+
+    fn read_projection_states(
+        &self,
+        keys: &[PredicateRecordKey],
+    ) -> impl Future<Output = Result<Vec<Option<ProjectionState>>, Self::Error>> + MaybeSend {
+        self.load_projection_states(keys)
+    }
+
+    fn read_mutation_queue(
+        &self,
+    ) -> impl Future<Output = Result<Vec<QueuedMutation>, Self::Error>> + MaybeSend {
+        self.load_mutation_queue()
+    }
+}
+
+/// What [`Storage::upsert_mutation_and_claim`] returns: the upsert, and the
+/// claim made after it, whose failure leaves the upsert standing.
+pub type UpsertAndClaim<E> = (MutationUpsertResult, Result<Option<ClaimedMutation>, E>);
+
 /// Async KV over normalized records. Batch-oriented by design: the engine
 /// issues one `get_batch` per denormalization round, never per record.
 pub trait Storage: MaybeSend {
     type Error: std::error::Error + MaybeSend + 'static;
+
+    /// The current [`WritePosition`], or `None` when this storage does not
+    /// track one. Engines reuse what they read for a write only while it
+    /// holds still, so `None` turns that off.
+    fn write_position(&self) -> Option<WritePosition> {
+        None
+    }
 
     /// Atomically replace copied layers and recomposed shadows for affected keys.
     /// Preserve all other shadows and authored command metadata.
@@ -104,12 +187,32 @@ pub trait Storage: MaybeSend {
         entries: Vec<(EntityKey<'static>, Record)>,
     ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
 
+    /// [`Self::put_batch`] for state the engine trusts after a crash, such as
+    /// the permission marker: the records are on disk when it returns. A
+    /// backend whose COMMITs do not flush overrides it.
+    fn put_batch_durable(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend {
+        self.put_batch(entries)
+    }
+
     /// Atomically upserts records and generic projection lifecycle changes.
     fn put_batch_with_projections(
         &mut self,
         entries: Vec<(EntityKey<'static>, Record)>,
         projections: Vec<ProjectionMutation>,
     ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
+    /// [`Self::put_batch_with_projections`] with borrowed records, for a caller
+    /// that keeps them. The default clones them.
+    fn put_records_with_projections(
+        &mut self,
+        entries: &[(EntityKey<'static>, Record)],
+        projections: Vec<ProjectionMutation>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend {
+        self.put_batch_with_projections(entries.to_vec(), projections)
+    }
 
     /// Deletes records (absent keys are ignored).
     fn delete_batch(
@@ -235,6 +338,29 @@ pub trait Storage: MaybeSend {
         reconciliation: OptimisticUpsertReconciliation,
     ) -> impl Future<Output = Result<MutationUpsertResult, Self::Error>> + MaybeSend;
 
+    /// [`Self::upsert_mutation_with_shadow`], then
+    /// [`Self::claim_next_mutation`]. The upsert's result decides the outer
+    /// `Result`; a failed claim is nested and never undoes the upsert.
+    ///
+    /// A backend whose writes each pay a flush overrides this to write both
+    /// in one transaction. It then writes the upsert alone after a failed
+    /// claim, unless undoing the claim failed, which is a reset.
+    fn upsert_mutation_and_claim(
+        &mut self,
+        entry: NewQueuedMutation,
+        now_ms: i64,
+        reconciliation: OptimisticUpsertReconciliation,
+        claim: MutationClaimRequest,
+    ) -> impl Future<Output = Result<UpsertAndClaim<Self::Error>, Self::Error>> + MaybeSend {
+        async move {
+            let upsert = self
+                .upsert_mutation_with_shadow(entry, now_ms, reconciliation)
+                .await?;
+            let claimed = self.claim_next_mutation(claim).await;
+            Ok((upsert, claimed))
+        }
+    }
+
     /// Loads authoritative projection states aligned with `keys`.
     fn load_projection_states(
         &self,
@@ -352,6 +478,52 @@ pub trait Storage: MaybeSend {
     ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
 }
 
+/// Durable streamed-sync state: per-lane progress rows and lane membership
+/// (lane id to record keys). It describes cached records, so `clear`,
+/// `reset_with_records`, and storage replacement wipe it with them, and
+/// deleting records (`delete_batch*`) drops their member rows in the same
+/// transaction.
+pub trait SyncStorage: Storage {
+    /// Every saved lane row, ordered by lane id.
+    fn load_sync_lanes(
+        &self,
+    ) -> impl Future<Output = Result<Vec<SyncLaneRow>, Self::Error>> + MaybeSend;
+
+    /// Upserts a lane row and adds `members` to that lane, atomically.
+    fn save_sync_lane(
+        &mut self,
+        row: SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
+    /// One streamed sync page in one transaction: upserts `records` and
+    /// applies `projections` as [`Storage::put_batch_with_projections`] does,
+    /// then saves `lane` and adds `members` as [`Self::save_sync_lane`] does.
+    fn write_sync_page(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+        projections: Vec<ProjectionMutation>,
+        lane: SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
+    /// Keys recorded as members of any of `lanes`, each once, in key order.
+    fn load_sync_members(
+        &self,
+        lanes: &[String],
+    ) -> impl Future<Output = Result<Vec<EntityKey<'static>>, Self::Error>> + MaybeSend;
+
+    /// Upserts `records` and forgets every lane's state and members,
+    /// atomically: a permission change is about to retire records the lanes
+    /// say they fetched, so every lane runs whole next time. The records are
+    /// the permission marker, so they are on disk when it returns, as with
+    /// [`Storage::put_batch_durable`].
+    fn put_batch_forgetting_sync(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+}
+
 /// Hash-map storage for tests and as the Phase 1 default.
 #[derive(Clone, Debug, Default)]
 pub struct InMemoryStorage {
@@ -368,6 +540,8 @@ pub struct InMemoryStorage {
     calendar_ranges: HashMap<EntityKey<'static>, CalendarRangeRow>,
     calendar_coverage: Vec<CalendarSpan>,
     calendar_sync: CalendarSyncState,
+    sync_lanes: BTreeMap<String, String>,
+    sync_members: std::collections::BTreeSet<(String, EntityKey<'static>)>,
 }
 
 #[derive(Clone, Debug)]
@@ -613,6 +787,8 @@ impl Storage for InMemoryStorage {
         for key in keys {
             self.remove_record(key);
         }
+        self.sync_members
+            .retain(|(_, member)| !keys.contains(member));
         Ok(())
     }
 
@@ -1028,6 +1204,8 @@ impl Storage for InMemoryStorage {
         self.calendar_ranges.clear();
         self.calendar_coverage.clear();
         self.calendar_sync = CalendarSyncState::default();
+        self.sync_lanes.clear();
+        self.sync_members.clear();
         Ok(())
     }
 

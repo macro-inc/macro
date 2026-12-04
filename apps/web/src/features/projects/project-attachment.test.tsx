@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type ParentProps, Show } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { projectHostedContent } from './open-project';
 import { ProjectAttachment } from './project-attachment';
+import { projectHostedContent } from './project-content';
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),

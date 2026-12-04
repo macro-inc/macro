@@ -2,11 +2,23 @@ import type { PropertyInput } from '../../../generated/storage/types.gen';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
-import { Document } from '../documents/document';
+import { Document, searchHitDetail } from '../documents/document';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
+import { PropertyDefinition } from '../properties/property-definition';
 import { entitySearch } from '../search/options';
 import { Team } from '../teams/team';
+import {
+  type LogTimeOptions,
+  logTime,
+  type StartTimerOptions,
+  startTimer,
+  type TimeEntriesOptions,
+  type TimerStart,
+  timeEntries,
+  timeLogged,
+} from '../time/task-time';
+import type { TimeEntry } from '../time/time-entry';
 import { User } from '../users/user';
 
 /**
@@ -16,10 +28,33 @@ import { User } from '../users/user';
  */
 const ASSIGNEES_PROPERTY_ID = '00000001-0000-0000-0000-000000000001';
 const STATUS_PROPERTY_ID = '00000001-0000-0000-0000-000000000002';
+const PRIORITY_PROPERTY_ID = '00000001-0000-0000-0000-000000000003';
 const DUE_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000004';
 const PROJECT_PROPERTY_ID = '00000001-0000-0000-0000-000000000014';
+const START_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000015';
 const NOT_STARTED_STATUS_OPTION_ID = '00000001-0000-0000-0002-000000000001';
 const COMPLETED_STATUS_OPTION_ID = '00000001-0000-0000-0002-000000000004';
+const STATUS_OPTION_IDS = {
+  not_started: NOT_STARTED_STATUS_OPTION_ID,
+  in_progress: '00000001-0000-0000-0002-000000000002',
+  in_review: '00000001-0000-0000-0002-000000000003',
+  completed: COMPLETED_STATUS_OPTION_ID,
+  canceled: '00000001-0000-0000-0002-000000000005',
+} as const;
+
+const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+const PRIORITY_OPTION_IDS: Readonly<Record<TaskPriority, string>> = {
+  low: '00000001-0000-0000-0003-000000000001',
+  medium: '00000001-0000-0000-0003-000000000002',
+  high: '00000001-0000-0000-0003-000000000003',
+  urgent: '00000001-0000-0000-0003-000000000004',
+};
+
+/** A task's Priority, as `Task.setPriority` takes it and `Task.priority` gives it. */
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+/** A task's Status, as `Task.setStatus` takes it. */
+export type TaskStatus = keyof typeof STATUS_OPTION_IDS;
 
 /** A task's name and state from one batched read, without its content. */
 export interface TaskSummary {
@@ -66,8 +101,8 @@ export class Task extends Document {
   }
 
   /**
-   * Create a task, with its initiative, assignees and due date in the same
-   * request. The task starts Not started.
+   * Create a task, with its initiative, assignees, start and due dates in the
+   * same request. The task starts Not started.
    */
   static async create(
     client: MacroClient,
@@ -80,7 +115,20 @@ export class Task extends Document {
       initiative?: Initiative;
       /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
       assignees?: User[];
+      /** The day the task is due, kept as a whole day. */
       dueDate?: Date;
+      /**
+       * The day work on the task starts, kept as a whole day. A start after
+       * `dueDate` is saved as the due date.
+       */
+      startDate?: Date;
+      /**
+       * Keeps the time of day of `startDate` and `dueDate`, making each an
+       * exact moment (a 2 to 4 PM block) instead of a whole day. A time the
+       * person gives is in their time zone unless they name another: build the
+       * Date with that zone's UTC offset on that date.
+       */
+      withTimes?: boolean;
       /** Scopes the team task number; may be omitted when the creator belongs to exactly one team. */
       team?: Team;
       /** Defaults to team sharing, or private when the session cannot share. */
@@ -98,6 +146,8 @@ export class Task extends Document {
       initiative: true,
       assignees: true,
       dueDate: true,
+      startDate: true,
+      withTimes: true,
       team: true,
       shareWithTeam: true,
     });
@@ -224,6 +274,51 @@ export class Task extends Document {
   }
 
   /**
+   * Sets the task's Status: `not_started`, `in_progress`, `in_review`,
+   * `completed` or `canceled`.
+   *
+   * @write
+   * @idempotent
+   */
+  async setStatus(status: TaskStatus): Promise<void> {
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, STATUS_PROPERTY_ID),
+      { type: 'select_option', option_id: STATUS_OPTION_IDS[status] },
+    );
+  }
+
+  /**
+   * The task's Priority: `low`, `medium`, `high` or `urgent`; `undefined`
+   * when it has none, or the document is not a task.
+   *
+   * @readonly
+   */
+  async priority(): Promise<TaskPriority | undefined> {
+    const { subType } = await this.detail.get();
+    if (subType !== 'task') return undefined;
+    const value = (await this.properties()).find(
+      (p) => p.definition.id === PRIORITY_PROPERTY_ID,
+    )?.value;
+    if (value?.type !== 'SelectOption') return undefined;
+    return TASK_PRIORITIES.find((priority) =>
+      value.value.includes(PRIORITY_OPTION_IDS[priority]),
+    );
+  }
+
+  /**
+   * Sets the task's Priority: `low`, `medium`, `high` or `urgent`.
+   *
+   * @write
+   * @idempotent
+   */
+  async setPriority(priority: TaskPriority): Promise<void> {
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, PRIORITY_PROPERTY_ID),
+      { type: 'select_option', option_id: PRIORITY_OPTION_IDS[priority] },
+    );
+  }
+
+  /**
    * The task's team slug, such as `DB-245`, the short name to put in git
    * branch names. It is the slug of the team the task is numbered in, then
    * the task's number in that team; `documents.byTeamSlug` resolves a slug of
@@ -246,6 +341,53 @@ export class Task extends Document {
   }
 
   /**
+   * Log time you spent on this task, as yourself; needs edit access, and an
+   * entry is at most 24 hours. `date` is the day in your own calendar
+   * (`YYYY-MM-DD`, today in UTC when omitted). The task's Time logged grows by
+   * `minutes`.
+   *
+   * @example
+   * await task.logTime({ minutes: 90, date: '2026-11-20', note: 'Review' });
+   *
+   * @write
+   */
+  logTime(opts: LogTimeOptions): Promise<TimeEntry> {
+    return logTime(this.client, this, opts);
+  }
+
+  /**
+   * Everyone's time entries on this task, newest day first, auto-paginated;
+   * `maxItems` caps the total.
+   *
+   * @readonly
+   */
+  timeEntries(opts?: TimeEntriesOptions): AsyncGenerator<TimeEntry> {
+    return timeEntries(this.client, this, opts);
+  }
+
+  /**
+   * The task's Time logged: the minutes of all its entries.
+   *
+   * @readonly
+   */
+  timeLogged(): Promise<number> {
+    return timeLogged(this.client, this);
+  }
+
+  /**
+   * Start your timer on this task, first stopping and saving any timer you
+   * have running, on this task too (`stopped`); check `macro.time.timer()`
+   * first. One that ran under half a minute is dropped without an entry.
+   * Needs edit access. A running timer past 8 hours throws
+   * `TimerOverLimitError` instead, naming that timer to resolve first.
+   *
+   * @write
+   */
+  startTimer(opts?: StartTimerOptions): Promise<TimerStart> {
+    return startTimer(this.client, this, opts);
+  }
+
+  /**
    * The task's URL in the Macro web app.
    *
    * @readonly
@@ -258,7 +400,8 @@ export class Task extends Document {
   static search = entitySearch({
     filters: { document_filters: { sub_types: ['task'], task_filters: {} } },
     type: 'document',
-    make: (client, hit) => new Task(client, hit.document_id),
+    make: (client, hit) =>
+      new Task(client, hit.document_id).withListed(searchHitDetail(hit)),
   });
 }
 
@@ -267,11 +410,20 @@ export class Task extends Document {
  * (creator assigned, Not started). Sending any value replaces those defaults,
  * so the defaults are spelled out here.
  */
+function dateValue(date: Date, withTime: boolean | undefined) {
+  return {
+    type: 'date' as const,
+    value: date.toISOString(),
+    ...(withTime ? { has_time: true } : {}),
+  };
+}
+
 async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],
 ): Promise<PropertyInput[] | null> {
-  if (!opts.initiative && !opts.assignees && !opts.dueDate) return null;
+  if (!opts.initiative && !opts.assignees && !opts.dueDate && !opts.startDate)
+    return null;
   const assignees = opts.assignees ?? [await User.me(client)];
   const values: PropertyInput[] = [
     {
@@ -303,7 +455,13 @@ async function initialProperties(
   if (opts.dueDate) {
     values.push({
       propertyId: DUE_DATE_PROPERTY_ID,
-      value: { type: 'date', value: opts.dueDate.toISOString() },
+      value: dateValue(opts.dueDate, opts.withTimes),
+    });
+  }
+  if (opts.startDate) {
+    values.push({
+      propertyId: START_DATE_PROPERTY_ID,
+      value: dateValue(opts.startDate, opts.withTimes),
     });
   }
   return values;

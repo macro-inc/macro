@@ -4,11 +4,18 @@
  * files, read as the block reads its own.
  */
 
-import { QUERY_FILTERS_BASE } from '@app/features/next-soup/filters/query-filters';
+import {
+  defineQueryFilters,
+  soupInputFromQuery,
+} from '@app/features/next-soup/filters/filter-store';
 import { isDocumentEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupItemsQuery } from '@queries/soup/items';
+import {
+  QUICK_ACCESS_FEED_OPTIONS,
+  useSoupItemsQuery,
+} from '@queries/soup/items';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { createMemo } from 'solid-js';
 import type {
@@ -16,24 +23,23 @@ import type {
   FigLibrarySource,
 } from '../context/fig-libraries';
 
-const DESIGNS_LIMIT = 200;
 const STALE_TIME = 60 * 1000;
+
+/** Fig designs only, recently opened first. */
+export const FIG_LIBRARY_DESIGNS_INPUT: SoupInitialInput = soupInputFromQuery(
+  defineQueryFilters({ include: { fileType: ['fig'] } }),
+  { limit: 200, sort: { method: 'VIEWED_UPDATED' } }
+).initial;
 
 /** The designs `documentId`'s file may use as libraries. */
 export function useFigLibrarySource(documentId: string): FigLibrarySource {
   const query = useSoupItemsQuery(
-    () => ({
-      params: { limit: DESIGNS_LIMIT, sort_method: 'viewed_updated' },
-      body: {
-        ...QUERY_FILTERS_BASE,
-        document_filters: { file_types: ['fig'] },
-      },
-    }),
-    () => ({ staleTime: STALE_TIME })
+    () => FIG_LIBRARY_DESIGNS_INPUT,
+    () => ({ ...QUICK_ACCESS_FEED_OPTIONS, staleTime: STALE_TIME })
   );
   const documents = createMemo<FigLibraryDocument[] | undefined>(() => {
     if (!queryReadyGate(query)) return undefined;
-    return query.data
+    return query.data.entities
       .filter(isDocumentEntity)
       .filter((d) => d.fileType === 'fig')
       .map((d) => ({ id: d.id, name: d.name }));

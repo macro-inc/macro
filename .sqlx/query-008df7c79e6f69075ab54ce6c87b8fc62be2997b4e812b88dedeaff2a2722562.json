@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calls\n               SET recording_change_until = NULL\n             WHERE id = $1 AND recording_change_until = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "008df7c79e6f69075ab54ce6c87b8fc62be2997b4e812b88dedeaff2a2722562"
+}

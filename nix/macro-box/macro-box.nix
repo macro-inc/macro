@@ -63,11 +63,13 @@ in
       ...
     }:
     let
-      # `docker load < result` → <name>:latest; run as DockerFleet does
-      # (AGENTS.md).
+      # A script that streams the uncompressed image: `$(nix build
+      # --print-out-paths .#<attribute>) | docker load` → <name>:latest; run as
+      # DockerFleet does (AGENTS.md). No tarball lands in the store, and
+      # nothing gzips layers that `docker load` unpacks again.
       dockerImage =
         name: nixos:
-        pkgs.dockerTools.buildLayeredImage {
+        pkgs.dockerTools.streamLayeredImage {
           inherit name;
           tag = "latest";
           includeNixDB = true;
@@ -154,6 +156,18 @@ in
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
         };
+        macro-box-desktop = import ./_desktop-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              herdr
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+        };
         macro-box-firecracker-restore = import ./_firecracker-test.nix {
           inherit pkgs;
           guest = {
@@ -179,6 +193,9 @@ in
             pkgs.gnugrep
           ];
         } "bash ${./files}/test-start-agent.sh && touch $out";
+        macro-box-agent-xgate = pkgs.runCommand "macro-box-agent-xgate" {
+          nativeBuildInputs = [ pkgs.python3 ];
+        } "python3 -I ${./files}/test-macro-agent-xgate.py ${./files}/macro-agent-xgate.py && touch $out";
       };
     };
 }

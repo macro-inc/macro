@@ -13,6 +13,14 @@ mod test;
 /// Meeting invitation HTTP endpoints.
 pub mod meetings;
 
+/// The caller's call recording settings.
+pub mod recording_settings;
+
+/// The owner resuming a live call's stopped recording.
+pub mod resume_recording;
+/// The owner stopping a live call's recording.
+pub mod stop_recording;
+
 use std::borrow::Cow;
 use std::future::Future;
 use std::pin::Pin;
@@ -21,7 +29,7 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{FromRef, FromRequestParts, Query, State},
+    extract::{FromRef, FromRequestParts, State},
     http::{HeaderMap, StatusCode, header, request::Parts},
     response::IntoResponse,
     routing::{get, patch, post},
@@ -143,6 +151,9 @@ impl<S, Svc, Auth> FromRef<CallRouterState<S, Svc, Auth>> for MacroAuthorization
 /// - `DELETE /record/{call_id}` — delete a call record
 /// - `POST /record/{call_id}/share-with-team/toggle` — flip the live call's share-with-team toggle
 /// - `POST /record/preview` — batch-fetch lightweight previews for many call ids
+/// - `GET|PUT /settings` — the caller's recording settings for calls they own
+/// - `POST /record/{call_id}/recording/stop` — the owner stops a live call's recording
+/// - `POST /record/{call_id}/recording/resume` — the owner resumes a live call's stopped recording
 pub fn call_router<S, Svc, Auth, T>(state: CallRouterState<S, Svc, Auth>) -> Router<T>
 where
     S: CallService,
@@ -151,6 +162,11 @@ where
     T: Send + Sync,
 {
     Router::new()
+        .route(
+            "/settings",
+            get(recording_settings::get_recording_settings_handler::<S, Svc, Auth>)
+                .put(recording_settings::set_recording_settings_handler::<S, Svc, Auth>),
+        )
         .route("/meetings/prepare", post(meetings::prepare::<S, Svc, Auth>))
         .route(
             "/meetings/prepare/{preparation_id}",
@@ -232,6 +248,14 @@ where
         .route(
             "/record/{call_id}/recording",
             get(get_call_recording_handler::<S, Svc, Auth>),
+        )
+        .route(
+            "/record/{call_id}/recording/stop",
+            post(stop_recording::stop_recording_handler::<S, Svc, Auth>),
+        )
+        .route(
+            "/record/{call_id}/recording/resume",
+            post(resume_recording::resume_recording_handler::<S, Svc, Auth>),
         )
         .route(
             "/record/{call_id}",
@@ -821,23 +845,11 @@ pub(super) fn without_presigned_urls_for_programs(
     if is_program_run(attribution, headers) {
         record.recording_url = None;
         record.recording_preview_url = None;
-        for session in &mut record.sessions {
-            session.recording_url = None;
-            session.recording_preview_url = None;
+        for part in &mut record.recording_parts {
+            part.recording_url = None;
         }
     }
     record
-}
-
-/// Which of a call's sessions to stream.
-#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct CallRecordingQuery {
-    /// 0-based index into the record's `sessions`. Defaults to 0, the first
-    /// session; a later session exists only when a scheduled meeting emptied
-    /// and was rejoined before its end.
-    #[serde(default)]
-    pub session: u16,
 }
 
 /// OpenAPI representation of streamed recording bytes.
@@ -848,12 +860,23 @@ pub struct RecordingBytes(
     pub Vec<u8>,
 );
 
+/// Which file of a call's recording to read.
+#[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RecordingPartQuery {
+    /// The part of a recording its owner stopped and resumed, or of a
+    /// scheduled meeting rejoined before its end (`recordingParts[].index`);
+    /// the first part when left out, which is a call's only recording when
+    /// it was never stopped or resumed.
+    pub part: Option<i16>,
+}
+
 /// Stream the recording bytes for a call record the caller may view.
 #[utoipa::path(
     get,
     operation_id = "get_call_recording",
     path = "/call/record/{call_id}/recording",
-    params(("call_id" = Uuid, Path, description = "Call ID"), CallRecordingQuery),
+    params(("call_id" = Uuid, Path, description = "Call ID"), RecordingPartQuery),
     responses(
         (status = 200, content_type = "video/mp4", body = RecordingBytes),
         (status = 403, body = ErrorResponse),
@@ -869,11 +892,11 @@ pub async fn get_call_recording_handler<
 >(
     State(state): State<CallRouterState<S, Svc, Auth>>,
     access: CallAccessLevelExtractor<ViewAccessLevel, Svc, Auth>,
-    Query(query): Query<CallRecordingQuery>,
+    axum::extract::Query(query): axum::extract::Query<RecordingPartQuery>,
 ) -> Result<axum::response::Response, CallError> {
     let recording = state
         .service
-        .get_call_recording(access.entity_access_receipt, query.session)
+        .get_call_recording(access.entity_access_receipt, query.part)
         .await?;
     let content_length = recording.content_length.to_string();
 

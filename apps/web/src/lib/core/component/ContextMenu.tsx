@@ -10,9 +10,8 @@ import {
   highlightFirstMenuItemOnOpen,
   Layer,
 } from '@ui';
-import { CopyFeedback } from '@ui/components/CopyButton';
 import { Hotkey } from '@ui/components/Hotkey';
-import { createCopyState } from '@ui/utils/create-copy-state';
+import { copyFromMenu } from '@ui/utils/announce-copied';
 import {
   type Component,
   type ComponentProps,
@@ -140,7 +139,7 @@ type MenuItemProps =
   | CheckboxMenuItemProps
   | RadioMenuItemProps;
 
-export const MENU_ITEM_CLASS = `group rounded-lg w-full flex items-center gap-1.5 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
+export const MENU_ITEM_CLASS = `group menu-row-icon rounded-lg w-full flex items-center gap-2 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
 
 function MenuItemIcon(props: Pick<BaseMenuItemProps, 'icon' | 'iconClass'>) {
   return (
@@ -237,26 +236,17 @@ export function MenuItem(props: MenuItemProps) {
   );
 }
 
-/** Context-menu copy action with unchanged label and persistent focus. */
+/** Context-menu copy action: copies, closes the menu, and shows no check. */
 export type CopyMenuItemProps = Omit<GenericMenuItemProps, 'onClick'> & {
   onCopy: () => void | boolean | Promise<void | boolean>;
 };
 
 export function CopyMenuItem(props: CopyMenuItemProps) {
-  const { copy, copied } = createCopyState();
   return (
     <MenuItem
       {...props}
-      icon={
-        <CopyFeedback copied={copied()}>
-          <MenuItemIcon
-            icon={props.icon ?? CopyIcon}
-            iconClass={props.iconClass}
-          />
-        </CopyFeedback>
-      }
-      closeOnSelect={false}
-      onClick={() => copy(props.onCopy)}
+      icon={props.icon ?? CopyIcon}
+      onClick={() => copyFromMenu(props.onCopy)}
     />
   );
 }
@@ -328,8 +318,10 @@ export function ContextMenuTrigger(
   props: ComponentProps<typeof ContextMenu.Trigger>
 ) {
   const [local, others] = splitProps(props, ['children']);
+  // Touch opens the menu with a long press, so the trigger is a long-press
+  // element: a row inside it draws no WebKit tap highlight (index.css).
   return (
-    <ContextMenu.Trigger {...others}>
+    <ContextMenu.Trigger data-long-press {...others}>
       <div
         class="contents"
         onContextMenu={ignorePortaledEvents}

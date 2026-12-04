@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-agent_runtime_protocol = { path = "../agent_runtime_protocol", default-features = false }
+agent_runtime_protocol = { path = "../agent_runtime_protocol", default-features = false, features = ["utoipa"] }
 agent_session = { path = "../agent_session", default-features = false }
 ai_billing = { path = "../ai_billing" }
 rootcause = { workspace = true }
@@ -18,6 +18,7 @@ axum = { workspace = true }
 chrono = { workspace = true }
 connection_gateway_client = { path = "../connection_gateway_client" }
 dateparser = { workspace = true }
+feature_flags = { path = "../feature_flags" }
 futures = { workspace = true }
 macro_authorization = { path = "../macro_authorization", default-features = false, features = [
   "axum",
@@ -27,6 +28,9 @@ connectors = { path = "../connectors" }
 model-entity = { path = "../model-entity" }
 import_notion = { path = "../import_notion" }
 import_tracker = { path = "../import_tracker" }
+import_hubspot = { path = "../import_hubspot" }
+import_attio = { path = "../import_attio" }
+lazy-regex = { workspace = true }
 models_databases = { path = "../models_databases" }
 models_properties = { path = "../models_properties" }
 properties = { path = "../properties", default-features = false, features = [
@@ -43,12 +47,14 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
+url = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
 connectors = { path = "../connectors", features = ["test-fakes"] }
+import_attio = { path = "../import_attio", features = ["standin"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
 model_user = { path = "../model_user" }
 tower = { workspace = true, features = ["util"] }

@@ -32,7 +32,7 @@ function TitleMenuMount(props: {
   ref: (element: HTMLElement | undefined) => void;
 }) {
   onCleanup(() => props.ref(undefined));
-  return <span ref={props.ref} class="ml-1.5 inline-flex align-middle" />;
+  return <span ref={props.ref} class="inline-flex" />;
 }
 
 /** The thread's title menu and header controls, which need the loaded thread. */
@@ -89,6 +89,8 @@ export function EmailDetail(
     inReadingPane: boolean;
     hotkeyScope: string;
     onClose: () => void;
+    onTrashed: () => void;
+    onTrashUndone: (threadId: string, undone: Promise<void>) => void;
     onEmailReminderSaved: () => Promise<void>;
     /** Wraps the thread in the entry's load gate and focus target. */
     frame: (thread: () => JSX.Element) => JSX.Element;
@@ -157,7 +159,8 @@ export function EmailDetail(
               onCreateEvent={createEvent}
               canCreateEvent={canCreateEvent}
               onMarkedUnread={props.onClose}
-              onDeleted={props.onClose}
+              onDeleted={props.onTrashed}
+              onTrashUndone={props.onTrashUndone}
               listNavigation={props.listNavigation}
               titleMenuMount={subjectMenuMount() ?? headerMenuMount()}
               controlsMount={controlsMount()}

@@ -84,7 +84,8 @@ export type Booking = {
      */
     eventTypeId: string;
     /**
-     * Assigned hosts.
+     * Assigned hosts. Empty in responses to the booker, since a Macro user
+     * identity carries the host's sign-in address.
      */
     hosts: Array<string>;
     /**
@@ -129,6 +130,26 @@ export type Booking = {
      * Snapshot of the meeting title.
      */
     title: string;
+};
+
+/**
+ * A connected account whose primary calendar the host can write, so a
+ * personal link can book on it.
+ */
+export type BookingAccount = {
+    /**
+     * The account's address, which invitations for its bookings come from.
+     */
+    emailAddress: string;
+    /**
+     * Connected inbox identity, set as a link's `emailLinkId`.
+     */
+    emailLinkId: string;
+    /**
+     * Whether its calendar adds a video meeting to a booking that asks for
+     * one (`googleMeet`): Google Meet on Google, Microsoft Teams on Outlook.
+     */
+    videoMeetings: boolean;
 };
 
 /**
@@ -195,6 +216,13 @@ export type BookingEventType = {
      * Meeting duration.
      */
     durationMinutes: number;
+    /**
+     * Connected inbox whose primary calendar takes this link's bookings, so
+     * the event lands there and its invitation comes from that address.
+     * Absent books on the host's primary inbox. Personal links only: team
+     * links book on each host's primary inbox.
+     */
+    emailLinkId?: string | null;
     /**
      * Whether new bookings are accepted.
      */
@@ -346,6 +374,14 @@ export type BookingLinkEvent = {
      */
     durationMinutes: number;
     /**
+     * The connected account, an `emailLinkId` from the listing's `accounts`,
+     * whose primary calendar takes this link's bookings and sends their
+     * invitations from its address. Omit to book on the host's primary
+     * account. Personal links only; team links book on each host's primary
+     * account. `googleMeet` needs an account whose `videoMeetings` is true.
+     */
+    emailLinkId?: string | null;
+    /**
      * Whether new bookings are accepted.
      */
     enabled: boolean;
@@ -407,6 +443,11 @@ export type BookingLinkEvent = {
  * Authorized discovery results including reusable availability.
  */
 export type BookingLinkListing = {
+    /**
+     * Connected accounts a personal link can book on, as its `emailLinkId`;
+     * empty for a team.
+     */
+    accounts: Array<BookingAccount>;
     /**
      * Links whose title, slug or description matches the search, including paused links.
      */
@@ -1528,6 +1569,20 @@ export type RefreshCalendarEvent = {
 export type ReplacementStatus = 'needs_confirmation' | 'in_progress' | 'complete';
 
 /**
+ * The one answer to "what is this person's time zone", for every reader.
+ */
+export type ResolvedTimeZone = {
+    /**
+     * Where it came from.
+     */
+    source: TimeZoneSource;
+    /**
+     * The IANA zone.
+     */
+    timeZone: string;
+};
+
+/**
  * Request body answering a join request.
  */
 export type RespondToJoinRequestRequest = {
@@ -1568,6 +1623,32 @@ export type RsvpCalendarEventRequest = {
 export type SchedulingMode = 'individual' | 'collective' | 'roundRobin';
 
 /**
+ * The requester's own color for one of their calendars.
+ */
+export type SetCalendarColorBody = {
+    /**
+     * `#rrggbb`, or `null` to show the provider's color again.
+     */
+    color?: string | null;
+};
+
+/**
+ * A change to the caller's settings; an absent field is kept.
+ */
+export type SetTimeZoneSettingsBody = {
+    /**
+     * Whether to ask when the device's zone differs.
+     */
+    askToUpdate?: boolean | null;
+    /**
+     * The IANA zone to store as the caller's, such as `America/New_York`.
+     * Omit to keep the current one; pass `null` to forget it, so the
+     * primary calendar's zone answers again.
+     */
+    timeZone?: string | null;
+};
+
+/**
  * Available start times.
  */
 export type SlotsResponse = {
@@ -1591,6 +1672,22 @@ export type TeamCalendarSharingBody = {
      */
     sharing: TeamCalendarSharing;
 };
+
+/**
+ * A person's time zone as calendar settings show it.
+ */
+export type TimeZoneSettings = {
+    /**
+     * Whether to ask when the device's zone differs.
+     */
+    askToUpdate: boolean;
+    timeZone?: null | ResolvedTimeZone;
+};
+
+/**
+ * Where a person's time zone came from.
+ */
+export type TimeZoneSource = 'setting' | 'primaryCalendar';
 
 /**
  * Request body patching an event; omitted fields are left untouched.
@@ -1700,6 +1797,12 @@ export type VisibleCalendar = {
      */
     contributesToAvailability?: boolean;
     /**
+     * The requester's own color for this calendar, as lowercase `#rrggbb`,
+     * shown instead of [`Self::color`]. Each viewer chooses their own, and
+     * provider sync never changes it.
+     */
+    customColor?: string | null;
+    /**
      * Default reminders applied to events that keep `useDefault`.
      */
     defaultReminders: Array<EventReminderOverride>;
@@ -1720,8 +1823,9 @@ export type VisibleCalendar = {
      */
     isPrimary: boolean;
     /**
-     * Whether this is one of Google's shared system calendars (holidays,
-     * birthdays) the account subscribes to rather than one a person maintains.
+     * Whether the account subscribes to this calendar as a feed: Google's
+     * system calendars (holidays, birthdays), and calendars added by URL in
+     * Google or subscribed from the web in Outlook.
      */
     isSubscription: boolean;
     /**
@@ -1800,6 +1904,48 @@ export type ListCalendarsResponses = {
 };
 
 export type ListCalendarsResponse2 = ListCalendarsResponses[keyof ListCalendarsResponses];
+
+export type SetCalendarColorData = {
+    body: SetCalendarColorBody;
+    path: {
+        /**
+         * Calendar id
+         */
+        calendar_id: string;
+    };
+    query?: never;
+    url: '/calendars/{calendar_id}/color';
+};
+
+export type SetCalendarColorErrors = {
+    /**
+     * The color is not #rrggbb
+     */
+    400: CalendarMutationApiError;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Calendar not found
+     */
+    404: CalendarMutationApiError;
+    /**
+     * Transient failure
+     */
+    503: CalendarMutationApiError;
+};
+
+export type SetCalendarColorError = SetCalendarColorErrors[keyof SetCalendarColorErrors];
+
+export type SetCalendarColorResponses = {
+    /**
+     * The color was saved
+     */
+    204: void;
+};
+
+export type SetCalendarColorResponse = SetCalendarColorResponses[keyof SetCalendarColorResponses];
 
 export type CreateCalendarEventData = {
     body: CreateCalendarEventRequest;
@@ -2567,3 +2713,36 @@ export type SetTeamSharingResponses = {
 };
 
 export type SetTeamSharingResponse = SetTeamSharingResponses[keyof SetTeamSharingResponses];
+
+export type GetTimeZoneData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/time-zone';
+};
+
+export type GetTimeZoneResponses = {
+    200: TimeZoneSettings;
+};
+
+export type GetTimeZoneResponse = GetTimeZoneResponses[keyof GetTimeZoneResponses];
+
+export type SetTimeZoneData = {
+    body: SetTimeZoneSettingsBody;
+    path?: never;
+    query?: never;
+    url: '/time-zone';
+};
+
+export type SetTimeZoneErrors = {
+    /**
+     * The zone is not an IANA time zone name
+     */
+    400: unknown;
+};
+
+export type SetTimeZoneResponses = {
+    200: TimeZoneSettings;
+};
+
+export type SetTimeZoneResponse = SetTimeZoneResponses[keyof SetTimeZoneResponses];

@@ -95,8 +95,13 @@ pub fn reusable_preview_service() -> Workflow {
         .add_job("preview", preview())
 }
 
+/// Twice the p99 of a preview (13 minutes, 2026-11-10..12-01), rounded up.
+/// Without it a hung preview held its runner for GitHub's six-hour default.
+const PREVIEW_TIMEOUT_MINUTES: u32 = 30;
+
 fn preview() -> Job {
     Job::default()
+        .timeout_minutes(PREVIEW_TIMEOUT_MINUTES)
         .runs_on(runners::Runner::Small.to_string())
         .add_step(checkout())
         .add_step(steps::mount_nix_cache_volume())
@@ -106,11 +111,16 @@ fn preview() -> Job {
         .add_step(steps::teardown_nix())
 }
 
+/// The only checkout: the composite action previews from this one, so the
+/// LFS choice is made here.
 fn checkout() -> Step<Use> {
-    ActionsCheckout::new("Checkout Repo").step().zizmor_ignore(
-        ZizmorRule::Artipacked,
-        "Pulumi previews run from the checkout",
-    )
+    ActionsCheckout::new("Checkout Repo")
+        .lfs(input::<Bool>("use-lfs"))
+        .step()
+        .zizmor_ignore(
+            ZizmorRule::Artipacked,
+            "Pulumi previews run from the checkout",
+        )
 }
 
 fn get_project_name() -> Step<Use> {
@@ -131,7 +141,6 @@ fn preview_pulumi() -> Step<Use> {
     )
     .environment(input::<Str>("environment"))
     .use_docker(input::<Bool>("use-docker"))
-    .use_lfs(input::<Bool>("use-lfs"))
     .github_token(input::<Str>("github-token"))
     .cloud_storage_service_name(input::<Str>("service-name"))
     .step()
@@ -153,5 +162,27 @@ mod test {
             "{yaml}"
         );
         assert!(!yaml.contains("NIX_CACHE_SIGNING_KEY"), "{yaml}");
+    }
+
+    /// One checkout, with the LFS choice, and a time limit: the composite
+    /// action previews from the job's checkout.
+    #[test]
+    fn preview_checks_out_once_and_has_a_time_limit() {
+        let yaml = reusable_preview_service()
+            .to_string()
+            .expect("workflow yaml");
+        assert_eq!(yaml.matches("actions/checkout@").count(), 1, "{yaml}");
+        let lfs = format!("lfs: {}", input::<Bool>("use-lfs"));
+        assert!(yaml.contains(&lfs), "{lfs}: {yaml}");
+        assert!(
+            yaml.contains(&format!("timeout-minutes: {PREVIEW_TIMEOUT_MINUTES}")),
+            "{yaml}"
+        );
+        let action = crate::workflows::composite::ACTIONS
+            .iter()
+            .find(|action| action.module == "preview_cloud_storage_pulumi")
+            .expect("preview action");
+        let action = (action.build)().to_string().expect("action yaml");
+        assert!(!action.contains("actions/checkout@"), "{action}");
     }
 }

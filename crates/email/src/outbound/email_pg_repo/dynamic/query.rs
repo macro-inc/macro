@@ -1,3 +1,4 @@
+mod hidden_veto;
 mod owned_scope;
 mod team_scope;
 
@@ -864,10 +865,17 @@ fn build_query(
     };
 
     let mut builder = sqlx::QueryBuilder::new("");
-    if needs_shared_cte || matching_threads.is_some() {
+    if needs_shared_cte || matching_threads.is_some() || params.team_id.is_some() {
         builder.push("\n        WITH ");
         let mut needs_comma = false;
+        if let Some(team_id) = params.team_id {
+            hidden_veto::push_ctes(&mut builder, team_id, &params.user_id);
+            needs_comma = true;
+        }
         if needs_shared_cte {
+            if needs_comma {
+                builder.push(",\n        ");
+            }
             push_shared_cte(&mut builder, &params);
             needs_comma = true;
         }
@@ -989,8 +997,11 @@ fn build_query(
                 WHERE crm_email_thread_allowed("#,
         );
         builder.push_bind(team_id);
+        builder.push(", unchecked_candidates.id)\n");
+        // The reader's veto (`hidden_veto`), as `TeamRead` applies it.
+        hidden_veto::push_passes(&mut builder, "unchecked_candidates", &params.link_ids);
         builder.push(
-            r#", unchecked_candidates.id)
+            r#"
                 ) AS candidate_threads
                 ORDER BY dedupe_key, is_own_link DESC, effective_ts DESC, id DESC
             ) AS deduped_threads
@@ -1275,6 +1286,40 @@ pub(crate) async fn dynamic_email_thread_cursor_with_discovery(
     )
     .await
     .map(|(rows, _)| rows)
+}
+
+/// [`dynamic_email_thread_cursor_with_discovery`] with where a page the read
+/// cut short goes on.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors the cursor read's inputs"
+)]
+pub(crate) async fn dynamic_email_thread_page_with_discovery(
+    pool: &PgPool,
+    link_ids: &[Uuid],
+    limit: u32,
+    view: &PreviewView,
+    query: Query<Uuid, SimpleSortMethod, Arc<Expr<EmailLiteral>>>,
+    user_id: &str,
+    team_id: Option<Uuid>,
+    discovery: Option<&RuleDiscoveryPort>,
+) -> Result<(Vec<ThreadPreviewCursorDbRow>, Option<(DateTime<Utc>, Uuid)>), PreviewReadError> {
+    read_page(
+        pool,
+        link_ids,
+        limit,
+        view,
+        query,
+        user_id,
+        team_id,
+        Reads {
+            team: Some(TeamReadTuning::DEFAULT),
+            owned: Some(OwnedReadTuning::DEFAULT),
+            discovery,
+        },
+    )
+    .await
+    .map(|(rows, stats)| (rows, stats.and_then(|stats| stats.continue_below)))
 }
 
 #[cfg(test)]

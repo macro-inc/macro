@@ -129,19 +129,17 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   }
 
   /**
-   * Download recording bytes through the Macro host. `session` is a 0-based
-   * index into {@link CallRecord.sessions} (default 0, the first); a scheduled
-   * meeting rejoined before its end has one recording per session.
+   * Download recording bytes through the Macro host. `part` is a
+   * {@link CallRecord.recordingParts} index (default: the first part, which
+   * is the whole recording of a call never stopped or resumed).
    */
   readonly recording = {
-    bytes: async (options?: { session?: number }): Promise<Uint8Array> => {
+    bytes: async (options?: { part?: number }): Promise<Uint8Array> => {
       const blob = unwrap(
         await this.client.storage.getCallRecording({
           path: { call_id: this.id },
           query:
-            options?.session === undefined
-              ? undefined
-              : { session: options.session },
+            options?.part === undefined ? undefined : { part: options.part },
           parseAs: 'blob',
         }),
       );
@@ -341,13 +339,13 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   readonly recordingStartedAt = this.field('recordingStartedAt');
 
   /**
-   * The call's RTC sessions in order, each with its own time window and
-   * recording, once archived. One, unless a scheduled meeting emptied and was
-   * rejoined before its end; empty while the call is live and for imported
-   * calls. The top-level recording fields describe the first session; read a
-   * later session's bytes with `recording.bytes({ session })`.
+   * The recording's parts in order, each with its own window and file: one
+   * per stretch when the owner stopped and resumed the recording, and one or
+   * more per session of a scheduled meeting rejoined before its end. Empty
+   * for a recording in one file. Read a part's bytes with
+   * `recording.bytes({ part: index })`.
    */
-  readonly sessions = this.field('sessions');
+  readonly recordingParts = this.field('recordingParts');
 
   /**
    * Rename the call or clear the custom name.

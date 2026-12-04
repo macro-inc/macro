@@ -60,8 +60,30 @@ server several overlaid apps share once, under the first), under
 answers with a connect prompt. Every app, overlaid ones included, is
 advertised by its app slug. The `app.connected` resume check
 (`outbound/connected_apps.rs`) reads the same service's `status`. Never
-filter connections by source, flag or `enabled` here.
+filter connections by source, flag or `enabled` here. A wake made only of
+`app.connected` events continues the owner's own work when the turn before it
+acted for the owner and each app's `<m-connect-app>` button was offered by it
+or by an earlier turn with only turns prompted for the owner since (the owner
+may ask something else before clicking the card; `recorded_turns` reads them):
+`stage_notifications` opens it as a `Program` turn for
+them (`domain/app_connections.rs` `continues_for_owner`), so their own calls
+are not held as a bot's. Any other wake, one after someone else's turn, or one
+whose button came before someone else's or a system turn, acts for nobody.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
+
+A bind of an external session first asks the runtime for the token its
+running agent holds
+(`RuntimeConnections::session_credential`, ACP `_session/credential`, only
+when its `initialize` advertised `macro.dev/sessionCredential`, 5 s bound) and
+restores it with `egress.restore` when `SessionToken::matches_hash` (constant
+time) matches the stored hash; otherwise it provisions and stores a new one and
+clears `agent_session.runtime_credential_stale`
+(`service/deliver.rs` `external_egress`). Never record the token: the
+`external_egress` span carries only `credential_presented`/`_matched` and
+`restored|provisioned`. A runtime's `_session/credential_stale` reaches
+`SessionTurnObserver::runtime_credential` and runs as
+`HarnessCommand::RuntimeCredential` on the session's worker, which sets that
+column (shown in the session and macrod's Sessions tab).
 
 External chat replies use `domain/service/external_replies.rs` and the
 `agent_external_replies` journal. Macrod sends the triggering message ID as the
@@ -127,6 +149,40 @@ only counted. A dial does no per-session work for them and nothing is stored;
 their next prompt or delivery reconnects them like any lazy session. Dormancy
 is invisible to users. A per-runtime cap on live sessions counts
 `ListedSessions::live` only.
+
+The fan-out cap holds agent teammates' chains only. A session caused by an
+action (`TriggerOrigin::caused_by_action`: a mention, a task assignment, a
+project's inherited assignment, or a dispatch) whose chain root
+(`TriggerOrigin::chain_root`) is a teammate's account (a `team_agents` row)
+runs a turn only while that teammate holds fewer than `MAX_LIVE_FANOUT` (3)
+such sessions running (`domain/fanout.rs`, `service/fanout.rs`). Sessions in a
+chain a person or a routine started, and sessions anyone asks for directly
+(the composer, the create API, a conversation), never claim a slot; that
+includes a teammate's own coding workers, which its runtime caps.
+`dispatch_next` claims a slot from `FanoutSlots` (`outbound/fanout_slots.rs`,
+`agent_session_fanout_slot`, keyed by the teammate) before it takes the next
+queued action; a session that gets none keeps its queue, durable and visible,
+and waits in line behind older waiters. A claimed slot counts until its
+session releases it; past `CLAIM_GRACE_SECONDS` (5 minutes, longer than a cold
+start) only while its projected turn state is `starting`, `running` or
+`stopping`, so a slot a stopped replica abandoned stops counting. Claims for
+one teammate are serialized by an advisory lock. The host runs
+`wake_waiting_sessions` every 5 seconds, which sends
+`HarnessCommand::DispatchWaiting` to each teammate's oldest waiters, as many
+as it has slots free; each claims again on its own worker, and one teammate's
+failure does not stop the others' wakes. A session whose queue empties
+releases its slot, or its place in line; so does an archived one, and
+archived waiters are skipped by the line and the sweep. A woken session whose
+dispatch fails gives back a slot it claimed and goes to the back of the line,
+due again a minute later (`RETRY_AFTER_SECONDS`), so one that keeps failing
+neither holds a slot nor is retried every round. The slot store is
+required: until the host calls `with_fanout`, a session that might be held
+fails to dispatch. The gate is at dispatch: a managed sandbox is still
+provisioned when its session opens; every turn of a held session counts, a
+person's follow-ups included; and a notification turn, or a blocked turn that
+resumes, runs without a claim. Search the `agent.fanout.admit` span's
+`agent.fanout.outcome` (`not_held`, `running`, `waiting`) and
+`agent.fanout.sweep`.
 
 Each session's commands run one at a time on its command worker
 (`service/queue.rs`). After `WORKER_IDLE_TIMEOUT` with nothing queued, the
@@ -216,7 +272,13 @@ the `x-macro-runtime-accepts` dial header (`RuntimeAccepts`, read by
 gets the `RuntimeAccepts` too: a Macro computer's macrod that doesn't list
 `apply-agent` can't take `ToRuntimeMessage::ApplyAgent`, so an agent
 teammate's computer fails its start at once (hosted_runtimes
-`Failure::AgentUnsupported`).
+`Failure::AgentUnsupported`). An `ApplyAgent` keeps
+`MACRO_BROWSER_NETWORK_KEY` (the computer's browser network key) only for a
+runtime that listed `browser-network-key`, which macrod does only on an image
+that installs it apart from the agent's environment
+(`/etc/macro-box/keeps-browser-network-key`); any other gets the
+environment without it (`RuntimeRegistry::apply_agent`), so an older image
+never hands it to its agent, and its browser browses directly.
 
 Only directly authenticated users with edit access may answer ACP permissions or
 elicitations (`agent_session::ControlEvent::authorized`). Agent runs may deny or
@@ -242,8 +304,9 @@ agent or routine attribution, or the execution header).
   session bot's name and handle, so the agent can tell a message naming it
   from one naming someone else.
 - Every composed prompt's `<m-agent-context>` states `<current_time>` in the
-  sender's (else owner's) primary calendar time zone, via the
-  `UserTimeZones` port, or UTC when unknown. Models have no other source
+  sender's (else owner's) time zone, via the `UserTimeZones` port over
+  `calendar_events`' resolver (their calendar settings' default, else their
+  primary calendar's), or UTC when unknown. Models have no other source
   for the date, so never drop it from a composition path.
 
 ## Related

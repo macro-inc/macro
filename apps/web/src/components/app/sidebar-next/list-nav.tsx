@@ -1,13 +1,5 @@
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
-import {
-  homeTabSearch,
-  homeTabSearchCodec,
-} from '@app/features/home/home-tab-search';
+import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import { NextMeetingBadgePill } from '@app/features/meetings/components/next-meeting-badge-pill';
-import {
-  type NewHomeMode,
-  newHomeNavActive,
-} from '@app/features/new-home/core/new-home-mode';
 import { unreadLabel } from '@app/features/notifications-inbox/core/inbox-unread';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { t } from '@app/lib/i18n';
@@ -20,7 +12,6 @@ import {
   sidebarContent,
 } from '@components/app/app-sidebar/sidebar';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { paneOf } from '@components/app/split-layout/layoutManager';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import { TOKENS } from '@core/hotkey/tokens';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -33,6 +24,11 @@ import type { SidebarNextNavItem } from './nav-items';
 import { SidebarUnreadDot } from './unread-dot';
 import { useSidebarPrefs } from './use-sidebar-prefs';
 
+async function returnAfter(cancelled: Promise<unknown>, then: () => void) {
+  await cancelled;
+  then();
+}
+
 export type ListNavProps = {
   item: SidebarNextNavItem;
   unread?: boolean;
@@ -41,8 +37,6 @@ export type ListNavProps = {
   activeCall?: boolean;
   /** A short status pill under the glyph, e.g. `Now` or `12m`. */
   badge?: string;
-  /** Which Homes the rail shows, which decides what Home and New Home mark. */
-  homeMode?: NewHomeMode;
   onContextMenuOpenChange?: (open: boolean) => void;
 };
 
@@ -65,35 +59,19 @@ export const ListNav = (props: ListNavProps) => {
   const layout = useSplitLayout();
   const router = useSplitRouter();
 
-  const content = () =>
-    sidebarContent(props.item.viewId ?? props.item.id, props.item.params);
+  const content = () => sidebarContent(props.item.id, props.item.params);
   const preload = () => layout.preloadContent(content());
 
   // Split content mirrors the router's current entry, including the owning
   // workspace for nested details. Never infer selection from the multi-pane URL.
   const isActive = () => {
-    const split = globalSplitManager()?.activeSplit();
-    const activeContent = split?.content();
-    if (!split || !activeContent) return false;
-    // New Home shares Home's and Notifications' routes; the URL's tab says
-    // which Home a `/home` split shows.
-    const newHome = newHomeNavActive({
-      itemId: props.item.id,
-      mode: props.homeMode,
-      viewId: activeContent.type === 'component' ? activeContent.id : undefined,
-      recentTab:
-        homeTabSearchCodec.parse(
-          router.entry(paneOf(split.id))?.location.search?.[
-            homeTabSearch.namespace
-          ]
-        ).value.tab === 'recent',
-    });
-    if (newHome !== undefined) return newHome;
+    const activeContent = globalSplitManager()?.activeSplit()?.content();
+    if (!activeContent) return false;
     const expected = content();
     if (
       props.item.id === 'agents' &&
       activeContent.type === 'component' &&
-      parseAgentsRoute(activeContent.id)
+      isAgentsWorkspaceRoute(activeContent.id)
     )
       return true;
     return (
@@ -109,22 +87,36 @@ export const ListNav = (props: ListNavProps) => {
 
     const split = globalSplitManager()?.activeSplit();
     const selected = isActive();
+    // Whether this press interrupts a navigation; then it only cancels it.
+    let interrupts = false;
+    let cancelled: unknown;
     if (!event.shiftKey) {
       const pane = router.panes().find((pane) => pane.toString() === split?.id);
+      interrupts = pane !== undefined && router.pending(pane) !== undefined;
       // A later ordinary press also supersedes a pending Shift-open from this
       // pane. Cancelling preserves the current entry and split-owned state.
-      if (pane) fireAndForget(router.cancelNavigation(pane), 'sidebar-nav');
+      if (pane) cancelled = router.cancelNavigation(pane);
     }
     if (!selected || event.shiftKey) {
       navigateToSidebarView({
-        viewId: props.item.viewId ?? props.item.id,
+        viewId: props.item.id,
         params: props.item.params,
-        search: props.item.search,
         shiftKey: event.shiftKey,
         openWithSplit: layout.openWithSplit,
         referredFrom: 'sidebar',
       });
+    } else if (split && !interrupts) {
+      // A second press on the shown view leaves its open item for its list,
+      // as the item's Back does; at the list it changes nothing. A deferred
+      // cancel would abort the return, so it goes once the cancel has run.
+      const returnToList = () =>
+        globalSplitManager()?.listReturns.returnToList(split.id);
+      if (cancelled instanceof Promise) {
+        fireAndForget(returnAfter(cancelled, returnToList), 'sidebar-nav');
+        cancelled = undefined;
+      } else returnToList();
     }
+    fireAndForget(cancelled, 'sidebar-nav');
     globalSplitManager()?.returnFocus();
   };
 

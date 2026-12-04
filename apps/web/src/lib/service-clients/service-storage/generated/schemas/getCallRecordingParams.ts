@@ -7,10 +7,10 @@
 
 export type GetCallRecordingParams = {
   /**
- * 0-based index into the record's `sessions`. Defaults to 0, the first
-session; a later session exists only when a scheduled meeting emptied
-and was rejoined before its end.
- * @minimum 0
+ * The part of a recording its owner stopped and resumed, or of a
+scheduled meeting rejoined before its end (`recordingParts[].index`);
+the first part when left out, which is a call's only recording when
+it was never stopped or resumed.
  */
-  session?: number;
+  part?: number;
 };

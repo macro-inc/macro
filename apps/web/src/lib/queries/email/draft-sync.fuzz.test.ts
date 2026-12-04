@@ -16,6 +16,8 @@ import {
  * failed, and once things settle the server holds exactly what they did.
  */
 
+const FUZZ_SEED = 20_261_201;
+
 type Action =
   | { kind: 'type' | 'discard' | 'send' | 'undo' | 'reload' | 'reopen' }
   | { kind: 'wait'; ms: number }
@@ -271,6 +273,42 @@ async function run(world: DraftSyncWorld, actions: Action[]) {
   expect(world.server.drafts()).toHaveLength(kept.length);
 }
 
+// Sessions the fuzzer found, kept as they shrank so they replay exactly.
+
+// Seed -1923414228, path 61. A slow server keeps a save on the wire as its
+// draft is sent, so the save loses to the send and leaves the queue while the
+// draft's copy waits for the send; the page then reloads before the send
+// completes.
+it('does not report a save that lost to its own send across a reload', {
+  timeout: 600_000,
+}, async () => {
+  const world = await createDraftSyncWorld();
+  try {
+    await run(world, [
+      { kind: 'weather', weather: 'slow' },
+      { kind: 'type' },
+      { kind: 'wait', ms: 470 },
+      { kind: 'type' },
+      { kind: 'reopen' },
+      { kind: 'send' },
+      { kind: 'undo' },
+      { kind: 'type' },
+      { kind: 'wait', ms: 20 },
+      { kind: 'type' },
+      { kind: 'weather', weather: 'clear' },
+      { kind: 'type' },
+      { kind: 'wait', ms: 20 },
+      { kind: 'wait', ms: 2_320 },
+      { kind: 'reload' },
+      { kind: 'discard' },
+      { kind: 'type' },
+      { kind: 'weather', weather: 'clear' },
+    ]);
+  } finally {
+    await world.dispose();
+  }
+});
+
 it('never reports a failure and always converges under passing faults', {
   timeout: 600_000,
 }, async () => {
@@ -288,12 +326,18 @@ it('never reports a failure and always converges under passing faults', {
     ),
     {
       numRuns: Number(process.env.EMAIL_DRAFT_FUZZ_RUNS ?? 100),
-      // A failure prints its seed and path; set both to replay just that session.
-      seed: process.env.EMAIL_DRAFT_FUZZ_SEED
-        ? Number(process.env.EMAIL_DRAFT_FUZZ_SEED)
-        : undefined,
+      // A fixed seed keeps the suite deterministic, so a failure is the
+      // change's. `EMAIL_DRAFT_FUZZ_SEED=random` explores new sessions; a
+      // failure prints its seed and path, and setting both replays just that
+      // session.
+      seed: fuzzSeed(process.env.EMAIL_DRAFT_FUZZ_SEED),
       path: process.env.EMAIL_DRAFT_FUZZ_PATH,
       endOnFailure: process.env.EMAIL_DRAFT_FUZZ_SHRINK !== '1',
     }
   );
 });
+
+function fuzzSeed(value: string | undefined): number | undefined {
+  if (value === 'random') return undefined;
+  return value ? Number(value) : FUZZ_SEED;
+}

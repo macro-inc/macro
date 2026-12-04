@@ -4,19 +4,23 @@
 use std::str::FromStr;
 use std::time::Duration;
 
+use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::notifications::PendingNotification;
-use import_notion::domain::model::ImportScope;
+use import_notion::domain::model::{ImportScope, NotionId};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use super::plan::held::{begin_held, bounded};
 use super::{PgImportRepo, run_status_strings};
 use crate::domain::models::{
-    AdoptedRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunReview, RunStatus,
-    WrittenKind, WrittenObject,
+    AdoptedRun, CancelledRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind,
+    RunReview, RunStatus, WrittenKind, WrittenObject,
 };
-use crate::domain::ports::{ImportError, NotionRunRepo, Result, WrittenObjects};
+use crate::domain::ports::{ImportError, NotionRunRepo, Result, RunLease, WrittenObjects};
+
+mod outage;
 
 #[cfg(test)]
 mod test;
@@ -38,8 +42,7 @@ impl TryFrom<WrittenDbRow> for WrittenObject {
     fn try_from(row: WrittenDbRow) -> Result<Self> {
         Ok(Self {
             import_id: row.import_id,
-            kind: WrittenKind::from_str(&row.kind)
-                .map_err(|_| anyhow::anyhow!("unknown written kind: {}", row.kind))?,
+            kind: WrittenKind::from_str(&row.kind).unwrap_or(WrittenKind::Unsupported),
             object: row.object,
             macro_id: row.macro_id,
         })
@@ -61,7 +64,7 @@ impl NotionRunRepo for PgImportRepo {
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<RunLease>> {
         let (scope, sharing, review_id) = match job {
             NotionJob::Plan { scope, sharing } => (
                 Some(serde_json::to_value(scope)?),
@@ -75,7 +78,7 @@ impl NotionRunRepo for PgImportRepo {
             ),
             NotionJob::Write { review_id } => (None, None, Some(*review_id)),
         };
-        let result = sqlx::query!(
+        let epoch = sqlx::query_scalar!(
             r#"
             UPDATE import_run
             SET lease_owner = $2,
@@ -83,6 +86,7 @@ impl NotionRunRepo for PgImportRepo {
                 scope = $4, review_id = $5, sharing = $6, updated_at = NOW()
             WHERE user_id = $1 AND source = $7 AND status IN ('running', 'importing')
               AND lease_owner IS NULL AND lease_expires_at IS NULL
+            RETURNING adoptions
             "#,
             user.as_ref(),
             owner,
@@ -92,16 +96,20 @@ impl NotionRunRepo for PgImportRepo {
             sharing,
             self.workspace_source.as_ref(),
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(result.rows_affected() > 0)
+        Ok(epoch.map(|epoch| RunLease {
+            owner,
+            epoch,
+            review: review_id,
+        }))
     }
 
     #[tracing::instrument(skip(self, user), err)]
     async fn renew_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
         lease: Duration,
     ) -> Result<bool> {
         let result = sqlx::query!(
@@ -110,12 +118,15 @@ impl NotionRunRepo for PgImportRepo {
             SET lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 updated_at = NOW()
             WHERE user_id = $1 AND source = $4 AND status IN ('running', 'importing')
-              AND lease_owner = $2
+              AND lease_owner = $2 AND adoptions = $5
+              AND ($6::uuid IS NULL OR review_id = $6)
             "#,
             user.as_ref(),
-            owner,
+            held.owner,
             seconds(lease),
             self.workspace_source.as_ref(),
+            held.epoch,
+            held.review,
         )
         .execute(&self.pool)
         .await?;
@@ -123,17 +134,20 @@ impl NotionRunRepo for PgImportRepo {
     }
 
     #[tracing::instrument(skip(self, user), err)]
-    async fn release_lease(&self, user: &MacroUserIdStr<'static>, owner: Uuid) -> Result<bool> {
+    async fn release_lease(&self, user: &MacroUserIdStr<'static>, held: RunLease) -> Result<bool> {
         // Lapsed as of now, so the next adopter takes it straight away.
         let result = sqlx::query!(
             r#"
             UPDATE import_run
             SET lease_owner = NULL, lease_expires_at = NOW()
-            WHERE user_id = $1 AND source = $3 AND lease_owner = $2
+            WHERE user_id = $1 AND source = $3 AND lease_owner = $2 AND adoptions = $4
+              AND ($5::uuid IS NULL OR review_id = $5)
             "#,
             user.as_ref(),
-            owner,
+            held.owner,
             self.workspace_source.as_ref(),
+            held.epoch,
+            held.review,
         )
         .execute(&self.pool)
         .await?;
@@ -213,6 +227,13 @@ impl NotionRunRepo for PgImportRepo {
                 status,
                 job,
                 adoptions: u16::try_from(row.adoptions).unwrap_or(0),
+                lease: RunLease {
+                    owner,
+                    epoch: row.adoptions,
+                    // A write is fenced on its review; a plan is presented
+                    // while it runs.
+                    review: row.review_id.filter(|_| status == RunStatus::Importing),
+                },
             });
         }
         Ok(adopted)
@@ -225,6 +246,8 @@ impl NotionRunRepo for PgImportRepo {
         from: &[RunStatus],
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
         event: Event,
     ) -> Result<Option<ReviewedRun>>
     where
@@ -238,8 +261,11 @@ impl NotionRunRepo for PgImportRepo {
             SET status = CASE WHEN status = 'dismissed' THEN status
                               ELSE $2::text::import_run_status END,
                 error = CASE WHEN status = 'dismissed' THEN error ELSE $3 END,
+                error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,
                 updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
+              AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8
+                                        AND ($9::uuid IS NULL OR review_id = $9)))
             RETURNING status::text AS "status!", error, review_id, review_session_id
             "#,
             user.as_ref(),
@@ -247,6 +273,10 @@ impl NotionRunRepo for PgImportRepo {
             error,
             &from,
             self.workspace_source.as_ref(),
+            error_kind.as_ref().map(|kind| kind.as_ref()),
+            held.map(|held| held.owner),
+            held.map(|held| held.epoch),
+            held.and_then(|held| held.review),
         )
         .fetch_optional(&mut *transaction)
         .await?
@@ -275,6 +305,39 @@ impl NotionRunRepo for PgImportRepo {
         }
         transaction.commit().await?;
         Ok(Some(run))
+    }
+
+    #[tracing::instrument(skip(self, event, user), fields(attempts = tracing::field::Empty, released = tracing::field::Empty, notified = tracing::field::Empty), err)]
+    async fn cancel_reviewed_run<Event>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        event: Event,
+    ) -> Result<Option<CancelledRun>>
+    where
+        Event: Fn(&ReviewedRun) -> Option<PendingNotification> + Send + Sync,
+    {
+        // Two cancels whose rows wait on each other's, or a cancel and a
+        // claim taking over a lapsed write's row, can lock the same rows in
+        // opposite orders. The deadlock's loser changed nothing and tries
+        // again once the winner committed.
+        let mut attempt = 1;
+        loop {
+            match self.try_cancel_reviewed_run(user, &event).await {
+                Ok(cancelled) => {
+                    tracing::Span::current().record("attempts", attempt);
+                    return Ok(cancelled);
+                }
+                Err(CancelFailure::Deadlock) if attempt < CANCEL_ATTEMPTS => {
+                    tracing::info!(attempt, "a cancel lost a deadlock; trying again");
+                    attempt += 1;
+                }
+                Err(CancelFailure::Deadlock) => {
+                    tracing::Span::current().record("attempts", attempt);
+                    return Err(ImportError::LedgerBusy);
+                }
+                Err(CancelFailure::Failed(error)) => return Err(error),
+            }
+        }
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -513,13 +576,221 @@ impl NotionRunRepo for PgImportRepo {
         )
         .fetch_all(&mut *transaction)
         .await?;
-        super::release_waiters(&mut transaction, &settled).await?;
+        super::release_waiters(
+            &mut transaction,
+            &settled,
+            crate::domain::models::TEAMMATE_STOPPED,
+        )
+        .await?;
         transaction.commit().await?;
         Ok(u64::try_from(settled.len()).unwrap_or(u64::MAX))
     }
 }
 
 impl WrittenObjects for PgImportRepo {
+    #[tracing::instrument(skip_all, fields(items = import_ids.len()), err)]
+    async fn confirmed_notion_writes(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_ids: &[Uuid],
+    ) -> Result<crate::domain::models::ConfirmedNotionWrites> {
+        use crate::domain::models::ConfirmedNotionWrites;
+
+        if import_ids.is_empty() {
+            return Ok(ConfirmedNotionWrites::default());
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        // Keep the owned PK lookup driven by the passed IDs even when the
+        // custom plan knows the complete array is large.
+        let counts = sqlx::query!(
+            r#"
+            SELECT COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'document' AND owned.finished), 0)::bigint AS "documents!",
+                COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'database' AND owned.finished), 0)::bigint AS "databases!",
+                COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'row'), 0)::bigint AS "database_rows!",
+                COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'row' AND NOT owned.finished), 0)::bigint AS "partial_database_rows!",
+                COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'tasks_folder' AND owned.finished), 0)::bigint AS "task_lists!",
+                COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'task'), 0)::bigint AS "tasks!",
+                COALESCE(sum(output.writes) FILTER (WHERE kinds.kind = 'task' AND NOT owned.finished), 0)::bigint AS "partial_tasks!"
+            FROM unnest($2::uuid[]) AS wanted(id)
+            CROSS JOIN LATERAL (
+                SELECT entity.id, entity.status = 'imported' AS finished
+                FROM import_entity AS entity
+                WHERE entity.id = wanted.id AND entity.user_id = $1
+                  AND entity.source = 'notion' AND entity.status <> 'discarded'
+                OFFSET 0
+            ) AS owned
+            CROSS JOIN (
+                VALUES ('document', $3::text), ('database', $4::text), ('row', $5::text),
+                    ('tasks_folder', $6::text), ('task', $7::text)
+            ) AS kinds(kind, marker)
+            CROSS JOIN LATERAL (
+                SELECT count(*) AS writes
+                FROM import_entity_written AS written
+                WHERE written.import_id = owned.id AND written.kind = kinds.marker
+            ) AS output
+            "#,
+            user.as_ref(),
+            import_ids,
+            WrittenKind::Document.as_ref(),
+            WrittenKind::Database.as_ref(),
+            WrittenKind::Row.as_ref(),
+            WrittenKind::TasksFolder.as_ref(),
+            WrittenKind::Task.as_ref(),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let count = |value| u32::try_from(value).map_err(anyhow::Error::from);
+        Ok(ConfirmedNotionWrites {
+            documents: count(counts.documents)?,
+            databases: count(counts.databases)?,
+            database_rows: count(counts.database_rows)?,
+            partial_database_rows: count(counts.partial_database_rows)?,
+            task_lists: count(counts.task_lists)?,
+            tasks: count(counts.tasks)?,
+            partial_tasks: count(counts.partial_tasks)?,
+        })
+    }
+    #[tracing::instrument(skip_all, fields(import_id = %import_id, review_id = %review_id, facts = facts.len()), err)]
+    async fn replace_database_outage(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        review_id: Uuid,
+        expected: Option<&str>,
+        facts: &[WrittenObject],
+    ) -> Result<()> {
+        self.replace_outage_snapshot(user, import_id, review_id, expected, facts)
+            .await
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %import_id), err)]
+    async fn clear_database_reservation_failures(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        // Share the outage CAS lock, then obtain a fresh snapshot for deletion.
+        sqlx::query_scalar!(
+            r#"SELECT entity.id
+               FROM import_entity AS entity
+               WHERE entity.id = $2
+                 AND (SELECT entity.user_id = $1 AND entity.source = 'notion'
+                      AND entity.kind = 'data_source' OFFSET 0)
+               FOR UPDATE OF entity"#,
+            user.as_ref(),
+            import_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("import item is missing or not owned by the caller"))?;
+        let owned = sqlx::query_scalar!(
+            r#"
+WITH owned AS MATERIALIZED (
+    SELECT entity.id FROM import_entity AS entity
+    WHERE entity.id = $2 AND (SELECT entity.user_id OFFSET 0) = $1
+      AND entity.source = 'notion' AND entity.kind = 'data_source'
+), removed AS (
+    DELETE FROM import_entity_written AS written USING owned
+    WHERE written.import_id = owned.id AND written.kind = 'database_reservation_failure'
+    RETURNING written.import_id
+)
+SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
+        "#,
+            user.as_ref(),
+            import_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if !owned {
+            return Err(
+                anyhow::anyhow!("import item is missing or not owned by the caller").into(),
+            );
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(review_id = %review, sources = import_ids.len(), included = included.len()), err)]
+    async fn replace_dependency_inclusions(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+        import_ids: &[Uuid],
+        included: &[Uuid],
+    ) -> Result<()> {
+        let mut ids = import_ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut selected = included.to_vec();
+        selected.sort_unstable();
+        selected.dedup();
+        if !selected.iter().all(|id| ids.binary_search(id).is_ok()) {
+            return Err(crate::domain::ports::ImportError::NotReady(
+                "The approved dependency selection does not match this review.",
+            ));
+        }
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        // The lateral fence keeps each ownership check behind its requested PK.
+        // Lock in id order so concurrent approvals replace one another atomically.
+        let locked = sqlx::query_scalar!(
+            r#"SELECT owned.id AS "id!"
+               FROM (SELECT id FROM UNNEST($3::uuid[]) AS wanted(id) ORDER BY id) AS wanted
+               JOIN LATERAL (
+                   SELECT entity.id FROM import_entity AS entity
+                   WHERE entity.id = wanted.id AND (SELECT entity.user_id OFFSET 0) = $1
+                     AND entity.review_id = $2 AND entity.source = 'notion'
+                     AND entity.kind = 'data_source' AND entity.status = 'staged'
+                   OFFSET 0 FOR UPDATE OF entity
+               ) AS owned ON true"#,
+            user.as_ref(),
+            review,
+            &ids,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        if locked.len() != ids.len() {
+            return Err(crate::domain::ports::ImportError::NotReady(
+                "This import review changed; reload it before approving.",
+            ));
+        }
+        let scope = review.to_string();
+        sqlx::query!(
+            r#"DELETE FROM import_entity_written
+               WHERE import_id = ANY($1::uuid[]) AND kind = 'dependency_included' AND object = $2"#,
+            &locked,
+            &scope,
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!(
+            r#"INSERT INTO import_entity_written (import_id, kind, object, macro_id)
+               SELECT selected.import_id, 'dependency_included', $1, $3
+               FROM UNNEST($2::uuid[]) AS selected(import_id)
+               ON CONFLICT (import_id, kind, object) DO NOTHING"#,
+            &scope,
+            &selected,
+            review,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     #[tracing::instrument(skip(self, user), err)]
     async fn record_task_notice(
         &self,
@@ -638,6 +909,71 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(source_id = %source, database_id = %database), err)]
+    async fn database_mapping(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: &import_notion::domain::model::NotionId,
+        database: Uuid,
+        view: Option<&NotionId>,
+    ) -> Result<Option<crate::domain::ports::RecordedDatabaseMapping>> {
+        let table = sqlx::query!(
+            r#"
+            SELECT table_marker.macro_id, view_marker.macro_id AS "view_id?", COALESCE(holder.metadata->'warnings', '[]'::jsonb) AS "warnings!"
+            FROM import_entity AS holder
+            JOIN import_entity_written AS database_marker ON database_marker.import_id = holder.id
+                AND database_marker.kind = 'database' AND database_marker.object = ''
+            JOIN import_entity_written AS table_marker ON table_marker.import_id = holder.id
+                AND table_marker.kind = 'table' AND table_marker.object = ''
+            LEFT JOIN import_entity_written AS view_marker ON view_marker.import_id = holder.id
+                AND view_marker.kind = 'view' AND view_marker.object = $4
+            WHERE holder.source = 'notion' AND holder.kind = 'data_source'
+                AND holder.foreign_id = $2 AND holder.status = 'imported'
+                AND holder.entity_type = 'database' AND holder.entity_id = $3::uuid::text
+                AND database_marker.macro_id = $3
+                AND (holder.user_id = $1 OR holder.team_id = (SELECT team_id FROM team_user WHERE user_id = $1))
+            "#,
+            user.as_ref(), source.as_str(), database, view.map(NotionId::as_str),
+        ).fetch_optional(&self.pool).await?;
+        Ok(
+            table.map(|row| crate::domain::ports::RecordedDatabaseMapping {
+                table: models_databases::TableId::from_uuid(row.macro_id),
+                view: row.view_id.map(models_databases::views::ViewId::from_uuid),
+                warnings: crate::domain::models::FidelityWarning::decode_entries(&row.warnings),
+            }),
+        )
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %import_id, warnings = warnings.len() as i64), err)]
+    async fn record_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        warnings: &[crate::domain::models::FidelityWarning],
+    ) -> Result<()> {
+        if warnings.is_empty() {
+            return Ok(());
+        }
+        let warnings = serde_json::json!(warnings);
+        let changed = sqlx::query!(
+            r#"
+            UPDATE import_entity
+            SET metadata = jsonb_set(metadata, '{warnings}', (
+                SELECT COALESCE(jsonb_agg(DISTINCT loss), '[]'::jsonb)
+                FROM jsonb_array_elements(COALESCE(metadata->'warnings', '[]'::jsonb) || $3::jsonb) AS loss
+            )), updated_at = NOW()
+            WHERE id = $2 AND user_id = $1 AND metadata->'plan' IS NOT NULL
+            "#,
+            user.as_ref(), import_id, warnings,
+        ).execute(&self.pool).await?;
+        if changed.rows_affected() != 1 {
+            return Err(ImportError::Other(anyhow::anyhow!(
+                "warning ledger row unavailable"
+            )));
+        }
+        Ok(())
+    }
+
     #[tracing::instrument(skip(self, import_ids, user), fields(rows = import_ids.len()), err)]
     async fn written(
         &self,
@@ -719,5 +1055,165 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(WrittenObject::try_from).collect()
+    }
+}
+
+/// How many times a cancel that keeps losing deadlocks is tried.
+const CANCEL_ATTEMPTS: u8 = 3;
+
+/// Why one attempt at a cancel failed.
+enum CancelFailure {
+    /// It lost a deadlock (40P01) and changed nothing: try again.
+    Deadlock,
+    /// Anything else, a lock or statement timeout being
+    /// [`ImportError::LedgerBusy`].
+    Failed(ImportError),
+}
+
+impl From<sqlx::Error> for CancelFailure {
+    fn from(error: sqlx::Error) -> Self {
+        let deadlock = error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .is_some_and(|code| code == "40P01");
+        if deadlock {
+            Self::Deadlock
+        } else {
+            Self::Failed(bounded(error))
+        }
+    }
+}
+
+/// The outbox's write failing inside the cancel's transaction: its
+/// database error is classified like the cancel's own statements.
+fn produce_failure(error: AgentSessionError) -> CancelFailure {
+    let code = match &error {
+        AgentSessionError::Fold(report) => report
+            .downcast_current_context::<sqlx::Error>()
+            .and_then(|error| error.as_database_error())
+            .and_then(|error| error.code())
+            .map(|code| code.into_owned()),
+        _ => None,
+    };
+    match code.as_deref() {
+        Some("40P01") => CancelFailure::Deadlock,
+        Some("55P03" | "57014") => CancelFailure::Failed(ImportError::LedgerBusy),
+        _ => CancelFailure::Failed(ImportError::Db(rootcause::report!(error).into_dynamic())),
+    }
+}
+
+impl PgImportRepo {
+    /// One attempt at [`NotionRunRepo::cancel_reviewed_run`], in one bounded
+    /// transaction.
+    async fn try_cancel_reviewed_run<Event>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        event: &Event,
+    ) -> std::result::Result<Option<CancelledRun>, CancelFailure>
+    where
+        Event: Fn(&ReviewedRun) -> Option<PendingNotification> + Send + Sync,
+    {
+        let source = self.workspace_source.as_ref();
+        let mut transaction = begin_held(&self.pool, true).await?;
+        let Some(row) = sqlx::query!(
+            r#"
+            UPDATE import_run AS run
+            SET status = 'dismissed', error = 'Cancelled', error_kind = NULL, updated_at = NOW(),
+                lease_owner = NULL, lease_expires_at = NULL
+            FROM (
+                SELECT user_id, source, status FROM import_run
+                WHERE user_id = $1 AND source = $2 AND status IN ('running', 'importing')
+                FOR UPDATE
+            ) AS before
+            WHERE run.user_id = before.user_id AND run.source = before.source
+            RETURNING before.status::text AS "was!", run.error, run.review_id,
+                      run.review_session_id
+            "#,
+            user.as_ref(),
+            source,
+        )
+        .fetch_optional(&mut *transaction)
+        .await?
+        else {
+            return Ok(None);
+        };
+        let mut released = Vec::new();
+        let writing = row.was == "importing";
+        if let Some(review) = row.review_id.filter(|_| writing) {
+            // The run, then the rows waiting on the review's rows, then those
+            // rows: waiters before the rows they wait on, the order a claim,
+            // a wait registration and a held failure or finish take.
+            sqlx::query_scalar!(
+                r#"
+                SELECT waiter.id FROM import_entity AS waiter
+                WHERE waiter.status = 'importing' AND waiter.waiting_on IN (
+                    SELECT id FROM import_entity
+                    WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'importing'
+                )
+                ORDER BY waiter.id
+                FOR UPDATE OF waiter
+                "#,
+                user.as_ref(),
+                source,
+                review,
+            )
+            .fetch_all(&mut *transaction)
+            .await?;
+            let own = sqlx::query_scalar!(
+                r#"
+                SELECT id FROM import_entity
+                WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'importing'
+                ORDER BY id
+                FOR UPDATE
+                "#,
+                user.as_ref(),
+                source,
+                review,
+            )
+            .fetch_all(&mut *transaction)
+            .await?;
+            // Parked rows too: nothing is left writing them.
+            sqlx::query!(
+                r#"
+                UPDATE import_entity
+                SET status = 'staged', last_error = 'Cancelled', team_id = NULL,
+                    waiting_on = NULL, updated_at = NOW()
+                WHERE id = ANY($1::uuid[]) AND status = 'importing'
+                "#,
+                &own,
+            )
+            .execute(&mut *transaction)
+            .await?;
+            released = super::release_waiters(
+                &mut transaction,
+                &own,
+                crate::domain::models::TEAMMATE_STOPPED,
+            )
+            .await?;
+        }
+        let run = ReviewedRun {
+            status: RunStatus::Dismissed,
+            error: row.error,
+            review: row
+                .review_id
+                .zip(row.review_session_id)
+                .map(|(review_id, session_id)| RunReview {
+                    review_id,
+                    session_id: AgentSessionId::new_from_uuid(session_id),
+                }),
+        };
+        // Only a write settles its review; a cancelled plan was never approved.
+        let pending = if writing { event(&run) } else { None };
+        let span = tracing::Span::current();
+        span.record("released", released.len());
+        span.record("notified", pending.is_some());
+        if let (Some(pending), Some(notifications)) = (pending, &self.notifications) {
+            notifications
+                .produce(&mut *transaction, &pending)
+                .await
+                .map_err(produce_failure)?;
+        }
+        transaction.commit().await?;
+        Ok(Some(CancelledRun { run, released }))
     }
 }

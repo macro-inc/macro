@@ -18,13 +18,17 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::ImportServiceImpl;
-use super::super::notion_workspace::{notice_import_ids, report};
+use super::super::hubspot_workspace::withdraw_kept_companies;
+use super::super::notion_workspace::{
+    add_plan_warnings, confirmed_import_ids, notice_import_ids, report,
+};
 use crate::domain::models::{
-    ImportSource, NotionImportReport, NotionReportItem, ReviewedRun, RunStatus,
+    CancelledRun, ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun,
+    RunErrorKind, RunStatus, WrittenKind, explain_failure,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 /// Longest title, error or reason a settlement carries, in characters.
@@ -46,33 +50,78 @@ where
         user: &MacroUserIdStr<'static>,
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
+    ) -> Result<bool> {
+        self.settle_write(
+            user,
+            &[RunStatus::Importing, RunStatus::Dismissed],
+            to,
+            error,
+            error_kind,
+            held,
+        )
+        .await
+    }
+
+    /// Cancel the user's plan or write. A write settles here, in the
+    /// cancel's own transaction: its rows go back to staged and the session
+    /// presenting its review hears that it was cancelled, so the settlement
+    /// never waits for a job that may be gone. Returns the cancelled run.
+    pub(in crate::domain::service) async fn cancel_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<Option<CancelledRun>> {
+        // Read before the run moves, as a write's end reads it.
+        let report = self.report_with_write_counts(user, true).await?;
+        let root_folder = self.repo.root_folder(user).await?;
+        let source = self.workspace_source;
+        self.repo
+            .cancel_reviewed_run(user, |run| {
+                let review = run.review?;
+                let settlement = settlement(source, &report, root_folder, run, None)?;
+                produce(ProduceNotification {
+                    session_id: review.session_id,
+                    subject_id: review.review_id.to_string(),
+                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+                        import: settlement,
+                    }),
+                    dedupe_key: None,
+                    wake: true,
+                })
+            })
+            .await
+    }
+
+    async fn settle_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        from: &[RunStatus],
+        to: RunStatus,
+        error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
     ) -> Result<bool> {
         // Read before the run moves: once it has, the rows still claimed go
         // back to staged and no longer say they were part of this write.
-        let report = self.current_report(user).await?;
+        let report = self.report_with_write_counts(user, true).await?;
         let root_folder = self.repo.root_folder(user).await?;
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(
-                user,
-                &[RunStatus::Importing, RunStatus::Dismissed],
-                to,
-                error,
-                |run| {
-                    let review = run.review?;
-                    let settlement = settlement(source, &report, root_folder, run)?;
-                    produce(ProduceNotification {
-                        session_id: review.session_id,
-                        subject_id: review.review_id.to_string(),
-                        event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                            import: settlement,
-                        }),
-                        dedupe_key: None,
-                        wake: true,
-                    })
-                },
-            )
+            .transition_reviewed_run(user, from, to, error, error_kind, held, |run| {
+                let review = run.review?;
+                let settlement = settlement(source, &report, root_folder, run, error_kind)?;
+                produce(ProduceNotification {
+                    session_id: review.session_id,
+                    subject_id: review.review_id.to_string(),
+                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+                        import: settlement,
+                    }),
+                    dedupe_key: None,
+                    wake: true,
+                })
+            })
             .await?;
         Ok(moved.is_some())
     }
@@ -85,24 +134,33 @@ where
         user: &MacroUserIdStr<'static>,
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
     ) -> Result<bool> {
         let report = self.current_report(user).await?;
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(user, &[RunStatus::Running], to, error, |run| {
-                let review = run.review?;
-                if run.status != RunStatus::Ready {
-                    return None;
-                }
-                produce(ProduceNotification {
-                    session_id: review.session_id,
-                    subject_id: review.review_id.to_string(),
-                    event: NotificationEvent::ImportPlanned(plan(source, &report)?),
-                    dedupe_key: None,
-                    wake: true,
-                })
-            })
+            .transition_reviewed_run(
+                user,
+                &[RunStatus::Running],
+                to,
+                error,
+                error_kind,
+                None,
+                |run| {
+                    let review = run.review?;
+                    if run.status != RunStatus::Ready {
+                        return None;
+                    }
+                    produce(ProduceNotification {
+                        session_id: review.session_id,
+                        subject_id: review.review_id.to_string(),
+                        event: NotificationEvent::ImportPlanned(plan(source, &report)?),
+                        dedupe_key: None,
+                        wake: true,
+                    })
+                },
+            )
             .await?;
         Ok(moved.is_some())
     }
@@ -112,6 +170,14 @@ where
     pub(in crate::domain::service) async fn current_report(
         &self,
         user: &MacroUserIdStr<'static>,
+    ) -> Result<NotionImportReport> {
+        self.report_with_write_counts(user, false).await
+    }
+
+    async fn report_with_write_counts(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        settling_write: bool,
     ) -> Result<NotionImportReport> {
         let run = self
             .repo
@@ -126,8 +192,81 @@ where
         let ids = notice_import_ids(run.as_ref(), &rows);
         let notices = self.repo.task_notice_counts(user, &ids).await?;
         let mut report = report(run.as_ref(), &rows, &notices)?;
+        add_plan_warnings(
+            &mut report,
+            run.as_ref()
+                .map(|run| run.plan_warnings.clone())
+                .unwrap_or_default(),
+        );
+        if self.workspace_source == ImportSource::Notion
+            && let Some(writes) = self
+                .confirmed_report_writes(run.as_ref(), user, &rows, settling_write)
+                .await?
+        {
+            report.imported = writes
+                .documents
+                .saturating_add(writes.databases)
+                .saturating_add(writes.task_lists);
+            report.documents = writes.documents;
+            report.databases = writes.databases;
+            report.database_rows = writes.database_rows;
+            report.task_rows = writes.tasks;
+            report.confirmed = Some(writes);
+        }
         report.on_team = self.repo.user_team_id(user).await?.is_some();
+        if let Some(crm) = report.hubspot.as_mut().or(report.attio.as_mut()) {
+            // A record this import created carries its CRM marker; one it
+            // matched by natural key or linked from a teammate does not.
+            let imported: Vec<Uuid> = rows
+                .iter()
+                .filter(|row| {
+                    row.user_id == user.as_ref()
+                        && row.review_id.is_some()
+                        && row.review_id == report.review_id
+                        && row.status == ImportStatus::Imported
+                })
+                .map(|row| row.id)
+                .collect();
+            let created: std::collections::HashSet<Uuid> = self
+                .repo
+                .written(user, &imported)
+                .await?
+                .into_iter()
+                .filter(|object| object.kind == WrittenKind::CrmRecord)
+                .map(|object| object.import_id)
+                .collect();
+            crm.created = u32::try_from(created.len()).unwrap_or(u32::MAX);
+            crm.linked =
+                u32::try_from(imported.len().saturating_sub(created.len())).unwrap_or(u32::MAX);
+            withdraw_kept_companies(
+                crm,
+                report.review_id,
+                rows.iter().filter(|row| row.user_id == user.as_ref()),
+                &created,
+            );
+        }
         Ok(report)
+    }
+
+    async fn confirmed_report_writes(
+        &self,
+        run: Option<&crate::domain::models::ImportRun>,
+        user: &MacroUserIdStr<'static>,
+        rows: &[crate::domain::models::ImportEntity],
+        settling_write: bool,
+    ) -> Result<Option<crate::domain::models::ConfirmedNotionWrites>> {
+        let finished = settling_write || run.is_some_and(|run| run.status == RunStatus::Completed);
+        let stopped = run.is_some_and(|run| {
+            run.review_id.is_some()
+                && matches!(run.status, RunStatus::Failed | RunStatus::Dismissed)
+        });
+        if !(finished || stopped) {
+            return Ok(None);
+        }
+        let ids = confirmed_import_ids(run, rows);
+        let writes = self.repo.confirmed_notion_writes(user, &ids).await?;
+        // A failed or dismissed planning run can have a review but no write receipts.
+        Ok((finished || writes != Default::default()).then_some(writes))
     }
 }
 
@@ -146,6 +285,10 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Notion => Some(ImportWorkspace::Notion),
         ImportSource::Linear => Some(ImportWorkspace::Linear),
         ImportSource::Jira => Some(ImportWorkspace::Jira),
+        ImportSource::Asana => Some(ImportWorkspace::Asana),
+        ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
+        ImportSource::Attio => Some(ImportWorkspace::Attio),
+        ImportSource::Clickup => Some(ImportWorkspace::Clickup),
         ImportSource::Slack => None,
     }
 }
@@ -168,6 +311,7 @@ fn settlement(
     report: &NotionImportReport,
     root_folder: Option<Uuid>,
     run: &ReviewedRun,
+    error_kind: Option<RunErrorKind>,
 ) -> Option<ImportSettlement> {
     let outcome = match run.status {
         RunStatus::Completed => ImportOutcome::Completed,
@@ -175,16 +319,37 @@ fn settlement(
         RunStatus::Dismissed => ImportOutcome::Cancelled,
         RunStatus::Running | RunStatus::Ready | RunStatus::Importing => return None,
     };
+    let failures = items(&report.failures);
+    let hand_items = items(&report.hand_items);
+    let details_truncated = report.settlement_lists_truncated
+        || (report.failure_count as usize) > failures.len()
+        || report.hand_items.len() > hand_items.len();
     Some(ImportSettlement {
+        warnings: report.warnings.clone(),
         source: workspace(source)?,
         outcome,
-        error: run.error.as_deref().map(bounded),
+        // A failed write says why from its kind; a cancelled or partial one
+        // keeps Macro's own sentence. Never the importer's raw error.
+        error: match run.status {
+            RunStatus::Failed => Some(bounded(&explain_failure(error_kind, source))),
+            _ => run.error.as_deref().map(bounded),
+        },
+        error_kind: (run.status == RunStatus::Failed)
+            .then_some(error_kind)
+            .flatten(),
         imported: report.imported,
         planned: report.copy + report.tasks,
         documents: report.documents,
         databases: report.databases,
         database_rows: report.database_rows,
-        task_lists: report.tasks,
+        partial_database_rows: report
+            .confirmed
+            .as_ref()
+            .map_or(0, |writes| writes.partial_database_rows),
+        task_lists: report
+            .confirmed
+            .as_ref()
+            .map_or(report.tasks, |writes| writes.task_lists),
         task_rows: report.task_rows,
         skipped: report.skip,
         not_written: report.waiting + report.writing,
@@ -192,8 +357,10 @@ fn settlement(
         already_in_macro: report.already_in_macro,
         waiting_on_teammates: report.waiting_on_teammates,
         root_folder_id: root_folder,
-        failures: items(&report.failures),
-        hand_items: items(&report.hand_items),
+        failures,
+        failure_count: Some(report.failure_count),
+        details_truncated,
+        hand_items,
     })
 }
 

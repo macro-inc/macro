@@ -137,6 +137,9 @@ pub(super) async fn list_call_records(
                     .and_then(|id| channel_names.get(&id).cloned()),
                 custom_name: row.custom_name,
                 summary: row.summary,
+                recording_enabled: row.recording_enabled,
+                recording_stopped_at: row.recording_stopped_at,
+                recording_parts: Vec::new(),
                 share_with_team: row.share_with_team,
                 team_share_access_level: row.team_share_access_level,
                 is_active: row.is_active,
@@ -146,7 +149,6 @@ pub(super) async fn list_call_records(
                 guests,
                 transcript: Vec::new(),
                 source: None,
-                sessions: Vec::new(),
             }
         })
         .collect())

@@ -12,6 +12,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// start from an empty `public` schema.
 const EMPTY_PUBLIC_SCHEMA: &str = "DROP SCHEMA public CASCADE; CREATE SCHEMA public;";
 
+mod hang_up;
+
+/// The scheduling tables, and the host user and team tables they reference.
+async fn scheduling_schema(pool: &sqlx::PgPool) {
+    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE \"User\" (id text PRIMARY KEY); CREATE TABLE team (id uuid PRIMARY KEY); INSERT INTO \"User\" VALUES ('macro|host@example.test');").execute(pool).await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[derive(Clone)]
 struct Identity;
 impl MacroAuthorizationService for Identity {
@@ -62,7 +85,7 @@ impl Directory for People {
 }
 struct Calendar(AtomicBool);
 impl Calendars for Calendar {
-    async fn creation_calendar(&self, _: &str) -> Result<Uuid, Error> {
+    async fn creation_calendar(&self, _: &str, _: Option<Uuid>) -> Result<Uuid, Error> {
         Ok(Uuid::nil())
     }
     async fn busy(
@@ -70,6 +93,7 @@ impl Calendars for Calendar {
         _: &[String],
         _: DateTime<Utc>,
         _: DateTime<Utc>,
+        _: Option<Uuid>,
         _: Option<Uuid>,
     ) -> Result<Vec<BusyRange>, Error> {
         Ok(vec![])
@@ -87,26 +111,23 @@ impl Calendars for Calendar {
         Ok(())
     }
 }
+impl BookingAccounts for Calendar {
+    async fn booking_accounts(
+        &self,
+        _: &str,
+    ) -> Result<Vec<crate::domain::booking_link_models::BookingAccount>, Error> {
+        // The host's connected calendar: a personal page starts only with one.
+        Ok(vec![crate::domain::booking_link_models::BookingAccount {
+            email_link_id: Uuid::from_u128(1),
+            email_address: "host@example.test".into(),
+            video_meetings: false,
+        }])
+    }
+}
 
 #[sqlx::test(migrations = false)]
 async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sqlx::PgPool) {
-    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::raw_sql("CREATE TABLE \"User\" (id text PRIMARY KEY); CREATE TABLE team (id uuid PRIMARY KEY); INSERT INTO \"User\" VALUES ('macro|host@example.test');").execute(&pool).await.unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    scheduling_schema(&pool).await;
     let service = Arc::new(Service::new(
         PostgresRepository::new(pool.clone()),
         Calendar(AtomicBool::new(true)),
@@ -194,6 +215,8 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
     assert_eq!(booked.headers()["cache-control"], "private, no-store");
     let receipt: serde_json::Value = booked.json().await.unwrap();
     assert_eq!(receipt["booking"]["status"], "failed");
+    // A host identity carries their sign-in address, which the booker never sees.
+    assert_eq!(receipt["booking"]["hosts"], serde_json::json!([]));
     let booking = Uuid::parse_str(receipt["booking"]["id"].as_str().unwrap()).unwrap();
     let token = receipt["token"].as_str().unwrap();
     assert_eq!(
@@ -234,6 +257,21 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
         .await
         .unwrap();
     assert_eq!(confirmed["booking"]["status"], "confirmed");
+    assert_eq!(confirmed["booking"]["hosts"], serde_json::json!([]));
+    let listed: serde_json::Value = client
+        .get(format!("{base}/bookings"))
+        .bearer_auth("host")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        listed["bookings"][0]["hosts"],
+        serde_json::json!(["macro|host@example.test"]),
+        "the host's own views keep the hosts"
+    );
     let next = slots["slots"][2]["startsAt"].as_str().unwrap();
     let moved: serde_json::Value = client
         .post(format!("{base}/public/bookings/{booking}/reschedule"))
@@ -245,6 +283,7 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
         .await
         .unwrap();
     assert_eq!(moved["booking"]["rescheduleCount"], 1);
+    assert_eq!(moved["booking"]["hosts"], serde_json::json!([]));
     let cancelled: serde_json::Value = client
         .post(format!("{base}/public/bookings/{booking}/cancel"))
         .json(&serde_json::json!({"token":token}))
@@ -255,6 +294,7 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
         .await
         .unwrap();
     assert_eq!(cancelled["booking"]["status"], "cancelled");
+    assert_eq!(cancelled["booking"]["hosts"], serde_json::json!([]));
     let team = Uuid::now_v7();
     assert_eq!(
         client
@@ -281,23 +321,7 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
 
 #[sqlx::test(migrations = false)]
 async fn http_booking_links_require_confirmation_and_revision(pool: sqlx::PgPool) {
-    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::raw_sql("CREATE TABLE \"User\" (id text PRIMARY KEY); CREATE TABLE team (id uuid PRIMARY KEY); INSERT INTO \"User\" VALUES ('macro|host@example.test');").execute(&pool).await.unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    scheduling_schema(&pool).await;
     let app: Router = router(RouterState::new(
         Arc::new(Service::new(
             PostgresRepository::new(pool.clone()),

@@ -159,6 +159,8 @@ pub struct BridgeInputs {
     /// Report tool calls while the model is still writing them (see
     /// [`StreamPart::ToolCallStarted`]).
     pub stream_tool_calls: bool,
+    /// Holds back a Gemini tool call whose response lost its signatures.
+    pub gemini_replay: Option<crate::GeminiReplaySession>,
 }
 
 /// A call announced from its first argument delta and not yet finished.
@@ -233,6 +235,7 @@ pub struct StreamBridge {
     /// stream reports a call under the id the model saw, so a replayed
     /// history repeats it and the provider's prompt cache still matches.
     provider_ids: Arc<Mutex<HashMap<String, String>>>,
+    gemini_replay: Option<crate::GeminiReplaySession>,
 }
 
 impl StreamBridge {
@@ -259,6 +262,7 @@ impl StreamBridge {
             user_tool_finisher,
             stream_tool_calls,
             result_limit,
+            gemini_replay,
         } = inputs;
         let (tx, rx) = mpsc::unbounded_channel();
         (
@@ -275,6 +279,7 @@ impl StreamBridge {
                 result_limit,
                 cancel,
                 provider_ids: Arc::default(),
+                gemini_replay,
             },
             rx,
         )
@@ -329,6 +334,36 @@ impl StreamBridge {
     /// `SearchTools` instead of failing the stream on a hallucinated name,
     /// until [`MAX_UNKNOWN_TOOL_CALL_RETRIES`] is spent.
     pub(crate) async fn handle_invalid_tool_call(
+        &self,
+        tool_name: &str,
+        tool_call_id: Option<&str>,
+    ) -> Option<InvalidToolCallAction> {
+        let action = self
+            .recover_invalid_tool_call(tool_name, tool_call_id)
+            .await;
+        if matches!(action, Some(InvalidToolCallAction::Retry { .. })) {
+            self.drop_started_calls();
+        }
+        action
+    }
+
+    /// A retry throws the reply away and asks the model again, so the calls
+    /// it announced never run: drop them now, rather than leave them open
+    /// until the turn ends.
+    fn drop_started_calls(&self) {
+        let Some(streamed) = &self.streamed else {
+            return;
+        };
+        let started =
+            std::mem::take(&mut streamed.lock().expect("streamed calls poisoned").started);
+        for call in started {
+            let _ = self
+                .tx
+                .send(Ok(StreamPart::ToolCallDropped { id: call.id }));
+        }
+    }
+
+    async fn recover_invalid_tool_call(
         &self,
         tool_name: &str,
         tool_call_id: Option<&str>,
@@ -678,6 +713,12 @@ impl AgentHook for StreamBridge {
         _ctx: &HookContext,
         event: rig_agent::agent::hook::ToolCall<'_>,
     ) -> ToolCallAction {
+        if let Some(replay) = &self.gemini_replay
+            && (self.cancel.is_cancelled()
+                || replay.blocks_tool_call(event.tool_call_id, event.tool_name, event.args))
+        {
+            return ToolCallAction::stop("Gemini tool replay state is incomplete");
+        }
         self.handle_tool_call(
             event.tool_name,
             event.tool_call_id,

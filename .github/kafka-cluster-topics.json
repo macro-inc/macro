@@ -1,5 +1,6 @@
 [
   "macro.activity",
+  "macro.agent_mail",
   "macro.agent_session_lifecycle",
   "macro.agent_session_log",
   "macro.agent_sessions",
@@ -7,6 +8,7 @@
   "macro.calendar",
   "macro.call_notifications",
   "macro.calls",
+  "macro.channel_timeline",
   "macro.channels",
   "macro.chats",
   "macro.databases",

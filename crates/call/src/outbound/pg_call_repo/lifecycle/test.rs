@@ -1,7 +1,7 @@
 //! A scheduled meeting that empties and is rejoined before its end stays one
-//! call: allocation resumes it in a new room, archival merges each later
-//! session into its record, and late writers find a session by its room or
-//! egress.
+//! call: allocation resumes it in a new room, each later session records into
+//! its own recording part, archival merges each later session into its
+//! record, and late writers find a session by its room or egress.
 
 use std::ops::Deref;
 
@@ -17,7 +17,8 @@ use super::super::test::{
 };
 use crate::domain::meetings::{Meeting, MeetingCallAllocation, MeetingToken};
 use crate::domain::models::{
-    ArchivedCall, Call, CallError, CallRecordPage, TranscriptSegmentRequest,
+    ArchivedCall, Call, CallError, CallRecordPage, CallRecordingSettings,
+    DeletedCallRecordStorageKeys, TranscriptSegmentRequest,
 };
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
@@ -49,7 +50,11 @@ async fn scheduled_meeting(pool: &Pool<Postgres>, repo: &PgCallRepo) -> anyhow::
 
 async fn join(repo: &PgCallRepo, meeting: &Meeting) -> anyhow::Result<MeetingCallAllocation> {
     Ok(repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), true)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await?)
 }
 
@@ -81,13 +86,7 @@ async fn hold_session(
     attendee: &MacroUserIdStr<'_>,
     lines: &[(&str, DateTime<Utc>)],
 ) -> anyhow::Result<ArchivedCall> {
-    sqlx::query!(
-        "UPDATE calls SET created_at = $2 WHERE id = $1",
-        call.id,
-        started_at
-    )
-    .execute(pool)
-    .await?;
+    move_session_start(pool, call, started_at).await?;
     repo.add_meeting_participant(&call.id, attendee.copied())
         .await
         .map_err(|error| anyhow::anyhow!("{error:?}"))?;
@@ -104,6 +103,47 @@ async fn hold_session(
     repo.archive_call_if_empty(&call.id, &call.room_name)
         .await?
         .ok_or_else(|| anyhow::anyhow!("the empty session was not archived"))
+}
+
+/// Moves a live session's start, and the recording part its resume opened
+/// with it, to `started_at`.
+async fn move_session_start(
+    pool: &Pool<Postgres>,
+    call: &Call,
+    started_at: DateTime<Utc>,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE call_recording_parts SET started_at = $3 WHERE call_id = $1 AND started_at = $2",
+        call.id,
+        call.created_at,
+        started_at
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE calls SET created_at = $2 WHERE id = $1",
+        call.id,
+        started_at
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// A call's recording parts as `(index, started_at, stopped_at, egress_id)`.
+async fn parts_of(
+    pool: &Pool<Postgres>,
+    call_id: Uuid,
+) -> anyhow::Result<Vec<(i16, DateTime<Utc>, Option<DateTime<Utc>>, Option<String>)>> {
+    Ok(sqlx::query!(
+        "SELECT part_index, started_at, stopped_at, egress_id FROM call_recording_parts WHERE call_id = $1 ORDER BY part_index",
+        call_id
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|part| (part.part_index, part.started_at, part.stopped_at, part.egress_id))
+    .collect())
 }
 
 /// Sets the first session's window to 30 to 20 minutes ago: 10 minutes of talk
@@ -341,19 +381,10 @@ async fn a_call_that_ended_before_the_slot_opened_is_not_resumed(
     fixtures(path = "../../../../fixtures", scripts("call_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
-async fn instant_meetings_and_a_closed_gate_never_resume(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
+async fn instant_meetings_never_resume(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
 
     let scheduled = scheduled_meeting(&pool, &repo).await?;
-    let first = join(&repo, &scheduled).await?.call().clone();
-    hold_session(&pool, &repo, &first, Utc::now(), USER_C.deref(), &[]).await?;
-    let gated = repo
-        .get_or_create_meeting_call(&scheduled.id, &Uuid::now_v7(), false)
-        .await?;
-    assert!(matches!(&gated, MeetingCallAllocation::Started(call) if call.id != first.id));
-
     let mut instant = scheduled.clone();
     instant.id = Uuid::now_v7();
     instant.share_token = MeetingToken::generate();
@@ -425,9 +456,12 @@ async fn late_recording_writers_find_their_own_session(pool: Pool<Postgres>) -> 
     let repo = repo(pool.clone());
     let (_, first, second) = resumed_meeting(&pool, &repo).await?;
     let call_id = first.id;
+    let now = Utc::now();
+    move_session_start(&pool, &second, now - TimeDelta::minutes(5)).await?;
 
-    // The first session's recorder attaches after the resume: it lands on the
-    // first session, never on the live one.
+    // The first session's recorder attaching after the resume never lands on
+    // the live session; the earlier recording is part 0 by now, so it is
+    // refused and its caller stops it.
     assert!(
         !repo
             .attach_meeting_recording(&call_id, &first.room_name, "first-egress")
@@ -439,29 +473,27 @@ async fn late_recording_writers_find_their_own_session(pool: Pool<Postgres>) -> 
             .and_then(|call| call.egress_id),
         None
     );
-    assert_eq!(
-        repo.set_recording_key_by_egress_id("first-egress", "first.mp4")
-            .await?,
-        Some((call_id, None))
-    );
-    let first_started = Utc::now() - TimeDelta::minutes(29);
-    assert!(
-        repo.set_recording_started_at_by_egress_id("first-egress", first_started)
-            .await?
-    );
 
-    // The live session's recorder, then its session ends.
+    // The live session's recorder attaches to the part its resume opened,
+    // then its session ends.
     assert!(
         repo.attach_meeting_recording(&call_id, &second.room_name, "second-egress")
             .await?
     );
     repo.archive_call(&call_id, &second.room_name).await?;
+    // Its file and start reach the part, not the record's own (first) recording.
     assert_eq!(
         repo.set_recording_key_by_egress_id("second-egress", "second.mp4")
             .await?,
-        Some((call_id, None))
+        None
     );
-    let second_started = Utc::now() - TimeDelta::minutes(1);
+    let file = repo
+        .set_recording_part_key("second-egress", "second.mp4")
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("the part has the recorder"))?;
+    assert_eq!(file.call_id, call_id);
+    assert!(file.archived);
+    let second_started = now - TimeDelta::minutes(4);
     assert!(
         repo.set_recording_started_at_by_egress_id("second-egress", second_started)
             .await?
@@ -476,27 +508,23 @@ async fn late_recording_writers_find_their_own_session(pool: Pool<Postgres>) -> 
         .await?;
 
     let record = sqlx::query!(
-        "SELECT egress_id, recording_key, recording_started_at FROM call_records WHERE id = $1",
+        "SELECT egress_id, recording_key FROM call_records WHERE id = $1",
         call_id
     )
     .fetch_one(&pool)
     .await?;
-    assert_eq!(record.egress_id.as_deref(), Some("first-egress"));
-    assert_eq!(record.recording_key.as_deref(), Some("first.mp4"));
-    assert_eq!(
-        record.recording_started_at.map(|at| at.timestamp_micros()),
-        Some(first_started.timestamp_micros())
-    );
-    let session = sqlx::query!(
-        "SELECT egress_id, recording_key, recording_started_at FROM call_record_sessions WHERE room_name = $1",
-        second.room_name
+    assert_eq!(record.egress_id, None);
+    assert_eq!(record.recording_key, None);
+    let part = sqlx::query!(
+        r#"SELECT egress_id, recording_key, recording_started_at AS "recording_started_at: DateTime<Utc>" FROM call_recording_parts WHERE call_id = $1 AND part_index = 1"#,
+        call_id
     )
     .fetch_one(&pool)
     .await?;
-    assert_eq!(session.egress_id.as_deref(), Some("second-egress"));
-    assert_eq!(session.recording_key.as_deref(), Some("second.mp4"));
+    assert_eq!(part.egress_id.as_deref(), Some("second-egress"));
+    assert_eq!(part.recording_key.as_deref(), Some("second.mp4"));
     assert_eq!(
-        session.recording_started_at.map(|at| at.timestamp_micros()),
+        part.recording_started_at.map(|at| at.timestamp_micros()),
         Some(first_audio.timestamp_micros())
     );
     let late_lines = sqlx::query_scalar!(
@@ -537,7 +565,7 @@ async fn rooms_of_ended_sessions_belong_to_their_call(pool: Pool<Postgres>) -> a
     fixtures(path = "../../../../fixtures", scripts("call_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
-async fn a_resumed_call_reads_as_live_then_as_one_call_of_two_sessions(
+async fn a_resumed_call_reads_as_live_then_as_one_call_of_two_parts(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
@@ -555,7 +583,12 @@ async fn a_resumed_call_reads_as_live_then_as_one_call_of_two_sessions(
         .ok_or_else(|| anyhow::anyhow!("record"))?;
     assert!(live.is_active);
     assert_eq!(live.room_name.as_deref(), Some(second.room_name.as_str()));
-    assert!(live.sessions.is_empty());
+    let live_parts: Vec<_> = live
+        .recording_parts
+        .iter()
+        .map(|part| (part.index, part.stopped_at.is_some()))
+        .collect();
+    assert_eq!(live_parts, vec![(0, true), (1, false)]);
     let listed = repo
         .get_call_records_by_user(USER_C.deref().copied(), 10, &None, page)
         .await?;
@@ -582,9 +615,9 @@ async fn a_resumed_call_reads_as_live_then_as_one_call_of_two_sessions(
         .ok_or_else(|| anyhow::anyhow!("record"))?;
     assert!(!record.is_active);
     let windows: Vec<_> = record
-        .sessions
+        .recording_parts
         .iter()
-        .map(|session| (session.started_at, session.ended_at))
+        .map(|part| (part.started_at, part.stopped_at))
         .collect();
     let session = sqlx::query!(
         "SELECT started_at, ended_at FROM call_record_sessions WHERE room_name = $1",
@@ -597,9 +630,9 @@ async fn a_resumed_call_reads_as_live_then_as_one_call_of_two_sessions(
         vec![
             (
                 record.started_at,
-                record.started_at + TimeDelta::minutes(10)
+                Some(record.started_at + TimeDelta::minutes(10))
             ),
-            (session.started_at, session.ended_at),
+            (session.started_at, Some(session.ended_at)),
         ]
     );
     let listed = repo
@@ -619,7 +652,7 @@ async fn a_resumed_call_reads_as_live_then_as_one_call_of_two_sessions(
     fixtures(path = "../../../../fixtures", scripts("call_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
-async fn deleting_a_resumed_call_waits_for_it_to_end_then_removes_every_session(
+async fn deleting_a_resumed_call_waits_for_it_to_end_then_removes_every_part(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
@@ -641,23 +674,21 @@ async fn deleting_a_resumed_call_waits_for_it_to_end_then_removes_every_session(
     ));
 
     repo.archive_call(&second.id, &second.room_name).await?;
-    repo.set_recording_key_by_egress_id("second-egress", "second.mp4")
+    repo.set_recording_part_key("second-egress", "second.mp4")
         .await?;
     let deleted = repo
         .delete_call_record(&first.id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("the record was deleted"))?;
-    let keys: Vec<_> = deleted
-        .iter()
-        .map(|keys| (keys.recording_key.as_deref(), keys.preview_key.as_deref()))
-        .collect();
     assert_eq!(
-        keys,
-        vec![
-            (Some("first.mp4"), Some("first.jpg")),
-            (Some("second.mp4"), None)
-        ]
+        deleted,
+        DeletedCallRecordStorageKeys {
+            recording_key: Some("first.mp4".to_string()),
+            part_recording_keys: vec!["second.mp4".to_string()],
+            preview_key: Some("first.jpg".to_string()),
+        }
     );
+    assert!(parts_of(&pool, first.id).await?.is_empty());
     let sessions = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!" FROM call_record_sessions WHERE call_record_id = $1"#,
         first.id
@@ -702,5 +733,130 @@ async fn a_summary_of_earlier_sessions_is_not_written_after_a_merge(
         .fetch_one(&pool)
         .await?;
     assert_eq!(summary.as_deref(), Some("The whole call."));
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_resumed_session_records_into_its_own_part_and_stops_like_any_part(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let (_, first, second) = resumed_meeting(&pool, &repo).await?;
+    let record_end =
+        sqlx::query_scalar!("SELECT ended_at FROM call_records WHERE id = $1", first.id)
+            .fetch_one(&pool)
+            .await?;
+
+    // The earlier recording is part 0, the live session's opens part 1 at
+    // the session's start.
+    let parts = parts_of(&pool, first.id).await?;
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].2, Some(record_end));
+    assert_eq!(
+        (parts[1].0, parts[1].1, parts[1].2),
+        (1, second.created_at, None)
+    );
+    let recording = repo
+        .get_call_recording(&first.id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("live call"))?;
+    assert!(recording.is_recording());
+
+    // The owner stops and resumes the live session's recording.
+    assert!(
+        repo.attach_meeting_recording(&first.id, &second.room_name, "second-egress")
+            .await?
+    );
+    let stopped = repo
+        .mark_recording_stopped(&first.id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("live call"))?;
+    assert_eq!(stopped.egress_id.as_deref(), Some("second-egress"));
+    repo.resume_recording(&first.id).await?;
+    let indexes: Vec<_> = parts_of(&pool, first.id)
+        .await?
+        .into_iter()
+        .map(|part| (part.0, part.2.is_some()))
+        .collect();
+    assert_eq!(indexes, vec![(0, true), (1, true), (2, false)]);
+
+    // Archival closes the open part, and the record keeps recording on.
+    repo.archive_call(&second.id, &second.room_name).await?;
+    assert!(
+        parts_of(&pool, first.id)
+            .await?
+            .iter()
+            .all(|part| part.2.is_some())
+    );
+    let stopped_at = sqlx::query_scalar!(
+        "SELECT recording_stopped_at FROM call_records WHERE id = $1",
+        first.id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(stopped_at, None);
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_resumed_session_keeps_the_calls_recording_choices(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let meeting = scheduled_meeting(&pool, &repo).await?;
+    let first = join(&repo, &meeting).await?.call().clone();
+    hold_session(&pool, &repo, &first, Utc::now(), USER_C.deref(), &[]).await?;
+
+    // The owner turned recording off before the call started, and on since:
+    // the call stays unrecorded.
+    sqlx::query!(
+        "UPDATE call_records SET recording_enabled = false WHERE id = $1",
+        first.id
+    )
+    .execute(&pool)
+    .await?;
+    let MeetingCallAllocation::Resumed(second) = join(&repo, &meeting).await? else {
+        anyhow::bail!("a rejoin inside the slot must resume the call");
+    };
+    let recording = repo
+        .get_call_recording(&second.id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("live call"))?;
+    assert!(!recording.settings.recording_enabled);
+    assert!(parts_of(&pool, first.id).await?.is_empty());
+    hold_session(&pool, &repo, &second, Utc::now(), USER_C.deref(), &[]).await?;
+
+    // A stop the owner never undid holds in the next session: no part opens.
+    let stopped_at = Utc::now() - TimeDelta::seconds(30);
+    sqlx::query!(
+        "UPDATE call_records SET recording_enabled = true, recording_stopped_at = $2 WHERE id = $1",
+        first.id,
+        stopped_at
+    )
+    .execute(&pool)
+    .await?;
+    let MeetingCallAllocation::Resumed(third) = join(&repo, &meeting).await? else {
+        anyhow::bail!("a rejoin inside the slot must resume the call");
+    };
+    let recording = repo
+        .get_call_recording(&third.id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("live call"))?;
+    assert!(recording.is_stopped());
+    let parts = parts_of(&pool, first.id).await?;
+    assert_eq!(parts.len(), 1);
+    assert!(parts[0].2.is_some());
+    // Nor does the session's recorder attach.
+    assert!(
+        !repo
+            .attach_meeting_recording(&third.id, &third.room_name, "third-egress")
+            .await?
+    );
     Ok(())
 }

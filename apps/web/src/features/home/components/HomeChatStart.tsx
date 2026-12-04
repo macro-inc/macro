@@ -3,39 +3,22 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { useSuggestionsFlag } from '@app/features/suggestions/use-suggestions-flag';
 import { DebugSuspense } from '@channel/DebugSuspense';
 import { DragDropWrapper } from '@core/component/AI/component/DragDrop';
 import { ChatInputProvider } from '@core/component/AI/context';
-import { lazyNamed } from '@core/util/lazyNamed';
 import { Show } from 'solid-js';
 import { HomeAgentComposer } from '../home-agent-composer';
-import { HomeSectionBoundary } from '../home-section-boundary';
 
-// Loaded only for people with suggestions on.
-const HomePriorities = lazyNamed(
-  () => import('@app/features/suggestions/home-priorities'),
-  'HomePriorities'
-);
-
-/** Desktop Home's idle pane: the agent composer, and the priorities when suggestions are on. */
-export function HomeChatStart(props: {
-  /** The view's name, in the top bar the collapsed list leaves. */
-  title: string;
-  /** Show the session the composer just started, beside the list. */
-  onStartedSession: (sessionId: string) => void;
-  /** Leave Enter to the list while it has a row to open. */
-  shareEnter?: boolean;
-}) {
+/** Desktop Home's idle pane: the agent composer, nothing below it. */
+export function HomeChatStart() {
   const shell = useViewShell();
-  const suggestions = useSuggestionsFlag();
   const showHomeTopBar = () =>
     shell.aside.isCollapsed() || shell.aside.isOverlay();
   return (
     <ChatInputProvider>
       <Show when={showHomeTopBar()}>
         <ViewShell.TopBar>
-          <ViewSidebar.Title caret={false}>{props.title}</ViewSidebar.Title>
+          <ViewSidebar.Title caret={false}>Home</ViewSidebar.Title>
         </ViewShell.TopBar>
       </Show>
       <DragDropWrapper class="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-6">
@@ -53,12 +36,7 @@ export function HomeChatStart(props: {
             />
           </Show>
           <div
-            class="mx-auto grid min-h-64 min-w-0 w-full max-w-180 flex-1 grid-cols-1 pt-6 pb-16"
-            classList={{
-              'grid-rows-[max(0px,calc(40%-60px))_auto_1fr]': !suggestions(),
-              // Today and the priorities need the room below the composer.
-              'grid-rows-[2.5rem_auto_1fr]': suggestions(),
-            }}
+            class="mx-auto grid min-h-64 min-w-0 w-full max-w-180 flex-1 grid-cols-1 grid-rows-[max(0px,calc(40%-60px))_auto_1fr] pt-6 pb-16"
             data-home-composer-align="agents"
           >
             <div class="self-end" />
@@ -67,21 +45,10 @@ export function HomeChatStart(props: {
                 name="Home.agent-composer"
                 fallback={<div class="min-h-24" />}
               >
-                <HomeAgentComposer
-                  autoFocus={false}
-                  onStarted={props.onStartedSession}
-                  shareEnter={props.shareEnter}
-                />
+                <HomeAgentComposer autoFocus={false} />
               </DebugSuspense>
             </div>
-            <div class="min-h-0 min-w-0 pb-8">
-              {/* With suggestions on, today and the top priorities sit below the composer. */}
-              <Show when={suggestions()}>
-                <HomeSectionBoundary title="priorities" fallback={null}>
-                  <HomePriorities />
-                </HomeSectionBoundary>
-              </Show>
-            </div>
+            <div />
           </div>
         </div>
       </DragDropWrapper>

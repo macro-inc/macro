@@ -308,6 +308,16 @@ pub fn mount_cache_volume() -> Step<Use> {
     })
 }
 
+/// Mount the desktop app check's cache volume: the Nix store with the Tauri
+/// libraries, and cargo's registry and git checkouts (the Tauri fork is a git
+/// dependency). Compiled objects use the desktop remote sccache, so the
+/// volume keeps no `target` directory to grow with every lockfile change.
+pub fn mount_desktop_cache_volume() -> Step<Use> {
+    nscloud_cache_action("Mount Namespace cache volume", |cache| {
+        cache.path("/nix\n/home/runner/.cargo/registry\n/home/runner/.cargo/git")
+    })
+}
+
 /// Mount a scratch directory for building the nextest filter, plus cargo's registry
 /// and git checkouts. `cargo metadata` fetches every crate in the lockfile, which took
 /// most of the filter's time when `path-check` had no registry to start from.
@@ -359,6 +369,14 @@ pub fn mount_wasm_cache_volume() -> Step<Use> {
 /// runner-minted Namespace workspace token.
 pub fn configure_namespace_sccache(cache_name: &str) -> Step<Run> {
     namespace_sccache_step(cache_name).if_condition(trusted_namespace_sccache_context())
+}
+
+/// [`configure_namespace_sccache`] with the cache's name from an expression
+/// (see [`vars::on_main_or`]), passed through the environment.
+pub fn configure_namespace_sccache_named(cache_name: String) -> Step<Run> {
+    namespace_sccache_step(r#""$NAMESPACE_SCCACHE_NAME""#)
+        .add_env(("NAMESPACE_SCCACHE_NAME", cache_name))
+        .if_condition(trusted_namespace_sccache_context())
 }
 
 fn namespace_sccache_step(cache_name: &str) -> Step<Run> {
@@ -571,7 +589,7 @@ pub fn node_script_calling(source: &str, function: &str) -> String {
 /// ([`vars::MACRO_BUILD_ALERT_WEBHOOK_URL`], with
 /// [`vars::MACRO_BUILD_ALERT_BOT_TOKEN`]). `set_message` is bash that sets
 /// `message`, which the channel renders as markdown. Needs `jq` and `curl`,
-/// which [`runners::Runner::Small`] has.
+/// which [`runners::Runner::Small`] and [`runners::GITHUB_LINUX`] have.
 pub fn post_to_macro_alerts(name: &str, set_message: &str) -> Step<Run> {
     post_to_macro_channel(
         name,
@@ -679,7 +697,8 @@ pub fn nix_build(name: &str, targets: &str, done_msg: &str) -> Step<Run> {
 /// Upload a build's handoff tarball to Namespace artifact storage: strongly
 /// consistent object storage that rides Namespace's network rather than the
 /// GitHub artifacts API. Attempt-scoped path so re-runs never collide with
-/// stale uploads; the deploy job logs the same hash on read.
+/// stale uploads; [`download_handoff_artifacts`] finds the newest one, and the
+/// deploy job logs the same hash on read.
 pub fn upload_handoff_artifact(file: &str, service: Expr<Str>) -> Step<Run> {
     Step::new("Upload handoff artifact")
         .run(format!(
@@ -695,6 +714,33 @@ pub fn upload_handoff_artifact(file: &str, service: Expr<Str>) -> Step<Run> {
                 github().run_attempt()
             ),
         ))
+}
+
+/// Pull a service's handoff tars from Namespace artifact storage into
+/// `runner.temp` (outside the workspace, which the deploy composite's checkout
+/// cleans); the composite logs their receipts and guards the extract. A build
+/// uploads under its own attempt ([`upload_handoff_artifact`]), and "Re-run
+/// failed jobs" keeps the builds an earlier attempt passed, so the script takes
+/// the newest attempt's upload. Needs the job to have checked out the repo.
+pub fn download_handoff_artifacts(
+    service: Expr<Str>,
+    has_binaries: Expr<Flag>,
+    has_lambdas: Expr<Flag>,
+) -> Step<Run> {
+    Step::new("Download handoff artifacts")
+        .run(include_str!("scripts/download_handoff_artifacts.sh"))
+        .if_condition(
+            has_binaries
+                .clone()
+                .is_set()
+                .or(has_lambdas.clone().is_set()),
+        )
+        .shell("bash")
+        .add_env(Env::new("HAS_BINARIES", has_binaries))
+        .add_env(Env::new("HAS_LAMBDAS", has_lambdas))
+        .add_env(Env::new("RUN_ID", github().run_id()))
+        .add_env(Env::new("RUN_ATTEMPT", github().run_attempt()))
+        .add_env(Env::new("SERVICE", service))
 }
 
 /// Mount Pulumi's provider-plugin dir on a Namespace cache volume. Plugins are
@@ -796,12 +842,16 @@ pub(crate) fn upload_artifact_action(name: &str, path: RuntimePath<'_>) -> Actio
         .retention_days(30)
 }
 
-/// Download all build artifacts into one directory for release publishing.
-pub fn download_artifacts(path: RuntimePath<'_>) -> Step<Use> {
-    ActionsDownloadArtifact::new("Download Build Artifacts")
-        .path(path.as_str())
-        .merge_multiple(true)
-        .step()
+/// Download the build artifacts (all, or those matching `pattern`) into one
+/// directory for release publishing.
+pub fn download_artifacts(path: RuntimePath<'_>, pattern: Option<&str>) -> Step<Use> {
+    let download = ActionsDownloadArtifact::new("Download Build Artifacts");
+    // A pattern keeps artifacts that are not release assets (QA results) out.
+    let download = match pattern {
+        Some(pattern) => download.pattern(pattern),
+        None => download,
+    };
+    download.path(path.as_str()).merge_multiple(true).step()
 }
 
 /// Attach build artifacts to the GitHub release for the resolved release tag.

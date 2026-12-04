@@ -1,3 +1,4 @@
+import { createScreenUserCardAction } from '@app/features/agent-screen/screen-user-action';
 import { createCrmUserCardAction } from '@app/features/crm/crm-user-action';
 import { createBotSettingsUserCardAction } from '@app/features/settings/bot-settings-user-action';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -31,13 +32,17 @@ type UserCardActionId =
   | 'open-contact'
   | 'open-settings'
   | 'dm'
+  | 'view-screen'
   | 'assign-task';
 
 export type UserCardAction = {
   id: UserCardActionId;
   label: string;
   icon: Component<ComponentProps<'svg'>>;
-  /** Writes to the clipboard: confirm in place instead of dismissing the card. */
+  /**
+   * Writes to the clipboard: the desktop card checks the row in place; the
+   * phone sheet closes with no toast.
+   */
   copies?: boolean;
   onSelect: (event: MouseEvent) => void | Promise<void>;
 };
@@ -84,12 +89,12 @@ export function useUserCardActions(
 
   const contactAction = createCrmUserCardAction(() => target().email);
   const settingsAction = createBotSettingsUserCardAction(userId);
+  const screenAction = createScreenUserCardAction(userId);
 
   const copyAction = (
     id: UserCardActionId,
     label: string,
-    value: string,
-    toastMessage: string
+    value: string
   ): UserCardAction => ({
     id,
     label,
@@ -103,7 +108,6 @@ export function useUserCardActions(
         toast.failure('Failed to copy to clipboard');
         throw error;
       }
-      toast.success(toastMessage);
     },
   });
 
@@ -132,14 +136,12 @@ export function useUserCardActions(
     const actions: UserCardAction[] = [];
 
     if (email) {
-      actions.push(
-        copyAction('copy-email', 'Copy email', email, 'Email copied')
-      );
+      actions.push(copyAction('copy-email', 'Copy email', email));
     }
 
     const name = copyableName(displayName, email);
     if (name) {
-      actions.push(copyAction('copy-name', 'Copy name', name, 'Name copied'));
+      actions.push(copyAction('copy-name', 'Copy name', name));
     }
 
     const contact = contactAction();
@@ -156,6 +158,9 @@ export function useUserCardActions(
         onSelect: openDirectMessage,
       });
     }
+
+    const screen = screenAction();
+    if (screen) actions.push(screen);
 
     if (canTreatAsUser()) {
       actions.push({

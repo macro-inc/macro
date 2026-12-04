@@ -55,17 +55,22 @@ logically-combinable query form.
 - CRM associations serialize company/contact IDs or the unit string `activity`.
   The CRM service resolves activity scope; clients do not enumerate record IDs.
 
-- Several entity types (initiatives, agent sessions) are opt-in: `include:
+- Several entity types (initiatives, agent sessions, databases, forms) are opt-in: `include:
   false` by default, and asking for specific ids/owners (or, for initiatives,
   notification states) also implicitly opts in — don't assume an empty
   `include` flag means "show everything".
 - `#![deny(missing_docs)]`: every new public field needs a doc comment.
+- `EmailFilters` fields that only search applies (`view`, `exclude_views`,
+  `text_matches`, `label_names`, `favorite`, `has_attachment`, `sent_after`,
+  `sent_before`) make expansion into a list filter an
+  `ExpandErr::SearchOnlyEmailFilter`; add a new one to `search_only_filter`.
 - `EmailLiteral::Subject` holds a `SubjectQuery`: trimmed, 1-200 characters;
   deserialization rejects anything else. `Attachment` kinds serialize as
   `pdf`, `image`, `document`.
 - Represent DATE presence as `DateRange` with both bounds open and absence as its negation; `start` is inclusive and `end` exclusive.
 - Export filter intervals as `PropertyDateFilterRange` in schemas to distinguish half-open optional bounds from stored, inclusive `models_properties::DateRange` values.
 - Keep DATE evaluation in Soup/OpenSearch; call, email, and frecency treat date literals as false and preserve ordinary boolean negation.
+- `DateRange.whole_days_in` is the viewer's zone, set by Soup from the request (`EntityFilterAst::with_whole_days_in`), not part of the filter language. `WholeDayZone` checks the name's shape only: this crate builds into the browser cache, which has no tz database.
 
 ## Related
 

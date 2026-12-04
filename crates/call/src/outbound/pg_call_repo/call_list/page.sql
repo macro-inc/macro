@@ -89,6 +89,7 @@ candidates AS (
                NULL::timestamptz AS ended_at,
                NULL::bigint AS duration_ms, c.egress_id,
                c.recording_key, c.preview_url, c.recording_started_at,
+               c.recording_enabled, c.recording_stopped_at,
                c.meeting_id, NULL::text AS custom_name, NULL::text AS summary,
                c.share_with_team, c.share_permission_id,
                true AS is_active, false AS is_imported
@@ -98,6 +99,7 @@ candidates AS (
         SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by,
                cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id,
                cr.recording_key, cr.preview_url, cr.recording_started_at,
+               cr.recording_enabled, cr.recording_stopped_at,
                NULL::uuid, cr.custom_name, cr.summary,
                NULL::bool, cr.share_permission_id,
                false, false
@@ -109,6 +111,7 @@ candidates AS (
         SELECT ce.id, ce.channel_id, NULL::text, ce.user_id,
                COALESCE(ce.started_at, ce.created_at), ce.ended_at, ce.duration_ms,
                NULL::text, NULL::text, NULL::text, NULL::timestamptz,
+               true, NULL::timestamptz,
                NULL::uuid, ce.title, NULL::text,
                NULL::bool, ce.share_permission_id,
                false, true
@@ -208,6 +211,8 @@ SELECT
     p.recording_key,
     p.preview_url,
     p.recording_started_at,
+    p.recording_enabled AS "recording_enabled!",
+    p.recording_stopped_at,
     CASE
         WHEN p.is_active THEN (SELECT m.title FROM call_meetings m WHERE m.id = p.meeting_id)
         ELSE p.custom_name

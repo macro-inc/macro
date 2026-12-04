@@ -24,7 +24,21 @@ filters, view options, New, then expandable Search. Related detail actions share
 a `HeaderActionGroup`; keep sharing, item navigation, and detail/view toggles in
 separate groups. View tabs (channel, CRM record, and project sections, Signal and
 Noise) are `Tabs`: separate pills at their bar's control height (`size="sm"`
-in a detail header), never inside a group. Action groups use
+in a detail header), never inside a group. A pane's top-bar view tabs take
+`Tab`, `Shift+Tab` and `1`–`9` through `useViewTabHotkeys`, called beside the
+`Tabs` with its element: the keys act only while those tabs are on screen and
+the keyboard is on their pane (its list, the pane itself, or nothing focused
+while the user last pressed or focused something in that pane), so a field,
+an editor, a button, a detail beside the list or an open item without tabs
+keeps normal focus order, at every width and with the sidebar collapsed.
+Sidebar navigation (views, folders, scopes) is not tabs and takes no Tab or
+number keys; tabs atop a list that is the sidebar (Chat's rail) are
+that pane's top bar. A destination (`ViewSidebar.Item` in a `ViewSidebar.Nav`)
+or a view on the app rail chosen with the mouse leaves the keyboard on the pane
+even though the browser leaves focus on the button, so the next Tab switches
+the tabs; a right click, or a control there that opens a menu, dialog or
+picker or discloses a folder, chooses nothing, and a sidebar reached with the
+keyboard stays focus order. Nothing else in a view binds `Tab`. Action groups use
 `variant="secondary" finish="raised"`, fully rounded ends, and 8px gaps. Keep
 the right side of a bar at one height: detail headers use `sm`/`icon-sm` segments
 (28px controls); collection headers, beside New and Search, use `md`/`icon-md`
@@ -44,7 +58,13 @@ another frame, and a group with no visible actions renders nothing. Keep
 tooltips on icon-only controls and collapse labels as a pane narrows (`Tabs
 iconOnly`, then a menu). Decide those steps from whether the row fits with the
 shared mechanisms, `createLabelCollapse` (`@core/signal/create-label-collapse`;
-Reviews' list header, Email's phone reply buttons) or the split header's
+Reviews' list header, Email's list header, which hides its view options
+and then its inbox tabs' labels before Search would leave the pane, Tasks' list
+header, which hides its layout group and then its view options, Drive's list
+header, which hides Sort and then Filter, CRM's list header, which hides its
+view options, Visibility's label, Visibility, its filters and then its title
+before New or Search would leave the pane, Calendar's
+period controls, which show Today as its icon first, Email's phone reply buttons) or the split header's
 `PriorityCollapse`, never a new measurement. Preserve specialized editor toolbars. A touch header
 belongs to its view's mobile view, which lists every island it shows. A new one
 shows Back, the title (tap it for the title menu), and Info, with other actions
@@ -77,13 +97,18 @@ Inline calendar-invitation text actions remove the transparent border to keep al
 Top-level action rows use one appropriate shared interface icon, including Mute
 and Change icon. Match each action across header, context, preview, and mobile
 menus using the [canonical action icons](../../apps/web/src/components/icon/system/README.md#menu-action-icons);
-simple choices such as mute durations stay text-only. Copy actions
-retain the open menu and focused row; the explicit icon blurs and fades to a plain
-green check after the clipboard write succeeds, then resets after the last copy.
-Labels remain unchanged and success toasts do not appear. A failed copy keeps the
-original icon and reports the error. The same behavior applies to mobile action
-sheets. Ordinary actions close immediately without waiting; desktop Change icon
-and Add tag open the existing pickers inside submenus instead.
+simple choices such as mute durations stay text-only. Copy items in menus
+(dropdowns, context menus, overflow menus, and mobile action sheets) copy and
+close the menu like any other action, with no check and no toast; a failed
+copy reports the error. A copy button that stays on screen (share dialogs, the
+header Copy Share Link button, message hover toolbars, settings, popovers)
+keeps its label and turns its icon into a plain green check after the
+clipboard write succeeds. A keyboard shortcut or command-menu copy, which has
+no control left to show anything, confirms with a `Link copied to clipboard`
+toast. On desktop, the header Copy Share Link tooltip explains that sending
+the link in a Macro message updates recipients' access. Ordinary actions close
+immediately without waiting; desktop Change icon and Add tag open the existing
+pickers inside submenus instead.
 
 ## Entity icons and colors
 
@@ -205,10 +230,8 @@ and navigation lists use a linear 32px top fade as content scrolls
 beneath the header. The fade grows with the scroll
 offset and clears at the top; it does not blur content or change mobile fades.
 
-On touch, glass rims stay highlighted around most of the perimeter, with short soft gaps
-at the top-right and bottom-left corners. Light themes keep a soft highlight
-through those corners so they are only slightly dimmer. The iOS app also uses shared
-[glass press feedback](navigation.md#mobile-glass-feedback).
+On touch, glass surfaces draw an even 1px hairline edge with no highlight or
+bevel (see [mobile glass feedback](navigation.md#mobile-glass-feedback)).
 
 ## Selection controls
 
@@ -224,6 +247,17 @@ settings sizes retain their existing geometry. Native keyboard behavior, form
 values, labels, disabled/read-only state, and surrounding row hit targets stay
 unchanged. See the [selection-control API contract](../../.agents/rules/web/ui-primitives.md#selection-controls).
 
+## List selection toolbar
+
+A list's selection shows the shared selection toolbar
+(`EntitySelectionToolbarModal`) in its split: the count, Actions, and Clear
+with its close button. When Clear, the close button, or Escape pressed on one
+of them takes the toolbar away, focus returns to the list at its highlighted
+row, so the list's keys and Tab carry on from there. A selection cleared while
+focus is elsewhere (the Actions menu, a button beside the list) leaves focus
+where it is. Every list that shows the toolbar passes its list element as
+`list`.
+
 ## Recipient suggestions
 
 New message/channel, main email, call, routine-template and sharing pickers search personal
@@ -234,7 +268,10 @@ rows reads on until one matches or the directory ends; only a failed page shows 
 **Retry options** button. Closing and reopening starts at the first page, without
 clearing selected/custom chips.
 Explicit participant/agent/thread choices remain scoped extras. Matching addresses
-are deduplicated while keeping the caller's selected representation. Other recipient surfaces
+are deduplicated while keeping the caller's selected representation. Picking a
+selected row again removes it, except where the picker sets
+`markAlreadyAdded` (the email composers): there it is dimmed with its check and
+can't be picked; its chip's X or Backspace removes it. Other recipient surfaces
 are migrating separately; these controls do not change the AI planner's people pool.
 
 ## Property people pickers
@@ -415,8 +452,12 @@ with a slight slide from the right and a 120ms fade;
 closing fades it out in 70ms.
 This applies across Markdown/tasks,
 snippets, email, calls, agents, pull requests, projects, and all file blocks
-including PDFs, images, code, video, canvas, unknown file types, and CRM company
-and contact views (both inside the CRM workspace and in standalone blocks).
+including PDFs, images, code, video, canvas, and unknown file types.
+CRM company and contact views (inside the CRM workspace and in standalone
+blocks) are the exception: a pane at least 960px wide opens the bubble beside
+the record and pads the overview, and clicks on the record do not dismiss it.
+Narrower CRM panes keep the closed overlay described above. See the
+[CRM guide](crm.md).
 
 ## Interface icon review
 

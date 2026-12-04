@@ -42,6 +42,8 @@ pub struct AdoptedRun {
     pub job: Option<NotionJob>,
     /// How many times the run has been adopted, this time included.
     pub adoptions: u16,
+    /// The lease this adoption took.
+    pub lease: crate::domain::ports::RunLease,
 }
 
 /// A Notion run as a transition left it, with the review presenting it.
@@ -53,6 +55,20 @@ pub struct ReviewedRun {
     pub error: Option<String>,
     /// The review presenting the run and its session, once both are known.
     pub review: Option<RunReview>,
+}
+
+/// What a cancel that found the import's ledger rows locked tells the
+/// caller: nothing changed, and cancelling again can succeed.
+pub const CANCEL_BUSY: &str = "The import is busy; try cancelling again.";
+
+/// A run its owner cancelled, and the users whose rows were waiting on the
+/// rows its write left and went back to staged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancelledRun {
+    /// The cancelled run.
+    pub run: ReviewedRun,
+    /// The users whose waiting rows were released.
+    pub released: Vec<String>,
 }
 
 /// The review a Notion run is tied to, and the agent session presenting it.
@@ -93,6 +109,9 @@ pub struct TaskImportNoticeCount {
     pub count: u32,
 }
 
+/// Canonical tagged outage payload prefix within the existing failure kind.
+pub const NOTION_OUTAGE_PREFIX: &str = "{\"state\":\"notion_failure\",";
+
 /// One thing a write created for a ledger row, recorded as it is created so
 /// a resumed write reuses it.
 #[derive(
@@ -100,18 +119,42 @@ pub struct TaskImportNoticeCount {
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum WrittenKind {
+    /// A newer worker wrote an unrecognised prerequisite; stop this source safely.
+    Unsupported,
+    /// Bounded source retry/outage state or a terminal link outcome for this generation.
+    DatabaseReservationFailure,
+    /// This dependency was offered as excluded in a saved draft, keyed by review UUID.
+    DependencyReviewed,
+    /// Explicit inclusion approved for this review UUID, required on resumed writes too.
+    DependencyIncluded,
     /// The folder a page with children became.
     Folder,
     /// The document a page became; minted before it is written.
     Document,
+    /// Fingerprint of the import-produced body revision, keyed by destination document id.
+    LinkBodyRevision,
     /// The database a data source became.
     Database,
+    /// A saved view, keyed by the original view id.
+    View,
+    /// Reserved human-readable saved view name, recorded before creating it.
+    ViewName,
+    /// Durable fidelity fact recorded atomically with its completed object.
+    Loss,
     /// That database's starter table.
     Table,
     /// That table's title column.
     TitleColumn,
     /// The database's columns were created (the id is the database).
     Schema,
+    /// UUIDv5 fingerprint of reserved properties; date-shape facts are durable too.
+    SchemaPlan,
+    /// Fingerprint of display names and option metadata, for soft drift warnings.
+    SchemaMetadata,
+    /// Reserved select option identity and original label.
+    ColumnOption,
+    /// A stable Notion property id reserved as a DateRange column.
+    DateRangeProperty,
     /// A data source row, by its Notion id, and the database row it became.
     Row,
     /// The folder holding a database's row bodies.
@@ -130,9 +173,12 @@ pub enum WrittenKind {
     Relation,
     /// A relation column whose rows are all linked, by property name.
     RelationLinked,
+    /// The CRM company, contact, pipeline or pipeline entry a HubSpot object
+    /// became; recorded as soon as CRM returns its id.
+    CrmRecord,
 }
 
-/// One thing a write created: `kind` for ledger row `import_id` (and, for
+/// One durable identity or planning fact: `kind` for ledger row `import_id` (and, for
 /// per-row kinds, the Notion `object` it stands for) is Macro's `macro_id`.
 /// Structural folders may also name a visibility branch in `object`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +219,11 @@ impl WrittenObject {
 /// stopped before writing it.
 pub const TEAMMATE_STOPPED: &str =
     "A teammate's import of this stopped before it finished. Import it again.";
+
+/// What a CRM row waiting on a teammate's copy says once that teammate's
+/// write imported it: the row is planned again to link it, which reads the
+/// record as its own user.
+pub const TEAMMATE_IMPORTED: &str = "A teammate imported this; plan it again to link it.";
 
 /// Who writes a Notion object for the team, as seen by one ledger row.
 ///

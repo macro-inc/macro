@@ -25,18 +25,16 @@ import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
 import { sortTasks } from '../constants';
 import {
   type DateBucketBoundaries,
   TASK_DUE_DATE_BUCKETS,
+  TASK_START_DATE_BUCKETS,
   taskDueDatePredicate,
+  taskStartDatePredicate,
 } from '../core/task-due-date';
 import { isProjectTab } from '../core/task-navigation';
 import type { TaskFacetContext } from '../filters/task-facets';
@@ -51,7 +49,11 @@ import type {
   TasksViewState,
 } from '../types';
 import { createScopedTaskSearch } from './scoped-task-search';
-import { buildTaskQuery } from './task-query';
+import {
+  type BuildTaskQueryOptions,
+  buildFlatTaskSoupInput,
+  buildTaskSoupInput,
+} from './task-query';
 import { buildTaskSearchRequest } from './task-search';
 
 export type TasksDataSourceInput = Pick<
@@ -62,6 +64,7 @@ export type TasksDataSourceInput = Pick<
   | 'sort'
   | 'facets'
   | 'dueDate'
+  | 'startDate'
   | 'savedViewActive'
 >;
 
@@ -152,16 +155,25 @@ function taskInsertFilter(
   context: TaskViewContext,
   reference: TaskReferenceScope | undefined,
   crm: TaskCrmScope | undefined
-): SoupApiItemFilter {
-  return (item) => {
-    const entity = mapApiSoupItemToEntity(item);
-    return (
-      isTaskEntity(entity) &&
-      taskMatchesView(entity, context) &&
-      (!reference || referencesEntity(entity, reference)) &&
-      (!crm || namesCrmRecord(entity, crm))
-    );
-  };
+): SoupEntityFilter {
+  return (entity) =>
+    isTaskEntity(entity) &&
+    taskMatchesView(entity, context) &&
+    (!reference || referencesEntity(entity, reference)) &&
+    (!crm || namesCrmRecord(entity, crm));
+}
+
+function dateGroupLabel(
+  groupBy: TasksViewState['groupBy'],
+  key: string
+): string | undefined {
+  const buckets =
+    groupBy === 'due_date'
+      ? TASK_DUE_DATE_BUCKETS
+      : groupBy === 'start_date'
+        ? TASK_START_DATE_BUCKETS
+        : undefined;
+  return buckets?.find((bucket) => bucket.id === key)?.label;
 }
 
 /** Query, service search, and row assembly owned by the production Tasks view. */
@@ -172,6 +184,7 @@ export function useTasksDataSource(
   const notificationSource = useGlobalNotificationSource();
   const calendar = options.calendar ?? createDateBucketBoundariesSignal();
   const dueDate = () => taskDueDatePredicate(state.dueDate, calendar());
+  const startDate = () => taskStartDatePredicate(state.startDate, calendar());
   const attachNotifications = (entity: TaskEntityWithProperties) =>
     withEntityNotifications(entity, notificationSource);
 
@@ -189,8 +202,8 @@ export function useTasksDataSource(
       ? Boolean(options.userId())
       : tagFacetReady(state.facets, options.tagSetsReady()));
 
-  const queryArgsFor = (nameContains?: string) =>
-    buildTaskQuery({
+  const queryOptionsFor = (nameContains?: string) =>
+    ({
       tab: state.tab,
       userId: options.userId(),
       facets: state.facets,
@@ -202,10 +215,11 @@ export function useTasksDataSource(
       nameContains,
       board: options.board?.(),
       dueDate: dueDate(),
+      startDate: startDate(),
       calendar: calendar(),
       searching: !!state.search.trim(),
-    });
-  const queryArgs = () => queryArgsFor();
+    }) satisfies BuildTaskQueryOptions;
+  const queryInput = () => buildTaskSoupInput(queryOptionsFor());
 
   const scoped = Boolean(options.reference || options.crm);
   const viewContext = (): TaskViewContext => ({
@@ -214,9 +228,10 @@ export function useTasksDataSource(
     facets: state.facets,
     facetContext: facetContext(),
     dueDate: dueDate(),
+    startDate: startDate(),
   });
 
-  const query = useSoupAstItemsQuery(queryArgs, () => ({
+  const query = useSoupItemsQuery(queryInput, () => ({
     enabled: facetOptionsReady(),
     networkPaused: options.networkPaused?.(),
     keepPreviousData: scoped,
@@ -253,7 +268,7 @@ export function useTasksDataSource(
   const propertyDefinitions = createMemo(
     () =>
       new Map(
-        (definitions.isSuccess ? definitions.data : []).map((item) => {
+        ((definitions.isSuccess && definitions.data) || []).map((item) => {
           const definition = 'definition' in item ? item.definition : item;
           const options =
             'property_options' in item ? item.property_options : [];
@@ -294,7 +309,8 @@ export function useTasksDataSource(
   const search = options.crm
     ? createScopedTaskSearch({
         text: () => state.search,
-        args: queryArgsFor,
+        input: (nameContains) =>
+          buildFlatTaskSoupInput(queryOptionsFor(nameContains)),
         enabled: facetOptionsReady,
       })
     : createSearchState({
@@ -312,6 +328,7 @@ export function useTasksDataSource(
             facetContext: facetContext(),
             reference: options.reference?.(),
             dueDate: dueDate(),
+            startDate: startDate(),
           }),
       });
 
@@ -323,14 +340,10 @@ export function useTasksDataSource(
       }
 
       const groups = query.data?.groups;
-      const items = query.data?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items };
+      const entitiesById = query.data?.entitiesById;
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById };
     }),
-    groupByField: () => queryArgs().groupBy,
-    soupParams: () => queryArgs().params,
-    soupBody: () => queryArgs().body,
-    transport: () => query.transport,
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),
     }),
@@ -404,11 +417,7 @@ export function useTasksDataSource(
         );
         const taskGroup: SoupGroup<TaskEntityWithProperties> = {
           id: group.key,
-          label:
-            state.groupBy === 'due_date'
-              ? (TASK_DUE_DATE_BUCKETS.find((bucket) => bucket.id === group.key)
-                  ?.label ?? group.label)
-              : group.label,
+          label: dateGroupLabel(state.groupBy, group.key) ?? group.label,
           entities,
           count: group.totalCount,
         };
@@ -483,7 +492,6 @@ export function useTasksDataSource(
       await search.refetch();
       return;
     }
-    if (query.transport !== 'graphql') groupedQueries.resetToInitialPage();
     await query.refresh();
   };
 

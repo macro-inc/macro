@@ -21,6 +21,7 @@ export default {
   askMacro: 'Ask Macro',
   setChannelPicture: 'Set channel picture',
   removeChannelPicture: 'Remove channel picture',
+  findInChannel: 'Find in channel',
   favorite: 'Favorite',
   unfavorite: 'Unfavorite',
   removeFromFavorites: 'Remove from favorites',
@@ -53,6 +54,7 @@ export default {
   unlinkValue: 'Unlink',
   unlinking: 'Unlinking…',
   unpinProperty: 'Unpin property',
+  removeLink: 'Remove link',
   moveToFolder: 'Move to folder',
   removeFromFolder: 'Remove from folder',
   duplicate: 'Duplicate',
@@ -89,6 +91,9 @@ export default {
   setOwner: 'Set owner',
   setRevenue: 'Set revenue',
   openPropertyEditor: 'Open property editor',
+  propertyValuesLoading: 'Loading {{values}}…',
+  propertyValuesUnavailable: "Couldn't load this item's {{values}}",
+  propertyLinks: 'links',
 
   // Command menu wording that differs from the menu labels.
   markAsNotDone: 'Mark as not done',
@@ -312,7 +317,25 @@ export default {
   copyGithubLink: 'Copy GitHub Link',
   prMerge: 'Merge',
   prMerging: 'Merging…',
+  prMergeAria: 'Merge pull request #{{identifier}}',
+  prMergingAria: 'Merging… pull request #{{identifier}}',
+  prMergeRetryStatusAria: 'Retry status pull request #{{identifier}}',
+  prMergeConfirmTitle: 'Merge pull request?',
+  prMergeConfirmLabel: 'Merge pull request',
+  prMergeDescription:
+    'This will merge the pull request into its base branch on GitHub.',
   prMergeWaitsOnChecksTooltip: 'Merge is available once every check passes',
+  prMergeConflictsTooltip: 'This pull request has merge conflicts',
+  toastPrMergeRequested: 'Merge requested. GitHub is processing the stack.',
+  toastPrMergeQueued: 'Added to the merge queue. This does not mean merged.',
+  toastPrMergeScopeUnavailable:
+    'Could not read the current merge scope. Try again.',
+  prMergeRetryStatus: 'Retry status',
+  prMergeCheckingStatusTooltip: 'Checking the existing merge request',
+  prMergeStatusUnknownTooltip:
+    'The merge outcome is unknown. Retry only checks the existing request.',
+  prMergeStackDescription:
+    'This will merge this pull request and all eligible open pull requests below it in the stack. GitHub checks the rules for the whole operation.',
   prReadyForReview: 'Ready for review',
   prConvertToDraft: 'Convert to draft',
   prClose: 'Close pull request',

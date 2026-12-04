@@ -7,10 +7,10 @@ import {
 import { useActivityFeedFlag } from '@app/features/activity/use-activity-feed-flag';
 import { calendarPath } from '@app/features/calendar-view/calendar-url';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
+import { driveFacetsSearchUpdate } from '@app/features/drive-view/primitives/drive-search';
 import { DEFAULT_EMAIL_TAB } from '@app/features/email-view/constants';
 import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
-import type { NewHomeMode } from '@app/features/new-home/core/new-home-mode';
-import { useNewHomeMode } from '@app/features/new-home/use-new-home-mode';
 import { requestSearchFocus } from '@app/features/next-soup/soup-view/search-controllers';
 import { useRecentViewFlag } from '@app/features/next-soup/use-recent-view-flag';
 import { useUnifiedNotificationsFlag } from '@app/features/notifications-inbox/use-unified-notifications-flag';
@@ -57,7 +57,6 @@ import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import ActivityIcon from '@icon/system/regular/pulse.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { cn } from '@ui';
 import {
   type Component,
@@ -123,6 +122,17 @@ const SIDEBAR_LINKS = [
     hotkeyToken: TOKENS.sidebar.goTo.agents,
   },
   {
+    id: 'routines',
+    get label() {
+      return t('agentWork.routines');
+    },
+    href: '/routines',
+    // Opens the list, as the Agents sidebar does, even from an open routine.
+    search: {},
+    icon: getIconConfig('routine').icon,
+    hotkeyToken: TOKENS.sidebar.goTo.routines,
+  },
+  {
     id: 'mail',
     get label() {
       return t('nav.email');
@@ -160,9 +170,9 @@ const SIDEBAR_LINKS = [
       return t('nav.documents');
     },
     href: LIST_VIEW_PATHS.documents,
-    params: {
-      initialFacets: { type: ['doc-markdown'] },
-    },
+    // Drive's filter lives in its URL, so a resumed or already-open Drive
+    // still lands filtered.
+    search: driveFacetsSearchUpdate({ type: ['doc-markdown'] }),
     icon: getIconConfig('md').icon,
     hotkey: 'd',
     hotkeyToken: TOKENS.sidebar.goTo.markdownDocuments,
@@ -274,8 +284,8 @@ export const GoToHotkeys = () => {
   const recentViewEnabled = useRecentViewFlag();
   const reviews = useFeatureFlag(enableTasksReviews);
   const notificationsEnabled = useUnifiedNotificationsFlag();
-  const homeMode = useNewHomeMode();
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   const links = createMemo((): SidebarItem[] =>
     buildSidebarLinks(
       activityFeedEnabled(),
@@ -283,8 +293,7 @@ export const GoToHotkeys = () => {
       reviews().enabled,
       notificationsEnabled(),
       external().enabled,
-      crmAccessAllowed(),
-      homeMode()
+      customers()
     )
   );
 
@@ -394,18 +403,6 @@ const NOTIFICATIONS_LINK: SidebarItem = {
   hotkeyToken: TOKENS.sidebar.goTo.notifications,
 };
 
-/** `g h` with New Home on: New Home, on the tab it was left on. */
-const newHomeLink = (label: () => string): SidebarItem => ({
-  id: 'new-home',
-  get label() {
-    return label();
-  },
-  href: '/new-home',
-  icon: HomeIcon,
-  hotkey: 'h',
-  hotkeyToken: TOKENS.sidebar.goTo.home,
-});
-
 const ACTIVITY_LINK: SidebarItem = {
   id: 'activity',
   get label() {
@@ -458,8 +455,7 @@ const EXTERNAL_LINK: SidebarItem = {
  * flag-gated Notifications, Recent, Activity, Calls, Reviews,
  * and External entries in their correct positions. Callers subscribe to the
  * flags and pass them in, so a flag that resolves after mount still rebuilds
- * the list. With New Home on, `g h` is New Home's alone and Notifications
- * has no letter: it is a New Home tab.
+ * the list.
  */
 export const buildSidebarLinks = (
   showActivity: boolean,
@@ -467,8 +463,7 @@ export const buildSidebarLinks = (
   showReviews: boolean,
   showNotifications: boolean,
   showExternal: boolean,
-  canAccessCrm: boolean,
-  homeMode: NewHomeMode | undefined
+  showCustomers: boolean
 ): SidebarItem[] => {
   let links: SidebarItem[] = SIDEBAR_LINKS;
 
@@ -479,13 +474,7 @@ export const buildSidebarLinks = (
 
   // Home leads; Notifications, Recent and Activity follow it in that order.
   let anchorId = 'home';
-  if (homeMode === 'both' || homeMode === 'new-only') {
-    const newHome = newHomeLink(() =>
-      homeMode === 'both' ? t('home.newHome') : t('nav.home')
-    );
-    links = links.map((link) => (link.id === 'home' ? newHome : link));
-    anchorId = 'new-home';
-  } else if (showNotifications) {
+  if (showNotifications) {
     links = links.map((link) => (link.id === 'home' ? homeLink('h') : link));
     insertAfter(anchorId, NOTIFICATIONS_LINK);
     anchorId = 'notifications';
@@ -501,7 +490,7 @@ export const buildSidebarLinks = (
     links = [...links.slice(0, idx + 1), CALLS_LINK, ...links.slice(idx + 1)];
   }
 
-  if (canAccessCrm) {
+  if (showCustomers) {
     // Customers sits just after Channels (and Calls when present).
     const customersAnchorId = ENABLE_CALLS ? 'calls' : 'channels';
     const customersIdx = links.findIndex((l) => l.id === customersAnchorId);

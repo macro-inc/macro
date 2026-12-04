@@ -7,7 +7,7 @@ use sqlx::PgPool;
 
 use super::*;
 use crate::domain::models::{ImportKind, ImportSource, ImportStatus};
-use crate::domain::ports::{ImportRepo, NotionPlanRepo, PlanRow};
+use crate::domain::ports::{ImportRepo, NotionPlanRepo, PlanRow, RunLease};
 
 fn user(label: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(&format!("macro|{label}@example.com"))
@@ -30,19 +30,42 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
     };
 
     assert!(
-        !repo.take_run(&alice, owner, LEASE, &job).await.unwrap(),
+        repo.take_run(&alice, owner, LEASE, &job)
+            .await
+            .unwrap()
+            .is_none(),
         "no run to take yet"
     );
     repo.start_run(&alice, ImportSource::Notion, &[])
         .await
         .unwrap();
-    assert!(repo.take_run(&alice, owner, LEASE, &job).await.unwrap());
+    let held = repo
+        .take_run(&alice, owner, LEASE, &job)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        held,
+        RunLease {
+            owner,
+            epoch: 0,
+            review: None
+        }
+    );
+    let others = RunLease {
+        owner: other,
+        epoch: 0,
+        review: None,
+    };
     assert!(
-        !repo.take_run(&alice, other, LEASE, &job).await.unwrap(),
+        repo.take_run(&alice, other, LEASE, &job)
+            .await
+            .unwrap()
+            .is_none(),
         "a held run is not taken again"
     );
-    assert!(repo.renew_lease(&alice, owner, LEASE).await.unwrap());
-    assert!(!repo.renew_lease(&alice, other, LEASE).await.unwrap());
+    assert!(repo.renew_lease(&alice, held, LEASE).await.unwrap());
+    assert!(!repo.renew_lease(&alice, others, LEASE).await.unwrap());
     assert!(
         repo.adopt_stalled_runs(Some(&alice), other, LEASE, STALE, 10)
             .await
@@ -51,10 +74,10 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         "a live lease is never adopted"
     );
 
-    assert!(!repo.release_lease(&alice, other).await.unwrap());
-    assert!(repo.release_lease(&alice, owner).await.unwrap());
+    assert!(!repo.release_lease(&alice, others).await.unwrap());
+    assert!(repo.release_lease(&alice, held).await.unwrap());
     assert!(
-        !repo.renew_lease(&alice, owner, LEASE).await.unwrap(),
+        !repo.renew_lease(&alice, held, LEASE).await.unwrap(),
         "a released lease is gone"
     );
     let adopted = repo
@@ -68,10 +91,19 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
             status: RunStatus::Running,
             job: Some(job),
             adoptions: 1,
+            lease: RunLease {
+                owner: other,
+                epoch: 1,
+                review: None,
+            },
         }],
         "a released run is adopted at once, with its job"
     );
-    assert!(repo.renew_lease(&alice, other, LEASE).await.unwrap());
+    assert!(
+        repo.renew_lease(&alice, adopted[0].lease, LEASE)
+            .await
+            .unwrap()
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -96,16 +128,16 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
         .unwrap();
     }
     // A lease of zero has lapsed by the next statement: the process died.
-    assert!(
-        repo.take_run(
+    let dead_lease = repo
+        .take_run(
             &alice,
             dead,
             Duration::ZERO,
-            &NotionJob::Write { review_id }
+            &NotionJob::Write { review_id },
         )
         .await
         .unwrap()
-    );
+        .unwrap();
     repo.take_run(&bob, dead, Duration::ZERO, &NotionJob::Write { review_id })
         .await
         .unwrap();
@@ -140,7 +172,7 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
         "the adopter holds it now"
     );
     assert!(
-        !repo.renew_lease(&alice, dead, LEASE).await.unwrap(),
+        !repo.renew_lease(&alice, dead_lease, LEASE).await.unwrap(),
         "the dead owner lost it"
     );
 }
@@ -415,6 +447,8 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             &[RunStatus::Running],
             RunStatus::Importing,
             None,
+            None,
+            None,
             |_| None,
         )
         .await
@@ -445,6 +479,8 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             &[RunStatus::Importing, RunStatus::Dismissed],
             RunStatus::Completed,
             None,
+            None,
+            None,
             |run| {
                 seen = Some(run.status);
                 None
@@ -463,6 +499,8 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             &[RunStatus::Importing],
             RunStatus::Completed,
             None,
+            None,
+            None,
             |_| None
         )
         .await
@@ -480,6 +518,8 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             &alice,
             &[RunStatus::Dismissed],
             RunStatus::Dismissed,
+            None,
+            None,
             None,
             |_| None,
         )
@@ -509,13 +549,21 @@ async fn workspace_sources_have_independent_leases_roots_and_adoption(pool: PgPo
     let job = NotionJob::TrackerPlan {
         sharing: NotionSharing::Personal,
     };
-    assert!(linear.take_run(&owner, holder, LEASE, &job).await.unwrap());
-    assert!(jira.take_run(&owner, holder, LEASE, &job).await.unwrap());
+    let linear_lease = linear
+        .take_run(&owner, holder, LEASE, &job)
+        .await
+        .unwrap()
+        .unwrap();
+    let jira_lease = jira
+        .take_run(&owner, holder, LEASE, &job)
+        .await
+        .unwrap()
+        .unwrap();
     let root = Uuid::now_v7();
     linear.set_root_folder(&owner, root).await.unwrap();
     assert_eq!(jira.root_folder(&owner).await.unwrap(), None);
-    assert!(linear.release_lease(&owner, holder).await.unwrap());
-    assert!(jira.renew_lease(&owner, holder, LEASE).await.unwrap());
+    assert!(linear.release_lease(&owner, linear_lease).await.unwrap());
+    assert!(jira.renew_lease(&owner, jira_lease, LEASE).await.unwrap());
     assert!(
         jira.adopt_stalled_runs(Some(&owner), Uuid::now_v7(), LEASE, STALE, 10)
             .await
@@ -780,13 +828,13 @@ async fn malformed_task_notice_payloads_fail_loudly(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_recreated_generation_drops_old_task_notices_and_folder_reports(pool: PgPool) {
+async fn audit_a_recreated_generation_drops_old_task_notices_and_folder_reports(pool: PgPool) {
     use crate::domain::{models::Initiator, ports::TaskImportNoticeReason};
     let repo = PgImportRepo::new(pool);
     let owner = user("renew-notices");
     let target = Uuid::now_v7().to_string();
     let folder = Uuid::now_v7();
-    let metadata = serde_json::json!({"title":"Tasks","plan":{"decision":"tasks","shared":false,"shareable":true},"personalFolderId":folder,"separateFolder":{"visibility":"personal","reason":"shared_branch","folderId":folder}});
+    let metadata = serde_json::json!({"title":"Tasks","warnings":[{"reason":"not_reviewed","title":"Old dependency","count":7}],"plan":{"decision":"tasks","shared":false,"shareable":true},"personalFolderId":folder,"separateFolder":{"visibility":"personal","reason":"shared_branch","folderId":folder}});
     let row = repo
         .upsert_imported(
             &owner,
@@ -834,6 +882,10 @@ async fn a_recreated_generation_drops_old_task_notices_and_folder_reports(pool: 
     );
     assert!(renewed.metadata.get("personalFolderId").is_none());
     assert!(renewed.metadata.get("separateFolder").is_none());
+    assert!(
+        renewed.metadata.get("warnings").is_none(),
+        "a new generation must not inherit old fidelity counts"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -881,4 +933,94 @@ async fn notice_markers_alone_do_not_retain_a_staged_generation(pool: PgPool) {
             .unwrap()
             .is_empty()
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failed_plan_keeps_its_error_kind_until_the_next_plan(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let alice = user("failed-kind");
+    repo.start_run(&alice, ImportSource::Notion, &[])
+        .await
+        .unwrap();
+
+    repo.transition_reviewed_run(
+        &alice,
+        &[RunStatus::Running],
+        RunStatus::Failed,
+        Some("Notion no longer accepts Macro's connection (it was revoked or expired); reconnect Notion"),
+        Some(RunErrorKind::AccessLost),
+        None,
+        |_| None,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let runs = repo.list_runs(&alice).await.unwrap();
+    assert_eq!(runs[0].status, RunStatus::Failed);
+    assert_eq!(runs[0].error_kind, Some(RunErrorKind::AccessLost));
+
+    repo.start_run(&alice, ImportSource::Notion, &[RunStatus::Failed])
+        .await
+        .unwrap();
+    let runs = repo.list_runs(&alice).await.unwrap();
+    assert_eq!(runs[0].status, RunStatus::Running);
+    assert_eq!(
+        runs[0].error_kind, None,
+        "a new plan starts without the old failure"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn fidelity_warnings_survive_retries_and_cannot_change_another_owners_row(pool: PgPool) {
+    let repo = PgImportRepo::new(pool);
+    let owner = user("loss-owner");
+    let rows = repo
+        .replace_plan(
+            &owner,
+            ImportSource::Notion,
+            &[PlanRow {
+                kind: ImportKind::DataSource,
+                foreign_id: "dddddddddddddddddddddddddddddddd".into(),
+                parent_foreign_id: None,
+                metadata: serde_json::json!({"title":"Work", "plan":{"decision":"copy"}}),
+            }],
+        )
+        .await
+        .unwrap();
+    let id = rows[0].id;
+    repo.record_warnings(&owner, id, &["View: filter approximated".into()])
+        .await
+        .unwrap();
+    repo.record_warnings(
+        &owner,
+        id,
+        &[
+            "View: filter approximated".into(),
+            "Formula snapshot".into(),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(
+        repo.record_warnings(&user("loss-other"), id, &["Different loss".into()])
+            .await
+            .is_err()
+    );
+    let row = repo.get(&owner, id).await.unwrap().unwrap();
+    let warnings = row.metadata["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 2);
+    assert!(warnings.contains(&serde_json::json!("View: filter approximated")));
+    assert!(warnings.contains(&serde_json::json!("Formula snapshot")));
+}
+
+#[test]
+fn audit_unknown_written_marker_preserves_a_typed_source_stop() {
+    let object = WrittenObject::try_from(super::WrittenDbRow {
+        import_id: Uuid::from_u128(1),
+        kind: "future_prerequisite".into(),
+        object: String::new(),
+        macro_id: Uuid::from_u128(2),
+    })
+    .expect("an unknown marker must remain readable so the source can stop safely");
+    assert_eq!(object.kind, WrittenKind::Unsupported);
 }

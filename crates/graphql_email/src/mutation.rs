@@ -14,9 +14,12 @@ use crate::loaders::EmailContentMessage;
 use crate::objects::GraphqlSoupEmailMessage;
 use graphql_common::{parse_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
+use tracing::Instrument;
 use uuid::Uuid;
 
+mod folders;
 mod send;
+use folders::{EmailThreadFolderOutcome, SetEmailThreadFolderStatesInput};
 use send::{SendEmailMessageInput, SendEmailMessagePayload};
 
 #[cfg(test)]
@@ -376,7 +379,9 @@ pub struct SaveEmailDraftInput {
     /// Sending inbox. Absent means the caller's primary inbox. Carried as a
     /// variable (not a header) so queued offline saves replay with it.
     pub link_id: Option<ID>,
-    /// Message this draft replies to, when it is a reply.
+    /// Message this draft replies to, when it is a reply: a server ID, or
+    /// the draft handle of a message sent from this client, resolved like
+    /// `draftId`.
     pub replying_to_id: Option<ID>,
     /// Provider-assigned draft ID, when the draft already exists upstream.
     pub provider_id: Option<String>,
@@ -627,6 +632,25 @@ pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
     async_graphql::Error::new(message).extend_with(|_, extensions| extensions.set("code", code))
 }
 
+/// Run a write on its own task and wait for it. A request dropped while the
+/// write runs (a closed tab, a lost connection) then cannot cancel it before
+/// it commits, or between committing the change and handing it to the provider.
+async fn run_on_own_task<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> async_graphql::Result<T> {
+    match tokio::spawn(agent_correlation::context::capture(work.in_current_span())).await {
+        Ok(output) => Ok(output),
+        // A panic unwinds the request as it would have inline, never recovered (CS-57).
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(_) => {
+            tracing::error!("email write task was cancelled before it finished");
+            Err(internal_email_error(async_graphql::Error::new(
+                "email write did not finish",
+            )))
+        }
+    }
+}
+
 /// A failed response may follow a committed write. Preserve its error code so
 /// callers can offer an explicit retry using the original idempotent handle.
 fn internal_email_error(error: async_graphql::Error) -> async_graphql::Error {
@@ -763,6 +787,17 @@ where
             .await
             .map_err(|e| mutation_error(&e))?;
         reload_thread::<O>(ctx, user, thread).await
+    }
+
+    /// Set folder membership and acknowledge each thread independently of
+    /// loading its updated Mail row.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn set_email_thread_folder_states(
+        &self,
+        ctx: &Context<'_>,
+        input: SetEmailThreadFolderStatesInput,
+    ) -> async_graphql::Result<Vec<EmailThreadFolderOutcome<O>>> {
+        folders::set_folder_states::<S, O>(ctx, input).await
     }
 
     /// Resolve an email write conflict and return the current canonical thread.
@@ -971,24 +1006,25 @@ where
     ) -> async_graphql::Result<DeleteEmailDraftPayload<O>> {
         let user_id = require_authenticated_user(ctx)?;
         let draft_id = parse_id(input.draft_id, "draftId")?;
-        let service = ctx.data::<Arc<S>>()?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let owner = user_id.clone();
+        let expected_generation = input.draft_generation.unwrap_or(0);
 
-        let deleted = service
-            .delete_email_draft(
-                user_id.clone(),
-                draft_id,
-                input.draft_generation.unwrap_or(0),
-            )
-            .await
-            .map_err(|error| {
-                tracing::error!(
-                    error = ?error,
-                    user_id = %user_id,
-                    %draft_id,
-                    "failed to delete email draft"
-                );
-                draft_mutation_error(&error)
-            })?;
+        let deleted = run_on_own_task(async move {
+            service
+                .delete_email_draft(owner, draft_id, expected_generation)
+                .await
+        })
+        .await?
+        .map_err(|error| {
+            tracing::error!(
+                error = ?error,
+                user_id = %user_id,
+                %draft_id,
+                "failed to delete email draft"
+            );
+            draft_mutation_error(&error)
+        })?;
 
         let thread = match deleted.thread_id.filter(|_| !deleted.thread_deleted) {
             Some(id) => O::load_email_thread(ctx, user_id, id)

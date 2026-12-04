@@ -45,6 +45,8 @@ impl StaticFileLinks {
     const STATIC_IMAGE: &str = "static/image";
     /// Channel attachment entity type for a video stored as a static file.
     const STATIC_VIDEO: &str = "static/video";
+    /// Channel attachment entity type for a voice memo stored as a static file.
+    const STATIC_AUDIO: &str = "static/audio";
     /// How many files ride a prompt as ACP resource links. Matches the MCP
     /// channel-image budget so a long thread cannot flood the first turn.
     const MAX_PROMPT_ATTACHMENTS: usize = 8;
@@ -63,13 +65,15 @@ impl StaticFileLinks {
     /// a static file - documents reach the agent through mentions, and have
     /// no URL an agent could fetch unauthenticated.
     ///
-    /// Channel rows record only that a file is an image or a video, not its
-    /// exact type, so the media type is the matching wildcard range.
+    /// Channel rows record only that a file is an image, a video or a voice
+    /// memo, not its exact type, so the media type is the matching wildcard
+    /// range.
     #[must_use]
     fn file_link(&self, entity_type: &str, entity_id: &str) -> Option<PromptAttachment> {
         let (kind, mime_type) = match entity_type {
             Self::STATIC_IMAGE => ("image", "image/*"),
             Self::STATIC_VIDEO => ("video", "video/*"),
+            Self::STATIC_AUDIO => ("audio", "audio/*"),
             _ => return None,
         };
         let uri = format!("{}/file/{}", self.base_url, entity_id);
@@ -630,6 +634,9 @@ impl RuntimeAccessFacts {
 pub enum HarnessCommand {
     /// Drain durable system events when this session is idle.
     DrainNotifications,
+    /// Dispatch a queued turn that waited for a fan-out slot, when this
+    /// session is idle and a slot is free.
+    DispatchWaiting,
     /// Open or continue the durably reserved session of an agent's conversation.
     ConversationMessage(OpenSession),
     /// Persist a nonblocking tool card on the replica owning this session.
@@ -683,6 +690,14 @@ pub enum HarnessCommand {
     SessionStopped {
         /// Why the actor stopped.
         reason: String,
+    },
+    /// The runtime reported whether the agent it runs for this session still
+    /// holds a replaced Macro credential: record it on the session. Run on
+    /// the session's worker so it lands after the bind that cleared it.
+    /// Internal, like [`Self::Turn`].
+    RuntimeCredential {
+        /// `true` while the running agent holds a replaced credential.
+        stale: bool,
     },
     /// A tool call in the session's running turn started or stopped waiting
     /// for the owner's approval. Sent by the approval service from whichever

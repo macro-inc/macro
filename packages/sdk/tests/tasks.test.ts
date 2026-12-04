@@ -211,6 +211,97 @@ describe('Task.create', () => {
     });
   });
 
+  test('sends a start date as a whole day beside the due date', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      return Response.json({
+        documentId: '0198a4cc-e138-7670-a308-a6b766602722',
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+
+    await macro.tasks.create({
+      name: 'Plan the launch',
+      assignees: [],
+      dueDate: new Date('2026-11-27T08:00:00.000Z'),
+      startDate: new Date('2026-11-23T08:00:00.000Z'),
+    });
+
+    expect((await requests[0].json()).propertyValues).toEqual([
+      {
+        propertyId: '00000001-0000-0000-0000-000000000002',
+        value: {
+          type: 'select_option',
+          option_id: '00000001-0000-0000-0002-000000000001',
+        },
+      },
+      {
+        propertyId: '00000001-0000-0000-0000-000000000004',
+        value: { type: 'date', value: '2026-11-27T08:00:00.000Z' },
+      },
+      {
+        propertyId: '00000001-0000-0000-0000-000000000015',
+        value: { type: 'date', value: '2026-11-23T08:00:00.000Z' },
+      },
+    ]);
+  });
+
+  test('sends both dates with their time of day when asked', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      return Response.json({
+        documentId: '0198a4cc-e138-7670-a308-a6b766602722',
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+
+    await macro.tasks.create({
+      name: 'Plan the launch',
+      assignees: [],
+      dueDate: new Date('2026-11-27T08:00:00.000Z'),
+      startDate: new Date('2026-11-23T08:00:00.000Z'),
+      withTimes: true,
+    });
+
+    expect((await requests[0].json()).propertyValues).toEqual([
+      {
+        propertyId: '00000001-0000-0000-0000-000000000002',
+        value: {
+          type: 'select_option',
+          option_id: '00000001-0000-0000-0002-000000000001',
+        },
+      },
+      {
+        propertyId: '00000001-0000-0000-0000-000000000004',
+        value: {
+          type: 'date',
+          value: '2026-11-27T08:00:00.000Z',
+          has_time: true,
+        },
+      },
+      {
+        propertyId: '00000001-0000-0000-0000-000000000015',
+        value: {
+          type: 'date',
+          value: '2026-11-23T08:00:00.000Z',
+          has_time: true,
+        },
+      },
+    ]);
+  });
+
   test('assigns the creator when an initiative is given without assignees', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input, init) => {
@@ -726,8 +817,46 @@ describe('Task.create options', () => {
         body: 'Signing in sends you back to the login page.',
       } as unknown as { name: string }),
     ).rejects.toThrow(
-      'tasks.create does not take `title`, `body`; its options are `name`, `markdown`, `project`, `initiative`, `assignees`, `dueDate`, `team`, `shareWithTeam`.',
+      'tasks.create does not take `title`, `body`; its options are `name`, `markdown`, `project`, `initiative`, `assignees`, `dueDate`, `startDate`, `withTimes`, `team`, `shareWithTeam`.',
     );
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe('TaskTemplate date defaults', () => {
+  test('sends tagged calendar defaults and preserves them across property updates', async () => {
+    const requests: Request[] = [];
+    let record = {
+      id: '0198a4cc-e138-7670-a308-a6b766602740',
+      name: 'Dated task',
+      revision: 1,
+      configuration: {},
+    };
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (request.method === 'POST' || request.method === 'PUT')
+        record = { ...record, ...(await request.json()) };
+      return Response.json(record);
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const dates = {
+      start: { type: 'fixed' as const, date: '2026-12-01' },
+      due: { type: 'relative' as const, days: 14 },
+    };
+    const template = await macro.taskTemplates.create({
+      name: 'Dated task',
+      dates,
+    });
+    expect(await template.dates()).toEqual(dates);
+    await template.update({ properties: [] });
+    expect(await template.dates()).toEqual(dates);
+    await template.update({ dates: { start: null, due: null } });
+    expect(await template.dates()).toEqual({ start: null, due: null });
+    expect((await requests[0].json()).configuration.dates).toEqual(dates);
   });
 });

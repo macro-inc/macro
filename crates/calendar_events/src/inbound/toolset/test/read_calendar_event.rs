@@ -55,11 +55,14 @@ impl CalendarOccurrenceService for PreviewOccurrences {
         unreachable!("reading an event lists no team out-of-office")
     }
 
-    async fn primary_time_zone(
+    async fn time_zone(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<String>, rootcause::Report> {
-        Ok(Some("America/New_York".to_string()))
+    ) -> Result<Option<crate::domain::time_zone::ResolvedTimeZone>, rootcause::Report> {
+        Ok(Some(crate::domain::time_zone::ResolvedTimeZone {
+            time_zone: chrono_tz::Tz::America__New_York,
+            source: crate::domain::time_zone::TimeZoneSource::PrimaryCalendar,
+        }))
     }
 
     async fn meeting_copies(

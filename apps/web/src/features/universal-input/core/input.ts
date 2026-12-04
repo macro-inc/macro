@@ -1,3 +1,4 @@
+import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
 import { z } from 'zod';
 import { searchFiltersSchema } from '../../next-soup/core/search-filters';
 import { formatRecipientTerms } from './recipients';
@@ -41,6 +42,10 @@ export const fieldsSchema = z.object({
   bcc: z.string().default(''),
   query: z.string().default(''),
   searchFilters: z.string().default(''),
+  /** What the tokens of an edited Search for stand for, by id. */
+  searchBindings: z.string().default(''),
+  /** The operators of an edited Search for that still hold its search. */
+  searchHeld: z.string().default(''),
   start: z.string().default(''),
   start_assumption: z.string().default(''),
   end: z.string().default(''),
@@ -131,7 +136,19 @@ export function applySuggestions(
   const next = { ...fields };
   for (const key of Object.keys(suggestions) as (keyof Suggestions)[]) {
     if (edited.includes(key)) continue;
-    const value = suggestions[key];
+    const suggested = suggestions[key];
+    const value =
+      key === 'body'
+        ? suggested
+        : plainText(
+            // Search for holds words, so a link or mention the editor wrote
+            // as markup (a typed address is an `<m-link>`) is its text, in
+            // the source shown while extraction runs and in what the model
+            // copies from it.
+            key === 'query' && typeof suggested === 'string'
+              ? markdownToSearchText(suggested)
+              : suggested
+          );
     if (key === 'recurrence') next[key] = value ? JSON.stringify(value) : '';
     else if (key === 'properties' || key === 'searchFilters')
       next[key] = JSON.stringify(value ?? []);
@@ -141,10 +158,39 @@ export function applySuggestions(
       key === 'bcc' ||
       key === 'guests'
     )
-      next[key] = formatRecipientTerms(suggestions[key] ?? []);
+      next[key] = formatRecipientTerms(plainText(suggestions[key] ?? []));
     else next[key] = typeof value === 'string' ? value : '';
   }
   return next;
+}
+
+// A code span, closed by a backtick run as long as the one that opened it, or
+// a Markdown escape. Matches run left to right, so an escaped backtick is taken
+// by its escape before it can open a span, while an escaped backslash leaves
+// the backtick after it free to open one.
+const CODE_SPAN_OR_ESCAPE =
+  /(?<!`)(`+)[\s\S]*?(?<!`)\1(?!`)|\\([!-/:-@[-`{-~])/g;
+
+/**
+ * Command K's editor writes its text as Markdown, which escapes punctuation
+ * (`in\_progress`), and the model copies the escapes into what it extracts.
+ * Every field but a body is plain text, the names in search filters and
+ * recipient lists included, so it shows the text as typed. Markdown never
+ * escapes inside a code span, so a backslash there stays.
+ */
+function plainText<T>(value: T): T {
+  if (typeof value === 'string')
+    return value.replace(
+      CODE_SPAN_OR_ESCAPE,
+      (match, run: string | undefined, escaped: string | undefined) =>
+        run ? match : (escaped ?? match)
+    ) as T;
+  if (Array.isArray(value)) return value.map(plainText) as T;
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, plainText(item)])
+    ) as T;
+  return value;
 }
 
 /** A changed thought invalidates model-owned fields, including inactive types. */
