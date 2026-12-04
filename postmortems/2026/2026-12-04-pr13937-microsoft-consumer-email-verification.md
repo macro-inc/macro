@@ -6,7 +6,9 @@ area: "auth"
 crates:
   - "fusionauth-instance-stack"
   - "xtask_local"
+  - "ai_billing"
 paths:
+  - "crates/ai_billing/src/composition.rs"
   - "infra/stacks/fusionauth-instance/templates/reconcile_microsoft_signin.js"
   - "tooling/xtask/crates/xtask_local/src/local/kickstart/test.rs"
 severity: user-facing
@@ -40,6 +42,11 @@ that matches UserInfo when supplied. Explicit false, null, and malformed claims
 remain rejected. Organizational and guest identities still require `xms_edov`.
 Keep issuer discovery and the provider's `emailVerifiedClaim` configuration.
 
+The required backend check also exposed an existing unconditional
+`AiStandingReader` import whose only caller is behind `pg-admission`. Gate the
+import with the same feature so builds without that feature compile with
+warnings denied. This changes no billing behavior.
+
 ## How it was found
 
 Code inspection reproduced rejection of a consumer-shaped token without the
@@ -61,3 +68,7 @@ tokens, and preservation of existing profile names.
   origins; origin validation does not address the reconciliation rejection.
 - [Microsoft's email verification policy](https://learn.microsoft.com/en-us/entra/identity-platform/reference-breaking-changes#omission-of-email-claims-with-an-unverified-domain-owner)
   identifies MSA email as domain-owner verified.
+
+- [#8748](https://github.com/macro-inc/macro/pull/8748): feature-specific imports
+  must use the same gate as their callers; reduced-feature checks catch gaps
+  hidden by all-feature builds.
