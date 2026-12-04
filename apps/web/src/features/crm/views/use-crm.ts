@@ -70,6 +70,9 @@ export const useBulkSaveEntityPropertiesMutation = (
 export const usePatchTeamCrmSettingsMutation = (
   ...args: Parameters<CrmContext['createSettingsCommands']>
 ) => useCrmContext().createSettingsCommands(...args);
+export const useDefaultStages = (
+  ...args: Parameters<CrmContext['createDefaultStages']>
+) => useCrmContext().createDefaultStages(...args);
 export const useReplaceCrmStagesMutation = (
   ...args: Parameters<CrmContext['createReplaceStages']>
 ) => useCrmContext().createReplaceStages(...args);
