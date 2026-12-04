@@ -56,6 +56,12 @@ export interface StageTouch {
   zoomAt: (factor: number, x: number, y: number) => void;
   /** Fits the slide to the stage. */
   fit: () => void;
+  /**
+   * A finger held still on the stage's content: returns true when it took the
+   * press (a word selected in the text being edited), so the stage's own
+   * long press (its menu) is cancelled.
+   */
+  holdText: (e: PointerEvent) => boolean;
   /** After a pinch: a slide pinched smaller than the stage fits again. */
   settle: () => void;
   /** Turns to the next (1) or previous (-1) slide. */
@@ -84,7 +90,8 @@ export function createStagePan(options: {
   // pinch, and the stage is told the first finger's press is cancelled.
 
   const fingers = new Map<number, Finger>();
-  let gesture: 'pinch' | 'pan' | 'swipe' | 'stage' | 'pending' | null = null;
+  let gesture: 'pinch' | 'pan' | 'swipe' | 'stage' | 'pending' | 'held' | null =
+    null;
   let longPress: ReturnType<typeof setTimeout> | undefined;
   let lastTap: { time: number; x: number; y: number } | null = null;
   /** Events this primitive dispatched, which its listeners let through. */
@@ -152,6 +159,19 @@ export function createStagePan(options: {
     if (fingers.size > 2) return true;
     if (touch.onContent(e)) {
       gesture = 'stage';
+      const down = e;
+      longPress = setTimeout(() => {
+        longPress = undefined;
+        const moved = Math.hypot(
+          finger.x - finger.startX,
+          finger.y - finger.startY
+        );
+        if (gesture !== 'stage' || moved >= TOUCH_SLOP) return;
+        if (!touch.holdText(down)) return;
+        // The press is the word's now: the stage forgets it (and its menu).
+        replay('pointercancel', finger);
+        gesture = 'held';
+      }, LONG_PRESS_MS);
       return false;
     }
     gesture = 'pending';
@@ -168,6 +188,7 @@ export function createStagePan(options: {
   const touchMove = (e: PointerEvent, touch: StageTouch) => {
     const finger = fingers.get(e.pointerId);
     if (!finger) return false;
+    if (gesture === 'held') return true;
     const before = spread();
     const dx = e.clientX - finger.x;
     const dy = e.clientY - finger.y;
@@ -202,6 +223,7 @@ export function createStagePan(options: {
     fingers.delete(e.pointerId);
     const cancelled = e.type === 'pointercancel';
     const was = gesture;
+    if (was === 'stage' || was === 'held') stopLongPress();
     if (was === 'pending') {
       stopLongPress();
       if (!cancelled) {
