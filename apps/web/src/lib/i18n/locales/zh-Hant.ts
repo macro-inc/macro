@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: '聚焦左側分割畫面',
   },
   common: {
+    showMore: '展開',
+    showLess: '收合',
     cancel: '取消',
     close: '關閉',
     loading: '載入中…',
@@ -996,5 +998,17 @@ export default {
     showMoreEvents: {
       other: '顯示其餘 {{count}} 個活動',
     },
+    newEvent: '新活動',
+    teamOutOfOffice: '團隊外出',
+    expandGroup: '展開{{name}}',
+    collapseGroup: '收合{{name}}',
+    configureTeam: '設定',
+    configureTeamCalendars: '設定團隊行事曆',
+    searchTeammates: '搜尋團隊成員',
+    teamUpcoming: '即將到來的活動',
+    noSharedTimeOff: '未來 90 天內沒有共享的外出安排',
+    timeOffLoadFailed: '無法載入外出安排',
+    selectAll: '全選',
+    reset: '重設',
   },
 } satisfies PartialDictionary;

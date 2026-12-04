@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: 'Fokus ke panel kiri',
   },
   common: {
+    showMore: 'Tampilkan lebih banyak',
+    showLess: 'Tampilkan lebih sedikit',
     cancel: 'Batal',
     close: 'Tutup',
     loading: 'Memuat…',
@@ -1030,5 +1032,18 @@ export default {
     showMoreEvents: {
       other: 'Tampilkan {{count}} acara lainnya',
     },
+    newEvent: 'Acara baru',
+    teamOutOfOffice: 'Ketidakhadiran tim',
+    expandGroup: 'Luaskan {{name}}',
+    collapseGroup: 'Ciutkan {{name}}',
+    configureTeam: 'Konfigurasi',
+    configureTeamCalendars: 'Konfigurasi kalender tim',
+    searchTeammates: 'Cari rekan tim',
+    teamUpcoming: 'Acara mendatang',
+    noSharedTimeOff:
+      'Tidak ada ketidakhadiran yang dibagikan dalam 90 hari ke depan',
+    timeOffLoadFailed: 'Tidak dapat memuat ketidakhadiran',
+    selectAll: 'Pilih semua',
+    reset: 'Atur ulang',
   },
 } satisfies PartialDictionary;

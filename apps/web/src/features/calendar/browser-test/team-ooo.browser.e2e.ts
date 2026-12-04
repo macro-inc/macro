@@ -106,7 +106,9 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(detailsRow).toContainText('Hiking trip');
     await expect(busyRow).toBeVisible();
     await expect(busyRow).not.toContainText('Out of office');
-    await expect(page.getByRole('button')).toHaveCount(2);
+    await expect(
+      page.getByRole('button').filter({ hasNotText: 'My meeting' })
+    ).toHaveCount(2);
 
     reloading = true;
     await page.evaluate(() =>
@@ -174,10 +176,12 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(series).toContainText('Wed, Jan 2');
     await expect(series).toContainText('Weekly on Wednesday');
     const tripRow = page.getByRole('button', { name: /Olive Open/ });
-    await expect(tripRow).toContainText('Jan 7 – Jan 9');
+    await expect(tripRow).toContainText('Jan 7 – 9');
     await expect(tripRow).toContainText('Hiking trip');
     await expect(tripRow).not.toContainText('Weekly');
-    await expect(page.getByRole('button')).toHaveCount(2);
+    await expect(
+      page.getByRole('button').filter({ hasNotText: 'My meeting' })
+    ).toHaveCount(2);
 
     await series.click();
     await expect(series).toHaveAttribute('aria-current', 'true');
@@ -235,7 +239,9 @@ test.describe('team out of office in the calendar sidebar', () => {
     }
     await expect(series).toContainText('Jan 9');
     await expect(series).toContainText('Weekly on Wednesday');
-    await expect(page.getByRole('button')).toHaveCount(1);
+    await expect(
+      page.getByRole('button').filter({ hasNotText: 'My meeting' })
+    ).toHaveCount(1);
   });
 
   // Class cal-team-ooo-overlay: when this fails, a web build that goes live
@@ -280,5 +286,294 @@ test.describe('team out of office in the calendar sidebar', () => {
 
     await expect(page.getByText("Couldn't load time off")).toBeVisible();
     await expect(page.getByText(/No shared time off/)).toBeHidden();
+  });
+});
+
+// Twelve trips, two more than the list shows before it is opened: the first
+// on Friday 4 January 2030 alone, the second on 7 and 8 January.
+const TRIPS: Absence[] = Array.from({ length: 12 }, (_, index) => ({
+  eventId: `event-trip-${index}`,
+  ownerId: SHARES_DETAILS,
+  title: `Trip ${index + 1}`,
+  inDays: 2 + index * 3,
+  days: index === 0 ? 1 : 2,
+}));
+
+const TOGGLE_WORDINGS = [
+  {
+    locale: 'en-US',
+    more: '+2 more',
+    less: 'Show less',
+    oneDay: 'Fri, Jan 4',
+    twoDays: 'Jan 7 – 8',
+    empty: 'No shared time off in the next 90 days',
+    failed: "Couldn't load time off",
+  },
+  {
+    locale: 'de-DE',
+    more: '+2 weitere',
+    less: 'Weniger anzeigen',
+    oneDay: 'Fr., 4. Jan.',
+    twoDays: '7.–8. Jan.',
+    empty: 'Keine geteilten Abwesenheiten in den nächsten 90 Tagen',
+    failed: 'Abwesenheiten konnten nicht geladen werden',
+  },
+  {
+    locale: 'ja-JP',
+    more: '他2件',
+    less: '表示を減らす',
+    oneDay: '1月4日(金)',
+    twoDays: '01/07～01/08',
+    empty: '今後90日間に共有された不在はありません',
+    failed: '不在情報を読み込めませんでした',
+  },
+];
+
+/** The date a time-off row shows, its spaces made plain. */
+async function rowDate(page: Page, title: string) {
+  const text = await page
+    .getByRole('button', { name: new RegExp(`${title}$`) })
+    .locator('span.shrink-0.text-ink-muted')
+    .textContent();
+  return text?.replace(/\s+/g, ' ');
+}
+
+for (const wording of TOGGLE_WORDINGS) {
+  test.describe(`a long list of time off in ${wording.locale}`, () => {
+    test.use({ locale: wording.locale });
+
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(NOW);
+    });
+
+    // Class web-cal-interface-language: when this fails, the control that
+    // shows the rest of a long time-off list, and the one that hides it
+    // again, read in English whatever the interface language.
+    test('shows the rest, and less again, in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) => route.fulfill(absences(TRIPS)));
+      await openFixture(page, '/team-ooo.html');
+      const trips = page.getByRole('button', { name: /Trip \d+/ });
+      const more = page.getByRole('button', {
+        name: wording.more,
+        exact: true,
+      });
+      const less = page.getByRole('button', {
+        name: wording.less,
+        exact: true,
+      });
+
+      await expect(trips).toHaveCount(10);
+      await expect.poll(() => rowDate(page, 'Trip 1')).toBe(wording.oneDay);
+      await expect.poll(() => rowDate(page, 'Trip 2')).toBe(wording.twoDays);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await more.click();
+      await expect(trips).toHaveCount(12);
+      await expect(less).toHaveAttribute('aria-expanded', 'true');
+
+      await page.keyboard.press('Enter');
+      await expect(trips).toHaveCount(10);
+      await expect(more).toBeFocused();
+    });
+
+    // Class web-cal-interface-language: when this fails, a teammate list
+    // with no time off says so in English whatever the interface language.
+    test('says there is no time off in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) => route.fulfill(absences([])));
+      await openFixture(page, '/team-ooo.html');
+      await expect(
+        page.getByText(wording.empty, { exact: true })
+      ).toBeVisible();
+    });
+
+    // Class web-cal-interface-language: when this fails, a time-off list
+    // that failed to load says so in English whatever the interface
+    // language.
+    test('says the list failed to load in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) =>
+        route.fulfill({ status: 500, json: { message: 'unavailable' } })
+      );
+      await openFixture(page, '/team-ooo.html');
+      await expect(page.getByRole('alert')).toHaveText(wording.failed);
+    });
+  });
+}
+
+/** How long team calendar data may stand without a refresh renewing it. */
+const LEASE_MS = 60_000;
+/** How often the team's absences refresh while the page is visible. */
+const POLL_MS = 30_000;
+
+const setPageVisible = (page: Page, visible: boolean) =>
+  page.evaluate((shown) => window.pageFixture.setVisible(shown), visible);
+
+const openDetails = (page: Page) =>
+  page.getByRole('status', { name: 'Open details' });
+
+/**
+ * Opens a teammate's card, hides the page until the data lease runs out and
+ * closes it, and returns the card's row.
+ */
+async function closeCardWhileHidden(page: Page) {
+  await openFixture(page, '/team-ooo.html');
+  const detailsRow = page.getByRole('button', { name: /Olive Open/ });
+  await detailsRow.click();
+  await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+  await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
+  await setPageVisible(page, false);
+  await page.clock.fastForward(LEASE_MS + 1_000);
+  await expect(detailsRow).toBeHidden();
+  await expect(openDetails(page)).toBeEmpty();
+  return detailsRow;
+}
+
+test.describe('a teammate card the data lease closed while the page was hidden', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: NOW });
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a teammate's open card is
+  // gone for good after the tab sat in the background for a minute.
+  test('reopens once the page is visible and the refreshed list shows it', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    await page.route(OOO_ROUTE, (route) =>
+      route.fulfill(absences(TEAM_ABSENCES))
+    );
+    const detailsRow = await closeCardWhileHidden(page);
+
+    await setPageVisible(page, true);
+    await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a card opened from a
+  // repeating absence's row is gone for good after the tab sat in the
+  // background, because the row stands for the series, not the occurrence.
+  test('reopens on its row a weekly absence the series row opened', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    const weekly = Array.from({ length: 13 }, (_, week) => ({
+      eventId: 'event-weekly',
+      ownerId: SHARES_DETAILS,
+      title: 'Day off',
+      inDays: week * 7,
+      days: 1,
+      series: true as const,
+      recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=WE'],
+    }));
+    await page.route(OOO_ROUTE, (route) => route.fulfill(absences(weekly)));
+    await openFixture(page, '/team-ooo.html');
+    const series = page.getByRole('button', { name: /Olive Open/ });
+    await expect(series).toHaveCount(1);
+    await series.click();
+    await expect(openDetails(page)).toHaveText('Olive Open: Day off');
+
+    await setPageVisible(page, false);
+    await page.clock.fastForward(LEASE_MS + 1_000);
+    await expect(series).toBeHidden();
+    await expect(openDetails(page)).toBeEmpty();
+
+    await setPageVisible(page, true);
+    await expect(series).toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toHaveText('Olive Open: Day off');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a sync in a background tab
+  // spends the reopen before the person comes back, and the card stays shut.
+  test('waits through a sync while the page is hidden, then reopens once it is visible', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    let answered = 0;
+    await page.route(OOO_ROUTE, (route) => {
+      answered += 1;
+      return route.fulfill(absences(TEAM_ABSENCES));
+    });
+    const detailsRow = await closeCardWhileHidden(page);
+
+    const before = answered;
+    await page.evaluate(() =>
+      window.calendarFixture.refreshCalendar({
+        event: 'synced',
+        link_id: 'link-unrelated',
+        team_ooo_changed: false,
+      })
+    );
+    await expect.poll(() => answered).toBeGreaterThan(before);
+    await page.waitForLoadState('networkidle');
+    await expect(openDetails(page)).toBeEmpty();
+
+    await setPageVisible(page, true);
+    await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a card reopens for a
+  // teammate who stopped sharing, or pops open later when they share again.
+  test('stays closed when the refreshed list no longer has it, even once it is back', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    let current = TEAM_ABSENCES;
+    await page.route(OOO_ROUTE, (route) => route.fulfill(absences(current)));
+    const detailsRow = await closeCardWhileHidden(page);
+
+    current = TEAM_ABSENCES.filter(
+      (absence) => absence.ownerId !== SHARES_DETAILS
+    );
+    await setPageVisible(page, true);
+    await expect(
+      page.getByRole('button', { name: /Blake Busy/ })
+    ).toBeVisible();
+    await expect(detailsRow).toBeHidden();
+
+    current = TEAM_ABSENCES;
+    await page.clock.fastForward(POLL_MS);
+    await expect(detailsRow).toBeVisible();
+    await expect(detailsRow).not.toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toBeEmpty();
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a teammate's card the lease
+  // closed takes over from what the person opened after coming back.
+  test('stays closed when the person opens something else before the list is back', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    let holding = false;
+    const held: Route[] = [];
+    let firstHeld: (() => void) | undefined;
+    const refreshHeld = new Promise<void>((resolve) => {
+      firstHeld = resolve;
+    });
+    await page.route(OOO_ROUTE, async (route) => {
+      if (!holding) return route.fulfill(absences(TEAM_ABSENCES));
+      held.push(route);
+      firstHeld?.();
+    });
+    const detailsRow = await closeCardWhileHidden(page);
+
+    holding = true;
+    await setPageVisible(page, true);
+    await refreshHeld;
+    const myMeeting = page.getByRole('button', { name: 'My meeting' });
+    await myMeeting.click();
+    holding = false;
+    for (const route of held) await route.fulfill(absences(TEAM_ABSENCES));
+
+    await expect(detailsRow).toBeVisible();
+    await expect(detailsRow).not.toHaveAttribute('aria-current', 'true');
+    await expect(myMeeting).toHaveAttribute('aria-current', 'true');
   });
 });

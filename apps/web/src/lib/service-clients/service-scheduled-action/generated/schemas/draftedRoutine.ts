@@ -11,6 +11,7 @@ import type { DraftCreated } from './draftCreated';
 import type { DraftedRoutineTrigger } from './draftedRoutineTrigger';
 import type { EntityAppearance } from './entityAppearance';
 import type { RoutineStep } from './routineStep';
+import type { RoutineSubRoutine } from './routineSubRoutine';
 import type { StepProblem } from './stepProblem';
 
 /**
@@ -35,5 +36,8 @@ connects each one, or removes it, before saving. */
   /** What it does, in the shape a routine's task holds steps, each code
 step named as saving names it. */
   steps: RoutineStep[];
+  /** The routines each run spawns, defined on it as its task's
+`sub_routines` holds them, each code step named as saving names it. */
+  subRoutines?: RoutineSubRoutine[];
   trigger?: DraftedRoutineTrigger;
 }

@@ -12,7 +12,7 @@ use crate::api::search::email_operators::{
     EmailQuery, QueryClock, apply_email_operators, reported_filters, time_zone,
 };
 use crate::api::search::search_operators::{
-    SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
+    SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators, is_or,
     leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::search::simple::{simple_channel, simple_chat};
@@ -429,14 +429,63 @@ fn read_query(
 
 impl ReadQuery {
     /// The text names are matched with: the query as typed, or the words
-    /// left once typed operators or a minus took any out.
+    /// left once typed operators or a minus took any out, with each `OR`
+    /// that stood between two of them, since a chat's or a company's name
+    /// holds the words as one phrase (`postgres or mysql`).
     fn name_search_term(&self, query: &str) -> String {
         if self.typed.operators > 0 || !self.excluded_terms.is_empty() {
-            self.terms.join(" ")
+            with_ors_between(&split_search_terms(&[query.to_string()]), &self.terms).join(" ")
         } else {
             query.to_string()
         }
     }
+}
+
+/// `terms`, the words read from `typed` in its order, with each `OR` that
+/// stood between two of them put back, past any term without a letter or
+/// digit, which the reader drops; `terms` alone when they can't be
+/// found in `typed` in that order (cut to length).
+fn with_ors_between(typed: &[String], terms: &[String]) -> Vec<String> {
+    let mut words = Vec::with_capacity(terms.len());
+    let mut ors = Vec::new();
+    let mut next = terms.iter().peekable();
+    let mut after_word = false;
+    for token in typed {
+        if next.next_if(|term| *term == token).is_some() {
+            if after_word {
+                words.append(&mut ors);
+            }
+            words.push(token.clone());
+            after_word = true;
+        } else if after_word && is_or(token) {
+            ors.push(token.clone());
+        } else if token.chars().any(char::is_alphanumeric) {
+            after_word = false;
+            ors.clear();
+        }
+    }
+    if next.peek().is_some() {
+        return terms.to_vec();
+    }
+    words
+}
+
+/// `name_term` without its `OR` words, unless no other word with a letter or
+/// digit is left: a channel's name is matched word by word, and `OR` is no
+/// word to find.
+fn channel_name_search_term(name_term: &str) -> String {
+    let words: Vec<&str> = name_term.split_whitespace().collect();
+    if !words
+        .iter()
+        .any(|word| !is_or(word) && word.chars().any(char::is_alphanumeric))
+    {
+        return name_term.to_string();
+    }
+    words
+        .into_iter()
+        .filter(|word| !is_or(word))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Each text condition in `filters` cut to [`MAX_TERM_CHARS`].
@@ -1341,7 +1390,7 @@ async fn search_unified_sources(
                         &ctx.db,
                         &user_id,
                         &channel_filters,
-                        name_search_term.clone(),
+                        channel_name_search_term(&name_search_term),
                         &excluded_terms,
                         match_type == MatchType::Exact,
                         page_size,

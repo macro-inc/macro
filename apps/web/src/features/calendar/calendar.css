@@ -1117,6 +1117,61 @@ html[data-touch-device="true"] .calendar-view-content {
 	color: var(--fc-event-text-color);
 }
 
+/* A task's time on the grid. Planned time is set aside, not taken: the
+   surface with a thin outline. Logged time is the same shape in a quiet
+   tint, and a planned block that passed unlogged fades to a dashed outline
+   with no fill. The timer's red edges a block while it times it. */
+.calendar-view .fc .fc-event.calendar-task-session,
+.calendar-agenda-session {
+	--fc-event-bg-color: var(--color-surface);
+	--fc-event-border-color: var(--color-ink-extra-muted);
+	--fc-event-text-color: var(--color-ink);
+	font-size: var(--text-xs);
+	line-height: var(--text-xs--line-height);
+}
+
+.calendar-agenda-session {
+	border-color: var(--fc-event-border-color);
+	background-color: var(--fc-event-bg-color);
+	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session-logged,
+.calendar-agenda-session[data-session-kind="logged"] {
+	--fc-event-bg-color: var(--color-accent-bg);
+	--fc-event-border-color: var(--color-accent-bg);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session-missed,
+.calendar-agenda-session[data-session-kind="missed"] {
+	--fc-event-bg-color: transparent;
+	--fc-event-text-color: var(--color-ink-muted);
+	border-style: dashed;
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-timing]),
+.calendar-agenda-session[data-timing] {
+	--fc-event-border-color: var(--color-failure);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
+.calendar-agenda-session[data-completed] {
+	--fc-event-text-color: var(--color-ink-muted);
+}
+
+@media (hover: hover) {
+	.calendar-view .fc .fc-event.calendar-task-session:hover {
+		filter: none;
+		background-image: linear-gradient(var(--color-hover), var(--color-hover));
+	}
+}
+
+.calendar-view .fc .fc-event.calendar-task-session > .fc-event-main {
+	width: 100%;
+	min-width: 0;
+	color: var(--fc-event-text-color);
+}
+
 .calendar-view .fc .calendar-more-link-content {
 	display: inline-flex;
 	align-items: center;

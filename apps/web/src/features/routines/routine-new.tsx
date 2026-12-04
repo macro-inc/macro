@@ -1,5 +1,7 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
+import { enableEntityAppearance } from '@core/constant/featureFlags';
 import { createSignal, onCleanup, Show } from 'solid-js';
 import type { RoutineDraftStorage } from './context/routine-sources';
 import type { ScheduleDraft } from './core/draft';
@@ -19,6 +21,7 @@ import { onRoutineDraftStarted } from './routine-draft-start';
 import { RoutineExecutionPicker } from './routine-execution-picker';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { createRoutineStepAuthor } from './routine-step-author';
+import { useChangeSubRoutineIcon } from './routine-sub-routine-icon';
 import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineNewView } from './views/routine-new';
@@ -30,6 +33,8 @@ export function RoutineNew(props: {
 }) {
   const source = createRoutineCreatorSource();
   const hasPaidAccess = useHasPaidAccess();
+  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const changeSubRoutineIcon = useChangeSubRoutineIcon();
   // Each start remounts the page, so its editors take the new draft.
   const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>({});
   onCleanup(onRoutineDraftStarted((draft) => setStart({ draft })));
@@ -63,6 +68,11 @@ export function RoutineNew(props: {
               ConnectApp: RoutineConnectApp,
               createConnectedApps: createRoutineConnectedApps,
               createStepAuthor: createRoutineStepAuthor,
+              get changeSubRoutineIcon() {
+                return appearanceFlag().enabled
+                  ? changeSubRoutineIcon
+                  : undefined;
+              },
             }}
             onCreated={props.onCreated}
             onCancel={props.onCancel}

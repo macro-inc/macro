@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: 'โฟกัสแผงด้านซ้าย',
   },
   common: {
+    showMore: 'แสดงเพิ่มเติม',
+    showLess: 'แสดงน้อยลง',
     cancel: 'ยกเลิก',
     close: 'ปิด',
     loading: 'กำลังโหลด…',
@@ -1002,5 +1004,17 @@ export default {
     showMoreEvents: {
       other: 'แสดงกิจกรรมอีก {{count}} รายการ',
     },
+    newEvent: 'กิจกรรมใหม่',
+    teamOutOfOffice: 'ทีมที่ไม่อยู่ที่ทำงาน',
+    expandGroup: 'ขยาย {{name}}',
+    collapseGroup: 'ยุบ {{name}}',
+    configureTeam: 'กำหนดค่า',
+    configureTeamCalendars: 'กำหนดค่าปฏิทินทีม',
+    searchTeammates: 'ค้นหาเพื่อนร่วมทีม',
+    teamUpcoming: 'กิจกรรมที่จะมาถึง',
+    noSharedTimeOff: 'ไม่มีการไม่อยู่ที่แชร์ใน 90 วันข้างหน้า',
+    timeOffLoadFailed: 'โหลดข้อมูลการไม่อยู่ไม่ได้',
+    selectAll: 'เลือกทั้งหมด',
+    reset: 'รีเซ็ต',
   },
 } satisfies PartialDictionary;

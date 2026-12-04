@@ -638,6 +638,52 @@ windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
 shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
+With `enable-time-tracking` too (`useCalendarSessionsFlag`, which also gates B on a
+Tasks row and the planned-time blocks below), the desktop slot popover for a new timed event offers a
+**Task** choice beside Event and Out of office (`ComposerKind`, through
+`ComposerTaskTabContext` from `CalendarDesktopPlacement`; phone and agent
+composers have none, and an all-day draft or an edit hides it). It keeps the
+popover and its size: the title becomes a task search (the typed title seeds
+it and comes back from it, and stays in the draft meanwhile, so closing asks
+before discarding it), my open tasks list first, soonest due, then the other open
+tasks the app's task search finds (`useComposerTaskSearch`; a read that fails
+with nothing listed offers the sidebar's retry), above the slot's time and
+Cancel / **Plan**. Arrow keys move through the tasks from the search,
+Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
+and closes the popover, Escape closes it as before, a slot that can't be planned
+(ended, over 24 hours, more than a year ahead) says why with Plan off, and a
+refused plan shows its reason in the popover. Focus moves to the search when
+the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
+task (see Planned time in the tasks walkthrough).
+
+With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
+(not phone Month) and Agenda window mounts `CalendarSessions`
+(`calendar-view/views/calendar-sessions.tsx`) inside a `TimeTrackingProvider`. It
+reads the viewer's planned sessions and logged time on tasks through time
+tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
+blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
+`task-logged:<id>`): planned outlined, logged tinted, and a planned block that
+ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
+`Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
+snapped to 30 minutes, with no dialog; all-day and Month drops are refused
+(`selectAllow`, since a `create: false` drag never reaches `eventAllow`), and a
+page that can't plan refuses the row (`dropAccept`). A planned or missed block of
+an open task moves by drag (long press on touch), resizes by its edges, and
+Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
+block's circle completes its task, and a closed task's sessions that have not
+started are hidden. Clicking
+a block opens a popover (a sheet on a phone): the task title, which opens it as a
+due flag's does, its time, Start timer (or the running count with Stop), `Log
+<length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
+while one of its sessions in the next 28 days has not ended. Start timer on a
+planned or missed block starts the task's timer from that session
+(`plannedSessionId`): the entry Stop saves replaces it, and the server's
+`plannedSessions` push redraws the block as logged. A server older than that
+field refuses it, and so does the server for a session gone since the page read
+it; the start then goes again without it (`running-timer.ts`).
+A server without the planned-session fields fails the reads: no blocks, and rows
+don't drag.
+
 Desktop `Booking links` is a persisted collapsible section below the Tasks section,
 or the mini calendar without it.
 Up to five active links appear with leading link icons and separate hover copy/edit
@@ -1093,7 +1139,10 @@ the event composer's calendar swatch and the agent's draft preview, all read thr
 `useCalendarSources`.
 The phone navigation drawer uses plain account captions and calendar rows rather
 than the old header-gear settings sheet. Visibility still writes the same
-browser-local calendar preferences. A long press on a calendar row opens its
+browser-local calendar preferences. Its Team section has the Out of office
+checkbox and Configure, which shows how many teammates are chosen and opens
+the teammate picker's phone sheet (`useTeamOooMemberChoice`, shared with the
+desktop sidebar). A long press on a calendar row opens its
 options, whose Color row is the same picker and saves the same account color as
 the sidebar's dot (Reset is offered once the account holds a color for it). The separate Settings page contains display
 preferences, account consent actions, availability hours and busy calendars, next
@@ -1596,6 +1645,9 @@ controls are disabled while saving. The controls overlay the canvas without a
 separate header bar, divider, or reserved header height.
 Edit mode places outlined Display name and Introduction inputs where guests see
 the heading and description.
+A page never named (blank, or the old default `My calendar`) opens with the
+owner's name, or the team's on a team page, and guests see the same; clearing
+Display name and saving brings it back. An owner with no name shows no heading.
 The outlines sit four pixels outside the text boxes, adding visual padding without
 changing text positions or moving the meeting cards. Introduction grows with its
 text and uses the preview's typography. Preview mode removes the inputs, outlines,

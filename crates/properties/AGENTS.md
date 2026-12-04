@@ -69,7 +69,15 @@ events to the `macro.properties` Kafka topic.
   CRM rules (current membership, `crm_access`, hidden records for admins and
   owners only) and skip the owner lookup. Stage, Owner and Revenue are
   company-only (`is_property_applicable_to`); custom definitions are team-wide
-  and apply to both.
+  and apply to both. Deals live on pipeline entries now: every value mutator
+  refuses Stage, Owner and Revenue and a team's "Deal Stage" definition
+  (`is_team_deal_stage`: team-owned single-select text, as the copy reads it;
+  a team's own "Deal Stage" of another type is an ordinary property)
+  (`reject_company_deal_field`, for internal callers too), so the values
+  companies hold stay as copied until the cleanup release deletes them.
+  Removing an option of or deleting a "Deal Stage" value on anything but a
+  company (a contact that was given one) stays allowed: the cleanup compares
+  only company values.
   `inbound/axum_router/test/crm_contact_access.rs` exercises the HTTP routes
   against real CRM access.
 
@@ -104,7 +112,8 @@ events to the `macro.properties` Kafka topic.
   as written, whatever offset it was written with, and asks only when that
   changes the value. Its description, which every user sees, says to send
   midnight in the user's zone, which names the right day with the rollout
-  on or off. The import and the task date firings read the same port.
+  on or off. The import, the task date firings and project-template
+  application read the same port.
 
 ## Related
 

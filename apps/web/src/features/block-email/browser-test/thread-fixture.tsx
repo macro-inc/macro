@@ -7,9 +7,11 @@ import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvid
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
+  registerHotkey,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { EntityProvider } from '@entity';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -166,8 +168,26 @@ function Thread(props: { thread: Accessor<EmailThread> } & FixtureOptions) {
         }}
         host={{
           focusContainer: () => frame?.focus({ preventScroll: true }),
-          registerKeyboard: (handlers) =>
-            registerEmailHotkeys(scopeId, handlers),
+          registerKeyboard: (handlers) => {
+            registerEmailHotkeys(scopeId, handlers);
+            // Enter and Escape on the thread, as `EmailBlockAdapter` registers them.
+            registerHotkey({
+              hotkey: 'enter',
+              scopeId,
+              description: 'Reply all to message',
+              keyDownHandler: handlers.activate,
+              hotkeyToken: TOKENS.block.focus,
+              hide: true,
+            });
+            registerHotkey({
+              hotkey: 'escape',
+              scopeId,
+              description: 'Collapse or unselect message',
+              keyDownHandler: handlers.cancel,
+              hotkeyToken: TOKENS.email.cancelReply,
+              hide: true,
+            });
+          },
         }}
         header={
           <div class="flex shrink-0 items-center gap-2 p-2">

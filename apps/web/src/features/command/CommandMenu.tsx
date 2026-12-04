@@ -65,6 +65,7 @@ import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
+import { destinationTakesKeyboard } from './destination-takes-keyboard';
 import { createCommandResultOpener } from './open-command-result';
 import { useCommandServiceSearch } from './queries/service-search';
 import { trackCommandUsage } from './recency';
@@ -171,7 +172,7 @@ export function CommandMenu() {
             (!isGithubPrEntity(item.data) || USE_MACRO_PR_SUMMARY_BLOCK)))
     );
     if (
-      isSearchItem(item) ||
+      destinationTakesKeyboard(item) ||
       isAskAiItem(item) ||
       isUserItem(item) ||
       item.kind === 'new-project' ||
@@ -299,9 +300,9 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   onCleanup(() => {
     disposed = true;
   });
-  const finish = () => {
+  const finish = (result?: { takesKeyboard?: boolean }) => {
     props.onHint?.();
-    CommandState.close();
+    CommandState.close({ returnFocus: !result?.takesKeyboard });
   };
   const searchMenu = () => (
     <CommandSearchMenu
@@ -332,7 +333,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
                 if (!text.trim()) setExpanded(false);
               }}
               onComplete={finish}
-              onNavigate={finish}
+              onNavigate={() => finish()}
             />
           </Suspense>
         </CommandComposerMenu>
@@ -655,7 +656,7 @@ function CommandSearchMenu(
       if (CommandState.commandScopeCommands().length > 0) {
         setActiveScope(hotkeyScope);
       }
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       runCommand(command);
       return;
@@ -669,7 +670,7 @@ function CommandSearchMenu(
     }
 
     if (openResult(item, openInNewSplit)) {
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       return;
     }

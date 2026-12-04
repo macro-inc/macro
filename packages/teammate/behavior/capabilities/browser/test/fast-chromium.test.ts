@@ -63,6 +63,7 @@ beforeAll(async () => {
     downloads: join(profile, 'downloads'),
     snapshots: join(profile, 'snapshots'),
     join,
+    captureScreen: () => Promise.reject(new Error('no screen in this test')),
   });
 });
 

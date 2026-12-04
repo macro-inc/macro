@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: 'Chuyển đến khung bên trái',
   },
   common: {
+    showMore: 'Xem thêm',
+    showLess: 'Thu gọn',
     cancel: 'Hủy',
     close: 'Đóng',
     loading: 'Đang tải…',
@@ -1024,5 +1026,17 @@ export default {
     showMoreEvents: {
       other: 'Hiển thị thêm {{count}} sự kiện',
     },
+    newEvent: 'Sự kiện mới',
+    teamOutOfOffice: 'Lịch vắng mặt của nhóm',
+    expandGroup: 'Mở rộng {{name}}',
+    collapseGroup: 'Thu gọn {{name}}',
+    configureTeam: 'Cấu hình',
+    configureTeamCalendars: 'Cấu hình lịch nhóm',
+    searchTeammates: 'Tìm đồng đội',
+    teamUpcoming: 'Sự kiện sắp tới',
+    noSharedTimeOff: 'Không có lịch vắng mặt được chia sẻ trong 90 ngày tới',
+    timeOffLoadFailed: 'Không thể tải lịch vắng mặt',
+    selectAll: 'Chọn tất cả',
+    reset: 'Đặt lại',
   },
 } satisfies PartialDictionary;

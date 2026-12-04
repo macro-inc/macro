@@ -362,6 +362,51 @@ each run.
   keyed, outcome `created`/`updated`/`refused_cap`/`refused_limit`/
   `refused_nul`/`refused_owner_identity`), `routine.follow_parent`,
   `routine.detach`.
+  Sub-routines a routine defines (`routine_program`'s `sub_routines`) are
+  spawned by `POST /scheduled-actions/spawn` (`spawn_from_definition`, the
+  SDK's `macro.routines.spawn` and a code step's `subRoutines.<id>.spawn`),
+  proven by the run's credential as a create is (else 400
+  `SpawnOutsideRun`). It reads the definition from the top-level parent
+  (a sub-routine spawns siblings), checks the inputs (`Spawn`), and creates
+  the sub-routine through the same path: its name, description and look are
+  the definition's, its trigger the definition's (`definition_trigger`: a
+  `once` at the spawn's `at`, else `after_minutes` from now; a spawn
+  records its run in the child's `created_by_run_id`: in the update that
+  writes the child's new configuration (`update_action`'s `spawned_by`, so
+  a retry never reads a new firing under another run), or, when the spawn
+  changes nothing else, alone with `record_spawning_run`, which writes no
+  revision; run history lists the child under that run), so a keyed spawn from
+  the run that last spawned it, a retried step, keeps its once firing,
+  `retried_firing`, also when it lost the key to a racing create; a keyed
+  inline create leaves the column alone)
+  unless the spawn gives one, and its task the definition's steps carrying the parent's
+  `sdk`, which `checked_task` takes as already checked when it is the
+  current version, so a spawn that creates type-checks only when the
+  parent's code was checked against an older version; a keyed
+  spawn replacing a child whose code differs (its parent was edited since)
+  is checked again by `replace_one`, as any edit is. It never inherits
+  `dangerously_operate_as_user`. Saving checks each definition's code with
+  the routine's (problems name the sub-routine, `CodeStepCheck::sub_routine`),
+  its agent and apps (`TargetValidation`), and its schedule and look
+  (`check_definitions`, 400 `InvalidSubRoutine`); a code upgrade rewrites a
+  definition's failing steps too. A run passes `inputs` and the definition
+  ids to code (`run_context`), and an Ask AI step is told the inputs. A
+  keyed spawn or create replaces the task whole, so it never keeps inputs
+  its definition dropped; an edit (`update_action`) that leaves `inputs` out
+  keeps the stored ones (`keep_inputs`, which stores an explicit `[]` as no
+  inputs), while one that leaves out a parent's
+  `sub_routines` is refused 409 (`ExplicitSubRoutinesRequired`). Span:
+  `routine.spawn` (definition id once it names a definition, parent and
+  run once the run is proven, keyed, outcome). Old replicas reject a task
+  holding `sub_routines` or `inputs` (`deny_unknown_fields`), so writing
+  either waits for the owner's `enable-routine-sub-routines` flag
+  (`SUB_ROUTINES_FLAG`, `check_sub_routines`, 400 `SubRoutinesDisabled`; on
+  without the flag, or when PostHog can't be read, only on a local stack): a save, check or keyed replace
+  that brings them to a task without them is refused, an edit of a routine
+  whose stored task decodes to a program holding them is not (an unread
+  field on a single agent task doesn't count), and `named_steps` drops empty
+  lists so a routine without them is stored as before. Turn the flag on only
+  once every replica runs this code.
 - `src/domain/code_upgrade.rs`: before a run uses code checked against an
   older version (SDK or `StepContext`), it is checked again, and rewritten by
   a model only if that fails (once per routine and version,
@@ -545,10 +590,13 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   dates are never kept, so those properties only support any-change filters.
 - PostgreSQL text and `jsonb` can't hold U+0000. Saving and a sub-routine
   key refuse a routine holding one with a 400 `NulCharacter`, and checking
-  reports the same problem (`domain/nul_characters.rs`). The answer names
-  the place by structure (step number, a valid knob name, keys shaped like
-  field names) through `ActionPolicyError::for_caller`; the error's own text,
-  which spans record, names none.
+  reports the same problem (`domain/nul_characters.rs`); that covers the
+  sub-routine definitions a task holds and a spawn's input values, which
+  are saved as the spawned routine's task (outcome `refused_nul`). The
+  answer names the place by structure (step number, a valid knob or input
+  name, a valid sub-routine id, keys shaped like field names) through
+  `ActionPolicyError::for_caller`; the error's own text, which spans
+  record, names none.
   Configuration is never stripped: in code the character means something,
   and the escape `\u0000` written as text saves. A code upgrade's rewrite
   holding one pauses the routine without keeping the rewrite, and its kept

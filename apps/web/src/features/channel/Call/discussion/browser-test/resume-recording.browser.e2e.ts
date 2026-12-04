@@ -106,6 +106,8 @@ test('resume recording: the owner resumes recording from the stopped pill', asyn
   // It says so briefly, then goes back to the plain Recording pill.
   await expect(pill(page)).toHaveText('Recording resumed');
   await expect(stopPill(page)).toBeVisible();
+  // The closed confirm hands focus back to the pill that opened it.
+  if (!phone) await expect(pill(page)).toBeFocused();
   await shot(page, 'pill-after', project);
   await expect(pill(page)).toHaveText('Recording', { timeout: 10_000 });
 });
@@ -127,6 +129,8 @@ test('resume recording: the owner resumes recording from the More menu', async (
   await confirmResume(page);
 
   await expect(pill(page)).toHaveText('Recording resumed');
+  // The menu closed with the confirm's opening: focus goes back to its button.
+  await expect(moreButton(page)).toBeFocused();
   await moreButton(page).click();
   await expect(
     page.getByRole('menuitem', { name: 'Stop recording' })
@@ -496,4 +500,154 @@ for (const panel of [false, true]) {
     expect(await chip(page)).toEqual(before);
     expect(await chipOnTop(page)).toEqual([]);
   });
+}
+
+test('recording pill: the owner’s chip keeps its box while its stop and resume wait for the server', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await open(page, 'recording=owner&recordingLatency=2000');
+  await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+
+  for (const [target, confirm] of [
+    ['Recording stopped', 'Stop recording'],
+    ['Recording resumed', 'Resume'],
+  ] as const) {
+    if (phone) await pill(page).tap();
+    else await pill(page).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: confirm, exact: true })
+      .click();
+    await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(pill(page)).toHaveText(target);
+    const pending = await chip(page);
+    await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+    if (target === 'Recording stopped')
+      await shot(page, 'pending-stop', project);
+
+    await expect(pill(page)).not.toHaveAttribute('aria-busy', 'true', {
+      timeout: 10_000,
+    });
+    await expect(pill(page)).toHaveText(target);
+    const settled = await chip(page);
+    // The spinner takes the dot's place and size: nothing else moves.
+    expect({
+      x: pending.x,
+      y: pending.y,
+      width: pending.width,
+      height: pending.height,
+    }).toEqual({
+      x: settled.x,
+      y: settled.y,
+      width: settled.width,
+      height: settled.height,
+    });
+    expect(pending.frame).toEqual(settled.frame);
+    expect(pending.dot).toEqual(settled.dot);
+  }
+});
+
+for (const [width, height] of [
+  [360, 780],
+  [390, 844],
+] as const) {
+  test.describe(`${width} px wide`, () => {
+    test.use({ viewport: { width, height } });
+
+    test(`recording pill: the stopped chip covers no tile’s volume control on a ${width} px phone`, async ({
+      page,
+    }, testInfo) => {
+      const project = testInfo.project.name;
+      test.skip(project !== 'phone', 'Phone tiles always show their actions.');
+      await openStoppedAsOwner(page);
+      const volumes = page.locator(
+        '[data-call-tile] button[aria-label="Volume"]'
+      );
+      await expect(volumes.first()).toBeVisible();
+      // Two columns of tiles: the first's volume sits by the chip.
+      expect(await volumes.count()).toBeGreaterThanOrEqual(2);
+
+      const covered = await page.evaluate(() => {
+        const chip = document
+          .querySelector('[data-call-recording-indicator]')
+          ?.getBoundingClientRect();
+        if (!chip) throw new Error('no recording chip');
+        const buttons = document.querySelectorAll(
+          '[data-call-tile] button[aria-label="Volume"]'
+        );
+        return [...buttons].flatMap((button, index) => {
+          const box = button.getBoundingClientRect();
+          const overlaps =
+            box.left < chip.right &&
+            chip.left < box.right &&
+            box.top < chip.bottom &&
+            chip.top < box.bottom;
+          const hit = document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2
+          );
+          const reached = !!hit && button.contains(hit);
+          return overlaps || !reached
+            ? [{ index, overlaps, hit: hit?.outerHTML.slice(0, 120) }]
+            : [];
+        });
+      });
+      expect(covered).toEqual([]);
+      await shot(page, `chip-stopped-tiles-${width}`, project);
+    });
+  });
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  for (const role of ['owner', 'participant'] as const) {
+    test(`recording pill: the ${role}'s chip has an opaque backing in ${theme} mode, so nothing behind it shows through`, async ({
+      page,
+    }, testInfo) => {
+      await page.goto(
+        `${PATH}?count=3&chat=off&work=off&refresh=off&speaking=true&theme=${theme}&recording=${role}`
+      );
+      await page
+        .locator('main')
+        .waitFor({ state: 'attached', timeout: 60_000 });
+      await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+
+      const backing = await pill(page).evaluate((element) => {
+        const backing = element.closest('[data-call-recording-backing]');
+        if (!backing) throw new Error('the chip has no backing');
+        // The color as painted: its alpha whatever color space it is in.
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 1;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('no canvas');
+        context.fillStyle = getComputedStyle(backing).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        const box = element.getBoundingClientRect();
+        const backingBox = backing.getBoundingClientRect();
+        return {
+          alpha: context.getImageData(0, 0, 1, 1).data[3],
+          covers:
+            backingBox.left <= box.left &&
+            backingBox.top <= box.top &&
+            backingBox.right >= box.right &&
+            backingBox.bottom >= box.bottom,
+          sameBox:
+            Math.abs(backingBox.width - box.width) < 0.5 &&
+            Math.abs(backingBox.height - box.height) < 0.5,
+          radius:
+            getComputedStyle(backing).borderRadius ===
+            getComputedStyle(element).borderRadius,
+        };
+      });
+      expect(backing).toEqual({
+        alpha: 255,
+        covers: true,
+        sameBox: true,
+        radius: true,
+      });
+      await shot(page, `chip-backing-${role}-${theme}`, testInfo.project.name);
+    });
+  }
 }

@@ -86,6 +86,7 @@ const APP_DEFAULT_POOL = [
   'src/features/auth/useSsoLogin.test.ts',
   'src/features/calendar-view/calendar-view.test.tsx',
   'src/features/calendar-view/components/EventJoinRequests.test.tsx',
+  'src/features/calendar/components/CalendarGrid.test.tsx',
   'src/features/calendar/components/CalendarPagerContext.test.tsx',
   'src/features/crm/queries/pipeline-data.test.tsx',
   'src/features/tours/ViewTour.test.tsx',
