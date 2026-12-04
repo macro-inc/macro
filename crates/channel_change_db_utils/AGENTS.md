@@ -1,7 +1,5 @@
 # channel_change_db_utils
 
-## What it is
-
 Shared table ownership for channel change counters and their append-only log.
 These helpers let each domain append a change inside its own write transaction.
 
@@ -44,10 +42,5 @@ These helpers let each domain append a change inside its own write transaction.
   owner append message changes, counters locked in channel order. A removed
   channel's counter is swept by retention (`prune_orphaned_counters_in`), not
   by the trigger: deleting counters in cascade order could deadlock with an
-  activity batch
-  (`20261124030000_channel_change_log_cleanup.sql`).
+  activity batch (`20261124030000_channel_change_log_cleanup.sql`).
 - Read limits and retention cutoffs come from callers; do not add client policy here.
-
-## Related
-
-- Rules: `.agents/rules/rust/db.md`, `.agents/rules/rust/architecture.md`.

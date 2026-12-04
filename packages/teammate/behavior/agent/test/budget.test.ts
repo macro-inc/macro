@@ -3,12 +3,9 @@ import type { Agent, WakeContext, Woke } from '@macro-inc/muppet/core/agent';
 import { fixedClock, join, memoryDisk } from '../../context/test/fakes.ts';
 import {
   budgeted,
-  budgetNotice,
-  budgetRefused,
   type Caps,
   capped,
   capsOf,
-  creditsRefused,
   defaultCaps,
   fileCreditsTold,
   fileLedger,
@@ -21,11 +18,14 @@ const timeZone = 'America/New_York';
 const directory = '/agent/state/run/budget';
 const caps: Caps = { perRunUsd: 5, perDayUsd: 10 };
 
-/** Credits, and an owner who hears every line: for tests that don't look at them. */
-const quiet = (disk: ReturnType<typeof memoryDisk>) => ({
+/** Credits, and an owner who hears every line, into `told`. */
+const listening = (disk: ReturnType<typeof memoryDisk>, told: string[]) => ({
   credits: fileCreditsTold({ disk, join, directory }),
   owner: {
-    tell: async () => ({ outcome: 'sent' as const }),
+    tell: async (text: string) => {
+      told.push(text);
+      return { outcome: 'sent' as const };
+    },
     log: async () => undefined,
     trace: passthrough,
   },
@@ -52,6 +52,7 @@ const setup = (start = '2026-11-09T15:00:00Z') => {
   const ledger = fileLedger({ disk, join, directory });
   const record = recordSpend({ ledger, clock, timeZone });
   const woken: string[] = [];
+  const told: string[] = [];
   const inner: Agent = {
     wake: async ({ event }): Promise<Woke> => {
       woken.push(event.name);
@@ -64,9 +65,9 @@ const setup = (start = '2026-11-09T15:00:00Z') => {
     caps,
     clock,
     timeZone,
-    ...quiet(disk),
+    ...listening(disk, told),
   });
-  return { disk, clock, ledger, record, woken, agent };
+  return { disk, clock, ledger, record, woken, told, agent };
 };
 
 test('caps come from agent.json, or the documented defaults', () => {
@@ -115,7 +116,7 @@ test('every finished run is a line in the ledger for the owner’s day; a record
 });
 
 test('under the daily cap a wake goes through; at it, the wake is refused and the owner told once a day', async () => {
-  const { record, woken, agent, clock } = setup();
+  const { record, woken, told, agent, clock } = setup();
   expect(await agent.wake(wakeContext())).toEqual({
     kind: 'done',
     reply: 'ok',
@@ -130,18 +131,11 @@ test('under the daily cap a wake goes through; at it, the wake is refused and th
   const first = await agent.wake(wakeContext('schedules'));
   const second = await agent.wake(wakeContext());
   expect(woken).toEqual(['conversations', 'conversations']);
-  expect(first.kind).toBe('failed');
-  expect(second.kind).toBe('failed');
-  if (first.kind !== 'failed' || second.kind !== 'failed') return;
-  expect(first.error).toStartWith('budget');
-  expect(second.error).toStartWith('budget');
-  const notice = budgetNotice(first.error);
-  expect(notice).toContain('$10.00');
-  expect(notice).toContain('budgetUsdPerDay');
-  expect(budgetNotice(second.error)).toBeUndefined();
-  expect(budgetNotice('timed out')).toBeUndefined();
-  expect([first.error, second.error].every(budgetRefused)).toBe(true);
-  expect(budgetRefused('timed out')).toBe(false);
+  expect(first).toMatchObject({ kind: 'failed', reason: 'budget' });
+  expect(second).toMatchObject({ kind: 'failed', reason: 'budget' });
+  expect(told).toHaveLength(1);
+  expect(told[0]).toContain('$10.00');
+  expect(told[0]).toContain('budgetUsdPerDay');
 
   // The owner's next day starts with nothing spent.
   clock.advance(14 * 60 * 60_000);
@@ -155,41 +149,39 @@ test('the ledger and the notice survive a restart: a new process neither forgets
   const { disk, record, clock } = setup();
   await record({ event: 'conversations', result: 'success', cost_usd: 11 });
   const ledger = fileLedger({ disk, join, directory });
+  const told: string[] = [];
   const first = budgeted({
     agent: { wake: async () => ({ kind: 'done', reply: '' }) },
     ledger,
     caps,
     clock,
     timeZone,
-    ...quiet(disk),
+    ...listening(disk, told),
   });
-  const refused = await first.wake(wakeContext());
-  expect(refused.kind === 'failed' && budgetNotice(refused.error)).toBeTruthy();
+  expect(await first.wake(wakeContext())).toMatchObject({
+    kind: 'failed',
+    reason: 'budget',
+  });
   const again = budgeted({
     agent: { wake: async () => ({ kind: 'done', reply: '' }) },
     ledger: fileLedger({ disk, join, directory }),
     caps,
     clock,
     timeZone,
-    ...quiet(disk),
+    ...listening(disk, told),
   });
-  const later = await again.wake(wakeContext());
-  expect(later.kind).toBe('failed');
-  if (later.kind === 'failed')
-    expect(budgetNotice(later.error)).toBeUndefined();
+  expect(await again.wake(wakeContext())).toMatchObject({
+    kind: 'failed',
+    reason: 'budget',
+  });
+  expect(told).toHaveLength(1);
 });
 
 test('two wakes refused at once tell the owner once', async () => {
-  const { record, agent } = setup();
+  const { record, agent, told } = setup();
   await record({ event: 'conversations', result: 'success', cost_usd: 10 });
-  const both = await Promise.all([
-    agent.wake(wakeContext()),
-    agent.wake(wakeContext()),
-  ]);
-  const notices = both.flatMap((woke) =>
-    woke.kind === 'failed' ? [budgetNotice(woke.error)] : []
-  );
-  expect(notices.filter((notice) => notice !== undefined)).toHaveLength(1);
+  await Promise.all([agent.wake(wakeContext()), agent.wake(wakeContext())]);
+  expect(told).toHaveLength(1);
 });
 
 test('a ledger line that does not parse is skipped, not counted', async () => {
@@ -272,12 +264,11 @@ test('a wake that ends out of AI credits keeps the provider error, and the owner
   const first = await agent.wake(wakeContext());
   const second = await agent.wake(wakeContext());
   for (const woke of [first, second]) {
-    if (woke.kind !== 'failed') throw new Error('expected a failure');
-    expect(creditsRefused(woke.error)).toBe(true);
-    // The wake ran: not a budget refusal, and no notice of the daily cap.
-    expect(budgetRefused(woke.error)).toBe(false);
-    expect(budgetNotice(woke.error)).toBeUndefined();
-    expect(woke.error.endsWith(outOfCreditsWake)).toBe(true);
+    expect(woke).toEqual({
+      kind: 'failed',
+      reason: 'credits',
+      error: outOfCreditsWake,
+    });
   }
   expect(told).toEqual([outOfCreditsLine]);
   expect(spans.at(-1)).toEqual({ 'agent.credits.told': 'already' });
