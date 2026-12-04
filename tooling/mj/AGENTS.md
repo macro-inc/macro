@@ -30,8 +30,9 @@ cluster instead: a second `run::Executor` beside `LocalExecutor`.
 
 - Wrap a recipe line: `mj --name <dir>-<recipe> -- <command>`, after any
   `VAR=value` prefix. Names are stable keys (`[a-z0-9._-]`, ≤ 64), never built
-  from arguments. Wrap only build, check, lint, test and stack commands, not
-  dev servers or one-off tools.
+  from arguments. Wrap build, check, lint and test commands and `run_local` /
+  `stack` (one span for the whole stack session, its processes in the scope),
+  not dev servers or one-off tools.
 - New metric label: only values from a small fixed set; free text goes on the
   span (`Report::span`).
 

@@ -22,7 +22,7 @@ run_local *ARGS:
 
 # Run local binaries against shared dev resources (no local infra).
 run_dev *ARGS:
-  mj --name run-dev -- {{ xtask }} run-dev "$@"
+  {{ xtask }} run-dev "$@"
 
 # Give every team on a running local stack its Passwords vault (teams created after startup need this).
 #   just passwords_provision                      # default instance
