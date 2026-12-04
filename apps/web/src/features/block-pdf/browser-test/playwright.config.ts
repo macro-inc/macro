@@ -26,9 +26,21 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testMatch: 'find-focus.browser.e2e.ts',
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1300, height: 900 },
+        launchOptions: {
+          executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+        },
+      },
+    },
+    {
+      name: 'phone',
+      testMatch: 'find-bar-phone.browser.e2e.ts',
+      use: {
+        ...devices['iPhone 13'],
+        defaultBrowserType: 'chromium',
         launchOptions: {
           executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
         },

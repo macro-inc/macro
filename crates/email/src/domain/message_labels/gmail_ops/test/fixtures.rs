@@ -31,6 +31,7 @@ pub(super) struct State {
     pub turns: VecDeque<HashMap<Uuid, LabelWriteTurn>>,
     pub newer: Vec<NewerLabelWrites>,
     pub replies: VecDeque<Result<(), EmailApiError>>,
+    pub retry_delays: Vec<std::time::Duration>,
     settled: HashSet<Uuid>,
 }
 
@@ -259,7 +260,12 @@ impl GmailMailboxOperations for Fake {
 
 impl GmailOpsRetryQueue for Fake {
     type Err = FakeError;
-    async fn enqueue(&self, message: GmailOpsPubsubMessage) -> Result<(), Self::Err> {
+    async fn enqueue(
+        &self,
+        message: GmailOpsPubsubMessage,
+        delay: std::time::Duration,
+    ) -> Result<(), Self::Err> {
+        self.0.lock().unwrap().retry_delays.push(delay);
         self.record(
             "enqueue",
             Call::Retry(serde_json::to_string(&message).unwrap()),

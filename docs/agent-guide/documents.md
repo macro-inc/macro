@@ -3236,8 +3236,9 @@ updates live and shows each collaborator's caret with their name
   gives it. Read text back from another tab or after a download, not from
   the page.
 - Editors get a toolbar labelled `Document formatting`, docked full width
-  under the header (like the spreadsheet toolbar): `Undo`, `Redo`, the
-  `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
+  under the header (like the spreadsheet toolbar; on touch below the floating
+  header, as are the open error and the `.docx` PDF preview): `Undo`, `Redo`,
+  the `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
   `Underline`, `Strikethrough`, `Superscript`, `Subscript`, the `Text color`
   and `Highlight` menus (`[data-docx-menu="color"]`,
   `[data-docx-menu="highlight"]`), `Clear formatting`, `Bulleted list`,

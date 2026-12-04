@@ -653,7 +653,18 @@ recognizable draft reservations for recovery.
 GraphQL client in `service-storage/email-send.ts`. It keeps polling whatever
 `navigator.onLine` says, which native webviews can report as offline while the
 API is reachable; offline attempts back off. Per-attempt database leases
-coordinate tabs, with bounded concurrency across unrelated messages. A lost
+coordinate tabs, with bounded concurrency across unrelated messages. A reload,
+close or quit cancels the request in flight, and the server may drop it before
+recording the send. So each dispatcher claims under the page owner of
+`mutation-queue-owner.ts`, as the GraphQL mutation queue does: a live owner
+whose Web Lock the page holds while shown and lets go on `pagehide`. Another
+page asks for that lock, and once it is granted (the page was hidden or is
+gone) treats the claim as expired and retries at once instead of waiting out
+the 60 s lease. A hidden page hands its claims back unsent and claims nothing
+until it is shown again.
+Claims made without a live owner (before the lock is granted, without Web
+Locks, or by older builds) wait out their lease. Admission is serialized per
+attempt id, so a retry racing the first request cannot send twice. A lost
 response triggers a status read before resubmitting the identical attempt.
 A thread shows an approved send as sent before the provider confirms it, while
 the server still holds that message as a draft and refuses a reply to a draft.

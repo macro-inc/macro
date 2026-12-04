@@ -909,6 +909,33 @@ test.describe("a new event's Task tab", () => {
     expect(await planned(page)).toEqual([]);
   });
 
+  test('the arrow keys move through Event, Task and Out of office, keeping focus on the choices', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    const choice = (name: string) =>
+      kinds(composer).getByRole('radio', { name, exact: true });
+    await composer.getByLabel('Title').press('Tab');
+    await expect(choice('Event')).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(search(composer)).toBeVisible();
+    await expect(choice('Task')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(choice('Out of office')).toBeChecked();
+    await expect(choice('Out of office')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(choice('Task')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(composer.getByLabel('Title')).toBeVisible();
+    await expect(choice('Event')).toBeFocused();
+
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toBeFocused();
+    await chooseKind(composer, 'Out of office');
+    await expect(composer.getByLabel('Title')).toBeFocused();
+  });
+
   test('keeps a typed title unsaved while the Task tab is open', async ({
     page,
   }) => {
