@@ -297,9 +297,14 @@ still runs, and the prune then fails, which the tick logs.
   its own: a free account in its own name and address, the site's standard
   terms, its two-step sign-in. It chooses the facts a form asks of a person
   (a last name, birthday, gender) itself, keeps them in its identity and
-  gives the same answers after. It asks its owner only for what needs them
-  (money, a phone number, card or ID check, their own accounts, their things
-  that can't be undone), once, after trying another route, and carries on.
+  gives the same answers after. It confirms with its owner only before
+  the actions the charter's "When you need your owner" lists: paying or
+  entering card details, sending money, deleting an account or data, an
+  irreversible submission, sharing a secret, posting publicly, accepting
+  terms beyond its own sign-up, and writing first to someone outside its
+  team. It asks them only for what only
+  they have (a phone number, card or ID check, their own accounts), once,
+  after trying another route, and carries on.
 - **Blockers**: a reply in a blocker's thread resumes its task, and so does
   any message in a conversation where that is the only blocked task, with no
   model judging it: an unrelated ask runs the blocked task once first (open

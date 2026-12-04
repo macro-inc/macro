@@ -198,6 +198,10 @@ pub struct SettingsView {
     pub pause_on_rollback: bool,
     /// Whether computers with no channel of their own follow this one.
     pub is_default: bool,
+    /// Whether the channel rolls each newer release of its major as it is
+    /// released. Off when a request leaves it out.
+    #[serde(default)]
+    pub follow_newest: bool,
 }
 
 impl SettingsView {
@@ -206,6 +210,7 @@ impl SettingsView {
             batches: settings.batches.percents().to_vec(),
             pause_on_rollback: settings.pause_on_rollback,
             is_default: settings.is_default,
+            follow_newest: settings.follow_newest,
         }
     }
 
@@ -216,6 +221,7 @@ impl SettingsView {
             batches: BatchPlan::try_new(self.batches.clone()).map_err(bad_request)?,
             pause_on_rollback: self.pause_on_rollback,
             is_default: self.is_default,
+            follow_newest: self.follow_newest,
             ..stored.clone()
         })
     }

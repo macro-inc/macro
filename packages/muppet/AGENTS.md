@@ -80,9 +80,7 @@ in `packages/sdk`:
   for data another program produced.
 - Credentials: `envFileCredentials` over `parseEnvFile` (the enrollment's
   credentials file, read-only: the only source), and `withheldCredentials`
-  (names only, for a script's own process). `sopsCredentials` is deprecated
-  and unused, kept only because the API never loses a name; it goes at
-  muppet's next major.
+  (names only, for a script's own process).
 - The code-mode tools are `RunCapabilityScript` and `DescribeCapabilities`
   (`agents/code-tools.ts`): never Macro's own MCP tool names (`ExecuteCode`,
   `DescribeCodeTools`, `ReadCodeDocs`), which an agent may also be given. An
@@ -94,9 +92,10 @@ in `packages/sdk`:
   a change to an exported function is a breaking change for every agent.
 - `apiLevel` in `package.json` is the API an agent's code may rely on, and
   `api.json` records what each level exports (`core/test/api.test.ts` checks
-  it). The API only grows: a level keeps everything the one before had, so
-  code that needs a level runs on any image at or above it, and a removal is
-  never allowed. The snapshot holds names, not signatures: a changed signature
+  it). A released level's entry never changes. A name nothing uses (the
+  teammate package, the starter, the examples) may leave at a new level:
+  agents' own code builds on the teammate package, not on muppet directly.
+  The snapshot holds names, not signatures: a changed signature
   is a breaking change it doesn't catch. Raise `apiLevel` with any change to
   what the library exports, in its own change, ahead of the
   `packages/teammate` change that uses it: the teammate package declares
