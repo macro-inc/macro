@@ -21,7 +21,9 @@ import {
   children,
   createMemo,
   type JSX,
+  Match,
   Show,
+  Switch,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import {
@@ -70,75 +72,58 @@ export const SoupEntityActionMenuItems = (
             <Separator />
           </Show>
           <Key each={group().items} by="id">
-            {(action) => {
-              return (
-                <Show
-                  when={action().notificationSettingsMenu}
-                  fallback={
-                    <Show
-                      when={action().menuItem}
-                      fallback={
-                        <Show
-                          when={action().muteMenu}
-                          fallback={
-                            <Show
-                              when={action().copy}
-                              fallback={
-                                <Item
-                                  text={action().label}
-                                  icon={action().icon}
-                                  hotkeyToken={action().hotkeyToken}
-                                  shortcut={action().shortcut}
-                                  disabled={action().disabled}
-                                  onClick={() =>
-                                    fireAndForget(
-                                      runAction(action().onClick),
-                                      'entity-actions'
-                                    )
-                                  }
-                                  class={
-                                    action().destructive
-                                      ? 'text-failure-ink'
-                                      : undefined
-                                  }
-                                />
-                              }
-                            >
-                              <CopyItem
-                                text={action().label}
-                                icon={action().icon}
-                                hotkeyToken={action().hotkeyToken}
-                                shortcut={action().shortcut}
-                                disabled={action().disabled}
-                                onCopy={async () =>
-                                  (await action().onClick()) !== false
-                                }
-                              />
-                            </Show>
-                          }
-                        >
-                          <NotificationMuteMenu {...action().muteMenu!} />
-                        </Show>
-                      }
-                    >
-                      {(component) => (
-                        <Dynamic
-                          component={component()}
-                          onActionComplete={props.onActionComplete}
-                        />
-                      )}
-                    </Show>
-                  }
-                >
+            {(action) => (
+              <Switch
+                fallback={
+                  <Item
+                    text={action().label}
+                    icon={action().icon}
+                    hotkeyToken={action().hotkeyToken}
+                    shortcut={action().shortcut}
+                    disabled={action().disabled}
+                    onClick={() =>
+                      fireAndForget(
+                        runAction(action().onClick),
+                        'entity-actions'
+                      )
+                    }
+                    class={
+                      action().destructive ? 'text-failure-ink' : undefined
+                    }
+                  />
+                }
+              >
+                <Match when={action().notificationSettingsMenu}>
                   {(menu) => (
                     <NotificationSettingsMenu
                       {...menu()}
                       onActionComplete={props.onActionComplete}
                     />
                   )}
-                </Show>
-              );
-            }}
+                </Match>
+                <Match when={action().menuItem}>
+                  {(component) => (
+                    <Dynamic
+                      component={component()}
+                      onActionComplete={props.onActionComplete}
+                    />
+                  )}
+                </Match>
+                <Match when={action().muteMenu}>
+                  {(menu) => <NotificationMuteMenu {...menu()} />}
+                </Match>
+                <Match when={action().copy}>
+                  <CopyItem
+                    text={action().label}
+                    icon={action().icon}
+                    hotkeyToken={action().hotkeyToken}
+                    shortcut={action().shortcut}
+                    disabled={action().disabled}
+                    onCopy={async () => (await action().onClick()) !== false}
+                  />
+                </Match>
+              </Switch>
+            )}
           </Key>
         </>
       )}
