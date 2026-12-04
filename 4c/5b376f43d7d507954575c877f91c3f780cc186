@@ -1,0 +1,19 @@
+packages/sdk/generated/storage/index.ts
+  s_2bd55908c4edba::t_450fd2a5a772dc 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c5b376f43d7d507954575c877f91c3f780cc186",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

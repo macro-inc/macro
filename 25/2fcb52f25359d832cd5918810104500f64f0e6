@@ -1,0 +1,42 @@
+crates/agent_harness/src/domain/model_load.rs
+  s_358b1b114da181::t_7e324a7e722644 219-233,251,264,272,286-296,302,313-320,326,328-330,332,346-350,352-356,363-368,370-372,393,398
+  s_358b1b114da181::t_2a75a9edd0dee2 37,39,119-120,140,145-146,308,327,331,351,369
+services/agent_harness_service/src/lib.rs
+  s_358b1b114da181::t_cd887c984dc54a 193-194,2021-2029,2217,2233
+  s_358b1b114da181::t_f08f5f8ade41e7 86
+crates/agent_harness/AGENTS.md
+  s_358b1b114da181::t_6fbc78fe8666f2 234-242
+crates/agent_harness/src/domain/model_load/test.rs
+  s_358b1b114da181::t_b3ddcd36d585ef 370-408
+  s_358b1b114da181::t_92f6baea132c99 11-15,146,176,201,229-232,260,294,324,347,363
+services/agent_harness_service/src/model_providers/macrod/test.rs
+  s_358b1b114da181::t_cd887c984dc54a 212-221
+services/agent_harness_service/src/model_providers/macrod.rs
+  s_358b1b114da181::t_cd887c984dc54a 20-28
+crates/agent_harness/src/domain/capability_discovery/test.rs
+  s_358b1b114da181::t_e80e2a92133366 98-99
+  s_358b1b114da181::t_9538db7dff82a2 305-348
+  s_358b1b114da181::t_92f6baea132c99 10-14,130,158,186,214,250-253,286
+crates/agent_harness/src/domain/capability_discovery.rs
+  s_358b1b114da181::t_3a29a087b972af 11
+  s_358b1b114da181::t_f0ef1a0f0e210f 149,161,168,188-194,197-203,214-220,240,242
+  s_358b1b114da181::t_37b86bc1d8bb8c 12
+services/agent_harness_service/src/model_providers/mod.rs
+  s_358b1b114da181::t_e80e2a92133366 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "252fcb52f25359d832cd5918810104500f64f0e6",
+  "prompts": {},
+  "sessions": {
+    "s_358b1b114da181": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9efef398-4f5b-446d-9963-c41d670542d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

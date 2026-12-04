@@ -1,0 +1,19 @@
+tooling/genui-eval/results/README.md
+  s_6df09635250eff::t_d2f6c54a6632e9 159-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a01ebee679a590e2d34a74dc66c41ba7866acd73",
+  "prompts": {},
+  "sessions": {
+    "s_6df09635250eff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "289704b7-bd15-4937-a948-9c350f25b18d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

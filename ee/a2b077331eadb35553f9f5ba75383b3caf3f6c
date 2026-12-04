@@ -1,0 +1,42 @@
+apps/web/src/macrocn/stories/curated/components/app/SidebarNext.story.tsx
+  s_4363a1d35ee6a3::t_7369bed2f343cf 1-162
+apps/web/src/macrocn/families/soup-view.tsx
+  s_4363a1d35ee6a3::t_309c00e4c5d1ec 30-38
+  s_8ac806a9f27e16::t_dabfb1cfc17a50 1-3,5,22-25,27-29,39-41,46-48
+apps/web/src/macrocn/stories/curated/components/app/BlockSplitParts.story.tsx
+  s_4363a1d35ee6a3::t_a1c4e9099c23d9 2-168,170-179,181-204
+  s_4363a1d35ee6a3::t_101412749158c1 1,169,180
+apps/web/src/macrocn/stories/curated/block-pdf/PdfToolbarControls.story.tsx
+  s_4363a1d35ee6a3::t_d62a3f8a5edfd3 1-26
+apps/web/src/macrocn/stories/curated/reviews-view/ReviewsControls.story.tsx
+  s_4363a1d35ee6a3::t_a97731f420cfe1 1-38,40-44,48-113,115-140
+  s_4363a1d35ee6a3::t_69e6c6fe132fb9 39,45-47,114
+apps/web/src/macrocn/stories/curated/next-soup/SoupViewChrome.story.tsx
+  s_4363a1d35ee6a3::t_00b3f8d0fa560f 3,25-51
+  s_4363a1d35ee6a3::t_d62a3f8a5edfd3 10-18,21,23-24,52,54-55,57,59-60,63,65,67,70-73,75,77-78,80-81,83,85,88-127
+  s_4363a1d35ee6a3::t_bec151416001ee 1-2,4-9,19-20,22,53,56,58,61-62,64,66,68-69,74,76,79,82,84,86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eea2b077331eadb35553f9f5ba75383b3caf3f6c",
+  "prompts": {},
+  "sessions": {
+    "s_4363a1d35ee6a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1bd62-279f-4278-93e5-0111c6073660",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8ac806a9f27e16": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9095071f-2dd7-49fc-9015-9d47b2e73b68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

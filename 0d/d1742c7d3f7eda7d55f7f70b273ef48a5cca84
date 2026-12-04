@@ -1,0 +1,27 @@
+apps/web/src/features/channel/Call/chat/components/CallChatPanel.tsx
+  s_02398198606367::t_5a0b94a14f0fac 16
+apps/web/src/features/channel/Call/discussion/browser-test/playwright.config.ts
+  s_02398198606367::t_a054870e72fbd0 10
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_02398198606367::t_5a0b94a14f0fac 188,200
+apps/web/src/features/channel/Call/discussion/browser-test/call-thread.browser.e2e.ts
+  s_02398198606367::t_a054870e72fbd0 126,176
+apps/web/src/features/channel/Call/discussion/browser-test/mini-player.browser.e2e.ts
+  s_02398198606367::t_a054870e72fbd0 42,97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0dd1742c7d3f7eda7d55f7f70b273ef48a5cca84",
+  "prompts": {},
+  "sessions": {
+    "s_02398198606367": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7e6f08b-f68b-4e28-8e04-4554939c40dc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

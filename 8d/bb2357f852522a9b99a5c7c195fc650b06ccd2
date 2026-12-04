@@ -1,0 +1,21 @@
+crates/macro_db_client/migrations/20261203205943_webhook_filters_live_gin_index.down.sql
+  s_b80a4091643509::t_fe6c91306bd8ff 1
+crates/macro_db_client/migrations/20261203205943_webhook_filters_live_gin_index.up.sql
+  s_b80a4091643509::t_fe6c91306bd8ff 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8dbb2357f852522a9b99a5c7c195fc650b06ccd2",
+  "prompts": {},
+  "sessions": {
+    "s_b80a4091643509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b40b795-c597-4ea6-9bf1-e91e02091695",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

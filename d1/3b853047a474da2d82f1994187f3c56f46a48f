@@ -1,0 +1,61 @@
+crates/call/src/outbound/pg_call_repo/lifecycle.rs
+  s_2bd55908c4edba::t_57778f4de94e87 21,83-84,101
+crates/scheduled_action/src/outbound/event_content/test.rs
+  s_2bd55908c4edba::t_57778f4de94e87 376
+apps/web/src/features/block-call/queries/recording-download.test.ts
+  s_2bd55908c4edba::t_57778f4de94e87 18
+crates/call/src/domain/models.rs
+  s_2bd55908c4edba::t_57778f4de94e87 759-761
+crates/call/src/outbound/pg_call_repo/call_list/page.sql
+  s_2bd55908c4edba::t_57778f4de94e87 84,94,106,205
+crates/call/src/inbound/axum_router/test.rs
+  s_2bd55908c4edba::t_57778f4de94e87 917
+apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx
+  s_2bd55908c4edba::t_57778f4de94e87 373-377
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_2bd55908c4edba::t_57778f4de94e87 177-178
+crates/call/src/outbound/pg_call_repo/imported.rs
+  s_2bd55908c4edba::t_57778f4de94e87 162
+crates/call/src/outbound/pg_call_repo.rs
+  s_2bd55908c4edba::t_57778f4de94e87 1399,1501,1519,1625
+crates/call/src/outbound/pg_call_repo/call_list.rs
+  s_2bd55908c4edba::t_57778f4de94e87 140
+crates/call/src/outbound/pg_call_repo/recording/test.rs
+  s_2bd55908c4edba::t_57778f4de94e87 80-86,89-98
+apps/web/src/lib/queries/call/call.test.tsx
+  s_2bd55908c4edba::t_57778f4de94e87 131,162,197,273,294
+apps/web/src/features/block-call/component/CallTranscript.tsx
+  s_2bd55908c4edba::t_57778f4de94e87 38-39,102-104
+crates/macro_db_client/migrations/20261202200347_call_recording_settings.sql
+  s_2bd55908c4edba::t_57778f4de94e87 18-22
+crates/models_soup/src/call_record/test.rs
+  s_2bd55908c4edba::t_57778f4de94e87 48
+crates/scheduled_action/src/outbound/event_content/routine_event/test.rs
+  s_2bd55908c4edba::t_57778f4de94e87 98
+crates/soup/src/domain/service/tests.rs
+  s_2bd55908c4edba::t_57778f4de94e87 276
+docs/agent-guide/calls.md
+  s_2bd55908c4edba::t_57778f4de94e87 816-819
+packages/sdk/generated/storage/types.gen.ts
+  s_2bd55908c4edba::t_57778f4de94e87 2759-2762
+crates/call/src/domain/service/test.rs
+  s_2bd55908c4edba::t_57778f4de94e87 1855,3003
+packages/sdk/specs/storage.json
+  s_2bd55908c4edba::t_57778f4de94e87 37018,37082-37084
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d13b853047a474da2d82f1994187f3c56f46a48f",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

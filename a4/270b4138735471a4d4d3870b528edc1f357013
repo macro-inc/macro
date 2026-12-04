@@ -1,0 +1,19 @@
+apps/web/src/features/channel/Call/primitives/create-call-recording.ts
+  s_db2cff0e3940ac::t_cf3932e1b0718f 107-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a4270b4138735471a4d4d3870b528edc1f357013",
+  "prompts": {},
+  "sessions": {
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

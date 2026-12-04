@@ -1,0 +1,43 @@
+packages/sdk/generated/storage/sdk.gen.ts
+  s_931fae5e9af16d::t_4f3e91dbd96cee 5,771-779
+  s_931fae5e9af16d::t_e51d6fab4cccf5 780-781
+packages/sdk/specs/storage.json
+  s_931fae5e9af16d::t_4f3e91dbd96cee 4063-4143,38768-38784,38884-38885,38914-38917
+packages/sdk/generated/storage/types.gen.ts
+  s_931fae5e9af16d::t_4f3e91dbd96cee 3040-3053,3172-3177,29205-29240
+  s_931fae5e9af16d::t_f65b231023640f 3039,29241
+packages/sdk/src/coverage/skipped.ts
+  s_931fae5e9af16d::t_fe34c0d1a724af 398
+  s_931fae5e9af16d::t_61b179ff8bd091 395-396
+apps/web/src/lib/service-clients/service-call/client.ts
+  s_931fae5e9af16d::t_0a9f587dea3731 9,32,351-358
+  s_931fae5e9af16d::t_71d09ae85542c1 359-362
+packages/sdk/generated/storage/index.ts
+  s_931fae5e9af16d::t_4f3e91dbd96cee 4
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingDiscarded.ts
+  s_931fae5e9af16d::t_c9a6645adcbf87 1-17
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callTokenResponse.ts
+  s_931fae5e9af16d::t_583da2940f87ad 30-33
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_931fae5e9af16d::t_dbd43d20b64afa 400
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_931fae5e9af16d::t_fbea8eeffc7d5d 4226-4230,4553-4557,5215-5219,5371-5392,5627-5631,5702-5706
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_931fae5e9af16d::t_ad2ed485df6173 4063-4143,38768-38784,38884-38885,38914-38917
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "71f1dadedf59b2a512d7e4b9662b4cb4313b6896",
+  "prompts": {},
+  "sessions": {
+    "s_931fae5e9af16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0afa8e06-672e-4aa7-80f8-3618e4de7242",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

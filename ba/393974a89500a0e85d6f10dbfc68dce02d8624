@@ -1,0 +1,25 @@
+apps/web/src/features/channel/Call/discussion/browser-test/playwright.config.ts
+  s_db2cff0e3940ac::t_20177d03144d5f 10
+apps/web/AGENTS.md
+  s_db2cff0e3940ac::t_e11e2652521fe0 583-586
+docs/agent-guide/calls.md
+  s_db2cff0e3940ac::t_e11e2652521fe0 994-1028
+apps/web/src/features/channel/Call/discussion/browser-test/delete-recording.browser.e2e.ts
+  s_db2cff0e3940ac::t_3a3c757e6942a6 1-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ba393974a89500a0e85d6f10dbfc68dce02d8624",
+  "prompts": {},
+  "sessions": {
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

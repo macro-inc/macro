@@ -1,0 +1,34 @@
+apps/web/src/features/block-agent/component/AgentComposer.test.tsx
+  s_2a1e7bb130dfd2::t_0b67a50ce71079 97
+apps/web/src/features/agents-view/views/shared/model-trigger-content.tsx
+  s_2a1e7bb130dfd2::t_6278b1fb821830 60
+  s_2a1e7bb130dfd2::t_205fdc3a38bd2a 69-78
+apps/web/src/features/agents-view/browser-test/session-composer.browser.e2e.ts
+  s_2a1e7bb130dfd2::t_fe39e1c2305553 6-7
+  s_2a1e7bb130dfd2::t_205fdc3a38bd2a 72-77,79
+  s_2a1e7bb130dfd2::t_d20821c406800c 85-88,90,107,114-115
+  s_2a1e7bb130dfd2::t_8bbdc69f39d549 1,24-34,83-84,89,91-106,108-113
+apps/web/src/features/agents-view/core/roster.test.ts
+  s_2a1e7bb130dfd2::t_1faac7fc647ae8 16,291-326
+  s_2a1e7bb130dfd2::t_4722a56d57ba73 327
+docs/agent-guide/ai-chat.md
+  s_2a1e7bb130dfd2::t_4f8cfe8194a472 708
+apps/web/src/features/agents-view/AGENTS.md
+  s_2a1e7bb130dfd2::t_7471eff3f5daa4 58,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81e0cac86aaa7f399366623f25ba0a795701cd5a",
+  "prompts": {},
+  "sessions": {
+    "s_2a1e7bb130dfd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d017431-8770-4407-8d25-b333c16361e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+apps/web/AGENTS.md
+  s_003d465c02c1f5::t_3658f730c38f0e 552-556,578,588
+  s_003d465c02c1f5::t_a5e9b06b0ecd3e 579-581
+  s_003d465c02c1f5::t_a4022ba0fd7013 582-587
+docs/agent-guide/calls.md
+  s_003d465c02c1f5::t_3658f730c38f0e 651,683-698,736,871,925-931,1093-1097,1100-1103,1105-1106
+  s_003d465c02c1f5::t_a5e9b06b0ecd3e 957
+  s_003d465c02c1f5::t_a4022ba0fd7013 872-879,951-956,958-960,979-981
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_c739a0d0405d39 249-252,375-377
+  s_003d465c02c1f5::t_4777b53128e329 24-25,248,277-278,292-293,311,325,333-334,342-343,359
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_003d465c02c1f5::t_4777b53128e329 15-16,18-20
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_003d465c02c1f5::t_4777b53128e329 8
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_9df3477628d6e4 422
+  s_003d465c02c1f5::t_1e4f4d67f8978a 382,462,502,507,510
+  s_003d465c02c1f5::t_526d05ff83c032 418-421,423-427,476,515
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e0bd0db6405ed6b85a43d4cb609fa949d078790",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
