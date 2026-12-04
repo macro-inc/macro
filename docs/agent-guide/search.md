@@ -294,7 +294,11 @@ up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
 a pane leave the keyboard where it was). The split the open starts from (the list's, or the
 active one for Command-K) doesn't count, so Home's preview still opens beside,
 and stacked panes on touch keep opening a new pane. Email rows keep their
-own rule, and channel messages and threads keep their own message target. Of
+own rule, and channel messages and threads keep their own message target.
+The author's `UserIcon` on channel-message and call rows takes `suppressClick`,
+as the email inbox chip and the calendar organizer do, so a press or
+Shift-click on it opens the row's result alone, never a DM too; its hover
+card still offers `DM`. Of
 the kinds Drive files (chats, folders, databases, forms, and documents other
 than tasks; `FILED_TYPES`), a result at
 no folder shows `My Files` or `Shared with me` only when another listed result
