@@ -17,6 +17,10 @@ test-group = "opensearch-content-search"
 
 # The workspace suite in CI (`main_tests`): the default profile, plus the
 # JUnit report (target/nextest/ci/junit.xml) its alert names failed tests from.
+# It runs every test, so one failure doesn't hide the others behind it.
+[profile.ci]
+fail-fast = false
+
 [profile.ci.junit]
 path = "junit.xml"
 
