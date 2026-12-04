@@ -18,6 +18,7 @@ import {
   enableCarouselCreateMenu,
   enableFigViewer,
   enablePsdEditor,
+  enableSlides,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import {
@@ -362,6 +363,29 @@ export function runCreateAction(
           });
           if ('error' in result) {
             toast.failure(t('create.couldNotCreateCanvas'));
+            return;
+          }
+          return result.documentId ?? undefined;
+        },
+        shouldInsert,
+        openCreated,
+      }).catch(reportCreateBlockError);
+      return;
+    case 'slides':
+      if (!isFeatureEnabled(enableSlides)) return;
+      // A deck is a canvas opened as its slides; the first one is added as
+      // it opens.
+      createBlock({
+        blockName: 'slides',
+        loading: true,
+        createFn: async () => {
+          const result = await createCanvasFile({
+            title: t('create.slidesDefaultName'),
+            projectId: options.projectId,
+            source,
+          });
+          if ('error' in result) {
+            toast.failure(t('create.couldNotCreateDeck'));
             return;
           }
           return result.documentId ?? undefined;
@@ -769,6 +793,29 @@ const createBlocks = (
     },
   },
   {
+    id: 'Deck',
+    get label() {
+      return t('create.slidesLabel');
+    },
+    enabled: () => isFeatureEnabled(enableSlides),
+    icon: getIconConfig('slides').icon,
+    description: () => t('create.slidesDescription'),
+    get launcherHint() {
+      return t('create.slidesHint');
+    },
+    keywords: ['new', 'make', 'add', 'slides', 'presentation', 'deck', 'pitch'],
+    blockName: 'slides',
+    hotkeyToken: TOKENS.create.slides,
+    altHotkeyToken: TOKENS.create.slidesNewSplit,
+    hotkey: 'r',
+    keyDownHandler: () => {
+      createAction('slides', {
+        shouldInsert: pressedKeys().has('shift'),
+      });
+      return true;
+    },
+  },
+  {
     id: 'Photoshop file',
     get label() {
       return t('create.photoshopLabel');
@@ -928,10 +975,12 @@ export function useCreateMenuBlocks(
   const psdFlag = useFeatureFlag(enablePsdEditor);
   const figFlag = useFeatureFlag(enableFigViewer);
   const aiFlag = useFeatureFlag(enableAiEditor);
+  const slidesFlag = useFeatureFlag(enableSlides);
   return createMemo(() => {
     psdFlag();
     figFlag();
     aiFlag();
+    slidesFlag();
     return (source() ?? commands).filter((block) => {
       return block.enabled?.() ?? true;
     });

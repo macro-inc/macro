@@ -98,6 +98,7 @@ import LockSimple from '@icon/system/regular/lock-simple.svg';
 import PaintBrushBroad from '@icon/system/regular/paint-brush-broad.svg';
 import PenNib from '@icon/system/regular/pen-nib.svg';
 import PhoneCall from '@icon/system/regular/phone-call.svg';
+import SlidesIcon from '@icon/system/regular/presentation.svg';
 import Shapes from '@icon/system/regular/shapes.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
 import Spreadsheet from '@icon/system/regular/table.svg';
@@ -495,6 +496,13 @@ export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
     foreground: 'text-snippet',
     background: 'bg-snippet/20',
     prettyName: 'Snippet',
+  },
+  slides: {
+    icon: SlidesIcon,
+    boldIcon: SlidesIcon,
+    foreground: 'text-pink',
+    background: 'bg-pink/20',
+    prettyName: 'Deck',
   },
   skill: {
     icon: Blueprint,
