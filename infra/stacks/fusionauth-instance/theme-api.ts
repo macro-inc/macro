@@ -13,7 +13,7 @@ export type Theme = {
 export type JsonPatchOperation = {
   op: 'test' | 'replace' | 'add';
   path: string;
-  value: string;
+  value: string | Record<string, string | null>;
 };
 
 /** Reads `<dev|prod> [--apply]` from the command line. */

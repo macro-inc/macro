@@ -45,10 +45,22 @@ if (updated === messages && missingTemplates.length === 0) {
     'Preview only. Use --apply after authorization to update the theme.'
   );
 } else {
+  if (missingTemplates.length > 0 && !theme.templates) {
+    throw new Error('Theme has no templates object; fill templates by hand');
+  }
   const operations: JsonPatchOperation[] = [
     // Reject a stale read rather than overwrite another message edit.
     { op: 'test', path: '/theme/defaultMessages', value: messages },
     { op: 'replace', path: '/theme/defaultMessages', value: updated },
+    ...(missingTemplates.length > 0 && theme.templates
+      ? [
+          {
+            op: 'test' as const,
+            path: '/theme/templates',
+            value: theme.templates,
+          },
+        ]
+      : []),
     ...missingTemplates.map(
       ([name, template]): JsonPatchOperation => ({
         op: 'add',

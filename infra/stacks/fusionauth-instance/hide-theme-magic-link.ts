@@ -45,7 +45,13 @@ if (source.includes('/oauth2/passwordless')) {
   );
 }
 const [call] = calls;
-if (!call.includes(SHOWN) && !call.includes(HIDDEN)) {
+const argument = call.match(
+  /\spasswordlessEnabled=(passwordlessEnabled|false)(?=\s+(?:\w+=|\/?\])|\/?\])/
+);
+if (
+  !argument ||
+  (call.match(/\bpasswordlessEnabled\s*=/g) ?? []).length !== 1
+) {
   throw new Error(
     `alternativeLogins in ${TEMPLATE} passes passwordlessEnabled some other way; edit the template by hand`
   );
@@ -63,6 +69,16 @@ if (messages !== theme.defaultMessages) {
     },
     { op: 'replace', path: '/theme/defaultMessages', value: messages }
   );
+}
+if (missingTemplates.length > 0) {
+  if (!theme.templates) {
+    throw new Error('Theme has no templates object; fill templates by hand');
+  }
+  operations.push({
+    op: 'test',
+    path: '/theme/templates',
+    value: theme.templates,
+  });
 }
 for (const [name, template] of missingTemplates) {
   operations.push({

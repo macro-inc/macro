@@ -58,7 +58,7 @@ bun update-theme-message.ts dev --apply  # only after authorization
 
 Merging or deploying this stack does **not** apply the copy. Run the updater
 separately for the authorized environment. A JSON Patch `test` prevents a stale
-read from overwriting another message edit; preview again after a conflict.
+read from overwriting another message or template edit; preview again after a conflict.
 For rollback, restore the prior value of this property in the theme editor,
 or remove it if it was previously inherited.
 
