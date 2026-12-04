@@ -2,9 +2,9 @@ import { PhoneMenuChoice } from '@app/features/calendar/components/composer/phon
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
-import { Button, ToggleSwitch } from '@ui';
+import { Button, type ButtonProps, cn, ToggleSwitch } from '@ui';
 import type { JSX } from 'solid-js';
-import { createUniqueId, For, Show } from 'solid-js';
+import { createUniqueId, For, Show, splitProps } from 'solid-js';
 
 /**
  * The phone settings pages' scroll area. Its end clears the dock, or a
@@ -47,6 +47,23 @@ export function CalendarSettingsRow(props: {
       {props.label && <span class="min-w-0 text-base">{props.label}</span>}
       {props.children}
     </div>
+  );
+}
+
+/**
+ * A row that is one button. Its padding and the button's 1px border put its
+ * text on the other rows' 16px edge, and its end on theirs.
+ */
+export function CalendarSettingsButtonRow(props: ButtonProps) {
+  const [local, rest] = splitProps(props, ['class']);
+  return (
+    <Button
+      variant="row"
+      size="sheet-row"
+      fullWidth
+      {...rest}
+      class={cn('whitespace-normal px-[15px] text-left', local.class)}
+    />
   );
 }
 
@@ -93,11 +110,8 @@ export function CalendarSettingsSelect(props: {
         close();
       }}
     >
-      <Button
-        variant="row"
-        size="sheet-row"
-        fullWidth
-        class="grid grid-cols-[minmax(0,1fr)_16px] gap-x-3 whitespace-normal px-3 text-left font-normal"
+      <CalendarSettingsButtonRow
+        class="grid grid-cols-[minmax(0,1fr)_16px] gap-x-3"
         aria-label={props.label}
         aria-expanded={props.open && !props.disabled}
         aria-controls={id}
@@ -119,7 +133,7 @@ export function CalendarSettingsSelect(props: {
           </span>
         </span>
         <CaretIcon class="size-4 text-ink-subtle" />
-      </Button>
+      </CalendarSettingsButtonRow>
       <Show when={props.open && !props.disabled}>
         <div id={id} class="pb-2 pl-[42px] pr-3">
           <For each={props.options}>
