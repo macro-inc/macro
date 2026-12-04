@@ -33,6 +33,7 @@ import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
+import findBar from './en/find-bar';
 import githubConnect from './en/github-connect';
 import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
@@ -116,6 +117,7 @@ export default {
   emailViews,
   entityActions,
   entityIcons,
+  findBar,
   importJobs,
   suggestions,
   localRuntime,

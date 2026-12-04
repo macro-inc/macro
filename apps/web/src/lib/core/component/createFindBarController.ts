@@ -2,6 +2,7 @@ import { getNearestEditorFromDOMNode } from 'lexical';
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   on,
   onCleanup,
@@ -250,5 +251,166 @@ export function createFindBarController<T>(
     next,
     previous,
     setInputEl: (el) => setInputEl(el),
+  };
+}
+
+type LiveFindBarSourceContext = {
+  isOpen: Accessor<boolean>;
+  /** The typed text, trimmed, as it changes: no Enter needed. */
+  query: Accessor<string>;
+  /** The active match's 1-based position in the results, 0 for none. */
+  activeIndex: Accessor<number>;
+};
+
+type LiveFindBarSource<T> = {
+  /** Every match known so far, in the order the bar steps through them. */
+  results: Accessor<readonly T[]>;
+  /** What keeps the active match while matches arrive around it. */
+  keyOf: (result: T) => string;
+  /** More matches are still coming. */
+  isFetching: Accessor<boolean>;
+  /** How many matches there are in all, when more exist than are listed. */
+  totalCount?: Accessor<number | undefined>;
+  /** Shows a match: the only thing that may move the view. */
+  navigate: (result: T) => void;
+  /** When false, `previous()` stops at the first match. Defaults to true. */
+  wrapPrevious?: Accessor<boolean>;
+  /** When false, `next()` stops at the last match. Defaults to true. */
+  wrapNext?: Accessor<boolean>;
+};
+
+type LiveFindBarControllerOptions = {
+  /**
+   * Takes the focus as the bar closes, in place of what had it when the bar
+   * opened: a view whose find returns to its content.
+   */
+  focusOnClose?: () => void;
+};
+
+export type LiveFindBarController<T> = FindBarController & {
+  /** The match Enter last moved to, while it is still a match. */
+  activeResult: Accessor<T | undefined>;
+};
+
+/**
+ * A find bar that finds as the person types. Typing only updates the
+ * matches: nothing navigates until Enter (or a step key) moves to one, and
+ * the match moved to stays active as more matches arrive around it.
+ */
+export function createLiveFindBarController<T>(
+  makeSource: (ctx: LiveFindBarSourceContext) => LiveFindBarSource<T>,
+  options: LiveFindBarControllerOptions = {}
+): LiveFindBarController<T> {
+  const [isOpen, setIsOpen] = createSignal(false);
+  const [query, setQueryText] = createSignal('');
+  const [activeKey, setActiveKey] = createSignal<string>();
+  const [inputEl, setInputEl] = createSignal<FindBarField>();
+  const focus = createFindBarFocus({ isOpen, inputEl });
+  const trimmed = () => query().trim();
+
+  // The source reads the active position, which reads its results.
+  let readActiveIndex: Accessor<number> = () => 0;
+  const source = makeSource({
+    isOpen,
+    query: trimmed,
+    activeIndex: () => readActiveIndex(),
+  });
+
+  const activeIndex = createMemo(() => {
+    const key = activeKey();
+    if (key === undefined) return 0;
+    return source.results().findIndex((r) => source.keyOf(r) === key) + 1;
+  });
+  readActiveIndex = activeIndex;
+  const activeResult = () => {
+    const index = activeIndex();
+    return index === 0 ? undefined : source.results()[index - 1];
+  };
+
+  const wrapNext = () => source.wrapNext?.() ?? true;
+  const wrapPrevious = () => source.wrapPrevious?.() ?? true;
+
+  const moveTo = (rs: readonly T[], index: number) => {
+    const result = rs[index - 1];
+    setActiveKey(source.keyOf(result));
+    source.navigate(result);
+  };
+
+  const next = () => {
+    const rs = source.results();
+    if (rs.length === 0) return;
+    const current = activeIndex();
+    if (current >= rs.length && !wrapNext()) return;
+    moveTo(rs, current >= rs.length ? 1 : current + 1);
+  };
+
+  const previous = () => {
+    const rs = source.results();
+    if (rs.length === 0) return;
+    const current = activeIndex();
+    if (current === 1 && !wrapPrevious()) return;
+    // From no match, the last one only when it is truly the last.
+    if (current === 0) moveTo(rs, wrapPrevious() ? rs.length : 1);
+    else moveTo(rs, current === 1 ? rs.length : current - 1);
+  };
+
+  const open = () => {
+    if (!isOpen()) {
+      focus.remember();
+      setIsOpen(true);
+      return;
+    }
+    const el = inputEl();
+    if (el && el.contains(document.activeElement)) {
+      close();
+      return;
+    }
+    el?.focus();
+    el?.select();
+  };
+
+  const close = () => {
+    setIsOpen(false);
+    setActiveKey(undefined);
+    if (options.focusOnClose) options.focusOnClose();
+    else focus.giveBack();
+  };
+
+  const resultsCount = () =>
+    Math.max(source.totalCount?.() ?? 0, source.results().length);
+
+  return {
+    isOpen,
+    query,
+    // New text is a new find: no match is active until a step moves to one.
+    setQuery: (value) => {
+      setQueryText(value);
+      setActiveKey(undefined);
+    },
+    submittedQuery: trimmed,
+    activeIndex,
+    hasUnsubmittedChanges: () => false,
+    // Nothing to count yet while the first matches are on their way.
+    isPending: () =>
+      !!trimmed() && source.results().length === 0 && source.isFetching(),
+    resultsCount,
+    canNext: () => {
+      const len = source.results().length;
+      if (len === 0) return false;
+      return wrapNext() || activeIndex() < len;
+    },
+    canPrevious: () => {
+      const len = source.results().length;
+      if (len === 0) return false;
+      return wrapPrevious() || activeIndex() !== 1;
+    },
+    open,
+    close,
+    // The search button steps, as Enter does.
+    submit: next,
+    next,
+    previous,
+    setInputEl: (el) => setInputEl(el),
+    activeResult,
   };
 }
