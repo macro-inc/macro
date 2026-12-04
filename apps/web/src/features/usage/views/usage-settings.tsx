@@ -13,6 +13,7 @@ import type { UsageContext } from '../context/usage-context';
 import { formatCreditBalance } from '../core/usage';
 import { AutoReloadView } from './auto-reload';
 import { CreditPurchaseView } from './credit-purchase';
+import { UsageByCategory } from './usage-by-category';
 
 export function UsageSettingsView(props: { context: UsageContext }) {
   const [infoOpen, setInfoOpen] = createSignal(false);
@@ -124,6 +125,9 @@ export function UsageSettingsView(props: { context: UsageContext }) {
                   </Show>
                 </div>
               </SettingsCard>
+              <Show when={props.context.breakdown.shown()}>
+                <UsageByCategory context={props.context} />
+              </Show>
               <Show
                 when={
                   summary().billingAccess === 'free' &&

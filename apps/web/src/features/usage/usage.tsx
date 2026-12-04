@@ -6,17 +6,25 @@ import { getWebOrigin } from '@core/util/webOrigin';
 import {
   useAiBillingPlansQuery,
   useAiBillingSummaryQuery,
+  useAiUsageBreakdownQuery,
   useCreateAiCreditCheckoutMutation,
   useCreateBillingPortalMutation,
   usePurchaseAiCreditsMutation,
   useUpdateAiAutoReloadMutation,
   useUpdateAiOverageMutation,
 } from '@queries/auth';
+import { queryReadyGate } from '@queries/gate';
 import { createSignal, Suspense } from 'solid-js';
 import { useAiUsagePreview } from '../paywall/ai-usage-preview';
 import type { UsageContext } from './context/usage-context';
-import { type AutoReloadSettings, DEFAULT_AUTO_RELOAD } from './core/usage';
+import {
+  type AutoReloadSettings,
+  DEFAULT_AUTO_RELOAD,
+  type UsageBreakdownPeriod,
+} from './core/usage';
+import { toUsageBreakdown } from './queries/usage-breakdown';
 import { toUsageSummary } from './queries/usage-summary';
+import { useUsageSourceName } from './usage-source-name';
 import { UsageSettingsView } from './views/usage-settings';
 
 export function Usage() {
@@ -35,6 +43,14 @@ export function Usage() {
     createSignal<AutoReloadSettings>({ ...DEFAULT_AUTO_RELOAD });
   const previewing = usagePreview.active;
   const available = () => !usagePreview.beforeLaunch();
+  const [breakdownPeriod, setBreakdownPeriod] =
+    createSignal<UsageBreakdownPeriod>('current');
+  // A developer preview shows a made-up position; real categories would not
+  // add up to it.
+  const breakdown = useAiUsageBreakdownQuery(
+    breakdownPeriod,
+    () => available() && !usagePreview.active()
+  );
   // Stripe can't return to the native app's own origin.
   const returnUrl = `${getWebOrigin()}/app/settings/usage`;
   const usageSummary = () => {
@@ -63,6 +79,20 @@ export function Usage() {
     failed: () => summary.isError,
     refresh: () => {
       fireAndForget(summary.refetch(), 'usage');
+    },
+    breakdown: {
+      period: breakdownPeriod,
+      setPeriod: setBreakdownPeriod,
+      shown: () => available() && !usagePreview.active(),
+      data: () =>
+        queryReadyGate(breakdown)
+          ? toUsageBreakdown(breakdown.data)
+          : undefined,
+      failed: () => breakdown.isError && !queryReadyGate(breakdown),
+      refresh: () => {
+        fireAndForget(breakdown.refetch(), 'usage');
+      },
+      sourceName: useUsageSourceName,
     },
     creditPurchase: {
       pending: () => purchase.isPending || checkout.isPending,

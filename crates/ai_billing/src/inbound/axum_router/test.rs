@@ -1,10 +1,11 @@
 use super::{
     ReturnUrlError, SettleRequest, SubscriptionPeriodQuery, UpdateAutoReloadRequest,
-    get_plans_handler, scope_from_query, validate_return_url,
+    UsageBreakdownQuery, get_plans_handler, scope_from_query, validate_return_url,
 };
 use crate::domain::{
     AUTO_RELOAD_DEFAULT_MINIMUM_CENTS, AUTO_RELOAD_DEFAULT_TARGET_CENTS,
-    AUTO_RELOAD_TARGET_MAX_CENTS, AiPricing, AutoReloadThresholds, PlanTier, SubscriptionScope,
+    AUTO_RELOAD_TARGET_MAX_CENTS, AiPricing, AutoReloadThresholds, BreakdownPeriod, PlanTier,
+    SubscriptionScope,
 };
 use axum::extract::{Query, State};
 use macro_uuid::Uuid;
@@ -211,4 +212,19 @@ fn subscription_period_query_selects_the_scope() {
 fn settle_request_reads_the_camel_case_user_id() {
     let request: SettleRequest = serde_json::from_str(r#"{"userId":"macro|a@b.c"}"#).unwrap();
     assert_eq!(request.user_id, "macro|a@b.c");
+}
+
+#[test]
+fn usage_breakdown_query_defaults_to_the_current_period() {
+    let uri = |query: &str| format!("https://macro.com/ai-billing/usage-breakdown{query}");
+    let period = |query: &str| {
+        Query::<UsageBreakdownQuery>::try_from_uri(&uri(query).parse().unwrap())
+            .map(|Query(query)| query.period)
+    };
+    assert_eq!(period("").unwrap(), BreakdownPeriod::Current);
+    assert_eq!(
+        period("?period=previous").unwrap(),
+        BreakdownPeriod::Previous
+    );
+    assert!(period("?period=last_year").is_err());
 }

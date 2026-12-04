@@ -96,6 +96,14 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         panic!("admission must not fetch snapshots")
     }
 
+    async fn usage_breakdown(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: ai_billing::domain::BreakdownPeriod,
+    ) -> ai_billing::domain::Result<ai_billing::domain::UsageBreakdown> {
+        panic!("admission must not break usage down")
+    }
+
     async fn settle(&self, _: &MacroUserIdStr<'_>) -> ai_billing::domain::Result<()> {
         panic!("admission must not settle")
     }

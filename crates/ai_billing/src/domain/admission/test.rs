@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{Result as BillingResult, UsageSnapshot};
+use crate::domain::{BreakdownPeriod, Result as BillingResult, UsageBreakdown, UsageSnapshot};
 use ai_usage::domain::ports::SYSTEM_USER_ID;
 use chrono::{DateTime, Utc};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -57,6 +57,13 @@ impl BillingService for FakeBilling {
 
     async fn snapshot(&self, _: &MacroUserIdStr<'_>) -> BillingResult<UsageSnapshot> {
         panic!("admission must not call snapshot")
+    }
+    async fn usage_breakdown(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: BreakdownPeriod,
+    ) -> BillingResult<UsageBreakdown> {
+        panic!("admission must not break usage down")
     }
     async fn settle(&self, _: &MacroUserIdStr<'_>) -> BillingResult<()> {
         panic!("admission must not settle")

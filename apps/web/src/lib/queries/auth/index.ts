@@ -10,6 +10,7 @@ export {
   invalidateSubscriptionStatus,
   useAiBillingPlansQuery,
   useAiBillingSummaryQuery,
+  useAiUsageBreakdownQuery,
   useChangePlanMutation,
   useCreateAiCreditCheckoutMutation,
   useIncludedAiCentsByTier,

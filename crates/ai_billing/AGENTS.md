@@ -23,6 +23,11 @@ is the only place Stripe is called.
   repeats `usage.sql`'s cost expression and fallback prices: change the two
   together. It reads calls billed to the creator (`agent_user_id`) plus older
   calls recorded as the agent's own (`agent_user_id` NULL), and charges no one.
+- `pg_usage_reader/breakdown.sql` (a user's counted usage by category) repeats
+  the same cost expression and keeps its category list in step with
+  `UsageCategory`. It finds a routine through the call's agent session
+  (`agent_session.source_id` → `agent_session_source`), so a deleted session's
+  usage falls back to Chats & agents.
 - `ai_credit_reload` holds both card-on-file charges: `kind = 'automatic'`
   reloads and `kind = 'purchase'` one-time buys. Both count against the payer's
   monthly limit; retries, orphan sweeps and auto-reload suspension stay scoped

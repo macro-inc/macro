@@ -3,6 +3,7 @@ import { createQueryKeys } from '@lukemorales/query-key-factory';
 export const authKeys = createQueryKeys('auth', {
   aiBillingPlans: null,
   aiBillingSummary: null,
+  aiUsageBreakdown: (period: string) => [period],
   subscriptionStatus: null,
   trialEligibility: null,
   codexStatus: null,

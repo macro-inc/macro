@@ -1,5 +1,6 @@
 //! Reads AI usage from `ai_usage` at provider cost: counted usage for
-//! billing, and every row for showing what an account spends.
+//! billing, by category for showing what it went to, and every row for
+//! showing what an account spends.
 
 #[cfg(test)]
 mod test;
@@ -8,12 +9,14 @@ use crate::domain::plan_change::{
     PlanChange, PlanUsageSegment, RecordedPlanChange, meter_plan_usage,
 };
 use crate::domain::{
-    BillingError, BillingPeriod, DailyUsageCost, DailyUsageCostReader, PlanTier, Result, SeatUsage,
-    UsageReader, cost_cents,
+    BillingError, BillingPeriod, CategoryCost, DailyUsageCost, DailyUsageCostReader, PlanTier,
+    Result, SeatUsage, SourceCost, UsageCategory, UsageReader, UsageSource, cost_cents,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use macro_uuid::Uuid;
 use sqlx::PgPool;
 use std::collections::HashMap;
+use std::str::FromStr;
 
 /// Counted rows recorded before a model had pricing carry a NULL total. Price
 /// them at the Opus 5 rate rather than for free; `set_pricing` backfills them later.
@@ -123,6 +126,94 @@ impl UsageReader for PgUsageReader {
             });
         }
         Ok(result)
+    }
+
+    #[tracing::instrument(
+        name = "ai_billing.usage_cost_by_category",
+        skip_all,
+        fields(rows = tracing::field::Empty),
+        err
+    )]
+    async fn usage_cost_by_category(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+        top: u8,
+    ) -> Result<Vec<CategoryCost>> {
+        let storage = |e: sqlx::Error| BillingError::Storage(e.into());
+        // The read sums one user's period, which grows with their usage:
+        // bound it below the client's patience.
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        sqlx::query!("SET LOCAL statement_timeout = '10s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        let rows = sqlx::query_file!(
+            "src/outbound/pg_usage_reader/breakdown.sql",
+            user.as_ref(),
+            period.start,
+            period.end,
+            FALLBACK_PRICE_PER_MILLION_IN,
+            FALLBACK_PRICE_PER_MILLION_OUT,
+            FALLBACK_PRICE_PER_MILLION_CACHE_READ,
+            FALLBACK_PRICE_PER_MILLION_CACHE_WRITE,
+            i64::from(top),
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
+        tracing::Span::current().record("rows", rows.len());
+
+        // Category totals and their sources arrive in one unordered list.
+        let mut categories: Vec<CategoryCost> = Vec::new();
+        let mut sources: Vec<(UsageCategory, SourceCost)> = Vec::new();
+        for row in rows {
+            let category = UsageCategory::from_str(&row.category)
+                .map_err(|e| BillingError::Storage(e.into()))?;
+            match row.source {
+                None => categories.push(CategoryCost {
+                    category,
+                    usd: row.usd,
+                    top: Vec::new(),
+                }),
+                // A source that doesn't parse still counts in its category's
+                // total; it just isn't listed.
+                Some(source) => match parse_source(category, source) {
+                    Ok(source) => sources.push((
+                        category,
+                        SourceCost {
+                            source,
+                            usd: row.usd,
+                        },
+                    )),
+                    // The error can quote the id, which may be an email.
+                    Err(_) => tracing::warn!(%category, "unreadable usage source"),
+                },
+            }
+        }
+        for (category, source) in sources {
+            if let Some(cost) = categories.iter_mut().find(|cost| cost.category == category) {
+                cost.top.push(source);
+            }
+        }
+        Ok(categories)
+    }
+}
+
+/// A category's source, as `breakdown.sql` names it: a teammate's user id, a
+/// routine id, or a session id.
+fn parse_source(category: UsageCategory, source: String) -> Result<UsageSource> {
+    let uuid = |source: &str| Uuid::parse_str(source).map_err(|e| BillingError::Storage(e.into()));
+    match category {
+        UsageCategory::AgentTeammates => Ok(UsageSource::AgentTeammate {
+            id: MacroUserIdStr::try_from(source).map_err(|e| BillingError::Storage(e.into()))?,
+        }),
+        UsageCategory::Routines => Ok(UsageSource::Routine { id: uuid(&source)? }),
+        UsageCategory::ChatsAndAgents => Ok(UsageSource::AgentSession { id: uuid(&source)? }),
+        UsageCategory::Documents | UsageCategory::SdkAndApi | UsageCategory::Other => Err(
+            BillingError::Storage(anyhow::anyhow!("a {category} source has no kind")),
+        ),
     }
 }
 

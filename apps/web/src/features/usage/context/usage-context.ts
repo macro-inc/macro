@@ -2,7 +2,10 @@ import type { Accessor } from 'solid-js';
 import type {
   AutoReloadBudget,
   AutoReloadSettings,
+  UsageBreakdown,
+  UsageBreakdownPeriod,
   UsagePreviewPlan,
+  UsageSource,
   UsageSummary,
 } from '../core/usage';
 
@@ -13,6 +16,20 @@ export type UsageContext = {
   loading: Accessor<boolean>;
   failed: Accessor<boolean>;
   refresh: () => void;
+  /** What a billing period's usage went to, by category. */
+  breakdown: {
+    /** False while a developer preview shows a made-up position, which real
+     * categories would not add up to. */
+    shown: Accessor<boolean>;
+    period: Accessor<UsageBreakdownPeriod>;
+    setPeriod: (period: UsageBreakdownPeriod) => void;
+    data: Accessor<UsageBreakdown | undefined>;
+    failed: Accessor<boolean>;
+    refresh: () => void;
+    /** A routine's, agent teammate's or agent session's name. Call it while
+     * creating the component that shows it: it may subscribe to a query. */
+    sourceName: (source: UsageSource) => Accessor<string>;
+  };
   /** One-time credit purchases charged to the card on file (the team owner's
    * for a member). Resolves to how the charge ended; rejects when refused.
    * When the card can't be charged off-session (none on file, or it needs
