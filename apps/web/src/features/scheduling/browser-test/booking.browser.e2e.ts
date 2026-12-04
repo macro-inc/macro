@@ -861,7 +861,10 @@ test('Scheduling calls a booking link a booking link, also when deleting one', a
   await page.goto(fixture);
   const tabs = page.getByRole('navigation', { name: 'Booking tabs' });
 
-  await page.getByRole('button', { name: /^Options for / }).first().click();
+  await page
+    .getByRole('button', { name: /^Options for / })
+    .first()
+    .click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(
     page.getByText('Delete this booking link? Existing bookings are kept.')
