@@ -2541,8 +2541,7 @@ async fn a_recorder_that_finishes_after_the_discard_has_its_file_deleted_not_att
                 }))
             })
         });
-    repo.expect_get_call_record_by_egress_id().never();
-    repo.expect_set_recording_key().never();
+    repo.expect_set_recording_key_by_egress_id().never();
     repo.expect_set_active_call_recording_key().never();
     expect_files_marked_deleted(&mut repo, 1);
     let storage = DeletingRecordingStorage::default();
