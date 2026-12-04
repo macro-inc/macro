@@ -131,14 +131,15 @@ export type AgentFilterIdentity = {
 
 /**
  * The agents to offer in the Agent filter: the ones the loaded conversations
- * ran as, most recently used first, then the rest of the roster, then any
- * selected agent neither lists (a filter saved for an agent since removed),
- * so it can still be cleared.
+ * ran as, most recently used first, then (unless `listRoster` is false) the
+ * rest of the roster, then any selected agent neither lists (a filter saved
+ * for an agent since removed), so it can still be cleared.
  */
 export function conversationAgentOptions(
   conversations: readonly AgentConversationEntity[],
   roster: readonly AgentFilterIdentity[],
-  selected: readonly string[]
+  selected: readonly string[],
+  options: { listRoster?: boolean } = {}
 ): ConversationAgentOption[] {
   const rosterById = new Map(roster.map((agent) => [agent.id, agent]));
   const used = new Map<
@@ -168,17 +169,43 @@ export function conversationAgentOptions(
       lastUsedAt: at,
     });
   }
-  const options = [...used.values()]
+  const result = [...used.values()]
     .sort((a, b) => b.lastUsedAt - a.lastUsedAt)
     .map((entry) => entry.option);
-  for (const agent of roster) {
-    if (!used.has(agent.id)) options.push(optionFor(agent));
+  for (const agent of options.listRoster === false ? [] : roster) {
+    if (!used.has(agent.id)) result.push(optionFor(agent));
   }
   for (const id of selected) {
-    if (!options.some((option) => option.id === id))
-      options.push({ id, botId: id });
+    const known = rosterById.get(id);
+    if (!result.some((option) => option.id === id))
+      result.push(known ? optionFor(known) : { id, botId: id });
   }
-  return options;
+  return result;
+}
+
+/**
+ * `next`, with each option that has not changed since `previous` kept as the
+ * same object, so an open menu keeps its rows while more pages load.
+ */
+export function keepUnchangedAgentOptions(
+  previous: readonly ConversationAgentOption[] | undefined,
+  next: ConversationAgentOption[]
+): ConversationAgentOption[] {
+  if (!previous) return next;
+  const byId = new Map(previous.map((option) => [option.id, option]));
+  const kept = next.map((option) => {
+    const old = byId.get(option.id);
+    return old &&
+      old.botId === option.botId &&
+      old.name === option.name &&
+      old.avatarUrl === option.avatarUrl
+      ? old
+      : option;
+  });
+  const same =
+    kept.length === previous.length &&
+    kept.every((option, index) => option === previous[index]);
+  return same ? (previous as ConversationAgentOption[]) : kept;
 }
 
 function optionFor(agent: AgentFilterIdentity): ConversationAgentOption {

@@ -8,6 +8,7 @@ import {
   conversationMatchesFilters,
   EMPTY_CONVERSATION_FILTERS,
   groupConversations,
+  keepUnchangedAgentOptions,
 } from './conversation-filters';
 import { MACRO_PERSONA_ID } from './roster';
 
@@ -265,5 +266,38 @@ describe('conversationAgentOptions', () => {
         (option) => option.id
       )
     ).toEqual(['removed-bot']);
+  });
+
+  it('lists only agents with conversations when asked to leave the roster out', () => {
+    expect(
+      conversationAgentOptions([session('a')], roster, ['cursor'], {
+        listRoster: false,
+      }).map((option) => [option.id, option.name])
+    ).toEqual([
+      ['gab-codex', 'gab codex'],
+      ['cursor', 'Cursor'],
+    ]);
+  });
+});
+
+describe('keepUnchangedAgentOptions', () => {
+  it('keeps unchanged options, and the whole list when nothing changed', () => {
+    const first = [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B' },
+    ];
+    expect(
+      keepUnchangedAgentOptions(first, [
+        { id: 'a', name: 'A' },
+        { id: 'b', name: 'B' },
+      ])
+    ).toBe(first);
+    const next = keepUnchangedAgentOptions(first, [
+      { id: 'b', name: 'B' },
+      { id: 'a', name: 'A renamed' },
+    ]);
+    expect(next[0]).toBe(first[1]);
+    expect(next[1]).not.toBe(first[0]);
+    expect(next[1]?.name).toBe('A renamed');
   });
 });

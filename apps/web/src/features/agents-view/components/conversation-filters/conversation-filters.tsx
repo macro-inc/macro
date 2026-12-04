@@ -9,7 +9,7 @@ import CodeIcon from '@icon/system/regular/code.svg';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import { Dropdown } from '@ui';
-import { batch, createMemo, Show } from 'solid-js';
+import { batch, createMemo, createSignal, Show } from 'solid-js';
 import {
   activeFilterCount,
   type ConversationAgentOption,
@@ -125,9 +125,11 @@ const TYPE_GROUP: ConversationFilterGroup = {
 
 /** An agent's picture, or its mark when it has none. */
 export function AgentFilterIcon(props: { agent: ConversationAgentOption }) {
+  // A picture that fails to load shows the agent's mark instead.
+  const [failed, setFailed] = createSignal(false);
   return (
     <Show
-      when={props.agent.avatarUrl}
+      when={!failed() && props.agent.avatarUrl}
       fallback={
         <AgentIcon
           agent={props.agent}
@@ -140,23 +142,40 @@ export function AgentFilterIcon(props: { agent: ConversationAgentOption }) {
           src={url()}
           alt=""
           class="size-3.5 shrink-0 rounded-full object-cover"
+          onError={() => setFailed(true)}
         />
       )}
     </Show>
   );
 }
 
-/** The Agent filter's options, named as the roster or the sessions name them. */
-export function agentFilterOptions(
-  agents: readonly ConversationAgentOption[]
-): ListControlOption<FilterValue>[] {
-  return agents.map((agent) => ({
+// One menu option per agent object, so unchanged agents keep their rows.
+const AGENT_MENU_OPTIONS = new WeakMap<
+  ConversationAgentOption,
+  ListControlOption<FilterValue>
+>();
+
+function agentMenuOption(
+  agent: ConversationAgentOption
+): ListControlOption<FilterValue> {
+  const cached = AGENT_MENU_OPTIONS.get(agent);
+  if (cached) return cached;
+  const option: ListControlOption<FilterValue> = {
     id: agent.id,
     get label() {
       return agent.name ?? t('agentWork.unknownAgent');
     },
     icon: () => <AgentFilterIcon agent={agent} />,
-  }));
+  };
+  AGENT_MENU_OPTIONS.set(agent, option);
+  return option;
+}
+
+/** The Agent filter's options, named as the roster or the sessions name them. */
+export function agentFilterOptions(
+  agents: readonly ConversationAgentOption[]
+): ListControlOption<FilterValue>[] {
+  return agents.map(agentMenuOption);
 }
 
 function agentGroup(
