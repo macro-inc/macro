@@ -47,7 +47,7 @@ export const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
   [PROPERTY_OPTION_IDS.STATUS.CANCELED]:
     'bg-task-status-canceled/5 border-task-status-canceled/10 data-highlighted:bg-task-status-canceled/10 hover:bg-task-status-canceled/10',
   [PROPERTY_OPTION_IDS.STATUS.DUPLICATE]:
-    'bg-task-status-canceled/5 border-task-status-canceled/10 data-highlighted:bg-task-status-canceled/10 hover:bg-task-status-canceled/10',
+    'bg-task-status-duplicate/5 border-task-status-duplicate/10 data-highlighted:bg-task-status-duplicate/10 hover:bg-task-status-duplicate/10',
 };
 
 export function TaskGroupHeader(props: {

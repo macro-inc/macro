@@ -119,6 +119,7 @@ export function getDefaultSemanticColorTokens(
     'task-status-in-review': tokenReference('violet'),
     'task-status-completed': tokenReference('accent'),
     'task-status-canceled': tokenReference('content-1'),
+    'task-status-duplicate': tokenReference('task-status-canceled'),
     chrome: tokenReference('surface-4'),
   };
 }
