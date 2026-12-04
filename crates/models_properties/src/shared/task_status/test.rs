@@ -1,21 +1,19 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::shared::status::{EffectiveStatus, StatusLifecycle};
 use crate::{
     api::PropertyOptionResponse,
     service::property_option::{PropertyOption, PropertyOptionValue},
 };
 
 #[test]
-fn status_option_metadata_has_only_category_and_lifecycle_on_the_wire() {
+fn status_option_metadata_has_only_the_category_on_the_wire() {
     let metadata = crate::shared::status::StatusOptionMetadata {
         category: crate::shared::status::StatusCategory::Completed,
-        lifecycle: crate::shared::status::StatusLifecycle::Retired,
     };
     assert_eq!(
         serde_json::to_value(metadata).unwrap(),
-        serde_json::json!({"category": "completed", "lifecycle": "retired"})
+        serde_json::json!({"category": "completed"})
     );
 }
 
@@ -31,50 +29,6 @@ fn categories_keep_completion_distinct_from_closed_and_active_work() {
     assert!(StatusCategory::Backlog.is_unresolved());
     assert!(StatusCategory::Unstarted.is_unresolved());
     assert!(!StatusCategory::Canceled.is_unresolved());
-}
-
-#[test]
-fn hidden_and_retired_options_keep_identity_and_category_without_becoming_selectable() {
-    let id = BuiltinTaskStatus::Completed.uuid();
-    let hidden = EffectiveStatus::new(
-        id,
-        StatusCategory::Completed,
-        StatusLifecycle::Active,
-        false,
-        true,
-        true,
-    );
-    assert_eq!(hidden.id, id);
-    assert_eq!(hidden.category, StatusCategory::Completed);
-    assert!(hidden.is_builtin);
-    assert!(!hidden.is_selectable);
-    let hidden_category = EffectiveStatus::new(
-        id,
-        StatusCategory::Completed,
-        StatusLifecycle::Active,
-        true,
-        false,
-        true,
-    );
-    assert!(!hidden_category.is_selectable);
-    let retired = EffectiveStatus::new(
-        id,
-        StatusCategory::Completed,
-        StatusLifecycle::Retired,
-        true,
-        true,
-        true,
-    );
-    assert!(!retired.is_selectable);
-    let active = EffectiveStatus::new(
-        id,
-        StatusCategory::Completed,
-        StatusLifecycle::Active,
-        true,
-        true,
-        true,
-    );
-    assert!(active.is_selectable);
 }
 
 #[test]
@@ -97,10 +51,6 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
     assert_eq!(
         known.status_metadata.as_ref().unwrap().category,
         StatusCategory::Started
-    );
-    assert_eq!(
-        known.status_metadata.as_ref().unwrap().lifecycle,
-        StatusLifecycle::Active
     );
     let unknown_id = Uuid::from_u128(99);
     let unknown: PropertyOptionResponse = PropertyOption {

@@ -1,7 +1,27 @@
+import { UserContextProvider } from '@core/context/user';
 import type { SoupItemsInput } from '@queries/soup/items';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render as renderView,
+  screen,
+} from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function render(component: () => JSX.Element) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderView(component, {
+    wrapper: (props) => (
+      <QueryClientProvider client={client}>
+        <UserContextProvider>{props.children}</UserContextProvider>
+      </QueryClientProvider>
+    ),
+  });
+}
 
 const openPreview = vi.hoisted(() => vi.fn());
 const [previews, setPreviews] = createSignal<
@@ -17,9 +37,6 @@ vi.mock('@core/component/ItemPreview', () => ({
   }),
 }));
 
-vi.mock('@property/hooks/useSystemTaskStatusCategories', () => ({
-  useSystemTaskStatusCategories: () => () => new Map(),
-}));
 vi.mock('@core/component/EntityIcon', () => ({
   EntityIcon: (props: { targetType: string }) => (
     <i data-icon={props.targetType} />

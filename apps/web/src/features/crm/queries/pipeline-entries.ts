@@ -41,9 +41,6 @@ function optionLabel(option: GraphqlCell['column']['options'][number]): string {
     .with({ __typename: 'GraphqlStringPropertyOptionValue' }, (value) =>
       String(value.stringValue)
     )
-    .with({ __typename: 'GraphqlStatusPropertyOptionValue' }, (value) =>
-      String(value.stringValue)
-    )
     .with({ __typename: 'GraphqlNumberPropertyOptionValue' }, (value) =>
       String(value.numberValue)
     )

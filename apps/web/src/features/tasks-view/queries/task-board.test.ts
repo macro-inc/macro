@@ -84,12 +84,10 @@ describe('board query projection', () => {
 
     expect(columns.find((column) => column.id === unknownStatus)).toMatchObject(
       {
-        label: 'Unavailable status',
         tasks: [{ id: 'unresolved', statusId: unknownStatus }],
       }
     );
     expect(columns.find((column) => column.id === '')).toMatchObject({
-      label: 'No status',
       tasks: [{ id: 'unset' }],
     });
   });

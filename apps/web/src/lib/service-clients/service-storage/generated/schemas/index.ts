@@ -3487,7 +3487,6 @@ export * from './startTimerRequestPlannedSessionId';
 export * from './startTimerRequestStartedAt';
 export * from './startTimerRequestTimeZone';
 export * from './statusCategory';
-export * from './statusLifecycle';
 export * from './statusOptionMetadata';
 export * from './stoppedTimer';
 export * from './stoppedTimerLogged';

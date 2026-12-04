@@ -250,62 +250,13 @@ async fn project_values_must_name_one_project() {
 }
 
 #[test]
-fn hidden_review_falls_back_before_the_current_status_noop() {
-    use models_properties::shared::status::{EffectiveStatus, StatusCategory, StatusLifecycle};
-    let review = Uuid::from_u128(3);
-    let started = Uuid::from_u128(2);
-    let statuses = [
-        EffectiveStatus::new(
-            review,
-            StatusCategory::InReview,
-            StatusLifecycle::Active,
-            true,
-            false,
-            true,
-        ),
-        EffectiveStatus::new(
-            started,
-            StatusCategory::Started,
-            StatusLifecycle::Active,
-            true,
-            true,
-            true,
-        ),
-    ];
-    assert_eq!(
-        resolve_status_transition(
-            Some(review),
-            StatusCategory::InReview,
-            &statuses,
-            &[(StatusCategory::Started, started)],
-        )
-        .unwrap(),
-        Some(started)
-    );
-}
-
-#[test]
 fn category_noop_retains_the_precise_custom_option() {
-    use models_properties::shared::status::{EffectiveStatus, StatusCategory, StatusLifecycle};
+    use models_properties::shared::status::StatusCategory;
     let selected = Uuid::from_u128(99);
     let default = Uuid::from_u128(4);
     let statuses = [
-        EffectiveStatus::new(
-            selected,
-            StatusCategory::Completed,
-            StatusLifecycle::Active,
-            true,
-            true,
-            false,
-        ),
-        EffectiveStatus::new(
-            default,
-            StatusCategory::Completed,
-            StatusLifecycle::Active,
-            true,
-            true,
-            true,
-        ),
+        (selected, StatusCategory::Completed),
+        (default, StatusCategory::Completed),
     ];
     assert_eq!(
         resolve_status_transition(
@@ -330,23 +281,15 @@ fn category_noop_retains_the_precise_custom_option() {
 }
 
 #[test]
-fn disabled_cancel_refuses_even_an_existing_canceled_status() {
-    use models_properties::shared::status::{EffectiveStatus, StatusCategory, StatusLifecycle};
-    let canceled = Uuid::from_u128(5);
-    let statuses = [EffectiveStatus::new(
-        canceled,
-        StatusCategory::Canceled,
-        StatusLifecycle::Active,
-        true,
-        false,
-        true,
-    )];
+fn categories_without_a_valid_default_are_unavailable() {
+    use models_properties::shared::status::StatusCategory;
+    let started = Uuid::from_u128(2);
     assert!(matches!(
         resolve_status_transition(
-            Some(canceled),
+            None,
             StatusCategory::Canceled,
-            &statuses,
-            &[(StatusCategory::Canceled, canceled)],
+            &[(started, StatusCategory::Started)],
+            &[(StatusCategory::Canceled, started)],
         ),
         Err(PropertiesErr::StatusActionUnavailable)
     ));

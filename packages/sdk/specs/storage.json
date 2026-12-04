@@ -72731,23 +72731,14 @@
           "canceled"
         ]
       },
-      "StatusLifecycle": {
-        "type": "string",
-        "description": "Whether a status remains available for new selections.",
-        "enum": ["active", "retiring", "retired"]
-      },
       "StatusOptionMetadata": {
         "type": "object",
         "description": "Client-facing metadata for a status option, independent of its option identity.",
-        "required": ["category", "lifecycle"],
+        "required": ["category"],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/StatusCategory",
             "description": "Stable semantic category."
-          },
-          "lifecycle": {
-            "$ref": "#/components/schemas/StatusLifecycle",
-            "description": "Whether the option accepts new selections."
           }
         }
       },

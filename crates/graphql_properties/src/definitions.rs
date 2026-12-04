@@ -11,7 +11,7 @@ use models_properties::{
         property_definition_with_options::PropertyDefinitionWithOptions,
         property_option::{PropertyOption, PropertyOptionValue},
     },
-    shared::status::{StatusCategory, StatusLifecycle, StatusOptionMetadata},
+    shared::status::{StatusCategory, StatusOptionMetadata},
 };
 
 use crate::{EntityPropertiesDataLoader, EntityPropertyReader, GraphqlPropertyDataType};
@@ -183,6 +183,8 @@ pub struct GraphqlPropertyOption {
     display_order: i32,
     /// Typed option value.
     value: GraphqlPropertyOptionValue,
+    /// Optional category metadata for a status-type option.
+    status: Option<GraphqlStatusMetadata>,
     /// Optional display color.
     color: Option<String>,
     /// Creation time as RFC 3339.
@@ -198,20 +200,15 @@ impl From<PropertyOption> for GraphqlPropertyOption {
             id: ID(option.id.to_string()),
             property_definition_id: ID(option.property_definition_id.to_string()),
             display_order: option.display_order,
-            value: match (option.value, status) {
-                (PropertyOptionValue::String(value), Some(status)) => {
-                    GraphqlPropertyOptionValue::Status(GraphqlStatusPropertyOptionValue {
-                        value,
-                        status,
-                    })
-                }
-                (PropertyOptionValue::String(value), None) => {
+            value: match option.value {
+                PropertyOptionValue::String(value) => {
                     GraphqlPropertyOptionValue::String(GraphqlStringPropertyOptionValue { value })
                 }
-                (PropertyOptionValue::Number(value), _) => {
+                PropertyOptionValue::Number(value) => {
                     GraphqlPropertyOptionValue::Number(GraphqlNumberPropertyOptionValue { value })
                 }
             },
+            status,
             color: option.color,
             created_at: option.created_at.to_rfc3339(),
             updated_at: option.updated_at.to_rfc3339(),
@@ -249,41 +246,17 @@ impl From<StatusCategory> for GraphqlStatusCategory {
     }
 }
 
-/// Lifecycle of a status.
-#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphqlStatusLifecycle {
-    /// Available for new selections when visible.
-    Active,
-    /// Unavailable for new selections while replacement progresses.
-    Retiring,
-    /// Retained only for existing selections.
-    Retired,
-}
-
-impl From<StatusLifecycle> for GraphqlStatusLifecycle {
-    fn from(lifecycle: StatusLifecycle) -> Self {
-        match lifecycle {
-            StatusLifecycle::Active => Self::Active,
-            StatusLifecycle::Retiring => Self::Retiring,
-            StatusLifecycle::Retired => Self::Retired,
-        }
-    }
-}
-
 /// Effective status metadata for a known option.
 #[derive(SimpleObject)]
 pub struct GraphqlStatusMetadata {
     /// Semantic category, not derived from the label.
     category: GraphqlStatusCategory,
-    /// Active or retired lifecycle.
-    lifecycle: GraphqlStatusLifecycle,
 }
 
 impl From<StatusOptionMetadata> for GraphqlStatusMetadata {
     fn from(status: StatusOptionMetadata) -> Self {
         Self {
             category: status.category.into(),
-            lifecycle: status.lifecycle.into(),
         }
     }
 }
@@ -295,8 +268,6 @@ pub enum GraphqlPropertyOptionValue {
     String(GraphqlStringPropertyOptionValue),
     /// Numeric select option.
     Number(GraphqlNumberPropertyOptionValue),
-    /// A status option carries only category and lifecycle metadata.
-    Status(GraphqlStatusPropertyOptionValue),
 }
 
 /// Text stored by a string select option.
@@ -311,15 +282,6 @@ pub struct GraphqlStringPropertyOptionValue {
 pub struct GraphqlNumberPropertyOptionValue {
     /// Stored number.
     value: f64,
-}
-
-/// Text and generic semantics stored by a status option.
-#[derive(SimpleObject)]
-pub struct GraphqlStatusPropertyOptionValue {
-    /// Stored display label.
-    value: String,
-    /// Category and lifecycle, independent of catalog presentation.
-    status: GraphqlStatusMetadata,
 }
 
 /// Resolve a viewer's definitions through the request-scoped authenticated reader.

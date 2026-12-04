@@ -3,6 +3,7 @@ import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property } from '@property/types';
 import { formatPropertyValue } from '@property/utils/formatting';
 import { selectablePropertyOptions } from '@property/utils/select-options';
+import { taskStatusCategories } from '@property/utils/task-status';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { describe, expect, it } from 'vitest';
 import {
@@ -157,7 +158,7 @@ describe('soupPropertyToProperty dates', () => {
 });
 
 describe('status selection metadata', () => {
-  it('keeps a retired selection readable without offering it for new selection', () => {
+  it('retains unsupported selections without offering them for assignment', () => {
     const property = soupPropertyToProperty({
       ...stageSoupProperty('hidden-status'),
       definition: {
@@ -179,7 +180,6 @@ describe('status selection metadata', () => {
         id: 'hidden-status',
         status: {
           category: 'completed' as const,
-          lifecycle: 'retired' as const,
         },
       },
       { ...base, id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS },
@@ -189,13 +189,14 @@ describe('status selection metadata', () => {
     expect(
       selectablePropertyOptions(property, options).map((option) => option.id)
     ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
-    expect(formatPropertyValue({ ...property, options }, 'hidden-status')).toBe(
-      'Status (Retired)'
-    );
-    expect(
-      formatPropertyValue({ ...property, options }, 'unresolved-status')
-    ).toBe('Unavailable status');
     expect(property.value).toEqual(['hidden-status']);
+    const independent = options.map((option) => ({
+      ...option,
+      property_definition_id: '00000000-0000-0000-0000-000000000123',
+    }));
+    expect([...taskStatusCategories(independent)]).toEqual([
+      ['hidden-status', 'completed'],
+    ]);
     expect(options).toHaveLength(3);
   });
 
@@ -215,7 +216,6 @@ describe('status selection metadata', () => {
       value: { type: 'string' as const, value: 'Status' },
       status: {
         category: 'backlog' as const,
-        lifecycle: 'active' as const,
       },
     }));
     expect(

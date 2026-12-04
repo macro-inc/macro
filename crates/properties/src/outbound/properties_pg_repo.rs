@@ -1,7 +1,6 @@
 //! PostgreSQL implementation for properties repository.
 
 use document_sub_type::DocumentSubType;
-use futures::FutureExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use models_properties::service::property_value::PropertyValue;
@@ -233,13 +232,10 @@ impl PropertiesRepo for PropertiesPgRepo {
         &self,
         property_definition_id: Uuid,
     ) -> Result<Vec<PropertyOption>, Self::Err> {
-        let mut options =
+        Ok(
             property_option_queries::get_property_options(&self.pool, property_definition_id)
-                .await?;
-        property_option_queries::attach_status_metadata(&self.pool, options.iter_mut().collect())
-            .boxed()
-            .await?;
-        Ok(options)
+                .await?,
+        )
     }
 
     #[tracing::instrument(skip(self, user_id), err)]

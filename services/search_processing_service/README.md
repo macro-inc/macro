@@ -294,13 +294,13 @@ its start. Run the window soon after the outage, one type at a time, and watch
 the read replica. A cleared property deletes its row, so no window finds it: those
 entities keep the old value in search until their next full index.
 
-Task Status projections carry the stored option category in the documents
-index's nested `properties.status_category` keyword. Initial indexing,
-property updates, and property backfills use the same authoritative decoder;
-unknown or malformed selections and non-task properties leave the category
+Status-type properties carry the selected option's stored category in the
+index's nested `properties.status_category` keyword across entity types.
+Initial indexing, property updates, and backfills share the same decoder;
+unknown, malformed, or foreign-definition selections leave the category
 absent. Apply the additive index mapping before these writes. Full-text
-category-filter activation waits for the verified backfill and old-indexer
-drain; A/B retain the existing exact-option search contract.
+category filtering waits for verified backfill and old-indexer drain;
+A/B retain the existing exact-option search contract.
 
 ### Search event queue workers
 

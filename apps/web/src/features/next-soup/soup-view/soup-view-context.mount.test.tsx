@@ -1,7 +1,5 @@
 import { MAX_PAGES_PER_LOAD } from '@app/features/email-view/queries/advance-empty-pages';
 import { ThrownResultError } from '@core/util/result';
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import type { PropertyDefinitionResponse } from '@service-properties/generated/schemas/propertyDefinitionResponse';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
@@ -37,9 +35,6 @@ const mocks = vi.hoisted(() => {
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
     serviceRows: undefined as unknown[] | undefined,
-    statusDefinitions: undefined as
-      | (() => PropertyDefinitionResponse[])
-      | undefined,
     // What the view lists itself by name, as the local entity pool.
     localPool: [] as { data: unknown }[],
     // The service query's state: showing the last search's rows as a
@@ -264,14 +259,6 @@ vi.mock('@app/features/soup/search', async (importOriginal) => ({
 vi.mock('@queries/properties/tags', () => ({
   useTagsQuery: () => ({ data: [], isSuccess: true }),
 }));
-vi.mock('@queries/properties/definitions', () => ({
-  useListPropertiesQuery: () => ({
-    get data() {
-      return mocks.statusDefinitions?.() ?? [];
-    },
-    isSuccess: true,
-  }),
-}));
 vi.mock('@service-connection/websocket', () => ({
   ws: { send() {}, addEventListener() {}, removeEventListener() {} },
   state: () => 'closed',
@@ -290,7 +277,10 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
     },
   }),
 }));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => 'user-1',
+  useIsAuthenticated: () => () => false,
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({}),
 }));
@@ -313,7 +303,6 @@ afterEach(() => {
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
   mocks.serviceRows = undefined;
-  mocks.statusDefinitions = undefined;
   mocks.localPool = [];
   mocks.setServiceState?.({ placeholder: false, fetching: false });
   mocks.serviceError = null;
@@ -346,69 +335,6 @@ function mountSearchView() {
   if (!view) throw new Error('no soup view');
   return view;
 }
-
-it('recompiles category intent when the authorized catalog changes without rewriting saved IDs', () => {
-  const firstId = '00000000-0000-0000-0000-000000000071';
-  const secondId = '00000000-0000-0000-0000-000000000072';
-  const definition: PropertyDefinitionResponse = {
-    definition: {
-      id: SYSTEM_PROPERTY_IDS.STATUS,
-      display_name: 'Status',
-      data_type: 'SELECT_STRING',
-      is_multi_select: false,
-      is_metadata: false,
-      is_system: true,
-      owner: { scope: 'system' },
-      specific_entity_type: null,
-      created_at: '2026-01-01T00:00:00Z',
-      updated_at: '2026-01-01T00:00:00Z',
-    },
-    property_options: [
-      {
-        id: firstId,
-        property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
-        display_order: 0,
-        value: { type: 'string', value: 'Finished' },
-        color: null,
-        created_at: '2026-01-01T00:00:00Z',
-        updated_at: '2026-01-01T00:00:00Z',
-        status: {
-          category: 'completed',
-          lifecycle: 'active',
-        },
-      },
-    ],
-  };
-  const [definitions, setDefinitions] = createSignal<
-    PropertyDefinitionResponse[]
-  >([definition]);
-  mocks.statusDefinitions = definitions;
-  const view = mountSearchView();
-  view.queryFilters.replace({
-    taskStatusCategories: { include: ['completed'] },
-  });
-  expect(JSON.stringify(mocks.itemsInput?.())).toContain(firstId);
-  expect(JSON.stringify(mocks.itemsInput?.())).not.toContain(secondId);
-  const first = definition.property_options[0];
-  setDefinitions([
-    {
-      ...definition,
-      property_options: [
-        first,
-        {
-          ...first,
-          id: secondId,
-          status: { ...first.status!, id: secondId },
-        },
-      ],
-    },
-  ]);
-  expect(JSON.stringify(mocks.itemsInput?.())).toContain(secondId);
-  expect(JSON.stringify(view.queryFilters.state)).not.toContain(firstId);
-  setDefinitions([]);
-  expect(JSON.stringify(mocks.itemsInput?.())).not.toContain(firstId);
-  expect(JSON.stringify(mocks.itemsInput?.())).not.toContain(secondId);
-});
 
 describe('SoupViewContextProvider setup', () => {
   it('mounts with query options evaluated synchronously during setup', () => {

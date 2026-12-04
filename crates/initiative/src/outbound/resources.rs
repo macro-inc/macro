@@ -414,9 +414,7 @@ fn initial_property_error(error: PropertiesErr) -> InitiativeError {
 mod test {
     use super::*;
     use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
-    use models_properties::shared::status::{
-        StatusCategory, StatusLifecycle, StatusOptionMetadata,
-    };
+    use models_properties::shared::status::{StatusCategory, StatusOptionMetadata};
 
     #[test]
     fn child_task_completion_uses_status_category_without_changing_project_status() {
@@ -429,7 +427,6 @@ mod test {
             color: None,
             status_metadata: Some(StatusOptionMetadata {
                 category: StatusCategory::Completed,
-                lifecycle: StatusLifecycle::Active,
             }),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),

@@ -24319,11 +24319,6 @@ export type StarterTask = {
 export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
 
 /**
- * Whether a status remains available for new selections.
- */
-export type StatusLifecycle = 'active' | 'retiring' | 'retired';
-
-/**
  * Client-facing metadata for a status option, independent of its option identity.
  */
 export type StatusOptionMetadata = {
@@ -24331,10 +24326,6 @@ export type StatusOptionMetadata = {
      * Stable semantic category.
      */
     category: StatusCategory;
-    /**
-     * Whether the option accepts new selections.
-     */
-    lifecycle: StatusLifecycle;
 };
 
 /**

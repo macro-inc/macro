@@ -61,9 +61,6 @@ export function selectablePropertyOptions(
     if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
       return true;
     // A newer server can seed options before this client supports assigning them.
-    if (builtinStatusCategory(option.id) === undefined) return false;
-    const metadata = option.status;
-    if (metadata) return metadata.lifecycle === 'active';
     return builtinStatusCategory(option.id) !== undefined;
   });
 }

@@ -1,27 +1,32 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            property_definition_id,\n            values as \"values: serde_json::Value\",\n            CASE WHEN entity_type = 'TASK'\n                AND property_definition_id = '00000001-0000-0000-0000-000000000002'::uuid\n                THEN task_status_category_from_value(values)\n            END AS status_category\n        FROM entity_properties\n        WHERE entity_id = $1\n          AND entity_type = $2\n        ",
+  "query": "\n        SELECT\n            entity_id,\n            property_definition_id,\n            values as \"values: serde_json::Value\",\n            status_category_from_value(values, property_definition_id) AS status_category\n        FROM entity_properties\n        WHERE entity_id = ANY($1)\n          AND entity_type = $2\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "entity_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
         "name": "property_definition_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "values: serde_json::Value",
         "type_info": "Jsonb"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "status_category",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
+        "TextArray",
         {
           "Custom": {
             "name": "property_entity_type",
@@ -48,9 +53,10 @@
     },
     "nullable": [
       false,
+      false,
       true,
       null
     ]
   },
-  "hash": "214706c81b8a6cb75068dde626537c0082c244b9c0a903f07fa48cc4f9d024c0"
+  "hash": "2957a635268ff8b38c5c2e84082fbffe9aa3d90b314c054129c6fd26e377a594"
 }

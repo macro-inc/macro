@@ -1,5 +1,4 @@
 import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
-import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { BUILTIN_TASK_STATUSES } from '../task-statuses.generated';
 import type { PropertyOption } from '../types';
 
@@ -11,7 +10,6 @@ export function taskStatusCategories(
 ): TaskStatusCategories {
   const categories = new Map<string, StatusCategory>();
   for (const option of options) {
-    if (option.property_definition_id !== SYSTEM_PROPERTY_IDS.STATUS) continue;
     const status = option.status;
     if (status) categories.set(option.id, status.category);
   }

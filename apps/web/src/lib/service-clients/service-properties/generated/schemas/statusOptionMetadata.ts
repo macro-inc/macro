@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { StatusCategory } from './statusCategory';
-import type { StatusLifecycle } from './statusLifecycle';
 
 /**
  * Client-facing metadata for a status option, independent of its option identity.
@@ -13,6 +12,4 @@ import type { StatusLifecycle } from './statusLifecycle';
 export interface StatusOptionMetadata {
   /** Stable semantic category. */
   category: StatusCategory;
-  /** Whether the option accepts new selections. */
-  lifecycle: StatusLifecycle;
 }

@@ -252,6 +252,7 @@ struct DefinitionOptionRow {
     option_number_value: Option<f64>,
     option_string_value: Option<String>,
     option_color: Option<String>,
+    option_status_category: Option<String>,
     option_created_at: Option<chrono::DateTime<chrono::Utc>>,
     option_updated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -269,9 +270,20 @@ async fn read_property_definitions_with_options(
     // definition even when it is asked for one id.
     let rows = match property_definition_ids {
         None => {
-            sqlx::query_as!(
+            let mut transaction = pool.begin().await?;
+            sqlx::query!("SET LOCAL statement_timeout = '15s'")
+                .execute(&mut *transaction)
+                .await?;
+            let rows = sqlx::query_as!(
                 DefinitionOptionRow,
                 r#"
+        WITH visible_ids AS MATERIALIZED (
+            SELECT id FROM property_definitions WHERE $3 AND is_system
+            UNION
+            SELECT id FROM property_definitions WHERE team_id = $1
+            UNION
+            SELECT id FROM property_definitions WHERE user_id = $2
+        )
         SELECT
             pd.id,
             pd.team_id,
@@ -289,24 +301,22 @@ async fn read_property_definitions_with_options(
             po.number_value as option_number_value,
             po.string_value as option_string_value,
             po.color as option_color,
+            po.status_category as option_status_category,
             po.created_at as "option_created_at?",
             po.updated_at as "option_updated_at?"
-        FROM property_definitions pd
+        FROM visible_ids visible
+        JOIN property_definitions pd ON pd.id = visible.id
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
-        WHERE
-            (
-                ($3 AND pd.is_system)
-                OR ($1::uuid IS NOT NULL AND pd.team_id = $1)
-                OR ($2::text IS NOT NULL AND pd.user_id = $2)
-            )
         ORDER BY LOWER(pd.display_name), po.display_order, po.number_value, LOWER(po.string_value)
         "#,
                 team_id,
                 user_id,
                 include_system,
             )
-            .fetch_all(pool)
-            .await?
+            .fetch_all(&mut *transaction)
+            .await?;
+            transaction.commit().await?;
+            rows
         }
         Some(ids) => {
             sqlx::query_as!(
@@ -329,6 +339,7 @@ async fn read_property_definitions_with_options(
             po.number_value as option_number_value,
             po.string_value as option_string_value,
             po.color as option_color,
+            po.status_category as option_status_category,
             po.created_at as "option_created_at?",
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
@@ -410,7 +421,10 @@ async fn read_property_definitions_with_options(
             };
 
             let option = PropertyOption {
-                status_metadata: None,
+                status_metadata:
+                    models_properties::shared::status::StatusOptionMetadata::from_stored_category(
+                        row.option_status_category.as_deref(),
+                    ),
                 id: option_id,
                 property_definition_id: row.id,
                 display_order: row.option_display_order.unwrap_or(0),
@@ -429,14 +443,6 @@ async fn read_property_definitions_with_options(
         (&d.definition.display_name, d.definition.id)
     });
 
-    super::property_option_queries::attach_status_metadata(
-        pool,
-        results
-            .iter_mut()
-            .flat_map(|definition| definition.property_options.iter_mut())
-            .collect(),
-    )
-    .await?;
     Ok(results)
 }
 

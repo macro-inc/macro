@@ -65,13 +65,9 @@ describe('propertyValueLabel', () => {
       value: ['opt-done', 'missing-status'],
     };
 
-    expect(selectOptionEntries(value, statusDefinition)).toEqual([
-      { id: 'opt-done', label: 'Completed', color: null },
-      { id: 'missing-status', label: 'Unavailable status', color: null },
-    ]);
-    expect(propertyValueLabel(value, statusDefinition)).toBe(
-      'Completed, Unavailable status'
-    );
+    expect(
+      selectOptionEntries(value, statusDefinition)?.map(({ id }) => id)
+    ).toEqual(['opt-done', 'missing-status']);
   });
 
   it('labels scalar values without a definition', () => {

@@ -8898,6 +8898,10 @@ type GraphqlPropertyOption {
 	"""
 	value: GraphqlPropertyOptionValue!
 	"""
+	Optional category metadata for a status-type option.
+	"""
+	status: GraphqlStatusMetadata
+	"""
 	Optional display color.
 	"""
 	color: String
@@ -8928,7 +8932,7 @@ input GraphqlPropertyOptionSeedInput {
 """
 Exactly one of the supported option value types.
 """
-union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue | GraphqlStatusPropertyOptionValue
+union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue
 
 """
 A selectable option's value: text for string selects and tags, a number for
@@ -12876,24 +12880,6 @@ enum GraphqlStatusCategory {
 }
 
 """
-Lifecycle of a status.
-"""
-enum GraphqlStatusLifecycle {
-	"""
-	Available for new selections when visible.
-	"""
-	ACTIVE
-	"""
-	Unavailable for new selections while replacement progresses.
-	"""
-	RETIRING
-	"""
-	Retained only for existing selections.
-	"""
-	RETIRED
-}
-
-"""
 Effective status metadata for a known option.
 """
 type GraphqlStatusMetadata {
@@ -12901,24 +12887,6 @@ type GraphqlStatusMetadata {
 	Semantic category, not derived from the label.
 	"""
 	category: GraphqlStatusCategory!
-	"""
-	Active or retired lifecycle.
-	"""
-	lifecycle: GraphqlStatusLifecycle!
-}
-
-"""
-Text and generic semantics stored by a status option.
-"""
-type GraphqlStatusPropertyOptionValue {
-	"""
-	Stored display label.
-	"""
-	value: String!
-	"""
-	Category and lifecycle, independent of catalog presentation.
-	"""
-	status: GraphqlStatusMetadata!
 }
 
 """

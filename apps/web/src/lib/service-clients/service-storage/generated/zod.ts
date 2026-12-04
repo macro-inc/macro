@@ -19476,11 +19476,6 @@ export const getCrmPipelineTableResponse = zod
                                 .describe(
                                   'The stable semantic group of a status, independent of its label or option ID.'
                                 ),
-                              lifecycle: zod
-                                .enum(['active', 'retiring', 'retired'])
-                                .describe(
-                                  'Whether a status remains available for new selections.'
-                                ),
                             })
                             .describe(
                               'Client-facing metadata for a status option, independent of its option identity.'
@@ -21511,11 +21506,6 @@ export const getDatabaseResponse = zod
                                         ])
                                         .describe(
                                           'The stable semantic group of a status, independent of its label or option ID.'
-                                        ),
-                                      lifecycle: zod
-                                        .enum(['active', 'retiring', 'retired'])
-                                        .describe(
-                                          'Whether a status remains available for new selections.'
                                         ),
                                     })
                                     .describe(
@@ -26719,11 +26709,6 @@ export const inferDatabaseColumnTypeResponse = zod
                             ])
                             .describe(
                               'The stable semantic group of a status, independent of its label or option ID.'
-                            ),
-                          lifecycle: zod
-                            .enum(['active', 'retiring', 'retired'])
-                            .describe(
-                              'Whether a status remains available for new selections.'
                             ),
                         })
                         .describe(

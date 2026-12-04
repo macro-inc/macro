@@ -91,13 +91,6 @@ function toOptionValue(
       })
     )
     .with(
-      { __typename: 'GraphqlStatusPropertyOptionValue' },
-      ({ stringValue }): PropertyOptionValue => ({
-        type: 'string',
-        value: stringValue,
-      })
-    )
-    .with(
       { __typename: 'GraphqlNumberPropertyOptionValue' },
       ({ numberValue }): PropertyOptionValue => ({
         type: 'number',
@@ -140,9 +133,8 @@ export function toPropertyDefinition(
 function taskStatusMetadata(
   option: PropertyCatalogOptionFieldsFragment
 ): StatusOptionMetadata | undefined {
-  if (option.value.__typename !== 'GraphqlStatusPropertyOptionValue')
-    return undefined;
-  const status = option.value.status;
+  const status = option.status;
+  if (!status) return undefined;
   const category = match(status.category)
     .with('BACKLOG', () => 'backlog' as const)
     .with('UNSTARTED', () => 'unstarted' as const)
@@ -151,16 +143,7 @@ function taskStatusMetadata(
     .with('COMPLETED', () => 'completed' as const)
     .with('CANCELED', () => 'canceled' as const)
     .exhaustive(() => undefined);
-  const lifecycle = match(status.lifecycle)
-    .with('ACTIVE', () => 'active' as const)
-    .with('RETIRING', () => 'retiring' as const)
-    .with('RETIRED', () => 'retired' as const)
-    .exhaustive(() => undefined);
-  if (!category || !lifecycle) return undefined;
-  return {
-    category,
-    lifecycle,
-  };
+  return category ? { category } : undefined;
 }
 
 export function toPropertyOption(

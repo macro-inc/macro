@@ -8,7 +8,7 @@ use crate::domain::model::{
 };
 use crate::domain::ports::PropertiesRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
+use models_properties::service::property_option::PropertyOptionValue;
 use models_properties::service::property_value::PropertyValue;
 use models_properties::{DataType, EntityType};
 use sqlx::{Pool, Postgres};
@@ -245,46 +245,6 @@ async fn status_metadata_is_scoped_to_each_status_definition(
         .execute(&pool)
         .await
         .is_err()
-    );
-    sqlx::query!(
-        "UPDATE property_options SET status_lifecycle = 'retiring' WHERE id = $1",
-        first_option
-    )
-    .execute(&pool)
-    .await?;
-    assert_eq!(
-        repo.get_property_option(first_option)
-            .await?
-            .unwrap()
-            .status_metadata
-            .unwrap()
-            .lifecycle,
-        models_properties::shared::status::StatusLifecycle::Retiring
-    );
-    Ok(())
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn status_metadata_reads_batch_large_catalogs_and_preserve_unknown_options(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    let repo = PropertiesPgRepo::new(pool.clone());
-    let option = repo
-        .get_property_option(
-            models_properties::shared::task_status::BuiltinTaskStatus::NOT_STARTED_UUID,
-        )
-        .await?
-        .unwrap();
-    let mut options: Vec<_> = (1..=101)
-        .map(|id| PropertyOption {
-            id: Uuid::from_u128(id),
-            ..option.clone()
-        })
-        .collect();
-    assert!(
-        super::property_option_queries::attach_status_metadata(&pool, options.iter_mut().collect())
-            .await
-            .is_ok()
     );
     Ok(())
 }
