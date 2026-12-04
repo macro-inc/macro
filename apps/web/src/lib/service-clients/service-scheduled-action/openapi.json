@@ -6325,7 +6325,7 @@
                   },
                   {
                     "$ref": "#/components/schemas/ActionExecutionRecord",
-                    "description": "The latest finished run, with what each step did. Present only in\nlists, and only once the routine has finished a run."
+                    "description": "The latest finished run, with what each step did. Present in lists\nand when reading one routine, once it has finished a run."
                   }
                 ]
               },

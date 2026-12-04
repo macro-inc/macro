@@ -28205,7 +28205,7 @@ export type GetArtifactPreviewData = {
 export type GetArtifactPreviewErrors = {
     401: ErrorResponse;
     /**
-     * Only the artifact's link lets the caller in
+     * Only the artifact's link lets the caller in, or it keeps a database they don't read through it
      */
     403: ErrorResponse;
     /**
@@ -28304,6 +28304,10 @@ export type ListArtifactRefreshesData = {
 
 export type ListArtifactRefreshesErrors = {
     401: ErrorResponse;
+    /**
+     * Only the artifact's link lets the caller in
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
 };
 
@@ -28567,6 +28571,10 @@ export type ListArtifactSharedReadsData = {
 
 export type ListArtifactSharedReadsErrors = {
     401: ErrorResponse;
+    /**
+     * Only the artifact's link lets the caller in
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
 };
 
