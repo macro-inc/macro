@@ -50,22 +50,25 @@ export type PersonCard = PersonSummary & {
 /**
  * What a read of the agent's computer answers: the records, or why it can't
  * show them. `asleep`: the computer is asleep, and a read never wakes it.
- * `outdated`: its image or runtime predates this read. `unavailable`: it has
- * no computer, is stopped, or didn't answer.
+ * `outdated`: its image or runtime predates this read. `notYet`: it has no
+ * computer, is stopped, or the harness doesn't serve the read here (404),
+ * which trying again won't change. `unavailable`: it didn't answer.
  */
 export type PeopleRead<T> =
   | { readonly state: 'ready'; readonly value: T }
   | { readonly state: 'asleep' }
   | { readonly state: 'outdated' }
+  | { readonly state: 'notYet' }
   | { readonly state: 'unavailable' };
 
 export type PeopleReadResult<T> = Result<PeopleRead<T>, ResultError<string>[]>;
 
 /**
- * Who an agent teammate knows, read from the agent's own computer: the
- * records never live in Macro, and Macro only reads them. Reads return what
- * the agent works out at that moment, the feeling included. A failed request
- * is an error; a computer that can't answer is a read.
+ * Who an agent teammate knows. The records are the agent's own files,
+ * committed and pushed with its state; the pane reads them live from its
+ * computer, and Macro stores nothing from the read. Reads return what the
+ * agent works out at that moment, the feeling included. A failed request is
+ * an error; a computer that can't answer is a read.
  */
 export type PeopleSource = {
   list: () => Promise<PeopleReadResult<readonly PersonSummary[]>>;

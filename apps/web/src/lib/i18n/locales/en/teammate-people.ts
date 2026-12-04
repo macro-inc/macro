@@ -15,10 +15,13 @@ export default {
   asleepTitle: '{{name}}’s computer is asleep',
   asleepDescription:
     'Opening this doesn’t wake it. Who {{name}} knows shows here once it’s awake.',
+  notYetTitle: 'Who {{name}} knows isn’t available yet',
+  notYetDescription:
+    'It shows here once {{name}} has a running computer that can share it.',
   outdatedTitle: '{{name}} needs an update to show this',
   outdatedDescription:
     'Its computer runs a version that can’t share who it knows yet. This shows once it’s updated.',
-  ownerOnly: 'Only you can see who {{name}} knows.',
+  ownerOnly: 'Only you, as {{name}}’s owner, see this pane.',
 
   statusClose: 'Close',
   statusFriendly: 'Friendly',

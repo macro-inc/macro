@@ -1,4 +1,4 @@
-// The harness, answered by the invented people: `?people=empty|asleep|outdated|unavailable|failed`
+// The harness, answered by the invented people: `?people=empty|asleep|outdated|notyet|notfound|unavailable|failed`
 // (or `?state=empty`) for a teammate that has met no one, a computer that
 // can't answer, or a failed request.
 import { createHarnessPeopleSource } from '../../queries/harness-people-source';
@@ -11,6 +11,8 @@ const MODES: readonly FixturePeopleMode[] = [
   'empty',
   'asleep',
   'outdated',
+  'notyet',
+  'notfound',
   'unavailable',
   'failed',
 ];

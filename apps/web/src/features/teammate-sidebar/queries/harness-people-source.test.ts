@@ -51,9 +51,11 @@ const PERSON: TeammatePersonView = {
 function fakeClient(answers: {
   list?: TeammatePeopleAnswer;
   card?: TeammatePersonAnswer;
-  failed?: boolean;
+  failed?: 'NOT_FOUND' | 'SERVER_ERROR';
 }): TeammatePeopleClient {
-  const failed = [{ code: 'NOT_FOUND' as const, message: 'no such teammate' }];
+  const failed = [
+    { code: answers.failed ?? 'SERVER_ERROR', message: 'refused' },
+  ];
   return {
     list: async () =>
       answers.failed || !answers.list ? err(failed) : ok(answers.list),
@@ -161,18 +163,24 @@ describe('teammate people: the harness source', () => {
     expect(await readOf({ state: 'unavailable', reason: 'outdated' })).toEqual({
       state: 'outdated',
     });
-    for (const reason of ['noComputer', 'agentStopped', 'unreachable', 'new'])
+    for (const reason of ['noComputer', 'agentStopped'])
+      expect(await readOf({ state: 'unavailable', reason })).toEqual({
+        state: 'notYet',
+      });
+    for (const reason of ['unreachable', 'new'])
       expect(await readOf({ state: 'unavailable', reason })).toEqual({
         state: 'unavailable',
       });
   });
 
-  it('passes a failed request on as an error, the 404 a non-owner gets included', async () => {
-    const source = createHarnessPeopleSource(
-      fakeClient({ failed: true }),
-      AGENT
+  it('reads a 404 (the read not served yet) as not yet, and another failure as an error', async () => {
+    const readWith = (failed: 'NOT_FOUND' | 'SERVER_ERROR') =>
+      createHarnessPeopleSource(fakeClient({ failed }), AGENT).list();
+    expect((await readWith('NOT_FOUND'))._unsafeUnwrap()).toEqual({
+      state: 'notYet',
+    });
+    expect((await readWith('SERVER_ERROR'))._unsafeUnwrapErr()[0]?.code).toBe(
+      'SERVER_ERROR'
     );
-    const result = await source.list();
-    expect(result._unsafeUnwrapErr()[0]?.code).toBe('NOT_FOUND');
   });
 });

@@ -497,19 +497,25 @@ function view(seed: Seed, now: Date): TeammatePersonView {
 
 /**
  * How the stand-in computer answers: with the people, none (`empty`),
- * asleep, too old to answer (`outdated`), unreachable (`unavailable`), or a
- * failed request (`failed`).
+ * asleep, too old to answer (`outdated`), with no computer (`notyet`), with
+ * the harness not serving the read (`notfound`, a 404), unreachable
+ * (`unavailable`), or a failed request (`failed`).
  */
 export type FixturePeopleMode =
   | 'ready'
   | 'empty'
   | 'asleep'
   | 'outdated'
+  | 'notyet'
+  | 'notfound'
   | 'unavailable'
   | 'failed';
 
 const FAILED: ResultError<TeammatePeopleErrorCode>[] = [
   { code: 'SERVER_ERROR', message: 'The fixture refuses this read' },
+];
+const NOT_FOUND: ResultError<TeammatePeopleErrorCode>[] = [
+  { code: 'NOT_FOUND', message: 'No such teammate' },
 ];
 
 /** A harness client over the invented people, answering as `mode` says. */
@@ -524,6 +530,8 @@ export function fixturePeopleClient(
     if (mode === 'asleep') return { state: 'asleep' };
     if (mode === 'outdated')
       return { state: 'unavailable', reason: 'outdated' };
+    if (mode === 'notyet')
+      return { state: 'unavailable', reason: 'noComputer' };
     if (mode === 'unavailable')
       return { state: 'unavailable', reason: 'unreachable' };
     return undefined;
@@ -531,6 +539,7 @@ export function fixturePeopleClient(
   return {
     list: async () => {
       if (mode === 'failed') return err(FAILED);
+      if (mode === 'notfound') return err(NOT_FOUND);
       const answer: TeammatePeopleAnswer = notReady() ?? {
         state: 'ready',
         asOf: now.toISOString(),
@@ -541,6 +550,7 @@ export function fixturePeopleClient(
     },
     card: async (_agent, key) => {
       if (mode === 'failed') return err(FAILED);
+      if (mode === 'notfound') return err(NOT_FOUND);
       const seed = seeds.find((each) => each.slug === key);
       const answer: TeammatePersonAnswer = notReady() ?? {
         state: 'ready',

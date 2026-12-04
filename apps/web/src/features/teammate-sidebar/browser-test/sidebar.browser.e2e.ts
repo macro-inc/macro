@@ -708,7 +708,7 @@ test('People lists who the teammate knows with a status, closest first', async (
   await expect(status('sam')).toHaveText('Just met');
   await expect(status('rick')).toHaveText('On thin ice');
   await expect(
-    sidebar.getByText('Only you can see who Atlas knows.')
+    sidebar.getByText('Only you, as Atlas’s owner, see this pane.')
   ).toBeVisible();
   // Read only: nothing in the pane edits a record.
   await expect(sidebar.locator('[data-teammate-people] textarea')).toHaveCount(
@@ -874,4 +874,19 @@ test('People offers Retry when the computer can’t be reached or the read fails
     expect(errors).toEqual([]);
   }
   await shot(page, 'people-failed');
+});
+
+test('People says it isn’t available yet, without Try again, when there is nothing to read', async ({
+  page,
+}) => {
+  for (const mode of ['notyet', 'notfound']) {
+    const { errors, sidebar } = await open(page, `pane=people&people=${mode}`);
+    await expect(
+      sidebar.getByText('Who Atlas knows isn’t available yet')
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole('button', { name: 'Try again' })
+    ).toHaveCount(0);
+    expect(errors).toEqual([]);
+  }
 });

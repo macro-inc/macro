@@ -75,6 +75,18 @@ function toPersonCard(view: TeammatePersonView): PersonCard {
   };
 }
 
+/** Why the computer can't answer, from the harness's open `reason`. */
+function unavailableRead(reason: string): PeopleRead<never> {
+  return (
+    match(reason)
+      .returnType<PeopleRead<never>>()
+      .with('outdated', () => ({ state: 'outdated' }))
+      // Trying again changes nothing until it has a computer that runs.
+      .with('noComputer', 'agentStopped', () => ({ state: 'notYet' }))
+      .otherwise(() => ({ state: 'unavailable' }))
+  );
+}
+
 /** A computer that can't answer, in the pane's words: asleep, outdated, or not at all. */
 function notReady(
   answer: Exclude<TeammatePeopleAnswer, { state: 'ready' }>
@@ -82,9 +94,7 @@ function notReady(
   return match(answer)
     .returnType<PeopleRead<never>>()
     .with({ state: 'asleep' }, () => ({ state: 'asleep' }))
-    .with({ state: 'unavailable' }, ({ reason }) =>
-      reason === 'outdated' ? { state: 'outdated' } : { state: 'unavailable' }
-    )
+    .with({ state: 'unavailable' }, ({ reason }) => unavailableRead(reason))
     .exhaustive(() => ({ state: 'unavailable' }));
 }
 
@@ -146,6 +156,12 @@ function tracedRead<W extends TeammatePeopleAnswer | TeammatePersonAnswer, T>(
     const result = await request();
     await recorded;
     if (result.isErr()) {
+      // The harness doesn't serve the read here: its flag is off, or this
+      // build is ahead of it. Owners only reach the read, so it is no refusal.
+      if (result.error.some(({ code }) => code === 'NOT_FOUND')) {
+        span.setAttr('teammate.people.state', 'not_found');
+        return ok({ state: 'notYet' });
+      }
       recordFailure(span, result.error);
       return err(result.error);
     }

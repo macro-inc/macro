@@ -227,8 +227,10 @@ shows its date and kind but not what was said). It reads the records on the
 teammate's computer through agent_harness_service
 (`GET /teammates/{agent}/people`); a sleeping computer is not woken and the
 pane says "<name>'s computer is asleep", an old computer says "<name> needs an
-update to show this", and one that can't be reached (or a failed read) offers
-Try again.
+update to show this", a teammate with no running computer (or a harness that
+doesn't serve the read yet) says who it knows "isn't available yet", and one
+that can't be reached (or a failed read) offers Try again. Its footer reads
+"Only you, as <name>'s owner, see this pane."
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
