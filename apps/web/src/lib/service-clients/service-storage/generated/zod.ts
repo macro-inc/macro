@@ -1861,8 +1861,10 @@ export const getArtifactConsentResponse = zod
 
 /**
  * @summary Let the page act as the caller in Macro, and use the connected apps the
-request names. Asked once per artifact; a new version asks again only for
-an app it adds. Granting again keeps the first consent and adds its apps.
+request names. Asked once per artifact, again for an app a new version
+adds, and again after someone other than the caller or the publisher they
+agreed to publishes a version. Granting again keeps a consent that still
+applies and adds its apps.
  */
 export const grantArtifactConsentParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
@@ -5531,6 +5533,8 @@ export const getPublicArtifactSharedReadResponse = zod
 
 /**
  * @summary The artifact's refreshes: which routine each runs and where it stands.
+Not for someone here only by the public link: it names the owner's
+routines.
  */
 export const listArtifactRefreshesParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
@@ -5823,7 +5827,9 @@ export const reportArtifactBody = zod
   .describe('`POST \/artifacts\/{document_id}\/reports`.');
 
 /**
- * @summary The artifact's shared reads: what each shows and where it stands.
+ * @summary The artifact's shared reads: what each shows and where it stands. Not
+for someone here only by the public link: it names the owner and their
+databases.
  */
 export const listArtifactSharedReadsParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
