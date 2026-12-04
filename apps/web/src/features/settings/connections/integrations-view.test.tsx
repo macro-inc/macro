@@ -217,7 +217,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function startImport() {
-  requestConnectApp('slack', 'import-slack-channels');
+  requestConnectApp('slack', { intent: 'import-slack-channels' });
   render(() => (
     <IntegrationsView
       onOpenEmailSettings={() => {}}

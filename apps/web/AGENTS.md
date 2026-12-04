@@ -848,6 +848,12 @@ status. Connecting asks the server (`POST /connectors/{key}/connect`) and
 follows the step it answers, for GitHub too: when GitHub's connection is the
 account link, the server answers with `/app/connect/github`, the page that
 starts it.
+A failed connect's toast comes from `connectFailureMessage` (one message for
+every surface): a provider's outage, which the server answers 503 with an
+`UpstreamErrorResponse` (`CONNECTOR_UPSTREAM_UNAVAILABLE` from the cognition
+client), says the app can't be connected right now and to try again in a few
+minutes; anything else stays `Failed to connect <name>`, with the app's name,
+never its slug.
 An agent teammate's connections, which its inviter manages from its ⋯ in
 Team → Members, go through the same code with an `account` (the agent's user
 id): `useConnectors({ account })`, the mutations' `account`, and
