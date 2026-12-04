@@ -1,18 +1,14 @@
 # entity_access
 
-Read-side access checks for any entity (documents, chats, projects, CRM, calls, threads
-and more), proven by a typed `EntityAccessReceipt`. One of the most depended-on backend
-crates: check callers before changing a signature. Writing grants →
-`crates/entity_access_management`; raw `entity_access` queries →
+Read-side entity checks proven by `EntityAccessReceipt`; check callers before
+changing signatures. Grant writes: `crates/entity_access_management`; raw queries:
 `crates/entity_access_db_utils`.
 
 ## Recipes
-
 - New entity kind: `AccessRepository` method (one `get_<entity>_access` per kind) →
   `src/domain/service.rs` → `src/outbound/pg_access_repo.rs`. If its users are exactly
   its `entity_access` grants, list it in `GRANT_AUDIENCE_KINDS` for bulk lookups.
-- Debug a grant:
-  `cargo run -p entity_access --bin explain_access --features explain_binary`.
+- Debug: `cargo run -p entity_access --bin explain_access --features explain_binary`.
 
 ## Checks
 
@@ -46,5 +42,9 @@ crates: check callers before changing a signature. Writing grants →
   edits, deletes and reactions keep the caller identity.
 - Resolve Soup call viewers via `get_call_list_viewers` + `CallListReach` (direct
   grants for standalone calls; direct/channel/team for channel and imported calls).
+- `OutsideTeamPeopleLookup` takes an edit receipt for a document or project and
+  lists up to 50 outside people. Preserve its separate caps (200 named grants,
+  20 shared channels, 1,000 members per channel), account/team exclusions,
+  read-only transaction and 5 s timeout; caps apply before exclusions.
 
 Rules: `.agents/rules/rust/security.md` · Skill: `cloud-storage-hexagonal-architecture`.

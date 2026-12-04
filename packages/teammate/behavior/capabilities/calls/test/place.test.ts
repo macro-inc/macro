@@ -7,7 +7,7 @@ import {
   placedTtlMs,
   sweepPlaced,
 } from '../arbiter.ts';
-import { after } from '../config.ts';
+import { after, placedCallId, placedLedgerId } from '../config.ts';
 import { idList, ledger } from '../ledger.ts';
 import {
   askedByMessage,
@@ -303,6 +303,12 @@ const then = (event: PlaceRow['event'], callId?: string): PlaceRow => ({
   callId,
 });
 
+test('a placed call seats under its ledger id, and a live call id is not one', () => {
+  expect<string>(placedCallId('p')).toBe('place-p');
+  expect(placedLedgerId(placedCallId('p'))).toBe('p');
+  expect(placedLedgerId('room-1')).toBeNull();
+});
+
 test('pendingPlaced: until a final row; it knows joined and answered, and the room its dial landed in', () => {
   expect(pendingPlaced([queued()])).toMatchObject([
     { id: 'p', joined: false, answered: false },
@@ -313,6 +319,7 @@ test('pendingPlaced: until a final row; it knows joined and answered, and the ro
   ]);
   expect(placedFor(rows, 'place-p')?.id).toBe('p');
   expect(placedFor(rows, 'place-q')).toBeNull();
+  expect(placedFor(rows, 'p')).toBeNull();
   for (const event of ['no_answer', 'ended', 'expired'] as const)
     expect(pendingPlaced([queued(), then(event)])).toEqual([]);
   // A queued row that couldn't be joined isn't a request.
