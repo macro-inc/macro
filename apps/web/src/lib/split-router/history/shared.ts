@@ -166,27 +166,29 @@ export function sessionStorageOf(win: Window): Storage | undefined {
   }
 }
 
-/** How long Back waits for the host to move before taking it that nothing comes before the entry it landed on. */
-export const BACK_TIMEOUT_MS = 300;
+/** How long a pass-over waits for the host to report where its step landed. */
+export const STEP_TIMEOUT_MS = 300;
 
 type PassOverHost = {
   go(delta: number): void;
   /** Puts back the entry the traversal started from. */
   replace(): void;
-  /** Shows where the traversal started from in the entry it landed on. */
-  stay(): void;
+  /**
+   * Nothing reported where the step landed: the host didn't move (after Back,
+   * `back`, nothing comes before the entry), or it moved without an event.
+   */
+  unheard(back: boolean): void;
 };
 
 /**
  * Moves on from a forgotten entry Back or Forward landed on, the way the
  * router's own Back passes over removed entries. Back always takes one more
- * step, since pages from before the app can sit before its first entry; when
- * the host hasn't moved `BACK_TIMEOUT_MS` later, nothing came before it, and
- * the entry shows where Back started from instead. Forward takes one more step
- * when an entry is known to exist there (`furthest` is the last index known
- * to); otherwise it returns where the traversal started. When the positions
- * can't tell which way it went, it puts that entry back. The adapter calls
- * `landed` whenever the host moves.
+ * step, since pages from before the app can sit before its first entry, and
+ * Forward does when an entry is known to exist there (`furthest` is the last
+ * index known to); otherwise it returns where the traversal started. When the
+ * positions can't tell which way it went, it puts that entry back. The adapter
+ * calls `landed` whenever the host reports a move; a step that none reports
+ * within `STEP_TIMEOUT_MS` is the host's to check (`unheard`).
  */
 export function createPassOver() {
   let stranded: ReturnType<typeof setTimeout> | undefined;
@@ -216,12 +218,10 @@ export function createPassOver() {
     }
 
     host.go(step);
-    if (step > 0) return;
-
     stranded = setTimeout(() => {
       stranded = undefined;
-      host.stay();
-    }, BACK_TIMEOUT_MS);
+      host.unheard(step < 0);
+    }, STEP_TIMEOUT_MS);
   };
 
   return { passOver, landed };

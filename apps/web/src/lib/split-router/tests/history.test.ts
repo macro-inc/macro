@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserHistory } from '../history/browser';
 import { createMemoryHistory } from '../history/memory';
 import {
-  BACK_TIMEOUT_MS,
   createForgottenEntries,
   readSlice,
   STATE_KEY,
+  STEP_TIMEOUT_MS,
   toMountLocation,
 } from '../history/shared';
 import {
@@ -269,7 +269,7 @@ describe('browser history', () => {
       '/app/project'
     );
     window.dispatchEvent(new PopStateEvent('popstate'));
-    vi.advanceTimersByTime(BACK_TIMEOUT_MS);
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
 
     expect(window.location.pathname).toBe('/app/projects');
     expect(readSlice(window.history.state)?.index).toBe(0);
@@ -465,7 +465,7 @@ describe('Solid Router history', () => {
 
     router.pop(-1);
     await new Promise<void>((resolve) => queueMicrotask(resolve));
-    vi.advanceTimersByTime(BACK_TIMEOUT_MS);
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
 
     expect(router.landed()).toBe('/app/projects');
     expect(readSlice(router.landedState())?.index).toBe(0);
@@ -493,7 +493,7 @@ describe('Solid Router history', () => {
 
     router.pop(-1);
     await new Promise<void>((resolve) => queueMicrotask(resolve));
-    vi.advanceTimersByTime(BACK_TIMEOUT_MS);
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
     release();
 
     expect(router.landed()).toBe('/app/home');
@@ -501,7 +501,7 @@ describe('Solid Router history', () => {
     dispose();
   });
 
-  it('passes over a forgotten entry HashRouter reached without a hashchange', async () => {
+  it('passes over forgotten entries HashRouter reaches without a hashchange, Back and Forward', async () => {
     vi.useFakeTimers();
     const router = createFakeSolidRouter('/app/home', [], { hash: true });
     const changes: ExternalChange[] = [];
@@ -527,12 +527,18 @@ describe('Solid Router history', () => {
 
     router.pop(-1);
     await new Promise<void>((resolve) => queueMicrotask(resolve));
-    vi.advanceTimersByTime(BACK_TIMEOUT_MS);
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
     await new Promise<void>((resolve) => queueMicrotask(resolve));
-
     expect(router.landed()).toBe('/app/home');
+
+    router.pop(1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(router.landed()).toBe('/app/mail');
     expect(changes.map((change) => change.location)).toEqual([
       at('/home', 'e1'),
+      at('/mail', 'e3'),
     ]);
     dispose();
   });

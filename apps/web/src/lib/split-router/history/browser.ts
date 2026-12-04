@@ -94,7 +94,10 @@ export function createBrowserHistory(
       passing.passOver(landed, previous.index, furthest, {
         go: (delta) => win.history.go(delta),
         replace: () => putBack(previous),
-        stay: () => standIn(landed, previous),
+        // Popstate reports every move, so only Back with nothing before it goes unheard.
+        unheard: (back) => {
+          if (back) standIn(landed, previous);
+        },
       });
       return;
     }

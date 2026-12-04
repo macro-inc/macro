@@ -72,7 +72,9 @@ reload still passes over them; the rules last until a reload. Under
 `HashRouter`, which leaves the history state out of its location after Back and
 Forward and names a Forward to before-leave listeners by the path it landed on,
 the Solid Router adapter reads the state from the window and tells a Forward
-from a link by the index in it.
+from a link by the index in it. `HashRouter` hears nothing between two entries
+with the same hash, so a pass-over step nothing reports within 300 ms is
+checked where the window landed.
 
 ## Outlets
 

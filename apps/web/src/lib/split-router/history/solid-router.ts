@@ -215,11 +215,11 @@ export function createSolidRouterHistory(
       passing.passOver(landed, previous.index, furthest, {
         go: (delta) => navigate(delta),
         replace: () => navigateTo(previous.location, previous.index, true),
-        stay: () => {
+        unheard: (back) => {
           // The window, not `location`, which lags while a route transition runs.
           const stillThere = readSlice(landedState())?.index === landed.index;
           if (stillThere) {
-            navigateTo(previous.location, landed.index, true);
+            if (back) navigateTo(previous.location, landed.index, true);
             return;
           }
 
