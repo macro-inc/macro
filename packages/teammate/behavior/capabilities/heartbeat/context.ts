@@ -36,6 +36,12 @@ export type Extras = {
    * when the agent is next started.
    */
   readonly restart?: () => Promise<void>;
+  /**
+   * What a restart would cut off: each says, in a few words, what of its
+   * area is running (wakes, a call), or undefined when nothing is. The
+   * restart onto landed code waits for all of them (`idle-restart.ts`).
+   */
+  readonly busy?: readonly (() => Promise<string | undefined>)[];
 };
 
 /** A lock that other processes respect, and that the system drops if its holder dies. */
@@ -171,6 +177,11 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
         sections: extras.sections ?? [],
         prune: extras.prune ?? [],
         restart: extras.restart,
+        busy: extras.busy ?? [],
+        /** When this process started: a landing before it is already running. */
+        startedAt: clock.now(),
+        /** The last reason a pending restart waited, so a wait is logged once. */
+        restartSaid: new Map<'wait', string>(),
         /** Why the tick that is running now woke the agent. Undefined between ticks. */
         awake: new Map<'reason', string>(),
       },

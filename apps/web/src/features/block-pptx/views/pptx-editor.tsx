@@ -245,6 +245,7 @@ export function PptxEditor() {
     canEdit: context.canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
+    notifyWarning: context.notifyWarning,
     watchStoredFile: context.watchStoredFile,
     fetchLatest: context.fetchLatest,
     autosaveDelay: context.autosaveDelay,
