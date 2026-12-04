@@ -53,10 +53,11 @@ const isDanger = (value: string): value is Danger =>
 /**
  * Asks people to approve one dangerous action, on a card in a conversation:
  * your owner's DM, or `channelId`'s. `question` says what you would do and
- * why, in a sentence or two; `danger` is the one your browser named
+ * why, in a sentence or two; `danger` is the one the refusal named
  * (`payment`, `send_money`, `delete_data`, `irreversible_submit`,
- * `share_secret`, `post_publicly`, `accept_terms`); `screenshot` (from the
- * browser's `screenshot`, of the element or page) shows them what you see.
+ * `share_secret`, `post_publicly`, `accept_terms`, or `contact_outsider`
+ * from a send); `screenshot` (from the browser's `screenshot`, of the
+ * element or page) shows them what you see, and a send needs none.
  * Returns at once with the request's id: you are woken when they answer.
  * When approved, do the same step again with `approval: requestId`.
  */
