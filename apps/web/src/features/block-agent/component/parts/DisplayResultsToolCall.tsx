@@ -42,7 +42,6 @@ export function DisplayResultsToolCall(props: {
             </Show>
           }
         >
-          {/* Cards start at the transcript's left edge, in line with the reply text around them. */}
           <DashboardToolView view={props.view} pending={pending()} />
         </Suspense>
       </ErrorBoundary>

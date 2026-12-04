@@ -24,7 +24,7 @@ source: written
 ## Symptom
 
 A card an agent presented in a session (here, the document it had just
-created) sat about 100px right of the reply text above and below it, as if
+created) sat 108px right of the reply text above and below it, as if
 floating in the middle of the transcript.
 
 ## Root cause
@@ -50,8 +50,9 @@ wrapper was added deliberately by #12588.
 
 `block-agent/browser-test/cards.browser.e2e.ts` renders a reply with a
 presented card between two paragraphs and checks, on desktop and phone, that
-the card's left edge matches the reply text's (it measured 108px off on
-desktop before this fix).
+the card's left edge matches the reply text's. Only desktop catches a
+regression (108px off before this fix): on a phone the transcript is narrower
+than the card's `max-w-2xl`, so centering changes nothing there.
 
 ## Prior art
 
