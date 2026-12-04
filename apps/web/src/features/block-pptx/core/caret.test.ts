@@ -26,6 +26,10 @@ const layout: TextLayoutInfo = {
       top: 0,
       baseline: 12,
       bottom: 15,
+
+      textTop: 0,
+
+      textBottom: 15,
       stops: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ index: i, x: 5 + i * 10 })),
     },
     {
@@ -33,6 +37,10 @@ const layout: TextLayoutInfo = {
       top: 15,
       baseline: 27,
       bottom: 30,
+
+      textTop: 15,
+
+      textBottom: 30,
       stops: [6, 7, 8, 9, 10, 11].map((i) => ({
         index: i,
         x: 5 + (i - 6) * 10,
@@ -43,6 +51,10 @@ const layout: TextLayoutInfo = {
       top: 30,
       baseline: 42,
       bottom: 45,
+
+      textTop: 30,
+
+      textBottom: 45,
       stops: [{ index: 0, x: 5 }],
     },
   ],
@@ -205,5 +217,24 @@ describe('selecting by word and paragraph', () => {
     expect(
       extendSelection(layout, first, { paragraph: 1, offset: 0 }, 'paragraph')
     ).toEqual({ anchor: first[0], focus: { paragraph: 1, offset: 0 } });
+  });
+});
+
+describe('the text a line holds', () => {
+  it('bounds the caret and highlight, not the line spacing above it', () => {
+    const spaced: TextLayoutInfo = {
+      ...layout,
+      lines: [{ ...layout.lines[0], top: -10, textTop: 2, textBottom: 15 }],
+    };
+    expect(caretSegment(spaced, { paragraph: 0, offset: 2 })).toEqual([
+      { x: 125, y: 202 },
+      { x: 125, y: 215 },
+    ]);
+    const [quad] = selectionQuads(
+      spaced,
+      { paragraph: 0, offset: 0 },
+      { paragraph: 0, offset: 2 }
+    );
+    expect(quad.map((p) => p.y)).toEqual([202, 202, 215, 215]);
   });
 });

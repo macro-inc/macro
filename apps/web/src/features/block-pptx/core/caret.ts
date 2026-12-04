@@ -52,7 +52,10 @@ function stopX(line: LineBox, offset: number): number {
   return best?.x ?? 0;
 }
 
-/** The caret as a segment in slide space (top → bottom of the line). */
+/**
+ * The caret as a segment in slide space, spanning the line's text (its
+ * fonts' ascent to descent) as in PowerPoint, not its line spacing.
+ */
 export function caretSegment(
   layout: TextLayoutInfo,
   pos: TextPos
@@ -62,12 +65,15 @@ export function caretSegment(
   if (!line) return null;
   const x = stopX(line, pos.offset);
   return [
-    applyAffine(layout.transform, { x, y: line.top }),
-    applyAffine(layout.transform, { x, y: line.bottom }),
+    applyAffine(layout.transform, { x, y: line.textTop }),
+    applyAffine(layout.transform, { x, y: line.textBottom }),
   ];
 }
 
-/** Selection highlight quads in slide space, one per line touched. */
+/**
+ * Selection highlight quads in slide space, one per line touched, spanning
+ * each line's text like the caret.
+ */
 export function selectionQuads(
   layout: TextLayoutInfo,
   a: TextPos,
@@ -95,10 +101,10 @@ export function selectionQuads(
     const x1 = stopX(line, to) + (breakSelected ? 4 : 0);
     quads.push(
       [
-        { x: x0, y: line.top },
-        { x: x1, y: line.top },
-        { x: x1, y: line.bottom },
-        { x: x0, y: line.bottom },
+        { x: x0, y: line.textTop },
+        { x: x1, y: line.textTop },
+        { x: x1, y: line.textBottom },
+        { x: x0, y: line.textBottom },
       ].map((p) => applyAffine(layout.transform, p))
     );
   });
