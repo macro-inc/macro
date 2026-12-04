@@ -187,8 +187,10 @@ test.describe('keyboard', () => {
       ['ArrowUp', '31'],
       ['ArrowDown', '30'],
       ['ArrowDown', '29'],
-      ['PageUp', '39'],
-      ['PageDown', '29'],
+      // Page keys move ten steps, to the next multiple of ten.
+      ['PageUp', '30'],
+      ['PageUp', '40'],
+      ['PageDown', '30'],
       ['End', '59'],
       ['Home', '0'],
       ['PageUp', '10'],
