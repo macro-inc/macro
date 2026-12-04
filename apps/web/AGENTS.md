@@ -865,6 +865,15 @@ the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone.
 
+An agent's event draft (the real `CalendarDraftComposer` over the calendar and
+inbox queries, with its preview) has a backend-free desktop/phone regression:
+with no calendar to write to it shows no calendar row and asks for none in the
+preview, only a notice saying what to do (connect, reconnect or wait); with
+another calendar it keeps the row and offers it; and the row and its menu come
+back once a calendar arrives.
+`DRAFT_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
+
 The phone calendar sidebar's Booking links follow the desktop section's
 states, over the real booking page, calendar list and inbox queries: a saved
 link stays listed (and copies) while no calendar can take bookings, Connect
@@ -891,6 +900,15 @@ phone, and a link that names no page says it is unavailable without Try again.
 A day whose times can't be read offers Try again where the times go, which the
 keyboard reaches after Refresh, on desktop and phone; it reads that day again
 and leaves the keyboard on Refresh.
+In a browser west of UTC at a fixed clock, the month is one Tab stop that the
+arrows, Home/End and Page Up/Down move through on desktop and phone; the
+keyboard never moves before today, a month too short for the focused date keeps
+its last day, a time zone already in tomorrow moves the Tab stop to its today,
+and the keyboard follows a chosen time to the details heading and back.
+In a touch phone context (`hasTouch`, `isMobile`; the fixture sets
+`data-touch-device` as the app's boot does, so `touch:` styles apply) the
+times, fields and buttons are at least 44 px tall, and on desktop they stay
+compact.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
@@ -906,7 +924,8 @@ A form's Preview has a backend-free browser regression
 the mock form context; `?form=plain` has no booking step): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
-page. `FORM_SCREENSHOT_DIR` saves its screenshots:
+page. On a touch phone the booking step's times, fields and buttons are at
+least 44 px tall. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
@@ -1429,7 +1448,11 @@ stays cut off.
   `name`, `snippet` and `sortTs`;
   restore through the provider-neutral thread-state mutation. The cache cannot
   keep their membership current, so read-state writes pass them as unmaintained
-  revalidations, and provider sync events, settled Outlook operations, inbox
+  revalidations (Mail's folder and read-state writes read again only the
+  unmaintained lists that can hold an email thread, `getEmailListRevalidations`
+  in `queries/email/list-revalidations.ts`: a list whose filters rule threads
+  out, such as project recents, never changes with them, and each rewrite of
+  it holds the cache's queue in front of the next Trash or Undo), and provider sync events, settled Outlook operations, inbox
   backfill and inbox removal call `revalidateMailFolderLists`. Preserve newer selections when a
   pending folder restore finishes. A Trash hides its threads from the other
   Mail lists (`holdEmailTrash`, `queries/email/trash-visibility.ts`) while the
@@ -1440,7 +1463,29 @@ stays cut off.
   thread it can predict back, show them once the restore's prediction is in
   the cache's queue (the last batch's `onEnqueued`): a list evaluation made
   before it still has the Trash's own prediction and would drop the row
-  again. Undo also
+  again. A thread whose Trash the cache has not queued yet at Undo is still
+  in the cache's lists, so it shows at once (`showEmailUndo`), and a Mail
+  list keeps an earlier evaluation that has it (`heldOver` in
+  `create-soup-live-query.ts`) while a later one, made before the restore's
+  prediction is in, leaves it out (`unqueuedRestoreKeys`). Never build a
+  row in Mail code for a thread the cache's lists leave out: membership and
+  order come from the cache's evaluation. An Undo sends each restore batch
+  under the uuid of the Trash batch it undoes when that Trash went through
+  the queue (`replaceTrash`), so the queue replaces a Trash it has not sent
+  and the Trash never reaches the server; one already sent keeps the restore
+  queued behind it. Since a Trash and its restore can then share a uuid,
+  holds, the restore's refusal and answer observers and the re-read handoff
+  match their own write by uuid and queue transaction (`emailFolderWrite`;
+  the queue's `onEnqueued` and `onEmailTrashAcknowledged` carry the
+  transaction). Undo keeps its intent on the device until its restore is
+  sent (`rememberEmailUndo`, `queries/email/undo-intents.ts`: Trash uuids,
+  thread ids, whether each was queued and whether all were sent, never
+  content), and the outbox's start for the account replays one a closed
+  tab left (`replayEmailUndos`), keeping it until its threads are restored.
+  A restore never goes out past a Trash the cache's queue may still send:
+  an Undo whose Trash went into a queue that has paused since, and a replay
+  that cannot read the queue, wait until it is back.
+  Undo also
   predicts each thread back as it was: the Trash keeps the fields its answer
   replaces (`EmailTrashRestoreFields`) before it is sent, and predicts them
   less what the Mail projection reads as a sort cleared (an empty inbox time,
@@ -1481,18 +1526,22 @@ stays cut off.
   itself. While it
   holds a thread, a server page that omits it never takes a cached Mail list
   away from a local evaluation that shows it (`displayLocalProjection` and
-  `networkIsAuthoritative` in `create-soup-live-query.ts`); a server page that
+  `networkIsAuthoritative` in `create-soup-live-query.ts`), even when the page
+  also leaves out another thread the evaluation was built against: the
+  evaluation stands until the cache evaluates the list against that page; a server page that
   lists it never wins over an evaluation that does not, since that page can
   predate the Trash. With no restore hold both behave as before. The Trash's
-  realtime `GraphqlCacheDeletion` of a held thread, which can reach the cache
-  after the restore's commit, is taken off the socket
+  realtime `GraphqlCacheDeletion` of a held thread, and a realtime update of it
+  with `inboxVisible: false` (read from the primary before the restore
+  committed), which can reach the cache after the restore's commit, are taken
+  off the socket
   (`createEmailRestoreDeletionExchange`,
   `service-storage/email-restore-deletions.ts`, after the normalized cache
   exchange); once the restore is answered the thread is read again from the
   primary, and the deletion goes on to the cache and the subscription's
   readers only if that answer shows the thread gone or out of Mail (no inbox
   flag, no Mail preview) and no later restore of it still holds it (that one
-  rechecks once it is answered). The answer decides, not a cache read after
+  rechecks once it is answered); a held update goes on in the same case. The answer decides, not a cache read after
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
@@ -1835,7 +1884,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   pending edits against the persisted server snapshot instead of replaying an older one.
 - Mobile dock customization shares the navigation island’s measured capacity; persist ordering per user with `mobile-dock-order.ts`, preserve gated destinations, and keep Search and More fixed. Reorder handles drag without a hold delay; the rest of each row scrolls.
 - Native iOS navigation follows UIKit's preferred vertical-bar edge through `tauri/layout_plugin`; place it in UIKit's bar layout region within the system column, not beyond the content safe area. Keep the same dock mounted while its axis changes, size overflow along that axis, and leave independent safe-area clearance for content and composers. Keep JS compact-width behavior and the `mobile:` CSS variant aligned with the native size class.
-- Share sidebar and mobile dock unread state through `components/app/use-navigation-unread.ts`. Gate numbers separately so unified dots can keep following the unread subscription. Keep badges reactive to read/done changes, guard query data with `queryReadyGate` so pending preferences or paused queries cannot suspend the shell, and avoid fetching extra pages for counts.
+- Share sidebar and mobile dock unread state through `components/app/use-navigation-unread.ts`. Gate numbers separately so unified dots can keep following the unread subscription. Keep badges reactive to read/done changes, guard query data with `queryReadyGate` so pending, paused or failed queries cannot suspend the shell, and avoid fetching extra pages for counts.
 - Show notification unread dots on favorite rows in Chat, Tasks, Drive, and Reviews; reuse Chat's channel activity and the existing Soup entity hydration plus `getEntityNotifications` elsewhere, without a separate notification query or refresh registry. Never paginate favorites or the global notification feed just for dots.
 - Name Home thread rows from their latest scoped notification, including document mentions and reactions; use the thread author only when no notification exists. Document rows whose newest outstanding notification is a comment, and calendar event rows whose newest is a join request, say who did it (`row-notification.ts`).
 - Use `ChannelTitleIcon` for conversation breadcrumbs so DMs retain participant or agent avatars and named channels retain their pictures; suppress avatar actions inside breadcrumb buttons.
