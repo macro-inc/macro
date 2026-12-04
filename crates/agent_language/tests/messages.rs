@@ -25,7 +25,10 @@ fn render(src: &str, table: &str) -> String {
 /// Asserts the rendered diagnostic has every one of these lines.
 fn assert_lines(rendered: &str, lines: &[&str]) {
     for line in lines {
-        assert!(rendered.lines().any(|got| got == *line), "missing {line:?} in\n{rendered}");
+        assert!(
+            rendered.lines().any(|got| got == *line),
+            "missing {line:?} in\n{rendered}"
+        );
     }
 }
 

@@ -100,8 +100,10 @@ impl Analyzer<'_> {
             _ => {}
         }
 
-        if let Some((id, start)) = self.pending_binding(inner) {
-            if start.fits(expected) {
+        if let Some((id, start)) = self.pending_binding(inner)
+            && start.fits(expected)
+        {
+            {
                 let how = match why {
                     Expectation::Argument { function, .. } => {
                         format!("where it was passed to `{function}`")

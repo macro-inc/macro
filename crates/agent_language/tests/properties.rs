@@ -24,13 +24,19 @@ struct Walk {
 fn object_receivers(kind: &Value) -> Option<Vec<String>> {
     let kind = kind.get("promise").unwrap_or(kind);
     let names = kind.get("object")?.as_array()?;
-    Some(names.iter().filter_map(|name| name.as_str().map(str::to_string)).collect())
+    Some(
+        names
+            .iter()
+            .filter_map(|name| name.as_str().map(str::to_string))
+            .collect(),
+    )
 }
 
 /// Builds the program for a table from a list of choices.
 fn walk_program(table: &Value, choices: &[(usize, usize)]) -> String {
     // Each held value: its variable name and its receivers.
-    let mut held: Vec<(String, Vec<String>)> = vec![("macro".to_string(), vec!["macro".to_string()])];
+    let mut held: Vec<(String, Vec<String>)> =
+        vec![("macro".to_string(), vec!["macro".to_string()])];
     let mut lines: Vec<String> = Vec::new();
 
     for (step, (pick_value, pick_member)) in choices.iter().enumerate() {
@@ -43,7 +49,10 @@ fn walk_program(table: &Value, choices: &[(usize, usize)]) -> String {
         let Some(members) = table["receivers"][receiver]["members"].as_object() else {
             continue;
         };
-        let usable: Vec<(&String, &Value)> = members.iter().filter(|(_, member)| member.is_object()).collect();
+        let usable: Vec<(&String, &Value)> = members
+            .iter()
+            .filter(|(_, member)| member.is_object())
+            .collect();
         if usable.is_empty() {
             continue;
         }
@@ -77,12 +86,14 @@ fn walk_program(table: &Value, choices: &[(usize, usize)]) -> String {
 }
 
 fn walk() -> impl Strategy<Value = Walk> {
-    (generated_table(), proptest::collection::vec((0usize..8, 0usize..16), 1..8)).prop_map(
-        |(table, choices)| {
+    (
+        generated_table(),
+        proptest::collection::vec((0usize..8, 0usize..16), 1..8),
+    )
+        .prop_map(|(table, choices)| {
             let src = walk_program(&table.json, &choices);
             Walk { table, src }
-        },
-    )
+        })
 }
 
 fn load(json: &Value) -> KindTable {
@@ -179,7 +190,10 @@ fn walks_are_often_accepted() {
     });
     let src = walk_program(&table, &[(0, 0), (1, 0), (2, 0)]);
     let analysis = analyze(&src, &load(&table)).unwrap();
-    assert_eq!(analysis.methods.into_iter().collect::<Vec<_>>(), vec!["C0.make".to_string()]);
+    assert_eq!(
+        analysis.methods.into_iter().collect::<Vec<_>>(),
+        vec!["C0.make".to_string()]
+    );
 }
 
 #[test]
@@ -204,6 +218,12 @@ fn a_fair_share_of_generated_walks_is_accepted() {
     }
 
     // The properties above are about accepted programs; make sure there are many.
-    assert!(accepted * 3 > total, "only {accepted} of {total} walks accepted");
-    assert!(with_keys * 5 > total, "only {with_keys} of {total} walks report a key");
+    assert!(
+        accepted * 3 > total,
+        "only {accepted} of {total} walks accepted"
+    );
+    assert!(
+        with_keys * 5 > total,
+        "only {with_keys} of {total} walks report a key"
+    );
 }

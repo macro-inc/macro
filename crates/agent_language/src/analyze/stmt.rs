@@ -733,7 +733,7 @@ impl Analyzer<'_> {
                     ident.span,
                     format!("`{}` bound to a field named like a built-in method", ident.name),
                     "on a string or array that field would be a function, and data must never hold one",
-                    Some(format!("declare it with `const`, or read it as `String(…)`")),
+                    Some("declare it with `const`, or read it as `String(…)`".to_string()),
                 );
                 Slot::Poisoned
             }

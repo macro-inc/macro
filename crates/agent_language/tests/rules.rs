@@ -75,7 +75,14 @@ pub const fn accept(
     body: &'static str,
     keys: &'static [&'static str],
 ) -> Case {
-    Case { rule, name, helpers, body, table: Table::Sdk, expect: Expect::Accepted(keys) }
+    Case {
+        rule,
+        name,
+        helpers,
+        body,
+        table: Table::Sdk,
+        expect: Expect::Accepted(keys),
+    }
 }
 
 /// A near miss with the SDK table.
@@ -86,7 +93,14 @@ pub const fn refuse(
     body: &'static str,
     code: ErrorCode,
 ) -> Case {
-    Case { rule, name, helpers, body, table: Table::Sdk, expect: Expect::Refused(code) }
+    Case {
+        rule,
+        name,
+        helpers,
+        body,
+        table: Table::Sdk,
+        expect: Expect::Refused(code),
+    }
 }
 
 fn program(case: &Case) -> String {
@@ -115,20 +129,35 @@ fn run(cases: &[Case]) {
 
         match (&case.expect, result) {
             (Expect::Accepted(expected), Ok(analysis)) => {
-                let expected: BTreeSet<String> = expected.iter().map(|key| key.to_string()).collect();
+                let expected: BTreeSet<String> =
+                    expected.iter().map(|key| key.to_string()).collect();
                 assert_eq!(analysis.methods, expected, "{} {}", case.rule, case.name);
             }
             (Expect::Accepted(_), Err(diagnostics)) => {
                 let rendered: Vec<String> = diagnostics.iter().map(|d| d.render(&src)).collect();
-                panic!("{} {} refused:\n{}\n{src}", case.rule, case.name, rendered.join("\n"));
+                panic!(
+                    "{} {} refused:\n{}\n{src}",
+                    case.rule,
+                    case.name,
+                    rendered.join("\n")
+                );
             }
             (Expect::Refused(code), Ok(_)) => {
-                panic!("{} {} accepted, expected {code}\n{src}", case.rule, case.name);
+                panic!(
+                    "{} {} accepted, expected {code}\n{src}",
+                    case.rule, case.name
+                );
             }
             (Expect::Refused(code), Err(diagnostics)) => {
                 let first = diagnostics.first().map(|d| d.code);
                 let rendered: String = diagnostics.iter().map(|d| d.render(&src)).collect();
-                assert_eq!(first, Some(*code), "{} {}:\n{rendered}", case.rule, case.name);
+                assert_eq!(
+                    first,
+                    Some(*code),
+                    "{} {}:\n{rendered}",
+                    case.rule,
+                    case.name
+                );
                 let snapshot = format!("{}__{}", case.rule, case.name);
                 insta::assert_snapshot!(snapshot, rendered);
             }
@@ -191,7 +220,10 @@ fn every_rule_and_every_analyzer_code_has_a_case() {
             .iter()
             .any(|case| case.rule == *rule && matches!(case.expect, Expect::Refused(_)));
         assert!(accepted, "{rule} has no accepted program");
-        assert!(refused || NO_NEAR_MISS.contains(rule), "{rule} has no near miss");
+        assert!(
+            refused || NO_NEAR_MISS.contains(rule),
+            "{rule} has no near miss"
+        );
     }
 
     for code in ANALYZER_CODES {

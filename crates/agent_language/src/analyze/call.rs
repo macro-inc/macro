@@ -548,10 +548,7 @@ impl Analyzer<'_> {
         callee: &Ident,
         arguments: &[Argument],
     ) -> Option<Kind> {
-        let Some(info) = self.functions.get(function) else {
-            return None;
-        };
-        let params = info.params.clone();
+        let params = self.functions.get(function)?.params.clone();
         let mut ok = true;
 
         for (position, argument) in arguments.iter().enumerate() {

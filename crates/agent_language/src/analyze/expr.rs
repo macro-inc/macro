@@ -639,19 +639,11 @@ impl Analyzer<'_> {
             format!("use `null` for \"nothing\" (`{shown}`) and test it with `if ({target})`")
         };
 
-        let found = if both_lists {
-            format!(
-                "a value that is {} on one branch and {} on the other",
-                describe(&left),
-                describe(&right)
-            )
-        } else {
-            format!(
-                "a value that is {} on one branch and {} on the other",
-                describe(&left),
-                describe(&right)
-            )
-        };
+        let found = format!(
+            "a value that is {} on one branch and {} on the other",
+            describe(&left),
+            describe(&right)
+        );
 
         self.error(
             ErrorCode::Mixed,
