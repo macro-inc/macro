@@ -141,13 +141,17 @@ async fn a_tasks_sessions_are_the_persons_own_earliest_first(pool: PgPool) -> an
     planned(&repo, 4, EDITOR, TASK, at(19, 9, 0), at(19, 10, 0)).await;
     planned(&repo, 5, AUTHOR, OTHER_TASK, at(19, 9, 0), at(19, 10, 0)).await;
 
-    let first = repo.task_sessions(TASK, &user(AUTHOR), 2, None, None).await?;
+    let first = repo
+        .task_sessions(TASK, &user(AUTHOR), 2, None, None)
+        .await?;
     assert_eq!(ids(&first), vec![1, 2]);
     let after = first.last().map(|session| PlannedSessionCursor {
         starts_at: session.starts_at,
         id: session.id,
     });
-    let rest = repo.task_sessions(TASK, &user(AUTHOR), 2, after, None).await?;
+    let rest = repo
+        .task_sessions(TASK, &user(AUTHOR), 2, after, None)
+        .await?;
     assert_eq!(ids(&rest), vec![3]);
     Ok(())
 }

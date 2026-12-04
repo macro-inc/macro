@@ -1244,13 +1244,19 @@ async fn a_tasks_sessions_from_an_instant_reach_the_service_and_an_unreadable_on
     assert!(listed.errors.is_empty(), "{:?}", listed.errors);
     assert_eq!(
         service.0.lock().unwrap().listed_sessions.unwrap().from,
-        Some(Utc.with_ymd_and_hms(2026, 11, 20, 10, 0, 0).single().unwrap())
+        Some(
+            Utc.with_ymd_and_hms(2026, 11, 20, 10, 0, 0)
+                .single()
+                .unwrap()
+        )
     );
 
     let refused = execute(
         &service,
         AUTHOR,
-        &format!(r#"{{ taskPlannedSessions(taskId: "{TASK}", from: "today") {{ sessions {{ id }} }} }}"#),
+        &format!(
+            r#"{{ taskPlannedSessions(taskId: "{TASK}", from: "today") {{ sessions {{ id }} }} }}"#
+        ),
     )
     .await;
     assert_eq!(error_code(&refused), Some(Value::from("BAD_USER_INPUT")));
