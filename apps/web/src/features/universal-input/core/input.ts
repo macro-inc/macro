@@ -212,7 +212,12 @@ export type Submission = {
   fields: InputFields;
   id: string;
 };
-export type SubmissionResult = { message: string; open?: () => void };
+export type SubmissionResult = {
+  message: string;
+  open?: () => void;
+  /** What `open` shows takes the keyboard, which can be in another split. */
+  takesKeyboard?: boolean;
+};
 
 export function missingFields(input: Submission): string | undefined {
   const f = input.fields;

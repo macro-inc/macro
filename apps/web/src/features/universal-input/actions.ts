@@ -379,7 +379,11 @@ export function createInputActions(
           filters: preset?.filters ?? {},
           clientFilters: preset?.clientFilters ?? {},
         };
-        return { message: 'Search opened', open: () => openSearch(opened) };
+        return {
+          message: 'Search opened',
+          open: () => openSearch(opened),
+          takesKeyboard: true,
+        };
       })
       .with('note', async () => {
         const created = await createDocumentWithTags(

@@ -16,4 +16,5 @@ pub mod pg_run_stops;
 pub mod pg_scheduled_action_repo;
 pub mod pg_suggestion_repo;
 pub mod routine_plans;
+mod stored_json;
 pub mod tokio_dispatcher;

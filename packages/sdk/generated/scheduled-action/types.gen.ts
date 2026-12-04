@@ -345,13 +345,18 @@ export type CheckSummary = {
  */
 export type CheckedStepProblems = {
     /**
-     * Its place among the routine's steps, from zero.
+     * Its place among the steps of its routine or sub-routine, from zero.
      */
     index: number;
     /**
      * What the type checker reports, first problems first.
      */
     problems: Array<string>;
+    /**
+     * The sub-routine whose step it is, by id; absent for the routine's
+     * own steps.
+     */
+    subRoutine?: string;
     /**
      * Its title.
      */
@@ -677,6 +682,11 @@ export type DraftedRoutine = {
      * step named as saving names it.
      */
     steps: Array<RoutineStep>;
+    /**
+     * The routines each run spawns, defined on it as its task's
+     * `sub_routines` holds them, each code step named as saving names it.
+     */
+    subRoutines?: Array<RoutineSubRoutine>;
     trigger?: null | ActionTrigger;
 };
 
@@ -781,7 +791,8 @@ export type EventName = 'document.created' | 'document.updated' | 'document.dele
  */
 export type ExecutionRecordResponse = ActionExecutionRecord & {
     /**
-     * The sub-routines this run created that still follow the routine.
+     * The sub-routines this run created, or last spawned from a definition
+     * under their key, that still follow the routine.
      */
     created?: Array<CreatedRoutine>;
 };
@@ -1309,6 +1320,36 @@ export type RoutineCheck = {
 };
 
 /**
+ * A value a spawned routine receives from the step that spawned it, read
+ * as `inputs.<name>`.
+ */
+export type RoutineInput = {
+    /**
+     * What it is, for the owner and the Ask AI step.
+     */
+    description?: string;
+    /**
+     * How code reads it: `inputs.<name>`, camelCase.
+     */
+    name: KnobName;
+    /**
+     * What kind of value it is.
+     */
+    type: RoutineInputKind;
+    /**
+     * On a definition, the value used when the spawning step gives none;
+     * without one the step must give it. On a spawned routine, the value it
+     * was spawned with.
+     */
+    value?: unknown;
+};
+
+/**
+ * The kinds of value an input holds.
+ */
+export type RoutineInputKind = 'text' | 'number' | 'boolean' | 'text_list' | 'json';
+
+/**
  * A value a code step reads as `knobs.<name>`, which its owner can change
  * without the step being rewritten: the label it adds, a priority, a
  * number of days, a question it asks AI. Its type is part of the step's
@@ -1487,6 +1528,12 @@ export type RoutineProgram = {
      */
     dangerously_operate_as_user?: boolean;
     /**
+     * The values the step that spawned this routine gave it, read as
+     * `inputs.<name>`. Empty unless another routine's run spawned it from
+     * one of its sub-routines.
+     */
+    inputs?: Array<RoutineInput>;
+    /**
      * Apps the routine requires, handed to its agent on top of the agent's
      * own. The owner must have each one connected to save the routine and
      * for it to run.
@@ -1497,6 +1544,12 @@ export type RoutineProgram = {
      * Steps run in order. A failed step stops the run.
      */
     steps: Array<RoutineStep>;
+    /**
+     * Routines its runs create, defined here so its owner reads and edits
+     * them and their code is checked with this routine's. A code step
+     * creates one with `subRoutines.<id>.spawn(...)`.
+     */
+    sub_routines?: Array<RoutineSubRoutine>;
 };
 
 /**
@@ -1537,6 +1590,73 @@ export type RoutineStep = (CodeStep & {
 }) | (AgentStep & {
     type: 'agent';
 });
+
+/**
+ * A routine this routine's runs create. Defined on the parent, so its
+ * owner can read and change its steps and knobs, and its code is
+ * type-checked with the parent's; each one a run spawns is a sub-routine
+ * running a copy of these steps, with the inputs the spawning step gave.
+ */
+export type RoutineSubRoutine = {
+    /**
+     * Its icon and colour, given to each routine spawned from it.
+     */
+    appearance?: EntityAppearance;
+    /**
+     * What it is for, for the owner.
+     */
+    description?: string;
+    /**
+     * How code names it: `subRoutines.<id>.spawn(...)`, e.g.
+     * `check_replies`.
+     */
+    id: SubRoutineId;
+    /**
+     * The values the spawning step passes, which its code reads as
+     * `inputs.<name>` and its Ask AI step is told. Unlike knobs, which its
+     * owner sets once, they change with every spawn.
+     */
+    inputs?: Array<RoutineInput>;
+    /**
+     * Apps its Ask AI step requires, as a routine's.
+     */
+    mcp_servers?: Array<AgentMcpServer>;
+    /**
+     * The name each routine spawned from it gets, unless the spawn names
+     * it, e.g. "Check for thread replies".
+     */
+    name: string;
+    /**
+     * Its steps, run in order, as a routine's.
+     */
+    steps: Array<RoutineStep>;
+    /**
+     * When a routine spawned from it runs.
+     */
+    trigger: RoutineSubRoutineTrigger;
+};
+
+/**
+ * When a routine spawned from a definition runs. The spawning step may
+ * give any routine trigger instead.
+ */
+export type RoutineSubRoutineTrigger = {
+    /**
+     * Minutes after the spawn it runs when the step gives no time.
+     */
+    after_minutes?: number | null;
+    type: 'once';
+} | {
+    /**
+     * The schedule, e.g. `0 0 9 * * MON-FRI`.
+     */
+    schedule: string;
+    /**
+     * The IANA time zone it is read in.
+     */
+    timezone: string;
+    type: 'cron';
+};
 
 /**
  * A routine offered to one person: one AI suggested for them, or one of
@@ -2013,6 +2133,46 @@ export type ShareRoutineTemplate = {
 };
 
 /**
+ * A routine's run spawning one of the sub-routines its routine defines
+ * (`routine_program::SubRoutineDefinition`): the answer to
+ * `POST /scheduled-actions/spawn`. Which run and routine come from the
+ * credential, as for a create.
+ */
+export type SpawnSubRoutine = {
+    /**
+     * When a `once` definition runs; without it, `after_minutes` after now,
+     * or now. Kept to whole seconds.
+     */
+    at?: string | null;
+    /**
+     * Whether it starts on; on unless false. A parent that is off keeps it
+     * off.
+     */
+    enabled?: boolean | null;
+    /**
+     * A value for each of its inputs, by name; one with a default may be
+     * left out.
+     */
+    inputs?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Names it among the parent's sub-routines: spawning with the same key
+     * again updates that one instead of adding another.
+     */
+    key?: string | null;
+    /**
+     * A name instead of the definition's.
+     */
+    name?: string | null;
+    /**
+     * The definition's id, as the routine's `sub_routines` names it.
+     */
+    subRoutine: string;
+    trigger?: null | ActionTrigger;
+};
+
+/**
  * A background draft to start: what the blocking route takes, and the id
  * the client made for this start.
  */
@@ -2043,10 +2203,15 @@ export type StepKind = 'code' | 'agent';
  */
 export type StepProblem = {
     /**
-     * Its place among the steps, from zero.
+     * Its place among the steps of its routine or sub-routine, from zero.
      */
     index: number;
     problems: Array<string>;
+    /**
+     * The sub-routine whose step it is, by id; absent for the routine's
+     * own steps.
+     */
+    sub_routine?: string;
 };
 
 /**
@@ -2081,8 +2246,9 @@ export type StepUsage = UsageTotals & {
  */
 export type SubRoutine = {
     /**
-     * The run that created it: the id of that run's history record, which
-     * exists once the run ends.
+     * The run that created it, or that last spawned it from a definition
+     * under its key: the id of that run's history record, which exists once
+     * the run ends.
      */
     created_by_run_id: string;
     /**
@@ -2100,6 +2266,12 @@ export type SubRoutine = {
      */
     paused_by_parent?: boolean;
 };
+
+/**
+ * Names a sub-routine for code: a lowercase letter, then up to 31
+ * lowercase letters, digits or underscores.
+ */
+export type SubRoutineId = string;
 
 /**
  * What became of a suggestion handed back.
@@ -2903,6 +3075,43 @@ export type DraftRoutineResponses = {
 };
 
 export type DraftRoutineResponse = DraftRoutineResponses[keyof DraftRoutineResponses];
+
+export type SpawnSubRoutineData = {
+    body: SpawnSubRoutine;
+    path?: never;
+    query?: never;
+    url: '/scheduled-actions/spawn';
+};
+
+export type SpawnSubRoutineErrors = {
+    /**
+     * Not from a routine's run, no such sub-routine, or inputs that don't fit it
+     */
+    400: string;
+    401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
+    403: string;
+    /**
+     * The routine already has the most active sub-routines it can
+     */
+    409: string;
+    500: string;
+};
+
+export type SpawnSubRoutineError = SpawnSubRoutineErrors[keyof SpawnSubRoutineErrors];
+
+export type SpawnSubRoutineResponses = {
+    /**
+     * The sub-routine its key already named, updated
+     */
+    200: ScheduledActionResponse;
+    201: ScheduledActionResponse;
+};
+
+export type SpawnSubRoutineResponse = SpawnSubRoutineResponses[keyof SpawnSubRoutineResponses];
 
 export type ListRoutineSuggestionsData = {
     body?: never;

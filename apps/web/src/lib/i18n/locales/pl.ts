@@ -100,6 +100,8 @@ export default {
     focusSplitLeft: 'Przejdź do panelu po lewej',
   },
   common: {
+    showMore: 'Pokaż więcej',
+    showLess: 'Pokaż mniej',
     cancel: 'Anuluj',
     close: 'Zamknij',
     loading: 'Ładowanie…',
@@ -1115,5 +1117,18 @@ export default {
       many: 'Pokaż jeszcze {{count}} wydarzeń',
       other: 'Pokaż jeszcze {{count}} wydarzenia',
     },
+    newEvent: 'Nowe wydarzenie',
+    teamOutOfOffice: 'Nieobecności zespołu',
+    expandGroup: 'Rozwiń {{name}}',
+    collapseGroup: 'Zwiń {{name}}',
+    configureTeam: 'Konfiguruj',
+    configureTeamCalendars: 'Konfiguruj kalendarze zespołu',
+    searchTeammates: 'Szukaj członków zespołu',
+    teamUpcoming: 'Nadchodzące wydarzenia',
+    noSharedTimeOff:
+      'Brak udostępnionych nieobecności w ciągu najbliższych 90 dni',
+    timeOffLoadFailed: 'Nie udało się wczytać nieobecności',
+    selectAll: 'Zaznacz wszystko',
+    reset: 'Resetuj',
   },
 } satisfies PartialDictionary;

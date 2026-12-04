@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CorvuCalendar from '@corvu/calendar';
-import { Button, Spinner } from '@ui';
+import { Button, cn, Spinner } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -30,6 +30,9 @@ import {
   guestWeekdays,
 } from './booking-page-text';
 import { Field, TextArea, TextInput, TimeZoneInput } from './fields';
+
+// The app's phone touch target; desktop keeps the compact sizes.
+const phoneTapSize = 'touch:min-h-11';
 
 function finishTitle(state: FinishState) {
   return match(state)
@@ -201,10 +204,10 @@ export function BookingPicker(props: {
     <section class="@container overflow-hidden rounded-2xl border border-edge-muted bg-surface-1 text-ink">
       <div class="grid @3xl:grid-cols-[260px_minmax(0,1fr)]">
         <aside class="border-b border-edge-muted bg-surface-0 p-5 @md:p-7 @3xl:border-r @3xl:border-b-0">
-          <p class="text-sm text-ink-muted">{props.profile.name}</p>
-          <h2 class="mt-2 text-2xl font-semibold tracking-tight">
-            {event().title}
-          </h2>
+          <Show when={props.profile.name}>
+            <p class="mb-2 text-sm text-ink-muted">{props.profile.name}</p>
+          </Show>
+          <h2 class="text-2xl font-semibold tracking-tight">{event().title}</h2>
           <div class="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-muted @3xl:flex-col">
             <p>
               {t('bookingPage.minutes', { count: event().durationMinutes })}
@@ -231,6 +234,7 @@ export function BookingPicker(props: {
           <div class="mt-6">
             <Field label={t('bookingPage.yourTimeZone')}>
               <TimeZoneInput
+                class={phoneTapSize}
                 value={zone()}
                 disabled={locked()}
                 onChange={(value) => {
@@ -309,7 +313,7 @@ export function BookingPicker(props: {
                   <Button
                     type="button"
                     variant="ghost"
-                    class="self-start"
+                    class={cn('self-start', phoneTapSize)}
                     onClick={backToTimes}
                     disabled={locked()}
                   >
@@ -329,6 +333,7 @@ export function BookingPicker(props: {
                   </div>
                   <Field label={t('bookingPage.name')}>
                     <TextInput
+                      class={phoneTapSize}
                       required
                       disabled={locked()}
                       autocomplete="name"
@@ -338,6 +343,7 @@ export function BookingPicker(props: {
                   </Field>
                   <Field label={t('bookingPage.email')}>
                     <TextInput
+                      class={phoneTapSize}
                       type="email"
                       disabled={locked()}
                       required
@@ -366,6 +372,7 @@ export function BookingPicker(props: {
                   <Button
                     type="submit"
                     variant="primary"
+                    class={phoneTapSize}
                     disabled={
                       (locked() && flow.finishState() !== 'paused') ||
                       props.preview
@@ -421,6 +428,7 @@ export function BookingPicker(props: {
                             tooltip={t('bookingPage.previousMonth')}
                             type="button"
                             variant="ghost"
+                            class={cn(phoneTapSize, 'touch:min-w-11')}
                             disabled={month() <= currentMonth()}
                           >
                             ‹
@@ -432,6 +440,7 @@ export function BookingPicker(props: {
                             tooltip={t('bookingPage.nextMonth')}
                             type="button"
                             variant="ghost"
+                            class={cn(phoneTapSize, 'touch:min-w-11')}
                           >
                             ›
                           </CorvuCalendar.Nav>
@@ -511,6 +520,7 @@ export function BookingPicker(props: {
                         type="button"
                         size="sm"
                         variant="ghost"
+                        class={phoneTapSize}
                         onClick={() => choose(date())}
                       >
                         {t('bookingPage.refresh')}
@@ -534,6 +544,7 @@ export function BookingPicker(props: {
                               <Button
                                 type="button"
                                 variant="secondary"
+                                class={phoneTapSize}
                                 data-starts-at={slot.startsAt}
                                 onClick={() => chooseTime(slot.startsAt)}
                               >
@@ -560,6 +571,7 @@ export function BookingPicker(props: {
                           <Button
                             type="button"
                             variant="secondary"
+                            class={phoneTapSize}
                             onClick={() => {
                               // Try again unmounts while the day is read again,
                               // so the keyboard waits on Refresh.

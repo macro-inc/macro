@@ -1,3 +1,7 @@
+import {
+  isEntityMessageCard,
+  messageCardRoute,
+} from '@app/features/agent-cards/core/message-card-route';
 import { pollBodyHeight } from '@app/features/block-form/core/poll-card-layout';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { globalSplitManager } from '@app/signal/splitLayout';
@@ -86,6 +90,11 @@ const ChannelMessageThreadCard = lazyNamed(
   'ChannelMessageThreadCard'
 );
 
+const MessageEntityCard = lazyNamed(
+  () => import('@app/features/agent-cards/views/message-card'),
+  'MessageEntityCard'
+);
+
 const stringifyPreviewBox = ([width, height]: PreviewBox): [string, string] => {
   const widthStr = typeof width === 'string' ? width : `${width}px`;
   const heightStr = typeof height === 'string' ? height : `${height}px`;
@@ -165,8 +174,36 @@ function PollCardPlaceholder(props: { name: string; bodyHeight: string }) {
   );
 }
 
+/**
+ * The card an agent's entity card in a sent channel or DM message routes
+ * to, by its block name; undefined for cards that keep the document card,
+ * and anywhere else (documents, composers, chats).
+ */
+function useMessageEntityRoute(props: DocumentCardDecoratorProps) {
+  const host = useMarkdownHost();
+  const wrapper = useContext(LexicalWrapperContext);
+  return () => {
+    if (host !== 'channel' || wrapper?.editor.isEditable()) return undefined;
+    const route = messageCardRoute(props);
+    return isEntityMessageCard(route) ? route : undefined;
+  };
+}
+
 export function DocumentCard(props: DocumentCardDecoratorProps) {
   if (props.blockName === 'database') return <DatabaseCard {...props} />;
+  const messageRoute = useMessageEntityRoute(props);
+  return (
+    <Show when={messageRoute()} fallback={<DocumentCardFrame {...props} />}>
+      {(route) => (
+        <Suspense>
+          <MessageEntityCard route={route()} />
+        </Suspense>
+      )}
+    </Show>
+  );
+}
+
+function DocumentCardFrame(props: DocumentCardDecoratorProps) {
   return (
     <Suspense
       fallback={

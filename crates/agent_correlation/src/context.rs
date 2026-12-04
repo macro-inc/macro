@@ -51,6 +51,8 @@ tokio::task_local! {
     static ATTRIBUTION: Attribution;
     /// Set once the request being handled refused a sharing change.
     static SHARING_REFUSED: Arc<AtomicBool>;
+    /// Set while the work files items privately (see [`filing_privately`]).
+    static PRIVATE_FILING: ();
 }
 
 fn attribution() -> Attribution {
@@ -118,6 +120,19 @@ pub async fn recording_sharing_refusals<F: Future>(future: F) -> (F::Output, boo
     let refused = Arc::new(AtomicBool::new(false));
     let output = SHARING_REFUSED.scope(Arc::clone(&refused), future).await;
     (output, refused.load(Ordering::Relaxed))
+}
+
+/// Run `future` filing what it creates privately: besides refusing grants
+/// under a scope that may not share, the filing guard refuses a destination
+/// folder that a link reaches (its own or an ancestor's). Only an importer
+/// that promises owner-only copies asks for this.
+pub async fn filing_privately<F: Future>(future: F) -> F::Output {
+    PRIVATE_FILING.scope((), future).await
+}
+
+/// Whether the current work files privately (see [`filing_privately`]).
+pub fn files_privately() -> bool {
+    PRIVATE_FILING.try_with(|()| ()).is_ok()
 }
 
 /// Display verb accepted with the current correlation, if any.
@@ -193,7 +208,14 @@ pub async fn scope_attribution<F: Future>(attribution: Attribution, future: F) -
 /// Capture attribution before handing a future to another task. The task
 /// records its sharing refusals with the request that started it.
 pub fn capture<F: Future>(future: F) -> impl Future<Output = F::Output> {
-    let attributed = scope_attribution(attribution(), future);
+    let private = files_privately();
+    let attributed = scope_attribution(attribution(), async move {
+        if private {
+            filing_privately(future).await
+        } else {
+            future.await
+        }
+    });
     let refusals = SHARING_REFUSED.try_with(Arc::clone).ok();
     async move {
         match refusals {
