@@ -24,3 +24,5 @@ pub mod teammate_apps;
 pub mod ui_commands;
 
 pub mod permissions;
+
+pub mod permission_settings;
