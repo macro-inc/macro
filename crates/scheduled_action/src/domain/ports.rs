@@ -274,6 +274,13 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         receipt: &EntityAccessReceipt<T>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
+    /// [`Self::get_action`] with the routine's latest finished run, read with
+    /// one index probe rather than its whole history.
+    fn get_listed_action(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<ListedAction>> + Send;
+
     /// Delete all of a user's actions before account deletion, including disabled
     /// and claimed actions. Repeating a completed cleanup succeeds.
     fn delete_user_actions(

@@ -8,6 +8,12 @@ use crate::domain::error::ArtifactError;
 use crate::domain::models::VersionNumber;
 use crate::domain::preview::models::DuePreview;
 use crate::domain::preview::ports::PreviewStore;
+use crate::domain::preview::service::RENDER_LEASE;
+
+/// How long a render may take, in the seconds Postgres intervals take: a
+/// shared read withdrawn that long before a render finished may still be in
+/// its picture.
+const RENDER_LEASE_SECONDS: f64 = RENDER_LEASE.as_secs() as f64;
 
 fn stored_version(version: VersionNumber) -> Result<i32, ArtifactError> {
     i32::try_from(version).map_err(internal)
@@ -38,17 +44,30 @@ impl PreviewStore for PgArtifactRecords {
         now: DateTime<Utc>,
         stale_before: DateTime<Utc>,
     ) -> Result<bool, ArtifactError> {
+        // Stale by age, or because a shared read the picture may show was
+        // withdrawn since it was rendered.
         let asked = sqlx::query!(
             r#"
-            UPDATE artifacts
+            UPDATE artifacts a
             SET preview_due_at = $2, preview_attempts = 0
-            WHERE document_id = $1
-              AND preview_due_at IS NULL
-              AND (preview_checked_at IS NULL OR preview_checked_at < $3)
+            WHERE a.document_id = $1
+              AND a.preview_due_at IS NULL
+              AND (
+                a.preview_checked_at IS NULL
+                OR a.preview_checked_at < $3
+                OR EXISTS (
+                    SELECT 1 FROM artifact_grants g
+                    WHERE g.document_id = a.document_id
+                      AND g.kind = 'shared_read'
+                      AND g.revoked_at >= COALESCE(a.preview_rendered_at, a.preview_checked_at)
+                        - make_interval(secs => $4)
+                )
+              )
             "#,
             document_id,
             now,
             stale_before,
+            RENDER_LEASE_SECONDS,
         )
         .execute(&self.pool)
         .await
@@ -109,6 +128,7 @@ impl PreviewStore for PgArtifactRecords {
             UPDATE artifacts
             SET preview_version = GREATEST(preview_version, $2),
                 preview_checked_at = $3,
+                preview_rendered_at = $3,
                 preview_attempts = 0,
                 preview_due_at = CASE WHEN preview_due_at = $4 THEN NULL ELSE preview_due_at END
             WHERE document_id = $1
@@ -146,9 +166,23 @@ impl PreviewStore for PgArtifactRecords {
         &self,
         document_id: &str,
     ) -> Result<Option<VersionNumber>, ArtifactError> {
+        // No picture while a shared read it may show was withdrawn since it
+        // was rendered; the reader's request above asked for a new one.
         let version = sqlx::query_scalar!(
-            r#"SELECT preview_version FROM artifacts WHERE document_id = $1"#,
+            r#"
+            SELECT a.preview_version
+            FROM artifacts a
+            WHERE a.document_id = $1
+              AND NOT EXISTS (
+                SELECT 1 FROM artifact_grants g
+                WHERE g.document_id = a.document_id
+                  AND g.kind = 'shared_read'
+                  AND g.revoked_at >= COALESCE(a.preview_rendered_at, a.preview_checked_at)
+                    - make_interval(secs => $2)
+              )
+            "#,
             document_id,
+            RENDER_LEASE_SECONDS,
         )
         .fetch_optional(&self.pool)
         .await
