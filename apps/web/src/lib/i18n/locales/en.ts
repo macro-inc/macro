@@ -66,6 +66,7 @@ import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
 import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
+import teammatePeople from './en/teammate-people';
 import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
@@ -145,6 +146,7 @@ export default {
   teamAgents,
   teamJoin,
   teamMembers,
+  teammatePeople,
   teammateSidebar,
   timeTracking,
   tutorials,

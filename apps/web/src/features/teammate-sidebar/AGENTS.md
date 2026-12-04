@@ -3,8 +3,8 @@
 ## What it is
 
 The right sidebar in a 1:1 DM with an agent teammate (`enable-agent-teammates`):
-face header, status, and one pane at a time (Tasks, Computer, Mail, Access,
-Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
+face header, status, and one pane at a time (Tasks, Computer, Costs, Mail,
+People, Access). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 ## Start here
 
@@ -33,6 +33,17 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   (`features/settings/views/remove-team-agent.tsx`); once removed the
   teammate is no longer the team's, so the sidebar goes and the DM stays.
 - `views/panes/`: one file per pane.
+- People (`views/panes/people-pane.tsx`, `person-view.tsx`) is a read-only
+  mock behind the env-only `ENABLE_TEAMMATE_PEOPLE` (dev builds only): who
+  the teammate knows, each with a status (Close … On thin ice), and per
+  person its opinion (its own words, the feeling words, like/trust/respect
+  over 90 days with a dot per moment that moved them) and an interaction
+  log. It follows the teammate `people` capability
+  (`packages/teammate/behavior/capabilities/people`) and reads a
+  `PeopleSource` (`context/people-source.tsx`) that the pane fills with the
+  in-memory fixture (`queries/people-fixture.ts`, invented people); a real
+  adapter replaces that one line. The model is `core/people.ts`. Only the
+  teammate's creator (`TeamAgent.createdBy`) sees it; nobody edits it here.
 
 ## Scope
 
@@ -105,3 +116,5 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 - `bun run test src/features/teammate-sidebar` (from `apps/web`)
 - Browser: `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`
+  (`?pane=people`, `?people=empty`, `?viewer=member` for a viewer who
+  doesn't own the teammate)
