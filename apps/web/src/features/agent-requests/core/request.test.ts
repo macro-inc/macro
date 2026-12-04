@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PasswordItem } from '../../passwords/core/types';
 import {
   canWidenToAllSites,
   newItemDraft,
   pickerItems,
+  pickerQuery,
   requestCardState,
+  type VaultPickerItem,
 } from './request';
 
 const EXPIRES = '2026-12-04T12:00:00Z';
@@ -88,27 +89,16 @@ describe('requestCardState', () => {
 
 const item = (
   id: string,
-  kind: PasswordItem['kind'],
+  kind: VaultPickerItem['kind'],
   url: string | null
-): PasswordItem => ({
+): VaultPickerItem => ({
   id,
-  teamId: 'team-1',
   name: id,
   kind,
   url,
-  folderId: null,
   favorite: false,
-  version: 1,
-  hasTotp: false,
-  shared: false,
-  shareCount: 0,
-  sharedWithTeam: true,
-  canManage: true,
-  canEdit: true,
-  credentialUse: null,
-  createdAt: '2026-01-01T00:00:00Z',
-  updatedAt: '2026-01-01T00:00:00Z',
-  lastUsedAt: null,
+  creatorId: 'macro|owner@example.com',
+  canGrantToAgent: true,
 });
 
 const VAULT = [
@@ -125,15 +115,15 @@ describe('pickerItems', () => {
   it('offers logins for the asked site and its subdomains only', () => {
     expect(
       pickerItems(VAULT, 'login', 'github.com', false).map((each) => each.id)
-    ).toEqual(['gist-login', 'github-login']);
+    ).toEqual(['github-login', 'gist-login']);
   });
 
   it('widens to every login when asked, still never other kinds', () => {
     expect(
       pickerItems(VAULT, 'login', 'github.com', true).map((each) => each.id)
     ).toEqual([
-      'gist-login',
       'github-login',
+      'gist-login',
       'gitlab-login',
       'login-without-site',
     ]);
@@ -156,6 +146,32 @@ describe('pickerItems', () => {
       pickerItems(VAULT, 'code', 'github.com', false).map((each) => each.id)
     ).toEqual(['github-codes']);
     expect(canWidenToAllSites(VAULT, 'card', 'shop.example.com')).toBe(false);
+  });
+});
+
+describe('pickerQuery', () => {
+  const agentUserId = 'macro|agent@example.com';
+
+  it('ranks a login by its site until the viewer types', () => {
+    const request = {
+      need: 'login',
+      host: 'www.GitHub.com',
+      agentUserId,
+    } as const;
+    expect(pickerQuery(request, '')).toEqual({
+      kind: 'login',
+      agentId: agentUserId,
+      search: 'github.com',
+    });
+    expect(pickerQuery(request, '  deploy ')).toMatchObject({
+      search: 'deploy',
+    });
+  });
+
+  it('never ranks a card by the site it is for', () => {
+    expect(
+      pickerQuery({ need: 'card', host: 'shop.example.com', agentUserId }, '')
+    ).toEqual({ kind: 'card', agentId: agentUserId, search: '' });
   });
 });
 

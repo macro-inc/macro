@@ -3075,3 +3075,11 @@ legacy header does not reserve an empty band. The responsive vault fixture is ex
 per-file worker (`lib/core/password-import`); the parsed export lives only in
 the import primitive's closure while the dialog is open, and sessionStorage
 holds only the import id. See the [Passwords walkthrough](../../docs/agent-guide/passwords.md).
+
+Vault metadata GraphQL documents live in `features/passwords/graphql/`
+(codegen reads them beside the service-storage documents; regenerate with
+`bun run gen-graphql`). `PasswordVault`, `PasswordItem` and `PasswordFolder`
+are normalized by their `id`; reads go under `user { id … passwordVault(id) }`
+so each result carries its viewer. Pass a small explicit `limit` to `items`,
+select `canGrantToAgent` only on lists not already filtered by
+`grantableToAgent`, and never select `grants` or `agentAccess` across a list.

@@ -12,10 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
 import { passwordKeys } from '../passwords/queries/keys';
-import {
-  createPasswordSource,
-  passwordItemsQueryOptions,
-} from '../passwords/queries/source';
+import { createPasswordSource } from '../passwords/queries/source';
 import {
   type AgentRequestsContext,
   AgentRequestsProvider,
@@ -28,6 +25,10 @@ import {
   createCredentialRequestClient,
   credentialRequestQueryOptions,
 } from './queries/credential-requests';
+import {
+  createItemNameQuery,
+  createPickerItemsQuery,
+} from './queries/vault-items';
 import { AgentRequestCard } from './views/agent-request-card';
 import { MobileAgentRequestCard } from './views/mobile/agent-request-card';
 
@@ -51,7 +52,7 @@ function read<T>(query: {
 
 /**
  * The viewer's vault scope, keyed as Passwords keys it (account, sign-in
- * session and team) so the item list shares the vault's cache entry.
+ * session and team), so a new item refreshes the vault's own list.
  */
 function useViewerScope() {
   const account = useQueryAccount();
@@ -111,13 +112,9 @@ function createAppAgentRequestsContext(
       );
       return () => read(query);
     },
-    createVaultItems(enabled) {
-      const query = useQuery(() => ({
-        ...passwordItemsQueryOptions(scope.key, vault),
-        enabled: enabled(),
-      }));
-      return () => read(query);
-    },
+    // A team's vault id is its team's id.
+    createPickerItems: (query) => createPickerItemsQuery(scope.teamId, query),
+    createItemName: (itemId) => createItemNameQuery(scope.teamId, itemId),
     async answer(requestId, itemId) {
       const result = await requests.answer(requestId, itemId);
       settle(requestId, result);
@@ -163,7 +160,8 @@ function createWaitingContext(): AgentRequestsContext {
   const loading = (): Read<never> => ({ t: 'loading' });
   return {
     createRequestState: () => loading,
-    createVaultItems: () => loading,
+    createPickerItems: () => loading,
+    createItemName: () => () => undefined,
     answer: async () => err('failed'),
     decline: async () => err('failed'),
     createItem: async () => err('failed'),

@@ -3,11 +3,7 @@ import {
   emptyValues,
   type PasswordTemplateField,
 } from '../../passwords/core/kinds';
-import type {
-  PasswordDraft,
-  PasswordItem,
-  PasswordKind,
-} from '../../passwords/core/types';
+import type { PasswordDraft, PasswordKind } from '../../passwords/core/types';
 
 /** What kind of credential an agent asks for. */
 export type CredentialNeed = 'login' | 'card' | 'code' | 'api_key';
@@ -55,6 +51,35 @@ export type CredentialRequestState = {
   /** The viewer may answer: the agent's owner or a manager of a fitting item. */
   canAnswer: boolean;
 };
+
+/**
+ * A vault item that can answer a request, metadata only. `canGrantToAgent`:
+ * answering with it shares it with the agent now; otherwise the answer goes
+ * to the item's reviewers.
+ */
+export type VaultPickerItem = {
+  id: string;
+  name: string;
+  kind: PasswordKind;
+  url: string | null;
+  favorite: boolean;
+  creatorId: string;
+  canGrantToAgent: boolean;
+};
+
+/** One read of the picker: the first items, and whether there are more. */
+export type VaultPickerPage = { items: VaultPickerItem[]; more: boolean };
+
+/** What the picker asks the vault for. */
+export type VaultPickerQuery = {
+  kind: PasswordKind;
+  agentId: string;
+  /** Ranks the items containing it first; empty for none. */
+  search: string;
+};
+
+/** How many items the picker reads; narrower reads go through search. */
+export const PICKER_LIMIT = 100;
 
 /** What the card shows. */
 export type RequestCardState =
@@ -150,27 +175,25 @@ function sameSite(left: string, right: string): boolean {
 }
 
 /**
- * Vault items that can answer a request, by name: the need's kind, and for a
- * login or API key with a known host, only items for that site unless
- * `allSites` widens it.
+ * Vault items that can answer a request, in the vault's order (by name, or
+ * ranked by the search): the need's kind, and for a login or API key with a
+ * known host, only items for that site unless `allSites` widens it.
  */
 export function pickerItems(
-  items: readonly PasswordItem[],
+  items: readonly VaultPickerItem[],
   need: CredentialNeed,
   host: string | null,
   allSites: boolean
-): PasswordItem[] {
+): VaultPickerItem[] {
   const kind = needKind(need);
   const wanted = host ? normalizeHost(host) : undefined;
   const bySite = needsSite(need) && wanted !== undefined && !allSites;
-  return items
-    .filter((item) => {
-      if (item.kind !== kind) return false;
-      if (!bySite) return true;
-      const itemHost = item.url ? normalizeHost(item.url) : undefined;
-      return itemHost !== undefined && sameSite(itemHost, wanted);
-    })
-    .sort((left, right) => left.name.localeCompare(right.name));
+  return items.filter((item) => {
+    if (item.kind !== kind) return false;
+    if (!bySite) return true;
+    const itemHost = item.url ? normalizeHost(item.url) : undefined;
+    return itemHost !== undefined && sameSite(itemHost, wanted);
+  });
 }
 
 /**
@@ -178,7 +201,7 @@ export function pickerItems(
  * items of the kind for other sites.
  */
 export function canWidenToAllSites(
-  items: readonly PasswordItem[],
+  items: readonly VaultPickerItem[],
   need: CredentialNeed,
   host: string | null
 ): boolean {
@@ -186,6 +209,22 @@ export function canWidenToAllSites(
     pickerItems(items, need, host, true).length >
     pickerItems(items, need, host, false).length
   );
+}
+
+/**
+ * What the picker asks the vault for: the need's kind, ranked by what the
+ * viewer typed, else by the site, so that site's items lead the page.
+ */
+export function pickerQuery(
+  request: Pick<AgentRequestEvent, 'need' | 'host' | 'agentUserId'>,
+  typed: string
+): VaultPickerQuery {
+  const site = request.host ? normalizeHost(request.host) : undefined;
+  return {
+    kind: needKind(request.need),
+    agentId: request.agentUserId,
+    search: typed.trim() || (needsSite(request.need) && site) || '',
+  };
 }
 
 /** A new vault item for the request: its kind, named and pointed at the site. */
