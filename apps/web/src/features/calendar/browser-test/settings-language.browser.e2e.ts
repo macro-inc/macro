@@ -167,7 +167,9 @@ for (const { locale, messages } of LANGUAGES) {
         main.getByText(words.syncFailed.replace('{{error}}', 'invalid_grant'))
       ).toBeVisible();
       await expect(main.getByText(words.yourTimeZone).first()).toBeVisible();
-      await expect(main.getByText('America/New_York')).toBeVisible();
+      await expect(
+        main.getByRole('button', { name: words.yourTimeZone })
+      ).toContainText('New York');
       await expect(
         main.getByText(words.sharingBusyDescription, { exact: true })
       ).toBeVisible();
