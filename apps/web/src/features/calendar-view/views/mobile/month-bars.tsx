@@ -66,6 +66,12 @@ export function PhoneMonthBars(props: {
   const range = createMemo(() =>
     phoneMonthRange(currentMonth(), props.weekStartsOn)
   );
+  // An absence drawn on this month that began before it opens on its first
+  // day here, in the day sheet as in the effect that opens it.
+  const focusDay = (target: CalendarFocusTarget) => {
+    const start = range().start;
+    return target.inPlace && target.date < start ? start : target.date;
+  };
   const month = createPhoneMonth({
     start: () => range().start,
     month: currentMonth,
@@ -81,9 +87,9 @@ export function PhoneMonthBars(props: {
     showWeekends: () => props.showWeekends,
     focusDate: () => {
       const target = props.focusTarget;
-      return target?.requestId === sheetState.ignoredFocus
+      return !target || target.requestId === sheetState.ignoredFocus
         ? undefined
-        : target?.date;
+        : focusDay(target);
     },
   });
   const capacity = () => phoneMonthBarCapacity(size.height, range().weekCount);
@@ -143,9 +149,7 @@ export function PhoneMonthBars(props: {
     const target = props.focusTarget;
     if (!target || target.requestId === handledFocus) return;
     const bounds = range();
-    // An absence drawn on this month that began before it opens on its first day here.
-    const date =
-      target.inPlace && target.date < bounds.start ? bounds.start : target.date;
+    const date = focusDay(target);
     if (date < bounds.start || date >= bounds.end) {
       if (target.inPlace) return;
       const key = `${target.requestId}:${bounds.start.getTime()}`;
