@@ -51,9 +51,11 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `tools`     | Its credentials, by name                                                | nothing                             |
 | `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
 | `vaultCredentials` | Use a vault item as an API token in its own code: https calls, sockets, listeners that wake it per message; the value stays in its running process and goes only to the item's pinned hosts | `enable-agent-teammates` and `enable-passwords-v1` on the agent's creator (enforced by the vault) |
-| `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
+| `calls`     | Join, place and leave Macro calls with a voice, and change that voice mid-call; post in a call's chat | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, save a token a page shows to the vault (`saveToVault`), screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it; new mail wakes it | nothing (Macro makes the mailbox on first use) |
+| `profile`   | Change its own face, name, role and call voice when someone asks, letting them hear a few voices first | nothing |
+| `settings`  | Its behavior settings (`config/behavior.json`): list them, and change one, which commits that file alone | nothing |
 | `migrations` | Answer the brain migrations its runtime suggests for its repository (`MIGRATIONS.md`): apply, adapt or decline, asking its owner first | nothing |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
 | `mcp`       | The tools of the apps and MCP servers its owner connected for it, through the harness | its owner connects them in its Connections settings |
@@ -144,6 +146,8 @@ the same messages.
     config/persona.json            what the invite said about it (job, personality; voice and style as it grows), as data
     config/models.json             (optional) the model roles it replaces (`@macro-inc/teammate`'s `roles.ts`)
     config/mcp.json                remote MCP servers it added itself (addServer), with vault item names for keys
+    config/behavior.json           its behavior settings, which it changes with setMySetting
+    config/voice.json              the voice its calls speak with, which Macro commits when it changes it (setVoice)
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     state/
       memory/<owner>/              committed: what it knows
