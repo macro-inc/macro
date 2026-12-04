@@ -312,19 +312,36 @@ export class QueryObserver<
       });
       this.result.notify();
 
+      // A result can arrive synchronously inside `subscribe`, before it returns
+      // the subscription. A listener that throws then would skip the
+      // assignment below and leave the operation running in the client after
+      // this observer is gone, so hold the error until the subscription exists.
+      let subscribing = true;
+      let synchronousFailure: { cause: unknown } | undefined;
       const subscription = pipe(
         currentExecution.source,
         onEnd(() => this.onEnd(currentExecution, 'completed')),
-        subscribe((nextResult) =>
-          this.handleResult(currentExecution, nextResult)
-        )
+        subscribe((nextResult) => {
+          if (!subscribing) {
+            this.handleResult(currentExecution, nextResult);
+            return;
+          }
+          if (synchronousFailure) return;
+          try {
+            this.handleResult(currentExecution, nextResult);
+          } catch (cause) {
+            synchronousFailure = { cause };
+          }
+        })
       );
+      subscribing = false;
 
       if (this.execution === currentExecution) {
         currentExecution.subscription = subscription;
       } else {
         subscription.unsubscribe();
       }
+      if (synchronousFailure) throw synchronousFailure.cause;
     } catch (cause) {
       if (execution && this.execution === execution) {
         this.execution = undefined;
