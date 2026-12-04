@@ -196,6 +196,91 @@ test('downloads a linked video using its current version and original extension'
   expect(await readFile((await file.path())!)).toEqual(video);
 });
 
+test('downloads a PDF its viewer couldn’t display as it was uploaded', async ({
+  page,
+}) => {
+  const damaged = Buffer.from('%PDF-1.7\nnot really a PDF');
+  await page.route('**/documents/damaged-pdf', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          documentMetadata: {
+            documentId: 'damaged-pdf',
+            documentVersionId: 7,
+            documentName: 'Scanned lease',
+            fileType: 'pdf',
+          },
+          userAccessLevel: 'view',
+        },
+      },
+    })
+  );
+  await page.route('**/documents/damaged-pdf/location_v3?*', (route) => {
+    expect(
+      new URL(route.request().url()).searchParams.get('document_version_id')
+    ).toBe('7');
+    return route.fulfill({
+      json: {
+        type: 'presignedUrl',
+        presignedUrl: new URL('/damaged-original', page.url()).href,
+        content: { state: 'ready' },
+      },
+    });
+  });
+  await page.route('**/damaged-original', (route) =>
+    route.fulfill({ body: damaged, contentType: 'application/pdf' })
+  );
+  await page.goto('/?failed');
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.getByLabel('Retries')).toHaveText('1');
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe('Scanned lease.pdf');
+  expect(await readFile((await file.path())!)).toEqual(damaged);
+});
+
+test('downloads a Word document previewed as a PDF that couldn’t be displayed as a Word document', async ({
+  page,
+}) => {
+  const rebuilt = Buffer.from('PK\u0003\u0004 rebuilt from its parts');
+  let storedRequests = 0;
+  await page.route('**/documents/damaged-docx', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          documentMetadata: {
+            documentId: 'damaged-docx',
+            documentVersionId: 3,
+            documentName: 'Lease draft',
+            fileType: 'docx',
+          },
+          userAccessLevel: 'view',
+        },
+      },
+    })
+  );
+  await page.route('**/documents/damaged-docx/location_v3?*', (route) => {
+    storedRequests++;
+    return route.abort();
+  });
+  await page.route('**/documents/damaged-docx/export', (route) =>
+    route.fulfill({
+      json: { presigned_url: new URL('/rebuilt-docx', page.url()).href },
+    })
+  );
+  await page.route('**/rebuilt-docx', (route) =>
+    route.fulfill({ body: rebuilt })
+  );
+  await page.goto('/?failed-docx');
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe('Lease draft.docx');
+  expect(await readFile((await file.path())!)).toEqual(rebuilt);
+  expect(storedRequests).toBe(0);
+});
+
 test('downloads an email attachment from its chip through the signed URL', async ({
   page,
 }) => {
