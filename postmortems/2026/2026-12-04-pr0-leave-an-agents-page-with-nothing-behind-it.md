@@ -26,11 +26,11 @@ Back button in its top bar that did nothing, however often it was tapped.
 
 A native dock tap resets the pane stack to one entry and resumes the workspace
 on its last page, so Back has no history to step through and falls back to
-`replace({ type: 'component', id: 'agents' })`. The Agents, Integrations and
-composer pages share the conversation list's location (`/agents`) and keep the
-page in entry props, so that replace named the location already shown and
-handed over no props: the split router treats such a navigation as unchanged
-and ignores it.
+`replace({ type: 'component', id: 'agents' })`. The Agents and Integrations
+pages, and the composer, share the conversation list's location (`/agents`);
+what they show lives in entry props or local state. So that replace named the
+location already shown and handed over no props, and the split router treats
+such a navigation as unchanged and ignores it.
 
 ## Fix
 
