@@ -206,6 +206,44 @@ test('someone forgotten shows only dates: no notes, no details, no reflection', 
   ).toBe(true);
 });
 
+test('someone forgotten who did something notable since is no longer shown as forgotten', () => {
+  const forgottenTwoDaysAgo = forgotten(
+    person({ events: [event('kind', 2, 5)] }),
+    ago(2)
+  );
+  expect(row(forgottenTwoDaysAgo, now).forgotten).toBe(true);
+  const since = {
+    ...forgottenTwoDaysAgo,
+    events: [...forgottenTwoDaysAgo.events, event('helped', 2, 1)],
+  };
+  expect(row(since, now)).toMatchObject({ forgotten: false, known: true });
+  // When they were forgotten still shows.
+  expect(view(since, now).forgottenAt).toBe(ago(2));
+  // Forgotten with nothing to forget, and nothing since.
+  expect(row(person({ forgottenAt: ago(2) }), now).forgotten).toBe(true);
+});
+
+test('forgotten events of the same act and instant keep apart ids', () => {
+  const twice = forgotten(
+    person({
+      events: [
+        event('kind', 2, 3, { source: 'message-1' }),
+        event('kind', 2, 3, { source: 'message-2' }),
+      ],
+    }),
+    ago(1)
+  );
+  const ids = view(twice, now).interactions.map(({ id }) => id);
+  expect(new Set(ids).size).toBe(2);
+});
+
+test('an interaction count past what Macro reads shows as the most it reads', () => {
+  expect(
+    view(person({ seen: { first: ago(2), last: ago(1), count: 2 ** 40 } }), now)
+      .interactionCount
+  ).toBe(2 ** 32 - 1);
+});
+
 test('a list holds at most 500 people, the most recently seen first; a card at most 120 interactions', () => {
   const many = Array.from({ length: maxRows + 20 }, (_, index) =>
     person({

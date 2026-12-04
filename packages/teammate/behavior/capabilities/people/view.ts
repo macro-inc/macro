@@ -97,14 +97,29 @@ const cut = (text: string, length: number): string => text.slice(0, length);
 const instant = (text: string): string =>
   Temporal.Instant.from(text).toString();
 
-/** A count Macro can read, or none: a record may hold any number. */
+/** The most a count can be: Macro reads it as an unsigned 32-bit number. */
+const maxCount = 2 ** 32 - 1;
+
+/** A count Macro can read, or none: a record may hold any number, and one past `maxCount` shows as `maxCount`. */
 const count = (value: number | undefined): number | null =>
   value !== undefined && Number.isSafeInteger(value) && value >= 0
-    ? value
+    ? Math.min(value, maxCount)
     : null;
 
 const newest = (events: readonly Event[]): Event | undefined =>
   [...events].sort(byTime).at(-1);
+
+/**
+ * Forgotten, and nothing notable since: an event newer than the forgetting
+ * means they're known again. A record from before `forgottenAt` was kept
+ * says so by its newest event.
+ */
+const isForgotten = (person: Person): boolean => {
+  const last = newest(person.events);
+  const { forgottenAt } = person;
+  if (forgottenAt === undefined) return last?.forgotten === true;
+  return last === undefined || byTime(last, { at: forgottenAt }) <= 0;
+};
 
 const lastContact = (person: Person): string | null => {
   const last = person.seen?.last ?? newest(person.events)?.at;
@@ -123,9 +138,7 @@ export const row = (person: Person, now: Temporal.Instant): PersonRow => {
       ({ act, forgotten }) => forgotten !== true && !isInert(act)
     ),
     lastContact: lastContact(person),
-    forgotten:
-      person.forgottenAt !== undefined ||
-      person.events.some(({ forgotten }) => forgotten === true),
+    forgotten: isForgotten(person),
   };
 };
 
@@ -145,12 +158,18 @@ export const rows = (
     )
     .slice(0, maxRows);
 
-const interaction = (event: Event): Interaction => {
+/**
+ * `index` is the event's place in the record. A forgotten event has lost its
+ * source, so its place keeps its id apart from another of the same act and
+ * instant; every other event's id holds across reads.
+ */
+const interaction = (event: Event, index: number): Interaction => {
   const { like, trust, respect } = actOf(event.act);
   // A private note is theirs and the agent's alone, and a forgotten one is gone.
   const hidden = event.private || event.forgotten === true;
+  const source = event.source === '' ? `#${index}` : event.source;
   return {
-    id: hash(`${event.source}\n${event.act}\n${event.at}`),
+    id: hash(`${source}\n${event.act}\n${event.at}`),
     at: instant(event.at),
     channel: event.channel ?? null,
     summary: hidden ? '' : cut(event.note, maxSummary),
@@ -198,11 +217,12 @@ export const view = (person: Person, now: Temporal.Instant): PersonView => {
             at: instant(reflection.at),
             text: cut(reflection.shared, maxReflection),
           },
-    interactions: [...person.events]
-      .sort(byTime)
+    interactions: person.events
+      .map((event, index) => ({ event, index }))
+      .sort((a, b) => byTime(a.event, b.event))
       .reverse()
       .slice(0, maxInteractions)
-      .map(interaction),
+      .map(({ event, index }) => interaction(event, index)),
     series: series(person.events, now),
   };
 };

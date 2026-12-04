@@ -108,8 +108,9 @@ stored, logged or put on a span.
 
 - **What it shows**: per person, an opaque key (the first 16 hex of the id's sha256, so no email
   is in a URL), their Macro id and name, the feeling and stance the rules give now, whether
-  anything they did still counts, first met, last contact and how many interactions (`seen`, or
-  the newest event when there is none), when they were forgotten, the shared reflection unless
+  anything they did still counts, first met and how many interactions (from `seen`, none
+  without it), last contact (`seen`, or the newest event when there is none), when they were
+  forgotten (shown as forgotten until an event newer than that), the shared reflection unless
   it was written from another stance, every event newest first (date, channel, act, importance,
   what the act moves, the note) under an opaque id, never a message id, and the feeling each day
   for 90 days.
