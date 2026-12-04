@@ -62,6 +62,12 @@ const SAVED_PAGE = {
   revision: 3,
 };
 
+/** A saved booking page whose only link is turned off. */
+const PAGE_WITHOUT_LINKS = {
+  ...SAVED_PAGE,
+  eventTypes: [bookingLink('Old link', 'old-link', false)],
+};
+
 /** The page the service holds for a viewer who has never saved one. */
 const UNSAVED_PAGE = {
   ...SAVED_PAGE,
@@ -185,6 +191,46 @@ test('keeps Connect calendar out while a saved page loads', async ({
     links.getByRole('button', { name: 'Connect calendar' })
   ).toHaveCount(0);
 });
+
+for (const calendarAccess of [false, true]) {
+  test(`says No booking links for a saved page without one, calendar access ${calendarAccess ? 'on' : 'off'}`, async ({
+    page,
+  }) => {
+    const booking = await answerBooking(page, {
+      calendars: calendarAccess ? [outlookCalendar()] : [],
+      links: [inbox(calendarAccess)],
+      profile: PAGE_WITHOUT_LINKS,
+    });
+    await openFixture(page, '/booking-links.html');
+
+    const links = section(page);
+    const empty = links.getByRole('button', { name: 'No booking links' });
+    await expect(empty).toBeVisible();
+    await expect(empty).toContainText('Create');
+    await expect(links.getByRole('button', { name: 'Old link' })).toHaveCount(
+      0
+    );
+    await calendarsRead(page);
+    await expect(
+      links.getByRole('button', { name: 'Connect calendar' })
+    ).toHaveCount(0);
+    await expect(
+      links.getByRole('button', { name: 'Manage booking links' })
+    ).toBeVisible();
+
+    await empty.tap();
+    const navigations = await page.evaluate(
+      () => (window as unknown as { __navigations: unknown[] }).__navigations
+    );
+    expect(navigations).toEqual([
+      {
+        route: 'view-booking-links',
+        search: { scheduling: { createBookingLink: ['true'] } },
+      },
+    ]);
+    expect(booking.saves).toEqual([]);
+  });
+}
 
 test('offers Connect calendar before a booking page is saved', async ({
   page,
