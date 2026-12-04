@@ -204,6 +204,15 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 ## Gotchas
 
+- A caller gives up on its command 30 s after sending it
+  (`COMMAND_WAIT_TIMEOUT`) and stops the actor, unless the actor has a
+  handshake under way then (its runtime is up and it, or another session on
+  its connection, is initializing or opening): then it waits until 5 s
+  (`HANDSHAKE_GRACE`) past the actor's own deadline for that handshake. The
+  actor's 60 s `HANDSHAKE_TIMEOUT` counts from when the actor started, or a
+  reload began, and fails what waited behind it. Agents on customers'
+  computers can take most of a minute to open a session, so never bound a
+  caller's wait on a handshake below the actor's.
 - MCP credentials never enter the log. `Message`'s serialization applies
   `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
   go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
