@@ -1,0 +1,28 @@
+nix/macro-box/AGENTS.md
+  s_acf935466ce651::t_d76eea51472478 88-102,866-871
+nix/macro-box/files/agent-people
+  s_acf935466ce651::t_398eaeae232a07 1-41
+nix/macro-box/_agent.nix
+  s_acf935466ce651::t_496c7837abc43a 497-510,548
+nix/macro-box/files/test-agent-people.sh
+  s_acf935466ce651::t_e2dc9f5dfe2303 62
+  s_acf935466ce651::t_6a258c2605e0a4 1-61,63-89
+nix/macro-box/macro-box.nix
+  s_acf935466ce651::t_498888daae5286 187-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "473d3db0d67ae63f0de9795bcf26287cc0b15ebe",
+  "prompts": {},
+  "sessions": {
+    "s_acf935466ce651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "81ea61dc-2f22-4d1f-9915-6447da118216",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
