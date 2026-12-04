@@ -16,7 +16,7 @@ The `enable-message-translation` flag defaults off, including development.
 ## Boundaries
 
 - Never save translated text to a message, editor, query cache, or email body.
-- `views/translation.tsx` takes explicit capabilities; the browser fixture uses the same views with synthetic responses.
+- `views/translation.tsx` takes explicit translation capabilities.
 - Keep mentions, code, links, attachments, DOM elements, and attributes intact; exclude CSS-hidden email subtrees from language detection and translation.
 - Replace HTML text nodes directly; never parse model output as HTML or Markdown.
 - Cancel and restore on content, viewer session, locale changes, and unmount.
@@ -29,9 +29,6 @@ The `enable-message-translation` flag defaults off, including development.
 
 ## Checks
 
-- From `apps/web`: `bun run test -- src/features/message-translation`.
-- From `apps/web`: `bunx playwright test --config src/features/message-translation/browser-test/playwright.config.ts`.
-- The browser fixture uses real renderers and injected translations, not authenticated model calls.
-- Use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a system Chromium when downloaded browser libraries are unavailable.
+- From `apps/web`: `bun run check` and `bun run test -- src/features/channel src/features/email-message src/lib/core/component/LexicalMarkdown src/lib/i18n`.
 - Exercise desktop and touch: aligned timestamp actions, per-email actions before Reply, translate, Show original, failure, long-email batches, and flag off.
 - Verify markup/resources and outbound trace propagation remain intact.

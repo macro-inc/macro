@@ -1515,9 +1515,7 @@ Center channel actions beside timestamps (including grouped rows); each email it
 Translate action sits immediately before Reply at the same button and icon size.
 Keep controls outside rendered body text and hide Translate until language detection
 confirms a different language; pending and uncertain detection keep it hidden.
-Run `bun run test -- src/features/message-translation` for extraction, restoration,
-batching, cancellation, button states, and rollout boundaries. Verify desktop and
-touch using the channel and email agent-guide walkthroughs.
+Run `bun run test -- src/features/channel src/features/email-message src/lib/core/component/LexicalMarkdown src/lib/i18n` for the existing reader and renderer coverage. Verify translation, restoration, batching, cancellation, and rollout behavior on desktop and touch using the channel and email agent-guide walkthroughs.
 
 ## Development Patterns
 

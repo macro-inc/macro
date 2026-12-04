@@ -17,4 +17,4 @@ they already possess, so authentication and per-user limits replace entity looku
 
 ## Checks
 
-- `cargo test -p message_translation` (leave SQLX_OFFLINE unset).
+- `cargo check -p message_translation` verifies the crate; `cargo test -p agent -p ai_usage` covers shared completion and metering behavior (leave SQLX_OFFLINE unset).
