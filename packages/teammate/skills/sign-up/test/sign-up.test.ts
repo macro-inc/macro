@@ -99,7 +99,7 @@ const steps: readonly Recorded[] = [
   },
 ];
 
-test('makes the login first, expects the site\'s mail before sending the form, pastes its password twice, and confirms the email by its link', async () => {
+test("makes the login first, expects the site's mail before sending the form, pastes its password twice, and confirms the email by its link", async () => {
   const replayed = await replay(skills, {
     skill: 'sign-up',
     input: { site },

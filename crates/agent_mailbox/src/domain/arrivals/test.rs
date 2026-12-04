@@ -526,7 +526,10 @@ async fn expected_verification_mail_from_a_no_reply_sender_wakes_the_agent_once(
             .lock()
             .unwrap()
             .iter()
-            .map(|mail| mail.expected_from_domain.as_ref().map(ExpectedDomain::as_str))
+            .map(|mail| mail
+                .expected_from_domain
+                .as_ref()
+                .map(ExpectedDomain::as_str))
             .collect::<Vec<_>>(),
         vec![Some("example.com"), None],
         "only mail the expectation let through names it; a person's wakes anyway"
@@ -537,7 +540,11 @@ async fn expected_verification_mail_from_a_no_reply_sender_wakes_the_agent_once(
 async fn verification_mail_nobody_expects_now_stays_automated() {
     let (unexpected, unexpected_calls) = arrivals();
     hold(&unexpected, verification_mail("code"));
-    expect(&unexpected, "other.example.org", Utc::now() + Duration::minutes(30));
+    expect(
+        &unexpected,
+        "other.example.org",
+        Utc::now() + Duration::minutes(30),
+    );
     let (expired, expired_calls) = arrivals();
     hold(&expired, verification_mail("code"));
     expect(&expired, "example.com", Utc::now() - Duration::minutes(1));
@@ -547,7 +554,10 @@ async fn verification_mail_nobody_expects_now_stays_automated() {
     unexpected.relay().await.unwrap();
     expired.relay().await.unwrap();
 
-    assert_eq!(unexpected_arrival, Arrival::Recorded(Disposition::Automated));
+    assert_eq!(
+        unexpected_arrival,
+        Arrival::Recorded(Disposition::Automated)
+    );
     assert_eq!(expired_arrival, Arrival::Recorded(Disposition::Automated));
     assert!(unexpected_calls.log.lock().unwrap().is_empty());
     assert!(expired_calls.log.lock().unwrap().is_empty());

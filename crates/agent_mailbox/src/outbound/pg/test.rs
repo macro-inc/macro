@@ -590,11 +590,18 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
     assert_eq!(ids(&after_first), vec!["msg-3"]);
     assert_eq!(
         all.iter()
-            .map(|arrival| arrival.expected_from_domain.as_ref().map(|domain| domain.as_str()))
+            .map(|arrival| arrival
+                .expected_from_domain
+                .as_ref()
+                .map(|domain| domain.as_str()))
             .collect::<Vec<_>>(),
         vec![Some("example.com"), None]
     );
-    assert_eq!(claimed, vec![first, second], "the relay reads it back as recorded");
+    assert_eq!(
+        claimed,
+        vec![first, second],
+        "the relay reads it back as recorded"
+    );
     assert_eq!(
         all[0].injection_risk,
         crate::domain::models::InjectionRisk::Medium
@@ -1137,23 +1144,43 @@ async fn an_expectation_is_extended_never_shortened_capped_and_cleared_once_clos
     .unwrap();
 
     let first = repository
-        .expect_mail(&ada(), &expectation("example.com", now + Duration::minutes(30)), 2)
+        .expect_mail(
+            &ada(),
+            &expectation("example.com", now + Duration::minutes(30)),
+            2,
+        )
         .await
         .unwrap();
     let shorter = repository
-        .expect_mail(&ada(), &expectation("example.com", now + Duration::minutes(5)), 2)
+        .expect_mail(
+            &ada(),
+            &expectation("example.com", now + Duration::minutes(5)),
+            2,
+        )
         .await
         .unwrap();
     let second_domain = repository
-        .expect_mail(&ada(), &expectation("example.net", now + Duration::minutes(5)), 2)
+        .expect_mail(
+            &ada(),
+            &expectation("example.net", now + Duration::minutes(5)),
+            2,
+        )
         .await
         .unwrap();
     let past_the_cap = repository
-        .expect_mail(&ada(), &expectation("example.edu", now + Duration::minutes(5)), 2)
+        .expect_mail(
+            &ada(),
+            &expectation("example.edu", now + Duration::minutes(5)),
+            2,
+        )
         .await
         .unwrap();
     let held_again = repository
-        .expect_mail(&ada(), &expectation("example.com", now + Duration::minutes(45)), 2)
+        .expect_mail(
+            &ada(),
+            &expectation("example.com", now + Duration::minutes(45)),
+            2,
+        )
         .await
         .unwrap();
     let mut open = repository.open_expectations(&ada()).await.unwrap();
@@ -1169,7 +1196,10 @@ async fn an_expectation_is_extended_never_shortened_capped_and_cleared_once_clos
     let micros = |at: DateTime<Utc>| at.timestamp_micros();
     assert_eq!(first.map(micros), Some(micros(now + Duration::minutes(30))));
     assert_eq!(shorter, first, "a repeat never shortens the wait");
-    assert_eq!(second_domain.map(micros), Some(micros(now + Duration::minutes(5))));
+    assert_eq!(
+        second_domain.map(micros),
+        Some(micros(now + Duration::minutes(5)))
+    );
     assert_eq!(past_the_cap, None, "two open for other domains is the cap");
     assert_eq!(
         held_again.map(micros),

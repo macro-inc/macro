@@ -177,9 +177,7 @@ export const arrivalsPage = 50;
 
 const mailEvents = ['mail.received'] as const;
 
-const expectedFrom = (
-  fromDomain: string | undefined
-): Arrival['expected'] =>
+const expectedFrom = (fromDomain: string | undefined): Arrival['expected'] =>
   fromDomain === undefined ? undefined : { fromDomain };
 
 /** The agent's mail events, through the SDK, on a stream of their own. */
@@ -213,7 +211,13 @@ export const sdkMailArrivals =
   ({ macro }: { readonly macro: () => Promise<Macro> }): MailArrivals =>
   async (after) =>
     (await (await macro()).agentMailbox.arrivals({ after })).map(
-      ({ eventId, message, receivedAt, injectionRisk, expectedFromDomain }) => ({
+      ({
+        eventId,
+        message,
+        receivedAt,
+        injectionRisk,
+        expectedFromDomain,
+      }) => ({
         eventId,
         arrival: {
           messageId: message.id,

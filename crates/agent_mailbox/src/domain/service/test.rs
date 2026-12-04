@@ -1729,7 +1729,11 @@ async fn an_expectation_is_cut_to_an_hour_never_shortened_and_capped() {
             .unwrap();
     }
     let one_too_many = service
-        .expect(&ada, "one-more.example.org", now + chrono::Duration::minutes(5))
+        .expect(
+            &ada,
+            "one-more.example.org",
+            now + chrono::Duration::minutes(5),
+        )
         .await;
     let human = service
         .expect(

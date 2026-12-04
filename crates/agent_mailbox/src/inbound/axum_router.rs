@@ -28,16 +28,17 @@ use serde::Deserialize;
 
 use chrono::{DateTime, Utc};
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailboxError, IndexCursor, IndexPage, IndexedMessage, MailMessage, MessageList,
     MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMessageId, ReplyMessage, SendCaps,
     SendOutcome, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
-use crate::domain::expectations::MailExpectation;
 use crate::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
-    ExistingAgentMailboxResponse, ExpectMailRequest, ReplyAgentMessageRequest, SendAgentMessageRequest,
+    ExistingAgentMailboxResponse, ExpectMailRequest, ReplyAgentMessageRequest,
+    SendAgentMessageRequest,
 };
 
 /// Router state.
