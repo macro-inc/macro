@@ -1,4 +1,4 @@
-import { inEnglishWhen, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import {
   type CombinedRecipientItem,
   recipientEntityMapper,
@@ -34,7 +34,6 @@ import {
   buildRecurrenceLines,
   defaultCustomConfig,
   formatRecurrenceDescription,
-  formatRecurrenceDescriptionInEnglish,
   isValidRecurrenceConfig,
   parseRecurrenceConfig,
   type RecurrenceConfig,
@@ -476,9 +475,14 @@ export interface CreateEventEditorStateOptions {
   initialValues: EventEditorInitialValues;
   state: Accessor<EventEditorInitialValues>;
   recurrenceTimeZone?: string;
+  /**
+   * The form's clock times are written in `recurrenceTimeZone`, so a rule's
+   * weekday is read from them as they are; otherwise they are the device's
+   * and are moved into that zone first. The rule's end date is in
+   * `recurrenceTimeZone` either way.
+   */
+  clockInRecurrenceTimeZone?: boolean;
   isEdit?: boolean;
-  /** Keeps the repeat choices in English, for a surface not translated yet. */
-  english?: boolean;
 }
 
 /** When the event starts, in the zone its recurrence is expressed in. */
@@ -497,17 +501,19 @@ function recurrenceStartOf(
  * The editable form of the event's rule, read at `start`. A weekly rule
  * without BYDAY repeats on the start's weekday (RFC 5545), so that weekday
  * is spelled out, as the weekly preset and the custom editor's day chips
- * show it.
+ * show it. `timeZone` is the rule's, for its end date; `startTimeZone` is
+ * the one the start's clock is moved into, none when it is already there.
  */
 function recurrenceConfigFor(
   values: EventEditorInitialValues,
-  timeZone?: string,
-  start: Pick<EventEditorInitialValues, 'allDay' | 'start'> = values
+  timeZone: string | undefined,
+  start: Pick<EventEditorInitialValues, 'allDay' | 'start'>,
+  startTimeZone: string | undefined
 ) {
   if (values.recurrenceLines.length === 0) return undefined;
   const config = parseRecurrenceConfig(values.recurrenceLines, timeZone);
   if (config?.frequency !== 'WEEKLY' || config.byDay.length > 0) return config;
-  const startsAt = recurrenceStartOf(start, timeZone);
+  const startsAt = recurrenceStartOf(start, startTimeZone);
   if (!startsAt) return config;
   return {
     ...config,
@@ -517,12 +523,13 @@ function recurrenceConfigFor(
 
 function recurrenceChoiceFor(
   values: EventEditorInitialValues,
-  timeZone?: string
+  timeZone: string | undefined,
+  startTimeZone: string | undefined
 ) {
   if (values.recurrenceLines.length === 0) return 'none';
-  const config = recurrenceConfigFor(values, timeZone);
+  const config = recurrenceConfigFor(values, timeZone, values, startTimeZone);
   if (!config) return 'existing';
-  const start = recurrenceStartOf(values, timeZone) ?? new Date();
+  const start = recurrenceStartOf(values, startTimeZone) ?? new Date();
   const preset = recurrencePresetsFor(start).find((candidate) =>
     recurrenceConfigsEqual(candidate.config, config)
   );
@@ -532,8 +539,16 @@ function recurrenceChoiceFor(
 /** Shared recurrence and validation state used by event editor layouts. */
 export function createEventEditorState(options: CreateEventEditorStateOptions) {
   const [initialValues, setInitialValues] = createSignal(options.initialValues);
+  const startTimeZone = options.clockInRecurrenceTimeZone
+    ? undefined
+    : options.recurrenceTimeZone;
   const initialConfig = createMemo(() =>
-    recurrenceConfigFor(initialValues(), options.recurrenceTimeZone)
+    recurrenceConfigFor(
+      initialValues(),
+      options.recurrenceTimeZone,
+      initialValues(),
+      startTimeZone
+    )
   );
   const hasUnrepresentableRule = () =>
     initialValues().recurrenceLines.length > 0 && !initialConfig();
@@ -542,20 +557,21 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     const state = options.state();
     const parsed = state.allDay ? parseISO(state.start) : new Date(state.start);
     if (Number.isNaN(parsed.getTime())) return new Date();
-    return !state.allDay && options.recurrenceTimeZone
-      ? TZDateMini.tz(options.recurrenceTimeZone, parsed)
+    return !state.allDay && startTimeZone
+      ? TZDateMini.tz(startTimeZone, parsed)
       : parsed;
   });
-  const presets = createMemo(() =>
-    recurrencePresetsFor(startForRecurrence(), options.english)
-  );
+  const presets = createMemo(() => recurrencePresetsFor(startForRecurrence()));
   const [recurrenceChoice, setRecurrenceChoice] = createSignal(
-    recurrenceChoiceFor(options.initialValues, options.recurrenceTimeZone)
+    recurrenceChoiceFor(
+      options.initialValues,
+      options.recurrenceTimeZone,
+      startTimeZone
+    )
   );
   const recurrenceOptions = createMemo<EventEditorRecurrenceOption[]>(() => {
-    const say = (read: () => string) => inEnglishWhen(options.english, read);
     const values = [
-      { value: 'none', label: say(() => t('calendar.repeatNone')) },
+      { value: 'none', label: t('calendar.repeatNone') },
       ...presets().map((preset) => ({
         value: preset.id,
         label: preset.label,
@@ -563,21 +579,17 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     ];
     if (hasUnrepresentableRule()) {
       const lines = initialValues().recurrenceLines;
-      const rule = options.english
-        ? formatRecurrenceDescriptionInEnglish(lines)
-        : formatRecurrenceDescription(lines);
+      const rule = formatRecurrenceDescription(lines);
       values.push({
         value: 'existing',
-        label: say(() =>
-          rule
-            ? t('calendar.repeatExisting', { rule })
-            : t('calendar.repeatExistingUnknown')
-        ),
+        label: rule
+          ? t('calendar.repeatExisting', { rule })
+          : t('calendar.repeatExistingUnknown'),
       });
     }
     values.push({
       value: 'custom',
-      label: say(() => t('calendar.repeatCustom')),
+      label: t('calendar.repeatCustom'),
     });
     return values;
   });
@@ -618,7 +630,8 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     const originalConfig = recurrenceConfigFor(
       initialValues(),
       options.recurrenceTimeZone,
-      options.state()
+      options.state(),
+      startTimeZone
     );
     if (
       originalConfig &&
@@ -675,11 +688,15 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     batch(() => {
       setInitialValues(() => next);
       setRecurrenceChoice(
-        recurrenceChoiceFor(next, options.recurrenceTimeZone)
+        recurrenceChoiceFor(next, options.recurrenceTimeZone, startTimeZone)
       );
       setCustomConfig(
-        recurrenceConfigFor(next, options.recurrenceTimeZone) ??
-          defaultCustomConfig(startForRecurrence())
+        recurrenceConfigFor(
+          next,
+          options.recurrenceTimeZone,
+          next,
+          startTimeZone
+        ) ?? defaultCustomConfig(startForRecurrence())
       );
     });
   };
