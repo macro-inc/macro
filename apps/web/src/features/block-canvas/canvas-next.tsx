@@ -352,20 +352,29 @@ function EditableCanvasNext(props: {
     props.decks === false
       ? 'canvas'
       : (chosen() ?? openingMode(opensOnSlides, props.decks));
+  let disposed = false;
   let cancelDecksWait: (() => void) | undefined;
-  onCleanup(() => cancelDecksWait?.());
+  onCleanup(() => {
+    disposed = true;
+    cancelDecksWait?.();
+  });
   const importer = createArtifactImport(state, {
     uploadImage: (file) =>
       artifacts.images?.upload(file) ?? Promise.resolve(undefined),
     library: artifacts.library,
     decks: async () => {
       if (props.decks !== undefined) return props.decks;
+      if (disposed) return false;
       // A deck picked before PostHog answers waits for it: loading is not off.
-      const known = until(() => props.decks !== undefined);
+      // The answer comes from the wait itself: PostHog sets it in a
+      // transition, which may not have committed it when the wait resumes.
+      const known = until(() =>
+        props.decks === undefined ? undefined : { offered: props.decks }
+      );
       cancelDecksWait = known.dispose;
-      await known.catch(() => undefined);
+      const answer = await known.catch(() => undefined);
       cancelDecksWait = undefined;
-      return props.decks === true;
+      return answer?.offered === true;
     },
     editWith: () => artifacts.editWith,
   });

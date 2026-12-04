@@ -377,7 +377,12 @@ export function createArtifactImport(
         (span) => readProject(files, span)
       );
       if (read.isErr()) return fail(read.error);
-      if (read.value.value.kind === 'deck' && !(await source.decks()))
+      if (
+        read.value.value.kind === 'deck' &&
+        !(await interaction.span.span('canvas.artifact.import.decks_flag', () =>
+          source.decks()
+        ))
+      )
         return fail({ kind: 'deck-not-offered' });
       // What the canvas cannot take is refused before its images are stored.
       const fitting = withinCanvasLimits(read.value.value);
