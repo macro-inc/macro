@@ -71,9 +71,8 @@ import {
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { ConnectCalendarsPromotion } from './ConnectCalendarsPromotion';
 import {
-  type TeamOooMemberChoice,
   TeamOooMemberPopoverContent,
-  TeamOooMemberSheet,
+  useTeamOooMemberChoice,
 } from './TeamOooMemberPicker';
 
 function MiniMonthControl(props: CalendarMonthSelectorProps) {
@@ -432,13 +431,7 @@ function CalendarTeamOooSources(props: {
       )
       .slice(0, 5);
   });
-  const choice: TeamOooMemberChoice = {
-    members: () => props.members,
-    selectedMemberIds: selected,
-    defaultMemberIds: calendarView.teamOooDefaultMemberIds,
-    setMembers: calendarView.setTeamOooMembers,
-    resetMembers: calendarView.resetTeamOooMembers,
-  };
+  const choice = useTeamOooMemberChoice();
   const changeOpen = (open: boolean) => {
     const interaction = beginInteraction('calendar.team.configure');
     try {
@@ -447,15 +440,6 @@ function CalendarTeamOooSources(props: {
       interaction.end();
     }
   };
-  const triggerContent = () => (
-    <>
-      <ViewSidebar.Icon>
-        <GearIcon class="size-3.5" />
-      </ViewSidebar.Icon>
-      <span class="min-w-0 flex-1 truncate">{t('calendar.configureTeam')}</span>
-      <span class="text-xs text-ink-muted">{selected().size}</span>
-    </>
-  );
 
   return (
     <div class="min-w-0">
@@ -524,45 +508,33 @@ function CalendarTeamOooSources(props: {
             )}
           </Key>
         </div>
-        <Show
-          when={isTouchDevice()}
-          fallback={
-            <Popover
-              open={configureOpen()}
-              onOpenChange={changeOpen}
-              placement="right-start"
-              modal={false}
-            >
-              <Popover.Trigger
-                as={ViewSidebar.Item}
-                ref={configureTrigger}
-                aria-label={t('calendar.configureTeamCalendars')}
-              >
-                {triggerContent()}
-              </Popover.Trigger>
-              <Show when={configureOpen()}>
-                <TeamOooMemberPopoverContent
-                  choice={choice}
-                  onClose={() => changeOpen(false)}
-                  onPointerDownOutside={closeMenuWithoutCreatingEvent}
-                />
-              </Show>
-            </Popover>
-          }
+        <Popover
+          open={configureOpen()}
+          onOpenChange={changeOpen}
+          placement="right-start"
+          modal={false}
         >
-          <ViewSidebar.Item
+          <Popover.Trigger
+            as={ViewSidebar.Item}
             ref={configureTrigger}
             aria-label={t('calendar.configureTeamCalendars')}
-            onClick={() => changeOpen(true)}
           >
-            {triggerContent()}
-          </ViewSidebar.Item>
-          <TeamOooMemberSheet
-            choice={choice}
-            open={configureOpen()}
-            onClose={() => changeOpen(false)}
-          />
-        </Show>
+            <ViewSidebar.Icon>
+              <GearIcon class="size-3.5" />
+            </ViewSidebar.Icon>
+            <span class="min-w-0 flex-1 truncate">
+              {t('calendar.configureTeam')}
+            </span>
+            <span class="text-xs text-ink-muted">{selected().size}</span>
+          </Popover.Trigger>
+          <Show when={configureOpen()}>
+            <TeamOooMemberPopoverContent
+              choice={choice}
+              onClose={() => changeOpen(false)}
+              onPointerDownOutside={closeMenuWithoutCreatingEvent}
+            />
+          </Show>
+        </Popover>
         <Show when={selected().size > 0}>
           <h3 class="px-(--sidebar-item-inset) pt-2 text-xs text-ink-muted">
             {t('calendar.teamUpcoming')}

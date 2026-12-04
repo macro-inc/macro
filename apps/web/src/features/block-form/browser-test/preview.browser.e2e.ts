@@ -120,3 +120,27 @@ test.describe('on a phone', () => {
     await capture(page, 'booking-step-details-phone');
   });
 });
+
+test("a refused booking on a form's booking step gives the keyboard back to its details", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?form=live`);
+  await answerName(page);
+  await page
+    .getByRole('button', { name: /^(Submit|Continue to booking)$/ })
+    .click();
+  await expect(
+    page.getByText('Your response is saved. Choose a time to finish.')
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByLabel(/\b15, \d{4}$/).click();
+  await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
+  await page.getByLabel(/^Name/).fill('Ada Lovelace');
+  const email = page.getByLabel('Email address');
+  await email.fill('ada@example.com');
+  await email.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(email).toBeFocused();
+  await capture(page, 'booking-step-refused-focus-desktop');
+});

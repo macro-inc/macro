@@ -65,6 +65,9 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/calendar-view/calendar-call-sidebar.tsx')]: [
     'CalendarCallSidebar',
   ],
+  [source('features/calendar-view/views/shared/calendar-tasks-list.tsx')]: [
+    'CalendarTasksList',
+  ],
   [source('features/calendar-view/components/CalendarCreateItems.tsx')]: [
     'CalendarCreateBookingLinkItem',
     'CalendarCreateCallItem',

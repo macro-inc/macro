@@ -1,3 +1,4 @@
+import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { idToDisplayName, idToEmail } from '@core/user';
@@ -18,6 +19,18 @@ export interface TeamOooMemberChoice {
   defaultMemberIds: Accessor<ReadonlySet<string>>;
   setMembers: (ownerIds: readonly string[]) => void;
   resetMembers: () => void;
+}
+
+/** The calendar's own choice, which the desktop and phone sidebars change. */
+export function useTeamOooMemberChoice(): TeamOooMemberChoice {
+  const calendarView = useCalendarView();
+  return {
+    members: calendarView.teamOooMembers,
+    selectedMemberIds: calendarView.teamOooMemberIds,
+    defaultMemberIds: calendarView.teamOooDefaultMemberIds,
+    setMembers: calendarView.setTeamOooMembers,
+    resetMembers: calendarView.resetTeamOooMembers,
+  };
 }
 
 const sameIds = (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
