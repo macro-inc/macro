@@ -1,4 +1,7 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
+import de from '../../../lib/i18n/locales/de';
+import en from '../../../lib/i18n/locales/en';
+import ja from '../../../lib/i18n/locales/ja';
 import { openFixture, serveFromNode } from './serve-from-node';
 
 const VIEWER = 'macro|viewer@example.com';
@@ -500,6 +503,53 @@ async function closeCardWhileHidden(page: Page) {
   await expect(detailsRow).toBeHidden();
   await expect(openDetails(page)).toBeEmpty();
   return detailsRow;
+}
+
+for (const { locale, messages } of [
+  { locale: 'de-DE', messages: de },
+  { locale: 'ja-JP', messages: ja },
+]) {
+  const words = { ...en.calendar, ...messages.calendar };
+  test.describe(`a teammate's card in ${locale}`, () => {
+    test.use({ locale });
+
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(NOW);
+    });
+
+    // Class web-cal-interface-language: when this fails, a teammate's card
+    // opened from a time-off row says "Shared in Macro · Read only" and
+    // "All day" in English beside its dates in the interface language.
+    test('speaks the interface language', async ({ page }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) =>
+        route.fulfill(absences(TEAM_ABSENCES))
+      );
+      await openFixture(page, '/team-ooo.html');
+      await page.getByRole('button', { name: /Olive Open/ }).click();
+      const card = page.getByRole('region', {
+        name: words.sharedEventDetails,
+      });
+      await expect(card).toBeVisible();
+      await expect(
+        card.getByText(words.sharedReadOnly, { exact: true })
+      ).toBeVisible();
+      await expect(
+        card
+          .getByText(words.teamBusy, { exact: true })
+          .or(card.getByText(words.teamNotBusy, { exact: true }))
+      ).toBeVisible();
+      const allDay = words.teamAllDayRange.split('{{end}}')[1] ?? '';
+      await expect(card).toContainText(allDay);
+      for (const english of [
+        en.calendar.sharedReadOnly,
+        en.calendar.teamBusy,
+        en.calendar.teamNotBusy,
+      ]) {
+        await expect(card.getByText(english, { exact: true })).toHaveCount(0);
+      }
+    });
+  });
 }
 
 test.describe('a teammate card the data lease closed while the page was hidden', () => {
