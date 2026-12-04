@@ -1,13 +1,15 @@
-diff --git a/node_modules/@tanstack/solid-query/.bun-tag-45b322634d70fffb b/.bun-tag-45b322634d70fffb
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/@tanstack/solid-query/.bun-tag-4e44056cd98d1d17 b/.bun-tag-4e44056cd98d1d17
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/build/dev.js b/build/dev.js
-index d1b3addc6fc214c5508f903fda375f38e14acfd7..cc27b37db9ab24a07ed6ec0bfd31da3fd1a6bd8b 100644
+index d1b3addc6fc214c5508f903fda375f38e14acfd7..a3ceb0a7c6b4b5f5a8a6796dbed24b2d70468612 100644
 --- a/build/dev.js
 +++ b/build/dev.js
+@@ -1,6 +1,6 @@
+ import { MutationObserver, shouldThrowError, QueriesObserver, noop, QueryClient as QueryClient$1, replaceEqualDeep, hydrate, notifyManager, QueryObserver, InfiniteQueryObserver } from '@tanstack/query-core';
+ export * from '@tanstack/query-core';
+-import { createContext, useContext, createRenderEffect, onCleanup, createMemo, createComputed, on, mergeProps, createResource, batch, onMount, createSignal, createEffect } from 'solid-js';
++import { createContext, useContext, createRenderEffect, onCleanup, createMemo, createComputed, on, mergeProps, createResource, batch, onMount, createSignal, createEffect, untrack } from 'solid-js';
+ import { createComponent, isServer } from 'solid-js/web';
+ import { createStore, unwrap, reconcile } from 'solid-js/store';
+ 
 @@ -191,6 +191,7 @@ function useBaseQuery(options, Observer, queryClient) {
      },
      {
@@ -16,10 +18,72 @@ index d1b3addc6fc214c5508f903fda375f38e14acfd7..cc27b37db9ab24a07ed6ec0bfd31da3f
        get deferStream() {
          return options().deferStream;
        },
+@@ -313,7 +314,10 @@ function useMutation(options, queryClient) {
+     mutateAsync: observer.getCurrentResult().mutate
+   });
+   createComputed(() => {
+-    observer.setOptions(options());
++    const nextOptions = options();
++    // Cache listeners run synchronously inside setOptions; keep their reads
++    // out of this computation's dependencies.
++    untrack(() => observer.setOptions(nextOptions));
+   });
+   createComputed(
+     on(
+@@ -467,7 +471,7 @@ function useIsFetching(filters, queryClient) {
+   const queryCache = createMemo(() => client().getQueryCache());
+   const [fetches, setFetches] = createSignal(client().isFetching(filters?.()));
+   const unsubscribe = queryCache().subscribe(() => {
+-    setFetches(client().isFetching(filters?.()));
++    untrack(() => setFetches(client().isFetching(filters?.())));
+   });
+   onCleanup(unsubscribe);
+   return fetches;
+@@ -484,7 +488,7 @@ function useIsMutating(filters, queryClient) {
+     client().isMutating(filters?.())
+   );
+   const unsubscribe = mutationCache().subscribe((_result) => {
+-    setMutations(client().isMutating(filters?.()));
++    untrack(() => setMutations(client().isMutating(filters?.())));
+   });
+   onCleanup(unsubscribe);
+   return mutations;
+@@ -502,13 +506,16 @@ function useMutationState(options = () => ({}), queryClient) {
+   );
+   createEffect(() => {
+     const unsubscribe = mutationCache().subscribe(() => {
+-      const nextResult = replaceEqualDeep(
+-        result(),
+-        getResult(mutationCache(), options())
+-      );
+-      if (result() !== nextResult) {
+-        setResult(nextResult);
+-      }
++      // Runs synchronously inside whatever computation notified the cache.
++      untrack(() => {
++        const nextResult = replaceEqualDeep(
++          result(),
++          getResult(mutationCache(), options())
++        );
++        if (result() !== nextResult) {
++          setResult(nextResult);
++        }
++      });
+     });
+     onCleanup(unsubscribe);
+   });
 diff --git a/build/index.js b/build/index.js
-index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..3079aee613917690286dc2aed99572d15555d1d7 100644
+index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..de7210a11a6cbbcff99379930a68c8e7142c2557 100644
 --- a/build/index.js
 +++ b/build/index.js
+@@ -1,6 +1,6 @@
+ import { MutationObserver, shouldThrowError, QueriesObserver, noop, QueryClient as QueryClient$1, replaceEqualDeep, hydrate, notifyManager, QueryObserver, InfiniteQueryObserver } from '@tanstack/query-core';
+ export * from '@tanstack/query-core';
+-import { createContext, useContext, createRenderEffect, onCleanup, createMemo, createComputed, on, mergeProps, createResource, batch, onMount, createSignal, createEffect } from 'solid-js';
++import { createContext, useContext, createRenderEffect, onCleanup, createMemo, createComputed, on, mergeProps, createResource, batch, onMount, createSignal, createEffect, untrack } from 'solid-js';
+ import { createComponent, isServer } from 'solid-js/web';
+ import { createStore, unwrap, reconcile } from 'solid-js/store';
+ 
 @@ -182,6 +182,7 @@ function useBaseQuery(options, Observer, queryClient) {
      },
      {
@@ -28,3 +92,57 @@ index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..3079aee613917690286dc2aed99572d1
        get deferStream() {
          return options().deferStream;
        },
+@@ -304,7 +305,10 @@ function useMutation(options, queryClient) {
+     mutateAsync: observer.getCurrentResult().mutate
+   });
+   createComputed(() => {
+-    observer.setOptions(options());
++    const nextOptions = options();
++    // Cache listeners run synchronously inside setOptions; keep their reads
++    // out of this computation's dependencies.
++    untrack(() => observer.setOptions(nextOptions));
+   });
+   createComputed(
+     on(
+@@ -458,7 +462,7 @@ function useIsFetching(filters, queryClient) {
+   const queryCache = createMemo(() => client().getQueryCache());
+   const [fetches, setFetches] = createSignal(client().isFetching(filters?.()));
+   const unsubscribe = queryCache().subscribe(() => {
+-    setFetches(client().isFetching(filters?.()));
++    untrack(() => setFetches(client().isFetching(filters?.())));
+   });
+   onCleanup(unsubscribe);
+   return fetches;
+@@ -475,7 +479,7 @@ function useIsMutating(filters, queryClient) {
+     client().isMutating(filters?.())
+   );
+   const unsubscribe = mutationCache().subscribe((_result) => {
+-    setMutations(client().isMutating(filters?.()));
++    untrack(() => setMutations(client().isMutating(filters?.())));
+   });
+   onCleanup(unsubscribe);
+   return mutations;
+@@ -493,13 +497,16 @@ function useMutationState(options = () => ({}), queryClient) {
+   );
+   createEffect(() => {
+     const unsubscribe = mutationCache().subscribe(() => {
+-      const nextResult = replaceEqualDeep(
+-        result(),
+-        getResult(mutationCache(), options())
+-      );
+-      if (result() !== nextResult) {
+-        setResult(nextResult);
+-      }
++      // Runs synchronously inside whatever computation notified the cache.
++      untrack(() => {
++        const nextResult = replaceEqualDeep(
++          result(),
++          getResult(mutationCache(), options())
++        );
++        if (result() !== nextResult) {
++          setResult(nextResult);
++        }
++      });
+     });
+     onCleanup(unsubscribe);
+   });
