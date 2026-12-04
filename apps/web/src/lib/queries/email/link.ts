@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -23,6 +24,11 @@ import { useQueryAccount } from '../auth/use-query-account';
 import { queryReadyGate } from '../gate';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { emailKeys } from './keys';
+import {
+  finishedRemovals,
+  usableLinks,
+  withInboxRemoved,
+} from './link-removal';
 import { refreshMailAccounts } from './mail-accounts';
 
 const LINK_STALE_TIME = 5 * 60 * 1000;
@@ -63,12 +69,11 @@ function copyLinksForReconcile(links: ListLinksResponse): ListLinksResponse {
   return structuredClone(links);
 }
 
-// A server that predates `removing` omits it, which reads as not removing.
 function copyUsableLinksForReconcile(
   links: ListLinksResponse
 ): ListLinksResponse {
   const copy = copyLinksForReconcile(links);
-  copy.links = copy.links.filter((link) => !link.removing);
+  copy.links = usableLinks(copy.links);
   return copy;
 }
 
@@ -77,15 +82,12 @@ function copyUsableLinksForReconcile(
  * background deletion finished. Whichever refresh notices it (the
  * `link_removed` event, a window focus), it passes through this read.
  */
-export function announceFinishedRemovals(
+function announceFinishedRemovals(
   previous: ListLinksResponse | undefined,
   next: ListLinksResponse
 ): void {
-  const listed = new Set(next.links.map((link) => link.id));
-  for (const link of previous?.links ?? []) {
-    if (link.removing && !listed.has(link.id)) {
-      toast.success(`${link.email_address} removed`);
-    }
+  for (const link of finishedRemovals(previous, next)) {
+    toast.success(t('emailAccounts.removed', { address: link.email_address }));
   }
 }
 
@@ -346,11 +348,7 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
             old
               ? {
                   ...old,
-                  links: old.links.flatMap((link) => {
-                    if (link.id !== linkId) return [link];
-                    if (link.macro_id !== owner.userId) return [];
-                    return [{ ...link, removing: true }];
-                  }),
+                  links: withInboxRemoved(old.links, linkId, owner.userId),
                 }
               : undefined
           );

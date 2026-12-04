@@ -19,7 +19,10 @@ paths:
   - "apps/web/src/features/settings/Email.tsx"
   - "apps/web/src/features/settings/browser-test/signatures/services.ts"
   - "apps/web/src/lib/queries/email/link-selection.test.tsx"
-  - "apps/web/src/lib/queries/email/link.test.tsx"
+  - "apps/web/src/lib/i18n/locales/en.ts"
+  - "apps/web/src/lib/i18n/locales/en/email-accounts.ts"
+  - "apps/web/src/lib/queries/email/link-removal.test.ts"
+  - "apps/web/src/lib/queries/email/link-removal.ts"
   - "apps/web/src/lib/queries/email/link.ts"
   - "apps/web/src/lib/queries/email/mail-accounts.ts"
   - "apps/web/src/lib/queries/email/settings.test.ts"
@@ -72,7 +75,7 @@ A user report of a disconnect that seemed not to take effect, then code reading 
 
 ## Prevention
 
-`link.test.tsx` covers the removal state (own inbox kept as removing, shared inbox dropped, default reads hiding it, the completion toast); `email_db_client/src/links/get/test.rs` and `email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `domain/models/link/test.rs` covers the status precedence.
+`link-removal.test.ts` covers the removal state (own inbox kept as removing, shared inbox dropped, default reads hiding it, which inboxes finished removing); `email_db_client/src/links/get/test.rs` and `email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `domain/models/link/test.rs` covers the status precedence.
 
 ## Prior art
 

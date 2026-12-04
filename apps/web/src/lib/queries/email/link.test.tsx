@@ -8,26 +8,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authKeys } from '../auth/keys';
 import { emailKeys } from './keys';
 import {
-  invalidateEmailLinks,
   useDisableCalendarMutation,
   useEmailLinksQuery,
   useInboxHealthProbeQuery,
   usePrimaryEmailLinkId,
-  useRemoveInboxMutation,
 } from './link';
 import { mountEmailMutation } from './tests/mutation';
 
 const disableLinkCalendarMock = vi.hoisted(() => vi.fn());
-const deleteLinkMock = vi.hoisted(() => vi.fn());
 const getLinksMock = vi.hoisted(() => vi.fn());
-const toastSuccessMock = vi.hoisted(() => vi.fn());
 const healthCheckMock = vi.hoisted(() => vi.fn());
 const [authenticated, setAuthenticated] = createSignal(true);
 const invalidateCalendarViewsMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@service-email/client', () => ({
   emailClient: {
-    deleteLink: deleteLinkMock,
     disableLinkCalendar: disableLinkCalendarMock,
     getLinks: getLinksMock,
     healthCheckLinks: healthCheckMock,
@@ -39,13 +34,6 @@ vi.mock('@queries/calendar/sync', () => ({
 }));
 
 vi.mock('@queries/auth/user-info', () => ({ invalidateUserInfo: vi.fn() }));
-vi.mock('./mail-accounts', () => ({ refreshMailAccounts: vi.fn() }));
-vi.mock('@queries/soup/graphql/mail-list-revalidation', () => ({
-  revalidateMailFolderLists: vi.fn(),
-}));
-vi.mock('@core/component/Toast/Toast', () => ({
-  toast: { success: toastSuccessMock },
-}));
 vi.mock('@queries/soup/normalized-cache', () => ({
   invalidateAllSoup: vi.fn(),
 }));
@@ -251,120 +239,5 @@ describe('useDisableCalendarMutation', () => {
       has_calendar_data: true,
     });
     expect(invalidateCalendarViewsMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('removing an inbox', () => {
-  const shared: EmailLink = {
-    ...link('shared'),
-    macro_id: 'macro|owner',
-  } as EmailLink;
-
-  function Lists() {
-    const usable = useEmailLinksQuery(() => true);
-    const all = useEmailLinksQuery(() => true, { includeRemoving: true });
-    return (
-      <>
-        <ul aria-label="Usable">
-          {usable.data?.links.map((it) => (
-            <li>{it.id}</li>
-          ))}
-        </ul>
-        <ul aria-label="Settings">
-          {all.data?.links.map((it) => (
-            <li>{`${it.id}${it.removing ? ' removing' : ''}`}</li>
-          ))}
-        </ul>
-      </>
-    );
-  }
-
-  const listed = (name: string) =>
-    Array.from(
-      screen.getByRole('list', { name }).querySelectorAll('li'),
-      (item) => item.textContent
-    );
-
-  it('keeps the viewer’s own inbox listed as removing until its deletion finishes', async () => {
-    const remove = mountEmailMutation(useRemoveInboxMutation, testQueryClient);
-    const deleted = Promise.withResolvers<Ok<void, never>>();
-    deleteLinkMock.mockReturnValue(deleted.promise);
-    const removing = remove.mutateAsync('inbox-a');
-
-    await vi.waitFor(() => expect(deleteLinkMock).toHaveBeenCalledOnce());
-    expect(cachedLink('inbox-a')).toMatchObject({ removing: true });
-    expect(cachedLink('inbox-b')?.removing).toBeUndefined();
-
-    getLinksMock.mockResolvedValue(
-      ok({ links: [{ ...link('inbox-a'), removing: true }, link('inbox-b')] })
-    );
-    deleted.resolve(ok(undefined));
-    await removing;
-    expect(cachedLink('inbox-a')).toMatchObject({ removing: true });
-    expect(toastSuccessMock).not.toHaveBeenCalled();
-  });
-
-  it('drops an inbox shared with the viewer at once', async () => {
-    testQueryClient.setQueryData(emailKeys.links('macro|self').queryKey, {
-      links: [link('inbox-a'), shared],
-    });
-    getLinksMock.mockResolvedValue(ok({ links: [link('inbox-a')] }));
-    deleteLinkMock.mockResolvedValue(ok(undefined));
-    const remove = mountEmailMutation(useRemoveInboxMutation, testQueryClient);
-
-    await remove.mutateAsync('shared');
-
-    expect(cachedLink('shared')).toBeUndefined();
-    expect(toastSuccessMock).not.toHaveBeenCalled();
-  });
-
-  it('lists a removing inbox only where its removal is shown, and announces it once it is gone', async () => {
-    const removingLinks = {
-      links: [{ ...link('inbox-a'), removing: true }, link('inbox-b')],
-    };
-    testQueryClient.setQueryData(
-      emailKeys.links('macro|self').queryKey,
-      removingLinks
-    );
-    getLinksMock.mockResolvedValue(ok(removingLinks));
-    render(() => (
-      <QueryClientProvider client={testQueryClient}>
-        <Lists />
-      </QueryClientProvider>
-    ));
-
-    await vi.waitFor(() =>
-      expect(listed('Settings')).toEqual(['inbox-a removing', 'inbox-b'])
-    );
-    expect(listed('Usable')).toEqual(['inbox-b']);
-
-    getLinksMock.mockResolvedValue(ok({ links: [link('inbox-b')] }));
-    invalidateEmailLinks();
-
-    await vi.waitFor(() => expect(listed('Settings')).toEqual(['inbox-b']));
-    expect(toastSuccessMock).toHaveBeenCalledOnce();
-    expect(toastSuccessMock).toHaveBeenCalledWith(
-      'inbox-a@example.com removed'
-    );
-
-    const reads = getLinksMock.mock.calls.length;
-    invalidateEmailLinks();
-    await vi.waitFor(() =>
-      expect(getLinksMock).toHaveBeenCalledTimes(reads + 1)
-    );
-    expect(toastSuccessMock).toHaveBeenCalledOnce();
-  });
-
-  it('does not announce an inbox that leaves the list without being removed', async () => {
-    getLinksMock.mockResolvedValue(ok({ links: [link('inbox-b')] }));
-    render(() => (
-      <QueryClientProvider client={testQueryClient}>
-        <Lists />
-      </QueryClientProvider>
-    ));
-    invalidateEmailLinks();
-
-    await vi.waitFor(() => expect(listed('Settings')).toEqual(['inbox-b']));
-    expect(toastSuccessMock).not.toHaveBeenCalled();
   });
 });
