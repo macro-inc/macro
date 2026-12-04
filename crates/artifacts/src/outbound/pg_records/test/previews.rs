@@ -190,7 +190,11 @@ async fn a_failing_render_after_a_withdrawal_is_asked_for_once_a_day(pool: PgPoo
             .await
             .unwrap()
     );
-    let failing = records.claim_due(at(31), at(33), 5).await.unwrap().remove(0);
+    let failing = records
+        .claim_due(at(31), at(33), 5)
+        .await
+        .unwrap()
+        .remove(0);
     records.gave_up(&failing, at(40)).await.unwrap();
 
     assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), None);
