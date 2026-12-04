@@ -2370,10 +2370,14 @@ fn sent_mcp_servers(effects: &[Effect<u32>]) -> Vec<(String, serde_json::Value)>
         .collect()
 }
 
+/// How OpenClaw's ACP bridge answers a request carrying MCP servers.
 fn refused(n: u64) -> Input<u32> {
     frame(RawJsonRpcMessage::response(
         request_id(n),
-        Err(agent_client_protocol::Error::internal_error()),
+        Err(agent_client_protocol::Error::new(
+            -32603,
+            "ACP bridge mode does not support per-session MCP servers. Configure MCP on the gateway or agent instead.",
+        )),
     ))
 }
 
@@ -2516,6 +2520,57 @@ fn a_refusal_with_no_mcp_servers_to_drop_stops_at_once() {
 
     assert!(sent_request_ids(&effects).is_empty());
     assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn a_refusal_that_does_not_name_mcp_stops_the_session() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("doomed", 1));
+    begin_opening(&mut machine);
+
+    let effects = machine.handle(session_refused());
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Stop {
+            reason: StopReason::SessionRefused
+        }
+    )));
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn a_reload_offers_the_refused_mcp_servers_again() {
+    let mut machine = machine_with_a_server();
+    begin_opening(&mut machine);
+    machine.handle(refused(1));
+    machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
+    )));
+    machine.initialization_persisted(macro_uuid::generate_uuid_v7());
+    assert!(machine.mcp_servers_refused());
+
+    let reloading = machine.handle(Input::Inbound(ToServerMessage::Event {
+        event: SystemEvent::ReloadRequired,
+    }));
+    let initialize = sent_request_ids(&reloading)[0].clone();
+    machine.initialization_persisted(macro_uuid::generate_uuid_v7());
+    let opening = machine.handle(frame(RawJsonRpcMessage::response(
+        initialize,
+        Ok(serde_json::to_value(
+            InitializeResponse::new(PROTOCOL_VERSION)
+                .agent_capabilities(AgentCapabilities::new().load_session(true)),
+        )
+        .unwrap()),
+    )));
+
+    let sent = sent_mcp_servers(&opening);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "session/load");
+    assert_eq!(sent[0].1[0]["name"], "macro");
+    assert!(!machine.mcp_servers_refused());
 }
 
 #[test]

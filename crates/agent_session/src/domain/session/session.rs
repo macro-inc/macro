@@ -70,9 +70,9 @@ pub struct SessionMachine<Token> {
     /// out, so the agent still has the old list. Settled by re-resuming the
     /// live session between turns; see [`Self::begin_mcp_refresh`].
     mcp_refresh_required: bool,
-    /// The agent refused an opening request that carried `mcp_servers`, so
-    /// this connection opens the session without them; see
-    /// [`Self::reopen_without_mcp_servers`].
+    /// The agent refused the request opening this session with
+    /// `mcp_servers`, so the session opened without them; see
+    /// [`Self::reopen_without_mcp_servers`]. Cleared by the next opening.
     mcp_servers_refused: bool,
     /// What the connection's `initialize` said about restoring sessions;
     /// `None` until this machine opens. A refresh needs `session/resume`.
@@ -209,6 +209,12 @@ impl<Token> SessionMachine<Token> {
     /// MCP servers currently configured for this connection.
     pub(crate) fn mcp_servers(&self) -> &[McpServer] {
         &self.mcp_servers
+    }
+
+    /// Whether the session opened without its MCP servers because the agent
+    /// refused them.
+    pub(crate) fn mcp_servers_refused(&self) -> bool {
+        self.mcp_servers_refused
     }
 
     /// The id of the elicitation this connection is holding for the user, if
@@ -605,6 +611,9 @@ impl<Token> SessionMachine<Token> {
         self.restore = Some(restore);
         // Whichever request opens the session carries the current list.
         self.mcp_refresh_required = false;
+        // Every opening asks again whether the agent takes the servers: a
+        // runtime that restarted may.
+        self.mcp_servers_refused = false;
         let opening = match self.resume_session_id.clone() {
             Some(session_id) if restore.resume && !self.reload_required => {
                 self.build_resume_session_request(session_id)
@@ -744,13 +753,15 @@ impl<Token> SessionMachine<Token> {
     /// Some agents refuse every per-session MCP server: OpenClaw's ACP bridge
     /// answers any non-empty `mcpServers` with an error and configures MCP on
     /// its own gateway instead. Only an agent that did not offer HTTP MCP
-    /// servers in `initialize` is asked again: one that offered them refused
-    /// for another reason, and opening it without Macro's tools would hide
-    /// that. Not offering them is no refusal by itself, since agents that
-    /// connect to the servers can advertise nothing (macrod's `herdr-acp`), so
-    /// they are always sent first. A session without Macro's servers still
-    /// answers its prompts; a refused one never runs. Asked once: a refusal
-    /// of the request without servers is the agent's last word.
+    /// servers in `initialize`, and whose error names MCP, is asked again:
+    /// one that offered them refused for another reason, and opening a
+    /// session that failed for any other reason without Macro's tools would
+    /// hide that failure. Not offering them is no refusal by itself, since
+    /// agents that connect to the servers can advertise nothing (macrod's
+    /// `herdr-acp`), so they are always sent first. A session without Macro's
+    /// servers still answers its prompts; a refused one never runs. Asked
+    /// once: a refusal of the request without servers is the agent's last
+    /// word.
     fn reopen_without_mcp_servers(
         &mut self,
         frame: &RawJsonRpcMessage,
@@ -760,23 +771,31 @@ impl<Token> SessionMachine<Token> {
         if offered_http_mcp || self.mcp_servers_refused || self.mcp_servers.is_empty() {
             return false;
         }
-        let SessionPhase::Opening { kind, .. } = &self.phase else {
+        let RawJsonRpcMessage::Response(Response::Error { error, .. }) = frame else {
             return false;
         };
-        let kind = kind.clone();
+        if !error.message.to_ascii_lowercase().contains("mcp") {
+            return false;
+        }
+        let code = error.code;
+        let kind = match &self.phase {
+            // A refused refresh keeps the live session; `on_session_opened`
+            // answers it before any opening refusal gets here.
+            SessionPhase::Opening {
+                kind: SessionOpening::Refresh(_),
+                ..
+            } => return false,
+            SessionPhase::Opening { kind, .. } => kind.clone(),
+            _ => return false,
+        };
         // Set first: the builders read it to leave the servers out.
         self.mcp_servers_refused = true;
         let reopening = match kind {
             SessionOpening::New => self.build_new_session_request(),
             SessionOpening::Resume(session_id) => self.build_resume_session_request(session_id),
             SessionOpening::Load(session_id) => self.build_load_session_request(session_id),
-            // A refused refresh keeps the live session; `on_session_opened`
-            // answers it before any opening refusal gets here.
+            // Returned above.
             SessionOpening::Refresh(_) => return false,
-        };
-        let code = match frame {
-            RawJsonRpcMessage::Response(Response::Error { error, .. }) => Some(error.code),
-            _ => None,
         };
         tracing::Span::current().record("agent.acp.mcp_servers_refused", true);
         tracing::warn!(

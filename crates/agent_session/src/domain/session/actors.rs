@@ -847,13 +847,14 @@ where
     /// List the session's MCP tools for its telemetry, once, off this actor's
     /// path: the listing dials the same servers the agent was just handed and
     /// must never hold up a prompt. Whatever it finds is published for the
-    /// projector to pick up on the next turn it records.
+    /// projector to pick up on the next turn it records. An agent that
+    /// refused the servers was handed none, so nothing is listed for it.
     fn list_tools_once(&mut self) {
         if self.tools_listed {
             return;
         }
         self.tools_listed = true;
-        if self.mcp_servers.is_empty() {
+        if self.mcp_servers.is_empty() || self.machine.mcp_servers_refused() {
             return;
         }
         let catalog = Arc::clone(&self.tool_catalog);
