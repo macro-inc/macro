@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13669
 title: "fix(scheduling): hide search over the connect calendar prompt"
 date: 2026-12-04
 area: "scheduling"
@@ -17,7 +17,7 @@ source: written
 
 # fix(scheduling): hide search over the connect calendar prompt
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13669](https://github.com/macro-inc/macro/pull/13669), merged YYYY-MM-DD.
 
 ## Symptom
 
