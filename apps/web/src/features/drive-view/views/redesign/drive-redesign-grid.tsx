@@ -287,7 +287,7 @@ function FolderGridCard(props: {
             disabled={inlineEdit.isPending()}
             onCommit={(nextName) =>
               inlineEdit.runCommit(async () => {
-                await host.renameEntityInline(props.row.entity, nextName);
+                return host.renameEntityInline(props.row.entity, nextName);
               })
             }
             onCancel={inlineEdit.cancelRename}
@@ -505,7 +505,7 @@ function FileGridCard(props: {
             disabled={inlineEdit.isPending()}
             onCommit={(nextName) =>
               inlineEdit.runCommit(async () => {
-                await host.renameEntityInline(props.row.entity, nextName);
+                return host.renameEntityInline(props.row.entity, nextName);
               })
             }
             onCancel={inlineEdit.cancelRename}
@@ -945,10 +945,12 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                 disabled={inlineEdit.isPending()}
                                 onCommit={(name) =>
                                   inlineEdit.runCommit(async () => {
-                                    await host.createFolderInline(
-                                      name,
-                                      inlineEdit.creatingFolder()?.parentId ??
-                                        null
+                                    return (
+                                      (await host.createFolderInline(
+                                        name,
+                                        inlineEdit.creatingFolder()?.parentId ??
+                                          null
+                                      )) !== undefined
                                     );
                                   })
                                 }

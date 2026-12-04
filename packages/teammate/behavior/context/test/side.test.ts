@@ -51,6 +51,51 @@ test("a side question goes to its role's model, at its role's reasoning", async 
   ]);
 });
 
+test('a side call records what its caller says the answer decided, never the answer', async () => {
+  const runtime = await emptyRuntime();
+  const faux = fauxProvider({
+    provider: 'google',
+    models: [{ id: 'gemini-quick', reasoning: true }],
+  });
+  runtime.registerNativeProvider(faux.provider);
+  const fast = { model: { provider: 'google', id: 'gemini-quick' } } as const;
+  const fields: Record<string, string | number | boolean> = {};
+  const side = sideCalls({
+    roles: {
+      ...roles(undefined, 'config/models.json'),
+      quick: { ...fast, thinking: 'off' },
+    },
+    runtime: async () => runtime,
+    spend: async () => undefined,
+    now: () => 0,
+    trace: (_name, run) =>
+      run({
+        set: (key, value) => {
+          fields[key] = value;
+        },
+        traceparent: () => undefined,
+      }),
+  });
+  faux.setResponses([
+    () => fauxAssistantMessage('{"join": true, "reason": "they asked for me"}'),
+  ]);
+
+  await side({
+    prompt: 'join?',
+    role: 'quick',
+    timeoutMs: 5_000,
+    purpose: 'calls.judge',
+    outcome: (answer) => ({
+      label: answer.includes('true') ? 'join' : 'stay_out',
+      probability: 0.9,
+    }),
+  });
+
+  expect(fields['agent.side.outcome']).toBe('join');
+  expect(fields['agent.side.outcome_probability']).toBe(0.9);
+  expect(JSON.stringify(fields)).not.toContain('they asked for me');
+});
+
 /** The payload Pi builds for `provider`'s first model of `api`, with thinking off. */
 const payloadOf = async (
   provider: 'anthropic' | 'openai' | 'google',

@@ -223,7 +223,10 @@ async function boot(world: WorldCore) {
 
   const host = world.queue.connect(page);
   runtime.host = host;
-  const lifecycle = drafts.localDraftQueueLifecycle(host);
+  const lifecycle = drafts.localDraftQueueLifecycle(
+    host,
+    queue.finishInterruptedDraftDiscard
+  );
   const fetchDrafts: typeof fetch = async (_input, init) => {
     if (!page.alive) return await never();
     world.activity();
@@ -305,6 +308,7 @@ async function boot(world: WorldCore) {
     | 'readDraft'
     | 'watchDrafts'
     | 'saveDraft'
+    | 'requestDiscard'
     | 'deleteDraft'
   > = {
     syncAvailability: () => 'ready' as const,
@@ -362,6 +366,7 @@ async function boot(world: WorldCore) {
             persistence: 'committed' as const,
           };
     },
+    requestDiscard: ({ draftId }) => queue.requestEmailDraftDiscard(draftId),
     async deleteDraft({
       completingThread,
       ...input
@@ -530,6 +535,13 @@ async function boot(world: WorldCore) {
         discarding = true;
         autosave.cancel();
         try {
+          await autosave.flushLocal().catch(() => {});
+          const requested = session.draftId();
+          if (requested)
+            await storageCapabilities.requestDiscard?.({
+              draftId: requested,
+              threadId: session.threadId(),
+            });
           await autosave.settled().catch(() => {});
           await autosave.flushLocal().catch(() => {});
           const draftId = session.draftId();

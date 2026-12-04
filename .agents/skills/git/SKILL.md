@@ -188,6 +188,11 @@ the [`run-ci` skill](../run-ci/SKILL.md) says when to request one. A PR whose
 `CI gate` is failing, still running, or not run on the latest commit is not done:
 wait on it and fix failures before handing off.
 
+## Fix PRs
+
+A PR titled `fix(...)` adds its postmortem under `postmortems/` in the same
+PR; see the [`postmortem`](../postmortem/SKILL.md) skill.
+
 ## Updating a PR
 
 Push follow-up commits rather than force-pushing over review history, unless the

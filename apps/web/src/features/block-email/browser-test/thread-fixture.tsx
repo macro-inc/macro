@@ -5,7 +5,11 @@ import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
 import { UserContextProvider } from '@core/context/user';
-import { useHotKeyRoot, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import {
+  attachGlobalDOMScope,
+  useHotKeyRoot,
+  useHotkeyDOMScope,
+} from '@core/hotkey/hotkeys';
 import { EntityProvider } from '@entity';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -195,6 +199,8 @@ function Thread(props: { thread: Accessor<EmailThread> } & FixtureOptions) {
 /** Providers in the order `routes/Root.tsx` mounts them. */
 function Fixture(props: { thread: Accessor<EmailThread> } & FixtureOptions) {
   useHotKeyRoot();
+  // As `Layout` does: it lets focus moving into the reply make its keys active.
+  attachGlobalDOMScope(document.body);
   return (
     <QueryClientProvider client={new QueryClient()}>
       <AnalyticsContextProvider>

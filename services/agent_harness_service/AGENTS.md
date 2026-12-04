@@ -229,8 +229,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   than 3 minutes died with its process and replays `vendorError`), the
   per-agent caps counted from the solve rows (1 concurrent, 20 an hour, 100 a
   day: `budgetExceeded`) and polling (every 1 s, 120 s in all, so at most
-  119 polls, under CapSolver's 120 results per task; a rate limit or outage
-  while polling is waited out). The solve runs on its own task, so a caller
+  119 polls, under CapSolver's 120 results per task; only a rate limit or an
+  unreachable CapSolver (`SolverError::Unreachable`) is waited out: any other
+  error CapSolver answers, an unknown code included, ends the task at once). The solve runs on its own task, so a caller
   that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
@@ -239,7 +240,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`BrowserProxyService::exit_of`, read-only, behind the `AgentExits` port,
   `agent_exits.rs`): the `ReCaptchaV[23]EnterpriseTask` type with CapSolver's
   `proxy*` fields from that lease's sign-in and the `userAgent` the teammate
-  sends. An agent browsing directly solves proxyless, and the span says
+  sends. When CapSolver refuses that task or can't solve it (`unsolvable`, or
+  `unavailable`, `invalidTask`, `unsupported`), it is sent once more
+  proxyless within the same 120 s (`captcha.proxy=proxyless_after_exit`). An
+  agent browsing directly solves proxyless, and the span says
   `captcha.proxy=none`, `captcha.score_risk=proxyless`. The pool's
   credentials are never answered, logged or recorded; an unreadable pool is
   a 503. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
@@ -253,12 +257,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   pricing, billed to the agent's creator and kept per agent, on the legacy
   `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
-  Macro absorbs the cost until then. Span `captcha_gateway.solve` /
-  `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
+  Macro absorbs the cost until then. Span `captcha_gateway.solve` (`captcha.kind_requested`; once a task is
+  sent, `captcha.kind` and `captcha.proxy` of the last task sent,
+  `captcha.score_risk`, `captcha.polls` and `captcha.task_id`, each recorded
+  once) / `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
   `captcha.observed_outcome` and `captcha.observed_evidence`), with a child
   span per vendor call, `capsolver.create_task` / `capsolver.get_task_result`
   (`captcha.task_id`, `capsolver.status`, `capsolver.error_id`,
-  `capsolver.error_code`, `http.response.status_code`); never record the
+  `capsolver.error_code`: the code as sent when it is `ERROR_` and up to 48
+  capitals or underscores, else `other`; `http.response.status_code`); never record the
   token, key, site key, page path or query, or vendor error text. No
   traceparent goes to CapSolver.
   `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's

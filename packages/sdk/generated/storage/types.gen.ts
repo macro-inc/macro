@@ -15127,6 +15127,20 @@ export type LocationResponseV3 = {
 };
 
 /**
+ * How to log a planned session.
+ */
+export type LogPlannedSessionRequest = {
+    /**
+     * What the time was spent on, up to 2000 characters.
+     */
+    note?: string | null;
+    /**
+     * IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted.
+     */
+    timeZone?: string | null;
+};
+
+/**
  * Typed time to log on a task.
  */
 export type LogTimeRequest = {
@@ -18942,6 +18956,102 @@ export type PipelineSharing = 'private' | 'team';
  * Master ▸ Insert Placeholder menu).
  */
 export type PlaceholderKind = 'content' | 'text' | 'picture' | 'chart' | 'table' | 'smartArt' | 'media';
+
+/**
+ * Work to plan on a task.
+ */
+export type PlanTimeRequest = {
+    /**
+     * When it is to end, 1 minute to 24 hours after the start.
+     */
+    endsAt: string;
+    /**
+     * A UUIDv7 chosen by the client, so a retry plans once; generated when omitted.
+     */
+    id?: string | null;
+    /**
+     * When the work is to start; kept to the minute.
+     */
+    startsAt: string;
+};
+
+/**
+ * A person's plan to work on a task over a span.
+ */
+export type PlannedSession = {
+    /**
+     * When it was planned.
+     */
+    createdAt: string;
+    /**
+     * When it is planned to end, after the start, at most 24 hours later.
+     */
+    endsAt: string;
+    /**
+     * The session's id; the entry it becomes when logged keeps it.
+     */
+    id: string;
+    /**
+     * Length in whole minutes.
+     */
+    minutes: number;
+    /**
+     * When the work is planned to start, to the minute.
+     */
+    startsAt: string;
+    /**
+     * The task document the work is planned on.
+     */
+    taskId: string;
+    /**
+     * When it last moved.
+     */
+    updatedAt: string;
+    /**
+     * The person who planned it, the only one who sees it.
+     */
+    userId: string;
+};
+
+/**
+ * Where a page of a task's sessions continues: after this start and id,
+ * earliest first.
+ */
+export type PlannedSessionCursor = {
+    /**
+     * The id of the last session returned.
+     */
+    id: string;
+    /**
+     * The start of the last session returned.
+     */
+    startsAt: string;
+};
+
+/**
+ * The caller's sessions on a task, earliest start first.
+ */
+export type PlannedSessionPage = {
+    nextCursor?: null | PlannedSessionCursor;
+    /**
+     * Sessions of this page.
+     */
+    sessions: Array<PlannedSession>;
+};
+
+/**
+ * The caller's sessions overlapping a span, earliest start first.
+ */
+export type PlannedSessions = {
+    /**
+     * False when more than [`MAX_RANGE_SESSIONS`] overlapped the span.
+     */
+    complete: boolean;
+    /**
+     * The sessions, on tasks the caller can see, out of the Trash.
+     */
+    sessions: Array<PlannedSession>;
+};
 
 /**
  * Request body for `POST /channels/activity`.
@@ -26163,6 +26273,20 @@ export type UpdateMeetingRequest = {
 };
 
 export type UpdateOperation = 'add' | 'remove' | 'replace';
+
+/**
+ * A planned session's new span.
+ */
+export type UpdatePlannedSessionRequest = {
+    /**
+     * The new end, 1 minute to 24 hours after the start.
+     */
+    endsAt: string;
+    /**
+     * The new start; kept to the minute.
+     */
+    startsAt: string;
+};
 
 /**
  * Replace content without changing ownership.
@@ -41072,6 +41196,147 @@ export type ExportTimeResponses = {
 
 export type ExportTimeResponse = ExportTimeResponses[keyof ExportTimeResponses];
 
+export type ListPlannedSessionsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The span's first instant, RFC 3339.
+         */
+        from: string;
+        /**
+         * The instant after its last, RFC 3339; at most 62 days after `from`.
+         */
+        to: string;
+    };
+    url: '/time/planned';
+};
+
+export type ListPlannedSessionsErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    500: TimeTrackingApiError;
+};
+
+export type ListPlannedSessionsError = ListPlannedSessionsErrors[keyof ListPlannedSessionsErrors];
+
+export type ListPlannedSessionsResponses = {
+    200: PlannedSessions;
+};
+
+export type ListPlannedSessionsResponse = ListPlannedSessionsResponses[keyof ListPlannedSessionsResponses];
+
+export type DeletePlannedSessionData = {
+    body?: never;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type DeletePlannedSessionErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type DeletePlannedSessionError = DeletePlannedSessionErrors[keyof DeletePlannedSessionErrors];
+
+export type DeletePlannedSessionResponses = {
+    204: void;
+};
+
+export type DeletePlannedSessionResponse = DeletePlannedSessionResponses[keyof DeletePlannedSessionResponses];
+
+export type GetPlannedSessionData = {
+    body?: never;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type GetPlannedSessionErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+};
+
+export type GetPlannedSessionError = GetPlannedSessionErrors[keyof GetPlannedSessionErrors];
+
+export type GetPlannedSessionResponses = {
+    200: PlannedSession;
+};
+
+export type GetPlannedSessionResponse = GetPlannedSessionResponses[keyof GetPlannedSessionResponses];
+
+export type UpdatePlannedSessionData = {
+    body: UpdatePlannedSessionRequest;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type UpdatePlannedSessionErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type UpdatePlannedSessionError = UpdatePlannedSessionErrors[keyof UpdatePlannedSessionErrors];
+
+export type UpdatePlannedSessionResponses = {
+    200: PlannedSession;
+};
+
+export type UpdatePlannedSessionResponse = UpdatePlannedSessionResponses[keyof UpdatePlannedSessionResponses];
+
+export type LogPlannedSessionData = {
+    body: LogPlannedSessionRequest;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}/log';
+};
+
+export type LogPlannedSessionErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type LogPlannedSessionError = LogPlannedSessionErrors[keyof LogPlannedSessionErrors];
+
+export type LogPlannedSessionResponses = {
+    200: LoggedTime;
+};
+
+export type LogPlannedSessionResponse = LogPlannedSessionResponses[keyof LogPlannedSessionResponses];
+
 export type GetTimeSummaryData = {
     body?: never;
     path?: never;
@@ -41192,6 +41457,78 @@ export type LogTimeResponses = {
 };
 
 export type LogTimeResponse = LogTimeResponses[keyof LogTimeResponses];
+
+export type ListTaskPlannedSessionsData = {
+    body?: never;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Sessions per page, 1 to 200; 50 when omitted.
+         */
+        limit?: number;
+        /**
+         * The `startsAt` of the previous page's `nextCursor`.
+         */
+        cursorStartsAt?: string;
+        /**
+         * The `id` of the previous page's `nextCursor`.
+         */
+        cursorId?: string;
+    };
+    url: '/time/tasks/{task_id}/planned';
+};
+
+export type ListTaskPlannedSessionsErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type ListTaskPlannedSessionsError = ListTaskPlannedSessionsErrors[keyof ListTaskPlannedSessionsErrors];
+
+export type ListTaskPlannedSessionsResponses = {
+    200: PlannedSessionPage;
+};
+
+export type ListTaskPlannedSessionsResponse = ListTaskPlannedSessionsResponses[keyof ListTaskPlannedSessionsResponses];
+
+export type PlanTimeData = {
+    body: PlanTimeRequest;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/time/tasks/{task_id}/planned';
+};
+
+export type PlanTimeErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type PlanTimeError = PlanTimeErrors[keyof PlanTimeErrors];
+
+export type PlanTimeResponses = {
+    200: PlannedSession;
+};
+
+export type PlanTimeResponse = PlanTimeResponses[keyof PlanTimeResponses];
 
 export type GetTimerData = {
     body?: never;
