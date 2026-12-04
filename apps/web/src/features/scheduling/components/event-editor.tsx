@@ -1,3 +1,5 @@
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
@@ -416,6 +418,7 @@ export function EventEditor(props: EventEditorProps) {
                 max={EVENT_DURATION_MINUTES.max}
                 unit="min"
                 units={MINUTE_UNITS}
+                format={(minutes) => formatDuration(minutes, DEFAULT_LANGUAGE)}
                 sliderStep={15}
                 disabled={props.saving}
                 error={error('durationMinutes')}

@@ -1,4 +1,5 @@
 import { SearchBar } from '@app/components/view-shell';
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import {
   ContextMenuContent,
@@ -8,6 +9,7 @@ import {
 } from '@core/component/ContextMenu';
 import { touchHandler } from '@core/directive/touchHandler';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { formatDuration } from '@core/util/duration';
 import External from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import Copy from '@icon/system/regular/copy.svg';
@@ -361,7 +363,10 @@ export function EventTypesPanel(props: {
                         })}
                       >
                         <Timer aria-hidden="true" class="size-3" />
-                        {event.durationMinutes}m
+                        {formatDuration(
+                          event.durationMinutes,
+                          DEFAULT_LANGUAGE
+                        )}
                       </Badge>
                       <Badge
                         variant="outline"
