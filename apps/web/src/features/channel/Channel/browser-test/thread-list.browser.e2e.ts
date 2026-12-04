@@ -144,3 +144,17 @@ test('a pane that narrows at the latest message stays at the latest message', as
   expect(await distanceFromBottom(page)).toBeLessThanOrEqual(1);
   await expect(page.locator('[data-message="message-199"]')).toBeInViewport();
 });
+
+test('insets that follow the published scroll state settle', async ({
+  page,
+}) => {
+  await page.goto('/?insetsFromScroll');
+  await expect(page.locator('[data-message="message-199"]')).toBeVisible();
+  await settle(page);
+
+  // Each publish hands the list new insets; a list that published again for
+  // equal ones never let the page answer.
+  const before = await page.evaluate(() => window.publishes);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.publishes)).toBe(before);
+});

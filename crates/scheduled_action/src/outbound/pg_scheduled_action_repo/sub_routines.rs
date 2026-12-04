@@ -212,6 +212,30 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
         .transpose()
     }
 
+    async fn record_spawning_run(&self, child: &ScheduledAction, run: &Uuid) -> Result<bool> {
+        let (Some(id), Some(link)) = (child.id, &child.sub_routine) else {
+            return Ok(false);
+        };
+        let recorded = sqlx::query!(
+            r#"
+            UPDATE scheduled_action
+            SET created_by_run_id = $2
+            WHERE id = $1
+              AND parent_id IS NOT NULL
+              AND configuration_revision = $3
+              AND created_by_run_id = $4
+              AND created_by_run_id <> $2
+            "#,
+            id,
+            *run,
+            child.configuration_revision.get(),
+            link.created_by_run_id,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(recorded.rows_affected() > 0)
+    }
+
     async fn detach(&self, id: &Uuid) -> Result<Option<ScheduledAction>> {
         sqlx::query_as!(
             ActionRow,

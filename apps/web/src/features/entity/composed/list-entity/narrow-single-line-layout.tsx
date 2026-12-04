@@ -91,7 +91,13 @@ export function NarrowSingleLineLayout(props: LayoutProps) {
             )}
           </Match>
           <Match when={isChannelMessageEntity(props.entity) && props.entity}>
-            {(entity) => <ChannelMessageSingleLine entity={entity()} />}
+            {(entity) => (
+              <ChannelMessageSingleLine
+                entity={entity()}
+                setContainerRef={props.setSnippetContainerRef}
+                chars={props.chars}
+              />
+            )}
           </Match>
           <Match when={true}>
             <span class="min-w-0 truncate font-semibold">

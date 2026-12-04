@@ -24,7 +24,9 @@ import {
   useCalendarView,
 } from './CalendarViewContext';
 
-const teamReset = vi.hoisted(() => ({ fire: () => {} }));
+const teamReset = vi.hoisted(() => ({
+  fire: (_reset: { expired: boolean }) => {},
+}));
 const creates = vi.hoisted(() => ({
   creating: new Set<string>(),
   landed: new Map<string, string>(),
@@ -52,10 +54,13 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   }),
 }));
 vi.mock('@queries/calendar/team-cache', () => ({
-  subscribeToTeamCalendarReset: (onReset: () => void) => {
+  subscribeToTeamCalendarReset: (
+    onReset: (reset: { expired: boolean }) => void
+  ) => {
     teamReset.fire = onReset;
     return () => {};
   },
+  subscribeToTeamOutOfOfficeAnswers: () => () => {},
 }));
 vi.mock('@queries/calendar/graphql/mutations', () => ({
   isCalendarEventCreating: (id: string) => creates.creating.has(id),
@@ -208,6 +213,27 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     }
   );
 
+  it('keeps a card from the list open while teammates are added, and closes it when its teammate leaves', () => {
+    const { view } = renderContexts();
+    const event: CalendarEvent = {
+      ...EVENT,
+      calendar: { id: 'team-ooo:member', name: 'Team member', color: 'blue' },
+      sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
+      teamProjection: { ownerId: 'member', kind: 'details' },
+    };
+    view().setTeamOooMembers(['member']);
+    // With the overlay off, a card opened from the list counts as hidden.
+    view().setSourceVisibility(TEAM_OOO_SOURCE_ID, false);
+    view().selectEvent(event, document.createElement('button'), 'agenda');
+
+    view().setTeamOooMembers(['member', 'other-member']);
+    view().resetTeamOooMembers();
+    expect(view().selectedEvent()).toBe(event);
+
+    view().setTeamOooMembers(['other-member']);
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
   it('lets a newer selection cancel the waiting row', () => {
     const { focus, view } = renderContexts();
     const onTimeout = vi.fn();
@@ -227,7 +253,7 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     const onTimeout = vi.fn();
 
     focus().focusOccurrence(OCCURRENCE, onTimeout);
-    teamReset.fire();
+    teamReset.fire({ expired: false });
 
     expect(focus().pendingTarget()).toBeUndefined();
     vi.advanceTimersByTime(OCCURRENCE_FOCUS_TIMEOUT_MS);

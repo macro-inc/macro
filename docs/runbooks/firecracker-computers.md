@@ -302,3 +302,37 @@ Keep the host closed until every computer has a verified terminal move result
 and reservations are accounted for. A `rolled_back` computer still occupies the
 source, so that host cannot be retired. Host shutdown or deletion requires its
 own explicit approval after inventory and storage checks.
+
+## Re-hand a teammate its environment
+
+An agent teammate gets its environment (`/var/lib/macrod/agent.env`) only
+during its first start, and the guest keeps it across restarts, retries and
+image upgrades. After a change to what enrollment writes (a new address or
+override key), hand each running teammate its environment again:
+
+```bash
+doppler run --project agent-harness-service --config dev -- \
+  env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+  computers redeliver <computer id | macro|agent email>
+```
+
+It asks for the typed id unless `--yes`. The harness issues the environment
+afresh for the running guest (the same enrollment generation) and hands it
+down macrod's socket; `macro-agent-apply` rewrites `agent.env`, which restarts
+the agent. The command prints whether it was handed over and fails if not.
+
+- The agent's previous API key keeps working until the agent reports online
+  with the new one (`team_agents.agent_online`, field `retired_keys`), so a
+  redelivery that never arrives leaves the agent's Macro access as it was.
+  Its repository token and the computer's browser network key are single
+  credentials and are replaced at once: if the command says the environment
+  was not handed over, run it again once macrod is back.
+- 409 means the computer can't take it now: not running, macrod not
+  connected (hibernated computers wake on a prompt), a move, image upgrade
+  or runtime update holds it, its agent's first start isn't over (that
+  start hands the environment over itself), or another redelivery of it is
+  under way (wait for it, up to three minutes when unanswered). 404: no such computer or agent.
+- Trace: `computer.agent.redeliver` (`outcome`) on the harness, then
+  `computer.agent.deliver` (`redelivery = true`, `delivered`) on the replica
+  holding macrod's socket and the auth service's
+  `team_agents.redeliver_enrollment`.

@@ -57,6 +57,11 @@ routes in `crates/time_tracking` instead.
   (`NotFound("time entry")`), so a replayed delete settles instead of rolling
   back; every other refusal stays an error. `deletePlannedSession` does the
   same for `NotFound("planned session")`.
+- `startTimer(input.plannedSessionId)` starts from one of the viewer's
+  sessions, and `runningTimer.plannedSessionId` names it while it exists.
+  `stopTimer.replacedSessionId` and `startTimer.stoppedReplacedSessionId`
+  name the session a saved timer entry replaced, which is gone: drop it
+  from the cache.
 - Sessions are private, so they hang off the viewer, never off a task
   document: `SoupDocumentEdges` is not generic over the edges a session's
   `task` needs, and an edge there would read as anyone's sessions.

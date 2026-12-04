@@ -213,7 +213,10 @@ export {
 export type { Project } from './entities/projects/project';
 export type { PropertyDefinition } from './entities/properties/property-definition';
 export type { PropertyOption } from './entities/properties/property-option';
-export type { CreatedEntity } from './entities/routines/namespace';
+export type {
+  CreatedEntity,
+  SpawnOptions,
+} from './entities/routines/namespace';
 export type { RoutineRun, RoutineTemplate } from './entities/routines/routine';
 export type { Task } from './entities/tasks/task';
 export type { Team } from './entities/teams/team';
@@ -369,7 +372,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   readonly teams: TeamNamespace;
 
-  /** Your running timer and your own or your team's time; time is logged and read on the task. */
+  /** Your running timer, planned sessions and your own or your team's time; time is logged, planned and read on the task. */
   readonly time: TimeNamespace;
 
   readonly users: UserNamespace;
@@ -664,6 +667,7 @@ export { GeneratedImage, StaticImage } from './entities/images/image';
 export type {
   GenerateImageAspectRatio,
   GenerateImageOptions,
+  UploadImageOptions,
 } from './entities/images/namespace';
 export {
   Initiative,
@@ -721,6 +725,7 @@ export type {
   RoutineTriggerOptions,
   SingleRoutineTrigger,
   SingleRoutineTriggerDetail,
+  SubRoutineOptions,
 } from './entities/routines/routine';
 export {
   Routine,
@@ -783,6 +788,15 @@ export {
   NotTimeEntryAuthorError,
   TimerOverLimitError,
 } from './entities/time/errors';
+export {
+  type LogSessionOptions,
+  type MoveSessionOptions,
+  PlannedSession,
+  type PlannedSessionRange,
+  type PlannedSessionRangeOptions,
+  type PlannedSessionsOptions,
+  type PlanTimeOptions,
+} from './entities/time/planned-session';
 export type {
   TimeExport,
   TimeGroup,
