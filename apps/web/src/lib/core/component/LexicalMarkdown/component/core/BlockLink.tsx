@@ -62,19 +62,17 @@ export function openDocument(
 
   const hasParams = !!params && Object.keys(params).length > 0;
 
-  // A touch page can mount the document twice while it opens and lose its
-  // handle, so a comment link's comment travels in the route instead.
-  const commentRoute = isTouchDevice()
-    ? markdownCommentRoute({ type: targetBlock, id, params })
-    : undefined;
+  // A touch page can mount a document twice while it opens and lose its
+  // handle, so a comment link to another page carries its comment in the route.
+  // A link into the page already shown keeps that page's route and handle.
+  const commentRoute =
+    isTouchDevice() && currentBlockId !== id
+      ? markdownCommentRoute({ type: targetBlock, id, params })
+      : undefined;
   if (commentRoute) {
     return openWithSplit(
       { type: targetBlock, id, params },
-      {
-        preferNewSplit: inNewSplit,
-        mergeHistory: currentBlockId === id && !inNewSplit,
-        search: commentRoute,
-      }
+      { preferNewSplit: inNewSplit, search: commentRoute }
     );
   }
 

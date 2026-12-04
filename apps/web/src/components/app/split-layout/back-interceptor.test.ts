@@ -13,6 +13,20 @@ function claimBack(fn: () => boolean) {
 }
 
 describe('useSplitBackInterceptor', () => {
+  it('returns Back to the sheet when a thread opened over it closes', () => {
+    const sheet = () => true;
+    const thread = () => true;
+    const releaseSheet = claimBack(sheet);
+    const releaseThread = claimBack(thread);
+    expect(splitBackInterceptor()).toBe(thread);
+
+    releaseThread();
+    expect(splitBackInterceptor()).toBe(sheet);
+
+    releaseSheet();
+    expect(splitBackInterceptor()).toBeNull();
+  });
+
   it('keeps a later claim when an earlier claimant goes away', () => {
     const thread = () => true;
     const sheet = () => true;
