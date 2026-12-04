@@ -107,11 +107,83 @@ async function openDropdownLevels(page: Page, name: string) {
   ).toBeVisible();
 }
 
+async function expectMenuDepth(page: Page, selector: string, depth: number) {
+  const menu = page.locator(selector);
+  await expect(menu).toBeVisible();
+  await expect(
+    menu.locator('xpath=ancestor::*[@data-layer][1]')
+  ).toHaveAttribute('data-depth', String(depth));
+  const colors = await menu.evaluate((element, expectedDepth) => {
+    const reference = document.createElement('div');
+    reference.style.backgroundColor = `var(--color-surface-${expectedDepth})`;
+    element.append(reference);
+    const result = {
+      actual: getComputedStyle(element).backgroundColor,
+      expected: getComputedStyle(reference).backgroundColor,
+    };
+    reference.remove();
+    return result;
+  }, depth);
+  expect(colors.actual).toBe(colors.expected);
+}
+
 test.describe('calendar menu portal stacking', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await openFixture(page, '/menus.html');
   });
+
+  for (const light of [false, true]) {
+    test(`menus advance from page and composer layers in ${light ? 'light' : 'dark'} mode`, async ({
+      page,
+    }) => {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.themeLight = String(value);
+        document.documentElement.dataset.touchDevice = 'false';
+      }, light);
+      await openDropdownLevels(page, 'Page-layer dropdown');
+      await expectMenuDepth(page, '[data-stack="Page-layer dropdown-root"]', 1);
+      await expectMenuDepth(
+        page,
+        '[data-stack="Page-layer dropdown-first"]',
+        2
+      );
+      await expectMenuDepth(
+        page,
+        '[data-stack="Page-layer dropdown-second"]',
+        3
+      );
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page
+        .getByRole('button', { name: 'Composer-style approximation menus' })
+        .click();
+      await openDropdownLevels(page, 'Composer-style dropdown');
+      await expectMenuDepth(
+        page,
+        '[data-stack="Composer-style dropdown-root"]',
+        4
+      );
+      await expectMenuDepth(
+        page,
+        '[data-stack="Composer-style dropdown-first"]',
+        4
+      );
+      await expectMenuDepth(
+        page,
+        '[data-stack="Composer-style dropdown-second"]',
+        4
+      );
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page
+        .getByRole('button', { name: 'Composer raw menu', exact: true })
+        .click();
+      await expectMenuDepth(page, '[data-raw-composer-menu]', 4);
+    });
+  }
 
   test('a high-z-index dropdown remains behind both submenu portals after reopening', async ({
     page,

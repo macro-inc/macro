@@ -30,8 +30,8 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
   rebuilds on any event change.
 - Pass `onPointerDownOutside={closeMenuWithoutCreatingEvent}` on every popover
   over the grid, so dismissing a menu never creates an event.
-- Keep portaled composers/details at depth 3; FullCalendar overflow has no Layer,
-  so retain its menu base and desktop Month surface-3 override.
+- Keep composers/details at depth 3 and their raw menus in `MenuLayer`; native
+  FullCalendar overflow has no Layer, so keep its base and Month surface-3 override.
 - Share one cache startup read across ranges (`CACHE_READ_DEADLINE_MS`) and
   reread cache updates from cache alone (`waitForCache`); never show another
   range's retained events during an initial load.

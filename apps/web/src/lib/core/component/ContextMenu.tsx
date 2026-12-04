@@ -8,7 +8,7 @@ import {
   addCtrlJKMenuNavigation,
   cn,
   highlightFirstMenuItemOnOpen,
-  Layer,
+  MenuLayer,
 } from '@ui';
 import { Hotkey } from '@ui/components/Hotkey';
 import { copyFromMenu } from '@ui/utils/announce-copied';
@@ -363,8 +363,6 @@ function MobileConditionalOverlay(
   );
 }
 
-const MENU_SURFACE_SCOPE = '[--color-surface:var(--color-menu)]';
-
 export const MENU_CONTENT_CLASS = `menu-surface flex flex-col justify-start items-start p-1.5 cursor-default select-none max-w-full max-h-[calc(100dvh-10rem)] overflow-y-auto z-modal menu-open-animation`;
 
 type MenuContentProps = ParentProps<{
@@ -372,6 +370,7 @@ type MenuContentProps = ParentProps<{
   /** Reuse the surface with click-menu dismissal and focus behavior. */
   contentComponent?: typeof ContextMenu.Content;
   submenu?: boolean;
+  depth?: ComponentProps<typeof MenuLayer>['depth'];
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   overrideStyling?: boolean;
@@ -480,11 +479,10 @@ export function ContextMenuContent(props: ParentProps<MenuContentProps>) {
         <Show
           when={props.submenu}
           fallback={
-            <Layer depth={2}>
+            <MenuLayer depth={props.depth}>
               <Dynamic
                 component={props.contentComponent ?? ContextMenu.Content}
                 class={cn(
-                  MENU_SURFACE_SCOPE,
                   !props.overrideStyling && MENU_CONTENT_CLASS,
                   'menu-open-animation',
                   props.class,
@@ -498,18 +496,18 @@ export function ContextMenuContent(props: ParentProps<MenuContentProps>) {
               >
                 {props.children}
               </Dynamic>
-            </Layer>
+            </MenuLayer>
           }
         >
           <ContextMenu.Portal mount={stack.parentMount()}>
-            <Layer depth={2}>
+            <MenuLayer depth={props.depth}>
               <ContextMenu.SubContent
                 class={cn(MENU_CONTENT_CLASS, props.class)}
                 ref={setContentRef}
               >
                 {props.children}
               </ContextMenu.SubContent>
-            </Layer>
+            </MenuLayer>
           </ContextMenu.Portal>
         </Show>
       </MobileConditionalOverlay>

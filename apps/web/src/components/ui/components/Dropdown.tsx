@@ -30,7 +30,7 @@ import {
 } from '../utils/selectionDismissal';
 import { Button, type ButtonProps } from './Button';
 import { MultiSelectItemContent } from './MultiSelectItemContent';
-import { Surface, type SurfaceProps } from './Surface';
+import { MenuSurface, type SurfaceProps } from './Surface';
 import { Tooltip } from './Tooltip';
 
 /*
@@ -152,8 +152,7 @@ function resolvePortalMount(
 function DropdownContentFrame(props: SurfaceProps) {
   const [local, rest] = splitProps(props, ['class']);
   return (
-    <Surface
-      depth={2}
+    <MenuSurface
       hideBorder
       {...rest}
       class={cn(
@@ -307,7 +306,7 @@ function DropdownContent(props: DropdownContentProps) {
         </Show>
         <KobalteDropdownMenu.Content
           class={local.class}
-          depth={local.depth ?? 2}
+          depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           onOpenAutoFocus={handleOpenAutoFocus}
@@ -352,7 +351,7 @@ function DropdownSubContent(props: DropdownSubContentProps) {
       >
         <KobalteDropdownMenu.SubContent
           class={local.class}
-          depth={local.depth ?? 2}
+          depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           ref={setContentRef}

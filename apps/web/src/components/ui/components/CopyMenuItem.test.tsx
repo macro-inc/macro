@@ -13,7 +13,9 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Layer } from './Layer';
 
 afterEach(() => {
   cleanup();
@@ -95,4 +97,47 @@ it('keeps a context submenu in its parent portal host', async () => {
     cleanup();
     host.remove();
   }
+});
+
+it('keeps context menus above the opener across portals and depth changes', async () => {
+  const [depth, setDepth] = createSignal<0 | 3>(3);
+  const [override, setOverride] = createSignal<2>();
+  render(() => (
+    <Layer depth={depth()}>
+      <ContextMenu>
+        <ContextMenu.Trigger as="button">Layered actions</ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenuContent depth={override()}>
+            <ContextMenu.Sub defaultOpen>
+              <SubTrigger text="More actions" />
+              <ContextMenuContent submenu>
+                <MenuItem text="Nested action" />
+              </ContextMenuContent>
+            </ContextMenu.Sub>
+          </ContextMenuContent>
+        </ContextMenu.Portal>
+      </ContextMenu>
+    </Layer>
+  ));
+  fireEvent.contextMenu(
+    screen.getByRole('button', { name: 'Layered actions' })
+  );
+  const rootDepth = () =>
+    screen
+      .getByRole('menuitem', { name: 'More actions' })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  const childDepth = () =>
+    screen
+      .getByRole('menuitem', { name: 'Nested action' })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  await waitFor(() => expect(rootDepth()).toBe('4'));
+  expect(childDepth()).toBe('4');
+  setDepth(0);
+  await waitFor(() => expect(rootDepth()).toBe('1'));
+  expect(childDepth()).toBe('2');
+  setOverride(2);
+  await waitFor(() => expect(rootDepth()).toBe('2'));
+  expect(childDepth()).toBe('3');
 });

@@ -8,7 +8,7 @@ import { queryClient } from '@queries/client';
 import type { ContactFilterSourceFactory } from '@queries/contacts/filter-source';
 import { createContactFilterSource } from '@queries/contacts/filter-source';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { Dialog, Dropdown, Layer } from '@ui';
+import { Dialog, Dropdown, Layer, MenuLayer } from '@ui';
 import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { CalendarCreateMenu } from '../../calendar-view/components/CalendarCreateMenu';
@@ -130,6 +130,9 @@ function Fixture() {
           this fixture to test which portal actually wins the hit test. */}
       <style>{`[data-calendar-search-filters]:has(input[aria-label="Search organizer contacts"]) { margin-left: -85px; }`}</style>
       <header class="flex items-center gap-2">
+        <Layer depth={0}>
+          <StackedDropdown name="Page-layer dropdown" />
+        </Layer>
         <MonthYearPickerPopover
           open={monthOpen()}
           onOpenChange={setMonthOpen}
@@ -198,6 +201,20 @@ function Fixture() {
                   Composer-style approximation
                 </Popover.Title>
                 <StackedDropdown name="Composer-style dropdown" local />
+                <Popover>
+                  <Popover.Trigger>Composer raw menu</Popover.Trigger>
+                  <Popover.Portal>
+                    <MenuLayer>
+                      <Popover.Content
+                        class="menu-surface z-modal p-3"
+                        data-raw-composer-menu
+                      >
+                        <Popover.Title>Composer raw menu</Popover.Title>
+                        <StackedDropdown name="Raw menu dropdown" />
+                      </Popover.Content>
+                    </MenuLayer>
+                  </Popover.Portal>
+                </Popover>
               </Popover.Content>
             </Layer>
           </Popover.Portal>

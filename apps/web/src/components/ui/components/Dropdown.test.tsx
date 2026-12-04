@@ -9,6 +9,7 @@ import {
 import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dropdown } from './Dropdown';
+import { Layer } from './Layer';
 
 afterEach(cleanup);
 
@@ -156,6 +157,18 @@ it('keeps nested submenu portals in the root menu host', async () => {
         </Dropdown.Content>
       </Dropdown>
     ));
+    expect(
+      screen
+        .getByRole('menu', { name: 'Actions', hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth')
+    ).toBe('2');
+    expect(
+      screen
+        .getByRole('menu', { name: 'More actions', hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth')
+    ).toBe('3');
     await waitFor(() => {
       expect(
         host.contains(screen.getByRole('menu', { name: 'More actions' }))
@@ -201,4 +214,38 @@ it('keeps nested submenu portals in the root menu host', async () => {
     nextHost.remove();
     detachedHost.remove();
   }
+});
+
+// The portal must retain and update the opener's logical Layer context.
+it('keeps portaled menus one layer above a changing opener and honors overrides', async () => {
+  const [depth, setDepth] = createSignal<0 | 3>(3);
+  const [override, setOverride] = createSignal<2>();
+  render(() => (
+    <Layer depth={depth()}>
+      <Dropdown open modal={false}>
+        <Dropdown.Trigger>Layered actions</Dropdown.Trigger>
+        <Dropdown.Content depth={override()} aria-label="Layered actions">
+          <Dropdown.Sub open>
+            <Dropdown.SubTrigger>More layered actions</Dropdown.SubTrigger>
+            <Dropdown.SubContent aria-label="More layered actions">
+              <Dropdown.Item>Nested action</Dropdown.Item>
+            </Dropdown.SubContent>
+          </Dropdown.Sub>
+        </Dropdown.Content>
+      </Dropdown>
+    </Layer>
+  ));
+  const menuDepth = (name: string) =>
+    screen
+      .getByRole('menu', { name })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  await waitFor(() => expect(menuDepth('Layered actions')).toBe('4'));
+  expect(menuDepth('More layered actions')).toBe('4');
+  setDepth(0);
+  await waitFor(() => expect(menuDepth('Layered actions')).toBe('1'));
+  expect(menuDepth('More layered actions')).toBe('2');
+  setOverride(2);
+  await waitFor(() => expect(menuDepth('Layered actions')).toBe('2'));
+  expect(menuDepth('More layered actions')).toBe('3');
 });

@@ -73,9 +73,12 @@ sheet's `UnderlineTabs`.
   fill that reaches the overlay's edge covers the dark-mode bevel
   (`menu-surface`'s inset edges). Documented exceptions: the reply composer,
   mobile drawer, call controls, and fullscreen media viewers.
-- Put a menu's `Layer` inside its portal: `menu-surface` follows the nearest DOM
-  Layer, or the surface-2 menu token without one, and derives its glass and
-  raised controls from that surface.
+- Use `MenuLayer` inside a raw menu portal, or `Dropdown.ContentFrame` for
+  shared menu chrome. Both advance `Layer offset={1}` from the opener's Solid
+  context, which survives portals even though DOM/CSS ancestry does not. Each
+  submenu advances again, clamped at depth 4. An explicit `depth` overrides the
+  offset; without any enclosing Layer, preserve the normal depth-2 menu fallback.
+  The menu's glass and raised controls derive from the resulting surface.
 - Use shared `createMenuStack`/`MenuStack` for portaled submenus: inherit the
   parent's portal host outside its painted content and stack above its effective
   z-index, independently of surface depth; never patch z-order per caller.
