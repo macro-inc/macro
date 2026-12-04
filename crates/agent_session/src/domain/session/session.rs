@@ -767,7 +767,7 @@ impl<Token> SessionMachine<Token> {
     /// answers any non-empty `mcpServers` with an error and configures MCP on
     /// its own gateway instead. Only an agent that did not offer HTTP MCP
     /// servers in `initialize`, and whose error says it does not support MCP
-    /// ([`refuses_mcp_support`]), is asked again: one that offered them
+    /// ([`refuses_mcp_servers`]), is asked again: one that offered them
     /// refused for another reason, and opening a session that failed for any
     /// other reason (a server it could not reach, a missing directory) without
     /// Macro's tools would hide that failure. Not offering them is no refusal
@@ -1389,10 +1389,11 @@ pub(crate) fn initialize_request(
 
 /// Whether an agent's error refuses MCP servers as unsupported, as OpenClaw's
 /// ACP bridge does ("does not support per-session MCP servers."): one of its
-/// clauses ends saying the MCP servers themselves are not supported. An error
-/// about something of a server's (reaching it, signing in to it with an
-/// "unsupported OAuth grant type"), or a path such as `/work/mcp-support`, is
-/// not one.
+/// clauses says the MCP servers themselves are not supported, at its end or
+/// before a qualifier saying where or by whom ("... not supported by this
+/// cloud adapter"). An error about something of a server's (reaching it,
+/// signing in to it with an "unsupported OAuth grant type"), or a path such as
+/// `/work/mcp-support`, is not one.
 fn refuses_mcp_servers(message: &str) -> bool {
     let message = message
         .to_ascii_lowercase()
@@ -1405,17 +1406,35 @@ fn refuses_mcp_servers(message: &str) -> bool {
             clause.push(word);
         }
         if token.ends_with(['.', ';', ',', '!', '?']) {
-            if refuses_mcp_servers_at_end(&clause) {
+            if refuses_mcp_servers_in(&clause) {
                 return true;
             }
             clause.clear();
         }
     }
-    refuses_mcp_servers_at_end(&clause)
+    refuses_mcp_servers_in(&clause)
+}
+
+/// Words that may follow a refusal in its clause: the start of a qualifier
+/// saying where or by whom it holds ("by this cloud adapter", "in bridge
+/// mode"). Any other word means something else is refused, such as the
+/// "unsupported OAuth grant type" after "MCP server:".
+const REFUSAL_QUALIFIERS: [&str; 6] = ["by", "in", "on", "for", "via", "yet"];
+
+/// Whether a clause refuses MCP servers at its end or before a qualifier.
+fn refuses_mcp_servers_in(clause: &[&str]) -> bool {
+    (0..=clause.len()).any(|end| {
+        clause.split_at_checked(end).is_some_and(|(refusal, rest)| {
+            refuses_mcp_servers_at_end(refusal)
+                && rest
+                    .first()
+                    .is_none_or(|word| REFUSAL_QUALIFIERS.contains(word))
+        })
+    })
 }
 
 /// "... does not support [per-session] MCP servers", "MCP servers [are] not
-/// supported", "mcpServers: unsupported", as a clause's last words.
+/// supported", "mcpServers: unsupported", as the last of these words.
 fn refuses_mcp_servers_at_end(clause: &[&str]) -> bool {
     matches!(
         clause,
