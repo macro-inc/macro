@@ -1,6 +1,5 @@
 export default {
-  providerContextUnavailable:
-    'Stack and linked identity data could not be loaded.',
+  providerContextUnavailable: 'Linked identity data could not be loaded.',
   autoMergeFailed: 'Could not update automatic merging.',
   autoMergeStackConfirmLabel: 'Update stack',
   autoMergeStackConfirm: 'Update automatic merging for this stack?',

@@ -544,6 +544,18 @@ export const enableTimeTracking = defineFlag({
 });
 
 /**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
  * The Attio CRM import: its row in the CRM import dialog and its import
  * action. Off everywhere, dev included, until the REST reader is proved
  * against a real Attio workspace; PostHog decides. The rollout gates the
@@ -698,6 +710,16 @@ export const enableCalendarTeamOoo = defineFlag({
   default: onInDev,
 });
 
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
+  default: onInDev,
+});
+
 // Read-only team calendar projections; the server separately controls rollout.
 export const enableCalendarTeamSharing = defineFlag({
   key: 'enable-calendar-team-sharing',
@@ -777,6 +799,16 @@ export const enableChatSidebarSections = defineFlag({
 export const enableChannelNotificationSettings = defineFlag({
   key: 'enable-channel-notification-settings',
   env: 'ENABLE_CHANNEL_NOTIFICATION_SETTINGS',
+  default: onInDev,
+});
+
+// Notification settings for one agent session (Everything, Only when it
+// needs me, Custom, Nothing) in its row, title and phone menus. On in
+// development; deployed environments defer to PostHog. Override with
+// VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS.
+export const enableAgentSessionNotificationSettings = defineFlag({
+  key: 'enable-agent-session-notification-settings',
+  env: 'ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS',
   default: onInDev,
 });
 
@@ -878,14 +910,6 @@ export const enableNavigationUnreadCounts = defineFlag({
 // Agents home: pending updates from coding agents shown as a stack under the
 // new-chat composer, and the Open PRs section in the Agents sidebar.
 // Override with VITE_ENABLE_AGENT_UPDATES.
-// Work: what an account registered as its work, in DMs with agent accounts and
-// in calls.
-export const enableAgentWork = defineFlag({
-  key: 'enable-agent-work',
-  env: 'ENABLE_AGENT_WORK',
-  default: onInDev,
-});
-
 export const enableAgentUpdates = defineFlag({
   key: 'enable-agent-updates',
   env: 'ENABLE_AGENT_UPDATES',
@@ -1110,4 +1134,16 @@ export const enableAsanaImport = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
 });

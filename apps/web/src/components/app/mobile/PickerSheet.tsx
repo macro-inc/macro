@@ -155,7 +155,9 @@ function Header(props: {
 }) {
   const sheet = usePickerSheet();
   return (
-    <div class="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-4 pb-2">
+    // The title keeps to the room Cancel and Done leave it and wraps there,
+    // so a long one (German, Finnish) never runs under the buttons.
+    <div class="grid shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] items-center gap-2 px-4 pt-4 pb-2">
       <Button
         variant="ghost"
         class="justify-self-start"
@@ -163,7 +165,7 @@ function Header(props: {
       >
         {t('mobile.cancel')}
       </Button>
-      <MobileDrawer.Title class="text-base font-semibold text-ink">
+      <MobileDrawer.Title class="min-w-0 text-center text-base font-semibold text-balance text-ink">
         {props.title}
       </MobileDrawer.Title>
       <Button

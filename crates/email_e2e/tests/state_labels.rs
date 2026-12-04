@@ -699,3 +699,126 @@ async fn outlook_a_label_on_one_message_reaches_outlook() -> Result<(), Report> 
 
     stack.finish().await
 }
+
+/// Gmail pushes sync on the labels Macro has stored, and read Gmail's
+/// labels only for one Macro lacks: pushes of plain mail read none, and a
+/// label made in Gmail and put on a message is read once and shows on it.
+///
+/// When this fails: every push reads the whole label list again, which
+/// spends the mailbox's Gmail quota and holds back the owner's own changes,
+/// or a label made in Gmail never shows on the mail it is on.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_pushes_read_the_labels_only_for_a_label_macro_lacks() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    let gmail = stack.gmail();
+    let label_reads = || {
+        gmail
+            .requests()
+            .iter()
+            .filter(|request| {
+                request.route == Some(Route::LabelsList)
+                    && request.mailbox.as_deref() == Some(inbox.email())
+            })
+            .count()
+    };
+
+    // The first push may refresh the labels; the next ones in its window
+    // read none.
+    sync_barrier(&inbox, "First push").await?;
+    let reads = label_reads();
+    for subject in ["Second push", "Third push"] {
+        sync_barrier(&inbox, subject).await?;
+    }
+    assert_eq!(label_reads(), reads, "pushes of plain mail read the labels");
+
+    let label = stack.make_provider_label(&inbox, "Receipts").await?;
+    let delivered = inbox.deliver(&Mail::new(
+        "Grace <grace@example.com>",
+        "Filed later",
+        "Receipt attached.",
+    ))?;
+    let thread_id = id_of(&inbox.wait_for_preview("inbox", "Filed later").await?);
+    assert_eq!(label_reads(), reads, "a push of plain mail read the labels");
+
+    // The owner files the message under the new label in Gmail.
+    gmail.modify_labels(
+        inbox.email(),
+        &delivered.id,
+        std::slice::from_ref(&label),
+        &[],
+    )?;
+    let thread = inbox
+        .wait_for_thread(&thread_id, "the label made in Gmail", |thread| {
+            thread["messages"][0]["labels"]
+                .as_array()
+                .is_some_and(|labels| {
+                    labels.iter().any(|carried| {
+                        carried["provider_label_id"] == label.as_str()
+                            && carried["name"] == "Receipts"
+                    })
+                })
+        })
+        .await?;
+    assert!(first_message_labels(&thread).contains(&label));
+    assert_eq!(label_reads(), reads + 1, "the new label is read once");
+    stack.finish().await
+}
+
+/// A label write Gmail turns away twice still reaches Gmail within seconds:
+/// each retry waits a short, growing backoff, not the retry queue's
+/// minute-long visibility timeout.
+///
+/// When this fails: an archive, read or label change on a mailbox Gmail is
+/// pushing back on reaches Gmail a minute or more late for every refusal.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_label_write_turned_away_twice_reaches_gmail_within_seconds() -> Result<(), Report>
+{
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    let delivered = inbox.deliver(&Mail::new(
+        "Grace <grace@example.com>",
+        "Archive me soon",
+        "Done.",
+    ))?;
+    let thread_id = id_of(&inbox.wait_for_preview("inbox", "Archive me soon").await?);
+
+    // The first try and the first retry are turned away.
+    stack.gmail().inject_fault(Fault {
+        mailbox: Some(inbox.email().to_owned()),
+        route: Some(Route::MessagesModify),
+        error: Some(FaultError::Unavailable),
+        times: Some(2),
+        ..Default::default()
+    });
+    let archived = std::time::Instant::now();
+    inbox
+        .patch(
+            &format!("/email/threads/{thread_id}/archived"),
+            Some(&json!({ "value": true })),
+        )
+        .await?
+        .ok()?;
+    inbox
+        .wait_for_provider_message("the message to leave Gmail's inbox", |message| {
+            message.id == delivered.id && !message.in_inbox
+        })
+        .await?;
+    let took = archived.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(30),
+        "the archive reached Gmail after {took:?}"
+    );
+    assert!(
+        !inbox
+            .previews("inbox")
+            .await?
+            .iter()
+            .any(|preview| preview["id"] == thread_id.as_str()),
+        "the thread is archived in Macro too"
+    );
+
+    stack.finish().await
+}

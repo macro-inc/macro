@@ -39,12 +39,35 @@ vi.mock('../../client', () => ({
 import { soupKeys } from '../keys';
 import {
   bumpSoupEntityTouchedAt,
+  dropSearchEntities,
+  dropSearchEntitiesNowAndWhenLoaded,
+  hideSearchEntities,
   invalidateAllSoup,
   refetchSoupEntity,
   removeSearchEntities,
+  searchEntityRestorePoint,
 } from './operations';
 
 // -- Fixtures --
+
+function emailSearchResult(threadId: string): UnifiedSearchResponseItem {
+  return {
+    type: 'email',
+    id: threadId,
+    thread_id: threadId,
+    link_id: 'link-1',
+    owner_id: 'macro|owner@example.com',
+    user_id: 'macro|owner@example.com',
+    participants: [],
+    email_message_search_results: [],
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    inbox_visible: true,
+    is_draft: false,
+    is_important: false,
+    is_read: true,
+  };
+}
 
 function mockSearchResult(type: string, id: string): UnifiedSearchResponseItem {
   switch (type) {
@@ -68,6 +91,8 @@ function mockSearchResult(type: string, id: string): UnifiedSearchResponseItem {
     }
     case 'project':
       return { type: 'project', id } as unknown as UnifiedSearchResponseItem;
+    case 'email':
+      return emailSearchResult(id);
     default:
       throw new Error(`Unknown search type: ${type}`);
   }
@@ -315,6 +340,178 @@ describe('removeSearchEntities', () => {
     tx.rollback();
     const restored = getSearchQuery()!;
     expect(restored.pages[0].results).toHaveLength(2);
+  });
+});
+
+type SearchData = InfiniteData<
+  { results: UnifiedSearchResponseItem[] },
+  unknown
+>;
+
+/** Starts a search loading; it lands when answered. */
+function loadSearch(queryKey = searchSeedKey) {
+  let answer = (_data: SearchData) => {};
+  const loaded = testQueryClient.fetchQuery({
+    queryKey,
+    queryFn: () =>
+      new Promise<SearchData>((resolve) => {
+        answer = resolve;
+      }),
+  });
+  return { answer: (data: SearchData) => answer(data), loaded };
+}
+
+const loadingKey = [...soupKeys.search._def, 'loading'];
+
+function searchResults(queryKey: readonly unknown[]) {
+  return testQueryClient
+    .getQueryData<SearchData>(queryKey)
+    ?.pages.map((page) => page.results);
+}
+
+describe('dropSearchEntitiesNowAndWhenLoaded', () => {
+  const thread = mockSearchResult('email', 'thread-1');
+  const doc = mockSearchResult('document', 'doc-1');
+
+  it('drops the entities now and again from a search that lands later', async () => {
+    seedSearchQuery(mockSearchCache([[thread, doc]]));
+    const search = loadSearch();
+
+    dropSearchEntitiesNowAndWhenLoaded(new Set(['thread-1']));
+    expect(getSearchQuery()!.pages[0].results).toEqual([doc]);
+
+    // Read before the drop, the response still lists the thread.
+    search.answer(mockSearchCache([[thread, doc]]));
+    await search.loaded;
+    expect(getSearchQuery()!.pages[0].results).toEqual([doc]);
+  });
+});
+
+describe('hideSearchEntities', () => {
+  const thread = mockSearchResult('email', 'thread-1');
+  const sameIdDoc = mockSearchResult('document', 'thread-1');
+  const doc = mockSearchResult('document', 'doc-1');
+
+  it('takes the entities out now and from a search that lands later, and puts each back', async () => {
+    seedSearchQuery(mockSearchCache([[doc, thread, sameIdDoc]]));
+    const search = loadSearch(loadingKey);
+
+    const hidden = hideSearchEntities(new Set(['thread-1']), 'email');
+    expect(searchResults(searchSeedKey)).toEqual([[doc, sameIdDoc]]);
+
+    // Read before the Trash, the response still lists the thread.
+    search.answer(mockSearchCache([[thread], [doc]]));
+    await search.loaded;
+    expect(searchResults(loadingKey)).toEqual([[], [doc]]);
+
+    hidden.restore();
+    expect(searchResults(searchSeedKey)).toEqual([[doc, thread, sameIdDoc]]);
+    expect(searchResults(loadingKey)).toEqual([[thread], [doc]]);
+  });
+
+  it('puts back the copy a search refetched during the Trash returned', async () => {
+    const refetched = { ...thread, is_read: false };
+    seedSearchQuery(mockSearchCache([[thread, doc]]));
+    const search = loadSearch();
+
+    const hidden = hideSearchEntities(new Set(['thread-1']), 'email');
+    search.answer(mockSearchCache([[doc, refetched]]));
+    await search.loaded;
+    expect(searchResults(searchSeedKey)).toEqual([[doc]]);
+
+    hidden.restore();
+    expect(searchResults(searchSeedKey)).toEqual([[doc, refetched]]);
+  });
+
+  it('reads again the searches it took them from, including one that landed later', async () => {
+    seedSearchQuery(mockSearchCache([[thread]]));
+    const search = loadSearch(loadingKey);
+    const hidden = hideSearchEntities(new Set(['thread-1']), 'email');
+    search.answer(mockSearchCache([[thread]]));
+    await search.loaded;
+
+    hidden.refresh();
+
+    expect(testQueryClient.getQueryState(searchSeedKey)?.isInvalidated).toBe(
+      true
+    );
+    expect(testQueryClient.getQueryState(loadingKey)?.isInvalidated).toBe(true);
+  });
+
+  it('leaves a search that lands after the restore as it is', async () => {
+    const search = loadSearch(loadingKey);
+
+    const hidden = hideSearchEntities(new Set(['thread-1']), 'email');
+    hidden.restore();
+
+    search.answer(mockSearchCache([[thread, doc]]));
+    await search.loaded;
+    expect(searchResults(loadingKey)).toEqual([[thread, doc]]);
+  });
+});
+
+describe('searchEntityRestorePoint', () => {
+  it('puts results a deletion dropped back where they were', () => {
+    const listed = [
+      [
+        mockSearchResult('document', 'doc-1'),
+        mockSearchResult('email', 'thread-1'),
+        mockSearchResult('email', 'thread-2'),
+      ],
+      [
+        mockSearchResult('email', 'thread-3'),
+        mockSearchResult('chat', 'chat-1'),
+      ],
+    ];
+    seedSearchQuery(mockSearchCache(listed));
+    const threads = new Set(['thread-1', 'thread-2', 'thread-3']);
+    const point = searchEntityRestorePoint(threads, 'email');
+
+    dropSearchEntities(threads);
+    expect(getSearchQuery()!.pages.map((page) => page.results)).toEqual([
+      [mockSearchResult('document', 'doc-1')],
+      [mockSearchResult('chat', 'chat-1')],
+    ]);
+
+    point.restore();
+    expect(getSearchQuery()!.pages.map((page) => page.results)).toEqual(listed);
+  });
+
+  it('leaves a search that still lists the results, or never did, as it is', () => {
+    seedSearchQuery(
+      mockSearchCache([
+        [
+          mockSearchResult('email', 'thread-1'),
+          mockSearchResult('document', 'thread-2'),
+        ],
+      ])
+    );
+    const point = searchEntityRestorePoint(
+      new Set(['thread-1', 'thread-2']),
+      'email'
+    );
+    const before = getSearchQuery();
+
+    point.restore();
+
+    expect(getSearchQuery()).toBe(before);
+  });
+
+  it('reads again only the searches that held the results', () => {
+    const otherKey = [...soupKeys.search._def, 'other'];
+    seedSearchQuery(mockSearchCache([[mockSearchResult('email', 'thread-1')]]));
+    testQueryClient.setQueryData(
+      otherKey,
+      mockSearchCache([[mockSearchResult('email', 'thread-9')]])
+    );
+    const point = searchEntityRestorePoint(new Set(['thread-1']), 'email');
+
+    point.refresh();
+
+    expect(testQueryClient.getQueryState(searchSeedKey)?.isInvalidated).toBe(
+      true
+    );
+    expect(testQueryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
   });
 });
 

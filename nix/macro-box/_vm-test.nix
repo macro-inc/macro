@@ -211,6 +211,7 @@ pkgs.testers.runNixOSTest {
     };
     systemd.services.macro-agent-browser-switch.environment = {
       BUSY_POLL_SECONDS = pkgs.lib.mkForce "1";
+      BUSY_DIRECT_LIMIT_SECONDS = pkgs.lib.mkForce "5";
       SWITCH_WAIT_SECONDS = pkgs.lib.mkForce "20";
     };
     systemd.services.macro-agent-browser-network-restart.serviceConfig.RestartSec = pkgs.lib.mkForce 5;
@@ -440,6 +441,28 @@ pkgs.testers.runNixOSTest {
           # parec's default fragment is about 2 s; ask for small ones.
           sound = agent.succeed(f"{on_desktop} sh -c 'timeout 5 ${pkgs.pulseaudio}/bin/parec -d @DEFAULT_MONITOR@ --raw --latency-msec=50 | head -c 4096 | wc -c' || true").strip()
           assert int(sound) == 4096, sound
+
+      with subtest("listening hears what plays on the desktop, and an idle desktop is silence"):
+          import base64, math, struct
+          pulse = "${pkgs.pulseaudio}/bin"
+          # The listening capability's capture (behavior/capabilities/listening/context.ts):
+          # the default sink's monitor as 16 kHz mono PCM16.
+          capture = f"{pulse}/parec --device=@DEFAULT_MONITOR@ --raw --format=s16le --rate=16000 --channels=1 --latency-msec=100"
+          def heard(seconds):
+              # Half a second in, so the stream has settled; 32000 bytes a second.
+              pcm = base64.b64decode(agent.succeed(f"{on_desktop} sh -c 'timeout {seconds + 3} {capture} | head -c {int((seconds + 0.5) * 32000)} | tail -c {seconds * 32000} | base64 -w0'"))
+              assert len(pcm) == seconds * 32000, len(pcm)
+              samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
+              return math.sqrt(sum(s * s for s in samples) / len(samples))
+          # Below the capability's silence gate (silenceRms, 200): no window goes to the model.
+          quiet = heard(1)
+          assert quiet < 200, quiet
+          tone = f"${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=6 -f s16le -ar 16000 -ac 1 - | {pulse}/pacat --raw --format=s16le --rate=16000 --channels=1"
+          agent.succeed(f"{on_desktop} sh -c '{tone}' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"{on_desktop} {pulse}/pactl list short sink-inputs | grep -q .")
+          # lavfi's sine is an eighth of full scale: RMS about 2900.
+          loud = heard(2)
+          assert loud > 1000, loud
 
       with subtest("while a person drives, the agent's input stops at its display's gate"):
           agent.wait_for_unit("macro-agent-xgate.service")
@@ -762,7 +785,7 @@ pkgs.testers.runNixOSTest {
           agent.fail("pgrep -x gost")
           agent.fail("test -e /run/macro-browser-net/forwarder.json")
 
-      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet"):
+      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet, or past its limit, for a moment between steps"):
           agent.succeed("runuser -u macro -- sh -c 'mkdir -p /run/macro-agent/browser-busy && touch /run/macro-agent/browser-busy/test-job'")
           direct = agent.succeed(invocation).strip()
           agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 3} /run/test-browser-network.json")
@@ -772,10 +795,15 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"[ $({renewals}) -ge {waiting + 2} ]")
           agent.succeed(f"[ $({invocation}) = {direct} ]")
           agent.succeed(f"{told} | grep -F 'renew ${proxyA} 3 fallback=None: kept'")
-          # The job ends: the browser switches.
-          agent.succeed("rm /run/macro-agent/browser-busy/test-job")
+          # Past the (shortened) direct limit, a step in flight still holds it.
+          agent.succeed(f"[ $({invocation}) = {direct} ]")
+          # The step ends and lingers: the browser switches between steps,
+          # though the linger is still fresh.
+          agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job.linger && rm /run/macro-agent/browser-busy/test-job'")
+          agent.wait_until_succeeds(f"{switcher} | grep -E '^browser network: the browser stayed busy for [0-9]+ s; switching between steps$'")
           agent.wait_until_succeeds(f"{switcher} | grep -Fx 'browser network: switching to residential'")
           browsing_residential(3128)
+          agent.succeed("rm /run/macro-agent/browser-busy/test-job.linger")
 
       with subtest("a pool that stops mid-session falls back to direct at once, busy or not; its report is kept until Macro takes it; it is tried again"):
           agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job'")

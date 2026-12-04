@@ -41,7 +41,8 @@ export function createCustomRecurrence(input: CustomRecurrenceInput) {
     description: createMemo(
       () =>
         formatRecurrenceDescription(
-          buildRecurrenceLines(input.value, input.allDay)
+          buildRecurrenceLines(input.value, input.allDay),
+          { start: input.start }
         ) ?? t('calendar.recurringEvent')
     ),
     interval: (value: number) => patch({ interval: value }),

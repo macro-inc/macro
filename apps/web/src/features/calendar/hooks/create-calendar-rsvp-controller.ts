@@ -1,3 +1,4 @@
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import { useRsvpCalendarEventMutation } from '@queries/calendar/mutations';
 import type { CalendarRsvpScope } from '@service-email/client';
 import { type Accessor, createSignal } from 'solid-js';
@@ -11,20 +12,25 @@ export type CalendarRsvpTarget = {
 };
 export type CalendarRsvpResponse = 'accepted' | 'tentative' | 'declined';
 
-/** Shared response/scope interaction; optimistic ownership lives in the mutation. */
+/**
+ * Shared response/scope interaction; optimistic ownership lives in the
+ * mutation. `english` keeps its messages English, for the email invitation
+ * card, which isn't translated yet.
+ */
 export function createCalendarRsvpController(
-  target: Accessor<CalendarRsvpTarget | undefined>
+  target: Accessor<CalendarRsvpTarget | undefined>,
+  options: { english?: boolean } = {}
 ) {
   const [pendingResponse, setPendingResponse] =
     createSignal<CalendarRsvpResponse>();
   const [scope, setScope] = createSignal<CalendarRsvpScope>('this_event');
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<'offline' | 'failed'>();
   const mutation = useRsvpCalendarEventMutation();
   const submit = (response: CalendarRsvpResponse, scope: CalendarRsvpScope) => {
     const event = target();
     if (!event) return;
     if (!navigator.onLine) {
-      setError('You are offline. Reconnect to send your response.');
+      setError('offline');
       return;
     }
     setError(undefined);
@@ -42,14 +48,21 @@ export function createCalendarRsvpController(
         occurrenceKey: scope === 'all' ? undefined : event.occurrenceKey,
       },
       {
-        onError: () =>
-          setError('Could not save your response. Please try again.'),
+        onError: () => setError('failed'),
       }
     );
   };
   return {
     pending: () => mutation.isPending,
-    error,
+    error: () => {
+      const failure = error();
+      if (!failure) return undefined;
+      return inEnglishWhen(options.english, () =>
+        failure === 'offline'
+          ? t('calendar.rsvpOffline')
+          : t('calendar.rsvpFailed')
+      );
+    },
     scope,
     setScope,
     scopeOpen: () => pendingResponse() !== undefined,

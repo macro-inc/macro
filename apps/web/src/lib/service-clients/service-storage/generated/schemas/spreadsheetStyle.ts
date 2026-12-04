@@ -4,7 +4,6 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-
 import type { SpreadsheetStyleBold } from './spreadsheetStyleBold';
 import type { SpreadsheetStyleBorderBottom } from './spreadsheetStyleBorderBottom';
 import type { SpreadsheetStyleBorderBottomColor } from './spreadsheetStyleBorderBottomColor';

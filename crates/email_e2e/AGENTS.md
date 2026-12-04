@@ -190,7 +190,14 @@ async fn new_mail_arrives_through_push() -> Result<(), Report> {
   categories): `stack.provider_labels(&inbox)` reads them and
   `stack.make_provider_label(&inbox, name)` makes one, through the
   provider's own API as another mail client would. See
-  `tests/journey_parity.rs`.
+  `tests/journey_parity.rs`. Gmail pushes read the labels only for a label
+  Macro lacks, and otherwise once in a five-minute window;
+  `stack.end_label_catalog_window(&inbox)` ends the window, so a rename or
+  deletion made in Gmail reaches Macro with the next push, and forgets the
+  label ids a read found Gmail no longer lists.
+  `stack.gmail().unlist_label(email, id)` takes a label out of Gmail's list
+  but leaves its id on the messages carrying it, as Gmail does for some
+  labels deleted long ago.
 - Linking Gmail the way signing in with Google does:
   `user.link_gmail_through_sign_in()`, after `stack.gmail().add_mailbox`
   with the `scopes` the grant should hold. Macro asks the emulator's
@@ -418,9 +425,12 @@ shared with the web app's suite) and backend entry points second.
 - The default nextest profile leaves this package out; a bare `cargo test -p
   email_e2e` runs it but needs the servers and the built binaries.
 - The services' provider retries follow production timings: a queue message
-  that fails is redelivered after its 60 s visibility timeout, and Outlook
-  backs a mailbox off for `Retry-After` (30 s without one). Give faults a
-  short `Retry-After` and expect Gmail fault scenarios to take about a minute.
+  that fails is redelivered after its 60 s visibility timeout, except a Gmail
+  label write Gmail refuses or can't serve, which comes back after its
+  backoff (from about a second, doubling to a minute), and Outlook backs a
+  mailbox off for `Retry-After` (30 s without one). Give faults a short
+  `Retry-After` and expect other Gmail fault scenarios to take about a
+  minute.
 - Add to the harness's public surface; do not change or remove what
   scenarios already use.
 - Linking goes through `in_progress_user_link` and `POST /email/init`, not

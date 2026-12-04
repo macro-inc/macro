@@ -6,6 +6,7 @@
  */
 import type {
   AgentApiKey,
+  AgentSetupParams,
   AgentSetupResponse,
   AgentVoice,
   AiBillingErrorBody,
@@ -3790,18 +3791,33 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Signs this device out and tries to end the user's single sign-on sessions
+ * It needs no valid access token. A client usually signs out after its access
+token expired, and requiring one left both cookies, with a refresh token
+that still worked, on the device. The cookies are always cleared. The SSO
+sessions end only for the FusionAuth user an access token FusionAuth issued
+for this application names, expired or not: anyone can send a cookie, but
+only FusionAuth can sign one. A browser request from a page outside
+Macro's origins is refused.
+ * @summary Signs this device out and tries to end the user's single sign-on sessions.
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
   status: 200;
 };
 
+export type logoutResponse403 = {
+  data: void;
+  status: 403;
+};
+
 export type logoutResponseSuccess = logoutResponse200 & {
   headers: Headers;
 };
+export type logoutResponseError = logoutResponse403 & {
+  headers: Headers;
+};
 
-export type logoutResponse = logoutResponseSuccess;
+export type logoutResponse = logoutResponseSuccess | logoutResponseError;
 
 export const getLogoutUrl = () => {
   return `/logout`;
@@ -6938,6 +6954,93 @@ export const createTeamAgent = async (
 };
 
 /**
+ * @summary The calling agent changes its own name, picture (a drawn portrait's look
+or an uploaded image) or job description, with its own credential; each
+is checked as at invite, and the change shows wherever Macro shows the
+agent, as an admin's edit does. Only its own record: 404 for an account
+that isn't an agent of its team. Answers with the agent as the list shows
+it.
+ */
+export type updateOwnTeamAgentResponse200 = {
+  data: TeamAgent;
+  status: 200;
+};
+
+export type updateOwnTeamAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateOwnTeamAgentResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type updateOwnTeamAgentResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateOwnTeamAgentResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateOwnTeamAgentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateOwnTeamAgentResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type updateOwnTeamAgentResponseSuccess =
+  updateOwnTeamAgentResponse200 & {
+    headers: Headers;
+  };
+export type updateOwnTeamAgentResponseError = (
+  | updateOwnTeamAgentResponse400
+  | updateOwnTeamAgentResponse401
+  | updateOwnTeamAgentResponse403
+  | updateOwnTeamAgentResponse404
+  | updateOwnTeamAgentResponse500
+  | updateOwnTeamAgentResponse502
+) & {
+  headers: Headers;
+};
+
+export type updateOwnTeamAgentResponse =
+  | updateOwnTeamAgentResponseSuccess
+  | updateOwnTeamAgentResponseError;
+
+export const getUpdateOwnTeamAgentUrl = () => {
+  return `/team_agents/me`;
+};
+
+export const updateOwnTeamAgent = async (
+  updateTeamAgent: UpdateTeamAgent,
+  options?: RequestInit
+): Promise<updateOwnTeamAgentResponse> => {
+  const res = await fetch(getUpdateOwnTeamAgentUrl(), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateTeamAgent),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateOwnTeamAgentResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateOwnTeamAgentResponse;
+};
+
+/**
  * @summary The calling agent reports that it is online, with its own credential.
 The first report makes it `running` and tells its inviter it is ready;
 later ones change nothing. 404 for an account that isn't an agent of its
@@ -7858,8 +7961,9 @@ export const setTeamAgentVoice = async (
 };
 
 /**
- * Safe to repeat until the agent confirms it saved the token: a reload replaces
-the key, and a failed join stays pending for the next attempt.
+ * Safe to repeat until the agent confirms it saved the token: a repeat keeps
+the token already issued (the agent may be using it) unless `rotate` asks
+for a new one, and a failed join stays pending for the next attempt.
  * @summary Finishes an agent's signup: joins the team that invited it and mints its
 SDK token.
  */
@@ -7904,14 +8008,27 @@ export type agentSetupResponse =
   | agentSetupResponseSuccess
   | agentSetupResponseError;
 
-export const getAgentSetupUrl = () => {
-  return `/user/agent_setup`;
+export const getAgentSetupUrl = (params?: AgentSetupParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/user/agent_setup?${stringifiedParams}`
+    : `/user/agent_setup`;
 };
 
 export const agentSetup = async (
+  params?: AgentSetupParams,
   options?: RequestInit
 ): Promise<agentSetupResponse> => {
-  const res = await fetch(getAgentSetupUrl(), {
+  const res = await fetch(getAgentSetupUrl(params), {
     ...options,
     method: 'POST',
   });

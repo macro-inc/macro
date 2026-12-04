@@ -231,7 +231,10 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
         TrackerError::Upstream { status, .. } if status >= 500 => AttioError::Outage { status },
         // The shared transport keeps no provider text past a refusal, so
         // only a 403's code (above) is known.
-        TrackerError::Upstream { status, .. } => AttioError::Upstream { status, code: None },
+        // Google's refused-value answer; Attio never gives it.
+        TrackerError::Upstream { status, .. } | TrackerError::InvalidValue { status, .. } => {
+            AttioError::Upstream { status, code: None }
+        }
         TrackerError::Decode(_) => {
             AttioError::Decode(format!("Attio's {} answer is not JSON", read.name()))
         }

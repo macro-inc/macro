@@ -56,8 +56,15 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - A teammate DM's header, split title and composer placeholder read the
   teammate's name through `useConversationName` (the team's agents cache,
   which a rename updates), not the channel directory's DM name.
-- Nothing pushes the teammate's new tasks: the Tasks pane re-reads its list
-  when the teammate's activity changes and every minute while shown.
+- The Tasks pane passes `hideTaskAssignees` and `hideTaskProject`: every
+  task in it is the teammate's, and at the pane's width those columns left
+  the title a few letters.
+- The Tasks pane reads its list again on the gateway's
+  `team_agent_tasks_changed` for its teammate (`useTeamAgentTasksChanged`,
+  `lib/queries/team-agents/activity.ts`), which agent_harness_service sends
+  to the DM's viewers when a task assigned to the teammate changes. It has
+  no poll: a push missed while the socket was down shows on the next change
+  or the next time the pane opens.
 - The portrait editor opens on `TeamAgent.portrait` (the look the picture was
   drawn from); saving a drawn face sends it with `avatarUrl`, an upload sends
   `portrait: null`.
@@ -67,13 +74,32 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `draft` (no `teammate`): `teammateSubject` is then the draft, and
   `TeammateSidebarBody` shows its face, role and "Not added yet", with no
   panes until the agent exists.
-- In a teammate DM the floating Work panel (`DmWorkProvider disabled`) is off;
-  the sidebar replaces it.
 - In a teammate DM the header's account manager button and the in-chat
   account manager cards are off (`useTeammateSidebar()?.teammate()`); the
   Access pane's row replaces them.
-- Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
-  agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- Costs is an owner/admin read through `/team_agents/{agent}/costs`; Mail
+  reads GraphQL through the normalized cache (`lib/queries/team-agents/mail.ts`:
+  `teamAgentMailbox(agentId)` with a page of rows, no bodies, and
+  `teamAgentMailMessage(id)` with the bodies, opened by the row's GraphQL
+  `id`, not the provider's). The server answers `null` to anyone but the
+  team's owner and admins, which the pane shows as admins only. Agents still
+  only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- Mail has no poll. Only a mailbox without an address is read again (every
+  5 s while it is being set up, 30 s after a failed attempt). Changes arrive
+  through `teamAgentMailUpdates`, opened before the mailbox's first read: a
+  shown message updates in the cache, a deletion removes its record (the page
+  holding it reads again), and a message the list does not show reads the
+  first page again. The server replays nothing, so a reopened subscription
+  (backing off 0, 1, 3, 10, 30 s) reads every loaded page again; `NOT_FOUND`
+  (the viewer lost access) stops it.
+- An opened message's body is `components/mail-body.tsx` (`MailBody`), which
+  takes a plain `MailBodyContent` (`html`, `replylessHtml`, `text`) and knows
+  nothing of the read; `mail-pane.tsx`'s `mailBody` is the one place a
+  `TeamAgentMail` (`lib/queries/team-agents/mail-model.ts`) becomes it. HTML goes only through
+  `@macro-inc/email-renderer` with `remote: 'block'` (`core/mail-body.ts`):
+  agent mail is untrusted, and no Show images override exists. Inline
+  (`cid:`) images are removed, since nothing here resolves them through an
+  authenticated path.
 
 ## Checks
 

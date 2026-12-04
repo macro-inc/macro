@@ -1016,6 +1016,38 @@ struct NoPullRequestRows;
 impl GithubPullRequestRepository for NoPullRequestRows {
     type Err = std::convert::Infallible;
 
+    async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
+        Ok(Box::new(()))
+    }
+
+    async fn stored_stack(
+        &self,
+        _key: &str,
+    ) -> Result<Option<github_pull_requests::domain::models::CodeReviewStack>, Self::Err> {
+        Ok(None)
+    }
+
+    async fn stored_stacks(
+        &self,
+        _repository_id: i64,
+        _keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<
+            String,
+            Option<github_pull_requests::domain::models::CodeReviewStack>,
+        >,
+        Self::Err,
+    > {
+        Ok(Default::default())
+    }
+
+    async fn update_stacks(
+        &self,
+        _repository_id: i64,
+        _updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        Ok(Default::default())
+    }
     async fn stack_pr_ids(
         &self,
         _keys: &[String],

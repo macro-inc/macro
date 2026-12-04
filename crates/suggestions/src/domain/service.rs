@@ -247,6 +247,48 @@ where
         without
     }
 
+    /// Mark whether each reply suggestion's draft is still an unsent draft in
+    /// the person's own inboxes. One they deleted or sent keeps its link,
+    /// which tells a session not to write another, but its card no longer
+    /// offers it. A failed read leaves them unmarked: how many are.
+    async fn mark_unsent_drafts<'a>(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        suggestions: impl IntoIterator<Item = &'a mut Suggestion>,
+    ) -> usize {
+        let drafts: Vec<(Option<Uuid>, &mut Option<bool>)> = suggestions
+            .into_iter()
+            .filter_map(|suggestion| match &mut suggestion.kind {
+                SuggestionKind::Entity {
+                    draft: Some(draft), ..
+                } => Some((
+                    draft
+                        .target
+                        .part_id
+                        .as_deref()
+                        .and_then(|part| Uuid::parse_str(part).ok()),
+                    &mut draft.unsent,
+                )),
+                _ => None,
+            })
+            .collect();
+        if drafts.is_empty() {
+            return 0;
+        }
+        let ids: Vec<Uuid> = drafts.iter().filter_map(|(id, _)| *id).collect();
+        let unsent = match self.drafts.unsent_email_drafts(user, &ids).await {
+            Ok(unsent) => unsent,
+            Err(error) => {
+                tracing::warn!(?error, "could not read reply suggestions' drafts");
+                return drafts.len();
+            }
+        };
+        for (id, marked) in drafts {
+            *marked = Some(id.is_some_and(|id| unsent.contains(&id)));
+        }
+        0
+    }
+
     /// Move `suggestion` from one of `from` to `to` if it is still as `accept`
     /// says the caller saw it; when it changed, the suggestion as it is now.
     async fn move_as_shown(
@@ -613,6 +655,7 @@ where
         suggestions.new = tracing::field::Empty,
         suggestions.topics = tracing::field::Empty,
         suggestions.routines_unread = tracing::field::Empty,
+        suggestions.drafts_unread = tracing::field::Empty,
     ), err)]
     async fn feed(
         &self,
@@ -684,6 +727,13 @@ where
             )
             .await;
         span.record("suggestions.routines_unread", routines_unread);
+        let drafts_unread = self
+            .mark_unsent_drafts(
+                user,
+                suggestions.iter_mut().chain(done.iter_mut().flatten()),
+            )
+            .await;
+        span.record("suggestions.drafts_unread", drafts_unread);
         Ok(SuggestionFeed {
             suggestions,
             done,
@@ -1587,7 +1637,8 @@ where
         match &draft {
             None => problems.push(
                 "`emailDraftId` names no unsent draft in the user's own inboxes; write the reply \
-                 with `macro.email.createDraft` first, and never send it"
+                 with `macro.email.createDraft` first, only in an inbox whose `isOwn()` is true, \
+                 and never send it"
                     .to_owned(),
             ),
             Some(draft) if !check::draft_is_about(draft, &existing.about) => problems.push(

@@ -36,7 +36,7 @@ export const shouldPost = (
 /** What the agent's process says when a run ended without its final word. */
 export const fallbackText = (
   label: string,
-  ending: Exclude<RunOutcome, 'blocked' | 'paused'>
+  ending: Exclude<RunOutcome, 'blocked' | 'paused' | 'cancelled'>
 ): string => {
   const why = {
     done: 'I stopped before finishing',
@@ -105,7 +105,7 @@ export const runRequest = (digest: Digest): string => {
     const answer = digest.answers.at(-1);
     if (answer !== undefined && digest.asker !== undefined)
       lines.push(
-        `Your blocker was answered: read message ${answer.messageId} in channel ${digest.asker.channelId}, then continue.`
+        `Your blocker was answered: read message ${answer.messageId} in channel ${digest.asker.channelId}, then continue. If it is about something else, your blocker still stands: report it again word for word, which isn't posted a second time, and end the run.`
       );
   }
   return lines.join('\n');

@@ -243,7 +243,7 @@ function BookingLinksContent() {
                   <ViewSidebar.Icon>
                     <PlusIcon class="size-3.5" />
                   </ViewSidebar.Icon>
-                  {t('calendar.connectCalendar')}
+                  {t('calendar.bookingLinksConnectCalendar')}
                 </ViewSidebar.Item>
               </Match>
               <Match when={profile() && links().length === 0}>

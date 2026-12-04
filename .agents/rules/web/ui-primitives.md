@@ -68,6 +68,9 @@ Applies to `apps/web/src/components/ui`, including ports from shadcn-solid.
 - Keep Tooltip's assembled and compound APIs on the same implementation and
   clean up closed or detached popups. Do not add document-wide mutation observers
   to track individual triggers.
+- A tooltip its owner holds open (`open`) still hides on Escape, until the
+  owner lets go: its layer takes every Escape while shown, so a held tooltip
+  that ignored it would keep a dialog around it from closing.
 - Keep materials in `src/index.css`; JavaScript only derives accent text contrast
   and the corresponding state-mix direction. Reset runtime material assignments
   at theme boundaries so previews resolve their own palette. Do not persist

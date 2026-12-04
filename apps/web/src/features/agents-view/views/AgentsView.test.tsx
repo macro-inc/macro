@@ -1150,6 +1150,32 @@ it.each(['agents', 'agents-archive', 'routines'])(
   }
 );
 
+it.each([false, true])(
+  'opens the composer from the Agents page, which shares its location (touch=%s)',
+  (touch) => {
+    state.touch = touch;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: {
+        type: 'component',
+        id: 'agents',
+        params: { agentPage: 'agents' },
+      },
+    });
+    state.entry.current = entry;
+    // As the split router does, a navigation to the location already shown
+    // that hands over no params changes nothing.
+    state.replace.current = (next) => {
+      if (next.id === entry().content.id && next.params === undefined) return;
+      setEntry({ content: next });
+    };
+    render(() => <AgentsView />);
+    expect(screen.getByText('Agent creation: none')).toBeTruthy();
+    fireEvent.click(row('Conversations'));
+    expect(screen.queryByText('Agent creation: none')).toBeNull();
+    expect(entry().content.params?.agentPage).toBeUndefined();
+  }
+);
+
 it.each([
   ['Roster', 'agents'],
   ['Routines', 'routines'],

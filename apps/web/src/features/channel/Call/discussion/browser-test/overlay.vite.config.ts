@@ -30,13 +30,7 @@ export default defineConfig(async (env) => {
           if (!importer) return;
           if (
             importer.includes('/features/channel/Call/') &&
-            /(?:^|\/)CallContext$/.test(id)
-          )
-            return mock;
-          if (
-            importer.endsWith('/agent-work/views/call-work.tsx') &&
-            (id === '@app/lib/analytics/posthog' ||
-              id === '@service-storage/graphql-soup')
+            /(?:^|\/)(CallContext|use-toggle-share-with-team)$/.test(id)
           )
             return mock;
         },

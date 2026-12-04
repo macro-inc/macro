@@ -120,6 +120,11 @@ export default {
   filter: 'Filter notifications',
   filters: 'Notification filters',
   resetFilters: 'Reset filters',
+  selectAll: 'Select all',
+  selectNone: 'None',
+  only: 'Only',
+  selectOnly: 'Select only {{category}}',
+  showNotifications: 'Show notifications',
   status: 'Status',
   statusUnread: 'Unread',
   statusAll: 'All',
@@ -134,4 +139,14 @@ export default {
   categoryCalendar: 'Calendar',
   categoryAccess: 'Access requests',
   categoryAgents: 'Agents',
+
+  // Asking to turn on desktop notifications
+  promptTitle: 'Enable notifications',
+  promptContent:
+    'Get notified about new messages, mentions, comments, and emails.',
+  promptAction: 'Enable',
+  promptNotNow: 'Not now',
+  blocked: 'Allow notification permissions, then try again.',
+  blockedMac:
+    'Open System Settings → Notifications → Macro and turn on Allow notifications.',
 };

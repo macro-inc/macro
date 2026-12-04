@@ -34,7 +34,7 @@ type EntryListProps = {
   actions?: (entry: TimeEntryFieldsFragment) => JSX.Element;
 };
 
-function dayLabel(day: string, today: string): string {
+export function dayLabel(day: string, today: string): string {
   const name = dayName(day, today);
   if (name.kind === 'today') return t('timeTracking.today');
   if (name.kind === 'yesterday') return t('timeTracking.yesterday');

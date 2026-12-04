@@ -155,7 +155,7 @@ the same messages.
 
 The image's launcher clones this repository into `AGENT_WORKSPACE`, places
 `@macro-inc/teammate`, `@macro-inc/muppet`, `@macro-inc/sdk`,
-`@macro-inc/observability` and the packages the teammate package's
+`@macro-inc/observability`, `@macro-inc/agent-portrait` and the packages the teammate package's
 `bun.lock` locks in `node_modules`, and runs `bun cli.ts run` as the
 agent's service.
 
@@ -197,7 +197,10 @@ healthy-boot marker moves is a failed boot (78 too, unless the boot was
 already on the last good HEAD: then the enrollment, not the code, is wrong),
 and three in a row roll the workspace back to the last good HEAD, recorded as
 a commit so it stays rolled back. Any stop of last-good's code starts the
-count again. A lock that differs from the image's is adopted unless the
+count again. Library patches (`patches/`) are laid over the image's packages
+on every boot; after a boot that came up unhealthy with a patch applied, the
+next runs with every patch off (until the code or the patches change), and
+only a failure of that one counts on toward the rollback. A lock that differs from the image's is adopted unless the
 agent changed `package.json`.
 
 The hosted launcher optionally preloads a maintenance bridge. The starter

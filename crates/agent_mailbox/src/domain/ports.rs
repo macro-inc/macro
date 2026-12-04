@@ -6,10 +6,10 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
-    MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox, ProviderMailboxId,
-    ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox, QueueEntry,
-    ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord, SendReservation,
-    SentMessage, WakeArrival,
+    MailboxAddress, MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox,
+    ProviderMailboxId, ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox,
+    QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord,
+    SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -386,6 +386,16 @@ pub trait MailEvents: Send + Sync + 'static {
     fn received(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
+/// Tells live views of an agent's mailbox (its team admins', in the web app)
+/// which index entries changed. A hint with ids only: it is not retried, and
+/// readers read the mailbox again whenever they resubscribe.
+pub trait MailChanges: Send + Sync + 'static {
+    /// The index entries `messages` of `agent`'s mailbox were created,
+    /// changed or removed. Never fails or delays the change it follows;
+    /// an adapter logs what it could not publish.
+    fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]);
+}
+
 /// Wakes an agent teammate's computer if it is hibernated. Never waits for
 /// the agent to connect.
 pub trait AgentWakes: Send + Sync + 'static {
@@ -404,4 +414,18 @@ pub trait MailboxInventory: Send + Sync + 'static {
     /// Every mailbox the provider account holds, all environments' alike.
     fn mailboxes(&self)
     -> impl Future<Output = Result<Vec<ProviderMailbox>, ProviderError>> + Send;
+}
+
+/// The addresses of agents' mailboxes, for showing an agent teammate's email
+/// beside its name.
+pub trait MailboxAddresses: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The address of each of `agents`' ready mailboxes. An agent whose
+    /// mailbox is not made yet, or not ready, is left out.
+    fn ready_addresses(
+        &self,
+        agents: &[MacroUserIdStr<'_>],
+    ) -> impl Future<Output = Result<Vec<MailboxAddress>, Self::Err>> + Send;
 }

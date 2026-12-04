@@ -28,9 +28,7 @@ export async function invalidateActivePrGithubQueries(
   const queries = client.getQueryCache().findAll({
     queryKey: prMergeabilityQueryKey(id).slice(0, 1),
     predicate: ({ queryKey }) =>
-      queryKey[1] === 'mergeability' ||
-      queryKey[1] === 'merge-options' ||
-      (sourceContext && queryKey[1] === 'source-context'),
+      queryKey[1] === 'mergeability' || queryKey[1] === 'merge-options',
   });
   const anchor = queries.find(
     ({ queryKey }) =>

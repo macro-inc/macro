@@ -56,8 +56,10 @@ export function usePrDetail(
   );
   const mergeOptions = () =>
     queryReadyGate(mergeOptionsQuery) ? mergeOptionsQuery.data : undefined;
-  const sourceContextQuery = usePrSourceContextQuery(foreignEntityId, () =>
-    options.sourceContext?.() ? data()?.prRef : undefined
+  // Identity links use the record ID directly; stored stack data arrives in Soup.
+  const sourceContextQuery = usePrSourceContextQuery(
+    foreignEntityId,
+    () => options.sourceContext?.() ?? false
   );
   const sourceContext = () =>
     queryReadyGate(sourceContextQuery) ? sourceContextQuery.data : undefined;
@@ -77,7 +79,7 @@ export function usePrDetail(
     sourceContext,
     sourceContextError: () => sourceContextQuery.error,
     retrySourceContext: async () => {
-      if (!options.sourceContext?.() || !data()) return;
+      if (!options.sourceContext?.() || !foreignEntityId()) return;
       await sourceContextQuery.refetch();
     },
   };

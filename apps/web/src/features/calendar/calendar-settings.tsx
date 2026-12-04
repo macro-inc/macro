@@ -164,6 +164,7 @@ function CalendarSettingsContent() {
       <TurnOffCalendarDialog
         target={disconnect()}
         onClose={() => setDisconnect(null)}
+        english
       />
     </>
   );

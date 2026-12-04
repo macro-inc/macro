@@ -24,10 +24,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchGithubPullRequestMergeOptions } from './github-pull-requests';
 import { prAutoMergeMutationOptions } from './pr-auto-merge';
 import { invalidateActivePrGithubQueries } from './pr-detail-sync';
-import {
-  prSourceContextQueryKey,
-  prSourceContextQueryOptions,
-} from './pr-source-context';
+import { prSourceContextQueryOptions } from './pr-source-context';
 
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: (block: unknown) => String(block),
@@ -375,8 +372,8 @@ describe('PR gateway updates', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     unsubscribe();
   });
-  it.each([prMergeabilityQueryKey, prSourceContextQueryKey])(
-    'refreshes related live queries when a previously unknown stack member changes',
+  it.each([prMergeabilityQueryKey, prMergeOptionsQueryKey])(
+    'refreshes related live reads and identity context on repository pushes',
     async (key) => {
       const relatedKey = [...key('related'), 'owner', 'repo', 11];
       const inactiveKey = [
@@ -392,6 +389,17 @@ describe('PR gateway updates', () => {
         11,
       ];
       const relatedRead = vi.fn(async () => 'mergeable');
+      const identityKey = prSourceContextQueryOptions('related', true, {
+        ...account,
+      }).queryKey;
+      const identityRead = vi.fn(async () => ({ linkedMacroUsers: {} }));
+      queryClient.setQueryData(identityKey, { linkedMacroUsers: {} });
+      const identity = new QueryObserver(queryClient, {
+        queryKey: identityKey,
+        queryFn: identityRead,
+        staleTime: Infinity,
+      });
+      const stopIdentity = identity.subscribe(() => {});
       const unrelatedRead = vi.fn(async () => 'mergeable');
       queryClient.setQueryData(relatedKey, 'unknown');
       queryClient.setQueryData(inactiveKey, { autoMerge: null });
@@ -412,6 +420,7 @@ describe('PR gateway updates', () => {
         await handlePullRequestUpdated(entity);
         expect(relatedRead).toHaveBeenCalledOnce();
         expect(unrelatedRead).not.toHaveBeenCalled();
+        expect(identityRead).toHaveBeenCalledOnce();
         expect(queryClient.getQueryState(inactiveKey)?.isInvalidated).toBe(
           true
         );
@@ -423,6 +432,8 @@ describe('PR gateway updates', () => {
         stopOther();
         first.destroy();
         other.destroy();
+        stopIdentity();
+        identity.destroy();
       }
     }
   );
@@ -993,26 +1004,41 @@ describe('PR source context cache ownership', () => {
     labels: [],
     requestedReviewerGithubUserIds: [],
     reviews: [],
+    stack: {
+      id: 'rest-stack',
+      source: 'provider_native',
+      position: 1,
+      items: [
+        {
+          providerId: 'PR_12',
+          macroPrId: entity.id,
+          number: 12,
+          title: 'REST stack must not replace Soup',
+          status: 'closed',
+          url: 'https://github.com/owner/repo/pull/12',
+        },
+      ],
+    },
     linkedMacroUsers: { '7': 'viewer' },
   } satisfies StoredGithubPullRequest;
 
-  it('caches only source-authorized context, never a second PR record', async () => {
+  it('fetches identity links by record id without awaiting a Soup PR reference or caching a stack', async () => {
     const read = vi
       .spyOn(storageServiceClient, 'getGithubPullRequest')
       .mockResolvedValue(ok(response));
     try {
-      const options = prSourceContextQueryOptions(entity.id, reference, {
+      const options = prSourceContextQueryOptions(entity.id, true, {
         ...account,
       });
       const result = await queryClient.fetchQuery(options);
       expect(result).toEqual({
-        stack: undefined,
         linkedMacroUsers: { '7': 'viewer' },
       });
       expect(queryClient.getQueryData(options.queryKey)).toEqual(result);
       expect(result).not.toHaveProperty('title');
       expect(result).not.toHaveProperty('status');
       expect(result).not.toHaveProperty('comments');
+      expect(result).not.toHaveProperty('stack');
       expect(read).toHaveBeenCalledExactlyOnceWith({ id: entity.id });
     } finally {
       read.mockRestore();
@@ -1026,11 +1052,10 @@ describe('PR source context cache ownership', () => {
       .mockResolvedValueOnce(ok(response));
     try {
       const result = await queryClient.fetchQuery({
-        ...prSourceContextQueryOptions(entity.id, reference, { ...account }),
+        ...prSourceContextQueryOptions(entity.id, true, { ...account }),
         retryDelay: 0,
       });
       expect(result).toEqual({
-        stack: undefined,
         linkedMacroUsers: { '7': 'viewer' },
       });
       expect(read).toHaveBeenCalledTimes(2);
@@ -1054,7 +1079,7 @@ describe('PR source context cache ownership', () => {
       .spyOn(storageServiceClient, 'getGithubPullRequest')
       .mockReturnValue(pending);
     try {
-      const options = prSourceContextQueryOptions(entity.id, reference, {
+      const options = prSourceContextQueryOptions(entity.id, true, {
         ...account,
       });
       const request = queryClient.fetchQuery(options);
@@ -1063,8 +1088,7 @@ describe('PR source context cache ownership', () => {
       await expect(request).rejects.toThrow('Query account changed');
       expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
       expect(
-        prSourceContextQueryOptions(entity.id, reference, { ...account })
-          .queryKey
+        prSourceContextQueryOptions(entity.id, true, { ...account }).queryKey
       ).not.toEqual(options.queryKey);
     } finally {
       read.mockRestore();

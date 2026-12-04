@@ -1,5 +1,6 @@
 import { parseLocalDate } from '@core/util/local-date';
 import { addDays, startOfDay, startOfWeek } from 'date-fns';
+import { compareDueFlags } from '../core/calendar-task';
 import type { CalendarEvent, CalendarWeekStart } from '../types';
 
 const AGENDA_WINDOW_DAYS = 14;
@@ -83,6 +84,7 @@ export function agendaEventsByDay<T extends AgendaEvent>(
     day.events.sort(
       (a, b) =>
         Number(b.allDay) - Number(a.allDay) ||
+        compareDueFlags(a, b) ||
         Date.parse(a.start) - Date.parse(b.start) ||
         a.id.localeCompare(b.id)
     );

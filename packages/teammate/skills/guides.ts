@@ -39,6 +39,15 @@ export const guides: readonly Guide[] = [
     origin: 'macro',
     license: 'AGPL-3.0',
   },
+  {
+    name: 'patch-library',
+    useWhen:
+      'Use when a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet, or another installed package) blocks you and you know the line that is wrong: patch it with patchLibrary, recordPatch and land.',
+    never:
+      'Never for your own code (change it in a worktree and land it), and never to change the guards, credentials, redaction, budget enforcement, the vault or patching itself.',
+    origin: 'macro',
+    license: 'AGPL-3.0',
+  },
 ];
 
 /** The file a guide's instructions are in. */

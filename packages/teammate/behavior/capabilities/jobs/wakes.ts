@@ -28,7 +28,7 @@ export type Ended = {
     readonly path: string;
   };
   readonly jobId?: string;
-  readonly outcome: 'done' | 'failed' | 'timed_out';
+  readonly outcome: 'done' | 'failed' | 'timed_out' | 'cancelled';
   /** Why a failed wake failed; `error` is a wake that threw. */
   readonly reason?:
     | 'budget'
@@ -59,7 +59,7 @@ export const WakeLine = z.object({
   kind: WakeKind,
   event: z.string(),
   jobId: z.string().optional(),
-  outcome: z.enum(['done', 'failed', 'timed_out']),
+  outcome: z.enum(['done', 'failed', 'timed_out', 'cancelled']),
   reason: z
     .enum(['budget', 'turns', 'provider_error', 'no_reply', 'error'])
     .optional(),

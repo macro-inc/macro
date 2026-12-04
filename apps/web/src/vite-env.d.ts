@@ -23,6 +23,7 @@ interface ImportMetaEnv {
   /** `true` logs each `perfMark` as a `[perf]` console line. */
   readonly VITE_PERF_LOG?: string;
   readonly VITE_ENABLE_TASK_TEMPLATES?: string;
+  readonly VITE_ENABLE_GOOGLE_DRIVE_IMPORT?: string;
   readonly VITE_ENABLE_TASK_START_DATE?: string;
   readonly VITE_ENABLE_TIME_TRACKING?: string;
   readonly VITE_ENABLE_ATTIO_IMPORT?: string;
@@ -38,6 +39,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_SUGGESTIONS?: string;
   readonly VITE_ENABLE_CHAT_SIDEBAR_SECTIONS?: string;
   readonly VITE_ENABLE_CHANNEL_NOTIFICATION_SETTINGS?: string;
+  readonly VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS?: string;
   readonly VITE_ENABLE_CHAT_SIDEBAR_SECTION_RESIZE?: string;
   readonly VITE_ENABLE_CHANNEL_NOTIFICATION_GUTTER?: string;
   readonly VITE_DISABLE_BROWSER_TURSO_CACHE?: string;
@@ -45,6 +47,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_CONTACT_LISTS?: string;
   readonly VITE_ENABLE_WHATSAPP_LINKED?: string;
   readonly VITE_ENABLE_CLICKUP_IMPORT?: string;
+  readonly VITE_ENABLE_WHOLE_DAY_DATES?: string;
   readonly VITE_ENABLE_ASANA_IMPORT?: string;
   readonly VITE_ENABLE_IOS_APP_REVIEW_PROMPT?: string;
 }

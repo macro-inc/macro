@@ -140,6 +140,70 @@ for (const device of DEVICES) {
       await expect(dialog).toContainText('Imani O. goes away.');
     });
 
+    test('people with one name are told apart by address in the review and once merged', async ({
+      page,
+    }) => {
+      await open(page, 'kind=contact&namesakes=1');
+      const dialog = page.getByRole('dialog');
+      // Both cards read Imani Oduya; the address tells them apart.
+      await reviewKeeping(page, device, 'imani@northwind.example');
+      await expect(dialog).toContainText(
+        'Imani Oduya (imani.o@home.example) goes away. Links to them open Imani Oduya (imani@northwind.example).'
+      );
+      // The dropped title names whose it was; its address wraps in the
+      // column instead of running past it.
+      const conflicts = dialog.locator('[data-merge-conflicts]');
+      const owner = conflicts.getByText('Imani Oduya (imani.o@home.example)');
+      await expect(owner).toBeVisible();
+      expect(
+        await conflicts.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth
+        ),
+        'the values table does not scroll sideways'
+      ).toBe(true);
+      const cell = await owner.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const column = element.closest('span.min-w-0')!.getBoundingClientRect();
+        return { right: box.right, columnRight: column.right };
+      });
+      expect(cell.right).toBeLessThanOrEqual(cell.columnRight + 0.5);
+      await page.screenshot({
+        path: test.info().outputPath('namesakes-review.png'),
+      });
+      await press(
+        device,
+        dialog.getByRole('button', { name: 'Merge 2 people' })
+      );
+      await expect(dialog).toBeHidden();
+      await expect(page.getByLabel('Merged')).toHaveText(
+        'Imani Oduya (imani.o@home.example) into Imani Oduya (imani@northwind.example)'
+      );
+      await expect(page.getByLabel('Announced')).toHaveText(
+        'Imani Oduya (imani.o@home.example) is merged into Imani Oduya (imani@northwind.example).'
+      );
+    });
+
+    test('companies told apart in the review name the people they share the same way', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&people=1&namesakes=1');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+      const imani = dialog.getByRole('radiogroup', {
+        name: 'Person to keep for imani@northwind.example',
+      });
+      await expect(
+        imani.getByRole('radio', {
+          name: /Imani Oduya in Northwind Ceramics \(northwind\.example\)/,
+        })
+      ).toBeChecked();
+      await expect(
+        dialog.locator('label', {
+          hasText: 'Samuel Reyes in Northwind Ltd (northwind-ltd.example)',
+        })
+      ).toBeVisible();
+    });
+
     test('a refused review keeps its message, with Close and no Try again', async ({
       page,
     }) => {

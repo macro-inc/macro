@@ -254,6 +254,25 @@ function TouchGroupedDemo() {
   );
 }
 // #endregion
+
+// #region demo:ink
+function InkDemo() {
+  const [value, setValue] = createSignal<'de' | 'en'>('de');
+  return (
+    <Tabs
+      aria-label="Language"
+      variant="ink"
+      size="sm"
+      options={[
+        { value: 'de', label: 'Deutsch' },
+        { value: 'en', label: 'English' },
+      ]}
+      value={value()}
+      onChange={setValue}
+    />
+  );
+}
+// #endregion
 export default defineDoc({
   name: 'Tabs',
   category: 'Navigation',
@@ -291,6 +310,13 @@ export default defineDoc({
       description:
         '`touch="grouped"` keeps the desktop grouped frame on touch. The frame omits its inset padding so 32px items form a 34px bordered track; the default touch sliding pill stays unchanged.',
       render: TouchGroupedDemo,
+    },
+    {
+      id: 'ink',
+      title: 'Ink switch',
+      description:
+        'A two-way switch on a page without the app’s chrome, such as a booking page’s language: one frame whose selected option is filled with ink, the same on touch, where options are 44px tall.',
+      render: InkDemo,
     },
     {
       id: 'counts',

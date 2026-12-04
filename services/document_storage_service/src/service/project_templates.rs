@@ -1,7 +1,6 @@
 //! Compose project templates with the primary-backed Teams membership.
 
 use activity::Attribution;
-use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
 use documents_hex::domain::{
     create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument},
@@ -19,6 +18,7 @@ use project_templates::{
     domain::Service,
     outbound::{PgProjectTemplates, application::PgProjectApplications},
 };
+use properties::domain::ports::WholeDayDates;
 use system_properties::SystemPropertyKey;
 use task_templates::domain::TaskTemplateConfiguration;
 use uuid::Uuid;
@@ -62,18 +62,15 @@ struct ProjectEntities<'a> {
     zone: Tz,
 }
 
-fn calendar_date(date: NaiveDate, zone: Tz) -> anyhow::Result<SetPropertyValue> {
-    let midnight = date
-        .and_hms_opt(0, 0, 0)
-        .ok_or_else(|| anyhow::anyhow!("invalid calendar day"))?;
-    let value = zone
-        .from_local_datetime(&midnight)
-        .earliest()
-        .ok_or_else(|| anyhow::anyhow!("invalid local midnight"))?
-        .with_timezone(&Utc);
+fn calendar_date(
+    task: &PreparedTask,
+    date: chrono::NaiveDate,
+    zone: Tz,
+) -> anyhow::Result<SetPropertyValue> {
     Ok(SetPropertyValue::Date {
-        value,
+        value: application::whole_day(date, zone, task.calendar_days)?,
         has_time: false,
+        time_zone: None,
     })
 }
 
@@ -135,7 +132,9 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
         };
         let value = match legacy_date {
             Some(default) => Some(default.value.clone()),
-            None => date.map(|date| calendar_date(date, zone)).transpose()?,
+            None => date
+                .map(|date| calendar_date(task, date, zone))
+                .transpose()?,
         };
         if let Some(value) = value {
             values.push(PropertyInput {
@@ -234,6 +233,7 @@ pub enum ApplyError {
 pub async fn apply(
     pool: sqlx::PgPool,
     repository: &PgProjectApplications,
+    whole_days: &dyn WholeDayDates,
     initiative: &InitiativeServiceType,
     documents: &DocumentsState,
     principal: &CreationPrincipal,
@@ -264,8 +264,15 @@ pub async fn apply(
             let template = service(pool)
                 .get(user.as_ref(), request.template_id)
                 .await?;
+            let calendar_days = whole_days.enabled_for(user).await;
             Ok(application
-                .apply(user.as_ref(), &template, request, &attribution)
+                .apply(
+                    user.as_ref(),
+                    &template,
+                    request,
+                    calendar_days,
+                    &attribution,
+                )
                 .await?)
         }
         Err(error) => Err(error.into()),

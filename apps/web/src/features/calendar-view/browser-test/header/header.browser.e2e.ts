@@ -21,6 +21,7 @@ type Layout = {
   height: number;
   gridTop: number;
   outside: string[];
+  collapsed: string[];
 };
 type Measured = Setup & { header: Layout; skeleton: Layout };
 
@@ -55,6 +56,24 @@ function measure(setups: Setup[]): Promise<Measured[]> {
       new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
+    const collapsedLabels = (bar: HTMLElement) => {
+      const shown = [...bar.querySelectorAll<HTMLElement>('button')].filter(
+        (button) => button.getClientRects().length > 0
+      );
+      const named = (prefix: string) =>
+        shown.find((button) =>
+          (button.getAttribute('aria-label') ?? '').startsWith(prefix)
+        );
+      const searchWidth = bar
+        .querySelector('[data-calendar-header-search]')
+        ?.getBoundingClientRect().width;
+      return [
+        searchWidth !== undefined && searchWidth <= 40 && 'search',
+        !bar.querySelector('input[type="radio"]') && 'views',
+        !named('New event')?.textContent?.includes('New') && 'new',
+        named('Go to today')?.textContent?.trim() !== 'Today' && 'today',
+      ].filter((name) => typeof name === 'string');
+    };
     const layout = (pane: 'header' | 'skeleton') => {
       const root = document.querySelector(`[data-fixture-pane="${pane}"]`);
       const bar = root?.querySelector<HTMLElement>('[data-view-shell-top-bar]');
@@ -82,6 +101,10 @@ function measure(setups: Setup[]): Promise<Measured[]> {
         ),
       ]
         .filter((control) => !control.closest('[data-month-title-width]'))
+        // Search keeps both faces mounted: its icon hidden while the field
+        // shows, and its field inert and clipped while collapsed.
+        .filter((control) => control.getClientRects().length > 0)
+        .filter((control) => !control.closest('[inert]'))
         .filter((control) => {
           const rect = control.getBoundingClientRect();
           return rect.left < box.left - 0.5 || rect.right > box.right + 0.5;
@@ -99,6 +122,7 @@ function measure(setups: Setup[]): Promise<Measured[]> {
         height: Math.round(box.height),
         gridTop: Math.round(grid?.getBoundingClientRect().top ?? 0),
         outside,
+        collapsed: pane === 'header' ? collapsedLabels(bar) : [],
       };
     };
     const measured = [];
@@ -190,24 +214,33 @@ test('pages from January into the next year without moving the grid', async () =
   }
 });
 
-// The skeleton drops its labels where the header does, so it shows the
-// header's title, "September 2026", "Sep 2026" or "Sep", and takes its rows.
-// Within 8px of where the header changes either, subpixel rounding decides,
-// so that check is skipped there. Once the view tabs collapse, the view menu
-// shows the current view's name, so each view is checked there.
-const SKELETON_PANES = CALENDAR_PERIODS.flatMap((view) =>
+// Every view from a 260px pane up, measured once per sidebar and Search setup
+// for the checks below. Once the view tabs collapse, the view menu shows the
+// current view's name, so each view is measured there.
+const SWEEP_PANES = CALENDAR_PERIODS.flatMap((view) =>
   (view === 'dayGridMonth'
     ? [...widths(260, 1300, 4), 1599, 1855]
     : widths(260, 900, 4)
   ).map((width) => ({ width, view }))
 );
+const sweeps = new Map<string, Promise<Measured[]>>();
+function sweep(sidebar: Sidebar, search: boolean) {
+  const key = `${sidebar} ${search}`;
+  const measured =
+    sweeps.get(key) ??
+    measure(SWEEP_PANES.map((pane) => ({ ...pane, sidebar, search })));
+  sweeps.set(key, measured);
+  return measured;
+}
 
+// The skeleton drops its labels where the header does, so it shows the
+// header's title, "September 2026", "Sep 2026" or "Sep", and takes its rows.
+// Within 8px of where the header changes either, subpixel rounding decides,
+// so that check is skipped there.
 for (const search of [true, false]) {
   for (const sidebar of ['open', 'closed'] as const) {
     test(`the loading skeleton takes the header's title and rows, sidebar ${sidebar}, search ${search ? 'on' : 'off'}`, async () => {
-      const measured = await measure(
-        SKELETON_PANES.map((pane) => ({ ...pane, sidebar, search }))
-      );
+      const measured = await sweep(sidebar, search);
       measured.forEach(({ width, view, header, skeleton }, index) => {
         const near = measured
           .slice(Math.max(0, index - 2), index + 3)
@@ -221,3 +254,220 @@ for (const search of [true, false]) {
     });
   }
 }
+
+// Each label drops at one pane width and stays dropped in every narrower pane:
+// a narrower pane never shows Today, New, the view tabs, inline Search or a
+// longer title that a wider pane has dropped.
+for (const search of [true, false]) {
+  for (const sidebar of ['open', 'closed'] as const) {
+    test(`a narrower pane keeps every label a wider one dropped, sidebar ${sidebar}, search ${search ? 'on' : 'off'}`, async () => {
+      const measured = await sweep(sidebar, search);
+      for (const view of CALENDAR_PERIODS) {
+        const panes = measured
+          .filter((pane) => pane.view === view)
+          .sort((a, b) => a.width - b.width);
+        panes.slice(1).forEach((wider, index) => {
+          const narrower = panes[index];
+          if (!narrower) return;
+          const label = `${view} at ${narrower.width}px against ${wider.width}px`;
+          expect(narrower.header.collapsed, label).toEqual(
+            expect.arrayContaining(wider.header.collapsed)
+          );
+          expect(narrower.header.title.length, label).toBeLessThanOrEqual(
+            wider.header.title.length
+          );
+        });
+      }
+    });
+  }
+}
+
+// An open Search covers the controls of a one-row header, and opening it
+// re-measures the header: the controls under it stay hidden and out of reach
+// through every collapse step, tight gaps included.
+test('an open Search hides the controls it covers in a one-row pane', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const [before] = await measure([
+    { width: 420, sidebar: 'open', search: true, month: '2026-09' },
+  ]);
+  expect(before?.header).toMatchObject({ rows: 1 });
+  expect(before?.header.collapsed).toContain('search');
+  await pane.getByRole('button', { name: 'Search events' }).click();
+  await expect(
+    pane.getByRole('searchbox', { name: 'Search events' })
+  ).toBeVisible();
+  const reachable = await page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame++)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    const bar = document.querySelector<HTMLElement>(
+      '[data-fixture-pane="header"] [data-view-shell-top-bar]'
+    );
+    const row = bar?.querySelector<HTMLElement>('.flex-wrap');
+    if (!bar || !row) throw new Error('No header bar');
+    return {
+      gap: getComputedStyle(row).columnGap,
+      shown: [...bar.querySelectorAll<HTMLElement>('button')]
+        .filter((button) => button.getClientRects().length > 0)
+        .filter((button) => !button.closest('[data-calendar-header-search]'))
+        .filter((button) => !button.closest('[data-month-title-width]'))
+        .filter((button) => {
+          const style = getComputedStyle(button);
+          return (
+            style.visibility !== 'hidden' || style.pointerEvents !== 'none'
+          );
+        })
+        .map(
+          (button) => button.getAttribute('aria-label') ?? button.textContent
+        ),
+    };
+  });
+  expect(reachable).toEqual({ gap: '4px', shown: [] });
+  await page.reload();
+  await expect(pane.getByRole('heading')).toBeVisible();
+});
+
+// Escape in an open Search hands the keyboard back to the Search icon, and the
+// collapse measure that follows starts again from nothing collapsed, showing
+// the field for a moment: the icon must come out of it still focused, so Tab
+// and Shift+Tab go on from it. Where Search is a field, Escape leaves the field
+// and Tab and Shift+Tab go on from there.
+test('Escape from Search keeps the keyboard at Search in every collapse state', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const icon = pane.getByRole('button', { name: 'Search events' });
+  const field = pane.getByRole('searchbox', { name: 'Search events' });
+  const settle = () =>
+    page.evaluate(async () => {
+      for (let frame = 0; frame < 4; frame++)
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+  const focused = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      return {
+        name: active?.getAttribute('aria-label') ?? active?.tagName,
+        inHeader: !!active?.closest(
+          '[data-fixture-pane="header"] [data-view-shell-top-bar]'
+        ),
+        inSearch: !!active?.closest('[data-calendar-header-search]'),
+      };
+    });
+  const views: CalendarPeriodView[] = [
+    'timeGridWeek',
+    'timeGridDay',
+    'dayGridMonth',
+  ];
+  const layouts = new Set<string>();
+  for (const sidebar of ['open', 'closed'] as const) {
+    for (const view of views) {
+      for (const width of [400, 436, 480, 560, 700, 860, 1040, 1599]) {
+        const [shown] = await measure([
+          { width, view, sidebar, search: true, month: '2026-09' },
+        ]);
+        if (!shown) throw new Error('Not measured');
+        const label = `${view} at ${width}px, sidebar ${sidebar}`;
+        const collapsed = shown.header.collapsed.includes('search');
+        if (!collapsed) layouts.add('field');
+        else
+          layouts.add(shown.header.rows > 1 ? 'icon, rows' : 'icon, one row');
+        await (collapsed ? icon : field).click();
+        await expect(field, label).toBeFocused();
+        await page.keyboard.press('Escape');
+        await settle();
+        if (collapsed) await expect(icon, label).toBeFocused();
+        else expect(await focused(), label).toMatchObject({ name: 'BODY' });
+        await page.keyboard.press('Shift+Tab');
+        const before = await focused();
+        expect(before, `${label}: ${before.name}`).toMatchObject({
+          inHeader: true,
+          inSearch: false,
+        });
+        await page.keyboard.press('Tab');
+        await expect(collapsed ? icon : field, label).toBeFocused();
+        if (!collapsed) await page.keyboard.press('Escape');
+        await page.evaluate(() =>
+          (document.activeElement as HTMLElement | null)?.blur()
+        );
+        await settle();
+      }
+    }
+  }
+  expect([...layouts].sort()).toEqual(['field', 'icon, one row', 'icon, rows']);
+});
+
+// Escape inside Search's results closes them and whatever in them held focus:
+// focus goes back to what opened them, the field or the Search icon. On the
+// page body, the next Tab would start again from the top of the page.
+test('Escape from inside the results gives the keyboard back to Search', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const icon = pane.getByRole('button', { name: 'Search events' });
+  const field = pane.getByRole('searchbox', { name: 'Search events' });
+  const results = page.getByRole('dialog');
+  for (const width of [1599, 436]) {
+    const [shown] = await measure([
+      { width, view: 'timeGridWeek', sidebar: 'closed', search: true },
+    ]);
+    const collapsed = !!shown?.header.collapsed.includes('search');
+    const label = `${width}px, ${collapsed ? 'icon' : 'field'}`;
+    expect(collapsed, label).toBe(width === 436);
+    await (collapsed ? icon : field).click();
+    await page.keyboard.type('lunch');
+    // A press on the results' empty space focuses them, as the preview of an
+    // event outside the calendar's range takes focus when it opens.
+    await results.click({ position: { x: 4, y: 4 } });
+    await expect(results, label).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(results, label).toBeHidden();
+    await expect(collapsed ? icon : field, label).toBeFocused();
+    if (!collapsed) {
+      await expect(field, label).toHaveValue('lunch');
+      // Enter has no result to open while they're closed; an arrow opens them.
+      await page.keyboard.press('Enter');
+      await expect(results, label).toBeHidden();
+      await expect(field, label).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(results, label).toBeVisible();
+      await expect(field, label).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(results, label).toBeHidden();
+      await page.keyboard.press('Tab');
+      await expect(
+        pane.getByRole('button', { name: 'Exact match' }),
+        label
+      ).toBeFocused();
+    }
+
+    await (collapsed ? icon : field).click();
+    await field.fill('');
+    await page.keyboard.press('Escape');
+  }
+});
+
+// The first letter typed into an open Search adds its exact-match button, and
+// the header measures again from nothing collapsed, which takes Search from
+// open to inline and back: only a closed Search opening may select the field's
+// text, or the next letter replaces what was typed.
+test('keeps every letter typed into an open Search in a narrow pane', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const field = pane.getByRole('searchbox', { name: 'Search events' });
+  for (const view of ['timeGridWeek', 'dayGridMonth'] as const) {
+    const [shown] = await measure([
+      { width: 436, view, sidebar: 'closed', search: true, month: '2026-09' },
+    ]);
+    expect(shown?.header.collapsed).toContain('search');
+    await pane.getByRole('button', { name: 'Search events' }).click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('');
+    for (const letter of 'lunch') {
+      await page.keyboard.type(letter);
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 4; frame++)
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+    }
+    await expect(field, view).toHaveValue('lunch');
+    await expect(field, view).toBeFocused();
+    await field.fill('');
+    await page.keyboard.press('Escape');
+  }
+});

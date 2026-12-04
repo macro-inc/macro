@@ -12,32 +12,22 @@ import {
 } from '../auth/account-scope';
 import { queryClient } from '../client';
 
-/** Provider-authorized context only; Soup remains the sole owner of the PR record. */
-export type PrSourceContext = Pick<
-  StoredGithubPullRequest,
-  'stack' | 'linkedMacroUsers'
->;
-
-type PrSourceReference = { owner: string; repo: string; number: number };
-
-export { prSourceContextQueryKey } from '@app/features/block-pr/data/keys';
+/** Source-authorized identity links only; Soup owns the PR record and stack. */
+type PrSourceContext = Pick<StoredGithubPullRequest, 'linkedMacroUsers'>;
 
 export function prSourceContextQueryOptions(
   id: string,
-  reference?: PrSourceReference,
+  enabled = false,
   account?: QueryAccount
 ) {
   return queryOptions({
     queryKey: [
       ...prSourceContextQueryKey(id),
-      reference?.owner,
-      reference?.repo,
-      reference?.number,
       account?.userId,
       account?.session,
     ] as const,
     queryFn:
-      reference && account
+      id && enabled && account
         ? async (): Promise<PrSourceContext> => {
             assertQueryAccount(account);
             const response = await throwOnErr(() =>
@@ -45,9 +35,8 @@ export function prSourceContextQueryOptions(
             );
             assertQueryAccount(account);
             // Project before caching: never retain the REST record or merge its
-            // title, status, checks, reviews, comments, or counts back into Soup.
+            // title, stack, status, checks, reviews, comments, or counts into Soup.
             return {
-              stack: response.stack,
               linkedMacroUsers: response.linkedMacroUsers,
             };
           }
@@ -59,16 +48,10 @@ export function prSourceContextQueryOptions(
 
 export function usePrSourceContextQuery(
   id: Accessor<string>,
-  reference: Accessor<PrSourceReference | undefined>
+  enabled: Accessor<boolean>
 ) {
   return useQuery(
-    () => {
-      const current = reference();
-      const snapshot = current
-        ? { owner: current.owner, repo: current.repo, number: current.number }
-        : undefined;
-      return prSourceContextQueryOptions(id(), snapshot, currentQueryAccount());
-    },
+    () => prSourceContextQueryOptions(id(), enabled(), currentQueryAccount()),
     () => queryClient
   );
 }

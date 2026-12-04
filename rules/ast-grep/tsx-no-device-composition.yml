@@ -27,14 +27,17 @@ ignores:
   - apps/web/src/features/templates/template-date-editor.tsx
   - apps/web/src/features/templates/template-delete-action.tsx
   - apps/web/src/features/agent-creator/agent-creator-view.tsx
+  - apps/web/src/features/agent-cards/card-actions.tsx
   - apps/web/src/features/agent-screen/route-views.tsx
   - apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx
+  - apps/web/src/features/agent-requests/agent-request.tsx
   - apps/web/src/features/agents-view/model-selector.tsx
   - apps/web/src/features/block-agent/component/Block.tsx
   - apps/web/src/features/calendar/CalendarComposerEditor.tsx
   - apps/web/src/features/calendar/availability/time-settings.tsx
   - apps/web/src/features/calendar-view/components/Page.tsx
   - apps/web/src/features/calendar-view/views/calendar-utility-view.tsx
+  - apps/web/src/features/calendar-view/session-details.tsx
   - apps/web/src/features/calendar-view/calendar-view-skeleton.tsx
   - apps/web/src/features/calendar-time-zone/time-zone-settings.tsx
   - apps/web/src/features/block-ai/ai-block.tsx

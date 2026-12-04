@@ -2,16 +2,36 @@ import {
   DEFAULT_GUEST_POLICY,
   NO_VIEWER_CAPABILITIES,
 } from '@app/features/calendar/types';
+import {
+  interfaceLanguage,
+  interfaceLanguageReady,
+  setInterfaceLanguage,
+  t,
+} from '@app/lib/i18n';
+import { UserContextProvider } from '@core/context/user';
 import type { InvitationResolution } from '@service-email/generated/schemas/invitationResolution';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { type Accessor, createSignal, type JSX } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CalendarInvitation } from '../email-message/core/calendar-invitation';
 import {
   invitationFixture,
   invitationFixtures,
 } from '../email-message/core/calendar-invitation-fixtures';
 import { EmailCalendarInvitation } from './calendar-invitation';
+
+/** The providers the thread view mounts for Connect calendar's inbox list. */
+function InvitationHost(props: { children?: JSX.Element }) {
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <UserContextProvider>{props.children}</UserContextProvider>
+    </QueryClientProvider>
+  );
+}
+
+const mount = (ui: () => JSX.Element) =>
+  render(ui, { wrapper: InvitationHost });
 
 const calendarUi = vi.hoisted(() => ({
   addSharedEvent: true,
@@ -153,7 +173,7 @@ describe('email invitation production host', () => {
     const [failed, setFailed] = createSignal(false);
     queryState.failed = failed;
     queryState.data = { [`message:${invitationFixture.id}`]: wire };
-    render(() => (
+    mount(() => (
       <EmailCalendarInvitation
         threadId="thread"
         messageId="message"
@@ -199,7 +219,7 @@ describe('email invitation production host', () => {
           time_zone: 'America/Los_Angeles',
         },
       };
-      render(() => (
+      mount(() => (
         <EmailCalendarInvitation
           threadId="thread"
           messageId="message"
@@ -219,7 +239,7 @@ describe('forwarded event email', () => {
   const shared = invitationFixtures.shared;
   const key = `message:${shared.id}`;
   const renderShared = () =>
-    render(() => (
+    mount(() => (
       <EmailCalendarInvitation
         threadId="thread"
         messageId="message"
@@ -287,6 +307,23 @@ describe('forwarded event email', () => {
     ).toBeNull();
   });
 
+  // The card isn't translated yet: its Add to calendar, which event cards
+  // elsewhere translate, stays in English beside its other words.
+  it('keeps Add to calendar in English in another interface language', async () => {
+    const language = interfaceLanguage();
+    onTestFinished(() => setInterfaceLanguage(language));
+    setInterfaceLanguage('de');
+    await interfaceLanguageReady(5000);
+    expect(t('calendar.addToCalendar')).not.toBe('Add to calendar');
+    queryState.failed = () => false;
+    queryState.data = { [key]: { kind: 'no_match' } };
+    renderShared();
+    expect(screen.getByText('Not on your calendar.')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Add to calendar' })
+    ).toBeTruthy();
+  });
+
   it('withholds Add to calendar while the calendar check is failing', () => {
     queryState.failed = () => true;
     queryState.data = { [key]: { kind: 'no_match' } };
@@ -313,7 +350,7 @@ it('leaves before opening the calendar so a dialog around the card can close fir
   queryState.failed = () => false;
   queryState.data = { [`message:${invitationFixture.id}`]: wire };
   const order: string[] = [];
-  render(() => (
+  mount(() => (
     <EmailCalendarInvitation
       threadId="thread"
       messageId="message"
@@ -332,7 +369,7 @@ it('asks for a new split when Open in calendar is shift-clicked', () => {
   queryState.failed = () => false;
   queryState.data = { [`message:${invitationFixture.id}`]: wire };
   const opened: (boolean | undefined)[] = [];
-  render(() => (
+  mount(() => (
     <EmailCalendarInvitation
       threadId="thread"
       messageId="message"

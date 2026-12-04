@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { GithubPullRequestMergeOptions } from '@service-auth/generated/schemas';
-import type { CodeReviewStack } from '@service-storage/generated/schemas';
 import { type Accessor, createMemo, getOwner, type Owner } from 'solid-js';
 import type { PrPageContext } from '../context/pr-page-context';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
@@ -29,7 +28,6 @@ type PrPageLiveData = Pick<
   PrPageReadModel,
   'mergeState' | 'mergeWhenReady' | 'linkedMacroUsers'
 > & {
-  stack?: CodeReviewStack | null;
   mergeOptions?: GithubPullRequestMergeOptions;
 };
 
@@ -68,11 +66,11 @@ export function adaptPrPage(
     mergeState: live.mergeState,
     mergeWhenReady: live.mergeWhenReady,
     mergeOptions: live.mergeOptions,
-    stack: live.stack
+    stack: data.stack
       ? {
-          ...live.stack,
-          total: live.stack.items.length,
-          items: live.stack.items.map((item) => ({
+          ...data.stack,
+          total: data.stack.items.length,
+          items: data.stack.items.map((item) => ({
             ...item,
             id: item.macroPrId ?? `provider:${item.providerId}`,
           })),
@@ -154,7 +152,6 @@ export function usePrPageContext(
       {
         mergeState: model.mergeability(),
         mergeOptions: options,
-        stack: model.sourceContext()?.stack,
         linkedMacroUsers: model.sourceContext()?.linkedMacroUsers ?? undefined,
         mergeWhenReady: options
           ? !!(options.autoMerge || options.mergeQueue.entry)

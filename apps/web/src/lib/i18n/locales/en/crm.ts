@@ -31,7 +31,6 @@ export default {
   policyCompany: 'Company',
   policyThread: 'Thread',
   policyDomainDescription: 'This domain and its subdomains',
-  policyAddressDescription: 'This email address',
   policyContactDescription: 'All addresses currently on this contact',
   policyCompanyDescription:
     'Current company domains only. Add people with contact rules.',
@@ -111,7 +110,7 @@ export default {
   policyCountDenied: 'Kept private by exclusions',
   policyHistoryTitle: 'Sharing history',
   policyHistoryDescription:
-    'Changes made by you, by agents acting for you, and by merges.',
+    'Changes made by you, by agents acting for you, by merges, and by team admins who stopped your sharing.',
   policyHistoryRecent: 'Recent changes',
   policyHistoryEmpty: 'No changes yet.',
   policyHistoryOlder: 'Load older changes',
@@ -132,6 +131,8 @@ export default {
     'People your sharing rules named were merged, so your rules were updated.',
   emailSharingStoppedByAdminBody:
     'A team admin stopped sharing your email with CRM. You can share it again in CRM settings.',
+  emailSharingStoppedByAdminTrashedBody:
+    'A team admin stopped sharing your email with CRM and moved the {{records}} only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings.',
   policyActionUnknown: 'Sharing changed',
   policyActorMember: 'You',
   policyActorAgent: 'Your agent',
@@ -177,7 +178,6 @@ export default {
   privacyRestoreThreadLabel: 'Remove {{subject}} from excluded threads',
   privacyThreadIncluded: 'Thread removed from excluded threads.',
   privacyIncludeThread: 'Remove from excluded threads',
-  privacyExcludedThread: 'Excluded from CRM. Remove from excluded threads',
   privacyThreadNotOwned: 'This thread is not in your mailbox.',
   privacyThreadNotShared: 'Your email isn’t shared with CRM.',
   privacyThreadOtherMailbox: 'This mailbox isn’t shared with CRM.',
@@ -226,6 +226,15 @@ export default {
     'This contact or company is no longer available to edit.',
   contactEditInvalid:
     'This change is unavailable. Check the value and try again.',
+  linkedin: 'LinkedIn',
+  addLinkedin: 'Add LinkedIn',
+  editLinkedin: 'Edit LinkedIn',
+  removeLinkedin: 'Remove LinkedIn',
+  openLinkedin: 'Open LinkedIn',
+  saveLinkedin: 'Save',
+  linkedinPlaceholder: 'linkedin.com/in/name',
+  linkedinInvalid:
+    'Enter a LinkedIn profile link, such as linkedin.com/in/name.',
   domain: 'Domain',
   domains: 'Domains',
   addDomain: 'Add domain',
@@ -410,6 +419,7 @@ export default {
   removalNothing: 'Nothing only this mailbox added is left to remove.',
   removalFailed: 'Couldn’t remove these records. Try again.',
   removalCheckFailed: 'Couldn’t check what this mailbox added. Try again.',
+  removalChecking: 'Checking what only your mailbox added…',
   removalUnavailable: 'This mailbox’s records can’t be removed any more.',
   sharedMailboxesTitle: 'Shared mailboxes',
   sharedMailboxSharing: 'Shares with CRM',
@@ -422,9 +432,11 @@ export default {
   trashSummary:
     '{{records}} · Removed {{removed}} by {{name}} · Deleted for good {{purge}}',
   trashView: 'View',
-  trashViewLabel: 'View what was removed from {{mailbox}}',
+  trashViewLabel:
+    'View the {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestoreAll: 'Restore all',
-  trashRestoreAllLabel: 'Restore everything removed from {{mailbox}}',
+  trashRestoreAllLabel:
+    'Restore all: {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestore: 'Restore',
   trashRestoreLabel: 'Restore {{name}}',
   trashLoadFailed: 'Couldn’t load the Trash.',

@@ -6,7 +6,7 @@ use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
 use super::super::test::{CALL1, CH2, USER_B, insert_user_mapping, repo};
-use crate::domain::meetings::{Meeting, MeetingToken};
+use crate::domain::meetings::{Meeting, MeetingCallAllocation, MeetingToken};
 use chrono::SubsecRound;
 
 use crate::domain::models::{
@@ -93,7 +93,7 @@ async fn a_channel_call_keeps_the_choices_it_started_with(
     assert!(!live.recording_enabled);
 
     // The archived record still says it was not recorded.
-    repo.archive_call(&id).await?;
+    repo.archive_call(&id, "room-ch2").await?;
     assert_eq!(repo.get_call_recording(&id).await?, None);
     let archived = repo
         .get_call_record_by_call_id(&id)
@@ -131,11 +131,13 @@ async fn a_meeting_call_keeps_the_choices_it_started_with(
         })
         .await?;
 
-    let (call, created) = repo
+    let MeetingCallAllocation::Started(call) = repo
         .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), OFF_ASKING_CONSENT)
-        .await?;
+        .await?
+    else {
+        panic!("expected a new call");
+    };
 
-    assert!(created);
     assert_eq!(
         repo.get_call_recording(&call.id).await?,
         Some(OFF_ASKING_CONSENT.into())
@@ -179,7 +181,10 @@ async fn stopping_a_recording_keeps_its_first_time_and_returns_the_recorder(
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
     let id = recorded_call(&repo).await?;
-    assert!(repo.attach_meeting_recording(&id, "egress-1").await?);
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-1")
+            .await?
+    );
 
     let first = repo.mark_recording_stopped(&id).await?.expect("live call");
     assert_eq!(first.egress_id.as_deref(), Some("egress-1"));
@@ -204,15 +209,23 @@ async fn a_recorder_started_after_the_stop_is_never_attached(
     let id = recorded_call(&repo).await?;
     repo.mark_recording_stopped(&id).await?.expect("live call");
 
-    assert!(!repo.attach_meeting_recording(&id, "late-egress").await?);
+    assert!(
+        !repo
+            .attach_meeting_recording(&id, &id.to_string(), "late-egress")
+            .await?
+    );
     assert_eq!(
         repo.get_call_by_id(&id).await?.expect("live").egress_id,
         None
     );
 
     // Nor once the call is archived, when its webhook links it by room.
-    repo.archive_call(&id).await?;
-    assert!(!repo.attach_meeting_recording(&id, "late-egress").await?);
+    repo.archive_call(&id, &id.to_string()).await?;
+    assert!(
+        !repo
+            .attach_meeting_recording(&id, &id.to_string(), "late-egress")
+            .await?
+    );
     let record = repo
         .get_call_record_by_call_id(&id)
         .await?
@@ -230,9 +243,17 @@ async fn the_part_recorded_before_the_stop_reaches_the_archived_record(
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
     let id = recorded_call(&repo).await?;
-    assert!(repo.attach_meeting_recording(&id, "egress-1").await?);
-    repo.create_transcript_segment(&id, &segment("s1", "before the stop"), None)
-        .await?;
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-1")
+            .await?
+    );
+    repo.create_transcript_segment(
+        &id,
+        &id.to_string(),
+        &segment("s1", "before the stop"),
+        None,
+    )
+    .await?;
     let stopped = repo.mark_recording_stopped(&id).await?.expect("live call");
     // The recorder's file lands while the call goes on.
     assert!(
@@ -246,8 +267,8 @@ async fn the_part_recorded_before_the_stop_reaches_the_archived_record(
         .expect("live record");
     assert_eq!(live.recording_stopped_at, Some(stopped.stopped_at));
 
-    let archived = repo.archive_call(&id).await?;
-    assert!(archived.has_recording);
+    let archived = repo.archive_call(&id, &id.to_string()).await?;
+    assert!(archived.egress_id.is_some());
     assert!(archived.recording_ready);
     let record = repo
         .get_call_record_by_call_id(&id)
@@ -298,7 +319,10 @@ async fn each_stop_and_resume_records_a_part_with_its_times_and_recorder(
         parts_of(&pool, id).await?.is_empty(),
         "a call never stopped has no parts"
     );
-    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
 
     let first_stop = repo.mark_recording_stopped(&id).await?.expect("live call");
     assert_eq!(first_stop.egress_id.as_deref(), Some("egress-0"));
@@ -388,7 +412,7 @@ async fn a_recorder_for_a_part_that_already_stopped_is_refused(
     started(repo.resume_recording(&id).await?);
     assert!(
         !repo
-            .attach_meeting_recording(&id, "first-late-egress")
+            .attach_meeting_recording(&id, &id.to_string(), "first-late-egress")
             .await?
     );
     // A part takes one recorder: a second one is refused, the same one again
@@ -419,7 +443,10 @@ async fn the_parts_reach_the_archived_record_with_files_that_finish_late(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     let id = recorded_call(&repo).await?;
-    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
     repo.mark_recording_stopped(&id).await?.expect("live call");
     started(repo.resume_recording(&id).await?);
     assert!(repo.attach_recording_part(&id, 1, "egress-1").await?);
@@ -440,7 +467,7 @@ async fn the_parts_reach_the_archived_record_with_files_that_finish_late(
             .await?
     );
 
-    let archived = repo.archive_call(&id).await?;
+    let archived = repo.archive_call(&id, &id.to_string()).await?;
     assert!(archived.recording_ready);
     // Part 1's recorder ends with the call, after it was archived.
     let file = repo
@@ -502,14 +529,16 @@ async fn each_part_is_anchored_on_its_own_first_audio(pool: Pool<Postgres>) -> a
     let mut first = segment("s1", "part 0");
     let first_audio = chrono::Utc::now().trunc_subsecs(6);
     first.stream_started_at = Some(first_audio);
-    repo.create_transcript_segment(&id, &first, None).await?;
+    repo.create_transcript_segment(&id, &id.to_string(), &first, None)
+        .await?;
     repo.mark_recording_stopped(&id).await?.expect("live call");
     let part_1 = started(repo.resume_recording(&id).await?);
 
     let mut later = segment("s2", "part 1");
     let later_audio = part_1.started_at + chrono::Duration::seconds(2);
     later.stream_started_at = Some(later_audio);
-    repo.create_transcript_segment(&id, &later, None).await?;
+    repo.create_transcript_segment(&id, &id.to_string(), &later, None)
+        .await?;
 
     let record = repo
         .get_call_record_by_call_id(&id)
@@ -573,7 +602,7 @@ async fn parts_go_with_their_call_however_it_is_deleted(
         .await?
         .expect("live call");
     started(repo.resume_recording(&archived).await?);
-    repo.archive_call(&archived).await?;
+    repo.archive_call(&archived, &archived.to_string()).await?;
     assert_eq!(
         parts_of(&pool, archived).await?.len(),
         2,
@@ -599,7 +628,10 @@ async fn a_call_stopped_without_parts_resumes_with_part_0_from_its_row(
     let repo = repo(pool.clone());
     let id = recorded_call(&repo).await?;
     let created_at = repo.get_call_by_id(&id).await?.expect("live").created_at;
-    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
     let recorder_started = chrono::Utc::now().trunc_subsecs(6);
     assert!(
         repo.set_recording_started_at_by_egress_id("egress-0", recorder_started)

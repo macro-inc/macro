@@ -3,8 +3,10 @@
 //! adapters and reads only the config it needs. See `AGENTS.md` for the
 //! layout and the rules every subcommand keeps.
 
+mod computers;
 mod confirm;
 mod environment;
+mod harness;
 mod mail;
 mod proxies;
 
@@ -27,6 +29,9 @@ enum Command {
     /// Residential browser proxies leased by agent teammates.
     #[command(subcommand)]
     Proxies(proxies::ProxyCommand),
+    /// Agent teammates' Firecracker computers.
+    #[command(subcommand)]
+    Computers(computers::ComputerCommand),
 }
 
 #[tokio::main]
@@ -34,6 +39,7 @@ async fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
         Command::Mail(command) => mail::run(command).await,
         Command::Proxies(command) => proxies::run(command).await,
+        Command::Computers(command) => computers::run(command).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

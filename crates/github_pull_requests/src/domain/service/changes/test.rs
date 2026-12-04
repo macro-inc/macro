@@ -240,6 +240,39 @@ impl GithubPullRequestService for StubPullRequests {
         unreachable!("changes never write pull requests")
     }
 
+    async fn lock_stack_sync(
+        &self,
+        _repository: &str,
+    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+        unreachable!("changes never sync stacks")
+    }
+
+    async fn stored_stack(
+        &self,
+        _github_key: &str,
+    ) -> Result<Option<crate::domain::models::CodeReviewStack>, GithubPullRequestError> {
+        unreachable!("changes never read stacks")
+    }
+
+    async fn stored_stacks(
+        &self,
+        _repository_id: i64,
+        _keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>,
+        GithubPullRequestError,
+    > {
+        unreachable!("changes never read stack snapshots")
+    }
+
+    async fn update_stacks(
+        &self,
+        _repository_id: i64,
+        _updates: &[crate::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<(), GithubPullRequestError> {
+        unreachable!("changes never sync stacks")
+    }
+
     async fn stored_sources(
         &self,
         _github_key: &str,

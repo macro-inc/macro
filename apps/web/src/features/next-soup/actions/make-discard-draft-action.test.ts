@@ -7,7 +7,8 @@ import type { EntityActionListState } from './entity-action-context';
 const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
-  readThreadDrafts: vi.fn(),
+  readLocal: vi.fn(),
+  readServer: vi.fn(),
   queueActive: vi.fn(() => true),
   deleteQueued: vi.fn(),
   deleteRest: vi.fn(),
@@ -29,7 +30,8 @@ vi.mock('@macro-inc/observability', () => ({
   },
 }));
 vi.mock('@queries/email/thread-drafts', () => ({
-  readThreadDrafts: mocks.readThreadDrafts,
+  readLocalThreadDrafts: mocks.readLocal,
+  readServerThreadDrafts: mocks.readServer,
 }));
 vi.mock('@queries/email/draft-queue', () => ({
   draftQueueActive: mocks.queueActive,
@@ -39,7 +41,7 @@ vi.mock('@queries/email/draft', () => ({
   useDeleteDraftMutation: () => ({ mutateAsync: mocks.deleteRest }),
 }));
 vi.mock('@queries/email/draft-lifecycle-events', () => ({
-  publishDraftLifecycleChange: mocks.publish,
+  publishDraftDeleted: mocks.publish,
 }));
 vi.mock('@queries/email/link', () => ({
   useNonPrimaryEmailLinkIdHeader: () => (linkId?: string | null) =>
@@ -73,7 +75,8 @@ const createAction = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.queueActive.mockReturnValue(true);
-  mocks.readThreadDrafts.mockResolvedValue(ok([draft]));
+  mocks.readLocal.mockResolvedValue({ handles: [], ids: new Set() });
+  mocks.readServer.mockResolvedValue(ok([draft]));
   mocks.deleteQueued.mockResolvedValue({ kind: 'committed' });
   mocks.deleteRest.mockResolvedValue(undefined);
 });
@@ -101,9 +104,9 @@ describe('makeDiscardDraftAction', () => {
     const { action, dispose } = createAction();
     const order: string[] = [];
     const hold = vi.fn(() => order.push('hold'));
-    mocks.readThreadDrafts.mockImplementation(async () => {
+    mocks.readLocal.mockImplementation(async () => {
       order.push('read');
-      return ok([draft]);
+      return { handles: [], ids: new Set() };
     });
 
     await action.executeWithSoup([email()], listWithHold(hold));
@@ -115,14 +118,16 @@ describe('makeDiscardDraftAction', () => {
       draftGeneration: 3,
       threadId: 'thread-1',
     });
-    expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary');
+    expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary', {
+      queued: false,
+    });
     expect(mocks.success).toHaveBeenCalledOnce();
     dispose();
   });
 
   it('deletes through REST when the draft queue is off', async () => {
     mocks.queueActive.mockReturnValue(false);
-    mocks.readThreadDrafts.mockResolvedValue(
+    mocks.readServer.mockResolvedValue(
       ok([{ ...draft, inboxId: 'work-inbox' }])
     );
     const { action, dispose } = createAction();
@@ -150,8 +155,47 @@ describe('makeDiscardDraftAction', () => {
     dispose();
   });
 
+  it('queues the delete of a working copy before the thread is read', async () => {
+    const copy = { ...draft, draftId: 'local-1' };
+    mocks.readLocal.mockResolvedValue({
+      handles: [copy],
+      ids: new Set(['local-1']),
+    });
+    const read = Promise.withResolvers<unknown>();
+    mocks.readServer.mockReturnValue(read.promise);
+    const queued = Promise.withResolvers<void>();
+    mocks.deleteQueued.mockImplementation(async () => {
+      queued.resolve();
+      return { kind: 'queued' };
+    });
+    const { action, dispose } = createAction();
+
+    const discarded = action.execute([email()]);
+    await queued.promise;
+
+    expect(mocks.deleteQueued).toHaveBeenCalledExactlyOnceWith({
+      draftId: 'local-1',
+      draftGeneration: 3,
+      threadId: 'thread-1',
+    });
+    read.resolve(ok([draft]));
+    await discarded;
+    expect(mocks.deleteQueued).toHaveBeenLastCalledWith({
+      draftId: 'draft-1',
+      draftGeneration: 3,
+      threadId: 'thread-1',
+    });
+    // The server doesn't have a queued delete yet: For you doesn't read for it.
+    expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary', {
+      queued: true,
+    });
+    expect(mocks.failure).not.toHaveBeenCalled();
+    expect(mocks.success).toHaveBeenCalledOnce();
+    dispose();
+  });
+
   it('reports a thread it cannot read', async () => {
-    mocks.readThreadDrafts.mockResolvedValue(
+    mocks.readServer.mockResolvedValue(
       err({ kind: 'thread-unavailable', codes: ['NOT_FOUND'] })
     );
     const { action, dispose } = createAction();

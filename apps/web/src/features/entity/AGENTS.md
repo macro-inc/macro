@@ -28,9 +28,23 @@ chunks, because database and form moves have no Soup prediction. Copy waits
 in the current tab for the server to assign an ID. Database duplication uses
 the database route.
 
+## Search snippets
+
+A row starts a search hit's text near its first highlight when the highlight
+is further in than the row has room for. Email and call rows do it with
+`HitSnippet` (`windowSearchMatch`); message rows pass `chars` to
+`SearchContent`, which trims the parsed markdown
+(`LexicalMarkdown/utils/search-match-window.ts`) so a mention never shows as
+raw markup. Measure `chars` (`useCharacterCount`) on a container whose width
+does not follow its text, or each trim narrows the row and trims again.
+
 ## Checks
 
 From `apps/web`:
 
 - `bun run test src/features/entity src/lib/core/component/AI/primitives`
 - `bun run type-check`
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`
+  for search rows
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
+  for where a channel row shows a member's address

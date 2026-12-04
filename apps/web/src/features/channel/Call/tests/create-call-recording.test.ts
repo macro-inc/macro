@@ -8,8 +8,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createCallRecording,
-  createResumeRecording,
-  createStopRecordingConfirm,
+  createRecordingChangeConfirm,
   type RecordingRoom,
   roomRecording,
   roomSaysRecordingStopped,
@@ -80,7 +79,8 @@ function setup(
   resume = vi.fn<ResumeCallRecording>(async (callId) =>
     ok({ ...RESUMED, callId })
   ),
-  onResumed: (callId: string, consentRequired: boolean) => void = () => {}
+  onResumed: (callId: string, consentRequired: boolean) => void = () => {},
+  onResumeFailed: () => void = () => {}
 ) {
   return createRoot((dispose) => {
     const [activeCallId, setActiveCallId] = createSignal<string | null>(null);
@@ -95,6 +95,7 @@ function setup(
       resumeCallRecording: resume,
       onStopped,
       onResumed,
+      onResumeFailed,
     });
     return { recording, stop, resume, setActiveCallId, setRoom, dispose };
   });
@@ -193,6 +194,94 @@ describe('createCallRecording', () => {
     setRoom(null);
     expect(live.listeners.size).toBe(0);
     later.dispose();
+    dispose();
+  });
+
+  it('shows the owner their stop at once, pending until the server answers', async () => {
+    const onStopped = vi.fn();
+    let answer: (result: Result<CallRecordingStopped, unknown>) => void =
+      () => {};
+    const { recording, dispose } = setup(
+      onStopped,
+      vi.fn<StopCallRecording>(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          })
+      )
+    );
+    await recording.connectWithToken(token(true, true));
+
+    const stopping = recording.stop();
+
+    expect(recording.status()).toBe('stopped');
+    expect(recording.pending()).toBe('stop');
+    // Nothing more to ask while it waits.
+    expect(recording.canStop()).toBe(false);
+    expect(recording.canResume()).toBe(false);
+    expect(onStopped).not.toHaveBeenCalled();
+
+    answer(ok(STOPPED));
+    expect(await stopping).toBe(true);
+    expect(recording.status()).toBe('stopped');
+    expect(recording.pending()).toBeNull();
+    expect(recording.canResume()).toBe(true);
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith('call-1');
+    dispose();
+  });
+
+  it('takes back a stop the server refuses', async () => {
+    let answer: (result: Result<CallRecordingStopped, unknown>) => void =
+      () => {};
+    const { recording, dispose } = setup(
+      undefined,
+      vi.fn<StopCallRecording>(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          })
+      )
+    );
+    await recording.connectWithToken(token(true, true));
+
+    const stopping = recording.stop();
+    expect(recording.status()).toBe('stopped');
+
+    answer(err([{ code: 'UNKNOWN', message: 'down' }]));
+    expect(await stopping).toBe(false);
+    expect(recording.status()).toBe('recording');
+    expect(recording.pending()).toBeNull();
+    expect(recording.canStop()).toBe(true);
+    dispose();
+  });
+
+  it('stops waiting once the room says the stop happened', async () => {
+    const onStopped = vi.fn();
+    let answer: (result: Result<CallRecordingStopped, unknown>) => void =
+      () => {};
+    const { recording, setRoom, dispose } = setup(
+      onStopped,
+      vi.fn<StopCallRecording>(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          })
+      )
+    );
+    await recording.connectWithToken(token(true, true));
+    const live = fakeRoom();
+    setRoom(live.room);
+
+    const stopping = recording.stop();
+    // The server announces the stop before it answers.
+    live.setMetadata('{"recordingStopped":true,"resumeFailed":false}');
+    expect(recording.pending()).toBeNull();
+    expect(onStopped).toHaveBeenCalledOnce();
+
+    answer(ok(STOPPED));
+    expect(await stopping).toBe(true);
+    expect(recording.status()).toBe('stopped');
+    expect(onStopped).toHaveBeenCalledOnce();
     dispose();
   });
 
@@ -305,6 +394,110 @@ describe('resuming a stopped recording', () => {
     dispose();
   });
 
+  it('ends stopped when a resume the room never heard of is undone', async () => {
+    const onResumeFailed = vi.fn();
+    const live = fakeRoom('{"recordingStopped":true}');
+    const { recording, setRoom, dispose } = setup(
+      undefined,
+      undefined,
+      vi.fn<ResumeCallRecording>(async () => {
+        // The room didn't take the resume, so the server announces the
+        // stop that undoes it before answering.
+        live.setMetadata('{"recordingStopped":true,"resumeFailed":true}');
+        return err([{ code: 'INTERNAL_SERVER_ERROR', message: 'room' }]);
+      }),
+      undefined,
+      onResumeFailed
+    );
+    await recording.connectWithToken(stoppedToken(true));
+    setRoom(live.room);
+
+    expect(await recording.resume()).toBe(false);
+
+    expect(recording.status()).toBe('stopped');
+    expect(recording.pending()).toBeNull();
+    expect(recording.canResume()).toBe(true);
+    // The failed request reports it; the room doesn't say it again.
+    expect(onResumeFailed).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('shows the owner their resume at once, and tells them when the server takes it back', async () => {
+    const onResumeFailed = vi.fn();
+    let answer: (result: Result<CallRecordingResumed, unknown>) => void =
+      () => {};
+    const live = fakeRoom('{"recordingStopped":true}');
+    const { recording, setRoom, dispose } = setup(
+      undefined,
+      undefined,
+      vi.fn<ResumeCallRecording>(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          })
+      ),
+      undefined,
+      onResumeFailed
+    );
+    await recording.connectWithToken(stoppedToken(true));
+    setRoom(live.room);
+
+    const resuming = recording.resume();
+    expect(recording.status()).toBe('recording');
+    expect(recording.pending()).toBe('resume');
+    expect(recording.canStop()).toBe(false);
+
+    answer(ok(RESUMED));
+    expect(await resuming).toBe(true);
+    expect(recording.pending()).toBeNull();
+    expect(recording.canStop()).toBe(true);
+
+    // The recorder won't start after the server answered: it stops the
+    // recording again and says why.
+    live.setMetadata('{"recordingStopped":true,"resumeFailed":true}');
+    expect(recording.status()).toBe('stopped');
+    expect(recording.canResume()).toBe(true);
+    expect(onResumeFailed).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('tells only the owner that a resume failed', async () => {
+    const onResumeFailed = vi.fn();
+    const { recording, setRoom, dispose } = setup(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onResumeFailed
+    );
+    await recording.connectWithToken(token(true, false));
+    const live = fakeRoom();
+    setRoom(live.room);
+
+    live.setMetadata('{"recordingStopped":true,"resumeFailed":true}');
+
+    expect(recording.status()).toBe('stopped');
+    expect(onResumeFailed).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('hears a stop or resume made while it was joining', async () => {
+    const onResumed = vi.fn();
+    const { recording, setRoom, dispose } = setup(
+      undefined,
+      undefined,
+      undefined,
+      onResumed
+    );
+    // The room is up before the join answer is kept: it resumed meanwhile.
+    setRoom(fakeRoom('{"recordingStopped":false,"consentRequired":true}').room);
+    await recording.connectWithToken(stoppedToken(false));
+
+    expect(recording.status()).toBe('recording');
+    expect(onResumed).toHaveBeenCalledExactlyOnceWith('call-1', true);
+    dispose();
+  });
+
   it('hears a resume from the participant event, for this call only', async () => {
     const onResumed = vi.fn();
     const { recording, dispose } = setup(
@@ -329,7 +522,11 @@ describe('roomRecording', () => {
   it('reads the stop and the resume the server writes', () => {
     expect(roomRecording('{"recordingStopped":true}')).toEqual({
       kind: 'stopped',
+      resumeFailed: false,
     });
+    expect(
+      roomRecording('{"recordingStopped":true,"resumeFailed":true}')
+    ).toEqual({ kind: 'stopped', resumeFailed: true });
     expect(
       roomRecording('{"recordingStopped":false,"consentRequired":false}')
     ).toEqual({ kind: 'resumed', consentRequired: false });
@@ -344,48 +541,6 @@ describe('roomRecording', () => {
   });
 });
 
-describe('createResumeRecording', () => {
-  it('resumes once at a time and reports a resume that failed', async () => {
-    await createRoot(async (dispose) => {
-      let finish: (value: boolean) => void = () => {};
-      const resume = vi.fn(
-        () =>
-          new Promise<boolean>((resolve) => {
-            finish = resolve;
-          })
-      );
-      const onFailed = vi.fn();
-      const resuming = createResumeRecording({
-        canResume: () => true,
-        resume,
-        onFailed,
-      });
-      const first = resuming.request();
-      expect(resuming.pending()).toBe(true);
-      await resuming.request();
-      expect(resume).toHaveBeenCalledOnce();
-      finish(false);
-      await first;
-      expect(resuming.pending()).toBe(false);
-      expect(onFailed).toHaveBeenCalledOnce();
-      dispose();
-    });
-  });
-
-  it('does nothing for someone who may not resume', async () => {
-    const resume = vi.fn(async () => true);
-    await createRoot(async (dispose) => {
-      await createResumeRecording({
-        canResume: () => false,
-        resume,
-        onFailed: () => {},
-      }).request();
-      dispose();
-    });
-    expect(resume).not.toHaveBeenCalled();
-  });
-});
-
 describe('roomSaysRecordingStopped', () => {
   it('reads only the stop the server writes', () => {
     expect(roomSaysRecordingStopped('{"recordingStopped":true}')).toBe(true);
@@ -396,53 +551,55 @@ describe('roomSaysRecordingStopped', () => {
   });
 });
 
-describe('createStopRecordingConfirm', () => {
-  function confirmSetup(stopped: boolean, canStop = true) {
+describe('createRecordingChangeConfirm', () => {
+  function confirmSetup(changed: boolean, allowed = true) {
     return createRoot((dispose) => {
       let finish: (value: boolean) => void = () => {};
       const onFailed = vi.fn();
-      const confirm = createStopRecordingConfirm({
-        canStop: () => canStop,
-        stop: () =>
+      const change = vi.fn(
+        () =>
           new Promise<boolean>((resolve) => {
             finish = resolve;
-          }),
+          })
+      );
+      const confirm = createRecordingChangeConfirm({
+        allowed: () => allowed,
+        change,
         onFailed,
       });
       return {
         confirm,
+        change,
         onFailed,
-        finish: () => finish(stopped),
+        finish: () => finish(changed),
         dispose,
       };
     });
   }
 
-  it('opens only for someone who may stop it', () => {
+  it('opens only for someone who may make the change', () => {
     const { confirm, dispose } = confirmSetup(true, false);
     confirm.request();
     expect(confirm.open()).toBe(false);
     dispose();
   });
 
-  it('stays open while the stop runs, then closes', async () => {
-    const { confirm, onFailed, finish, dispose } = confirmSetup(true);
+  it('closes as soon as the owner confirms, while the change runs', async () => {
+    const { confirm, change, onFailed, finish, dispose } = confirmSetup(true);
     confirm.request();
-    const running = confirm.confirm();
-    expect(confirm.pending()).toBe(true);
-    confirm.setOpen(false);
     expect(confirm.open()).toBe(true);
 
-    finish();
-    await running;
+    const running = confirm.confirm();
 
     expect(confirm.open()).toBe(false);
-    expect(confirm.pending()).toBe(false);
+    expect(change).toHaveBeenCalledOnce();
+    finish();
+    await running;
     expect(onFailed).not.toHaveBeenCalled();
     dispose();
   });
 
-  it('reports a stop that failed', async () => {
+  it('reports a change that failed', async () => {
     const { confirm, onFailed, finish, dispose } = confirmSetup(false);
     confirm.request();
     const running = confirm.confirm();

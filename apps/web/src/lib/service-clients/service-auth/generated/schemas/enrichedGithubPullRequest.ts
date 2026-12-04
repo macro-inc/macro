@@ -4,7 +4,6 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
 import type { EnrichedGithubPullRequestAdditions } from './enrichedGithubPullRequestAdditions';
 import type { EnrichedGithubPullRequestAssignees } from './enrichedGithubPullRequestAssignees';
 import type { EnrichedGithubPullRequestAuthorId } from './enrichedGithubPullRequestAuthorId';

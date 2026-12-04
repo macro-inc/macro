@@ -18,16 +18,21 @@ import type {
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { t } from '@app/lib/i18n';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
-import { registerHotkey } from '@core/hotkey/hotkeys';
+import { IS_MAC } from '@core/constant/isMac';
+import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
+import type { ValidHotkey } from '@core/hotkey/types';
+import { typesAnAddress } from '@core/util/member-address-match';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg?component-solid';
 import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
-import { cn, Hotkey } from '@ui';
+import { cn, Hotkey, Tooltip } from '@ui';
 import {
   $getRoot,
   $getSelection,
@@ -47,6 +52,7 @@ import {
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import {
+  type Accessor,
   batch,
   createEffect,
   createMemo,
@@ -61,7 +67,10 @@ import {
 import { Portal } from 'solid-js/web';
 import { createSearchOperatorLookup } from '../search-operator-lookup';
 import { searchOperatorHighlights } from './search-operator-highlight';
-import { SearchOperatorSuggestions } from './search-operator-suggestions';
+import {
+  clippingBox,
+  SearchOperatorSuggestions,
+} from './search-operator-suggestions';
 import {
   createSearchOperatorValues,
   createSearchPeopleValues,
@@ -93,12 +102,22 @@ interface SoupSearchbarProps {
   /** Offer the search operators as they are typed. */
   operators?: boolean;
   /**
-   * The suggestion rows go to the page's top layer, pinned under the field,
-   * for a field inside a split header, which clips what overflows it. In a
-   * dialog they stay inline, inside its scope.
+   * Where the suggestion rows are listed: in the page's flow above the
+   * results, as Mail lists its own, so they move the results down rather
+   * than cover them. Without one they sit under the field, inside whatever
+   * holds it (Command K's card).
    */
-  floatingSuggestions?: boolean;
+  suggestionsHost?: Accessor<HTMLElement | undefined>;
 }
+
+/** Escape never clears: it closes the suggestions, then leaves the field. */
+type ClearSearchHotkey = Exclude<ValidHotkey, 'escape'>;
+
+// On a Mac, Cmd+Backspace clears the whole field, as it deletes back to the
+// line's start in any field. Elsewhere Ctrl+Backspace keeps deleting a word.
+export const CLEAR_SEARCH_HOTKEY: ClearSearchHotkey | undefined = IS_MAC
+  ? 'cmd+backspace'
+  : undefined;
 
 // Both pill variants draw the shared SearchBar pill; they differ only in
 // emphasis. The inline variant draws no pill.
@@ -114,6 +133,15 @@ const MIN_MENU_ROOM = 112;
 
 /** The gap between the field and its menu, with a little space to spare. */
 const MENU_GAP = 12;
+// A tap fires its pointer events before the mouse events that move focus, and
+// a native context menu can swallow a press's release.
+const PRESS_STARTS = ['pointerdown', 'mousedown'] as const;
+const PRESS_ENDS = [
+  'pointerup',
+  'mouseup',
+  'pointercancel',
+  'contextmenu',
+] as const;
 
 /** One edit of the field's text. */
 type FieldEdit = { text: string };
@@ -124,25 +152,46 @@ type ActiveRow = { edit: FieldEdit | undefined; index: number };
 const NO_ACTIVE_ROW: ActiveRow = { edit: undefined, index: -1 };
 
 /**
- * The room below `field` for its menu: down to the edge of the nearest box
- * around it that clips what overflows it, inside that box's padding, or to
- * the bottom of the window.
+ * How far down what sits inside `element` can be seen: to the edge of the
+ * nearest box around it that clips what overflows it, inside that box's
+ * padding, or to the bottom of the window.
  */
+function visibleBottom(element: HTMLElement): number {
+  const box = clippingBox(element);
+  if (!box) return window.innerHeight;
+  return Math.min(
+    window.innerHeight,
+    box.getBoundingClientRect().bottom -
+      (Number.parseFloat(getComputedStyle(box).paddingBottom) || 0)
+  );
+}
+
+/** The room below `field` for its menu, down to where it can be seen. */
 function roomBelow(field: HTMLElement): number {
-  let bottom = window.innerHeight;
-  for (let box = field.parentElement; box; box = box.parentElement) {
-    const style = getComputedStyle(box);
-    if (style.overflowY === 'visible') continue;
-    bottom = Math.min(
-      bottom,
-      box.getBoundingClientRect().bottom -
-        (Number.parseFloat(style.paddingBottom) || 0)
-    );
-    break;
-  }
   return Math.max(
     MIN_MENU_ROOM,
-    Math.floor(bottom - field.getBoundingClientRect().bottom - MENU_GAP)
+    Math.floor(
+      visibleBottom(field) - field.getBoundingClientRect().bottom - MENU_GAP
+    )
+  );
+}
+
+/**
+ * The room for rows listed in the page's flow inside `frame`, from inside its
+ * top edge and padding down to where it can be seen, less its bottom ones. A
+ * split doesn't scroll, so they never take more, however little that is.
+ */
+function roomListed(frame: HTMLElement): number {
+  const style = getComputedStyle(frame);
+  const edges = [
+    style.paddingTop,
+    style.paddingBottom,
+    style.borderTopWidth,
+    style.borderBottomWidth,
+  ].reduce((sum, size) => sum + (Number.parseFloat(size) || 0), 0);
+  return Math.max(
+    0,
+    Math.floor(visibleBottom(frame) - frame.getBoundingClientRect().top - edges)
   );
 }
 
@@ -278,7 +327,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     <SearchbarInput
       {...props}
       operators={operators}
-      floatingSuggestions={operators}
+      clearCommand={{ hotkey: CLEAR_SEARCH_HOTKEY }}
       bindings={searchBindings()}
       knownNames={knownNames()}
       onBind={(binding) =>
@@ -300,6 +349,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         panel.panelRef()?.focus({ preventScroll: true });
         return true;
       }}
+      leaveToResults={() => panel.panelRef()?.focus({ preventScroll: true })}
       shortcut={hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
@@ -346,10 +396,21 @@ export function SearchbarInput(
      * false when there is none to land on, so the key stays in the field.
      */
     focusResults?: () => boolean;
+    /**
+     * Hands the keyboard to the results when Escape leaves the field, without
+     * moving their highlighted row.
+     */
+    leaveToResults?: () => void;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
     onMarkdownChange?: (markdown: string) => void;
+    /**
+     * Lists Clear search in Command K, and clears what is typed with `hotkey`
+     * from the field. Escape never clears: it closes open suggestions, then
+     * leaves the field.
+     */
+    clearCommand?: { hotkey?: ClearSearchHotkey };
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the
@@ -455,7 +516,12 @@ export function SearchbarInput(
   const editor = buildConfig('chat')
     .namespace('soup-search-bar')
     .singleLine()
-    .withMentions({ sources: ['users'], disableMentionTracking: true })
+    .withMentions({
+      sources: ['users'],
+      disableMentionTracking: true,
+      // `@example.com` searches for the address instead of naming someone.
+      keepsAsText: typesAnAddress,
+    })
     // A search offers people, not snippets: `;` types a semicolon.
     .withoutSnippets()
     .withHistory({ timeGap: 400 })
@@ -481,6 +547,7 @@ export function SearchbarInput(
       }
       editor.controls.blur();
       props.onDismiss?.();
+      props.leaveToResults?.();
       return true;
     })
     .onTab(() => false)
@@ -665,7 +732,7 @@ export function SearchbarInput(
     }
     return rows[0];
   };
-  // An arrow the rows don't take goes on to the results, so they close. A
+  // ArrowDown past the last row goes on to the results, so they close. A
   // host that owns the arrows (find in a channel) keeps the keyboard in the
   // field, and the rows with it.
   const leaveRows = () => {
@@ -690,8 +757,13 @@ export function SearchbarInput(
         if (props.focusResults()) dismissRows(true);
         return true;
       case 'ArrowUp':
-        if (active < 0) return leaveRows();
-        moveActive(-1);
+        // From the field it goes round to the last row, as Command K's list
+        // does, so the cursor never jumps to the field's start.
+        if (active < 0) {
+          setActiveRow({ edit: fieldEdit(), index: rows.length - 1 });
+        } else {
+          moveActive(-1);
+        }
         return true;
       case 'Enter': {
         const row = rowToTake();
@@ -716,51 +788,50 @@ export function SearchbarInput(
     }
   };
   const hasContent = () => !!markdown().trim();
+  const clearField = () => {
+    setMarkdown('');
+    props.onMarkdownChange?.('');
+    acknowledgedQuery = '';
+    props.onChange('');
+  };
   const inline = () => props.variant === 'inline';
-  // Inline rows stay inside whatever holds the field. When that clips what
-  // overflows it (Command K's scrolling body), rows past its edge would be
-  // hidden, so the menu takes the room left below the field and scrolls.
+  // Rows stay inside whatever holds them: the field (Command K's scrolling
+  // body) or, listed in the page, the split. When that clips what overflows
+  // it, rows past its edge would be hidden, so the rows take the room left
+  // below them and scroll.
   const [room, setRoom] = createSignal<number>();
-  const suggestions = () => (
+  const suggestions = (listed = false) => (
     <SearchOperatorSuggestions
       rows={operatorRows()}
       active={activeIndex()}
       listId={listId}
-      maxHeight={props.floatingSuggestions ? undefined : room()}
+      inline={listed}
+      maxHeight={room()}
       onPick={(index) => {
         const row = operatorRows()[index];
         if (row) pickOperator(row);
       }}
     />
   );
-  // Floating rows sit in a portal under the field: a split header clips
-  // what overflows it, so a menu inside would be hidden and let clicks reach
-  // the results beneath. They are measured again as the rows change.
   let wrapper: HTMLDivElement | undefined;
-  const [anchor, setAnchor] = createSignal<DOMRect>();
+  let listedFrame: HTMLDivElement | undefined;
   createEffect(() => {
-    if (props.floatingSuggestions) return;
-    if (operatorRows().length === 0 || !wrapper) return;
-    const field = wrapper;
-    const measure = () => setRoom(roomBelow(field));
+    if (operatorRows().length === 0) return;
+    const listed = !!props.suggestionsHost?.();
+    const anchor = listed ? listedFrame : wrapper;
+    if (!anchor) return;
+    const measure = () =>
+      setRoom(listed ? roomListed(anchor) : roomBelow(anchor));
     measure();
     window.addEventListener('resize', measure);
-    onCleanup(() => window.removeEventListener('resize', measure));
-  });
-  createEffect(() => {
-    if (!props.floatingSuggestions) return;
-    if (operatorRows().length === 0 || !wrapper) return;
-    const field = wrapper;
-    const measure = () => setAnchor(field.getBoundingClientRect());
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(field);
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
+    // A split that gets shorter with the rows open, as the bottom panel
+    // opening does, moves where they are cut off without a window resize.
+    const box = clippingBox(anchor);
+    const resized = box ? new ResizeObserver(measure) : undefined;
+    if (box) resized?.observe(box);
     onCleanup(() => {
-      observer.disconnect();
       window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
+      resized?.disconnect();
     });
   });
   // Open rows take their keys before the browser moves the cursor and before
@@ -786,6 +857,67 @@ export function SearchbarInput(
       );
     })
   );
+  // Rows listed in the page close as focus leaves the field, and a press in
+  // the results takes the focus as its button goes down (a tap's as the
+  // finger lifts): the results would move up under the pointer and the click
+  // land on whatever took their place. A press that leaves the field keeps
+  // them until its click is over.
+  let pressing = false;
+  createEffect(
+    on([rowsOpen, () => props.suggestionsHost?.()], ([open, host]) => {
+      if (!open || !host) return;
+      const start = () => {
+        pressing = true;
+      };
+      const end = () => {
+        pressing = false;
+      };
+      for (const type of PRESS_STARTS) {
+        window.addEventListener(type, start, { capture: true });
+      }
+      for (const type of PRESS_ENDS) {
+        window.addEventListener(type, end, { capture: true });
+      }
+      onCleanup(() => {
+        pressing = false;
+        for (const type of PRESS_STARTS) {
+          window.removeEventListener(type, start, { capture: true });
+        }
+        for (const type of PRESS_ENDS) {
+          window.removeEventListener(type, end, { capture: true });
+        }
+      });
+    })
+  );
+  let cancelLeave: (() => void) | undefined;
+  onCleanup(() => cancelLeave?.());
+  const leaveAfterPress = () => {
+    cancelLeave?.();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopListening = () => {
+      for (const type of PRESS_ENDS) {
+        window.removeEventListener(type, end, { capture: true });
+      }
+    };
+    const end = () => {
+      stopListening();
+      // The click comes after the press ends, in the same task.
+      timer = setTimeout(() => {
+        cancelLeave = undefined;
+        if (!wrapper?.contains(document.activeElement)) {
+          setFieldFocused(false);
+        }
+      });
+    };
+    for (const type of PRESS_ENDS) {
+      window.addEventListener(type, end, { capture: true });
+    }
+    cancelLeave = () => {
+      stopListening();
+      clearTimeout(timer);
+      cancelLeave = undefined;
+    };
+  };
   createEffect(
     on(
       () => editor.controls.isInlineMenuOpen(),
@@ -795,9 +927,64 @@ export function SearchbarInput(
       }
     )
   );
+  const clearCommand = untrack(() => props.clearCommand);
+  const leaveToResults = untrack(() => props.leaveToResults);
+  let attachFieldScope: ((element: Element) => void) | undefined;
+  let fieldScopeId: string | undefined;
+  if (clearCommand || leaveToResults) {
+    const [attach, scopeId] = useHotkeyDOMScope('search-field');
+    attachFieldScope = attach;
+    fieldScopeId = scopeId;
+  }
+  if (clearCommand && fieldScopeId) {
+    registerHotkey({
+      hotkey: clearCommand.hotkey,
+      scopeId: fieldScopeId,
+      hotkeyToken: TOKENS.soup.clearSearch,
+      description: () => t('searchResults.clearSearch'),
+      runWithInputFocused: true,
+      condition: hasContent,
+      keyDownHandler: (event) => {
+        // Command K runs it without a key. A key clears only from the field:
+        // its scope stays active after focus leaves for the page (Enter blurs
+        // the field) or for a region that keeps the scope (the sidebar rail).
+        // The whole field goes, wherever the cursor is, as one step Cmd+Z
+        // brings back; the people menu keeps its keys.
+        if (event) {
+          if (event.isComposing || event.keyCode === 229) return false;
+          if (!wrapper?.contains(document.activeElement)) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
+        }
+        clearField();
+        editor.controls.getLexical().getRootElement()?.focus();
+        return true;
+      },
+    });
+  }
+  // The editor leaves for the results on its own Escape; the clear button,
+  // which Tab reaches, does the same.
+  if (leaveToResults && fieldScopeId) {
+    registerHotkey({
+      hotkey: 'escape',
+      scopeId: fieldScopeId,
+      description: () => t('searchResults.goToResults'),
+      hide: true,
+      keyDownHandler: () => {
+        const focused = document.activeElement;
+        if (!focused || !wrapper?.contains(focused)) return false;
+        if (focused === editor.controls.getLexical().getRootElement())
+          return false;
+        leaveToResults();
+        return true;
+      },
+    });
+  }
   return (
     <div
-      ref={wrapper}
+      ref={(element) => {
+        wrapper = element;
+        attachFieldScope?.(element);
+      }}
       class={cn(
         'min-w-0',
         inline()
@@ -816,7 +1003,8 @@ export function SearchbarInput(
       onFocusOut={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && event.currentTarget.contains(next)) return;
-        setFieldFocused(false);
+        if (pressing) leaveAfterPress();
+        else setFieldFocused(false);
         if (hasContent() || !props.onDismiss) return;
         props.onDismiss();
       }}
@@ -862,37 +1050,49 @@ export function SearchbarInput(
           </div>
         </Show>
         <Show when={!inline() && (hasContent() || props.onDismiss)}>
-          <button
-            type="button"
-            aria-label="Clear search"
-            // Enter on it clears, rather than opening the Search view's
-            // highlighted result.
-            data-owns-enter
-            class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
-            // A press keeps focus where it is, and the click (by mouse or
-            // keyboard) clears the field and puts the cursor in it.
-            onMouseDown={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onClick={() => {
-              setMarkdown('');
-              props.onMarkdownChange?.('');
-              acknowledgedQuery = '';
-              props.onChange('');
-              // The editor's own focus moves only its selection, and an
-              // emptied field has none, so the field itself takes focus.
-              if (props.onDismiss) props.onDismiss();
-              else editor.controls.getLexical().getRootElement()?.focus();
-            }}
-          >
-            <XIcon class="size-4 mobile:size-6" />
-          </button>
+          <Tooltip.Root placement="bottom">
+            <Tooltip.Trigger
+              as="button"
+              type="button"
+              aria-label={t('searchResults.clearSearch')}
+              // Enter on it clears, rather than opening the Search view's
+              // highlighted result.
+              data-owns-enter
+              class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
+              // A press keeps focus where it is, and the click (by mouse or
+              // keyboard) clears the field and puts the cursor in it.
+              onMouseDown={(event: MouseEvent) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onClick={() => {
+                clearField();
+                // The editor's own focus moves only its selection, and an
+                // emptied field has none, so the field itself takes focus.
+                if (props.onDismiss) props.onDismiss();
+                else editor.controls.getLexical().getRootElement()?.focus();
+              }}
+            >
+              <XIcon class="size-4 mobile:size-6" />
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>
+                <Show when={clearCommand?.hotkey} fallback={t('common.clear')}>
+                  <div class="flex items-center gap-2">
+                    <div class="text-xs">{t('common.clear')}</div>
+                    <div class="ml-auto flex items-center gap-1">
+                      <Hotkey token={TOKENS.soup.clearSearch} theme="subtle" />
+                    </div>
+                  </div>
+                </Show>
+              </Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
         </Show>
       </div>
       <Show when={operatorRows().length > 0}>
         <Show
-          when={props.floatingSuggestions && anchor()}
+          when={props.suggestionsHost?.()}
           fallback={
             <div
               class={cn(
@@ -904,17 +1104,13 @@ export function SearchbarInput(
             </div>
           }
         >
-          {(rect) => (
-            <Portal>
+          {(host) => (
+            <Portal mount={host()}>
               <div
-                class="fixed z-action-menu"
-                style={{
-                  top: `${rect().bottom + 4}px`,
-                  left: `${rect().left}px`,
-                  width: `${rect().width}px`,
-                }}
+                ref={listedFrame}
+                class="border-b border-edge-muted py-1 pr-1 pl-7"
               >
-                {suggestions()}
+                {suggestions(true)}
               </div>
             </Portal>
           )}

@@ -57,7 +57,7 @@ async fn replacements_use_the_visitor_date_and_keep_the_booking_snapshot() {
             .all(|pair| pair[0].starts_at < pair[1].starts_at)
     );
     let moved = service
-        .reschedule(record.booking.id, record.token, slots[1].starts_at)
+        .reschedule(record.booking.id, record.token, slots[1].starts_at, None)
         .await
         .unwrap();
     assert_eq!(

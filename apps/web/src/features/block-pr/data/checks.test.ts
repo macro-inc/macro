@@ -1502,15 +1502,8 @@ describe('normalized PR page projection', () => {
       expect(prMergeState(projected).requester).toBeUndefined();
     }
   );
-  it('keeps Soup metadata authoritative while provider context supplies stack and viewer identity', () => {
+  it('renders the stored stack before identity context resolves and opens its record ids directly', async () => {
     const page = samplePrPage('open');
-    const data = {
-      id: page.id,
-      prRef: page.prRef,
-      pullRequest: { ...page.pullRequest, name: 'Normalized title' },
-      authorGithubUserId: '100',
-      requestedReviewers: [{ githubUserId: '101', login: 'reviewer' }],
-    };
     const stack: CodeReviewStack = {
       id: 'stack',
       source: 'provider_native',
@@ -1526,15 +1519,30 @@ describe('normalized PR page projection', () => {
         },
         {
           providerId: 'second',
+          macroPrId: 'next-pr',
           number: 8,
           title: 'Next',
           status: 'draft',
           url: 'https://github.com/owner/repo/pull/8',
         },
+        {
+          providerId: 'third',
+          number: 9,
+          title: 'Unsynced',
+          status: 'open',
+          url: 'https://github.com/owner/repo/pull/9',
+        },
       ],
     };
-    const projected = adaptPrPage(data, page.changes, undefined, 'viewer', {
+    const data = {
+      id: page.id,
+      prRef: page.prRef,
+      pullRequest: { ...page.pullRequest, name: 'Normalized title' },
+      authorGithubUserId: '100',
+      requestedReviewers: [{ githubUserId: '101', login: 'reviewer' }],
       stack,
+    };
+    const projected = adaptPrPage(data, page.changes, undefined, 'viewer', {
       mergeState: 'conflicting',
       linkedMacroUsers: { '101': 'viewer' },
     });
@@ -1546,19 +1554,54 @@ describe('normalized PR page projection', () => {
     expect(projected.stack).toMatchObject({
       id: 'stack',
       position: 1,
-      total: 2,
+      total: 3,
     });
     expect(projected.stack?.items.map(({ id }) => id)).toEqual([
       page.id,
-      'provider:second',
+      'next-pr',
+      'provider:third',
     ]);
-    expect(projected.stack?.items[1].macroPrId).toBeUndefined();
-    expect(projected.stack?.items[1].url).toBe(
-      'https://github.com/owner/repo/pull/8'
+    expect(projected.stack?.items[2].macroPrId).toBeUndefined();
+    expect(projected.stack?.items[2].url).toBe(
+      'https://github.com/owner/repo/pull/9'
     );
     const withoutContext = adaptPrPage(data, page.changes, undefined, 'viewer');
     expect(withoutContext.pullRequest).toBe(data.pullRequest);
-    expect(withoutContext.stack).toBeUndefined();
+    expect(withoutContext.stack).toEqual(projected.stack);
+    expect(withoutContext.stack?.items[0].id).toBe(page.id);
+    const opened: string[] = [];
+    const resolve = vi.fn(async () => undefined);
+    const { navigation, dispose } = createRoot((dispose) => ({
+      dispose,
+      navigation: createPrStackNavigation({
+        page: () => withoutContext,
+        account: () => 'viewer',
+        resolve,
+        open: (id) => opened.push(id),
+        unavailable: () => {
+          throw new Error(
+            'Stored identities must navigate without another read'
+          );
+        },
+      }),
+    }));
+    try {
+      const items = withoutContext.stack?.items.slice(0, 2);
+      if (!items || items.length !== 2)
+        throw new Error('Expected stored records');
+      for (const item of items) await navigation.open(item);
+      expect(opened).toEqual([page.id, 'next-pr']);
+      expect(resolve).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+    const removed = adaptPrPage(
+      { ...data, stack: undefined },
+      page.changes,
+      undefined,
+      'viewer'
+    );
+    expect(removed.stack).toBeUndefined();
     expect(withoutContext.viewerGithubUserId).toBeUndefined();
   });
 });

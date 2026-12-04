@@ -110,9 +110,9 @@ tooltip stays on the title checks icon and a small ring remains in the checks-on
 sheet. Stack shows x/n, Labels has no count,
 and Files keeps +/- totals. Stack rows share balanced horizontal/vertical padding; selection adds
 background only. Clicking opens the PR in the app, with Shift-click opening a new
-split. Provider-only rows use an already-cached record identity when available, never a
-by-source service lookup or row preloading. Unavailable unsynced records report a
-failure until source-context refresh supplies their record IDs.
+split. Stack rows use the record IDs in the stored Soup snapshot, with an
+already-cached identity fallback for provider-only rows, never a by-source service
+lookup or row preloading. Unsynced records become available through Soup updates.
 Phone Details uses MobileDrawer labels/sections, 16px group gaps and a roomy
 handle, without hairlines. It contains only the guarded, state-appropriate primary
 Merge, Ready for review, or Reopen control; blocked Merge stays disabled, while
@@ -436,17 +436,19 @@ submitted reviews override requests from those IDs. Older rows fill missing
 stored fields on their next sync. Read-time linked Macro users are not stored in
 Soup metadata and are not fetched through a second PR-record cache.
 
-Native stack metadata remains a provider-authorized service read, not client-written
-Soup metadata. Source-scoped Macro IDs and provider identities remain available in
-the service contract. Native stack updates revalidate live GitHub reads in the same
-repository. Derived branch-chain discovery remains absent because stored head/base
-fields have no traversal indexes.
-
-The redesigned page composes those sources through the shared `usePrDetail`
-model. Its optional source-context query projects only provider-authorized
-`stack` and `linkedMacroUsers` before caching; no REST title, status, review,
-comment, or count enters that cache. A source-context failure never replaces
-Soup's record or blocks the page. Context queries are account/session scoped,
-refresh independently for relevant repository pushes, and do not poll. A failed
-provider read gets one account-fenced retry, then a persistent notice offers
-Retry without hiding the Soup-backed page. Navigation and success dismiss it.
+The redesigned page composes its sources through the shared `usePrDetail`
+model. Its optional source-context query projects only `linkedMacroUsers`, which
+are absent from the Soup record; no REST title, stack, status, review, comment,
+or count enters that cache. Identity context starts independently of Soup and
+never blocks stack rendering or the rest of the page. Context queries remain
+account/session scoped, refresh for relevant repository pushes, and do not poll.
+A failed provider read gets one account-fenced retry, then a persistent notice
+offers Retry without hiding the Soup-backed page. Navigation and success dismiss it.
+Native stack metadata is stored during GitHub sync and arrives with the Soup PR
+record; opening a PR does not fetch its stack from GitHub. The shared PR row stores
+provider identities, order, titles and states. Soup hydration resolves Macro IDs
+only within the record's source. Changed membership is published for affected PRs,
+including departed members, while unavailable provider reads retain stored facts.
+The PR page reads this server-owned field without a separate stack query. Derived
+branch-chain discovery remains absent because stored head/base fields have no
+traversal indexes.

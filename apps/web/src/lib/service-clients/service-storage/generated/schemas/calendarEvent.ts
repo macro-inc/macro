@@ -4,7 +4,6 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-
 import type { CalendarAttendee } from './calendarAttendee';
 import type { CalendarEventCalendarId } from './calendarEventCalendarId';
 import type { CalendarEventConferenceProvider } from './calendarEventConferenceProvider';

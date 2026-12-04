@@ -74,7 +74,7 @@ export type PrPageReadModel = {
   timeline: TimelineEntry[];
   /** Live: sessions, tasks, companies and priority. Absent while links load. */
   links?: PrLinks;
-  /** Live provider-authorized stack; absent when unavailable or standalone. */
+  /** Stored: sync-owned stack, with source-visible record IDs hydrated by Soup. */
   stack?: {
     id?: string;
     source?: 'provider_native' | 'derived';

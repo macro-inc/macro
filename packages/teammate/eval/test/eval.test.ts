@@ -20,6 +20,7 @@ import { FAKED, world } from '../world/index.ts';
 /** The real functions no stand-in covers, so the agent doesn't see them in the eval. */
 const OMITTED = [
   'appraiseCall',
+  'cancelJob',
   'clockReport',
   'diff',
   'heartbeatCheck',
@@ -46,22 +47,22 @@ const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
 /** These scripts use no browser: nothing answers its steps. */
 const noBrowser = { url: 'http://127.0.0.1:9', token: '' };
 
-test('the set is the spec’s 24 tasks, 4 on conversation discipline and 3 on Macro itself, by kind', () => {
+test('the set is the spec’s tasks and the ones added since, by kind', () => {
   const counts: Partial<Record<Kind, number>> = {};
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 8,
+    'chat reply': 9,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
     introduce: 1,
     'access decided': 1,
-    browser: 3,
+    browser: 4,
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(31);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(33);
 });
 
 test('every request builds, from the package’s own builders', () => {

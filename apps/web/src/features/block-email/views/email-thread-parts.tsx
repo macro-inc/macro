@@ -9,7 +9,7 @@ import { ListNavigationButtons } from '@components/app/split-layout/components/S
 import { TOKENS } from '@core/hotkey/tokens';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
-import EnvelopeIcon from '@icon/system/regular/envelope.svg';
+import EnvelopeDotIcon from '@icon/system/regular/envelope-dot.svg';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
 import TaskIcon from '@icon/system/regular/list-checks.svg';
 import { ButtonGroup } from '@ui';
@@ -43,9 +43,8 @@ export function emailThreadMenu(actions: EmailThreadMenuActions): BlockTool[] {
 function EmailThreadControls(props: EmailThreadControlState) {
   return (
     <>
-      {props.crmExclusion}
       {props.reminder}
-      {/* Match the title menu's action glyph; retain accent ink for unread threads. */}
+      {/* Match the title menu's action glyph. */}
       <Show when={props.isOwnThread}>
         <ButtonGroup.Button
           variant="ghost"
@@ -64,9 +63,9 @@ function EmailThreadControls(props: EmailThreadControlState) {
         >
           <Show
             when={props.isUnread}
-            fallback={<EnvelopeIcon class="size-4" />}
+            fallback={<EnvelopeDotIcon class="size-4" />}
           >
-            <EnvelopeOpenIcon class="size-4 text-accent" />
+            <EnvelopeOpenIcon class="size-4" />
           </Show>
         </ButtonGroup.Button>
       </Show>
@@ -89,7 +88,7 @@ function EmailThreadControls(props: EmailThreadControlState) {
             when={props.isDone}
             fallback={<CheckCircleIcon class="size-4" />}
           >
-            <ArrowCounterClockwiseIcon class="size-4 text-accent" />
+            <ArrowCounterClockwiseIcon class="size-4" />
           </Show>
         </ButtonGroup.Button>
       </Show>

@@ -22,6 +22,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   onMount,
   type ParentProps,
@@ -320,6 +321,20 @@ function SidePanelLayoutInner(
     settledBeside = true;
     if (wideEnoughToSitBeside()) props.setIsOpen(true);
   });
+  // A pane narrowing under the panel closes it rather than letting it cover
+  // the content; widening reopens it, as the split panel keeps its wide state.
+  let reopenWhenWide = false;
+  createEffect(
+    on(wideEnoughToSitBeside, (wide, wasWide) => {
+      if (wasWide && !wide && props.isOpen()) {
+        reopenWhenWide = true;
+        props.setIsOpen(false);
+      } else if (wide && reopenWhenWide) {
+        reopenWhenWide = false;
+        props.setIsOpen(true);
+      }
+    })
+  );
   const persistentFloatingWide = () =>
     props.floating &&
     props.persistentFloating &&
@@ -357,17 +372,19 @@ function SidePanelLayoutInner(
   return (
     <>
       <Resize.Panel id="side-panel-main" minSize={MAIN_MIN_PX} index={0}>
-        <div
-          class="flex size-full min-h-0 min-w-0 flex-col"
-          data-side-panel-beside={beside() ? '' : undefined}
-          style={{
-            'padding-right': beside()
-              ? `${FLOATING_CLEARANCE_PX}px`
-              : undefined,
-          }}
-        >
-          {resolved()}
-        </div>
+        <Show when={props.besideWhenWide} fallback={resolved()}>
+          <div
+            class="flex size-full min-h-0 min-w-0 flex-col"
+            data-side-panel-beside={beside() ? '' : undefined}
+            style={{
+              'padding-right': beside()
+                ? `${FLOATING_CLEARANCE_PX}px`
+                : undefined,
+            }}
+          >
+            {resolved()}
+          </div>
+        </Show>
       </Resize.Panel>
       <Show when={showSplit()}>
         <Resize.Panel

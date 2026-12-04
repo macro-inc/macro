@@ -16,6 +16,7 @@ import { type RichMessage, toBody } from '../../mentions';
 import { iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { AgentConversation } from '../agent-sessions/conversation';
+import type { StaticAudio } from '../audio/audio';
 import { Bot } from '../bots/bot';
 import { CallRecord } from '../calls/call-record';
 import { CallConnection, type JoinOptions } from '../calls/connection';
@@ -287,8 +288,9 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
    * notify nobody. Plain text, or a rich body composed with `msg`.
    * `images` attaches static images, such as one from
    * `macro.images.generate()`, below the text; `documents` attaches Macro
-   * documents as file chips, such as a file from `macro.documents.upload()`.
-   * `silent` sends no push, email or inbox entry to anyone, mentioned people
+   * documents as file chips, such as a file from `macro.documents.upload()`;
+   * `audio` attaches audio from `macro.audio.upload()`, played inline like a
+   * voice memo. `silent` sends no push, email or inbox entry to anyone, mentioned people
    * included; the message still appears in the channel.
    *
    * Works with a channel webhook token as well as a normal one — see
@@ -314,6 +316,7 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
       thread?: Thread;
       images?: StaticImage[];
       documents?: Document[];
+      audio?: StaticAudio[];
       silent?: boolean;
     },
   ): Promise<Message> {
