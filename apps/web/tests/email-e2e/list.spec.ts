@@ -110,7 +110,7 @@ test.describe('the mail list around Done and Undo', () => {
     did('AL-009');
     await expect.poll(() => rowIds(page)).toEqual(rows);
     saw('STL-955');
-    await page.keyboard.press('k');
+    // Undo puts the cursor back on the restored row.
     await expect.poll(() => focusedRowId(page)).toBe(rows[1]);
     await page.keyboard.press('e');
     await expect.poll(() => rowIds(page)).toEqual(without);
