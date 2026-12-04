@@ -25,6 +25,45 @@ function shownOf(element: Element) {
   };
 }
 
+// Words of an Activity line that draw over the next one, left to right.
+function overlapsOf(row: Element) {
+  const words = [...row.querySelectorAll('span, time')].filter(
+    (element) =>
+      element.children.length === 0 &&
+      element.textContent?.trim() &&
+      !element.classList.contains('sr-only')
+  );
+  const shown = words
+    .map((element) => {
+      let visibleRight = Number.POSITIVE_INFINITY;
+      for (
+        let box = element.parentElement;
+        box && box !== row;
+        box = box.parentElement
+      ) {
+        if (getComputedStyle(box).overflowX !== 'visible') {
+          visibleRight = Math.min(
+            visibleRight,
+            box.getBoundingClientRect().right
+          );
+        }
+      }
+      const own = element.getBoundingClientRect();
+      return {
+        text: element.textContent!.trim(),
+        left: own.left,
+        right: Math.min(own.right, visibleRight),
+      };
+    })
+    .filter((word) => word.right - word.left > 0.5);
+  return shown.flatMap((word, index) => {
+    const next = shown[index + 1];
+    return next && word.right > next.left + 0.5
+      ? [`${word.text} over ${next.text}`]
+      : [];
+  });
+}
+
 const REGIONS = [
   'North America enterprise accounts',
   'Europe and Middle East mid-market',
@@ -287,6 +326,77 @@ for (const device of DEVICES) {
       await page.screenshot({
         path: test.info().outputPath('single-value-screen.png'),
       });
+    });
+
+    test('a long single option on a narrow Activity screen keeps its letters and draws over nothing', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const feed = page.getByRole('region', {
+        name: narrowScreen,
+        exact: true,
+      });
+      const row = feed
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Expected renewal stage this quarter' });
+      const value = row.getByText('Negotiation underway', { exact: true });
+      await expect(value).toBeVisible({ timeout: 30_000 });
+      for (const width of [390, 360]) {
+        await feed.evaluate((element, px) => {
+          (element as HTMLElement).style.width = `${px}px`;
+        }, width);
+        await expect
+          .poll(() => feed.evaluate((element) => element.clientWidth))
+          .toBe(width);
+        const shown = await value.evaluate(shownOf);
+        expect(
+          shown.visible,
+          `${width}px: the option keeps its first letters`
+        ).toBeGreaterThanOrEqual(20);
+        expect(
+          await row.evaluate(overlapsOf),
+          `${width}px: no word draws over the next`
+        ).toEqual([]);
+      }
+    });
+
+    test('no line on the Activity screens or cards draws one word over another', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      await expect(
+        page.locator('[data-activity-action="property-changed"]').first()
+      ).toBeVisible({ timeout: 30_000 });
+      const widths: Record<string, number[]> = {
+        'Activity screen': [],
+        'Activity screen in a narrow split': [400, 360, 320, 300],
+        'Activity card': [340, 300, 260],
+      };
+      for (const [name, steps] of Object.entries(widths)) {
+        const feed = page.getByRole('region', { name, exact: true });
+        for (const width of steps.length > 0 ? steps : [undefined]) {
+          if (width !== undefined) {
+            await feed.evaluate((element, px) => {
+              (element as HTMLElement).style.width = `${px}px`;
+            }, width);
+            await expect
+              .poll(() => feed.evaluate((element) => element.clientWidth))
+              .toBeLessThanOrEqual(width);
+          }
+          for (const row of await feed.locator('[data-activity-row]').all()) {
+            expect(
+              await row.evaluate(overlapsOf),
+              `${name} at ${width ?? 'full'} width: ${await row.innerText()}`
+            ).toEqual([]);
+          }
+        }
+      }
     });
 
     test('adding one option to several on the Activity screen names the one added', async ({

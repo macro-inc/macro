@@ -112,15 +112,37 @@ const tagAdded = {
   },
 } satisfies ActivityEvent;
 
+const STAGES = ['Negotiation underway', 'Closed won'].map((label, index) => ({
+  id: `stage-${index}`,
+  value: { type: 'string' as const, value: label },
+}));
+
+const stagePick = (stage: number, ago: number) =>
+  ({
+    id: `event-stage-${stage}`,
+    actorId: 'user-a',
+    entityId: 'contact-kept',
+    entityType: 'user',
+    occurredAt: new Date(Date.now() - ago).toISOString(),
+    action: {
+      kind: 'property-changed',
+      property: 'renewal-stage',
+      from: undefined,
+      to: { type: 'SelectOption', value: [`stage-${stage}`] },
+    },
+  }) satisfies ActivityEvent;
+
 const OPTIONS: Record<string, typeof REGIONS> = {
   regions: REGIONS,
   tags: TAGS,
+  'renewal-stage': STAGES,
 };
 
 const NAMES: Record<string, string> = {
   stage: 'Stage',
   'expected-points': 'Expected Story Points',
   regions: 'Regions covered',
+  'renewal-stage': 'Expected renewal stage this quarter',
   tags: 'Tags',
 };
 
@@ -155,6 +177,8 @@ const multiSelectChanges = [
 const screenEntries = () =>
   collapseRuns([
     ...multiSelectChanges,
+    stagePick(0, 60_000),
+    stagePick(1, 61_000),
     pointsChange('event-points-2', 3, 120_000),
     pointsChange('event-points-1', 2, 180_000),
   ]);

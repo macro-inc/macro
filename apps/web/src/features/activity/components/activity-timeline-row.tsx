@@ -131,7 +131,8 @@ export function ActivityTimelineRow(props: {
           </span>
         </Show>
         {/* The sentence gives way in order: the entity name truncates to its
-            icon, then the sentence clips at its right edge. The actor, the
+            icon, a property change's name and then its values to their first
+            letters, then the sentence clips at its right edge. The actor, the
             count and the time outside this box always stay. */}
         <span
           class={cn(
@@ -164,7 +165,7 @@ export function ActivityTimelineRow(props: {
                 <span
                   class={cn(
                     'text-ink-muted',
-                    propertyChange() ? 'flex min-w-0' : 'shrink-0'
+                    propertyChange() ? 'contents' : 'shrink-0'
                   )}
                 >
                   <Show
@@ -180,6 +181,7 @@ export function ActivityTimelineRow(props: {
                         valueLabel={props.propertyValueLabel}
                         valuesBelow={props.propertyValuesBelow}
                         capitalize={!showActor()}
+                        class="contents"
                       />
                     )}
                   </Show>

@@ -50,14 +50,17 @@ function changeSides(
  * definition → "a property", unlabelable values → plain "changed"/"cleared"
  * wording. `from` is rendered only when the source event carried it (most
  * producers don't yet). Stays on one line and never wraps: when it runs out
- * of room the property name truncates first (down to 3ch), then the values.
- * With `valuesBelow` it stops at the name, for a caller that lists the
- * values under the line with `PropertyChangeValues`.
+ * of room the property name truncates first (down to 3ch), then the values
+ * (down to 6ch). With `valuesBelow` it stops at the name, for a caller that
+ * lists the values under the line with `PropertyChangeValues`. `class`
+ * restyles its box: `contents` puts its words in the caller's flex line, so
+ * the line clips them at its edge instead of one drawing over the next.
  */
 export function PropertyChangeText(props: {
   action: PropertyChangedAction;
   definition: PropertyDefinitionDomain | undefined;
   capitalize?: boolean;
+  class?: string;
   valueLabel?: (raw: unknown) => string | undefined;
   valuesBelow?: boolean;
 }) {
@@ -77,7 +80,12 @@ export function PropertyChangeText(props: {
   };
 
   return (
-    <span class="inline-flex min-w-0 max-w-full items-center gap-1">
+    <span
+      class={cn(
+        'inline-flex min-w-0 max-w-full items-center gap-1',
+        props.class
+      )}
+    >
       <span class="shrink-0">
         {cleared()
           ? props.capitalize
@@ -193,14 +201,16 @@ function PropertyValueDisplay(props: {
   };
   const labels = (entries: SelectOptionEntry[]) =>
     entries.map((entry) => entry.label).join(', ');
+  const text = () =>
+    props.valueLabel?.(props.raw) ??
+    propertyValueLabel(props.raw, props.definition);
 
   return (
     <Show
       when={options()}
       fallback={
-        <span class="min-w-0 truncate font-medium text-ink">
-          {props.valueLabel?.(props.raw) ??
-            propertyValueLabel(props.raw, props.definition)}
+        <span class={cn('truncate font-medium text-ink', keepsLetters(text()))}>
+          {text()}
         </span>
       }
     >
@@ -209,7 +219,16 @@ function PropertyValueDisplay(props: {
           when={entries().length > 1}
           fallback={<FirstOptionPill entry={entries()[0]} />}
         >
-          <Tooltip as="span" class="min-w-0 gap-1" label={labels(entries())}>
+          <Tooltip
+            as="span"
+            class={cn(
+              'gap-1 text-xs',
+              entries()[0].label.length > SHORT_LABEL
+                ? 'min-w-[calc(6ch+1.5rem)]'
+                : 'shrink-0'
+            )}
+            label={labels(entries())}
+          >
             <FirstOptionPill entry={entries()[0]} />
             <span
               aria-hidden
@@ -225,16 +244,20 @@ function PropertyValueDisplay(props: {
   );
 }
 
+/** Labels this short never truncate; longer ones keep their first letters. */
+const SHORT_LABEL = 4;
+
+function keepsLetters(label: string | undefined) {
+  return (label?.length ?? 0) > SHORT_LABEL ? 'min-w-[6ch]' : 'shrink-0';
+}
+
 function FirstOptionPill(props: { entry: SelectOptionEntry }) {
   return (
     <Show when={props.entry} keyed>
       {(entry) => (
         <OptionPill
           entry={entry}
-          class={cn(
-            'max-w-[20ch]',
-            entry.label.length > 4 ? 'min-w-[6ch]' : 'shrink-0'
-          )}
+          class={cn('max-w-[20ch]', keepsLetters(entry.label))}
         />
       )}
     </Show>
