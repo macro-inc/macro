@@ -487,10 +487,12 @@ const startJoin = async (
       // A placed call whose join ended cleanly is over, whatever its own rows say.
       const placedId = placedLedgerId(join.callId);
       if (code === 0 && placedId !== null) {
-        if (
-          (await placed.pending()).some((pending) => pending.id === placedId)
-        )
-          await placed.add({ id: placedId, event: 'ended', why: 'join exited' });
+        if ((await placed.pending()).some((pending) => pending.id === placedId))
+          await placed.add({
+            id: placedId,
+            event: 'ended',
+            why: 'join exited',
+          });
       }
       // It chose to go, and now it's out: however it ended, it doesn't invite itself back.
       if (join.uninvited === true && code === 0) await hangUp(join.callId);
