@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandState } from './state';
 
 describe('command menu hint', () => {
@@ -45,7 +45,6 @@ describe('command menu category', () => {
 });
 
 describe('command menu focus', () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
   function focusButton(name: string) {
     const button = document.createElement('button');
     button.textContent = name;
@@ -53,7 +52,11 @@ describe('command menu focus', () => {
     button.focus();
     return button;
   }
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
   afterEach(() => {
+    vi.useRealTimers();
     document.body.replaceChildren();
   });
 
@@ -62,7 +65,7 @@ describe('command menu focus', () => {
     CommandState.open();
     focusButton('destination');
     CommandState.close();
-    await settle();
+    await vi.runAllTimersAsync();
     expect(document.activeElement).toBe(before);
   });
 
@@ -71,7 +74,7 @@ describe('command menu focus', () => {
     CommandState.open();
     const destination = focusButton('destination');
     CommandState.close({ returnFocus: false });
-    await settle();
+    await vi.runAllTimersAsync();
     expect(document.activeElement).toBe(destination);
   });
 });
