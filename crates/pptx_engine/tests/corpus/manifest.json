@@ -4,7 +4,7 @@
     "files": 54,
     "generated": 36,
     "wild": 18,
-    "bytes": 15330995
+    "bytes": 15644939
   },
   "files": [
     {
@@ -132,8 +132,8 @@
     {
       "path": "generated/embedded-fonts.pptx",
       "kind": "generated",
-      "sha256": "c594f53cc04efeb77f5ad32ebe6b7a50e244220d98c7b491bc1c75a8db3e9b43",
-      "bytes": 64737,
+      "sha256": "e869b92dfe572c59e967c560648bd5355947a5b09606c3be7bcbfb8efcc35d07",
+      "bytes": 378681,
       "slides": 3,
       "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
       "provenance": "Synthetic deck written by scripts/generate_corpus.py; embeds Lobster, Pacifico and Bungee from Google Fonts (SIL Open Font License 1.1, see scripts/corpus_fonts/); the rest has the same license as this repository.",
