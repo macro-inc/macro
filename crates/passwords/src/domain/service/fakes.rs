@@ -49,6 +49,8 @@ pub struct FakeRepository {
     /// Answer `ensure_folder` without keeping the folder, as if it were
     /// deleted right after.
     pub forget_ensured_folders: AtomicBool,
+    /// Ensuring this folder id fails as unavailable.
+    pub fail_ensure_folder: Mutex<Option<Uuid>>,
     /// Vault setup rows: state and failed attempts.
     pub vault_setups: Mutex<HashMap<Uuid, (VaultSetupState, u32)>>,
     /// Teams `vault_setup_due` returns while their row is still `SettingUp`.
@@ -84,6 +86,7 @@ impl FakeRepository {
             reconciled: Mutex::new(vec![]),
             team_lookups: AtomicUsize::new(0),
             forget_ensured_folders: AtomicBool::new(false),
+            fail_ensure_folder: Mutex::new(None),
             vault_setups: Mutex::new(HashMap::new()),
             setup_due: Mutex::new(vec![]),
             live_teams: Mutex::new(vec![]),
@@ -773,6 +776,9 @@ impl Repository for FakeRepository {
         parent_id: Option<Uuid>,
     ) -> Result<Folder, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        if *self.fail_ensure_folder.lock().unwrap() == Some(id) {
+            return Err(Error::Unavailable);
+        }
         let mut folders = self.folders.lock().unwrap();
         if self.forget_ensured_folders.load(Ordering::SeqCst) {
             return Ok(Folder {

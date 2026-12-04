@@ -360,3 +360,53 @@ fn the_largest_cursors_still_decode() {
         assert_eq!(ItemCursor::decode(&text).expect("decodes"), cursor);
     }
 }
+
+#[tokio::test]
+async fn folders_an_import_ensured_are_announced_when_a_later_folder_fails() {
+    let repository = Arc::new(FakeRepository::new());
+    let changes = Arc::new(RecordedChanges::default());
+    let service = PasswordService {
+        repository: repository.clone(),
+        provider: Arc::new(FakeProvider::new()),
+        availability: Arc::new(FakeAvailability),
+        setup: Arc::new(NoSetup),
+        changes: changes.clone(),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+    let import = Uuid::now_v7();
+    let batch: ImportBatch = serde_json::from_value(serde_json::json!({
+        "format": "bitwarden_json", "target": {"kind": "new", "name": "Imported"},
+        "private": false,
+        "folders": [{"key": "a", "name": "Parent"}, {"key": "b", "name": "Child", "parentKey": "a"}],
+        "items": []
+    }))
+    .expect("batch");
+    let target = crate::domain::service::import::derive_v7(import, "target", "");
+    let parent = crate::domain::service::import::derive_v7(import, "folder", "a");
+    let child = crate::domain::service::import::derive_v7(import, "folder", "b");
+    *repository.fail_ensure_folder.lock().expect("fixture lock") = Some(child);
+
+    assert!(
+        service
+            .import_batch(&owner, team, import, batch)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        changes.take(),
+        [VaultChange::Folders {
+            team,
+            folders: vec![target, parent],
+        }]
+    );
+}
