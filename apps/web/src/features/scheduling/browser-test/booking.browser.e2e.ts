@@ -19,7 +19,7 @@ async function details(page: Page) {
     .first()
     .click();
   await page.getByRole('button', { name: 'Next month' }).click();
-  await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+  await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
   await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
   await page.getByLabel('Name').fill('Grace Hopper');
   await page.getByLabel('Email address').fill('grace@example.com');
@@ -202,7 +202,7 @@ for (const viewport of [
       .first()
       .click();
     await page.getByRole('button', { name: 'Next month' }).click();
-    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
 
     await expect(page.getByRole('alert')).toHaveText(
       'Availability could not be loaded. Please retry or contact the host.'
@@ -242,18 +242,155 @@ test('Try again reloads the times of the day that failed', async ({ page }) => {
     .first()
     .click();
   await page.getByRole('button', { name: 'Next month' }).click();
-  const day = page.getByRole('button', { name: /\b15, \d{4}$/ });
+  const day = page.getByRole('gridcell', { name: /\b15, \d{4}$/ });
   await day.click();
   const retry = page.getByRole('button', { name: 'Try again' });
   await retry.click();
   await expect(failTimes).toHaveText('Fail loading times');
   await expect(page.getByRole('alert')).toBeVisible();
   await retry.click();
-  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await expect(day).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
   await expect(
     page.getByText('Your selected time').locator('..')
   ).toContainText(/\b15, \d{4} at 3:00\sPM/);
+});
+
+/**
+ * The fixture's public page for its 30 minute meeting, on Thursday,
+ * December 3, 2026 (UTC), so the keyboard's days are known.
+ */
+async function openBookingPage(page: Page) {
+  await page.clock.install({ time: new Date('2026-12-03T12:00:00Z') });
+  await page.goto(fixture);
+  await page.getByRole('button', { name: 'Public booking page' }).click();
+  await page
+    .getByRole('button', { name: /30 minute meeting/ })
+    .first()
+    .click();
+}
+
+const focusedDay = (page: Page) => page.locator('[role="gridcell"]:focus');
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  // The fixture's frame does not scroll, so the phone gets a tall window.
+  { name: 'phone', width: 390, height: 1600 },
+]) {
+  test(`the month is one Tab stop that the arrow keys move through (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await openBookingPage(page);
+    const next = page.getByRole('button', { name: 'Next month' });
+    await next.click();
+    await next.focus();
+    // A new month keeps the focused day of the month, as the app's date pickers do.
+    await page.keyboard.press('Tab');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Sunday, January 3, 2027'
+    );
+    await expect(page.locator('[role="gridcell"][tabindex="0"]')).toHaveCount(
+      1
+    );
+    await page.keyboard.press('Tab');
+    await expect(focusedDay(page)).toHaveCount(0);
+    await page.keyboard.press('Shift+Tab');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Sunday, January 3, 2027'
+    );
+
+    await page.keyboard.press('ArrowRight');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Monday, January 4, 2027'
+    );
+    await page.keyboard.press('ArrowDown');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Monday, January 11, 2027'
+    );
+    await page.keyboard.press('PageDown');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Thursday, February 11, 2027'
+    );
+    await expect(page.getByText('February 2027')).toBeVisible();
+    await page.keyboard.press('PageUp');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Monday, January 11, 2027'
+    );
+    await page.keyboard.press('End');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Saturday, January 16, 2027'
+    );
+    await page.keyboard.press('Home');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Sunday, January 10, 2027'
+    );
+    await capture(page, `month-keyboard-${viewport.name}`);
+
+    await page.keyboard.press('Enter');
+    await expect(focusedDay(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(
+      page.getByRole('button', { name: /^2:00\sPM$/ })
+    ).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeFocused();
+  });
+}
+
+test('the keyboard cannot move before today', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openBookingPage(page);
+  const today = 'Thursday, December 3, 2026';
+  await page.getByRole('button', { name: 'Next month' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(focusedDay(page)).toHaveAccessibleName(today);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('PageUp');
+  await expect(focusedDay(page)).toHaveAccessibleName(today);
+});
+
+test('a new time zone brings the month and its Tab stop back to today', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openBookingPage(page);
+  const next = page.getByRole('button', { name: 'Next month' });
+  await next.click();
+  await page.getByRole('button', { name: 'Timezone' }).click();
+  await page.getByLabel('Search timezones').fill('Tokyo');
+  await page.getByRole('option', { name: /Tokyo/ }).first().click();
+  await expect(page.getByText('December 2026')).toBeVisible();
+  await next.focus();
+  await page.keyboard.press('Tab');
+  await expect(focusedDay(page)).toHaveAccessibleName(
+    'Thursday, December 3, 2026'
+  );
+});
+
+test('the keyboard follows a time to the details and back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openBookingPage(page);
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
+  const twoPm = page.getByRole('button', { name: /^2:00\sPM$/ });
+  await twoPm.focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Your details' })
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Name')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  const back = page.getByRole('button', { name: /Choose another time/ });
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(twoPm).toBeFocused();
+  await expect(
+    page.getByRole('gridcell', { name: /\b15, \d{4}$/ })
+  ).toHaveAttribute('aria-selected', 'true');
 });
 
 test('a booking page link that names no page says it is unavailable', async ({
@@ -396,7 +533,7 @@ test.describe('a German browser', () => {
       page.getByRole('heading', { name: 'Datum & Uhrzeit wählen' })
     ).toBeVisible();
     await page.getByRole('button', { name: 'Nächster Monat' }).click();
-    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /, 15\. \S+ \d{4}$/ }).click();
     await page.getByRole('button', { name: /^14:00$/ }).click();
     await page.getByLabel('Name').fill('Grace Hopper');
     await page.getByLabel('E-Mail-Adresse').fill('grace@example.com');
@@ -425,7 +562,7 @@ test.describe('a German browser', () => {
       .first()
       .click();
     await page.getByRole('button', { name: 'Nächster Monat' }).click();
-    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /, 15\. \S+ \d{4}$/ }).click();
     await expect(page.getByRole('alert')).toHaveText(
       'Verfügbarkeit konnte nicht geladen werden. Versuchen Sie es erneut oder kontaktieren Sie den Gastgeber.'
     );
@@ -446,7 +583,7 @@ test.describe('a browser in a language Macro does not offer', () => {
       .first()
       .click();
     await page.getByRole('button', { name: 'Next month' }).click();
-    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
     await expect(
       page.getByRole('button', { name: /^2:00\sPM$/ })
     ).toBeVisible();
