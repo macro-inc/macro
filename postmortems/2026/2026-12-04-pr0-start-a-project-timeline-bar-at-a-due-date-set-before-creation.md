@@ -41,7 +41,9 @@ a bar without a Start Date at its due date when that came before its creation,
 and `rescheduledStartDue` takes `startsAtDue` to also save the start such a bar
 showed when a drag moves only its due date. The task and project mappings both
 call them; the project drag goes through the new
-`projectTimelineRescheduledEnds`.
+`projectTimelineRescheduledEnds`. A due date without a time is now compared to
+the creation by day, as the bar draws it, so one on the day of creation keeps
+the created start and a drag no longer saves a Start Date nobody set.
 
 ## How it was found
 

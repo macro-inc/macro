@@ -36,6 +36,7 @@ function timelineEnds(
       ? dateProperty(row, SYSTEM_PROPERTY_IDS.START_DATE)?.value
       : undefined,
     due: dateProperty(row, SYSTEM_PROPERTY_IDS.DUE_DATE)?.value,
+    dueHasTime: hasTime(row, SYSTEM_PROPERTY_IDS.DUE_DATE),
     created: row.project.createdAt,
   };
 }

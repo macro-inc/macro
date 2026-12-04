@@ -918,18 +918,45 @@ describe('timelineDates', () => {
       timelineDates({ start: undefined, due: at(27, 0), created })
     ).toEqual({ start: created, end: at(27, 0) });
     expect(
-      timelineDates({ start: undefined, due: at(20, 8), created })
+      timelineDates({ start: undefined, due: at(19, 0), created })
+    ).toEqual({ start: at(19, 0), end: at(19, 0) });
+    expect(
+      timelineDates({
+        start: undefined,
+        due: at(20, 8),
+        dueHasTime: true,
+        created,
+      })
     ).toEqual({ start: at(20, 8), end: at(20, 8) });
     expect(timelineDates({ start: undefined, due: null, created })).toEqual({
       start: created,
       end: null,
     });
-    expect(startsAtDue({ start: undefined, due: at(20, 8), created })).toBe(
-      true
-    );
-    expect(startsAtDue({ start: undefined, due: at(20, 9), created })).toBe(
+  });
+
+  it('compares a due date without a time to the created date by day', () => {
+    expect(startsAtDue({ start: undefined, due: at(20, 0), created })).toBe(
       false
     );
+    expect(startsAtDue({ start: undefined, due: at(19, 0), created })).toBe(
+      true
+    );
+    expect(
+      startsAtDue({
+        start: undefined,
+        due: at(20, 8),
+        dueHasTime: true,
+        created,
+      })
+    ).toBe(true);
+    expect(
+      startsAtDue({
+        start: undefined,
+        due: at(20, 9),
+        dueHasTime: true,
+        created,
+      })
+    ).toBe(false);
   });
 
   it('keeps a Start Date, even after the due date', () => {

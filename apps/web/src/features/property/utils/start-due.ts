@@ -426,18 +426,24 @@ export type RescheduledEnd = {
 export type TimelineEnds = {
   start: GanttDate;
   due: GanttDate;
+  /** Whether the due date has its time of day set. */
+  dueHasTime?: boolean;
   created: GanttDate;
 };
 
 /**
  * Whether a task or project without a Start Date starts on a timeline at its
- * due date: one that came before its creation.
+ * due date: one that came before its creation, or before the day it was
+ * created for a due date without a time, which covers its whole day.
  */
 export function startsAtDue(ends: TimelineEnds): boolean {
   if (ends.start != null) return false;
   const due = toGanttInstant(ends.due);
   const created = toGanttInstant(ends.created);
-  return !!due && !!created && due < created;
+  if (!due || !created) return false;
+  return ends.dueHasTime
+    ? due < created
+    : differenceInCalendarDays(due, created) < 0;
 }
 
 /**

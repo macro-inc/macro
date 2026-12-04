@@ -35,6 +35,7 @@ function timelineEnds(
       ? storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE)
       : undefined,
     due: storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
+    dueHasTime: hasTime(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
     created: task.createdAt,
   };
 }
