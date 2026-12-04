@@ -4,9 +4,13 @@ use hosted_runtimes::domain::operator::AgentWake;
 use hosted_runtimes::domain::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{MessageWakes, PgTeammateAudience, PostedMessage, TeammateAudience, wake_for_message};
+use super::{
+    MessageWake, MessageWakes, PgTeammateAudience, PostedMessage, TeammateAudience,
+    wake_for_message,
+};
 use crate::computers::agent_wake::{AgentWaker, CoalescedWaker, WakeCause};
 
 const PERSON: &str = "macro|person@example.com";
@@ -44,10 +48,13 @@ impl AgentWaker for FakeWaker {
     }
 }
 
-/// Answers the same teammates for every message, counting lookups.
+/// Answers the same teammates for every message, counting lookups; fails
+/// its first `failures` lookups.
+#[derive(Default)]
 struct FakeAudience {
     teammates: Vec<(MacroUserIdStr<'static>, WakeCause)>,
     lookups: Mutex<u32>,
+    failures: Mutex<u32>,
 }
 
 impl TeammateAudience for FakeAudience {
@@ -56,6 +63,13 @@ impl TeammateAudience for FakeAudience {
         _: &PostedMessage,
     ) -> anyhow::Result<Vec<(MacroUserIdStr<'static>, WakeCause)>> {
         *self.lookups.lock().unwrap() += 1;
+        {
+            let mut failures = self.failures.lock().unwrap();
+            if *failures > 0 {
+                *failures -= 1;
+                anyhow::bail!("database restarting");
+            }
+        }
         Ok(self.teammates.clone())
     }
 }
@@ -78,16 +92,17 @@ async fn each_message_wakes_each_teammate_it_is_for() {
             (user(ADA), WakeCause::ChannelMessage),
             (user(BEA), WakeCause::Mention),
         ],
-        lookups: Mutex::new(0),
+        ..FakeAudience::default()
     };
     let message = channel_message(Uuid::now_v7());
-    wake_for_message(&audience, &wakes, &message).await;
+    let shutdown = CancellationToken::new();
+    wake_for_message(&audience, &wakes, &message, &shutdown).await;
     wakes.settled().await;
     let mut woken = waker.woken.lock().unwrap().clone();
     woken.sort();
     assert_eq!(woken, vec![ADA.to_owned(), BEA.to_owned()]);
     // A later message asks again: the computer may have hibernated since.
-    wake_for_message(&audience, &wakes, &message).await;
+    wake_for_message(&audience, &wakes, &message, &shutdown).await;
     wakes.settled().await;
     assert_eq!(*audience.lookups.lock().unwrap(), 2);
     assert_eq!(waker.woken.lock().unwrap().len(), 4);
@@ -102,11 +117,62 @@ async fn a_wake_that_fails_is_tried_again() {
     let wakes = MessageWakes::new(Arc::new(CoalescedWaker::new(Arc::clone(&waker))));
     let audience = FakeAudience {
         teammates: vec![(user(ADA), WakeCause::Mention)],
-        lookups: Mutex::new(0),
+        ..FakeAudience::default()
     };
-    wake_for_message(&audience, &wakes, &channel_message(Uuid::now_v7())).await;
+    wake_for_message(
+        &audience,
+        &wakes,
+        &channel_message(Uuid::now_v7()),
+        &CancellationToken::new(),
+    )
+    .await;
     wakes.settled().await;
     assert_eq!(*waker.woken.lock().unwrap(), vec![ADA.to_owned()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lookup_that_keeps_failing_is_tried_until_it_succeeds() {
+    let waker = Arc::new(FakeWaker::default());
+    let wakes = MessageWakes::new(Arc::new(CoalescedWaker::new(Arc::clone(&waker))));
+    let audience = FakeAudience {
+        teammates: vec![(user(ADA), WakeCause::Mention)],
+        failures: Mutex::new(5),
+        ..FakeAudience::default()
+    };
+    let woke = wake_for_message(
+        &audience,
+        &wakes,
+        &channel_message(Uuid::now_v7()),
+        &CancellationToken::new(),
+    )
+    .await;
+    wakes.settled().await;
+    assert_eq!(woke, MessageWake::Started);
+    assert_eq!(*audience.lookups.lock().unwrap(), 6);
+    assert_eq!(*waker.woken.lock().unwrap(), vec![ADA.to_owned()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_while_the_lookup_fails_leaves_the_message_unhandled() {
+    let waker = Arc::new(FakeWaker::default());
+    let wakes = MessageWakes::new(Arc::new(CoalescedWaker::new(Arc::clone(&waker))));
+    let audience = FakeAudience {
+        teammates: vec![(user(ADA), WakeCause::Mention)],
+        failures: Mutex::new(u32::MAX),
+        ..FakeAudience::default()
+    };
+    let shutdown = CancellationToken::new();
+    shutdown.cancel();
+    let woke = wake_for_message(
+        &audience,
+        &wakes,
+        &channel_message(Uuid::now_v7()),
+        &shutdown,
+    )
+    .await;
+    wakes.settled().await;
+    assert_eq!(woke, MessageWake::ShutDown);
+    assert!(waker.woken.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -115,13 +181,13 @@ async fn a_message_outside_channels_without_mentions_looks_nobody_up() {
     let wakes = MessageWakes::new(Arc::new(CoalescedWaker::new(Arc::clone(&waker))));
     let audience = FakeAudience {
         teammates: vec![(user(ADA), WakeCause::ChannelMessage)],
-        lookups: Mutex::new(0),
+        ..FakeAudience::default()
     };
     let comment = PostedMessage {
         channel: None,
         ..channel_message(Uuid::now_v7())
     };
-    wake_for_message(&audience, &wakes, &comment).await;
+    wake_for_message(&audience, &wakes, &comment, &CancellationToken::new()).await;
     wakes.settled().await;
     assert_eq!(*audience.lookups.lock().unwrap(), 0);
     assert!(waker.woken.lock().unwrap().is_empty());
