@@ -26,14 +26,14 @@ import { ComposerCalendar } from '../parts/ComposerCalendar';
 import { ComposerConference } from '../parts/ComposerConference';
 import { ComposerDecline } from '../parts/ComposerDecline';
 import { ComposerDeclineMessage } from '../parts/ComposerDeclineMessage';
-import { ComposerDescription } from '../parts/ComposerDescription';
+import type { ComposerDescription } from '../parts/ComposerDescription';
 import { ComposerFieldRow } from '../parts/ComposerFieldRow';
 import { ComposerGuestPermissions } from '../parts/ComposerGuestPermissions';
 import { ComposerKind } from '../parts/ComposerKind';
-import { ComposerLocation } from '../parts/ComposerLocation';
 import { ComposerNotices } from '../parts/ComposerNotices';
 import { ComposerTitle } from '../parts/ComposerTitle';
 import { ComposerVisibility } from '../parts/ComposerVisibility';
+import { DesktopOptionalField } from '../parts/DesktopOptionalField';
 import { CalendarComposerIdentity } from './CalendarComposerIdentity';
 import { ComposerBusy } from './ComposerBusy';
 import { ComposerGuestSelect } from './ComposerGuestSelect';
@@ -58,11 +58,16 @@ function Summary(props: {
   detail: string;
   onOpen: (group: ComposerGroup) => void;
   empty?: boolean;
+  fullRow?: boolean;
 }) {
   return (
     <button
       type="button"
       class="flex w-full flex-col items-start gap-0 py-1 pr-2.5 pl-3 text-left keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+      classList={{
+        "before:absolute before:-z-10 before:inset-0 before:content-['']":
+          props.fullRow,
+      }}
       onClick={() => props.onOpen(props.group)}
     >
       <span
@@ -158,6 +163,7 @@ export function DesktopComposerFields(props: {
     ) : (
       <Summary
         group="date"
+        fullRow={!model.isEdit()}
         title={dateTitle()}
         detail={dateDetail()}
         onOpen={openGroup}
@@ -165,7 +171,7 @@ export function DesktopComposerFields(props: {
     );
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-5">
-      <div class="flex flex-col gap-1 px-6 pb-3">
+      <div class="flex flex-col gap-1 px-6 pb-2">
         <Switch>
           <Match when={model.isEdit()}>
             <div class="flex items-start gap-3 pt-0.5">
@@ -205,8 +211,9 @@ export function DesktopComposerFields(props: {
               size="md"
               icon={<DescriptionIcon class="size-4.5" />}
             >
-              <ComposerDescription
-                plain
+              <DesktopOptionalField
+                field="description"
+                compact
                 resolveAppLink={props.resolveAppLink}
               />
             </ComposerFieldRow>
@@ -220,6 +227,7 @@ export function DesktopComposerFields(props: {
                 fallback={
                   <Summary
                     group="guests"
+                    fullRow
                     title={
                       <span class="flex w-full min-w-0 items-center gap-2">
                         <ComposerGuestStack guests={model.guests.selected} />
@@ -267,7 +275,7 @@ export function DesktopComposerFields(props: {
               size="md"
               icon={<LocationIcon class="size-4.5" />}
             >
-              <ComposerLocation plain />
+              <DesktopOptionalField field="location" compact />
             </ComposerFieldRow>
           </Match>
           <Match when={model.isOutOfOffice()}>
@@ -299,6 +307,7 @@ export function DesktopComposerFields(props: {
             >
               <Summary
                 group="calendar"
+                fullRow
                 title={
                   <Show
                     when={model.showsCalendarChoice()}

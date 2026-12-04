@@ -1,5 +1,5 @@
 import { t } from '@app/lib/i18n';
-import { TextField } from '@ui';
+import { cn, TextField } from '@ui';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 
 export function ComposerLocation(
@@ -18,11 +18,10 @@ export function ComposerLocation(
       class="w-full"
     >
       <TextField.Surface
-        class={
-          props.plain
-            ? 'min-h-8 border-0 bg-transparent px-3 py-0 shadow-none'
-            : undefined
-        }
+        class={cn(
+          'rounded-md bg-control px-3 py-1 shadow-none focus-within:bg-active keyboard:has-focus-visible:border-edge-muted',
+          props.plain && 'min-h-8'
+        )}
       >
         <TextField.TextArea
           variant="embedded"

@@ -10,6 +10,7 @@ export function MobileComposerOptionalField(
   props: ParentProps<{
     field: ComposerOptionalField;
     label: string;
+    summary: string;
     icon: JSX.Element;
     visible: boolean;
     empty: boolean;
@@ -32,11 +33,17 @@ export function MobileComposerOptionalField(
             class="grid grid-cols-[18px_minmax(0,1fr)_16px] gap-3 px-3 text-left"
             disabled={props.disabled}
             onClick={(event) => props.onReveal(event.currentTarget)}
+            aria-expanded={false}
           >
             <span aria-hidden="true" class="flex justify-center">
               {props.icon}
             </span>
-            <span class="text-ink-subtle">{props.label}</span>
+            <span
+              class="line-clamp-2 whitespace-pre-line"
+              classList={{ 'text-ink-subtle': !props.summary }}
+            >
+              {props.summary || props.label}
+            </span>
             <PlusIcon class="size-4 shrink-0" />
           </Button>
         }

@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { createComposerConference } from '../../primitives/create-composer-conference';
+import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
 import {
   type CreateCalendarEventFormControllerOptions,
   createCalendarEventFormController,
@@ -921,5 +922,42 @@ describe('moving the start', () => {
     });
     controller.setStart('2030-01-01T08:00');
     expect(controller.state().end).toBe('2030-01-01T09:00');
+  });
+});
+
+it('keeps optional values in summaries until their editor is requested', () => {
+  createRoot((dispose) => {
+    const [value, setValue] = createSignal('Saved notes');
+    const fields = createComposerOptionalFields({
+      value,
+      disabled: () => false,
+    });
+    expect(fields.initiallyVisible('description')).toBe(true);
+    expect(fields.visible('description')).toBe(false);
+    expect(fields.reveal('description')).toBe(true);
+    expect(fields.visible('description')).toBe(true);
+    setValue('Edited notes');
+    expect(fields.visible('description')).toBe(true);
+    expect(value()).toBe('Edited notes');
+    expect(fields.remove('description')).toBe(false);
+    setValue('');
+    expect(fields.remove('description')).toBe(true);
+    expect(fields.visible('description')).toBe(false);
+    dispose();
+  });
+});
+
+it('does not open a disabled optional editor or discard its saved value', () => {
+  createRoot((dispose) => {
+    const value = () => 'Saved location';
+    const fields = createComposerOptionalFields({
+      value,
+      disabled: () => true,
+    });
+    expect(fields.reveal('location')).toBe(false);
+    expect(fields.visible('location')).toBe(false);
+    expect(fields.remove('location')).toBe(false);
+    expect(value()).toBe('Saved location');
+    dispose();
   });
 });

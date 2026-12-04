@@ -30,6 +30,7 @@ import {
   createComposerOptionalFields,
 } from '../../../primitives/create-composer-optional-fields';
 import { createComposerTitleVisibility } from '../../../primitives/create-composer-title-visibility';
+import { calendarDescriptionText } from '../../../utils/calendar-description';
 import { MobileComposerCalendar } from './MobileComposerCalendar';
 import { MobileComposerCompactTitle } from './MobileComposerCompactTitle';
 import { MobileComposerConference } from './MobileComposerConference';
@@ -88,6 +89,11 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
         ) : (
           <LocationIcon class="size-4" />
         )
+      }
+      summary={
+        field === 'description'
+          ? calendarDescriptionText(model.state().description)
+          : model.state().location
       }
       visible={fields.visible(field)}
       empty={fields.empty(field)}
