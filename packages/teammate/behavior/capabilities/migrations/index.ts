@@ -137,7 +137,7 @@ const tellOwner = async (
     (changed || status === 'declined');
   span.set('agent.migration.owner_told', told);
   if (!told) return;
-  context.migrations.tell.add({
+  await context.migrations.tell.add({
     number,
     title: manifest.title,
     status,

@@ -289,7 +289,6 @@ export function usePatchTeamMutation(callbacks?: PatchTeamCallbacks) {
           }
           fireAndForget(invalidateTeam(teamId), 'team-settings');
           invalidateUserTeams();
-          toast.success('Team updated');
         },
 
         onError: (error) => {
@@ -359,11 +358,6 @@ export function useToggleAutoJoinDomainMutation(
           );
           fireAndForget(invalidateTeam(teamId), 'team-settings');
           invalidateUserTeams();
-          toast.success(
-            data.auto_join_domain
-              ? `Auto-join enabled for @${data.auto_join_domain}`
-              : 'Auto-join disabled'
-          );
         },
 
         onError: (error) => {
@@ -424,11 +418,6 @@ export function useToggleNonAdminInvitesMutation(
           );
           fireAndForget(invalidateTeam(teamId), 'team-settings');
           invalidateUserTeams();
-          toast.success(
-            data.allow_non_admin_invites
-              ? 'All members can now invite'
-              : 'Inviting is now limited to admins'
-          );
         },
 
         onError: (error) => {

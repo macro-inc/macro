@@ -9,6 +9,7 @@ import { log as makeLog } from '../behavior/context/log.ts';
 import type { Settings } from '../behavior/context/settings.ts';
 import { state as makeState } from '../behavior/context/state.ts';
 import { watchedRing } from '../behavior/context/telemetry.ts';
+import { MacroUserId } from '../behavior/context/user-id.ts';
 import { type FixedClock, fixedClock } from './clock.ts';
 import { type MemoryDisk, memoryDisk } from './disk.ts';
 import { type FakeShell, fakeShell } from './shell.ts';
@@ -20,8 +21,8 @@ export const root = '/agent';
 
 /** Settings for a fake agent; any of them can be overridden. */
 export const settings = (over: Partial<Settings> = {}): Settings => ({
-  owner: 'macro|owner@example.com',
-  me: 'macro|agent@example.com',
+  owner: MacroUserId.parse('macro|owner@example.com'),
+  me: MacroUserId.parse('macro|agent@example.com'),
   name: 'Sam Rivera',
   email: 'sam@example.com',
   timeZone: 'UTC',

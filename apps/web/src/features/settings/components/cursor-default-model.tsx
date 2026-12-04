@@ -87,7 +87,6 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
   const changeModel = async (modelId: string) => {
     try {
       await setDefaultModel.mutateAsync({ modelId });
-      toast.success('Default model updated');
     } catch (error) {
       toast.failure(
         (error instanceof ThrownResultError && error.message) ||
@@ -101,7 +100,6 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
     if (!modelId) return;
     try {
       await setDefaultModel.mutateAsync({ modelId, effort: choice.value });
-      toast.success('Default effort updated');
     } catch (error) {
       toast.failure(
         (error instanceof ThrownResultError && error.message) ||

@@ -438,8 +438,6 @@ export function createDriveRedesignHost(options: {
           nextName: trimmed,
         });
         showUndoToast(t('entityActions.toastRenamed'), undoId, runUndoById);
-      } else {
-        toast.success(t('entityActions.toastRenamed'));
       }
       return true;
     } catch {
@@ -809,7 +807,6 @@ export function createDriveRedesignHost(options: {
             entityType: favorite.entityType,
             entityId: favorite.entityId,
           });
-          toast.success(t('entityActions.toastRemovedFromFavorites'));
         } catch {
           toast.failure(t('entityActions.toastFavoritesUpdateFailed'));
         }

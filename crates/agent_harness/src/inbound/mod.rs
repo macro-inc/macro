@@ -9,7 +9,6 @@ pub mod app_connections;
 pub mod capability_discovery;
 /// Authenticated agent conversation metadata and controls.
 pub mod conversations;
-pub mod kafka;
 /// Authenticated Auto mode choice for the agent composer.
 pub mod mode_choice;
 /// Authenticated model discovery.

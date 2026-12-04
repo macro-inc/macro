@@ -70,6 +70,7 @@ const brain = async (main?: string, manifest?: string) => {
       lockWaitMs: 1000,
       raise: () => undefined,
       tell: ownerTelling({
+        outbox: `${box.root}/run/migrations/tell-owner.jsonl`,
         dm: (text) => box.repository().dm(text),
         trace: passthrough,
         failed: async (error) => {
@@ -372,6 +373,40 @@ test('what the agent applies itself reaches its owner as one DM when the wake en
   expect(box.sent.slice(before)).toEqual([
     'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
   ]);
+});
+
+test("what bin/agent applies in a process of its own reaches the owner from the agent's process", async () => {
+  const { box, context } = await brain(undefined, await decidesItself());
+  // `bin/agent applyMigration` from the wake's shell: the same brain and
+  // outbox, a process that exits before any DM of its own could go.
+  const command: MigrationsContext = {
+    ...context,
+    migrations: {
+      ...context.migrations,
+      tell: ownerTelling({
+        outbox: `${box.root}/run/migrations/tell-owner.jsonl`,
+        dm: async () => {
+          throw new Error('the command never sends');
+        },
+        trace: passthrough,
+        failed: async (error) => {
+          throw error;
+        },
+        afterMs: 60_000,
+      }),
+    },
+  };
+  const before = box.sent.length;
+
+  await context.migrations.tell.during(() =>
+    applied(command, { number: 1 })
+  );
+
+  expect(box.sent.slice(before)).toEqual([
+    'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
+  ]);
+  await context.migrations.tell.flush();
+  expect(box.sent.length).toBe(before + 1);
 });
 
 test('a decline the agent made itself reaches its owner with its reason', async () => {

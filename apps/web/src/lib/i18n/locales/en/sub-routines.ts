@@ -21,7 +21,6 @@ export default {
   createdBy: 'Created by {{name}}',
   createdByGone: 'Created by another routine',
   keep: 'Keep as my routine',
-  kept: 'Kept as your routine',
   deleteNote: {
     one: 'The {{count}} routine it created will be deleted too.',
     other: 'The {{count}} routines it created will be deleted too.',
