@@ -17,7 +17,6 @@ import {
 import { fileTypeToBlockName, itemToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { sleep } from '@core/util/sleep';
 import { getItemPreview } from '@queries/preview/preview';
 import {
   type ItemEntity,
@@ -155,14 +154,17 @@ async function previewWithin(
   read: ReadPreview,
   item: ItemEntity
 ): Promise<PreviewItem | undefined> {
-  const waited = async () => {
-    await sleep(PREVIEW_WAIT_MS);
-    return undefined;
-  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), PREVIEW_WAIT_MS);
+  });
+  // A reader that throws before its promise still lands in the result.
+  const reading = async () => read(item);
   const preview = await ResultAsync.fromPromise(
-    Promise.race([read(item), waited()]),
+    Promise.race([reading(), waited]),
     () => undefined
   );
+  clearTimeout(timer);
 
   return preview.unwrapOr(undefined);
 }

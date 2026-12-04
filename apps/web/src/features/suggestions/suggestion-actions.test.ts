@@ -302,8 +302,13 @@ describe('a prompt’s composer draft', () => {
   it('attaches by id an item whose preview fails or takes too long', async () => {
     vi.useFakeTimers();
     try {
-      const read: ReadPreview = async (item) => {
+      // The channel never answers, the thread fails, the document throws
+      // before it returns a promise.
+      const read: ReadPreview = (item) => {
         if (item.id === 'document-1') throw new Error('unavailable');
+        if (item.id === 'thread-1') {
+          return Promise.reject(new Error('unavailable'));
+        }
         return new Promise<PreviewItem>(() => {});
       };
       const draft = composerDraft('Plan.', ITEMS.slice(0, 3), read);

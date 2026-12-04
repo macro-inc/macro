@@ -434,23 +434,41 @@ describe('suggestions feed', () => {
   });
 
   it('opens nothing when the account changed while the items were read', async () => {
-    const deps = host([composerSuggestion, backgroundSuggestion]);
-    const [viewer, setViewer] = createSignal('user-1');
-    // Every read of the items lands in another account.
-    deps.actions.composerDraft.mockImplementation(async (prompt) => {
-      setViewer(`${viewer()}-next`);
-      return prompt;
-    });
+    // The first `stable` reads of the account give one account, later ones another.
+    const switchesAfter = (stable: number) => {
+      let reads = 0;
+      return () => (reads++ < stable ? 'user-1' : 'user-2');
+    };
+    const presses = [
+      // Accept reads it before and after the server answers, then once the
+      // items are read.
+      {
+        stable: 2,
+        press: (feed: SuggestionsFeed) => feed.accept(composerSuggestion),
+      },
+      {
+        stable: 1,
+        press: (feed: SuggestionsFeed) => feed.look(backgroundSuggestion),
+      },
+      {
+        stable: 1,
+        press: (feed: SuggestionsFeed) => feed.open(composerSuggestion),
+      },
+    ];
 
-    await createRoot(async (dispose) => {
-      const feed = createSuggestionsFeed(deps.source, deps.actions, { viewer });
-      await feed.accept(composerSuggestion);
-      await feed.look(backgroundSuggestion);
-      dispose();
-    });
+    for (const { stable, press } of presses) {
+      const deps = host([composerSuggestion, backgroundSuggestion]);
+      await createRoot(async (dispose) => {
+        const viewer = switchesAfter(stable);
+        await press(
+          createSuggestionsFeed(deps.source, deps.actions, { viewer })
+        );
+        dispose();
+      });
 
-    expect(deps.actions.composerDraft).toHaveBeenCalledTimes(2);
-    expect(deps.actions.openComposer).not.toHaveBeenCalled();
+      expect(deps.actions.composerDraft).toHaveBeenCalledOnce();
+      expect(deps.actions.openComposer).not.toHaveBeenCalled();
+    }
   });
 
   it('marks the card failed when its routine can’t be opened for review', async () => {
