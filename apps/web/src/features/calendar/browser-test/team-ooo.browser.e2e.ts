@@ -174,7 +174,7 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(series).toContainText('Wed, Jan 2');
     await expect(series).toContainText('Weekly on Wednesday');
     const tripRow = page.getByRole('button', { name: /Olive Open/ });
-    await expect(tripRow).toContainText('Jan 7 – Jan 9');
+    await expect(tripRow).toContainText('Jan 7 – 9');
     await expect(tripRow).toContainText('Hiking trip');
     await expect(tripRow).not.toContainText('Weekly');
     await expect(page.getByRole('button')).toHaveCount(2);
@@ -282,3 +282,121 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(page.getByText(/No shared time off/)).toBeHidden();
   });
 });
+
+// Twelve trips, two more than the list shows before it is opened: the first
+// on Friday 4 January 2030 alone, the second on 7 and 8 January.
+const TRIPS: Absence[] = Array.from({ length: 12 }, (_, index) => ({
+  eventId: `event-trip-${index}`,
+  ownerId: SHARES_DETAILS,
+  title: `Trip ${index + 1}`,
+  inDays: 2 + index * 3,
+  days: index === 0 ? 1 : 2,
+}));
+
+const TOGGLE_WORDINGS = [
+  {
+    locale: 'en-US',
+    more: '+2 more',
+    less: 'Show less',
+    oneDay: 'Fri, Jan 4',
+    twoDays: 'Jan 7 – 8',
+    empty: 'No shared time off in the next 90 days',
+    failed: "Couldn't load time off",
+  },
+  {
+    locale: 'de-DE',
+    more: '+2 weitere',
+    less: 'Weniger anzeigen',
+    oneDay: 'Fr., 4. Jan.',
+    twoDays: '7.–8. Jan.',
+    empty: 'Keine geteilten Abwesenheiten in den nächsten 90 Tagen',
+    failed: 'Abwesenheiten konnten nicht geladen werden',
+  },
+  {
+    locale: 'ja-JP',
+    more: '他2件',
+    less: '表示を減らす',
+    oneDay: '1月4日(金)',
+    twoDays: '01/07～01/08',
+    empty: '今後90日間に共有された不在はありません',
+    failed: '不在情報を読み込めませんでした',
+  },
+];
+
+/** The date a time-off row shows, its spaces made plain. */
+async function rowDate(page: Page, title: string) {
+  const text = await page
+    .getByRole('button', { name: new RegExp(`${title}$`) })
+    .locator('span.shrink-0.text-ink-muted')
+    .textContent();
+  return text?.replace(/\s+/g, ' ');
+}
+
+for (const wording of TOGGLE_WORDINGS) {
+  test.describe(`a long list of time off in ${wording.locale}`, () => {
+    test.use({ locale: wording.locale });
+
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(NOW);
+    });
+
+    // Class web-cal-interface-language: when this fails, the control that
+    // shows the rest of a long time-off list, and the one that hides it
+    // again, read in English whatever the interface language.
+    test('shows the rest, and less again, in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) => route.fulfill(absences(TRIPS)));
+      await openFixture(page, '/team-ooo.html');
+      const trips = page.getByRole('button', { name: /Trip \d+/ });
+      const more = page.getByRole('button', {
+        name: wording.more,
+        exact: true,
+      });
+      const less = page.getByRole('button', {
+        name: wording.less,
+        exact: true,
+      });
+
+      await expect(trips).toHaveCount(10);
+      await expect.poll(() => rowDate(page, 'Trip 1')).toBe(wording.oneDay);
+      await expect.poll(() => rowDate(page, 'Trip 2')).toBe(wording.twoDays);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await more.click();
+      await expect(trips).toHaveCount(12);
+      await expect(less).toHaveAttribute('aria-expanded', 'true');
+
+      await page.keyboard.press('Enter');
+      await expect(trips).toHaveCount(10);
+      await expect(more).toBeFocused();
+    });
+
+    // Class web-cal-interface-language: when this fails, a teammate list
+    // with no time off says so in English whatever the interface language.
+    test('says there is no time off in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) => route.fulfill(absences([])));
+      await openFixture(page, '/team-ooo.html');
+      await expect(
+        page.getByText(wording.empty, { exact: true })
+      ).toBeVisible();
+    });
+
+    // Class web-cal-interface-language: when this fails, a time-off list
+    // that failed to load says so in English whatever the interface
+    // language.
+    test('says the list failed to load in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) =>
+        route.fulfill({ status: 500, json: { message: 'unavailable' } })
+      );
+      await openFixture(page, '/team-ooo.html');
+      await expect(page.getByRole('alert')).toHaveText(wording.failed);
+    });
+  });
+}

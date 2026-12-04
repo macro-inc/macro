@@ -296,4 +296,15 @@ export default {
   moreIncludesTasksDue: 'Includes tasks due',
   // The same flag, red, while one of the hidden tasks is overdue.
   moreIncludesOverdueTasks: 'Includes overdue tasks',
+  teamOutOfOffice: 'Team out of office',
+  expandGroup: 'Expand {{name}}',
+  collapseGroup: 'Collapse {{name}}',
+  configureTeam: 'Configure',
+  configureTeamCalendars: 'Configure team calendars',
+  searchTeammates: 'Search teammates',
+  teamUpcoming: 'Upcoming events',
+  noSharedTimeOff: 'No shared time off in the next 90 days',
+  timeOffLoadFailed: "Couldn't load time off",
+  selectAll: 'Select all',
+  reset: 'Reset',
 };

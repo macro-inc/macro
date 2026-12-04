@@ -721,7 +721,9 @@ export function CalendarGrid(props: CalendarGridProps) {
           ) {
             return (
               <div class="calendar-event-selection-preview flex h-full min-w-0 flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight">
-                <span class="truncate font-semibold">New event</span>
+                <span class="truncate font-semibold">
+                  {t('calendar.newEvent')}
+                </span>
                 <Show when={renderProps.timeText}>
                   <span class="truncate">{renderProps.timeText}</span>
                 </Show>

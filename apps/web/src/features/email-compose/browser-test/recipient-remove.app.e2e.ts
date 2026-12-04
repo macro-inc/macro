@@ -41,8 +41,11 @@ for (const composer of ['new', 'reply']) {
     if (test.info().project.name === 'phone') {
       await remove.tap();
     } else {
+      await expect(remove).toHaveCSS('box-shadow', 'none');
       await page.keyboard.press('Shift+Tab');
       await expect(remove).toBeFocused();
+      // The keyboard's place shows as a ring, not only as the hover colours.
+      await expect(remove).toHaveCSS('box-shadow', /0px 0px 0px 2px/);
       await page.keyboard.press('Enter');
       await expect(to).toBeFocused();
     }

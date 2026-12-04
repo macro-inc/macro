@@ -511,10 +511,15 @@ the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
 at desktop and 390px widths, that Escape in a reply hands the keyboard back to
 the message it answers (keeping a draft with text, closing an empty one, after
 an open emoji search takes the first Escape), that `n` and `p` pass over an
-open reply, and that Up in an empty reply selects the last message. Every
-page mounts `thread-fixture.tsx`, which attaches the global hotkey scope to
-the body as `Layout` does: without it, focus moving into the reply never
-makes the reply's own keys active.
+open reply, and that Up in an empty reply selects the last message.
+`thread-selection.browser.e2e.ts` checks that after a click on a message, or
+Escape from a reply, the arrows and `n`/`p` move the selected card
+(`data-selected`) and return the keyboard to the thread, and that Escape
+unselecting a message leaves no card focused. Every page mounts
+`thread-fixture.tsx`, which attaches the global hotkey scope to the body as
+`Layout` does (without it, focus moving into the reply never makes the
+reply's own keys active) and registers the thread's Enter and Escape as
+`EmailBlockAdapter` does.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -887,6 +892,11 @@ language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
 language's messages arrive switches once they load:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
+Dragging out a new event names it in the interface language
+(`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
+speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
+states, and the controls that show the rest of a long list and hide it again,
+by mouse and keyboard, in the same suite.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -2625,7 +2635,8 @@ The same suite opens a tool group in the real `Transcript` while a reply streams
 below it (`transcript.browser.e2e.ts`): the press must land and the group must
 stay put, which `ThreadList`'s `holdOnDisclosure` provides.
 
-Reuse the responsive import review for Notion, Linear, Jira, Asana and ClickUp; scope report
+Reuse the responsive import review for Notion, Linear, Jira, HubSpot, Asana,
+ClickUp and Google Drive; scope report
 queries and cancellation to the saved draft source. Compare edits with the latest
 queued draft, including a reversion to the saved value while a save is in flight.
 Approval flushes those edits before submitting their acknowledged revision; keep

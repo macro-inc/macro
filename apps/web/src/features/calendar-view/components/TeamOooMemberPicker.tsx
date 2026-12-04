@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { idToDisplayName, idToEmail } from '@core/user';
 import { Popover } from '@kobalte/core/popover';
@@ -65,21 +66,23 @@ export function TeamOooMemberPicker(props: {
             )
           }
         >
-          Select all
+          {t('calendar.selectAll')}
         </Button>
         <Button
           variant="ghost"
           size={size()}
           onClick={() => props.choice.resetMembers()}
         >
-          Reset
+          {t('calendar.reset')}
         </Button>
       </div>
       <PropertyEntitySelector
         config={{
           specificEntityType: 'USER',
           isMultiSelect: true,
-          placeholder: 'Search teammates',
+          get placeholder() {
+            return t('calendar.searchTeammates');
+          },
           users,
           visibleCheckboxes: true,
           fillHeight: props.sheet,
@@ -119,7 +122,9 @@ export function TeamOooMemberPopoverContent(props: {
         }}
         onPointerDownOutside={props.onPointerDownOutside}
       >
-        <Popover.Title class="sr-only">Configure team calendars</Popover.Title>
+        <Popover.Title class="sr-only">
+          {t('calendar.configureTeamCalendars')}
+        </Popover.Title>
         <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
       </Popover.Content>
     </Popover.Portal>
@@ -175,7 +180,10 @@ function TeamOooMemberDraft(props: {
   };
   return (
     <>
-      <PickerSheet.Header title="Configure team calendars" onDone={done} />
+      <PickerSheet.Header
+        title={t('calendar.configureTeamCalendars')}
+        onDone={done}
+      />
       <PickerSheet.Body>
         <TeamOooMemberPicker
           choice={draftChoice}
