@@ -48,7 +48,7 @@ const stage = (page: Page) =>
  * at the slide's size and scaled down, which Playwright's own click inside a
  * frame does not account for, so the point is mapped by hand.
  */
-async function clickOnSlide(page: Page, target: Locator) {
+async function clickOnSlide(page: Page, target: Locator, clickCount = 1) {
   const frameBox = await page
     .locator('[data-slides-stage] iframe')
     .boundingBox();
@@ -63,7 +63,8 @@ async function clickOnSlide(page: Page, target: Locator) {
   const scale = frameBox.width / width;
   await page.mouse.click(
     frameBox.x + (box.x + box.width / 2) * scale,
-    frameBox.y + (box.y + box.height / 2) * scale
+    frameBox.y + (box.y + box.height / 2) * scale,
+    { clickCount }
   );
 }
 
@@ -370,20 +371,29 @@ const DRAWN = swatch('#30a050');
 const place = (left: number) =>
   `position: absolute; left: ${left}px; top: 240px; width: 480px; height: 360px`;
 
+const line = (top: number, size: number) =>
+  `position: absolute; left: 160px; top: ${top}px; margin: 0; font-size: ${size}px`;
+
 /**
  * A slide with two pictures of its own, and a third its script draws in
  * front of them, so every picture in the frame sits one place later than in
- * the source.
+ * the source. The script also adds to the caption's text.
  */
 const PICTURE_SLIDE = `<section>
 <img src="${FIRST}" alt="First picture" style="${place(160)}">
 <img src="${SECOND}" alt="Second picture" style="${place(760)}">
+<h2 style="${line(680, 72)}">Caption</h2>
+<p style="${line(820, 64)}">Plain note</p>
 <script>
+const slide = document.currentScript.parentElement;
 const drawn = document.createElement('img');
 drawn.src = ${JSON.stringify(DRAWN)};
 drawn.alt = 'Drawn picture';
 drawn.style.cssText = ${JSON.stringify(place(1360))};
-document.currentScript.parentElement.prepend(drawn);
+slide.prepend(drawn);
+const added = document.createElement('span');
+added.textContent = ' (drawn)';
+slide.querySelector('h2').append(added);
 </script>
 </section>`;
 
@@ -464,6 +474,24 @@ test.describe('Slide pictures', () => {
     await expect(
       page.getByRole('textbox', { name: 'Image description' })
     ).toHaveValue('Second picture');
+  });
+
+  test('retypes no text that holds what a script added', async ({ page }) => {
+    const note = stage(page).getByText('Plain note');
+    await clickOnSlide(page, note, 2);
+    await expect(note).toHaveAttribute('contenteditable', 'true');
+    await page.keyboard.press('Escape');
+    await expect(note).not.toHaveAttribute('contenteditable');
+
+    const caption = stage(page).getByRole('heading', {
+      name: 'Caption (drawn)',
+    });
+    await clickOnSlide(page, caption, 2);
+    // Picked, as its size in the panel shows, but its text stays as it is.
+    await expect(
+      page.getByRole('textbox', { name: 'Font size', exact: true })
+    ).toHaveValue('72');
+    await expect(caption).not.toHaveAttribute('contenteditable');
   });
 
   test('keeps the later of two replacements, whichever finishes first', async ({

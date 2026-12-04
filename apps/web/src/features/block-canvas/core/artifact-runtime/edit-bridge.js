@@ -60,6 +60,14 @@
   // A slide's or page's elements carry where their source has them; one the
   // artifact's own scripts added has no mark.
   const STAMP = 'data-macro-at';
+  const STAMP_PATH = /^\d+(\.\d+)*$/;
+  /** The source place a mark names; one the artifact wrote itself names none. */
+  function stampOf(element) {
+    const stamp = element.getAttribute(STAMP);
+    return stamp && STAMP_PATH.test(stamp)
+      ? stamp.split('.').map(Number)
+      : null;
+  }
   function restamp(element, path) {
     Array.prototype.forEach.call(element.children, (child, index) => {
       const at = [...path, index];
@@ -135,14 +143,13 @@
       // An element a script added stands for the nearest one the source has.
       const container = root();
       let node = element;
-      while (node && node !== container && !node.hasAttribute(STAMP))
+      while (node && node !== container && !stampOf(node))
         node = node.parentElement;
       if (!node || !container) return null;
       if (node === container)
         return { path: [], element: node, imported: false };
       if (!container.contains(node)) return null;
-      const path = node.getAttribute(STAMP).split('.').map(Number);
-      return { path, element: node, imported: false };
+      return { path: stampOf(node), element: node, imported: false };
     }
 
     // An element drawn by an imported component stands for that import's
@@ -183,6 +190,9 @@
   function editable(element, imported) {
     if (imported || !TEXT_TAGS.has(element.localName)) return false;
     if (element.hasAttribute('data-dc-bound')) return false;
+    // Text holding what a script added would write that into the source.
+    if (kind !== 'component' && element.querySelector(`:not([${STAMP}])`))
+      return false;
     return !element.querySelector(
       '[data-dc-bound], sc-for, img, svg, x-icon, table'
     );
@@ -388,7 +398,13 @@
       );
     } else if (command.style && selected && !selected.imported) {
       const { property, value } = command.style;
-      for (const element of matching(selected.path, false)) {
+      // A slide's or page's element is the one picked; a component's path
+      // names each place its logic repeats it.
+      const previewed =
+        kind === 'component'
+          ? matching(selected.path, false)
+          : [selected.element];
+      for (const element of previewed) {
         if (value === null) element.style.removeProperty(property);
         else element.style.setProperty(property, value);
       }
