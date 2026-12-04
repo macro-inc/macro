@@ -392,7 +392,13 @@ where
         }
         let handshake_deadline = self.handshake_deadline;
         self.finish_handshake_if_complete();
-        self.publish_handshaking_until();
+        // A handshake that began, or moved its deadline, is published before
+        // this batch's sends, which may take until that deadline. One that
+        // ended stays published until the batch is done: the session's
+        // persistence and the replies to commands waiting on it come after.
+        if self.handshake_under_way() {
+            self.publish_handshaking_until();
+        }
         if self.handshake_span.is_none() {
             handshake_span = None;
         }
@@ -630,6 +636,9 @@ where
                         .runtime_credential(self.machine.id(), stale);
                 }
                 Effect::Stop { reason } => {
+                    // Dead from here: no caller waits on a handshake while the
+                    // disconnect is persisted.
+                    self.publish_handshaking_until();
                     self.telemetry.on_stopped(&reason);
                     // The one place a session's `disconnected` event is
                     // written. The frame itself carries no cause, so a
@@ -679,6 +688,7 @@ where
             }
         }
 
+        self.publish_handshaking_until();
         stepped
     }
 
@@ -861,22 +871,28 @@ where
     }
 
     /// Tell callers whether a handshake is under way, and this actor's
-    /// deadline for it. A session waiting on another session's `initialize`
-    /// of their shared connection is under way too: its runtime is up.
+    /// deadline for it.
     fn publish_handshaking_until(&self) {
-        let under_way = match self.machine.status() {
-            RuntimeStatus::Handshaking => true,
-            RuntimeStatus::Booting => {
-                matches!(*self.handshake_seen.borrow(), HandshakeStatus::InFlight)
-            }
-            RuntimeStatus::Live { .. } | RuntimeStatus::Dead => false,
-        };
-        let until = under_way.then_some(self.handshake_deadline);
+        let until = self
+            .handshake_under_way()
+            .then_some(self.handshake_deadline);
         self.handshaking_until.send_if_modified(|current| {
             let changed = *current != until;
             *current = until;
             changed
         });
+    }
+
+    /// Whether this session is handshaking. One waiting on another session's
+    /// `initialize` of their shared connection is too: its runtime is up.
+    fn handshake_under_way(&self) -> bool {
+        match self.machine.status() {
+            RuntimeStatus::Handshaking => true,
+            RuntimeStatus::Booting => {
+                matches!(*self.handshake_seen.borrow(), HandshakeStatus::InFlight)
+            }
+            RuntimeStatus::Live { .. } | RuntimeStatus::Dead => false,
+        }
     }
 
     /// List the session's MCP tools for its telemetry, once, off this actor's

@@ -1663,6 +1663,132 @@ async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
     );
 }
 
+/// A handshake that ends just before the caller's first wait runs out still
+/// holds the caller while the actor finishes the batch that opened the
+/// session: its persistence and the prompt's delivery come after the agent's
+/// answer, and the reply with them.
+#[tokio::test(start_paused = true)]
+async fn a_command_waits_for_the_batch_that_ends_its_handshake() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{InitializeResponse, NewSessionResponse};
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_session();
+    repo.insert_session(test_agent_session(session));
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let logs = BlockingPromptLogs {
+        repo: repo.clone(),
+        entered: entered.clone(),
+        release: release.clone(),
+        hang_disconnect: false,
+        fail_restore_log: None,
+    };
+    let (outbound_tx, mut outbound) = mpsc::channel(8);
+    let (inbound, inbound_rx) = mpsc::channel(8);
+    let (commands, command_rx) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let (handshaking_until, until) = watch::channel(None);
+    let actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        Vec::new(),
+        PermissionPolicy::AutoAccept,
+        RecordingTransport {
+            outbound: outbound_tx,
+            inbound: inbound_rx,
+        },
+        logs,
+        command_rx,
+        handshake,
+        Arc::new(crate::domain::ports::NoOpTurnObserver),
+        Arc::new(crate::domain::ports::NoOpToolCatalog),
+    )
+    .with_handshaking_until(handshaking_until);
+    let active = Arc::new(ActiveSessions::new());
+    let cancellation = CancellationToken::new();
+    let (stopped, _) = watch::channel(false);
+    let claim = claim_for_test(&repo, session).await;
+    let task = tokio::spawn(run_session(
+        actor,
+        Arc::downgrade(&active),
+        Arc::new(()),
+        stopped,
+        cancellation.clone(),
+        repo.clone(),
+        claim,
+        Arc::new(crate::domain::ports::NoOpTurnObserver),
+    ));
+
+    let (completed, result) = oneshot::channel();
+    commands
+        .send(SessionMessage::Action(SessionCommand {
+            user_id: None,
+            action: AgentAction::prompt("hello"),
+            action_id: AgentActionId::mint(),
+            completed,
+            span: tracing::info_span!("test.command"),
+            enqueued_at: tokio::time::Instant::now(),
+        }))
+        .await
+        .unwrap();
+    let caller = tokio::spawn(AgentSessionServiceImpl::<
+        InMemoryAgentSessionRepo,
+        FoldedMessageService<InMemoryAgentSessionRepo>,
+        NoOpRealtime,
+    >::wait_reply(result, Some(until)));
+    inbound
+        .send(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        })
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize)))) =
+        outbound.recv().await
+    else {
+        panic!("expected initialize")
+    };
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(open)))) =
+        outbound.recv().await
+    else {
+        panic!("expected session/new")
+    };
+
+    // The agent answers a second before the caller's first wait runs out,
+    // and the batch that follows is held past it.
+    tokio::time::sleep(COMMAND_WAIT_TIMEOUT - std::time::Duration::from_secs(1)).await;
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                open.id,
+                Ok(serde_json::to_value(NewSessionResponse::new("acp-1")).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+    entered.notified().await;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    release.notify_one();
+
+    let reply = caller.await.unwrap();
+    assert!(
+        matches!(reply, Ok(Ok(Ok(())))),
+        "the prompt delivered after the handshake answers its caller, got {reply:?}"
+    );
+    cancellation.cancel();
+    task.await.unwrap();
+}
+
 #[tokio::test]
 async fn cancellation_does_not_drop_an_effect_batch_after_machine_mutation() {
     let repo = InMemoryAgentSessionRepo::new();

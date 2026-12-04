@@ -862,6 +862,15 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
             Some(Ok(Ok(result))) => result,
             Some(Ok(Err(_))) => Err(AgentSessionError::Disconnected(id)),
             Some(Err(expired)) => {
+                // Recorded before the teardown below, which waits for the
+                // actor to stop.
+                let expired: &'static str = expired.into();
+                command_span.record("agent.command.wait_expired", expired);
+                tracing::warn!(
+                    %id,
+                    wait_expired = expired,
+                    "agent session command timed out waiting for the session actor"
+                );
                 // The runtime or the actor has stalled, so the actor
                 // is stopped directly - the same "drop the sender, the actor
                 // notices and tears itself down" mechanism `close_session`
@@ -872,13 +881,6 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
                 self.active.remove_if(&id, |_, active| {
                     Arc::ptr_eq(&active.marker, &marker) && !active.deleting
                 });
-                let expired: &'static str = expired.into();
-                command_span.record("agent.command.wait_expired", expired);
-                tracing::warn!(
-                    %id,
-                    wait_expired = expired,
-                    "agent session command timed out waiting for the session actor"
-                );
                 Err(AgentSessionError::Disconnected(id))
             }
             None => {
