@@ -19,8 +19,8 @@ pub struct Params {
 
 /// The live paragraphs of a Word document, 404 when its upload is the
 /// document (not a Word document, the flag is off for its owner, or nobody
-/// has opened it): then search indexes the upload's PDF.
-#[tracing::instrument(skip(ctx, _auth), fields(blocks))]
+/// has opened it): then search indexes the upload's PDF. The domain's
+/// `docx.live_blocks` span records the read.
 pub(crate) async fn handler(
     _auth: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
     State(ctx): State<ApiContext>,
@@ -32,10 +32,7 @@ pub(crate) async fn handler(
         .live_word_blocks(&document_id)
         .await
     {
-        Ok(Some(blocks)) => {
-            tracing::Span::current().record("blocks", blocks.blocks.len());
-            (StatusCode::OK, Json::<LiveWordBlocks>(blocks)).into_response()
-        }
+        Ok(Some(blocks)) => (StatusCode::OK, Json::<LiveWordBlocks>(blocks)).into_response(),
         Ok(None) => (
             StatusCode::NOT_FOUND,
             Json(ErrorResponse {
@@ -43,15 +40,12 @@ pub(crate) async fn handler(
             }),
         )
             .into_response(),
-        Err(error) => {
-            tracing::error!(error = ?error, "unable to read the live Word document");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    message: "unable to read the live Word document".into(),
-                }),
-            )
-                .into_response()
-        }
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ErrorResponse {
+                message: "unable to read the live Word document".into(),
+            }),
+        )
+            .into_response(),
     }
 }
