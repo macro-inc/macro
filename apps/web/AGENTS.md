@@ -334,7 +334,8 @@ typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
 them, a short Command K keeping each highlighted **Search for** suggestion
-in view, and Cmd+K listing the search service's names while the cache doesn't
+in view (a very short one too, where three rows fit the list but not the
+card), and Cmd+K listing the search service's names while the cache doesn't
 answer, with the fixture's `stalled-cache`; `GLOBAL_SEARCH_SCREENSHOT_DIR`
 saves those cases' screenshots) has a
 backend-free regression:
