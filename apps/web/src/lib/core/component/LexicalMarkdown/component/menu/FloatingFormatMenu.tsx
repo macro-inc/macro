@@ -387,6 +387,9 @@ export function FloatingFormatMenu(props: {
                 size="icon-sm"
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
                 onClick={handleLink}
+                aria-label={
+                  selection()?.hasLinks ? 'Remove Link' : 'Insert Link'
+                }
                 tooltip={selection()?.hasLinks ? 'Remove Link' : 'Insert Link'}
               >
                 <Dynamic
