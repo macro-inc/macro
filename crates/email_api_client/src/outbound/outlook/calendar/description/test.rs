@@ -106,3 +106,15 @@ fn googles_html_wrapper_is_html() {
         "<html-blob>Quick sync<br>Next</html-blob>"
     );
 }
+
+#[test]
+fn a_styles_tag_shaped_source_is_not_markup() {
+    assert_eq!(
+        html_body("<style>.x::before { content: \"<body>\"; }</style>First\nSecond"),
+        "<style>.x::before { content: \"<body>\"; }</style>First<br>Second"
+    );
+    assert_eq!(
+        html_body("<STYLE>.x::before { content: \"</style><p>First\nSecond</p>"),
+        "<STYLE>.x::before { content: \"</style><p>First<br>Second</p>"
+    );
+}

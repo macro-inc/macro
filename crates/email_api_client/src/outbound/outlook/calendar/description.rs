@@ -125,31 +125,31 @@ pub(super) fn html_body(description: &str) -> Cow<'_, str> {
     let mut body = String::with_capacity(description.len());
     let mut text_from = 0;
     let mut after_line_tag = false;
-    let mut raw: Option<&str> = None;
+    let mut raw_text = false;
     for tag in tags(description) {
         let text = &description[text_from..tag.start];
         let before_line_tag = tag.is_one_of(LINE_TAGS);
-        match raw {
-            Some(_) => body.push_str(text),
-            None => push_text(&mut body, text, after_line_tag, before_line_tag),
+        if raw_text {
+            body.push_str(text);
+        } else {
+            push_text(&mut body, text, after_line_tag, before_line_tag);
         }
         body.push_str(&description[tag.start..tag.end]);
         text_from = tag.end;
         after_line_tag = before_line_tag;
-        raw = match raw {
-            Some(name) if !(tag.closing && tag.is_one_of(&[name])) => Some(name),
-            Some(_) => None,
-            None if !tag.closing && tag.is_one_of(&["script", "style"]) => Some(tag.name),
-            None => None,
-        };
+        raw_text = tag.opens_raw_text();
     }
     let text = &description[text_from..];
-    match raw {
-        Some(_) => body.push_str(text),
-        None => push_text(&mut body, text, after_line_tag, false),
+    if raw_text {
+        body.push_str(text);
+    } else {
+        push_text(&mut body, text, after_line_tag, false);
     }
     Cow::Owned(body)
 }
+
+/// Elements whose contents are source, not markup or text.
+const RAW_TEXT_TAGS: &[&str] = &["script", "style"];
 
 struct Tag<'a> {
     start: usize,
@@ -164,12 +164,22 @@ impl Tag<'_> {
             .iter()
             .any(|name| name.eq_ignore_ascii_case(self.name))
     }
+
+    fn opens_raw_text(&self) -> bool {
+        !self.closing && self.is_one_of(RAW_TEXT_TAGS)
+    }
 }
 
-/// Every tag and comment in `html`, in order; a comment's name is `!--`.
+/// Every tag and comment in `html`, in order; a comment's name is `!--`. The
+/// contents of a script or style are skipped, as HTML reads them: the tag
+/// after one that opens is the one that closes it.
 fn tags(html: &str) -> impl Iterator<Item = Tag<'_>> {
     let mut from = 0;
+    let mut raw: Option<&str> = None;
     std::iter::from_fn(move || {
+        if let Some(name) = raw.take() {
+            from = closing_tag(html, from, name).unwrap_or(html.len());
+        }
         loop {
             let start = from + html[from..].find('<')?;
             let rest = &html[start + 1..];
@@ -196,14 +206,34 @@ fn tags(html: &str) -> impl Iterator<Item = Tag<'_>> {
             }
             let end = tag_end(html, html.len() - named.len() + length);
             from = end;
-            return Some(Tag {
+            let tag = Tag {
                 start,
                 end,
                 name: &named[..length],
                 closing: rest.starts_with('/'),
-            });
+            };
+            if tag.opens_raw_text() {
+                raw = Some(tag.name);
+            }
+            return Some(tag);
         }
     })
+}
+
+/// Where the tag closing a `name` element starts, at or after `from`.
+fn closing_tag(html: &str, from: usize, name: &str) -> Option<usize> {
+    html[from..]
+        .match_indices("</")
+        .map(|(at, _)| from + at)
+        .find(|&at| {
+            let after = at + 2 + name.len();
+            html.get(at + 2..after)
+                .is_some_and(|candidate| candidate.eq_ignore_ascii_case(name))
+                && html[after..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| c.is_ascii_whitespace() || c == '/' || c == '>')
+        })
 }
 
 /// Just past the `>` that ends a tag whose name ends at `from`, skipping a
