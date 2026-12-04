@@ -53,9 +53,13 @@ callback before sending and reads nothing of the project afterwards; on success
 the menu shows the shared "Deleted" toast and hands the id to the page. The
 page, if it still shows that project, goes back the way the project's own Back
 does, or to the Projects list with nothing before it, and removes the project's
-entries (its sections, its tasks, and the initiative link touch devices keep)
-from every pane's history, also when the page was left before the delete
-finished, so Back and Forward never reopen it (`leaveDeletedProject`).
+entries (its sections, its tasks, the initiative link touch devices keep, and
+the `initiative-view~` component entry search and Activity open) from every
+pane's history, also when the page was left before the delete
+finished, so Back and Forward never reopen it (`leaveDeletedProject`). It lets
+navigations in flight land first, then opens the Projects list only while the
+pane still shows the project and removes entries only once nothing is in
+flight, so a page opened while the way back was pending stays.
 Previews keep their own close. The initiative block reads its id once in its
 body and passes the value.
 
@@ -70,7 +74,8 @@ title menu stayed on the unavailable page with the stale read in the console.
 `<Show>` whose project disappears during the delete, which fails with the old
 post-await read. `project-back-navigation.test.ts` drives the real split
 router and checks where the pane lands and that no pane's history still shows
-the deleted project, including a touch device's initiative link. The
+the deleted project, including a touch device's initiative link, a component
+entry, and a page opened while a leave guard held the way back. The
 initiative block's prop is not unit tested: mounting it needs the whole project
 view, so it was checked on the PR preview at phone width. The Solid rule
 against hooks in JSX props (`.agents/rules/web/solid.md`), which only gave

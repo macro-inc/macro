@@ -10,7 +10,11 @@ type PaneHistories = Record<
     pane: PaneId,
     predicate: (entry: Entry) => boolean
   ) => boolean | Promise<boolean>
-> & { panes(): readonly PaneId[] };
+> & {
+  panes(): readonly PaneId[];
+  entry(pane: PaneId): Entry | undefined;
+  settled(): Promise<void>;
+};
 
 function projectDetails(match: unknown) {
   if (!isRecord(match) || match.id !== 'tasks-project') return;
@@ -113,11 +117,18 @@ export function runProjectBack(
   if (next) handle.replace({ next, mergeHistory: true });
 }
 
-/** Whether an entry shows a project: its route, or the touch initiative block. */
+/** Whether an entry shows a project: its route, or a legacy project entry. */
 function showsProject(entry: Entry, projectId: string) {
   const leaf = entry.location.route.matches.at(-1);
-  if (leaf?.id === 'legacy-content')
-    return leaf.params.type === 'initiative' && leaf.params.id === projectId;
+  if (leaf?.id === 'legacy-content') {
+    const { type, id } = leaf.params;
+    if (type === 'initiative') return id === projectId;
+    return (
+      type === 'component' &&
+      typeof id === 'string' &&
+      parseProjectRoute(id)?.id === projectId
+    );
+  }
   const location = routedProjectLocation(entry.location);
   return location?.kind !== 'list' && location?.projectId === projectId;
 }
@@ -133,9 +144,13 @@ export async function leaveDeletedProject(
   page?: { pane: PaneId; openProjects(): unknown }
 ) {
   const shows = (entry: Entry) => showsProject(entry, projectId);
-  if (page) {
-    const returned = await router.goBackTo(page.pane, (entry) => !shows(entry));
-    if (!returned) await page.openProjects();
+  if (page && !(await router.goBackTo(page.pane, (entry) => !shows(entry)))) {
+    // Also false when another navigation superseded the way back: let it land.
+    await router.settled();
+    const current = router.entry(page.pane);
+    if (current && shows(current)) await page.openProjects();
   }
+  // Removing a pane's entries cancels the navigation it has in flight.
+  await router.settled();
   for (const pane of router.panes()) await router.removeEntries(pane, shows);
 }

@@ -186,6 +186,44 @@ describe('leaveDeletedProject', () => {
     });
   });
 
+  it('skips a project opened as a component, as search and Activity open it', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.open(`/component/initiative-view~${deleted}~tasks`);
+    expect(pane.history().current).toBe(
+      `component:initiative-view~${deleted}~tasks`
+    );
+    await pane.open(`/tasks/projects/${deleted}/overview`);
+
+    await pane.leave(deleted);
+
+    expect(pane.history()).toEqual({
+      entries: ['tasks-projects'],
+      current: 'tasks-projects',
+    });
+  });
+
+  it('keeps a page opened while the way back was still pending', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.open(`/tasks/projects/${deleted}/overview`);
+    let release!: () => void;
+    const held = new Promise<boolean>((resolve) => {
+      release = () => resolve(true);
+    });
+    const unregister = pane.router.registerGuard(pane.pane, 2, () => held);
+
+    const leaving = pane.leave(deleted);
+    const opened = pane.open(`/tasks/projects/${other}/overview`);
+    unregister();
+    release();
+    await opened;
+    await leaving;
+
+    expect(pane.history()).toEqual({
+      entries: ['tasks-projects', `${other}/overview`],
+      current: `${other}/overview`,
+    });
+  });
+
   it('drops the project from a page left before the delete finished', async () => {
     const pane = openPane('/tasks/projects');
     await pane.open(`/tasks/projects/${deleted}/overview`);
