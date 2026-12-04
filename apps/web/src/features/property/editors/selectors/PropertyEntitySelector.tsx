@@ -54,6 +54,7 @@ import {
   createEntityCreationOffer,
   EntityCreationRow,
 } from './EntityCreationRow';
+import { createEntityHighlightIntent } from './entity-highlight-intent';
 import {
   allowsEntityType,
   type CombinedEntity,
@@ -124,13 +125,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       ? inputValue().toLowerCase()
       : searchTerm();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
-  const [intentEntityId, setIntentEntityId] = createSignal<string>();
-  let pointerIntentEntityId: string | undefined;
   const openedSelectedIds = [...props.selectedOptions()];
   const setInputValue = (value: string) => {
     // Typing replaces the highlighted result; the initial highlight is not preview intent.
-    pointerIntentEntityId = undefined;
-    setIntentEntityId(undefined);
+    highlightIntent.clear();
     setSelectedIndex(0);
     setRawInputValue(value);
   };
@@ -763,12 +761,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     selectedIndex,
     setSelectedIndex,
   });
-  createEffect(() => {
-    if (!props.onHighlightedEntity) return;
-    const id = intentEntityId();
-    props.onHighlightedEntity(
-      sortedEntities().find((entity) => entity.id === id)
-    );
+  const highlightIntent = createEntityHighlightIntent({
+    entities: sortedEntities,
+    onHighlightedEntity: () => props.onHighlightedEntity,
   });
   // A new search moves the highlight and the list to the top; a further page
   // listed below keeps both where the user put them.
@@ -777,8 +772,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       search,
       () => {
         setSelectedIndex(0);
-        pointerIntentEntityId = undefined;
-        setIntentEntityId(undefined);
+        highlightIntent.clear();
         creation.hold(false);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       },
@@ -790,8 +784,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     on(quickAccess.windowKey, (key) => {
       if (!key) return;
       if (previousWindow && key !== previousWindow) {
-        pointerIntentEntityId = undefined;
-        setIntentEntityId(undefined);
+        highlightIntent.clear();
         setSelectedIndex(0);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       }
@@ -877,16 +870,14 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       e.preventDefault();
       setSelectedIndex((prev) => (Math.min(prev, total - 1) + 1) % total);
       highlight.hold();
-      pointerIntentEntityId = undefined;
-      setIntentEntityId(sortedEntities()[selectedIndex()]?.id);
+      highlightIntent.keyboard(sortedEntities()[selectedIndex()]?.id);
     } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'k')) {
       e.preventDefault();
       setSelectedIndex(
         (prev) => (Math.min(prev, total - 1) - 1 + total) % total
       );
       highlight.hold();
-      pointerIntentEntityId = undefined;
-      setIntentEntityId(sortedEntities()[selectedIndex()]?.id);
+      highlightIntent.keyboard(sortedEntities()[selectedIndex()]?.id);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       chooseRow(Math.min(selectedIndex(), total - 1));
@@ -973,15 +964,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   row.contains(event.relatedTarget)
                 )
                   return;
-                if (
-                  pointerIntentEntityId !==
+                highlightIntent.pointerLeave(
                   sortedEntities()[
                     Number(row.getAttribute('data-entity-index'))
                   ]?.id
-                )
-                  return;
-                pointerIntentEntityId = undefined;
-                setIntentEntityId(undefined);
+                );
               }}
               class={cn(
                 'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
@@ -1012,8 +999,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                         setSelectedIndex(index());
                         highlight.hold();
                         creation.hold(false);
-                        pointerIntentEntityId = entity.id;
-                        setIntentEntityId(entity.id);
+                        highlightIntent.pointer(entity.id);
                       }
                     }}
                   />
@@ -1035,8 +1021,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   }}
                   onClick={() => row().choose()}
                   onMouseEnter={() => {
-                    pointerIntentEntityId = undefined;
-                    setIntentEntityId(undefined);
+                    highlightIntent.clear();
                     if (!keyboardMode()) setSelectedIndex(rowIndex());
                   }}
                 >
@@ -1113,8 +1098,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           onChoose={() => fireAndForget(creation.choose(), 'property-picker')}
           onMouseEnter={() => {
             if (keyboardMode()) return;
-            pointerIntentEntityId = undefined;
-            setIntentEntityId(undefined);
+            highlightIntent.clear();
             setSelectedIndex(listedCount());
             highlight.release();
             creation.hold(true);
