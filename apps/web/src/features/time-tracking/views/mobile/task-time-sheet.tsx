@@ -98,6 +98,12 @@ export function TaskTimeSheet(
     const current = mode();
     return current.kind === 'edit' ? current.entry : undefined;
   };
+  // Close as the title menu's timer row does: a tap outside an open sheet
+  // only closes it, so the toast that follows would need a second tap.
+  const thenClose = (action: () => void) => () => {
+    action();
+    setOpen(false);
+  };
 
   return (
     <>
@@ -190,8 +196,10 @@ export function TaskTimeSheet(
                           ? t('timeTracking.timerOffline')
                           : undefined
                       }
-                      onStart={() => timerActions.start(props.taskId)}
-                      onStop={timerActions.stop}
+                      onStart={thenClose(() =>
+                        timerActions.start(props.taskId)
+                      )}
+                      onStop={thenClose(timerActions.stop)}
                     />
                     <QuickLengths
                       chips
