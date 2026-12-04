@@ -1,13 +1,15 @@
 import type { EmailEntity } from '@entity';
 import type { CacheChangeListener } from '@graphql-cache/host/types';
 import { parseCacheRevision } from '@graphql-cache/protocol';
+import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   followSearchReadStates,
   NO_SEARCH_READ_STATES,
+  readStatesAtFetch,
   type SearchReadStates,
-  withCachedReadState,
+  withCachedReadStates,
 } from './search-read-state';
 
 const revision = parseCacheRevision('1');
@@ -25,15 +27,40 @@ function email(id: string, isRead: boolean): EmailEntity {
   };
 }
 
+function emailResult(threadId: string): UnifiedSearchResponseItem {
+  return {
+    type: 'email',
+    id: threadId,
+    thread_id: threadId,
+    link_id: 'link-1',
+    owner_id: 'macro|owner@example.com',
+    user_id: 'macro|owner@example.com',
+    participants: [],
+    email_message_search_results: [],
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    inbox_visible: true,
+    is_draft: false,
+    is_important: false,
+    is_read: true,
+  };
+}
+
 function fakeCache(readStates: Record<string, boolean>) {
   const listeners = new Set<CacheChangeListener>();
   const reads: string[][] = [];
-  const host = {
-    readRecordsByKeys: async ({ keys }: { keys: string[] }) => {
-      reads.push(keys);
-      return {
-        revision,
-        records: keys.flatMap((recordKey) => {
+  const held: Array<() => void> = [];
+  const cache = {
+    readStates,
+    reads,
+    listeners,
+    /** Holds the next read's answer, with the states it read, until released. */
+    holdNext: false,
+    held,
+    host: {
+      readRecordsByKeys: async ({ keys }: { keys: string[] }) => {
+        reads.push(keys);
+        const records = keys.flatMap((recordKey) => {
           const id = recordKey.replace('GraphqlSoupEmailThread:', '');
           return id in readStates
             ? [
@@ -47,24 +74,24 @@ function fakeCache(readStates: Record<string, boolean>) {
                 },
               ]
             : [];
-        }),
-      };
+        });
+        if (cache.holdNext) {
+          cache.holdNext = false;
+          await new Promise<void>((release) => held.push(release));
+        }
+        return { revision, records };
+      },
+      onCacheChanged: (listener: CacheChangeListener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
     },
-    onCacheChanged: (listener: CacheChangeListener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-  return {
-    host,
-    readStates,
-    reads,
-    listeners,
     change: (buckets: string[]) => {
       for (const listener of listeners)
         listener(revision, { searchChangedBuckets: buckets });
     },
   };
+  return cache;
 }
 
 const disposers: Array<() => void> = [];
@@ -78,30 +105,62 @@ function follow(
   listed: readonly EmailEntity[]
 ) {
   const [entities, setEntities] = createSignal(listed);
+  const [host, setHost] = createSignal<typeof cache.host | undefined>(
+    cache.host
+  );
   const [states, setStates] = createSignal<SearchReadStates>(
     NO_SEARCH_READ_STATES
   );
+  const updates: SearchReadStates[] = [];
   createRoot((dispose) => {
     disposers.push(dispose);
-    followSearchReadStates(cache.host, entities, setStates);
+    followSearchReadStates(host, entities, (next) => {
+      updates.push(next);
+      setStates(next);
+    });
   });
-  return { states, setEntities };
+  return { states, updates, setEntities, setHost };
 }
 
-it("shows the cache's read state in place of the one the search returned", () => {
+it("shows the cache's read state once it has changed since the search ran", () => {
   const row = email('opened', false);
 
-  expect(withCachedReadState(row, new Map([['opened', true]]))).toEqual({
-    ...row,
-    isRead: true,
-  });
+  expect(
+    withCachedReadStates([row], { opened: false }, new Map([['opened', true]]))
+  ).toEqual([{ ...row, isRead: true }]);
+  expect(withCachedReadStates([row], {}, new Map([['opened', true]]))).toEqual([
+    { ...row, isRead: true },
+  ]);
 });
 
-it('keeps the row it was given when the cache agrees or does not hold the thread', () => {
-  const row = email('opened', true);
+it("keeps the search's state where the cache's has not changed since the search ran", () => {
+  const read = email('read-elsewhere', true);
+  const notCached = email('not-cached', false);
 
-  expect(withCachedReadState(row, new Map([['opened', true]]))).toBe(row);
-  expect(withCachedReadState(row, new Map([['other', false]]))).toBe(row);
+  const rows = withCachedReadStates(
+    [read, notCached],
+    { 'read-elsewhere': false },
+    new Map([['read-elsewhere', false]])
+  );
+
+  expect(rows[0]).toBe(read);
+  expect(rows[1]).toBe(notCached);
+});
+
+it('records the read state the cache holds for the threads a page lists', async () => {
+  const cache = fakeCache({ held: true, other: false });
+
+  expect(
+    await readStatesAtFetch(cache.host, [
+      emailResult('held'),
+      emailResult('not-cached'),
+    ])
+  ).toEqual({ held: true });
+  expect(
+    await readStatesAtFetch({ ...cache.host, disabled: true }, [
+      emailResult('held'),
+    ])
+  ).toBeUndefined();
 });
 
 it('follows the cache as a listed thread is opened and marked unread again', async () => {
@@ -128,6 +187,24 @@ it('follows the cache as a listed thread is opened and marked unread again', asy
   );
 });
 
+it('keeps the later of two reads when the earlier answers last', async () => {
+  vi.useFakeTimers();
+  const cache = fakeCache({ opened: false });
+  cache.holdNext = true;
+  const search = follow(cache, [email('opened', false)]);
+  await vi.advanceTimersByTimeAsync(0);
+
+  cache.readStates.opened = true;
+  cache.change(['email']);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(search.states()).toEqual(new Map([['opened', true]]));
+
+  for (const release of cache.held.splice(0)) release();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(search.states()).toEqual(new Map([['opened', true]]));
+});
+
 it('does not read again for a change to another kind of entity', async () => {
   vi.useFakeTimers();
   const cache = fakeCache({ opened: false });
@@ -141,7 +218,7 @@ it('does not read again for a change to another kind of entity', async () => {
   expect(cache.reads).toHaveLength(1);
 });
 
-it('stops following once the search lists no threads', async () => {
+it('lets go of the cache once the search lists no threads or the cache goes away', async () => {
   const cache = fakeCache({ opened: false });
   const search = follow(cache, [email('opened', false)]);
   await vi.waitFor(() =>
@@ -149,9 +226,16 @@ it('stops following once the search lists no threads', async () => {
   );
   expect(cache.listeners.size).toBe(1);
 
-  search.setEntities([]);
+  search.setHost(undefined);
+  expect(search.states()).toEqual(new Map());
+  expect(cache.listeners.size).toBe(0);
 
-  await vi.waitFor(() => expect(search.states()).toEqual(new Map()));
+  search.setHost(cache.host);
+  await vi.waitFor(() =>
+    expect(search.states()).toEqual(new Map([['opened', false]]))
+  );
+  search.setEntities([]);
+  expect(search.states()).toEqual(new Map());
   expect(cache.listeners.size).toBe(0);
 });
 
@@ -162,43 +246,31 @@ it.each([300, 600])(
     const ids = Array.from({ length: listed }, (_, index) => `thread-${index}`);
     const cache = fakeCache(Object.fromEntries(ids.map((id) => [id, true])));
     cache.readStates['not-listed'] = false;
-    const updates: SearchReadStates[] = [];
-    const [entities] = createSignal(ids.map((id) => email(id, true)));
-    createRoot((dispose) => {
-      disposers.push(dispose);
-      followSearchReadStates(cache.host, entities, (states) =>
-        updates.push(states)
-      );
-    });
+    const search = follow(
+      cache,
+      ids.map((id) => email(id, true))
+    );
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(cache.reads.map((keys) => keys.length)).toEqual(
-      listed > 500 ? [500, listed - 500] : [listed]
-    );
-    expect(updates.at(-1)?.size).toBe(listed);
+    expect(cache.reads.flat()).toHaveLength(listed);
+    expect(search.states().size).toBe(listed);
 
     const settle = async (buckets: string[]) => {
-      const reads = cache.reads.length;
-      const shown = updates.length;
+      const reads = cache.reads.flat().length;
+      const updates = search.updates.length;
       cache.change(buckets);
       await vi.advanceTimersByTimeAsync(1_000);
       return {
-        batches: cache.reads.length - reads,
-        updates: updates.length - shown,
+        keysRead: cache.reads.flat().length - reads,
+        updates: search.updates.length - updates,
       };
     };
 
-    expect(await settle(['document'])).toEqual({ batches: 0, updates: 0 });
+    expect(await settle(['document'])).toEqual({ keysRead: 0, updates: 0 });
     cache.readStates['not-listed'] = true;
-    expect(await settle(['email'])).toEqual({
-      batches: Math.ceil(listed / 500),
-      updates: 0,
-    });
+    expect(await settle(['email'])).toEqual({ keysRead: listed, updates: 0 });
     cache.readStates['thread-0'] = false;
-    expect(await settle(['email'])).toEqual({
-      batches: Math.ceil(listed / 500),
-      updates: 1,
-    });
-    expect(updates.at(-1)?.get('thread-0')).toBe(false);
+    expect(await settle(['email'])).toEqual({ keysRead: listed, updates: 1 });
+    expect(search.states().get('thread-0')).toBe(false);
   }
 );

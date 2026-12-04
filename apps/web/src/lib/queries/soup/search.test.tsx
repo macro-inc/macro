@@ -2,8 +2,8 @@ import type { EntityData, WithSearch } from '@entity';
 import { queryClient } from '@queries/client';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { okAsync } from 'neverthrow';
-import { createRenderEffect, createSignal } from 'solid-js';
+import { okAsync, ResultAsync } from 'neverthrow';
+import { createRenderEffect, createSignal, Suspense } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type SearchSoupQueryArgs, useSearchSoupQuery } from './search';
 
@@ -219,4 +219,32 @@ it('joins the hits a later page brings for a listed result into its row', async 
   // A chat matched by its name on one page and its content on the next.
   expect(chat?.search.nameHighlight).toBe('name');
   expect(chat?.search.contentHitData).toHaveLength(1);
+});
+
+it('does not suspend the view that shows it while its search is off or loading', async () => {
+  server.search.mockReturnValue(
+    ResultAsync.fromSafePromise(new Promise<never>(() => {}))
+  );
+  const [enabled, setEnabled] = createSignal(false);
+  let suspended = 0;
+  function Suspended() {
+    suspended += 1;
+    return null;
+  }
+  function Menu() {
+    useSearchSoupQuery(args, () => ({ enabled: enabled() }));
+    return null;
+  }
+  render(() => (
+    <QueryClientProvider client={queryClient}>
+      <Suspense fallback={<Suspended />}>
+        <Menu />
+      </Suspense>
+    </QueryClientProvider>
+  ));
+
+  setEnabled(true);
+  await waitFor(() => expect(server.search).toHaveBeenCalled());
+
+  expect(suspended).toBe(0);
 });

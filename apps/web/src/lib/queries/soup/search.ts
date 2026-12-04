@@ -8,13 +8,15 @@ import type {
   SearchData,
   WithSearch,
 } from '@entity';
+import { queryReadyGate } from '@queries/gate';
 import { soupKeys } from '@queries/soup/keys';
 import { straightenQuotes } from '@queries/soup/search-quotes';
 import {
   followSearchReadStates,
   NO_SEARCH_READ_STATES,
+  readStatesAtFetch,
   type SearchReadStates,
-  withCachedReadState,
+  withCachedReadStates,
 } from '@queries/soup/search-read-state';
 import {
   channelSearchMetadata,
@@ -128,7 +130,7 @@ function searchSoupQueryOptions(
     queryKey: soupKeys.search({ params: args.params, body: args.body })
       .queryKey,
     queryFn: async (ctx) => {
-      return throwOnErr(
+      const page = await throwOnErr(
         async () =>
           await searchClient.search(
             {
@@ -138,6 +140,13 @@ function searchSoupQueryOptions(
             { signal: ctx.signal }
           )
       );
+      return {
+        ...page,
+        readStatesAtFetch: await readStatesAtFetch(
+          getGraphqlSoupCacheHost(),
+          page.results
+        ),
+      };
     },
     initialPageParam: {
       cursor: null as string | null,
@@ -153,12 +162,15 @@ function searchSoupQueryOptions(
     select: (data) => {
       const searchQuery = args.body.query;
       return mergeRepeatedEntities(
-        data.pages.flatMap((page) => {
-          return page.results
-            .flatMap((result) => mapSearchResponseItem(result, searchQuery))
-            .filter((entity): entity is WithSearch<EntityData> => !!entity)
-            .map((entity) => withCachedReadState(entity, readStates));
-        })
+        data.pages.flatMap((page) =>
+          withCachedReadStates(
+            page.results
+              .flatMap((result) => mapSearchResponseItem(result, searchQuery))
+              .filter((entity): entity is WithSearch<EntityData> => !!entity),
+            page.readStatesAtFetch,
+            readStates
+          )
+        )
       );
     },
     enabled: enabled,
@@ -203,9 +215,10 @@ export const useSearchSoupQuery = (
       options?.().staleTime
     )
   );
+  const cacheHost = createMemo(() => getGraphqlSoupCacheHost());
   followSearchReadStates(
-    getGraphqlSoupCacheHost(),
-    () => query.data,
+    cacheHost,
+    () => (queryReadyGate(query) ? query.data : undefined),
     setReadStates
   );
   return query;
