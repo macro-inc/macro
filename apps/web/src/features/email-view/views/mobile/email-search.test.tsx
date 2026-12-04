@@ -25,10 +25,11 @@ beforeEach(() => {
 
 function renderPage(
   initialSearch = '',
-  options: { hasResults?: boolean } = {}
+  options: { hasResults?: boolean; restored?: boolean } = {}
 ) {
   const [search, setSearch] = createSignal(initialSearch);
   const onCancel = vi.fn();
+  const onLeave = vi.fn();
   let input: HTMLInputElement | undefined;
 
   render(() => {
@@ -51,6 +52,8 @@ function renderPage(
           setSearch={setSearch}
           suggestions={suggestions}
           onCancel={onCancel}
+          onLeave={onLeave}
+          restored={options.restored}
         />
         <EmailMobileSearchSuggestions
           suggestions={suggestions}
@@ -60,8 +63,10 @@ function renderPage(
     );
   });
 
-  const field = screen.getByRole('searchbox', { name: 'Search email' });
-  return { field, search, onCancel };
+  const field = screen.getByRole<HTMLInputElement>('searchbox', {
+    name: 'Search email',
+  });
+  return { field, search, onCancel, onLeave };
 }
 
 it('searches as you type and lists matching recent searches while focused', () => {
@@ -96,8 +101,8 @@ it('runs a picked recent search and drops the keyboard to show its results', () 
   expect(document.activeElement).not.toBe(field);
 });
 
-it('clears the field without leaving it, and Cancel or Escape leaves the page', () => {
-  const { field, search, onCancel } = renderPage('budget');
+it('clears the field without leaving it, Cancel ends the search and Escape leaves keeping it', () => {
+  const { field, search, onCancel, onLeave } = renderPage('budget');
   field.focus();
 
   const clear = screen.getByRole('button', { name: 'Clear search' });
@@ -112,7 +117,20 @@ it('clears the field without leaving it, and Cancel or Escape leaves the page', 
 
   // Android Back arrives as this Escape; it must be marked handled.
   expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
-  expect(onCancel).toHaveBeenCalledTimes(2);
+  expect(onLeave).toHaveBeenCalledOnce();
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it('selects a search it opens on again, once, so typing replaces it', () => {
+  const { field } = renderPage('budget', { restored: true });
+
+  field.focus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
+
+  field.setSelectionRange(6, 6);
+  field.blur();
+  field.focus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
 });
 
 it('finishes a picked view as text in the field, marked as an operator, and keeps the keyboard up', () => {
@@ -244,17 +262,17 @@ it('keeps the keyboard up for the Enter that commits a composition', () => {
 });
 
 it('leaves the page on Escape after Search has dropped focus from the field', () => {
-  const { field, onCancel } = renderPage('budget');
+  const { field, onLeave } = renderPage('budget');
   field.focus();
   fireEvent.keyDown(field, { key: 'Enter' });
   expect(document.activeElement).not.toBe(field);
 
   expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
-  expect(onCancel).toHaveBeenCalledOnce();
+  expect(onLeave).toHaveBeenCalledOnce();
 });
 
 it('leaves Escape to an open menu, another field and a composition', () => {
-  const { field, onCancel } = renderPage('budget');
+  const { field, onLeave } = renderPage('budget');
   const menu = document.createElement('div');
   menu.tabIndex = -1;
   const other = document.createElement('textarea');
@@ -265,7 +283,7 @@ it('leaves Escape to an open menu, another field and a composition', () => {
   field.focus();
   fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
 
-  expect(onCancel).not.toHaveBeenCalled();
+  expect(onLeave).not.toHaveBeenCalled();
   menu.remove();
   other.remove();
 });

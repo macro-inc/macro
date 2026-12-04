@@ -239,8 +239,8 @@ term that only Noise or archived mail holds, then the same term with each
 
 With `enable-email-wide-search` on (on in dev), opening search on desktop
 widens the field across the list header; Filters, the view actions and New are
-hidden until the search is closed (the X, `Escape` on an empty field, or
-`Escape` in the list). Results still update as you type. While a new query
+hidden until the search is closed (the X, or `Escape` on an empty field;
+`Escape` in the list keeps it). Results still update as you type. While a new query
 loads, the rows already on screen stay, dimmed, instead of a blank list and a
 spinner. Once its own results arrive, a new search starts at the top of the list,
 wherever the list was scrolled. With the field focused, up to five recent searches containing the
@@ -315,9 +315,11 @@ below shows the results as ordinary email rows, updating as you type and
 keeping the previous rows dimmed while a new query loads. The keyboard's Search
 key drops the keyboard to show the results; the field's X clears the text and
 keeps the keyboard, and while the field is empty an info button in its place
-opens a **Search tips** sheet with the same operator list; Cancel (or Android
-Back) clears the search and returns to
-the mailbox. Opening a result and coming back returns to the search page with
+opens a **Search tips** sheet with the same operator list; Cancel clears the
+search and returns to the mailbox. Android Back (or `Escape` from a hardware
+keyboard) returns to the mailbox too but keeps what was typed: the next
+opening of the search page shows it again, selected, so typing replaces it
+(`createEmailMobileSearch`'s `leave`). Opening a result and coming back returns to the search page with
 its results. If the flag turns off, the tab changes to one that cannot be
 searched, or a view is picked before a word is typed while the page is open,
 the page closes and its search ends. The
@@ -331,8 +333,8 @@ keeps its app-wide meaning inside Email too ([navigation](navigation.md)):
 `g e` opens Email on Signal and `g s` on Sent from any view, as long as no
 editor or input (Email search included) has focus; other mailboxes are in the
 sidebar. `Escape` in a
-list steps back one level: it clears a selection, then a search (an open
-field counts, empty or not), and with neither returns to Signal; in the reading pane it first hands the keyboard back
+list clears a selection, and with none returns to Signal unless a search is
+on: no `Escape` clears a search, which only the field's X ends; in the reading pane it first hands the keyboard back
 to the list. From the search field, `ArrowDown` or `Enter` moves to the first
 result and `Escape` leaves the field with the search kept (see
 [list search keys](navigation.md)). `?` lists every shortcut for the focused

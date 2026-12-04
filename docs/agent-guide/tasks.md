@@ -1604,7 +1604,8 @@ Copy Link, Share, and permission-aware project actions. On desktop/tablet Overvi
 offers the project's Copy link and Copy ID commands; the task list retains its
 own row commands. In Tasks, an outlined circular search button expands into a
 focused `Search in <project name>` field.
-Close or Escape clears the query and restores focus to the button. The desktop
+Escape leaves the field with the query kept; Close clears the query and
+restores focus to the button. The desktop
 task toolbar keeps one 32px Add task dropdown with New task (C) and Add existing
 tasks; opening the menu alone never creates a task. On phones, the One page
 Tasks heading has Filters and the floating Task control uses MobileCreateMenu.

@@ -393,7 +393,7 @@ export function EmailMobileLayout(props: ParentProps) {
   useAndroidBackNavigation(() => {
     if (!searching()) return false;
 
-    closeSearch();
+    mobileSearch.leave();
     return true;
   });
 
@@ -439,6 +439,8 @@ export function EmailMobileLayout(props: ParentProps) {
             setSearch={(search) => setState('search', search)}
             suggestions={suggestions}
             onCancel={closeSearch}
+            onLeave={mobileSearch.leave}
+            restored={mobileSearch.restored()}
           />
         </Show>
       }
