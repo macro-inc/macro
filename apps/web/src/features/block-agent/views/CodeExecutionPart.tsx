@@ -82,7 +82,7 @@ export function CodeExecutionPart(props: {
         error={error()}
         loading={Boolean(executionId()) && query.isPending}
         unavailable={
-          query.isError || (query.isSuccess && query.data.source !== source())
+          query.isError || (query.isSuccess && record() === undefined)
         }
       />
     </Suspense>

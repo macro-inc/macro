@@ -116,11 +116,21 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
     'isActive',
     'tooltip',
     'type',
+    'ref',
   ]);
+  let target: HTMLButtonElement | undefined;
+  // Detail crumbs truncate a text span beside their icon; return crumbs can
+  // contain plain text. Measure the text, not the surrounding flex wrapper.
+  const measureTarget = () =>
+    target?.querySelector<HTMLElement>('.truncate') ?? target;
 
   const button = () => (
     <button
       {...rest}
+      ref={(element) => {
+        target = element;
+        if (typeof local.ref === 'function') local.ref(element);
+      }}
       type={local.type ?? 'button'}
       aria-current={local.isActive ? 'page' : undefined}
       class={cn(
@@ -145,6 +155,7 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
           <Tooltip
             class={cn('min-w-0', local.isActive && 'shrink', local.class)}
             label={tooltip()}
+            measureTarget={measureTarget}
           >
             {button()}
           </Tooltip>

@@ -101,6 +101,11 @@ port. Design: `docs/design/agent-mailboxes.md`.
   text. Only the admins' one-message read (`existing_message`) carries it, as
   `OverseenMailMessage`, sanitized with `email_utils::sanitize_email_html`
   and with a replyless copy, as the email view's bodies are.
+- Mail sent only as HTML (most sign-up and verification mail) has no text
+  part. Every message read from the provider goes through
+  `MailMessage::readable`, which fills a missing or blank text body with the
+  HTML's text (`email_utils::body_parsed`, bounded, links as footnotes), so
+  the agent gets the code or link. Never read the provider without it.
 - Every create attempt uses the row's `create_key` as the provider idempotency
   key and records the provider mailbox as soon as it exists. A release deletes
   the row only as it read it (`delete_unchanged`) and goes round again if a

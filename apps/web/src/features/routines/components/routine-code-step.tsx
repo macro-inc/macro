@@ -45,6 +45,11 @@ export function CodeStepBody(props: {
   // same name, and unsaved edits can move the step.
   const unusable = () =>
     unusableInStep(steps.unusableItems(), props.step.output);
+  // Knobs a new routine from a template still needs, by name.
+  const missing = (name: string) => {
+    const key = `${props.step.output}:${name}`;
+    return steps.missingKnobs().includes(key) ? key : undefined;
+  };
   const setKnob = (name: string, value: Knob['value']) =>
     props.onChange({
       ...props.step,
@@ -80,6 +85,7 @@ export function CodeStepBody(props: {
               knobs={props.step.knobs}
               onKnob={setKnob}
               unusable={unusable()}
+              missing={missing}
             />
           )}
         </Show>
@@ -90,6 +96,7 @@ export function CodeStepBody(props: {
                 knobs={knobs()}
                 onKnob={setKnob}
                 unusable={unusable()}
+                missing={missing}
               />
             </Field>
           )}

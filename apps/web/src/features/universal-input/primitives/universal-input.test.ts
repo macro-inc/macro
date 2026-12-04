@@ -736,7 +736,6 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(state.fields().title).toBe('My call');
     expect(state.fields().start).toBe('');
-    expect(state.validation()).toBe('Choose a valid start and end time');
   });
   it('preserves an explicitly supplied retry identity', async () => {
     const capabilities = source({

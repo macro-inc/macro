@@ -84,6 +84,7 @@ What you can do now:
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
 - Ask your owner, in your DM with them, when something is theirs to decide.
 - Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30, voice aura-2-orion-en.
+- Know what you cost and have done: you spent $1.50 today, $42.25 over the last 30 days; \`myUsage\` has the detail by period and kind of wake, your budget, credits and jobs.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
 `;
@@ -101,6 +102,7 @@ What you can do now:
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
 - Ask your owner, in your DM with them, when something is theirs to decide.
 - Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Know what you cost and have done: \`myUsage\` has your spend by period and kind of wake, your budget, credits and jobs.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
 `;

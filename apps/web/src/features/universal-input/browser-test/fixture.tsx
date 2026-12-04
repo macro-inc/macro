@@ -73,6 +73,7 @@ import {
   type Submission,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
+import { draftEventProblem } from '../event-schedule';
 import { followDraftEdits } from '../primitives/follow-draft-edits';
 import { createUniversalInput } from '../primitives/universal-input';
 import { UniversalComposer } from '../views/universal-composer';
@@ -627,6 +628,9 @@ export function UniversalInputFixture(
         : [],
     selectedCalendar: () =>
       googleConnected() ? { id: 'calendar' } : undefined,
+    // `zone` stands in for an account whose calendar zone isn't the device's.
+    eventTimeZone: () =>
+      params.get('zone') ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     inboxes: () =>
       googleConnected()
         ? [{ id: 'inbox', email_address: 'you@example.com' }]
@@ -776,6 +780,13 @@ export function UniversalInputFixture(
         return 'Choose an unambiguous person';
     },
     validate: (input) => {
+      if (input.intent === 'calendar') {
+        const problem = draftEventProblem(
+          input.fields,
+          actions.eventTimeZone()
+        );
+        if (problem) return problem;
+      }
       if (input.intent === 'task' && params.has('task-references')) {
         const result = taskValues()?.(input.fields);
         if (!result || result.unresolved.length)

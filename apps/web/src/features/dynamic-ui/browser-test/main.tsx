@@ -86,6 +86,16 @@ if (params.has('charts')) {
     ),
     root
   );
+} else if (params.has('messages')) {
+  const { Messages } = await import('./messages');
+  render(
+    () => (
+      <main class="min-h-screen bg-panel p-4 text-ink">
+        <Messages />
+      </main>
+    ),
+    root
+  );
 } else {
   render(() => <Fixture />, root);
 }
