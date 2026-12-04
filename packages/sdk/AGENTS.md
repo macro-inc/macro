@@ -86,7 +86,12 @@ enforced by the ordinary backend APIs.
   scheduler's `RoutineTask`. `routines.create(options, { key })` passes
   `?key=`; inside a routine's run the server makes the new routine a
   sub-routine of the running routine, from the credential alone, and a
-  repeated key updates it. `routines.list()` returns top-level routines;
+  repeated key updates it. `subRoutines` (`SubRoutineOptions`) on a steps
+  routine defines the routines its runs spawn, sent as the task's
+  `sub_routines` (their `apps` as `mcp_servers`); `routines.spawn(id, {
+  inputs, at, key, name, trigger, enabled })` (`POST
+  /scheduled-actions/spawn`) spawns one from inside a run, and the Deno
+  bootstrap gives code steps `subRoutines.<id>.spawn` over it. `routines.list()` returns top-level routines;
   `{ includeChildren }` adds active sub-routines and `{ parent }` returns one
   routine's. `Routine.parent()`, `createdByRun()` (a `RoutineRun`), `key()`,
   `children()` and `keepAsOwn()` read and change the link, and
@@ -117,6 +122,12 @@ enforced by the ordinary backend APIs.
   no access request lets someone change another person's entry; a 409
   `timer_over_limit` is `TimerOverLimitError` carrying the timer to resolve
   when the refusal names one; check `timer` before using it.
+  `PlannedSession` (`entities/time/planned-session.ts`: `task.planTime`,
+  `task.plannedSessions`, `macro.time.plannedSessions` over a span) is the
+  caller's own block of time on a task, over DSS `/time/planned`: `move`,
+  `remove`, `log` (the entry keeps the session's id) and `startTimer`, which
+  sends `plannedSessionId` so the timer's entry replaces the session
+  (`Timer.plannedSession`). Unlike an entry, a session has a single read.
   Reports are `macro.time.summary` / `exportCsv` (`scope: 'mine' | 'team'`)
   and `initiative.timeSummary` / `exportTimeCsv` for a project, over DSS
   `/time/summary` and `/time/export` (`entities/time/report.ts`); totals come
@@ -175,7 +186,14 @@ enforced by the ordinary backend APIs.
   item's `url` to link instead. Only works inside a running execution.
 - `src/entities/whatsapp/`: the owner's WhatsApp account and chat list; `WhatsAppChat.add()`
   returns an `ExternalChat`.
-- `src/entities/me/`: `macro.me.update()` sets the caller's name and profile
+- `src/entities/me/`: `macro.me.updateAgentProfile()` is an agent teammate's
+  change of its own name, picture (with the portrait look it was drawn
+  from), job description or call voice (`PATCH /team_agents/me`, its own
+  record only), and `macro.me.agentVoices()` the voices it can pick
+  (harness `GET /voices`). `macro.me.agentUsage()` is its read of its own
+  costs (`GET /team_agents/me/costs`): today, the last 7 and 30 UTC days and
+  each day, in cents, with the part counted against the AI allowance.
+  `macro.me.update()` sets the caller's name and profile
   picture; `macro.me.uploadProfilePicture()` stores the image through the auth
   service, because static file storage does not accept API keys. `update` takes a
   `StaticImage`; `macro.images.byId(savedId)` rebuilds one to switch back without
@@ -379,7 +397,11 @@ the existing gateway prefixes.
   the system Status and Priority option ids to names; keep its tables in step
   with `system_properties`' `StatusOption` and `PriorityOption`. Task create
   `propertyValues` replace the service defaults (creator assigned, Not
-  started), so `Task.create` spells them out when it sends any.
+  started), so `Task.create` spells them out when it sends any. Its
+  `dueDate`/`startDate` also take a `'YYYY-MM-DD'` day, sent as that date at
+  00:00 UTC. Viewers with `enable-whole-day-dates` on see that day; with it
+  off, a viewer west of UTC sees the day before. A Date is sent as its
+  instant.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,

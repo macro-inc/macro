@@ -4,7 +4,8 @@
 
 use crate::domain::catalog;
 use crate::domain::models::{
-    ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces, Upstream,
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces,
+    Upstream,
 };
 use crate::domain::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -58,6 +59,15 @@ pub(crate) trait PipedreamVendor: RevokeGrant {
         record: &PipedreamConnection,
         request: ApiRequest,
     ) -> Result<ApiResponse, Report>;
+
+    /// [`proxy`](Self::proxy), keeping the body byte for byte and reading
+    /// no more than `limit` bytes of it.
+    async fn proxy_bytes(
+        &self,
+        record: &PipedreamConnection,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report>;
 }
 
 #[async_trait::async_trait]
@@ -107,6 +117,17 @@ impl PipedreamVendor for PipedreamClient {
         request: ApiRequest,
     ) -> Result<ApiResponse, Report> {
         PipedreamClient::proxy(self, record, request)
+            .await
+            .into_rootcause()
+    }
+
+    async fn proxy_bytes(
+        &self,
+        record: &PipedreamConnection,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        PipedreamClient::proxy_bytes(self, record, request, limit)
             .await
             .into_rootcause()
     }
@@ -213,7 +234,11 @@ impl Source for PipedreamSource {
     #[tracing::instrument(skip(self), fields(app = %app), err)]
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, Report> {
         let listed = self.vendor.app(connect_slug(app)).await?;
-        Ok(listed.map(|_| Surfaces::new(true, true).naming_account(true)))
+        Ok(listed.map(|_| {
+            Surfaces::new(true, true)
+                .naming_account(true)
+                .downloading(true)
+        }))
     }
 
     #[tracing::instrument(skip(self), fields(app = %app), err)]
@@ -436,7 +461,19 @@ impl ApiConnection for PipedreamApp {
         Some(&self.record.account_id)
     }
 
+    fn downloads_bytes(&self) -> bool {
+        true
+    }
+
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
         self.vendor.proxy(&self.record, request).await
+    }
+
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        self.vendor.proxy_bytes(&self.record, request, limit).await
     }
 }

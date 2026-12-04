@@ -33,7 +33,10 @@ import {
   transferEmailDraft,
   useDeleteDraftMutation,
 } from '@queries/email/draft';
-import { subscribeToDraftLifecycleChanges } from '@queries/email/draft-lifecycle-events';
+import {
+  publishDraftDeleted,
+  subscribeToDraftLifecycleChanges,
+} from '@queries/email/draft-lifecycle-events';
 import {
   assertEmailDraftQueueAvailable,
   deleteEmailDraftQueued,
@@ -70,6 +73,7 @@ import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { useQueuedEmailSends } from '@queries/email/queued-sends';
 import {
   cancelEmailSendAndConfirm,
+  emailSendListed,
   emailSendLocked,
   emailSendMatchesDraft,
   sendEmailQueued,
@@ -421,6 +425,13 @@ export function createEmailComposeContext(): EmailComposeContext {
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
           }
+          try {
+            publishDraftDeleted(input.draftId, inboxId, {
+              queued: outcome.kind === 'queued',
+            });
+          } catch (error) {
+            reportError(error);
+          }
           return;
         }
         await remove.mutateAsync({
@@ -429,7 +440,7 @@ export function createEmailComposeContext(): EmailComposeContext {
           skipSoupRefetch: completingThread,
         });
         try {
-          publishDraftLifecycleChange(input.draftId, inboxId);
+          publishDraftDeleted(input.draftId, inboxId);
         } catch (error) {
           reportError(error);
         }
@@ -445,16 +456,10 @@ export function createEmailComposeContext(): EmailComposeContext {
     delivery: {
       queueActive: () => true,
       outgoing: () =>
-        sends.intents().flatMap((intent) => {
+        [...sends.intents(), ...sends.departing()].flatMap((intent) => {
+          if (!emailSendListed(intent)) return [];
           const attempt = settledSendAttempt(intent);
           const { draft, input } = intent.metadata.payload;
-          if (
-            !emailSendLocked(intent) ||
-            intent.phase === 'failed' ||
-            attempt?.status === 'FAILED' ||
-            input.message.sendTime
-          )
-            return [];
           const contacts = (list: typeof draft.to) =>
             (list ?? []).map((contact) => ({
               email: contact.email,

@@ -58,7 +58,7 @@ link flow, following the hexagonal architecture pattern.
   apply the registration settings manually after approval. Ingestion already
   publishes any verified installation event; only new PR/installation sync
   behavior needs domain handlers or persistence changes.
-- `outbound/code_review_stack.rs` reads complete native stacks with repository-scoped App authorization; positions are one-based and incomplete snapshots remain unavailable.
+- `outbound/code_review_stack.rs` reads complete native stacks with the sync operation's installation token; `domain/service/pull_request_stack.rs` reconciles old and new members under a repository guard, preserving snapshots on failed reads and validating the 1,000-item bound. Require a positive verified repository ID for stack synchronization and resolve case-insensitive stack reads to stored key spellings before exact-key writes, including departed members.
 - Native stack writes require explicit scope, use asynchronous direct merge or queue submission, retain pending UUIDs, and distinguish queue admission from merged. Automatic enable/disable forwards `includeStack` through the linked viewer token.
 - Add a new GitHub API call: `src/outbound/github_sync_client.rs` or
   `github_auth_client.rs` → the domain service that needs it.

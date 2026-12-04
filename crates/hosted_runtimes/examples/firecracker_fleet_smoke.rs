@@ -137,6 +137,7 @@ async fn main() -> Result<(), rootcause::Report> {
             app_url: "https://dev.macro.com".parse()?,
             egress_url: "https://dev-gateway.macro.com/agent-harness-egress".parse()?,
             telemetry_url: None,
+            runtime_bucket_url: Some("https://macro-nix-cache.s3.us-east-1.amazonaws.com".parse()?),
         },
         traceparent: None,
         role: hosted_runtimes::domain::enrollment::ComputerRole::Person,

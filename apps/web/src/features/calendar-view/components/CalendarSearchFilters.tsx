@@ -1,4 +1,5 @@
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
+import { type TranslationKey, t } from '@app/lib/i18n';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import FilterIcon from '@icon/system/regular/funnel-simple.svg';
@@ -26,20 +27,20 @@ export const DEFAULT_CALENDAR_SEARCH_FILTERS: CalendarSearchFilterValues = {
 
 const SEARCH_FIELDS: Array<{
   value: CalendarSearchFilterValues['searchOn'];
-  label: string;
+  label: TranslationKey;
 }> = [
-  { value: 'name_content', label: 'Title and description' },
-  { value: 'name', label: 'Title only' },
-  { value: 'content', label: 'Description only' },
+  { value: 'name_content', label: 'calendar.searchInTitleAndDescription' },
+  { value: 'name', label: 'calendar.searchInTitle' },
+  { value: 'content', label: 'calendar.searchInDescription' },
 ];
 
 const STATUSES: Array<{
   value: CalendarSearchFilterValues['statuses'][number];
-  label: string;
+  label: TranslationKey;
 }> = [
-  { value: 'confirmed', label: 'Confirmed' },
-  { value: 'tentative', label: 'Tentative' },
-  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'confirmed', label: 'calendar.searchStatusConfirmed' },
+  { value: 'tentative', label: 'calendar.searchStatusTentative' },
+  { value: 'cancelled', label: 'calendar.searchStatusCancelled' },
 ];
 
 function SubmenuLabel(props: { label: string; active: boolean }) {
@@ -72,8 +73,16 @@ export function CalendarSearchFilters(props: {
   return (
     <Dropdown placement="bottom-end" onOpenChange={setOpen}>
       <Dropdown.Trigger
-        aria-label={hasFilters() ? 'Filter events (active)' : 'Filter events'}
-        tooltip={hasFilters() ? 'Filter events (active)' : 'Filter events'}
+        aria-label={
+          hasFilters()
+            ? t('calendar.searchFiltersActive')
+            : t('calendar.searchFilters')
+        }
+        tooltip={
+          hasFilters()
+            ? t('calendar.searchFiltersActive')
+            : t('calendar.searchFilters')
+        }
         type="button"
         variant="ghost"
         size="icon-sm"
@@ -90,14 +99,14 @@ export function CalendarSearchFilters(props: {
       <Dropdown.Content
         portalScope="local"
         data-calendar-search-filters=""
-        class="w-44 max-w-[90vw]"
+        class="min-w-44 max-w-[min(18rem,90vw)]"
         onPointerDownOutside={closeMenuWithoutCreatingEvent}
       >
         <Dropdown.Group>
           <Dropdown.Sub>
             <Dropdown.SubTrigger>
               <SubmenuLabel
-                label="Search in"
+                label={t('calendar.searchIn')}
                 active={
                   props.value.searchOn !==
                   DEFAULT_CALENDAR_SEARCH_FILTERS.searchOn
@@ -124,7 +133,7 @@ export function CalendarSearchFilters(props: {
                         closeOnSelect={false}
                         value={option.value}
                       >
-                        <span class="flex-1">{option.label}</span>
+                        <span class="flex-1">{t(option.label)}</span>
                         <Dropdown.ItemIndicator>
                           <CheckIcon class="size-3.5 text-accent" />
                         </Dropdown.ItemIndicator>
@@ -138,7 +147,7 @@ export function CalendarSearchFilters(props: {
           <Dropdown.Sub>
             <Dropdown.SubTrigger>
               <SubmenuLabel
-                label="Status"
+                label={t('calendar.searchStatus')}
                 active={props.value.statuses.length > 0}
               />
             </Dropdown.SubTrigger>
@@ -163,7 +172,7 @@ export function CalendarSearchFilters(props: {
                         })
                       }
                     >
-                      <span class="flex-1">{option.label}</span>
+                      <span class="flex-1">{t(option.label)}</span>
                     </Dropdown.CheckboxItem>
                   )}
                 </For>
@@ -171,14 +180,16 @@ export function CalendarSearchFilters(props: {
             </Dropdown.SubContent>
           </Dropdown.Sub>
           <CalendarPeopleFilterSubmenu
-            label="Organizer"
+            label={t('calendar.searchOrganizer')}
+            searchLabel={t('calendar.searchOrganizerContacts')}
             createSource={createPeopleSource}
             parentOpen={open}
             values={() => props.value.organizers}
             onChange={(organizers) => updateFilters({ organizers })}
           />
           <CalendarPeopleFilterSubmenu
-            label="Attendee"
+            label={t('calendar.searchAttendee')}
+            searchLabel={t('calendar.searchAttendeeContacts')}
             createSource={createPeopleSource}
             parentOpen={open}
             values={() => props.value.attendees}

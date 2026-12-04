@@ -65,6 +65,9 @@ const busyLineFor = (join: Join): string =>
     ? busyLine
     : `On another call, so "${join.title}" waits. I'll jump in when I'm out, if it's still going.`;
 export const comingLine = 'Coming.';
+/** Said, where it said it was busy, once it's free and their call has ended. */
+export const followUpLine =
+  "I'm off my other call now. Still need me? Call again, or tell me here.";
 export const stayLine =
   "Can't leave this one yet. I'll jump in when I'm out, if you're still on.";
 export const leaveLine = {
@@ -78,6 +81,29 @@ export const leaveLine = {
 
 /** Where a line can be posted: a channel, or a DM with a person. */
 export type Where = { readonly channel: string } | { readonly dm: string };
+
+/** A caller told the agent was busy, still owed a word once it's free. */
+export type FollowUp = { readonly callId: string; readonly to: Where };
+
+/**
+ * The callers told it was busy, once it's free. A call still live waits: the
+ * arbiter takes it ("I'll jump in when I'm out"), and the follow-up goes once
+ * it's on it. A call that ended first gets `followUpLine`, once.
+ */
+export const followUps = (
+  owed: readonly FollowUp[],
+  free: boolean,
+  live: ReadonlySet<string>,
+  on: ReadonlySet<string>
+): {
+  readonly say: readonly FollowUp[];
+  readonly drop: readonly FollowUp[];
+} => ({
+  say: free
+    ? owed.filter(({ callId }) => !live.has(callId) && !on.has(callId))
+    : [],
+  drop: owed.filter(({ callId }) => on.has(callId)),
+});
 export type Notice = {
   readonly callId: string;
   readonly to: Where;
@@ -145,6 +171,8 @@ export type Tries = {
   readonly refusal?: Refusal;
   readonly refusals?: number;
   readonly delayUntil?: Temporal.Instant;
+  /** Its last join left to come straight back (a new voice). */
+  readonly rejoin?: boolean;
 };
 
 export const joinErrorRules: readonly {
@@ -181,19 +209,21 @@ export const insist = (join: Join, tries: Tries | undefined): Insist => {
 
 /** The agent was in this call and came out of it cleanly. */
 const answered = (tries: Tries | undefined): boolean =>
-  tries?.lastExit !== undefined && tries.failures === 0;
+  tries?.lastExit !== undefined &&
+  tries.failures === 0 &&
+  tries.rejoin !== true;
 
 /**
  * When the watcher may (re)start a join for a call. After a failed join it
  * comes back within a second or two while the call is still live, so one
  * failed token request doesn't leave the caller with nobody; after a clean
- * exit, 15 s.
+ * exit, 15 s; after one that left to come straight back, at once.
  */
 export const joinDue = (
   now: Temporal.Instant,
   tries: Tries | undefined
 ): boolean => {
-  if (tries === undefined) return true;
+  if (tries === undefined || tries.rejoin === true) return true;
   if (tries.refusal === 'refused') return false;
   if (
     tries.delayUntil !== undefined &&

@@ -187,40 +187,9 @@ function fakeClient(
         }),
       };
     },
-    query: () => ({
-      toPromise: async () => ({
-        data: {
-          user: {
-            id: 'user-1',
-            calendars: [
-              {
-                __typename: 'GraphqlCalendar',
-                id: 'calendar-1',
-                linkId: 'link-1',
-                emailAddress: 'me@example.com',
-                name: 'Primary',
-                color: null,
-                isPrimary: true,
-                isWritable: true,
-                isSubscription: false,
-                syncError: null,
-                defaultReminders: [],
-                provider: 'GOOGLE',
-                capabilities: {
-                  autoDecline: true,
-                  conferenceProvider: 'GOOGLE_MEET',
-                  customRecurrence: true,
-                  emailReminders: true,
-                  removeConference: true,
-                  resetRsvp: true,
-                  guestPolicy: true,
-                },
-              },
-            ],
-          },
-        },
-      }),
-    }),
+    // The cache answers the calendar list only after every read queued
+    // before it; a create never waits on it.
+    query: () => ({ toPromise: () => new Promise(() => {}) }),
   };
   return { calls, client: client as unknown as Client };
 }
@@ -1127,8 +1096,6 @@ describe('executeGraphqlCreate', () => {
       const optimistic = response(call!);
       expect(optimistic.event).toMatchObject({
         id: clientId,
-        linkId: 'link-1',
-        calendarId: 'calendar-1',
         title: 'Lunch',
         status: 'CONFIRMED',
       });
@@ -1136,7 +1103,6 @@ describe('executeGraphqlCreate', () => {
         expect.objectContaining({
           id: `${clientId}:2026-10-07T12:00:00+00:00`,
           eventId: clientId,
-          linkId: 'link-1',
           isCancelled: false,
         }),
       ]);
@@ -1247,6 +1213,64 @@ describe('executeGraphqlCreate', () => {
     untrack();
   });
 
+  it.each([
+    [
+      'refusal',
+      {
+        status: 'permanently-failed',
+        error: '[GraphQL] the calendar mutation failed transiently; try again',
+        errorCode: 'retryable',
+      },
+      {
+        kind: 'refused',
+        error: {
+          code: 'retryable',
+          message: 'the calendar mutation failed transiently; try again',
+        },
+      },
+    ],
+    ['commit', { status: 'committed' }, { kind: 'committed' }],
+  ] as const)(
+    'hands a queued create the server’s later %s',
+    async (_answer, settlement, expected) => {
+      let settle: ((settlement: MutationSettlement) => void) | undefined;
+      const host = {
+        onMutationSettled: (
+          callback: (settled: MutationSettlement) => void
+        ) => {
+          settle = callback;
+          return () => {};
+        },
+        onCacheGenerationChanged: () => () => {},
+        readRecordsByKeys: vi.fn(async () => ({
+          revision: '1' as never,
+          records: [],
+        })),
+      };
+      const { client } = fakeClient('queued');
+      const { outcome, event, answer } = await executeGraphqlCreate(
+        {
+          title: 'Offline',
+          time: {
+            kind: 'allDay',
+            startDate: '2026-10-07',
+            endDate: '2026-10-08',
+          },
+        },
+        client,
+        host
+      );
+
+      expect(outcome).toEqual({ kind: 'queued' });
+      settle?.({
+        mutationUuid: event?.id,
+        transactionId: 'tx-1',
+        ...settlement,
+      });
+      await expect(answer).resolves.toMatchObject(expected);
+    }
+  );
+
   it('releases a queued create the queue settled before the call returned', async () => {
     let settle: ((settlement: MutationSettlement) => void) | undefined;
     const untrack = trackCalendarCreateSettlements({
@@ -1337,7 +1361,18 @@ describe('executeGraphqlCreate', () => {
 
     const clientId = calls[0]?.optimistic.uuid ?? '';
     expect(accepted).toHaveBeenCalledWith(
-      expect.objectContaining({ id: clientId, title: 'Offsite' })
+      expect.objectContaining({ id: clientId, title: 'Offsite' }),
+      expect.objectContaining({
+        event: expect.objectContaining({ id: clientId, title: 'Offsite' }),
+        occurrence: expect.objectContaining({
+          eventId: clientId,
+          time: {
+            kind: 'allDay',
+            startDate: '2026-11-28',
+            endDate: '2026-11-29',
+          },
+        }),
+      })
     );
     expect(calls[0]?.variables.input).not.toHaveProperty('onAccepted');
     expect(isCalendarEventCreating(clientId)).toBe(true);
@@ -1350,12 +1385,10 @@ describe('executeGraphqlCreate', () => {
     expect(isCalendarEventCreating(clientId)).toBe(false);
   });
 
-  it('queues a create on a calendar the caller holds without reading the calendar list', async () => {
+  it('fills a create’s local copy from the calendar the caller holds', async () => {
     const { calls, client } = fakeClient('committed', {
       event: graphqlEvent({ id: 'server-5', title: 'Away' }),
     });
-    const query = vi.spyOn(client, 'query');
-
     await executeGraphqlCreate(
       {
         title: 'Away',
@@ -1384,7 +1417,6 @@ describe('executeGraphqlCreate', () => {
       client
     );
 
-    expect(query).not.toHaveBeenCalled();
     const call = calls[0]!;
     expect(call.variables.input).not.toHaveProperty('calendar');
     expect(call.variables.input).not.toHaveProperty('emailLinkId');
@@ -1397,29 +1429,17 @@ describe('executeGraphqlCreate', () => {
     });
   });
 
-  it('reads the calendar list for a create on a calendar the caller does not hold', async () => {
+  it('accepts a create on a calendar the caller does not hold before the calendar list answers', async () => {
     const { calls, client } = fakeClient('committed', {
       event: graphqlEvent({ id: 'server-6' }),
     });
-    const query = vi.spyOn(client, 'query');
+    const accepted = vi.fn();
 
     await executeGraphqlCreate(
       {
         title: 'Lunch',
         calendarId: 'calendar-1',
-        calendar: {
-          id: 'calendar-2',
-          emailLinkId: 'link-2',
-          emailAddress: 'work@example.com',
-          capabilities: {
-            autoDecline: true,
-            customRecurrence: true,
-            emailReminders: true,
-            removeConference: true,
-            resetRsvp: true,
-            guestPolicy: false,
-          },
-        },
+        onAccepted: accepted,
         time: {
           kind: 'allDay',
           startDate: '2026-11-28',
@@ -1429,10 +1449,12 @@ describe('executeGraphqlCreate', () => {
       client
     );
 
-    expect(query).toHaveBeenCalledTimes(1);
+    expect(accepted).toHaveBeenCalledOnce();
+    // The page colours it by its calendar id; the server's copy brings the rest.
     expect(response(calls[0]!).event).toMatchObject({
       calendarId: 'calendar-1',
-      linkId: 'link-1',
+      linkId: '',
+      organizerEmail: null,
     });
   });
 

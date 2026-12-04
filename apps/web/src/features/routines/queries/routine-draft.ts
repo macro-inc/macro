@@ -26,6 +26,8 @@ import type {
   ActionConfiguration,
   ActionConfigurationUpdate,
   AgentTask,
+  RoutineInput,
+  RoutineSubRoutine,
   RoutineTask,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
@@ -42,6 +44,16 @@ import { getCronTrigger } from './triggers';
 /** The apps a program requires, stored beside its steps. */
 function programApps(task: RoutineTask): ScheduleDraft['apps'] {
   return 'steps' in task ? (task.mcp_servers ?? []) : [];
+}
+
+/** The sub-routines a program defines, kept as stored. */
+function programSubRoutines(task: RoutineTask): RoutineSubRoutine[] {
+  return 'steps' in task ? (task.sub_routines ?? []) : [];
+}
+
+/** The inputs a spawned routine was started with, kept as stored. */
+function programInputs(task: RoutineTask): RoutineInput[] {
+  return 'steps' in task ? (task.inputs ?? []) : [];
 }
 
 /** Whether a program's code steps write as its owner; absent means as the agent. */
@@ -104,6 +116,7 @@ function programDraft(
     dangerouslyOperateAsUser: programOperatesAsUser(schedule.task),
     triggers,
     steps,
+    subRoutines: programSubRoutines(schedule.task),
   };
 }
 
@@ -214,8 +227,8 @@ function buildAgentTask(draft: ScheduleDraft): AgentTask {
 function buildTask(draft: ScheduleDraft): RoutineTask {
   const [only, ...rest] = draft.steps ?? [];
   // A routine that is only an agent saves in the simple form, however its
-  // step was added.
-  if (only?.kind === 'agent' && !rest.length)
+  // step was added; only a program can define sub-routines.
+  if (only?.kind === 'agent' && !rest.length && !draft.subRoutines?.length)
     return buildAgentTask({
       ...draft,
       prompt: only.instructions,
@@ -225,26 +238,36 @@ function buildTask(draft: ScheduleDraft): RoutineTask {
     ? programTaskFor(draft.steps, {
         apps: draft.apps,
         operatesAsUser: draft.dangerouslyOperateAsUser ?? false,
+        subRoutines: draft.subRoutines ?? [],
       })
     : buildAgentTask(draft);
 }
 
 /**
- * A program task. Apps are sent when there are some, or when `clearsApps`:
- * the scheduler rejects an update that drops stored apps without saying so.
- * Operating as the user is sent when on, or as `false` when it turns off.
+ * A program task. Apps and sub-routines are sent when there are some, or
+ * when `clearsApps` / `clearsSubRoutines`: the scheduler rejects an update
+ * that drops stored ones without saying so. A spawned routine's inputs go
+ * back as stored. Operating as the user is sent when on, or as `false` when
+ * it turns off.
  */
 function programTaskFor(
   steps: StepDraft[],
   options: {
     apps: ScheduleDraft['apps'];
     operatesAsUser: boolean;
+    subRoutines: RoutineSubRoutine[];
+    inputs?: RoutineInput[];
     clearsApps?: boolean;
+    clearsSubRoutines?: boolean;
     clearsOperatesAsUser?: boolean;
   }
 ) {
   return {
     steps: stepsToWire(steps),
+    ...(options.subRoutines.length || options.clearsSubRoutines
+      ? { sub_routines: options.subRoutines }
+      : {}),
+    ...(options.inputs?.length ? { inputs: options.inputs } : {}),
     ...(options.apps.length || options.clearsApps
       ? { mcp_servers: options.apps }
       : {}),
@@ -291,14 +314,18 @@ function descriptionField(draft: ScheduleDraft, previous: ScheduledAction) {
 function programTask(draft: ScheduleDraft, previous: ScheduledAction) {
   const previousApps = programApps(previous.task);
   const previousOperatesAsUser = programOperatesAsUser(previous.task);
+  const previousSubRoutines = programSubRoutines(previous.task);
   const clears = {
     clearsApps: previousApps.length > 0,
     clearsOperatesAsUser: previousOperatesAsUser,
+    clearsSubRoutines: previousSubRoutines.length > 0,
+    inputs: programInputs(previous.task),
   };
   const task = draft.steps
     ? programTaskFor(draft.steps, {
         apps: draft.apps,
         operatesAsUser: draft.dangerouslyOperateAsUser ?? false,
+        subRoutines: draft.subRoutines ?? [],
         ...clears,
       })
     : buildTask(draft);
@@ -309,6 +336,7 @@ function programTask(draft: ScheduleDraft, previous: ScheduledAction) {
         programTaskFor(previousSteps, {
           apps: previousApps,
           operatesAsUser: previousOperatesAsUser,
+          subRoutines: previousSubRoutines,
           ...clears,
         })
       )

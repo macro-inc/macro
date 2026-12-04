@@ -18,8 +18,8 @@ import {
   type CalendarTaskRange,
   dueWindowState,
   taskDueWindows,
-  tasksDueIn,
 } from '../core/calendar-task';
+import { createTasksDueInRange } from '../primitives/create-tasks-due-in-range';
 import {
   type CalendarTaskItem,
   calendarTaskOf,
@@ -135,7 +135,7 @@ export function useCalendarOpenTasks() {
       const current = context();
       const id = userId();
       if (!current) return { tasks: [] };
-      if (query.isLoading) {
+      if (query.isPending) {
         return previous.userId === id ? previous : { userId: id, tasks: [] };
       }
       return {
@@ -238,17 +238,8 @@ export function useCalendarTaskDues(
   usePending('calendar.tasks.load', pending, {
     'calendar.tasks.surface': surface,
   });
-  const tasks = createMemo<CalendarTaskItem[]>(() => {
-    const current = range();
-    const reading = active();
-    if (!current || reading.length === 0) return [];
-    const byId = new Map<string, CalendarTaskItem>();
-    for (const read of reading) {
-      const loaded = read.tasks();
-      if (!loaded) return [];
-      for (const task of loaded) byId.set(task.id, task);
-    }
-    return tasksDueIn([...byId.values()], current);
-  });
+  const tasks = createTasksDueInRange(range, () =>
+    active().map((read) => read.tasks)
+  );
   return { tasks, pending, failed };
 }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE import_entity_written SET fingerprint = NULL\n                WHERE import_id = $1 AND kind = $2 AND object = $3\n                  AND created_at < NOW() - interval '1 hour'\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "51cbcc0001446e8ef3fd14de27a32daa91abc35cfa6b51077afeab1d31829b27"
+}

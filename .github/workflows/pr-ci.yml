@@ -509,6 +509,7 @@ jobs:
               - 'rules/**'
               - 'checks/**'
               - 'nix/tauri-desktop.nix'
+              - 'static_assets/schema.graphql'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'

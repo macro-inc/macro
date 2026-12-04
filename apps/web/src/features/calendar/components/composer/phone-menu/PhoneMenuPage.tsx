@@ -38,7 +38,7 @@ export function PhoneMenuPage(
               <Button
                 variant="ghost"
                 size="icon-lg"
-                aria-label={t('common.back')}
+                aria-label={t('calendar.composerBack')}
                 onClick={back}
               >
                 <BackIcon class="size-5" />

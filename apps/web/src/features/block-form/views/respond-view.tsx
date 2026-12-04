@@ -215,7 +215,7 @@ export function RespondView(props: {
     );
 
   return (
-    <div class={props.compact ? undefined : 'px-6'}>
+    <div class={props.compact ? undefined : 'px-6 touch:max-sm:px-4'}>
       <div
         ref={root}
         class={cn(
@@ -267,7 +267,7 @@ export function RespondView(props: {
                 footer={
                   <Button
                     variant="secondary"
-                    class="self-start"
+                    class="self-start touch:min-h-11"
                     onClick={() => {
                       respond.restartPreview();
                       revealTop();
@@ -294,7 +294,7 @@ export function RespondView(props: {
                 <Show when={step().preview}>
                   <Button
                     variant="secondary"
-                    class="self-start"
+                    class="self-start touch:min-h-11"
                     onClick={() => {
                       respond.restartPreview();
                       revealTop();

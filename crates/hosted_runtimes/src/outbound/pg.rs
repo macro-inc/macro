@@ -567,8 +567,17 @@ impl ComputerRepo for PgComputerRepo {
         computer_id: ComputerId,
         image: &GuestImage,
     ) -> Result<(), PgComputerError> {
+        // A new image boots its own runtime (the guest resets its runtime
+        // selection when the system image changes), so the release last
+        // applied no longer runs.
         sqlx::query!(
-            "UPDATE hosted_runtime SET image = $2 WHERE id = $1",
+            r#"
+            UPDATE hosted_runtime
+            SET image = $2,
+                runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
+                                       ELSE runtime_version END
+            WHERE id = $1
+            "#,
             computer_id.as_uuid(),
             image.as_str(),
         )

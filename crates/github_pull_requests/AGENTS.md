@@ -23,7 +23,7 @@ lists visible PRs.
 
 - Owns: the PR domain model, merge-on-refresh semantics, PR listing/filtering,
   and the changeset/diff path.
-- Code-review stacks use provider-neutral models and `CodeReviewStackProvider`; detail reads attach source-authorized Macro record IDs. Native facts stay outside shared metadata, and derived discovery stays absent until branch-chain indexes exist.
+- Code-review stacks use provider-neutral models and snapshots in `github_pull_request.code_review_stack`. Repository-scoped advisory transaction locks cover provider reads on a separate five-connection pool with bounded acquisition and lock waits; writes encode at most 100 snapshots per SQL statement inside one atomic transaction, preserve omitted rows, and refresh supplied members after commit, including unchanged snapshots when a source gains records. Stack batch reads use the unique repository-ID/PR-number index and verify repository names case-insensitively before returning stored spellings. Writes lock and verify exact-key rows, then update stable keys and publish all case-variant source copies through the dedicated lowercase-key index; repository identity is never inferred from casing. Detail and Soup reads resolve verified case-variant source keys, then attach source-authorized Macro record IDs from `stack_pr_ids`, never provider IDs. Native facts stay outside shared metadata, and derived discovery stays absent until branch-chain indexes exist.
 - Not here: GitHub App auth, webhook receipt, and account linking →
   `crates/github`, which depends on this crate, not the reverse.
 
@@ -39,7 +39,7 @@ lists visible PRs.
 
 - Add a typed PR column: `src/domain/models.rs` → `src/outbound/pg_github_pull_request_repo.rs`
   → the merge rule in `src/domain/models.rs` that decides how it's refreshed.
-- Hydrate review metadata from shared typed columns only after listing pagination, in batches of at most 100 keys; preserve the listing's existing access and cursor behavior.
+- Hydrate review and stored stack metadata from shared typed columns only after listing pagination, in batches of at most 100 keys; cache member-ID maps by stack/source across the page, and hide stacks from viewers outside the source. Preserve the listing's existing access and cursor behavior.
 - Route exact ID-only listing filters through the private ID-driven query, not the general listing scan. Keep source authorization, typed filters, sort, cursor, and per-record IDs intact; measure generic and stale-statistics plans before changing this query.
 - Keep merge/close actors and times in foreign-entity metadata; sparse refreshes retain status and attribution, and only confirmed open status clears attribution, without a backfill or extra columns.
 - Add a changeset/diff capability: `src/domain/service.rs` (`changes` module)

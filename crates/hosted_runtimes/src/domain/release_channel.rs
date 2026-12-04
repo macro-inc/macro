@@ -1,13 +1,13 @@
 //! Teammate runtime release channels: which runtime release a group of agent
 //! teammates' computers should run, and how the operator rolls it out to them.
 //!
-//! Channels are data in each environment's database, written by the
-//! `release-channel` CLI; none exist until an environment creates one, and
+//! Channels are data in each environment's database, written by an
+//! operator through agent_harness_service's internal routes
+//! ([`crate::domain::channel_admin`]); none exist until an environment creates one, and
 //! nothing rolls without one. A computer follows its own channel
 //! (`hosted_runtime.runtime_channel`) or else the default channel. A channel
 //! tracks one runtime major, since a new major changes the template contract.
-//! Its candidate, set by promotion or by following the newest release of its
-//! major, becomes its target only through
+//! Its candidate, set by an operator, becomes its target only through
 //! [`ReleaseChannels::promote_candidate`](crate::domain::ports::ReleaseChannels::promote_candidate).
 
 use std::fmt;
@@ -277,7 +277,8 @@ impl FromStr for PauseReason {
 /// How the operator rolls a channel's target out; an operator edits these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelSettings {
-    /// Make the newest release of the channel's major its candidate.
+    /// Stored for following the newest release of the channel's major;
+    /// nothing acts on it yet.
     pub follow_newest: bool,
     /// How the channel's computers are split into batches.
     pub batches: BatchPlan,
@@ -343,6 +344,9 @@ pub struct ReleaseChannel {
     pub settings: ChannelSettings,
     /// Set while it is paused.
     pub pause: Option<ChannelPause>,
+    /// When it was last unpaused: what it paused for before is not a reason
+    /// to pause again.
+    pub resumed_at: Option<DateTime<Utc>>,
     /// When the target was last set (its creation before any).
     pub set_at: DateTime<Utc>,
     /// When anything about it last changed.
@@ -409,6 +413,10 @@ pub enum ReleaseChannelError<Err> {
     /// Another channel is the default.
     #[error("another release channel is already the default")]
     DefaultTaken,
+    /// The channel's settings changed after the caller read them, so a write
+    /// based on that read would undo the other change.
+    #[error("release channel {0} changed since it was read: read it again and retry")]
+    Changed(ChannelName),
     /// The version is not a release of the channel's major.
     #[error("{version} is not a release of channel {channel}'s major {major}")]
     WrongMajor {
@@ -439,6 +447,54 @@ pub fn check_release_version<Err>(version: &Version) -> Result<(), ReleaseChanne
     } else {
         Err(ReleaseChannelError::BuildMetadata(version.clone()))
     }
+}
+
+/// Why a version may not become a channel's candidate.
+#[derive(Debug, thiserror::Error)]
+pub enum PromoteRefusal {
+    /// The release catalog has no such release.
+    #[error("{0} is not released: the release catalog has no record of it")]
+    NotReleased(Version),
+    /// The release is of another major than the channel's.
+    #[error(
+        "{version} is a release of major {release_major}, not of channel {channel}'s major {major}"
+    )]
+    WrongMajor {
+        /// The channel.
+        channel: ChannelName,
+        /// Its major.
+        major: RuntimeMajor,
+        /// The refused version.
+        version: Version,
+        /// The major its release record names.
+        release_major: u64,
+    },
+    /// The catalog could not be read.
+    #[error(transparent)]
+    Catalog(#[from] crate::domain::runtime_release::RuntimeCatalogError),
+}
+
+/// Check that `version` is a release of `channel`'s major in `catalog`,
+/// before it is made the channel's candidate: storage cannot see the
+/// catalog, so whoever promotes checks here.
+pub async fn check_promotable<Catalog: crate::domain::ports::RuntimeReleaseCatalog>(
+    catalog: &Catalog,
+    channel: &ReleaseChannel,
+    version: &Version,
+) -> Result<(), PromoteRefusal> {
+    let release = catalog
+        .get(version)
+        .await?
+        .ok_or_else(|| PromoteRefusal::NotReleased(version.clone()))?;
+    if !channel.major.includes(version) || release.major() != u64::from(channel.major.get()) {
+        return Err(PromoteRefusal::WrongMajor {
+            channel: channel.name.clone(),
+            major: channel.major,
+            version: version.clone(),
+            release_major: release.major(),
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]

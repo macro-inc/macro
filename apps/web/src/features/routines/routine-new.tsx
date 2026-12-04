@@ -1,6 +1,8 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
+import { enableEntityAppearance } from '@core/constant/featureFlags';
 import { getDisplayName } from '@core/user/displayName';
 import { tryMacroId } from '@core/user/macroId';
 import { createSignal, onCleanup, Show } from 'solid-js';
@@ -23,6 +25,7 @@ import { onRoutineDraftStarted } from './routine-draft-start';
 import { RoutineExecutionPicker } from './routine-execution-picker';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { createRoutineStepAuthor } from './routine-step-author';
+import { useChangeSubRoutineIcon } from './routine-sub-routine-icon';
 import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineNewView } from './views/routine-new';
@@ -36,6 +39,8 @@ export function RoutineNew(props: {
 }) {
   const source = createRoutineCreatorSource();
   const hasPaidAccess = useHasPaidAccess();
+  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const changeSubRoutineIcon = useChangeSubRoutineIcon();
   // A template's page starts from what was left there before, else the
   // template, and keeps its draft apart from a new routine's.
   const templateId = props.template?.template?.id;
@@ -83,6 +88,11 @@ export function RoutineNew(props: {
               ConnectApp: RoutineConnectApp,
               createConnectedApps: createRoutineConnectedApps,
               createStepAuthor: createRoutineStepAuthor,
+              get changeSubRoutineIcon() {
+                return appearanceFlag().enabled
+                  ? changeSubRoutineIcon
+                  : undefined;
+              },
             }}
             onCreated={props.onCreated}
             onCancel={props.onCancel}

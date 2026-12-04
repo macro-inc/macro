@@ -1,4 +1,6 @@
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-target';
+import { calendarMentionTimeLabel } from '@app/features/calendar-view/mention-time-label';
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
@@ -32,9 +34,9 @@ import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { canNestBlock } from '@core/orchestrator';
+import { useCurrentDay } from '@core/signal/currentDay';
 import { formatDate } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { parseLocalDate } from '@core/util/local-date';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { ThrownResultError } from '@core/util/result';
@@ -196,15 +198,25 @@ function SkillSlashText(props: {
   );
 }
 
-/** Compact start-time label appended to a calendar event mention pill. */
-export function calendarMentionTimeLabel(
-  event: PreviewCalendarEventAccess['event']
-): string | undefined {
-  if (event.time.kind === 'timed') {
-    return formatDate(event.time.startsAt, { showTime: true });
-  }
-  const startDate = parseLocalDate(event.time.startDate);
-  return startDate ? formatDate(startDate) : undefined;
+/** When a calendar event mention starts, after its name, on the person's clock. */
+function CalendarMentionTime(props: {
+  event: PreviewCalendarEventAccess['event'];
+}) {
+  const [calendarPreferences] = useCalendarPreferences();
+  const currentDay = useCurrentDay();
+  return (
+    <Show
+      when={calendarMentionTimeLabel(
+        props.event.time,
+        calendarPreferences.timeFormat,
+        currentDay()
+      )}
+    >
+      {(timeLabel) => (
+        <span class="text-current/50 text-[0.8em]">{` ${timeLabel()}`}</span>
+      )}
+    </Show>
+  );
 }
 
 function MentionAccessories(props: {
@@ -389,15 +401,7 @@ function InlinePreview(props: {
                     </Show>
                     <Show when={matches(item(), isCalendarEventPreviewItem)}>
                       {(calendarItem) => (
-                        <Show
-                          when={calendarMentionTimeLabel(calendarItem().event)}
-                        >
-                          {(timeLabel) => (
-                            <span class="text-current/50 text-[0.8em]">
-                              {` ${timeLabel()}`}
-                            </span>
-                          )}
-                        </Show>
+                        <CalendarMentionTime event={calendarItem().event} />
                       )}
                     </Show>
                     <MentionAccessories
@@ -1135,6 +1139,13 @@ function DocumentMentionInner(props: DocumentMentionProps) {
   const [previewTrigger, setPreviewTrigger] = createSignal<HTMLElement>();
   const [previewSheetOpen, setPreviewSheetOpen] = createSignal(false);
 
+  // An event's card holds what can be done with the meeting (Ask to join,
+  // Add to calendar, Join), which a keyboard has to reach too.
+  const previewTakesKeyboard =
+    !editor &&
+    !isTouchDevice() &&
+    verifyBlockName(props.blockName) === 'calendar';
+
   const calendarOpen = createMemo(() =>
     verifyBlockName(props.blockName) === 'calendar'
       ? calendarMentionOpen(
@@ -1350,6 +1361,7 @@ function DocumentMentionInner(props: DocumentMentionProps) {
         onOpenChange={setPreviewCardOpen}
         keepOpenOnTriggerPress={showsPreviewOnOpen()}
         triggerRef={setPreviewTrigger}
+        keyboard={previewTakesKeyboard}
         triggerOnClick={editor ? undefined : openIfReady}
         // A modal makes previews outside its content inert.
         portalMount={

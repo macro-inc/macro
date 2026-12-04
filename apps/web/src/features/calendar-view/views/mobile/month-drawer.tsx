@@ -83,6 +83,8 @@ function MonthWheels(props: {
       <div class="pt-1">
         <MobileDrawer.Close
           as={Button}
+          // Let Today name itself instead of Close's default label.
+          aria-label=""
           variant="secondary"
           size="sheet"
           fullWidth

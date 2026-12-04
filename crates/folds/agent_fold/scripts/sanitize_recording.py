@@ -16,9 +16,11 @@ Two independent passes, because either alone misses things the other catches:
 - An LLM pass (Claude Haiku, one tool-forced call per chunk) for secrets that
   only look like secrets in context - a password typed into a prompt, a
   token pasted into a file a tool read back.
-- A regex pass for well-known formats (`sk-ant-...`, `ghp_...`, `AKIA...`,
-  PEM key blocks, credentialed connection strings, JWTs) that a model can
-  occasionally decline to flag or paraphrase instead of quoting verbatim.
+- A pass for well-known formats (`sk-ant-...`, `ghp_...`, `AKIA...`, PEM
+  key blocks, credentialed connection strings, JWTs, ...) that a model can
+  occasionally decline to flag or paraphrase instead of quoting verbatim:
+  the repository's table of secret shapes, `crates/secret_masking`, through
+  its `secret_shapes` binary (needs `cargo`, run inside `nix develop`).
 
 Every match, from either pass, is replaced by a placeholder derived from a
 hash of the original - not a fake-but-plausible key. A dummy that could pass
@@ -44,9 +46,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
+import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from anthropic import Anthropic
 
@@ -123,32 +126,11 @@ whitespace, add quotes, or paraphrase. If you find nothing, report an \
 empty list.
 """
 
-# Defense-in-depth for well-known formats. Deliberately conservative on the
-# generic patterns (connection strings, JWTs) to avoid false-positive noise
-# that would just get skipped anyway; the LLM pass covers the fuzzy cases.
-REGEX_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("anthropic_key", re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")),
-    ("openai_key", re.compile(r"sk-[A-Za-z0-9]{20,}")),
-    ("github_token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}")),
-    ("github_fine_grained_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
-    ("aws_access_key_id", re.compile(r"AKIA[0-9A-Z]{16}")),
-    ("google_api_key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
-    ("slack_token", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
-    (
-        "private_key_block",
-        re.compile(
-            r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"
-            r".*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
-            re.DOTALL,
-        ),
-    ),
-    ("jwt", re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")),
-    # Only the credential portion of a connection string, not the whole URL.
-    (
-        "connection_string_credentials",
-        re.compile(r"(?<=://)[^:/\s@]+:[^@/\s]+(?=@)"),
-    ),
-]
+# Defense-in-depth for well-known formats: the repository's one table of
+# secret shapes (crates/secret_masking), run through its `secret_shapes`
+# binary. Only shapes, not its random-string scan: that would collapse
+# distinct ids (tool call ids) a fixture needs kept apart.
+REPOSITORY = Path(__file__).resolve().parents[4]
 
 
 @dataclass(frozen=True)
@@ -195,10 +177,20 @@ def find_llm_secrets(client: Anthropic, chunk: str) -> list[Secret]:
 
 
 def find_regex_secrets(text: str) -> list[Secret]:
+    shapes = subprocess.run(
+        ["cargo", "run", "--quiet", "--package", "secret_masking", "--bin", "secret_shapes"],
+        cwd=REPOSITORY,
+        input=text,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     found = []
-    for kind, pattern in REGEX_PATTERNS:
-        for match in pattern.finditer(text):
-            found.append(Secret(value=match.group(0), kind=kind, source=f"regex:{kind}"))
+    for line in shapes.stdout.splitlines():
+        shape = json.loads(line)
+        found.append(
+            Secret(value=shape["secret"], kind=shape["kind"], source=f"regex:{shape['kind']}")
+        )
     return found
 
 

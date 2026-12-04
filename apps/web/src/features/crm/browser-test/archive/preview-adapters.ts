@@ -3,7 +3,12 @@ import type { EntityData } from '@entity';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
-import { QueryClient } from '@tanstack/solid-query';
+import {
+  keepPreviousData,
+  QueryClient,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
 import type { TaskCreateOptions } from '../../../tasks-view/types';
@@ -54,7 +59,13 @@ export async function fetchCrmContacts() {
 // This fixture verifies REST/UI integration; normalized-cache fencing has separate exchange tests.
 export const prepareCrmVisibilityWrite = () => ({
   isCurrent: () => true,
-  async commit() {},
+  async commit() {
+    if (!holdRefresh) return;
+    holdRefresh = false;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  },
   async invalidate() {},
 });
 export const prepareCrmContactEdit = prepareCrmVisibilityWrite;
@@ -65,16 +76,24 @@ export const [selectedContact, selectContact] = createSignal('contact-1');
 export const [role, setRole] = createSignal('admin');
 export const [writes, setWrites] = createSignal(0);
 export const [message, setMessage] = createSignal('');
+const said: string[] = [];
+function say(text: string) {
+  said.push(text);
+  setMessage(text);
+}
 let failNext = false;
 let release: (() => void) | undefined;
 let hold = false;
+// The refresh after a save, which keeps the change pending once it has landed.
+let holdRefresh = false;
 const params = new URLSearchParams(location.search);
 let company: CrmCompanyResponse = {
   id: 'company-1',
   name: params.get('companyName') ?? 'Example company',
   teamId: 'team-1',
   hidden: params.has('companyArchived'),
-  emailSync: !params.has('companyArchived'),
+  // `syncOff` is a live company with sync off, as a company restore leaves it.
+  emailSync: !params.has('companyArchived') && !params.has('syncOff'),
   // `domains=a,b` lists them in that order; `domains=` gives none.
   domains: (params.get('domains')?.split(',') ?? ['example.com'])
     .filter(Boolean)
@@ -433,6 +452,74 @@ const deps = {
   storage: storageServiceClient as unknown as typeof Storage,
   hasLiveCache: () => false,
 };
+let emailReads = 0;
+/**
+ * The team's mail with a record, as the server answers it: an archived
+ * person's addresses are refused, and an archived company's threads left out.
+ */
+function recordEmailsOptions(kind: 'contact' | 'company', values: string[]) {
+  return queryOptions({
+    queryKey: ['crm-preview-emails', kind, values],
+    queryFn: async (): Promise<EntityData[]> => {
+      emailReads += 1;
+      const holder = contacts.find((contact) =>
+        held(contact).some((email) => values.includes(email))
+      );
+      const companyServed = !company.hidden && !!company.emailSync;
+      if (kind === 'company') return companyServed ? values.map(thread) : [];
+      if (
+        !holder ||
+        holder.hidden ||
+        (holder.companyId === company.id && !companyServed)
+      )
+        throw new Error('CRM address not permitted');
+      return values.map(thread);
+    },
+    enabled: values.length > 0,
+    // As the GraphQL Soup list does, the last input's rows stay until the
+    // next input's page arrives, which a disabled read never does.
+    placeholderData: keepPreviousData,
+  });
+}
+const thread = (value: string, index: number): EntityData => ({
+  type: 'email',
+  id: `email-${index + 1}`,
+  name: `Thread with ${value}`,
+  ownerId: '',
+  updatedAt: '2026-10-15T12:00:00Z',
+  isRead: true,
+  isDraft: false,
+  isImportant: false,
+  done: false,
+});
+function useRecordEmails(
+  kind: 'contact' | 'company',
+  values: Accessor<string[]>
+): ItemListSource {
+  const query = useQuery(() => recordEmailsOptions(kind, values()));
+  return {
+    get isPending() {
+      return query.isPending;
+    },
+    get isEnabled() {
+      return values().length > 0;
+    },
+    get isLoading() {
+      return query.isLoading;
+    },
+    get data() {
+      return query.isSuccess ? { entities: query.data } : undefined;
+    },
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    get isError() {
+      return query.isError;
+    },
+    isFetchNextPageError: false,
+    fetchNextPage: async () => undefined,
+    refetch: () => query.refetch(),
+  };
+}
 const references: EntityData[] = ['Kickoff notes', 'Pricing review'].map(
   (name, index) => ({
     type: 'document',
@@ -451,6 +538,10 @@ export const useCrmContext = () => ({
     filter: Accessor<CompanyContactsFilter | undefined>
   ) => useCompanyContactsQuery(deps, filter),
   createContactSource: (id: Accessor<string>) => useContactQuery(deps, id),
+  createContactEmails: (emails: Accessor<string[]>) =>
+    useRecordEmails('contact', emails),
+  createCompanyEmails: (domains: Accessor<string[]>) =>
+    useRecordEmails('company', domains),
   hideCompany: () => useSetCompanyHiddenMutation(deps),
   hideContact: () => useSetContactHiddenMutation(deps),
   renameCompany: () => useSetCompanyNameMutation(deps),
@@ -483,7 +574,7 @@ export const useCrmContext = () => ({
       .split(' ')
       .map((part) => part[0])
       .join(''),
-  feedback: { success: setMessage, failure: setMessage },
+  feedback: { success: say, failure: say },
   openCreateContact() {},
   openEmailComposer(recipient?: string | readonly string[]) {
     const recipients = typeof recipient === 'string' ? [recipient] : recipient;
@@ -515,12 +606,17 @@ Object.assign(window, {
     holdNext() {
       hold = true;
     },
+    holdRefresh() {
+      holdRefresh = true;
+    },
     release() {
       release?.();
     },
     setRole,
     selectContact,
     writes,
+    emailReads: () => emailReads,
+    said: () => [...said],
     opened,
     snapshot: () => ({ company, contacts }),
   },
@@ -540,10 +636,13 @@ declare global {
     archiveFixture: {
       failNext(): void;
       holdNext(): void;
+      holdRefresh(): void;
       release(): void;
       setRole(value: string): void;
       selectContact(value: string): void;
       writes(): number;
+      emailReads(): number;
+      said(): string[];
       opened(): OpenedAction[];
       snapshot(): {
         company: CrmCompanyResponse;
