@@ -215,11 +215,15 @@ export function needsListRead(
 }
 
 /** The vault list read: one page of items and every folder, live from the cache. */
-function createVaultListQuery(client: Client, vaultId: string) {
+function createVaultListQuery(
+  client: Client,
+  vaultId: string,
+  requestPolicy: 'cache-and-network' | 'cache-first' = 'cache-and-network'
+) {
   return createLiveQuery(
     PasswordVaultMetadataDocument,
     () => ({ vaultId, limit: VAULT_ITEMS_LIMIT }),
-    () => ({ client, requestPolicy: 'cache-and-network' })
+    () => ({ client, requestPolicy })
   );
 }
 
@@ -228,7 +232,9 @@ export function createVaultItemNames(
   client: Client,
   vaultId: string
 ): (itemId: string) => string | undefined {
-  const list = createVaultListQuery(client, vaultId);
+  // Cache first: when the vault view is open too, its read keeps this list
+  // current, so the names never send a second read of the same list.
+  const list = createVaultListQuery(client, vaultId, 'cache-first');
   return (itemId) =>
     list.data?.user.passwordVault?.items.items.find(
       (item) => item.id === itemId
@@ -297,17 +303,27 @@ export function createGraphqlVaultMetadata(
   // Unchanged rows keep their objects across results (the cache's snapshots
   // do), so rows keyed by object identity stay mounted as the list updates.
   const mappedItems = new WeakMap<object, PasswordItem | undefined>();
+  const unfiledItems = new WeakMap<PasswordItem, PasswordItem>();
   const items = createMemo((): VaultRead<PasswordItem[]> => {
     const data = list.data;
     if (data === undefined)
       return list.isPending ? { t: 'loading' } : { t: 'failed' };
     const vault = vaultOf(querySnapshot(data));
     if (!vault) return { t: 'failed' };
+    // An item filed in a folder the list no longer holds is unfiled, as the
+    // server leaves it once a folder delete commits: a delete still queued
+    // offline removes the folder before the server unfiles its items.
+    const folderIds = new Set(vault.folders.map((folder) => folder.id));
     const value = vault.items.items.flatMap((item) => {
       if (!mappedItems.has(item))
         mappedItems.set(item, passwordItemFromGraphql(item));
       const mapped = mappedItems.get(item);
-      return mapped ? [mapped] : [];
+      if (!mapped) return [];
+      if (mapped.folderId === null || folderIds.has(mapped.folderId))
+        return [mapped];
+      const unfiled = unfiledItems.get(mapped) ?? { ...mapped, folderId: null };
+      unfiledItems.set(mapped, unfiled);
+      return [unfiled];
     });
     return { t: 'ready', value };
   });
