@@ -235,10 +235,16 @@ export function createRoutineDetailSource(
       const current = raw();
       const steps = proposal && programSteps(proposal.task);
       const draft = current && toRoutine(current).draft;
-      if (!steps || !draft || approving()) return;
+      if (!proposal || !steps || !draft || approving()) return;
       setApproving(true);
       try {
-        await save(withDraftSteps(draft, steps));
+        // An upgrade rewrites its sub-routines' code with the routine's.
+        const subRoutines =
+          'steps' in proposal.task ? proposal.task.sub_routines : undefined;
+        await save({
+          ...withDraftSteps(draft, steps),
+          ...(subRoutines ? { subRoutines } : {}),
+        });
         activate.mutate({ scheduleId: id(), enabled: true });
         await upgrades.refetch();
       } catch (error) {

@@ -25,6 +25,7 @@ ID; deletions leave gaps and new rules take the next free number. A rule line re
 | [`config-and-service-urls.md`](../../.agents/rules/config-and-service-urls.md) | CS 14–18 | Everywhere |
 | [`CODING.md`](../../CODING.md) | CS 24, 26, 28, 29, 32–35, 71 | Everywhere; read before writing code |
 | [`observability.md`](../../.agents/rules/observability.md) | | Everywhere |
+| [`secret-masking.md`](../../.agents/rules/secret-masking.md) | CS 74 | Code that masks secrets in text: Rust, `packages/teammate`, scripts |
 | [`checks.md`](../../.agents/rules/checks.md) | | Adding a lint, code rule or CI check: `tooling/`, `rules/ast-grep/`, `checks/`, linter configs, workflows |
 | [`rust/guardrails.md`](../../.agents/rules/rust/guardrails.md) | | Backend: tests, migrations, crate boundaries |
 | [`rust/db.md`](../../.agents/rules/rust/db.md) | CS | Migrations, SQL, DB clients, outbound adapters |
@@ -35,7 +36,7 @@ ID; deletions leave gaps and new rules take the next free number. A rule line re
 | [`web/data.md`](../../.agents/rules/web/data.md) | FE | `apps/web`, `packages` |
 | [`web/solid.md`](../../.agents/rules/web/solid.md) | FE | `apps/web`, `packages` |
 | [`web/architecture.md`](../../.agents/rules/web/architecture.md) | FE | `apps/web`, `packages` |
-| [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46 | `apps/web`, `packages` |
+| [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46, 79 | `apps/web`, `packages` |
 | [`web/ui.md`](../../.agents/rules/web/ui.md) | FE | `.tsx` |
 | [`web/testing.md`](../../.agents/rules/web/testing.md) | FE 55, 76–78 | `apps/web` and `packages` `.test.ts` / `.test.tsx` |
 | [`web/design-system.md`](../../.agents/rules/web/design-system.md) | FE 60–68 | `apps/web` `.tsx`: control roles, header layout, selected state, overlay surfaces, loading skeletons |

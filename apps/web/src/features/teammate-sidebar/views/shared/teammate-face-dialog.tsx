@@ -1,11 +1,9 @@
 import { PortraitPicker } from '@app/features/agent-creator/components/portrait-picker';
-import {
-  type AgentLook,
-  randomLook,
-} from '@app/features/agent-creator/core/agent-portrait';
+import { randomLook } from '@app/features/agent-creator/core/agent-portrait';
 import type { AgentFace } from '@app/features/agent-creator/core/character';
 import { t } from '@app/lib/i18n';
 import XIcon from '@icon/system/regular/x.svg';
+import type { AgentLook } from '@macro-inc/agent-portrait';
 import { Button, Dialog, Panel } from '@ui';
 import { createSignal, Show, untrack } from 'solid-js';
 

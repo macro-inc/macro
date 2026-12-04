@@ -11,6 +11,10 @@ mod test;
 
 use crate::domain::{
     models::{EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor},
+    planned::{
+        DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, ReplacedSession,
+        SessionRange, SessionSpan,
+    },
     report::{ExportEntry, ReportTask, SummarySum, TimeBreakdown, TimePeriod},
 };
 
@@ -47,8 +51,11 @@ pub trait TimeTrackingRollout: Send + Sync {
 pub struct TimeTrackingChange {
     /// Their running timer started, stopped or was discarded.
     pub timer: bool,
-    /// The task whose entries changed, when any did.
+    /// The task whose entries or planned sessions changed, when any did.
     pub task_id: Option<String>,
+    /// Their planned sessions changed: one was planned, moved, removed,
+    /// logged, or replaced by a stopped timer's entry.
+    pub planned_sessions: bool,
 }
 
 /// Tells every open session of a person (another tab, their phone) that their
@@ -130,9 +137,18 @@ impl PreviousTimer<'_> {
 
 /// Result of starting a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned once per write and matched at once; boxing would only move the entry"
+)]
 pub enum StartTimerOutcome {
     /// The new timer runs; the previous one's entry was saved with it.
-    Started(Option<LoggedTime>),
+    Started {
+        /// The previous timer's entry.
+        stopped: Option<LoggedTime>,
+        /// The planned session that entry replaced, as it stood.
+        replaced_session: Option<ReplacedSession>,
+    },
     /// The person's timer is no longer the one the request expected.
     TimerChanged,
     /// The task is not a live task.
@@ -140,13 +156,26 @@ pub enum StartTimerOutcome {
     /// The new timer's id is another running timer's or an entry's, or the
     /// stopped timer's id is another entry's; nothing changed.
     IdTaken,
+    /// The planned session to start from is not the person's, or not on the
+    /// timer's task, or the one to restore under that id was logged; nothing
+    /// changed.
+    SessionUnavailable,
 }
 
 /// Result of stopping a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned once per write and matched at once; boxing would only move the entry"
+)]
 pub enum StopTimerOutcome {
     /// The timer is gone and its entry saved.
-    Stopped(LoggedTime),
+    Stopped {
+        /// The entry and its task's Time logged.
+        logged: LoggedTime,
+        /// The planned session the entry replaced.
+        replaced_session_id: Option<Uuid>,
+    },
     /// The timer was no longer running.
     TimerGone,
     /// Another entry already has the timer's id; the timer keeps running.
@@ -213,12 +242,14 @@ pub trait TimeTrackingRepository: Send + Sync + 'static {
     /// its entry, whose id is that timer's, or dropping it), then start
     /// `timer`. With no `previous`, the person must have no timer. When their
     /// timer is not the expected one, nothing changes. Only a live task takes
-    /// a timer.
+    /// a timer. With `restore`, the timer's planned session is planned again
+    /// over that span first, under its id, when no session has that id.
     fn start_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
         previous: Option<PreviousTimer<'_>>,
+        restore: Option<SessionSpan>,
     ) -> impl Future<Output = Result<StartTimerOutcome, Self::Err>> + Send;
 
     /// In one transaction: remove the person's timer whose id is `row.id` and
@@ -235,6 +266,140 @@ pub trait TimeTrackingRepository: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
         timer_id: Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// Result of storing a planned session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InsertSessionOutcome {
+    /// Stored.
+    Inserted(PlannedSession),
+    /// A session with that id already exists, unchanged: a replay, or a collision.
+    Existing(PlannedSession),
+    /// The task is not a live task.
+    TaskUnavailable,
+    /// An entry has the id: the session was logged, so a replay of its plan
+    /// does not plan it again. Nothing was stored.
+    Logged,
+}
+
+/// Result of moving a planned session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveSessionOutcome {
+    /// Moved.
+    Moved(PlannedSession),
+    /// The session no longer exists.
+    SessionMissing,
+    /// The session's task is not a live task.
+    TaskUnavailable,
+}
+
+/// Result of removing a planned session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoveSessionOutcome {
+    /// Removed.
+    Removed,
+    /// The session no longer exists.
+    SessionMissing,
+    /// The session's task is not a live task.
+    TaskUnavailable,
+}
+
+/// Result of logging a planned session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LogSessionOutcome {
+    /// The session is gone and its entry saved, with the task's new Time logged.
+    Logged(LoggedTime),
+    /// The session moved since the caller read it; nothing changed.
+    Changed,
+    /// The session no longer exists.
+    SessionMissing,
+    /// The session's task is not a live task.
+    TaskUnavailable,
+    /// Another entry already has the session's id; nothing changed.
+    IdTaken,
+}
+
+/// Outbound persistence for planned sessions, and the reads that list a
+/// person's sessions and entries over a span. Reads list only live tasks.
+pub trait PlannedSessionRepository: Send + Sync + 'static {
+    /// The error type returned by repository operations.
+    type Err: RepositoryError;
+
+    /// One session by id.
+    fn session(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<Option<PlannedSession>, Self::Err>> + Send;
+
+    /// Up to `limit` of the person's sessions on the task, earliest start
+    /// first, then lowest id, strictly after `after`, and ending after `from`.
+    fn task_sessions(
+        &self,
+        task_id: &str,
+        user_id: &MacroUserIdStr<'_>,
+        limit: u16,
+        after: Option<PlannedSessionCursor>,
+        from: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = Result<Vec<PlannedSession>, Self::Err>> + Send;
+
+    /// Up to `limit` of the person's sessions overlapping the span on live
+    /// tasks, earliest start first.
+    fn sessions_between(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        range: SessionRange,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<PlannedSession>, Self::Err>> + Send;
+
+    /// Up to `limit` of the person's own entries on the days, on live tasks,
+    /// oldest day first.
+    fn entries_between(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        days: DayRange,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<TimeEntry>, Self::Err>> + Send;
+
+    /// Store a session unless one with its id exists. Only a live task takes
+    /// new sessions.
+    fn insert_session(
+        &self,
+        row: &NewSessionRow,
+    ) -> impl Future<Output = Result<InsertSessionOutcome, Self::Err>> + Send;
+
+    /// Give `user_id`'s session `id` a new span. Only a live task's sessions move.
+    fn move_session(
+        &self,
+        id: Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        span: SessionSpan,
+    ) -> impl Future<Output = Result<MoveSessionOutcome, Self::Err>> + Send;
+
+    /// Remove `user_id`'s session `id`. Only a live task's sessions are removed.
+    fn remove_session(
+        &self,
+        id: Uuid,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<RemoveSessionOutcome, Self::Err>> + Send;
+
+    /// In one transaction: remove the session `session` names, unless it moved
+    /// since it was read, and store `row`, its entry, under the session's id,
+    /// rewriting the task's Time logged. Only a live task's sessions are logged.
+    fn log_session(
+        &self,
+        session: &PlannedSession,
+        row: &NewEntryRow,
+    ) -> impl Future<Output = Result<LogSessionOutcome, Self::Err>> + Send;
+
+    /// While the task's Status is Completed or Canceled, remove its sessions,
+    /// everyone's, that start after both `after` and that Status's last
+    /// change, and name each person who had one, once. A task open again
+    /// keeps its sessions.
+    fn release_sessions(
+        &self,
+        task_id: &str,
+        after: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
 }
 
 /// Which copy of the data a report reads.

@@ -209,23 +209,30 @@ export const universalInputClient = {
     text: string,
     selected: z.infer<typeof intent>,
     revision: number,
-    properties: { name: string; options: string[] }[] = [],
-    searchType?: ExtractInputRequest['search_type'],
-    parentSpan?: Span
+    options: {
+      properties?: { name: string; options: string[] }[];
+      searchType?: ExtractInputRequest['search_type'];
+      parentSpan?: Span;
+      /** The zone the text's times are read in; the device's when omitted. */
+      timeZone?: string;
+    } = {}
   ) =>
     request(
       'extract',
       {
         text,
         intent: selected,
-        search_type: selected === 'search' ? searchType : undefined,
+        search_type: selected === 'search' ? options.searchType : undefined,
         revision,
         reference_time: new Date().toISOString(),
-        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        time_zone:
+          options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
         property_definitions:
-          selected === 'task' || selected === 'search' ? properties : [],
+          selected === 'task' || selected === 'search'
+            ? (options.properties ?? [])
+            : [],
       } satisfies ExtractInputRequest,
       extraction,
-      parentSpan
+      options.parentSpan
     ),
 };

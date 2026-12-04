@@ -3,7 +3,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import FloppyDiskIcon from '@icon/system/regular/floppy-disk.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PushPinIcon from '@icon/system/regular/push-pin.svg';
-import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
 import StackIcon from '@icon/system/regular/stack.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import {
@@ -19,14 +18,9 @@ import { createSignal, For, type JSX, Show } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { useCrmContext } from '../context/crm-context';
 import { useCrmWorkspace } from '../context/workspace-context';
-import {
-  CRM_LIST_COLUMN_LABELS,
-  type CrmListColumnId,
-} from '../core/display-options';
 import type { CrmViewConfig } from '../core/saved-view';
 import { useApplyCrmView } from './apply-view';
 import {
-  useCrmDisplayOptions,
   useCrmPermissions,
   usePersonalCrmViews,
   useTeamCrmViews,
@@ -114,22 +108,15 @@ const EmptyViewsHint = (props: { children: JSX.Element }) => (
 
 /**
  * Saved-views dropdown for the Customers view: personal and team-shared
- * snapshots of the full view state (filters, search, grouping, sort,
- * list/board mode, stage/owner sub-filters, tab), plus share links that
- * encode the same state into the URL (see `queries/saved-view-codec.ts`).
+ * snapshots of the full view state (filters, search, sort, tab), plus share
+ * links that encode the same state into the URL (see
+ * `queries/saved-view-codec.ts`).
  */
 export function CompanyViewsMenu(
   props: { hideLabel?: boolean; grouped?: boolean } = {}
 ) {
   const copyShareLink = useCrmContext().copyViewLink;
-  const {
-    soup,
-    queryFilters,
-    searchText,
-    stageFilter,
-    ownerFilter,
-    activeTab,
-  } = useCrmWorkspace();
+  const { soup, queryFilters, searchText, activeTab } = useCrmWorkspace();
   const personal = usePersonalCrmViews();
   const team = useTeamCrmViews();
   const { canEditCrm } = useCrmPermissions();
@@ -151,10 +138,7 @@ export function CompanyViewsMenu(
       or: [...soup.predicates.orIds()],
     },
     searchText: searchText(),
-    groupBy: soup.grouping.activeGroupId() ?? null,
     sort: soup.sort.active().map((s) => s.id),
-    stageFilter: [...stageFilter()],
-    ownerFilter: [...ownerFilter()],
     activeTab: activeTab(),
   });
 
@@ -334,50 +318,6 @@ export function CompanyViewsMenu(
           >
             <span class="flex-1 truncate">Copy link to current view</span>
           </Dropdown.CopyItem>
-        </Dropdown.Group>
-      </Dropdown.Content>
-    </Dropdown>
-  );
-}
-
-/**
- * Personal display options for the Customers view: which property columns
- * show in the list. Device-level (preference-backed) — deliberately not
- * captured by saved views. Archive visibility is a separate scoped filter.
- */
-export function CompanyDisplayMenu(props: { grouped?: boolean } = {}) {
-  const { options, toggleListColumn } = useCrmDisplayOptions();
-
-  return (
-    <Dropdown>
-      <Tooltip label="Display options">
-        <Dropdown.Trigger
-          aria-label="Display options"
-          tooltip="Display options"
-          as={props.grouped ? ButtonGroup.Button : Button}
-          variant="ghost"
-          size="icon-md"
-        >
-          <SlidersIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
-        </Dropdown.Trigger>
-      </Tooltip>
-
-      <Dropdown.Content class="w-56">
-        <Dropdown.Group>
-          <Dropdown.GroupLabel>List columns</Dropdown.GroupLabel>
-          <For each={Object.keys(CRM_LIST_COLUMN_LABELS) as CrmListColumnId[]}>
-            {(column) => (
-              <Dropdown.CheckboxItem
-                checked={options().listColumns[column]}
-                onChange={() => toggleListColumn(column)}
-                closeOnSelect={false}
-              >
-                <span class="flex-1 truncate">
-                  {CRM_LIST_COLUMN_LABELS[column]}
-                </span>
-              </Dropdown.CheckboxItem>
-            )}
-          </For>
         </Dropdown.Group>
       </Dropdown.Content>
     </Dropdown>

@@ -67,7 +67,11 @@ const wakeFor = async (
         'agent.migration.ask_owner_now',
         raised.pending.filter(({ askOwnerNow }) => askOwnerNow).length
       );
-      const woke = await context.wake(availablePrompt(raised));
+      // What the agent answers on its own in this wake goes to its owner
+      // as one DM when the wake ends.
+      const woke = await context.migrations.tell.during(() =>
+        context.wake(availablePrompt(raised))
+      );
       recordOutcome(span, 'agent.migration', woke);
     });
   } catch (error) {

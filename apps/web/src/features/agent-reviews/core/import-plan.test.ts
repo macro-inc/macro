@@ -4,6 +4,7 @@ import {
   alreadyInMacroSummary,
   buildPlanTree,
   crmTotals,
+  driveTotals,
   EMPTY_IMPORT_DRAFT,
   failureCopy,
   type ImportPlanEntry,
@@ -343,6 +344,8 @@ describe('importVolume', () => {
       companies: 0,
       contacts: 0,
       deals: 0,
+      folders: 0,
+      files: 0,
       documents: 2,
       databases: 1,
       rows: 405,
@@ -371,6 +374,7 @@ describe('importReviewPhase', () => {
     writing: 1,
     failures: [],
     crm: null,
+    drive: null,
   };
 
   it('follows the review item until the plan is approved', () => {
@@ -477,6 +481,7 @@ describe('importReviewPhase', () => {
       'forbidden',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',
@@ -535,6 +540,7 @@ describe('planning', () => {
     writing: 0,
     failures: [],
     crm: null,
+    drive: null,
   };
 
   it('reads Notion until the plan is staged, then counts what is decided', () => {
@@ -557,6 +563,8 @@ describe('planning', () => {
       companies: 0,
       contacts: 0,
       deals: 0,
+      folders: 0,
+      files: 0,
       documents: 1,
       databases: 0,
       rows: 0,
@@ -617,6 +625,8 @@ it('counts tracker issues as tasks independently of their projects', () => {
     companies: 0,
     contacts: 0,
     deals: 0,
+    folders: 0,
+    files: 0,
     documents: 0,
     databases: 0,
     rows: 0,
@@ -764,5 +774,56 @@ describe('Attio plans', () => {
       { label: 'Workspace-member owners matched', value: '1 of 1' },
       { label: 'Deals with an unmapped owner', value: '2' },
     ]);
+  });
+
+  it('totals a Google Drive plan with what it leaves in Drive', () => {
+    const drive: ImportPlanEntry[] = [
+      { ...entries[0], id: 'folder', kind: 'folder', parentId: null },
+      { ...entries[0], id: 'doc', kind: 'page', parentId: 'folder' },
+      { ...entries[0], id: 'pdf', kind: 'file', parentId: 'folder' },
+      {
+        ...entries[0],
+        id: 'movie',
+        kind: 'file',
+        parentId: null,
+        decision: 'skip',
+        reason: 'Larger than the 50 MB import limit.',
+      },
+    ];
+    expect([
+      ...planTotals(drive, []),
+      ...driveTotals({
+        outsideMyDrive: 3,
+        fileLimit: 50 * 1024 * 1024,
+        bytes: 12.4 * 1024 * 1024,
+        exports: 2,
+        alreadyImported: 4,
+        losses: [
+          { loss: 'too_large', count: 1 },
+          { loss: 'shortcut', count: 2 },
+        ],
+      }),
+    ]).toEqual([
+      { label: 'Folders', value: '1' },
+      { label: 'Files', value: '1' },
+      { label: 'Documents', value: '1' },
+      { label: 'Skipped', value: '1' },
+      { label: 'To download', value: '12 MB plus 2 Sheets and Slides decks' },
+      { label: 'Files over 50 MB', value: '1' },
+      { label: 'Shortcuts', value: '2' },
+      { label: 'Outside My Drive', value: '3' },
+      { label: 'Already in Macro', value: '4' },
+    ]);
+    expect(driveTotals(null)).toEqual([]);
+  });
+});
+
+describe('daily project quota', () => {
+  it('says to try tomorrow, not in a few minutes, and offers no reconnect', () => {
+    const copy = failureCopy('plan', 'google_drive', 'project_quota');
+    expect(copy.detail).toBe(
+      'Macro’s daily Google Drive quota is used up. Try again tomorrow.'
+    );
+    expect(copy.reconnect).toBe(false);
   });
 });

@@ -1,11 +1,9 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
-import { globalSplitManager } from '@app/signal/splitLayout';
-import { navigateToChannelMessage } from '@block-channel/utils/link';
+import { openReferencedChannelMessage } from '@block-channel/utils/link';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { truncateString } from '@core/util/string';
@@ -29,6 +27,7 @@ import {
   type Accessor,
   type ComponentProps,
   createEffect,
+  type JSX,
   Match,
   Show,
   Suspense,
@@ -276,11 +275,13 @@ type ItemPreviewProps = ItemEntity & {
   maxLength?: number;
   /** Icon size (defaults to 'fill') */
   iconSize?: EntityIconProps['size'];
+  /** Shown instead of "Loading..." by a host that already knows the item. */
+  fallback?: JSX.Element;
 };
 
 export function ItemPreview(props: ItemPreviewProps) {
   return (
-    <Suspense>
+    <Suspense fallback={props.fallback}>
       <ItemPreviewInner {...props} />
     </Suspense>
   );
@@ -299,11 +300,13 @@ function ItemPreviewInner(props: ItemPreviewProps) {
   return (
     <Switch>
       <Match when={item().loading}>
-        <ButtonLoading
-          class={props.class}
-          iconClass={props.iconClass}
-          textClass={props.textClass}
-        />
+        {props.fallback ?? (
+          <ButtonLoading
+            class={props.class}
+            iconClass={props.iconClass}
+            textClass={props.textClass}
+          />
+        )}
       </Match>
       <Match when={matches(item(), (i) => !i.loading)}>
         {(loadedItem) => (
@@ -319,38 +322,23 @@ function ItemPreviewInner(props: ItemPreviewProps) {
                 const navHandlers =
                   useSplitNavigationHandler<HTMLButtonElement>((e) => {
                     const item = accessibleItem();
-                    const orchestrator =
-                      globalSplitManager()?.getOrchestrator();
                     // A channel message opens its channel at that message,
                     // inside its thread when it is a reply.
                     if (
                       props.type === 'channel' &&
                       props.messageId &&
-                      orchestrator
-                    ) {
-                      const threadId =
-                        item.type === 'channel'
-                          ? item.messageContext?.thread_id
-                          : undefined;
-                      fireAndForget(
-                        navigateToChannelMessage(
-                          orchestrator,
-                          props.id,
-                          props.messageId,
-                          threadId && threadId !== props.messageId
-                            ? threadId
+                      openReferencedChannelMessage({
+                        channelId: props.id,
+                        messageId: props.messageId,
+                        threadId:
+                          item.type === 'channel'
+                            ? item.messageContext?.thread_id
                             : undefined,
-                          {
-                            preferNewSplit: openInNewSplitForMention(
-                              e.shiftKey,
-                              true
-                            ),
-                          }
-                        ),
-                        'item-preview-channel-message'
-                      );
+                        shiftKey: e.shiftKey,
+                        surface: 'item-preview-channel-message',
+                      })
+                    )
                       return;
-                    }
                     onPreviewClick(
                       item.type,
                       item.id,

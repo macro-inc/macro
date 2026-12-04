@@ -10,6 +10,7 @@ use agent_mailbox::domain::service::AgentMailboxService;
 use agent_mailbox::inbound::axum_router::{
     AgentMailboxRouterState, agent_mailbox_router, internal_agent_mailbox_router,
 };
+use agent_mailbox::outbound::broker::NoMailChanges;
 use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox_fake_vendor::FakeVendor;
@@ -144,6 +145,7 @@ async fn stack(pool: PgPool) -> Stack {
         .unwrap(),
         PgAgentDirectory::new(pool),
         RolloutOn,
+        NoMailChanges,
         VendorMode::Fake,
     );
     let state = AgentMailboxRouterState {

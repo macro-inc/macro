@@ -109,8 +109,8 @@ title-row tags retain their compact height.
 ## Property editor
 
 `PropertyEditorModal` is the editor that list rows and a multi-row selection,
-CRM stage, owner and revenue actions, an open item's commands, inline title
-pills and the side panel's **Add property** open; the task composer renders its
+an open item's commands, inline title pills and the side panel's **Add
+property** open; the task composer renders its
 `PropertyEditorDialog` directly. The dialog has no title row for the items it
 edits. Saving a value shows no toast: the value appears on the items once the
 modal closes. Tag assignment shows none either, and the composer writes to its
@@ -118,8 +118,8 @@ draft without one.
 
 When every selected item has one entity type, the modal's property list asks
 the properties service for that type (`for_entity_type`), so it offers only
-what those items can take: Stage, Owner and Revenue only on companies, and
-Parent Task, Subtasks and Time logged only on tasks. A mixed selection lists
+what those items can take: Parent Task, Subtasks and Time logged only on
+tasks. A mixed selection lists
 every definition. The create dialog uses the same type. The Properties panel
 reads the same list for its entity, so the picker opens with it loaded.
 
@@ -238,8 +238,8 @@ absent from contacts. They stay searchable for re-adding while the record remain
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
 
 This applies to task/project composers, property pills, side panels, bulk
-editors, and touch picker sheets. References remain `USER` values. Company owner
-stays strictly team-only, and custom people properties keep their existing pool.
+editors, and touch picker sheets. References remain `USER` values. Custom
+people properties keep their existing pool.
 `src/lib/queries/team/members.ts` owns the shared non-suspending roster hook.
 The property-aware wrapper in `editors/popover/EntityEditor.tsx` owns roster
 scope, outsider retention, and roster-status UI. Keep that policy out of

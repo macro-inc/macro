@@ -50,7 +50,9 @@ distribution.
 - `teammate_feed` (`src/outbound/pg_activity_repo/team_feed.sql`) reads other
   domains' tables to decide in SQL which teammate rows the viewer may see:
   `team_user`, `entity_access`, `comms_channel_participants`, `email_links`,
-  `macro_user_links`, `email_threads`, and `call_entities`. It mirrors
+  `macro_user_links`, `email_threads`, `call_entities`, and for CRM rows
+  `crm_companies`, `crm_contacts` and their `crm_*_aliases`, by the team rule of
+  `get_crm_company_access` and `get_crm_contact_access`. It mirrors
   `EntityAccessService::get_users_by_entity`; change both together.
 - Used by: most domain crates with activity surfaces (`documents`, `forms`,
   `databases`, `initiative`, `messages`, `channels`, `soup`, `call`, `chat`,

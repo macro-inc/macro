@@ -1,4 +1,8 @@
 import { calendarEventColorStyle } from '@app/features/calendar/core/calendar-color';
+import {
+  type CalendarTaskDayItem,
+  isTaskDayItem,
+} from '@app/features/calendar/core/calendar-task';
 import type { CalendarEvent } from '@app/features/calendar/types';
 import { isSameLocalDate } from '@app/features/calendar/utils/calendar-date';
 import { formatLocale, t } from '@app/lib/i18n';
@@ -14,11 +18,20 @@ import {
 } from '../../core/phone-month-layout';
 import './month-grid.css';
 
+/** A day's events and the tasks due on it. */
+export type MonthItem = CalendarEvent | CalendarTaskDayItem;
+
 export type MonthWeek = {
-  days: readonly MonthDay<CalendarEvent>[];
-  bars: MonthBar<CalendarEvent>[];
+  days: readonly MonthDay<MonthItem>[];
+  bars: MonthBar<MonthItem>[];
   hidden: number[];
 };
+
+const itemTitle = (item: MonthItem) =>
+  item.title ||
+  (isTaskDayItem(item)
+    ? t('calendar.agendaUntitledTask')
+    : t('calendar.agendaUntitled'));
 
 export function MonthGrid(props: {
   weeks: MonthWeek[];
@@ -110,12 +123,7 @@ export function MonthGrid(props: {
                         class="sr-only"
                         id={`${descriptionId}-${day.date.getTime()}`}
                       >
-                        {day.events
-                          .map(
-                            (event) =>
-                              event.title || t('calendar.agendaUntitled')
-                          )
-                          .join('; ')}
+                        {day.events.map(itemTitle).join('; ')}
                       </span>
                       <span
                         class="phone-month-date"
@@ -142,40 +150,60 @@ export function MonthGrid(props: {
                   )}
                 </For>
                 <For each={week.bars}>
-                  {(bar) => (
-                    <div
-                      aria-hidden="true"
-                      class="phone-month-bar"
-                      classList={{
-                        'phone-month-bar-timed':
-                          bar.kind === 'timed' &&
-                          bar.event.eventType !== 'out_of_office',
-                        'calendar-event-out-of-office':
-                          bar.event.eventType === 'out_of_office',
-                      }}
-                      data-response-status={
-                        bar.event.attendees.find((attendee) => attendee.isSelf)
-                          ?.responseStatus
-                      }
-                      style={{
-                        'grid-column': `${bar.startColumn + 1} / ${bar.endColumn + 1}`,
-                        top: `${PHONE_MONTH_DATE_HEIGHT + bar.lane * PHONE_MONTH_ROW_PITCH}px`,
-                        ...calendarEventColorStyle(bar.event.calendar),
-                      }}
-                    >
-                      <Show
-                        when={
-                          bar.kind === 'timed' &&
-                          bar.event.eventType !== 'out_of_office'
+                  {(bar) => {
+                    const item = bar.event;
+                    const place = () => ({
+                      'grid-column': `${bar.startColumn + 1} / ${bar.endColumn + 1}`,
+                      top: `${PHONE_MONTH_DATE_HEIGHT + bar.lane * PHONE_MONTH_ROW_PITCH}px`,
+                    });
+                    if (isTaskDayItem(item))
+                      return (
+                        <div
+                          aria-hidden="true"
+                          class="phone-month-bar calendar-task-due"
+                          data-calendar-task-due={item.task.id}
+                          data-completed={item.task.completed || undefined}
+                          style={place()}
+                        >
+                          <span class="calendar-event-title">
+                            {itemTitle(item)}
+                          </span>
+                        </div>
+                      );
+                    return (
+                      <div
+                        aria-hidden="true"
+                        class="phone-month-bar"
+                        classList={{
+                          'phone-month-bar-timed':
+                            bar.kind === 'timed' &&
+                            item.eventType !== 'out_of_office',
+                          'calendar-event-out-of-office':
+                            item.eventType === 'out_of_office',
+                        }}
+                        data-response-status={
+                          item.attendees.find((attendee) => attendee.isSelf)
+                            ?.responseStatus
                         }
+                        style={{
+                          ...place(),
+                          ...calendarEventColorStyle(item.calendar),
+                        }}
                       >
-                        <span class="calendar-event-response-dot" />
-                      </Show>
-                      <span class="calendar-event-title">
-                        {bar.event.title || t('calendar.agendaUntitled')}
-                      </span>
-                    </div>
-                  )}
+                        <Show
+                          when={
+                            bar.kind === 'timed' &&
+                            item.eventType !== 'out_of_office'
+                          }
+                        >
+                          <span class="calendar-event-response-dot" />
+                        </Show>
+                        <span class="calendar-event-title">
+                          {itemTitle(item)}
+                        </span>
+                      </div>
+                    );
+                  }}
                 </For>
               </div>
             )}

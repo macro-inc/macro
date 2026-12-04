@@ -31,6 +31,8 @@ export const limits = {
   runTimeout: 2 * 60_000,
   /** How long applying or declining waits for the git lock. */
   lockWait: 60_000,
+  /** How long after the last answer made outside a migrations wake its owner DM goes. */
+  tellAfter: 60_000,
 } as const;
 
 /** How long before the owner is asked about a pending migration again. */

@@ -20,6 +20,7 @@ export const RunErrorKind = {
   connection_unavailable: 'connection_unavailable',
   not_connected: 'not_connected',
   rate_limited: 'rate_limited',
+  project_quota: 'project_quota',
   unreachable: 'unreachable',
   usage_refused: 'usage_refused',
   interrupted: 'interrupted',

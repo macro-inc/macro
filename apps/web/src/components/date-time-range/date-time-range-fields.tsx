@@ -63,7 +63,7 @@ export function DateTimeRangeFields(props: DateTimeRangeFieldsProps) {
           <DateTimeRange.Start />
           <ArrowRightIcon
             aria-hidden={false}
-            aria-label="to"
+            aria-label={props.labels?.to ?? 'to'}
             class={cn(
               'size-3.5 shrink-0 text-ink-extra-muted',
               props.invalid && 'text-failure'

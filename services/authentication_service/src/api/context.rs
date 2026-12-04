@@ -245,8 +245,20 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
 pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOversight<
     team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     feature_flags::outbound::posthog::PostHogFeatureFlags,
-    crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
-    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
+    team_agents::outbound::email_service_mail::EmailServiceMailReader,
+    team_agents::outbound::billing_model_costs::BillingAgentModelCosts<
+        ai_billing::outbound::PgUsageReader,
+    >,
+>;
+
+/// An agent teammate's read of its own costs.
+pub(crate) type TeamAgentOwnCostsType = team_agents::domain::own_costs::AgentOwnCosts<
+    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    agent_credentials::rollout::PgAgentCreators,
+    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    team_agents::outbound::billing_model_costs::BillingAgentModelCosts<
+        ai_billing::outbound::PgUsageReader,
+    >,
 >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
@@ -351,6 +363,15 @@ pub(crate) struct ApiContext {
     pub team_agents_service: Arc<TeamAgentsServiceType>,
     /// Team admins' read-only view of an agent teammate's mail and costs.
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
+    /// An agent teammate's read of its own costs.
+    pub team_agent_own_costs: Arc<TeamAgentOwnCostsType>,
+    /// The address shown beside each account's name: an agent teammate's
+    /// mailbox address, never its placeholder.
+    pub shown_emails: Arc<
+        crate::domain::shown_emails::ShownEmails<
+            agent_mailbox::outbound::pg::PgAgentMailboxRepository,
+        >,
+    >,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,

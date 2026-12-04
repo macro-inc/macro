@@ -1,6 +1,8 @@
 /** Watching and taking over an agent teammate's computer screen. */
 export default {
   viewScreen: 'View screen',
+  /** The agent is in a listening session, hearing its computer's sound. */
+  listening: 'Listening',
   screen: 'Screen',
   desktopTitle: '{{name}}’s desktop',
   desktopTitleUnknown: 'Computer',

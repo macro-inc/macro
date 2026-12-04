@@ -31,6 +31,7 @@ import {
   createLocalDraftSource,
   localDraftEntities,
 } from '@queries/email/local-draft-source';
+import { createEmailRestoreInboxProjection } from '@queries/email/trash-visibility';
 import { useFavoritesQuery } from '@queries/favorites/favorites';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { useSearchSoupQuery } from '@queries/soup/search';
@@ -302,13 +303,15 @@ export function useEmailDataSource(
   const isListPending = () =>
     !filtersReady() || query.isPending || query.isPlaceholderData;
 
+  const keepRestoredInInbox = createEmailRestoreInboxProjection();
   const selectEmails = (entities: EntityData[]): EmailEntity[] => {
     // Rows and their lookups come from search hits while searching.
     const searching = search.isSearching();
     const tab = queryContext().tab;
     const selected: EmailEntity[] = [];
-    for (const entity of entities) {
-      if (!isEmailEntity(entity)) continue;
+    for (const listed of entities) {
+      if (!isEmailEntity(listed)) continue;
+      const entity = keepRestoredInInbox(listed);
       if (searching) {
         if (!emailMatchesSearchScope(entity, state.searchScope, userId()))
           continue;

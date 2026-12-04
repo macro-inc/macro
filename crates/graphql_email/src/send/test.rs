@@ -1,13 +1,25 @@
 use super::*;
+use crate::test_support::{WriteGate, drop_request_mid_write};
 use async_graphql::{EmptySubscription, Schema, SimpleObject};
 use email::domain::models::EmailErr;
 use std::{pin::Pin, sync::Mutex};
 use uuid::Uuid;
 
+type Call = (String, Uuid, SendAttemptId, Option<SendSnapshot>);
 #[derive(Default)]
 struct Service {
-    calls: Mutex<Vec<(String, Uuid, SendAttemptId, Option<SendSnapshot>)>>,
+    calls: Mutex<Vec<Call>>,
     fail_hydration: bool,
+    write_gate: Option<Arc<WriteGate>>,
+}
+impl Service {
+    /// Records a send or cancel, once the test's gate releases it if one is set.
+    async fn record(&self, call: Call) {
+        WriteGate::pass(self.write_gate.as_deref(), || {
+            self.calls.lock().unwrap().push(call)
+        })
+        .await;
+    }
 }
 fn attempt(id: SendAttemptId, status: SendAttemptStatus) -> SendAttempt {
     SendAttempt {
@@ -44,10 +56,8 @@ impl EmailSendService for Service {
         id: SendAttemptId,
         snapshot: SendSnapshot,
     ) -> Result<SendAttempt, EmailErr> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push((actor.to_string(), link, id, Some(snapshot)));
+        self.record((actor.to_string(), link, id, Some(snapshot)))
+            .await;
         Ok(attempt(id, SendAttemptStatus::Accepted))
     }
     async fn cancel_email_send(
@@ -56,10 +66,7 @@ impl EmailSendService for Service {
         link: Uuid,
         id: SendAttemptId,
     ) -> Result<SendAttempt, EmailErr> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push((actor.to_string(), link, id, None));
+        self.record((actor.to_string(), link, id, None)).await;
         Ok(attempt(id, SendAttemptStatus::Cancelled))
     }
     async fn email_send_status(
@@ -261,4 +268,58 @@ async fn pending_sends_require_authentication_and_reject_malformed_cursors() {
         service.calls.lock().unwrap()[0].0,
         "macro|viewer@example.com"
     );
+}
+
+/// Runs `query` until its send or cancel starts, drops the request the way a
+/// closed tab does, then lets the write finish.
+async fn drop_send_request_mid_write(query: &'static str) -> Arc<Service> {
+    let (gate, started, finished) = WriteGate::armed();
+    let service = Arc::new(Service {
+        write_gate: Some(Arc::clone(&gate)),
+        ..Default::default()
+    });
+    let schema = schema(service.clone(), true);
+    drop_request_mid_write(
+        query,
+        async move { schema.execute(query).await },
+        &gate,
+        started,
+        finished,
+    )
+    .await;
+    service
+}
+
+/// A tab closed while its send is being admitted drops the request: the
+/// admission must still commit, so the email goes out without waiting for the
+/// app to open again.
+#[tokio::test]
+async fn send_finishes_after_its_request_is_dropped() {
+    let service = drop_send_request_mid_write(SEND).await;
+
+    let calls = service.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "macro|viewer@example.com");
+    assert_eq!(
+        calls[0].2.0.to_string(),
+        "00000000-0000-4000-8000-000000000001"
+    );
+    assert!(calls[0].3.is_some());
+}
+
+/// An Undo pressed just before the tab closes must still cancel the send.
+#[tokio::test]
+async fn cancel_finishes_after_its_request_is_dropped() {
+    let service = drop_send_request_mid_write(
+        r#"mutation { cancelEmailSend(input: {attemptId:"00000000-0000-4000-8000-000000000001",linkId:"00000000-0000-4000-8000-000000000002"}) { attempt { status } } }"#,
+    )
+    .await;
+
+    let calls = service.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].2.0.to_string(),
+        "00000000-0000-4000-8000-000000000001"
+    );
+    assert!(calls[0].3.is_none());
 }

@@ -231,6 +231,8 @@ async function boot(world: WorldCore) {
     if (!page.alive) return await never();
     world.activity();
     const body = JSON.parse(String(init?.body));
+    if (body.operationName === 'EmailSendAttempt' && world.holdCacheStatusReads)
+      return await never();
     const json = (payload: unknown) =>
       new Response(JSON.stringify(payload), {
         status: 200,
@@ -239,12 +241,18 @@ async function boot(world: WorldCore) {
     try {
       const result = await world.server.handle(
         body.operationName,
-        body.variables?.input,
+        body.variables?.input ?? body.variables,
         page,
         init?.signal
       );
       if ('status' in result)
         return new Response('upstream unavailable', { status: result.status });
+      // The outbox reads status outside the cache; through it, a status read
+      // answers in the query's own shape.
+      if (body.operationName === 'EmailSendAttempt')
+        return json({
+          data: { user: { id: ACCOUNT, emailSendAttempt: result.data } },
+        });
       return json(result);
     } catch (error) {
       if (!page.alive) return await never();
@@ -722,6 +730,8 @@ type WorldCore = {
   events: WorldEvent[];
   offline: boolean;
   localStallMs: number;
+  /** Status reads through the cache client never answer. */
+  holdCacheStatusReads: boolean;
   activity(): void;
 };
 
@@ -749,6 +759,7 @@ export async function createDraftSyncWorld() {
     events: [],
     offline: false,
     localStallMs: 0,
+    holdCacheStatusReads: false,
     activity: active,
   };
 
@@ -803,6 +814,9 @@ export async function createDraftSyncWorld() {
     },
     set localStallMs(value: number) {
       core.localStallMs = value;
+    },
+    set holdCacheStatusReads(value: boolean) {
+      core.holdCacheStatusReads = value;
     },
     /** Start something the page will not live to finish. */
     abandon(work: Promise<unknown>) {

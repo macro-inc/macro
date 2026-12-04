@@ -13,7 +13,7 @@ import {
 
 /** The phone settings page's time zone group, while the setting is on. */
 export function CalendarTimeZoneSettingsGroup() {
-  const timeZone = useCalendarTimeZone();
+  const timeZone = useCalendarTimeZone({ english: true });
   return (
     <Show when={timeZone.enabled()}>
       <CalendarSettingsGroup title={t('calendar.timeZone')}>

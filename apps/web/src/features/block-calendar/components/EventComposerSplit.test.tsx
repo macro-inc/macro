@@ -66,6 +66,7 @@ vi.mock('@app/features/calendar-view/components/EventGuests', () => ({
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     handle: { close: mocks.close, setDisplayName: vi.fn() },
+    panelRef: () => null,
   }),
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));

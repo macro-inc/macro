@@ -225,8 +225,14 @@ use time_tracking::domain::models::{
     LoggedTime, RunningTimer, StartedTimer, StoppedTimer, TaskTimeTotal, TimeEntry,
     TimeEntryCursor, TimeEntryPage, TimeEntrySource, TimerState,
 };
+use time_tracking::domain::planned::{
+    PlannedSession, PlannedSessionCursor, PlannedSessionPage, PlannedSessions,
+};
 use time_tracking::domain::report::{
     TimeExport, TimeGroup, TimeGroupKey, TimeGrouping, TimeSummary, TimeTotal,
+};
+use time_tracking::inbound::axum_router::planned::{
+    LogPlannedSessionRequest, PlanTimeRequest, UpdatePlannedSessionRequest,
 };
 use time_tracking::inbound::axum_router::{
     DiscardTimerRequest, LogTimeRequest, StartTimerRequest, StopTimerRequest, TimeTrackingApiError,
@@ -592,6 +598,13 @@ use email_policy::EmailPolicySchemas;
         time_tracking::inbound::axum_router::start_timer_handler,
         time_tracking::inbound::axum_router::stop_timer_handler,
         time_tracking::inbound::axum_router::discard_timer_handler,
+        time_tracking::inbound::axum_router::planned::list_planned_sessions_handler,
+        time_tracking::inbound::axum_router::planned::get_planned_session_handler,
+        time_tracking::inbound::axum_router::planned::list_task_planned_sessions_handler,
+        time_tracking::inbound::axum_router::planned::plan_time_handler,
+        time_tracking::inbound::axum_router::planned::update_planned_session_handler,
+        time_tracking::inbound::axum_router::planned::delete_planned_session_handler,
+        time_tracking::inbound::axum_router::planned::log_planned_session_handler,
         time_tracking::inbound::report_router::time_summary_handler,
         time_tracking::inbound::report_router::export_time_handler,
 
@@ -820,6 +833,7 @@ use email_policy::EmailPolicySchemas;
         crm::inbound::axum_router::member_access::handler,
         crm::inbound::axum_router::team_settings::get_handler,
         crm::inbound::axum_router::team_settings::update_handler,
+        crm::inbound::axum_router::stages::get_handler,
         crm::inbound::axum_router::stages::replace_handler,
         crm::inbound::axum_router::stages::reset_handler,
     ),
@@ -1020,6 +1034,13 @@ use email_policy::EmailPolicySchemas;
             StartTimerRequest,
             StopTimerRequest,
             DiscardTimerRequest,
+            PlannedSession,
+            PlannedSessionCursor,
+            PlannedSessionPage,
+            PlannedSessions,
+            PlanTimeRequest,
+            UpdatePlannedSessionRequest,
+            LogPlannedSessionRequest,
             TimeTrackingApiError,
             TimeTrackingErrorCode,
             TimeScopeName,

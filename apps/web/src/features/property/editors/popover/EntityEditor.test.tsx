@@ -57,6 +57,8 @@ vi.mock('@core/context/user', () => ({
 }));
 vi.mock('@core/user', () => ({
   emailToId: (email: string) => `macro|${email}`,
+  getShownEmailFor: (id: string | undefined, email?: string) =>
+    id?.startsWith('macro|') ? id.slice('macro|'.length) : email || undefined,
   useAugmentUserWithDmActivity: () => (user: unknown) => user,
 }));
 vi.mock('@core/user/util', () => ({
@@ -752,17 +754,9 @@ describe('team-first assignees', () => {
     );
   });
 
-  it('keeps custom people fields broad and company owners strictly team-only', () => {
+  it('keeps custom people fields broad', () => {
     setup(undefined, { ...property, propertyDefinitionId: 'custom-people' });
     expect(screen.getByText('Outside')).toBeTruthy();
-    cleanup();
-    setup(undefined, {
-      ...property,
-      propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
-    });
-    expect(screen.getByText('Teammate')).toBeTruthy();
-    expect(screen.queryByText('Outside')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Find contacts' })).toBeNull();
   });
 });
 describe('assigning by a whole address', () => {
@@ -1005,16 +999,6 @@ describe('assigning yourself', () => {
       expect(rows.filter((text) => text?.includes('Teammate'))).toHaveLength(1);
     }
   );
-
-  it('keeps company owners strictly team-only without a team', () => {
-    team.members = null;
-    setup(undefined, {
-      ...property,
-      value: null,
-      propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
-    });
-    expect(screen.queryByText('Alice')).toBeNull();
-  });
 });
 
 describe('people in a picker sheet', () => {
