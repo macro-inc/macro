@@ -4,6 +4,7 @@ import type { ToolUsePart } from '../component/parts/shared';
 import {
   codeExecutionInput,
   codeExecutionReceipt,
+  isCallRecord,
   programEnded,
   programSteps,
 } from '../state/code-execution';
@@ -30,7 +31,9 @@ export function useCodeExecutionRecord(
   const source = () => codeExecutionInput(part())?.source;
   // A rejected duplicate ID must not display the previous program's results.
   const record = () =>
-    query.isSuccess && query.data.source === source() ? query.data : undefined;
+    query.isSuccess && isCallRecord(part(), query.data.source)
+      ? query.data
+      : undefined;
   const error = () => {
     const detail = part().detail;
     return (

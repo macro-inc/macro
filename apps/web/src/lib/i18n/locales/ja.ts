@@ -120,6 +120,8 @@ export default {
     today: '今日',
     goToToday: '今日へ移動',
     clear: 'クリア',
+    startDate: '開始日',
+    endDate: '終了日',
     tryAgain: '再試行',
   },
   create: {
@@ -516,14 +518,7 @@ export default {
     toastRestoredFromTrash: 'ゴミ箱から復元しました',
     toastRestoreFromTrashFailed: 'ゴミ箱から復元できませんでした',
     toastMoveToTrashFailed: 'ゴミ箱に移動できませんでした',
-    toastDeleted: '削除しました',
-    toastDeletedCount: {
-      other: '{{count}}件の項目を削除しました',
-    },
     toastDeleteFailed: '削除できませんでした',
-    toastPropertySet: {
-      other: '{{count}}件の項目に{{property}}を設定しました',
-    },
     toastAddedToFavorites: 'お気に入りに追加しました',
     toastAddedCountToFavorites: {
       other: '{{count}}件の項目をお気に入りに追加しました',
@@ -541,19 +536,11 @@ export default {
         '{{count}}件中{{succeeded}}件をお気に入りから削除しました。{{failed}}件は失敗しました',
     },
     toastFavoritesUpdateFailed: 'お気に入りを更新できませんでした',
-    toastMuted: '通知をミュートしました',
-    toastMutedCount: {
-      other: '{{count}}件の項目の通知をミュートしました',
-    },
     toastMutedSome: {
       other:
         '{{count}}件中{{succeeded}}件をミュートしました。{{failed}}件は失敗しました',
     },
     toastMuteFailed: '通知をミュートできませんでした',
-    toastUnmuted: '通知のミュートを解除しました',
-    toastUnmutedCount: {
-      other: '{{count}}件の項目の通知のミュートを解除しました',
-    },
     toastUnmutedSome: {
       other:
         '{{count}}件中{{succeeded}}件のミュートを解除しました。{{failed}}件は失敗しました',
@@ -587,29 +574,14 @@ export default {
     },
     toastNotificationsNotRestored: '一部の通知を復元できませんでした。',
     toastWithWarnings: '{{message}}。{{warnings}}',
-    toastMarkedRead: '既読にしました',
-    toastMarkedReadCount: {
-      other: '{{count}}件の項目を既読にしました',
-    },
     toastMarkReadFailed: '既読にできませんでした',
-    toastMarkedUnread: '未読にしました',
-    toastMarkedUnreadCount: {
-      other: '{{count}}件の項目を未読にしました',
-    },
     toastMarkUnreadFailed: '未読にできませんでした',
     toastMovedToFolder: 'フォルダに移動しました',
     toastMovedCount: {
       other: '{{count}}件の項目を移動しました',
     },
     toastMoveToFolderFailed: 'フォルダに移動できませんでした',
-    toastRemovedFromFolder: 'フォルダから削除しました',
-    toastRemovedCountFromFolder: {
-      other: '{{count}}件の項目をフォルダから削除しました',
-    },
     toastRenamed: '名前を変更しました',
-    toastRenamedCount: {
-      other: '{{count}}件の項目の名前を変更しました',
-    },
     toastRenameFailed: '名前を変更できませんでした',
     toastFolderUpdateFailed: 'フォルダを更新できませんでした',
   },
@@ -1037,6 +1009,7 @@ export default {
     periods: 'カレンダーの期間',
     tools: 'カレンダーのツール',
     when: '日時',
+    time: '時刻',
     editEvent: '予定を編集',
     currentConferencing: '現在の会議',
     noMeetingLink: '会議リンクなし',
@@ -1128,7 +1101,6 @@ export default {
     turnOffPending: 'カレンダーをオフにして、同期された予定を削除しています…',
     turnOffConfirm: 'オフにする',
     turnOffConfirming: 'オフにしています…',
-    turnOffDone: 'カレンダーをオフにしました',
     turnOffFailed:
       'カレンダーをオフにできませんでした。もう一度お試しください。',
     promotionHeadline: 'カレンダーをさらに接続',
@@ -1215,6 +1187,85 @@ export default {
     menuNoBookingLinks: '予約リンクはありません',
     menuBack: '戻る',
     searchPageTitle: 'カレンダー検索',
+    settingsTitle: 'カレンダーの設定',
+    busyCalendars: '予定ありのカレンダー',
+    busyCalendarsTitle: '予定ありとして扱うカレンダー',
+    busyCalendarsError: '予定ありのカレンダーを読み込めませんでした。',
+    busyCalendarsSaveError:
+      '予定ありとして扱うカレンダーを保存できませんでした',
+    loadingCalendars: 'カレンダーを読み込み中…',
+    display: '表示',
+    showWeekends: '週末を表示',
+    weekStartsOn: '週の始まり',
+    sunday: '日曜日',
+    monday: '月曜日',
+    timeFormat: '時刻の形式',
+    twelveHour: '12時間制',
+    twentyFourHour: '24時間制',
+    accounts: 'アカウント',
+    googleCalendar: 'Google Calendar',
+    outlookCalendar: 'Outlook Calendar',
+    turnOff: 'オフにする',
+    reconnect: '再接続',
+    enable: '有効にする',
+    settingsStartTime: '開始時刻',
+    settingsEndTime: '終了時刻',
+    excludeWeekends: '週末を除外',
+    preferences: '環境設定',
+    meetingCountdown: '次の会議までのカウントダウン',
+    loadingTeamSharing: 'チームでの共有を読み込み中…',
+    teamSharingUnavailable: 'チームでの共有を利用できません',
+    joinTeamToShare: 'カレンダーを共有するにはチームに参加してください',
+    shareWithTeammates: 'チームメンバーと共有',
+    sharingBusy: '予定ありの時間帯',
+    sharingDetails: '予定の詳細',
+    sharingNothing: '共有しない',
+    sharingBusyDescription:
+      'チームメンバーには、予定ありの時間と、タイトルを伏せた不在が表示されます。',
+    sharingDetailsDescription:
+      'チームメンバーには不在のタイトルも表示され、チームメンバーのエージェントは非公開のものを除いて予定を読み取れます。',
+    sharingNothingDescription:
+      'チームメンバーには空き時間も不在も表示されません。',
+    sharingLoadFailed: '共有設定を読み込めませんでした。',
+    sharingSaveFailed: 'カレンダーの共有設定を更新できませんでした',
+    teamSharing: 'チームでの共有',
+    teamSharingDescription:
+      'Macro でチームメンバーに表示される内容です。Google Calendar や Outlook での共有設定は変わりません。',
+    settingsPageDescription:
+      '接続済みのアカウント、カレンダーの表示、色、予定ありとして扱うカレンダーを管理します。',
+    settingsLoadingConnections: 'カレンダーの接続を読み込み中…',
+    settingsConnectFailed:
+      'カレンダーを接続できませんでした。もう一度お試しください。',
+    connectedCalendars: '接続済みのカレンダー',
+    connectedCalendarsDescription:
+      'アカウントを接続し、Macro に表示するカレンダーと、予定ありとして扱うカレンダーを選択します。',
+    calendarAccounts: 'カレンダーのアカウント',
+    calendarAccountsDescription:
+      '仕事用と個人用のカレンダーをまとめて管理できます。',
+    calendarAccountsGrantAccess:
+      '{{email}} へのアクセスを Macro に許可してください。',
+    connectingAccount: '接続中…',
+    connectAccountButton: 'アカウントを接続',
+    connectAccountAction: '接続',
+    calendarsLoadFailed: 'カレンダーを読み込めませんでした。',
+    accountDefaultColor: '{{email}} のデフォルトの色',
+    connectAccountCalendar: 'カレンダーを接続',
+    disconnectAccount: '接続を解除',
+    accountNeedsAccess:
+      '接続して、このカレンダーへのアクセスを Macro に許可してください。',
+    accountCalendarsAfterSync:
+      '同期が完了すると、ここにカレンダーが表示されます。',
+    primaryCalendar: 'メイン',
+    calendarColorFor: '{{calendar}}（{{email}}）の色',
+    countsAsBusy: '予定あり',
+    calendarCountsAsBusy: '{{calendar}}を予定ありとして扱う',
+    connectedCalendarsNote:
+      'カレンダーの色はアカウントに保存されます。表示設定とアカウントのデフォルトの色はこのブラウザに保存されます。「予定あり」の設定もアカウントに保存され、「予定あり」のカレンダーの予定は、表示・非表示にかかわらず予約リンクと空き時間の枠をふさぎます。フォローしている同僚のカレンダーなど、自分の予定ではないカレンダーでは「予定あり」をオフにしてください。招待された会議や、ゲストを招いて主催する会議は、辞退しない限り予定ありとして扱われます。',
+    busyCalendarsLoadFailed:
+      '予定ありとして扱うカレンダーを読み込めませんでした。',
+    settingsSidebar: 'サイドバー',
+    meetingCountdownDescription:
+      'サイドバーのカレンダーアイコンで次の会議までカウントダウンし、会議中は「Now」と表示します。',
     backToSearch: '検索に戻る',
     searchOutsideRange: 'カレンダーで表示できる範囲外です',
     searchLoading: '予定を検索中…',
@@ -1266,6 +1317,7 @@ export default {
     guestSummaryEmpty: 'ゲストを追加',
     busy: '予定あり',
     free: '空き時間',
+    availability: '空き時間',
     customReminder: 'カスタム',
     customReminderMinutes: '予定の何分前',
     reminderAtStart: '開始時',
@@ -1327,6 +1379,14 @@ export default {
     wheelYear: '年',
     startTime: '予定の開始時刻',
     endTime: '予定の終了時刻',
+    durationMinutes: {
+      other: '{{count}}分',
+    },
+    durationHours: {
+      other: '{{count}}時間',
+    },
+    durationHoursMinutes: '{{hours}}{{minutes}}',
+    timeRangeTo: 'から',
     wheelHour: '時',
     wheelMinute: '分',
     wheelPeriod: '午前または午後',
@@ -1398,6 +1458,8 @@ export default {
     recurrenceOccurrences: { other: '回' },
     addGuests: 'ユーザーを追加',
     guests: 'ゲスト',
+    guestCount: { other: 'ゲスト{{count}}人' },
+    noGuests: 'ゲストはいません',
     guestListHidden: 'ゲストリストは非表示です',
     newGuests: '新しいゲスト',
     invitedGuests: '招待済みのゲスト',
@@ -1411,6 +1473,12 @@ export default {
     unpinComposer: '予定エディターの固定を解除',
     readingEventSuggestion: 'メールから日時と場所を読み取り中',
     description: '説明',
+    timeZone: 'タイムゾーン',
+    yourTimeZone: '自分のタイムゾーン',
+    timeZoneUsedFor: 'エージェント、ルーティン、新しい予定で使われます。',
+    timeZoneLoadFailed: 'タイムゾーンを読み込めませんでした。',
+    askWhenDeviceTimeZoneDiffers:
+      'このデバイスのタイムゾーンが異なる場合に確認する',
     timeZoneAway: '{{place}}（{{zone}}）',
     visibility: '公開設定',
     visibilityDefault: 'カレンダーのデフォルト',
@@ -1479,6 +1547,14 @@ export default {
       '指定されたカレンダーを利用できません。同期が完了するまでお待ちください。',
     draftReconnectCalendar: 'カレンダーを再接続',
     draftConnectCalendar: 'カレンダーを接続',
+    draftAssumedStart:
+      '「{{phrase}}」を{{time}}と解釈しました。別の時刻の場合は開始時刻を変更してください。',
+    draftAddTitle: 'タイトルを入力してください',
+    draftInvalidRepeat: '有効な繰り返し設定を選択してください',
+    draftChooseCalendar: '書き込み可能なカレンダーを接続または選択してください',
+    draftGuestAddress: '各ゲストのメールアドレスを選択してください',
+    eventCreated: '予定を作成しました',
+    draftCreating: '作成中…',
     previewRegion: 'カレンダーの予定のプレビュー',
     previewGoToEvent: '予定へ移動',
     previewPreviousWeek: '前の週',

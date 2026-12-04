@@ -926,7 +926,7 @@ export const settings = {
       surface: 'SX-03',
       fn: ['F-157'],
       state:
-        'Toast "Calendar turned off" / "Failed to turn off calendar. Please try again."',
+        'The dialog closes and the inbox offers "Enable calendar for <address>" in place of Turn off (no notice); toast "Failed to turn off calendar. Please try again." when the request fails',
       trigger: 'turn-off result',
       source: ['src/features/calendar/components/TurnOffCalendarDialog.tsx'],
     },
@@ -957,7 +957,7 @@ export const settings = {
       surface: 'SX-04',
       fn: ['F-151'],
       state:
-        'Toasts "Signature imported from Gmail", "No signature found in Gmail", "Failed to import signature. Please try again."; inline "Couldn\'t import images from your Gmail signature. …"; button "Importing…"',
+        'The imported signature shows in the editor (no notice); toasts "No signature found in Gmail", "Failed to import signature. Please try again."; inline "Couldn\'t import images from your Gmail signature. …"; button "Importing…"',
       trigger: 'import result',
       source: [
         'src/features/settings/SignatureSection.tsx',

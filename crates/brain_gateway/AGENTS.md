@@ -13,8 +13,8 @@ and kept per agent: `/brain/openai/v1/responses` and
 ## How it works
 
 `inbound/axum_router.rs` reads the bearer key, `x-macro-agent-loop`,
-`x-macro-invocation` and the wake (`x-macro-agent-session-id`, a 400 when it
-names no wake) → `domain/service.rs` authorizes the agent
+`x-macro-invocation` (a 400 when it is not a non-nil UUID) and the wake
+(`x-macro-agent-session-id`, a 400 when it names no wake) → `domain/service.rs` authorizes the agent
 (`BrainCallers`), stamps the call on its wake at its start and its answer's
 end (`WakeStamps`, the host's teammate wake ledger), holds the body to
 `domain/request.rs`'s policy, puts the
@@ -82,7 +82,7 @@ with `agent::PassthroughUsage` and prices it with `agent::price_call`.
   notices back at once while the rest is drained (up to ten minutes) for
   its usage. Shutdown waits only 30 s for those drains.
 - Usage bills once, through the legacy `UsageRecorder` event; the tracking
-  journal row (run = `x-macro-invocation` when it is a UUID) only observes,
+  journal row (run = `x-macro-invocation`, or a fresh run without one) only observes,
   and records why when usage is missing.
 
 ## Related

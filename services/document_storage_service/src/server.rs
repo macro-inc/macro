@@ -105,7 +105,6 @@ use github::domain::service::{
     PullRequestIndexService,
 };
 use github::inbound::pull_request_index_router::PullRequestIndexRouterState;
-use github::outbound::code_review_stack::GithubCodeReviewStackClient;
 use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github::outbound::github_sync_client::GithubSyncClientImpl;
 use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
@@ -802,22 +801,10 @@ async fn run_server() -> anyhow::Result<()> {
     };
 
     let github_pull_request_state = GithubPullRequestRouterState::new(
-        Arc::new(
-            GithubPullRequestServiceImpl::new(
-                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
-                PgGithubPullRequestRepo::new(db.clone()),
-            )
-            .with_stack_provider(GithubCodeReviewStackClient::new(
-                InstallationTokenService::new(
-                    InstallationTokenConfig {
-                        client_id: config.github_sync_app_client_id.to_string(),
-                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
-                    },
-                    PgGithubSyncRepo::new(db.clone()),
-                    GithubSyncClientImpl::default(),
-                ),
-            )),
-        ),
+        Arc::new(GithubPullRequestServiceImpl::new(
+            ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+            PgGithubPullRequestRepo::new(db.clone()),
+        )),
         entity_access_service.clone(),
         authorization_state.clone(),
     );
@@ -1141,7 +1128,11 @@ async fn run_server() -> anyhow::Result<()> {
     let passwords_agent_state = passwords::inbound::agent_router::AgentRouterState {
         service: Arc::new(passwords::domain::agent::service::AgentVaultService {
             vault: passwords_state.service.clone(),
-            agents: passwords_repository,
+            agents: passwords_repository.clone(),
+            requests: passwords_repository,
+            channels: Arc::new(crate::outbound::passwords_channels::PgAgentChannels {
+                pool: db.clone(),
+            }),
             directory: Arc::new(
                 crate::outbound::agent_directory::AdmittedAgentDirectory::new(
                     team_agents::domain::admission::AgentAdmission::new(
@@ -1164,6 +1155,10 @@ async fn run_server() -> anyhow::Result<()> {
     };
     consumer_tracker.spawn(crate::passwords_cleanup::run(
         passwords_state.service.clone(),
+        passwords_agent_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
+    consumer_tracker.spawn(crate::passwords_cleanup::deliver_credential_requests(
         passwords_agent_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));

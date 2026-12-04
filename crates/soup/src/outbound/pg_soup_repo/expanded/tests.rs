@@ -5758,64 +5758,111 @@ async fn projection_hydration_carries_viewer_relative_facts_from_flat_and_by_id_
     ),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
-async fn projection_status_extraction_treats_non_array_values_as_empty(
+async fn projection_status_extraction_preserves_only_valid_single_selections(
     db: PgPool,
 ) -> anyhow::Result<()> {
-    let json_null_status_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
-    let scalar_status_id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
-    sqlx::query!(
-        r#"UPDATE entity_properties
-           SET values = CASE entity_id
-               WHEN $1 THEN 'null'::jsonb
-               ELSE '{"type":"String","value":"not-an-array"}'::jsonb
-           END
-           WHERE entity_id IN ($1, $2)
-             AND entity_type = 'TASK'
-             AND property_definition_id = $3"#,
-        json_null_status_id,
-        scalar_status_id,
-        SystemPropertyKey::STATUS_UUID,
-    )
-    .execute(&db)
-    .await?;
-
+    let ids = [
+        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    ];
     let user_id = MacroUserIdStr::parse_from_str("macro|user-1@test.com").unwrap();
-    let flat = expanded_dynamic_cursor_soup_with_projection(
-        &db,
-        ExpandedDynamicCursorArgs {
-            user_id: user_id.copied(),
-            limit: 50,
-            cursor: Query::Sort(
-                SimpleSortMethod::CreatedAt.into(),
-                EntityFilterAst::default(),
-            ),
-            exclude_frecency: false,
-        },
-        true,
-    )
-    .await?;
-
-    for id in [json_null_status_id, scalar_status_id] {
-        let id = Uuid::parse_str(id)?;
-        let facts = flat
-            .iter()
-            .find(|hydration| hydration.item.id() == id)
-            .and_then(|hydration| hydration.document_server_facts.as_ref())
-            .expect("task document server facts are hydrated");
-        assert!(facts.status_option_ids.is_empty());
+    let entities = ids.map(|id| EntityType::Document.with_entity_string(id.to_string()));
+    let unknown = Uuid::from_u128(911);
+    for (value, expected) in [
+        (serde_json::Value::Null, vec![]),
+        (
+            serde_json::json!({"type": "String", "value": "not-an-array"}),
+            vec![],
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": []}),
+            vec![],
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [StatusOption::NOT_STARTED_UUID, StatusOption::COMPLETED_UUID]}),
+            vec![],
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [StatusOption::NOT_STARTED_UUID, StatusOption::NOT_STARTED_UUID]}),
+            vec![],
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": ["not-a-uuid"]}),
+            vec![],
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [StatusOption::NOT_STARTED_UUID]}),
+            vec![StatusOption::NOT_STARTED_UUID],
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [unknown]}),
+            vec![unknown],
+        ),
+    ] {
+        sqlx::query!(
+            "UPDATE entity_properties SET values = $1
+             WHERE entity_id = ANY($2) AND entity_type = 'TASK' AND property_definition_id = $3",
+            value,
+            &ids.map(str::to_owned),
+            SystemPropertyKey::STATUS_UUID,
+        )
+        .execute(&db)
+        .await?;
+        let flat = expanded_dynamic_cursor_soup_with_projection(
+            &db,
+            ExpandedDynamicCursorArgs {
+                user_id: user_id.copied(),
+                limit: 50,
+                cursor: Query::Sort(
+                    SimpleSortMethod::CreatedAt.into(),
+                    EntityFilterAst::default(),
+                ),
+                exclude_frecency: false,
+            },
+            true,
+        )
+        .await?;
+        for id in ids {
+            let id = Uuid::parse_str(id)?;
+            let facts = flat
+                .iter()
+                .find(|hydration| hydration.item.id() == id)
+                .and_then(|hydration| hydration.document_server_facts.as_ref())
+                .expect("task document server facts are hydrated");
+            assert_eq!(facts.status_option_ids, expected);
+        }
+        let by_id = expanded_soup_by_ids_with_projection(&db, user_id.copied(), &entities).await?;
+        assert_eq!(by_id.len(), 2);
+        assert!(by_id.iter().all(|hydration| {
+            hydration
+                .document_server_facts
+                .as_ref()
+                .is_some_and(|facts| facts.status_option_ids == expected)
+        }));
+        let grouped = expanded_dynamic_cursor_soup_grouped(
+            &db,
+            GroupedDynamicCursorArgs {
+                user_id: user_id.copied(),
+                limit: 50,
+                cursor: Query::Sort(
+                    SimpleSortMethod::CreatedAt.into(),
+                    EntityFilterAst::default(),
+                ),
+                exclude_frecency: false,
+                grouping: models_grouping::GroupingConfig {
+                    field: models_grouping::GroupByField::EntityType,
+                    group_key: None,
+                    per_group_limit: None,
+                },
+            },
+        )
+        .await?;
+        let grouped_ids = grouped.map(|row| row.item.id()).collect::<HashSet<_>>();
+        assert!(
+            ids.iter()
+                .all(|id| grouped_ids.contains(&Uuid::parse_str(id).unwrap()))
+        );
     }
-
-    let entities = [json_null_status_id, scalar_status_id]
-        .map(|id| EntityType::Document.with_entity_string(id.to_string()));
-    let by_id = expanded_soup_by_ids_with_projection(&db, user_id, &entities).await?;
-    assert_eq!(by_id.len(), 2);
-    assert!(by_id.iter().all(|hydration| {
-        hydration
-            .document_server_facts
-            .as_ref()
-            .is_some_and(|facts| facts.status_option_ids.is_empty())
-    }));
-
     Ok(())
 }
 

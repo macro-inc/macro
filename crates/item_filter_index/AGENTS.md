@@ -54,6 +54,7 @@ engine) — keep it free of native-only dependencies.
   → its `test.rs`.
 - Add a new profile version: a new `SOUP_FLAT_V*` const in `src/lib.rs` →
   add it to `vocabulary` → update the compiling crate(s) that mint it.
+- Compile current Soup, CRM, call, and agent-session queries against `soup-flat-v7`; retain older profile names so persisted pre-singleton Status facts never become current evidence.
 
 ## Checks
 

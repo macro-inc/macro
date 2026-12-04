@@ -51,6 +51,11 @@ the `Due date:` prefix and order Due date before Project and Assignees.
 Side-panel Status/Priority values use explicit 16px icons. Side-panel Project
 icons, including empty values, use 16px on touch and retain their desktop sizes.
 Other callers can override the size.
+Resolve status categories from authoritative option metadata for every status-type
+definition. Use a provider-owned catalog snapshot, preserve exact-ID choices, and
+never fetch metadata per row or keep a module-global catalog. Offer only task
+statuses this build supports assigning, while retaining unsupported stored
+selections for display.
 `Property.UserStack` overlaps assignee avatars and their overflow count by 8px;
 other avatar groups retain their shared spacing.
 Editable list cells use the shared ghost `Property.Pill` styling. Project hover
@@ -112,10 +117,9 @@ title-row tags retain their compact height.
 an open item's commands, inline title pills and the side panel's **Add
 property** open; the task composer renders its
 `PropertyEditorDialog` directly. The dialog has no title row for the items it
-edits. When the modal saves a value for the selected items, a toast names only
-the property (`entityActions.toastPropertySet`: "Companies set", or "Companies
-set on 3 items" for several). Tag assignment shows no toast, and the composer
-writes to its draft without one.
+edits. Saving a value shows no toast: the value appears on the items once the
+modal closes. Tag assignment shows none either, and the composer writes to its
+draft without one.
 
 When every selected item has one entity type, the modal's property list asks
 the properties service for that type (`for_entity_type`), so it offers only

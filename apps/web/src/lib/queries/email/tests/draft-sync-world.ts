@@ -241,7 +241,7 @@ async function boot(world: WorldCore) {
     try {
       const result = await world.server.handle(
         body.operationName,
-        body.variables?.input,
+        body.variables?.input ?? body.variables,
         page,
         init?.signal
       );
@@ -448,6 +448,7 @@ async function boot(world: WorldCore) {
       const notices = {
         feedback: {
           success: () => undefined,
+          loading: () => undefined,
           failure: (message: string) => {
             failure(message);
             return undefined;

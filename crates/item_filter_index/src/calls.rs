@@ -97,7 +97,7 @@ pub fn compile_call_list(
         unsupported => return Ok(unsupported),
     };
     let mut query = base.as_query().clone();
-    query.profile = vocabulary::profile_v6();
+    query.profile = vocabulary::profile_v7();
     query.partitions = vec![PartitionPredicate {
         partition: partition(),
         predicate,

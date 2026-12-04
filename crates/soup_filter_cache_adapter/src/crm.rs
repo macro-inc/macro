@@ -404,7 +404,7 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
             };
             Some(ProjectionMutation::MarkIncomplete {
                 record_key,
-                profile: vocabulary::profile_v6(),
+                profile: vocabulary::profile_v7(),
                 partition,
                 kind: ProjectionIncompleteKind::Dirty,
             })

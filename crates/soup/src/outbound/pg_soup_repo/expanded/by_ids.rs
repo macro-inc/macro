@@ -90,16 +90,7 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                             )
                     )
                 ) as "is_important!",
-                ARRAY(
-                    SELECT status_option_id::uuid
-                    FROM jsonb_array_elements_text(
-                        CASE
-                            WHEN jsonb_typeof(ep_status.values->'value') = 'array'
-                            THEN ep_status.values->'value'
-                            ELSE '[]'::jsonb
-                        END
-                    ) AS status_option_id
-                ) as "status_option_ids!: Vec<Uuid>",
+                array_remove(ARRAY[status_option_id(ep_status.values)], NULL) as "status_option_ids!: Vec<Uuid>",
                 uh."updatedAt"::timestamptz as "viewed_at",
                 CASE
                     WHEN dt.sub_type = 'task'

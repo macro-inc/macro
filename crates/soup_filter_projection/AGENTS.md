@@ -54,6 +54,7 @@ Soup entity's filterable facts, shared by server and client-side cache code.
   non-optional dependency on `soup`/`models_soup` outside the `models` feature.
 - Decoding must stay backward-compatible with every `SOUP_CACHE_PROJECTION_WIRE_VERSION_V*`
   still in the wild — never remove an old decode branch.
+- Keep legacy multi-status capsules decodable, but emit no task Status membership from nonsingleton input; check cardinality before deduplication and validate at most one legacy Status fact.
 
 ## Related
 

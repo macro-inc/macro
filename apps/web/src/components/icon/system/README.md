@@ -52,6 +52,8 @@ set `aria-hidden={false}` so the default does not hide its status or label.
 Property status option glyphs are decorative too: their surrounding value or
 menu label names the status. Standalone `TaskStatusIcon` identity glyphs retain
 their accessible status label.
+Use the subtype completion flag only when no status ID is supplied; render an
+unresolved status ID as Unavailable status instead of inventing its category.
 
 The existing semantic filenames make the migration explicit at each import.
 Several equivalent concepts (for example `folder` and `folder-simple`) share
