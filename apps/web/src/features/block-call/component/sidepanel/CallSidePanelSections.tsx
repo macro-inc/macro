@@ -18,6 +18,7 @@ import { OwnerLabel } from '@entity/owner/owner-display';
 import HashIcon from '@icon/system/regular/hash.svg';
 import {
   isCallSharedWithTeam,
+  isCallTeamShareable,
   useSetCallRecordTeamShareMutation,
   useToggleShareWithTeamMutation,
 } from '@queries/call/call';
@@ -39,7 +40,7 @@ export function CallSidePanelSections(props: CallSidePanelSectionsProps) {
       <SidePanel.Footer>
         <div class="flex flex-col gap-4">
           <DetailsSectionContent record={props.record} />
-          <Show when={props.record.channelId != null}>
+          <Show when={isCallTeamShareable(props.record)}>
             <SharingSectionContent record={props.record} />
           </Show>
         </div>
@@ -175,7 +176,7 @@ function SharingSectionContent(props: { record: CallRecord }) {
   const handleChange = async (checked: boolean) => {
     const current = record();
     if (!canEdit() || isPending()) return;
-    if (!current.channelId) return;
+    if (!isCallTeamShareable(current)) return;
     try {
       // Active rooms toggle their live state; archived records persist the
       // requested share value. Both return the authoritative state for the room.

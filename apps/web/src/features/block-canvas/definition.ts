@@ -20,6 +20,8 @@ export const definition = defineBlock({
   accepted: {
     canvas: 'application/x-macro-canvas',
   },
+  // A deck is a canvas whose slides it opens on: same storage, sync and undo.
+  aliases: [{ name: 'slides', defaultFileName: 'New deck' }],
   liveTrackingEnabled: true,
   async load(source, intent, parentSpan) {
     if (source.type === 'dss') {

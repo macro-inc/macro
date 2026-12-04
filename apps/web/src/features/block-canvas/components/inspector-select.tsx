@@ -1,6 +1,15 @@
 import { Select } from '@ui';
 import { inputClasses } from '@ui/components/Input';
-import type { JSX } from 'solid-js';
+import { createMemo, type JSX } from 'solid-js';
+
+type SelectOption = { value: string; label: string };
+
+const sameOptions = (a: readonly SelectOption[], b: readonly SelectOption[]) =>
+  a.length === b.length &&
+  a.every(
+    (option, index) =>
+      option.value === b[index]!.value && option.label === b[index]!.label
+  );
 
 export function InspectorSelect<T extends string>(props: {
   label: string;
@@ -10,6 +19,11 @@ export function InspectorSelect<T extends string>(props: {
   renderIcon?: (value: T) => JSX.Element;
 }) {
   type Option = { value: T; label: string };
+  // A new array with the same options makes the select assert its value again
+  // and call onChange, so the list keeps its identity while its contents do.
+  const options = createMemo(() => props.options, undefined, {
+    equals: sameOptions,
+  });
   const optionLabel = (option: Option) => (
     <span class="flex min-w-0 items-center gap-1.5" title={option.label}>
       {props.renderIcon?.(option.value)}
@@ -18,14 +32,15 @@ export function InspectorSelect<T extends string>(props: {
   );
   return (
     <Select<Option>
-      options={props.options}
-      value={
-        props.options.find((option) => option.value === props.value) ?? null
-      }
+      options={options()}
+      value={options().find((option) => option.value === props.value) ?? null}
       optionValue="value"
       optionTextValue="label"
       placeholder="Mixed"
-      onChange={(option) => option && props.onChange(option.value)}
+      // Choosing the value already shown changes nothing, so writes nothing.
+      onChange={(option) =>
+        option && option.value !== props.value && props.onChange(option.value)
+      }
       itemComponent={(item) => (
         <Select.Item item={item.item} class="text-xs">
           <Select.ItemLabel>{optionLabel(item.item.rawValue)}</Select.ItemLabel>

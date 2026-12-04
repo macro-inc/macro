@@ -72,6 +72,10 @@ declare global {
     __inboxActivated: string[];
     /** Each place sent to a view that already shows its item, in order. */
     __inboxLocated: { id: string; params: Record<string, unknown> }[];
+    /** Each open a row's menu asked for, in order. */
+    __inboxMenuOpened: { id: string; newSplit: boolean; newTab: boolean }[];
+    /** The notification each Copy Link copied, in order. */
+    __inboxCopied: string[];
     /** Presses the app rail button of the view the split shows. */
     __pressRail: () => boolean;
   }
@@ -82,6 +86,8 @@ window.__inboxShown = [];
 window.__inboxSeen = [];
 window.__inboxActivated = [];
 window.__inboxLocated = [];
+window.__inboxMenuOpened = [];
+window.__inboxCopied = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -499,6 +505,18 @@ const inboxContext: NotificationsInboxContext = {
     answerJoinRequest: async () => {},
   },
   createFeed: createFixtureFeed,
+  createRowMenu: () => ({
+    canAppendSplit: () => true,
+    isOpenInSplit: () => false,
+    canOpenInNewTab: () => true,
+    hasLink: () => true,
+    copyLink: async (notification) => {
+      window.__inboxCopied.push(notification.id);
+      return true;
+    },
+    markEmailRead: async () => {},
+    notificationItems: () => [],
+  }),
   userName: (userId) =>
     [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
@@ -648,7 +666,14 @@ function Fixture() {
             <NotificationsInboxProvider value={inboxContext}>
               <SplitRouter.Scope pane={NOTIFICATIONS_PANE}>
                 <NotificationsView
-                  onOpen={(row) => window.__inboxOpened.push(row.id)}
+                  onOpen={(row, { newSplit, newTab, notification }) => {
+                    window.__inboxOpened.push(row.id);
+                    window.__inboxMenuOpened.push({
+                      id: notification?.id ?? row.id,
+                      newSplit,
+                      newTab: newTab === true,
+                    });
+                  }}
                   onOpenSettings={() => {}}
                   shownRow={{
                     shown,

@@ -21,6 +21,7 @@ const host = vi.hoisted(() => ({
   createCodeFileFromText: vi.fn(async () => err('offline')),
   toastFailure: vi.fn(),
   carouselFlag: (): boolean | undefined => undefined,
+  slidesFlag: true,
 }));
 
 vi.mock('@components/app/split-layout/layout', () => ({
@@ -55,7 +56,9 @@ vi.mock('@app/lib/analytics/posthog', () => ({
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  isFeatureEnabled: () => false,
+  // Of the flags read untracked, only Slides is on, unless a test turns it off.
+  isFeatureEnabled: (flag: { key?: string }) =>
+    flag.key === 'enable-slides' && host.slidesFlag,
 }));
 vi.mock('@block-md/observability', () => ({}));
 vi.mock('@channel/CreateChannelModal', () => ({}));
@@ -110,6 +113,7 @@ import {
 
 beforeEach(() => {
   host.carouselFlag = () => undefined;
+  host.slidesFlag = true;
 });
 
 it.each([false, undefined])(
@@ -241,6 +245,7 @@ it.each([
   { blockName: 'md', message: 'Could not create the document' },
   { blockName: 'snippet', message: 'Could not create the snippet' },
   { blockName: 'canvas', message: 'Could not create the canvas' },
+  { blockName: 'slides', message: 'Could not create the deck' },
   { blockName: 'code', message: 'Could not create the code file' },
 ] as const)(
   'tells the user when a $blockName cannot be created',
@@ -254,6 +259,17 @@ it.each([
     expect(host.toastFailure).toHaveBeenCalledExactlyOnceWith(message);
   }
 );
+
+it('offers and creates no deck while enable-slides is off', async () => {
+  host.slidesFlag = false;
+  const deck = CREATABLE_BLOCKS.find((item) => item.blockName === 'slides');
+  expect(deck?.enabled?.()).toBe(false);
+
+  runCreateAction('slides', { source: 'create_menu' });
+  await Promise.resolve();
+  expect(host.createCanvasFile).not.toHaveBeenCalled();
+  expect(host.openWithSplit).not.toHaveBeenCalled();
+});
 
 it('opens the new document in a split when the requesting surface declines it', async () => {
   const openCreated = vi.fn(() => false);

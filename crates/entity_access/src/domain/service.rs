@@ -10,9 +10,9 @@ use std::{
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam, Entity,
-        EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission, EntityType,
-        ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+        CallListReach, ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam,
+        Entity, EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission,
+        EntityType, ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -1194,9 +1194,9 @@ where
     async fn get_call_list_viewers(
         &self,
         call_id: &Uuid,
-        channel_id: Option<Uuid>,
+        reach: CallListReach,
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
-        if channel_id.is_none() {
+        if reach == CallListReach::OwnGrant {
             return self
                 .repo
                 .get_direct_entity_users(call_id, EntityType::Call)
@@ -1328,7 +1328,7 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
                     continue;
                 };
                 let users = self
-                    .get_call_list_viewers(&call_id, call.channel_id)
+                    .get_call_list_viewers(&call_id, call.list_reach())
                     .await?;
                 audiences.push(EntityAudience {
                     entity_ids: vec![entity_id.to_string()],
