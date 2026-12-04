@@ -278,4 +278,6 @@ export default {
   taskOverdue: 'Overdue',
   // The flag on a day's "+N more" link while it hides a task's due flag.
   moreIncludesTasksDue: 'Includes tasks due',
+  // The same flag, red, while one of the hidden tasks is overdue.
+  moreIncludesOverdueTasks: 'Includes overdue tasks',
 };

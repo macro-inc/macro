@@ -604,6 +604,11 @@ export function CalendarGrid(props: CalendarGridProps) {
               label={t('calendar.moreIncludesTasksDue')}
               class="calendar-more-due-flag size-3"
             />
+            <TaskDueFlag
+              overdue
+              label={t('calendar.moreIncludesOverdueTasks')}
+              class="calendar-more-overdue-flag size-3"
+            />
           </span>
         )}
       </FullCalendar.MoreLinkContent>

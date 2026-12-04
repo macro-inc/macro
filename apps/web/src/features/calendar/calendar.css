@@ -1119,10 +1119,11 @@ html[data-touch-device="true"] .calendar-view-content {
 	gap: 0.25rem;
 }
 
-/* "+N more" carries the due flag while it folds a task's due flag away, red
-   when that task is overdue. FullCalendar keeps folded items in their day
-   cell, invisible, so the cell knows what its link hides. */
-.calendar-view .fc .calendar-more-due-flag {
+/* "+N more" carries the due flag while it folds a task's due flag away, the
+   overdue one when any of those tasks is overdue. FullCalendar keeps folded
+   items in their day cell, invisible, so the cell knows what its link hides. */
+.calendar-view .fc .calendar-more-due-flag,
+.calendar-view .fc .calendar-more-overdue-flag {
 	display: none;
 }
 
@@ -1143,7 +1144,17 @@ html[data-touch-device="true"] .calendar-view-content {
 			[data-calendar-task-due][data-overdue]
 	)
 	.calendar-more-due-flag {
-	color: var(--color-failure);
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-overdue-flag {
+	display: flex;
 }
 
 /* A day too narrow for "+NN more" and the flag (a phone's week) shows "+N"

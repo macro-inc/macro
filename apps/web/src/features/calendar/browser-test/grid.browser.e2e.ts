@@ -158,6 +158,7 @@ test.describe('events on the calendar grid', () => {
 
 test.describe('task due flags on the calendar grid', () => {
   const hiddenDue = { name: 'Includes tasks due' };
+  const hiddenOverdue = { name: 'Includes overdue tasks' };
 
   // Class web-cal-grid-rendering: when this fails, a day whose due flags all
   // fold into "+N more" behind its events shows no sign that a task is due
@@ -178,6 +179,7 @@ test.describe('task due flags on the calendar grid', () => {
     const tuesday = allDayCell(page, '2030-01-01');
     await expect(tuesday.locator('.calendar-more-text')).toHaveText('+2 more');
     await expect(tuesday.getByRole('img', hiddenDue)).toBeHidden();
+    await expect(tuesday.getByRole('img', hiddenOverdue)).toBeHidden();
   });
 
   // Class web-cal-grid-rendering: when this fails, a week too narrow for
@@ -209,16 +211,21 @@ test.describe('task due flags on the calendar grid', () => {
   });
 
   // Class web-cal-grid-rendering: when this fails, "+N more" hides an
-  // overdue task behind a flag that does not read as overdue, or turns red
-  // for tasks that are only due.
-  test('the flag on "+N more" is red while it hides an overdue task', async ({
+  // overdue task behind a flag that does not look or read as overdue, or
+  // calls tasks that are only due overdue.
+  test('the flag on "+N more" is red and says overdue while it hides an overdue task', async ({
     page,
   }) => {
     await openGrid(page, 'week', { surface: 'page', tasks: true });
 
-    const due = allDayCell(page, '2030-01-04').getByRole('img', hiddenDue);
-    const overdue = allDayCell(page, '2030-01-05').getByRole('img', hiddenDue);
+    const friday = allDayCell(page, '2030-01-04');
+    const saturday = allDayCell(page, '2030-01-05');
+    const due = friday.getByRole('img', hiddenDue);
+    const overdue = saturday.getByRole('img', hiddenOverdue);
+    await expect(due).toBeVisible();
     await expect(overdue).toBeVisible();
+    await expect(friday.getByRole('img', hiddenOverdue)).toBeHidden();
+    await expect(saturday.getByRole('img', hiddenDue)).toBeHidden();
     const failure = await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.style.color = 'var(--color-failure)';
