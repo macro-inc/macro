@@ -75,14 +75,22 @@ describe('taskGanttDates', () => {
           end: toGanttDay(due.value),
           width: 40,
         });
-        if (due.has_time) {
-          const at = new Date(due.value);
-          expect(
-            ganttTimedBarGeometry({ start: at, end: at }, range, 40)
-          ).toMatchObject({ kind: 'scheduled', width: 6 });
-        }
       }
     }
+  });
+
+  it('draws a timed due date before creation as a mark at its time', () => {
+    const due = { value: '2026-11-03T16:00:00Z', has_time: true };
+    const dates = taskGanttDates(task({ due }), true);
+    const at = new Date(due.value);
+    expect(dates).toEqual({ start: due.value, end: due.value });
+    expect(
+      ganttTimedBarGeometry(
+        { start: new Date(dates.start), end: at },
+        deriveGanttRange([dates], CREATED),
+        40
+      )
+    ).toMatchObject({ kind: 'scheduled', width: 6 });
   });
 
   it('keeps a Start Date after the due date, which the timeline reports', () => {
