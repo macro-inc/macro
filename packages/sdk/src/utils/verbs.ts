@@ -164,7 +164,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'generateImage',
     stopped: 'stopChatStream',
   },
-  'static-files': { uploaded: 'putPresignedUrl' },
+  'static-files': { uploaded: 'putPresignedUrl', read: 'getFileDocumentation' },
   contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {
     read: `

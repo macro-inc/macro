@@ -353,7 +353,6 @@ export const searchExcluded = [
 export const searchBacklog = [] as const satisfies readonly (keyof SearchSdk)[];
 
 export const staticFilesExcluded = [
-  'getFileDocumentation',
   'handleBulkDeleteFile',
   'handleDeleteFile',
   'handleGetMetadata',

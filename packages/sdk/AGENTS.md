@@ -32,6 +32,15 @@ enforced by the ordinary backend APIs.
   `documents.upload()` posts them to storage's `/documents/upload`, and
   `Document.bytes()` downloads through the CloudFront export host (`document-content`
   in the harness's `sdk_endpoints`). Never return a presigned S3 URL as the only path.
+- `src/entities/files/`: `macro.files`, static file storage. `byUrl` turns a
+  static file link (how a prompt's attachments reach an agent) into a
+  `StaticFile`, whose `bytes()`/`text()` read the CDN route `GET /file/{id}`
+  (`staticFiles.getFileDocumentation`). `createUpload` reserves a presigned
+  upload for bytes outside the program (media on an agent's computer);
+  `asImage`/`asVideo` attach the file, and `channel.send` takes `videos`.
+  Every way agents reached Macro outside the SDK should have a method here or
+  in its entity: code mode forbids raw `macro._client` and `fetch` to Macro's
+  hosts in its guides.
 - `src/entities/entity.ts`: lazy detail reads, mutation invalidation and safe JSON.
 - `Document.readPresentation`/`editPresentation`/`copyPresentation`,
   `readWord`/`editWord`, and `readDesign`/`readPhotoshop`/`readIllustrator`

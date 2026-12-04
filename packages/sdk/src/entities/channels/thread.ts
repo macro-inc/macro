@@ -3,6 +3,7 @@ import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { StaticAudio } from '../audio/audio';
 import type { Document } from '../documents/document';
+import type { StaticVideo } from '../files/video';
 import type { StaticImage } from '../images/image';
 import { Channel } from './channel';
 import { Message } from './message';
@@ -77,6 +78,9 @@ export class Thread {
    *   `macro.images.generate()`.
    * @param opts.documents - Macro documents to attach as file chips, such as
    *   a file from `macro.documents.upload()`.
+   * @param opts.audio - Audio from `macro.audio.upload()`, played inline.
+   * @param opts.videos - Videos, such as `file.asVideo()` of an upload from
+   *   `macro.files.createUpload()`, played inline.
    * @param opts.silent - Send no push, email or inbox entry to anyone,
    *   mentioned people included; the reply still appears in the thread.
    * @returns The created reply.
@@ -89,6 +93,7 @@ export class Thread {
       images?: StaticImage[];
       documents?: Document[];
       audio?: StaticAudio[];
+      videos?: StaticVideo[];
       silent?: boolean;
     },
   ): Promise<Message> {

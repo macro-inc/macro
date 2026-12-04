@@ -20,6 +20,7 @@ import { EmailNamespace } from './entities/email/namespace';
 import { EntityMentionNamespace } from './entities/entity-mentions/namespace';
 import { ExternalChatsNamespace } from './entities/external-chat/namespace';
 import { FavoritesNamespace } from './entities/favorites/namespace';
+import { FilesNamespace } from './entities/files/namespace';
 import { ForeignEntityNamespace } from './entities/foreign/namespace';
 import { FormNamespace } from './entities/forms/namespace';
 import { GithubPullRequestNamespace } from './entities/github-pull-requests/namespace';
@@ -174,6 +175,13 @@ export type { Label } from './entities/email/label';
 export type { Link } from './entities/email/link';
 export type { EmailMessage } from './entities/email/message';
 export type { EmailThread } from './entities/email/thread';
+export { StaticFile } from './entities/files/file';
+export {
+  type CreateFileUploadOptions,
+  type FileUpload,
+  FilesNamespace,
+} from './entities/files/namespace';
+export { StaticVideo } from './entities/files/video';
 export type { ForeignEntity } from './entities/foreign/foreign-entity';
 export {
   Form,
@@ -333,6 +341,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   /** Upload audio to attach to messages, where it plays inline. */
   readonly audio: AudioNamespace;
+
+  /** Read files attached to prompts and messages; upload media to post. */
+  readonly files: FilesNamespace;
   /** The import ledger: external items proposed for, or copied into, Macro. */
   readonly imports: ImportNamespace;
   /** Search the public web and read web pages. */
@@ -433,6 +444,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.forms = new FormNamespace(client);
     this.images = new ImagesNamespace(client);
     this.audio = new AudioNamespace(client);
+    this.files = new FilesNamespace(client);
     this.imports = new ImportNamespace(client);
     this.web = new WebNamespace(client);
     this.memory = new MemoryNamespace(client);
