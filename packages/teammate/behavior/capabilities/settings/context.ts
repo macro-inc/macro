@@ -50,6 +50,27 @@ export type VoiceSetting = {
   readonly problem?: string;
 };
 
+/**
+ * The settings read on a span of its own, which says when `config/behavior.json`
+ * wasn't wholly used and which values fell back to their defaults: a bad edit
+ * changes what chat, mail and calls do, so each of their traces shows it.
+ */
+export const tracedBehaviorSettings = (
+  ports: BehaviorSettingsPorts,
+  trace: Trace
+): BehaviorSettingsPorts => ({
+  ...ports,
+  read: () =>
+    trace('agent.settings.behavior_read', async (span) => {
+      const read = await ports.read();
+      span.set('agent.settings.problem', read.problem !== undefined);
+      if (read.invalid !== undefined)
+        span.set('agent.settings.invalid', read.invalid.join(','));
+      if (read.problem !== undefined) span.fail?.('settings_invalid');
+      return read;
+    }),
+});
+
 export type VoiceSettingPorts = {
   /**
    * The model in `config/voice.json` on the remote's main as last fetched,
@@ -144,11 +165,14 @@ export const checkoutVoice = (base: Base): VoiceSettingPorts =>
 
 export const settingsContext = (base: Base) =>
   behavior<Base>().decorate({
-    behaviorSettings: behaviorSettingsPorts({
-      disk: base.disk,
-      root: base.config.root,
-      join: base.join,
-    }),
+    behaviorSettings: tracedBehaviorSettings(
+      behaviorSettingsPorts({
+        disk: base.disk,
+        root: base.config.root,
+        join: base.join,
+      }),
+      base.trace
+    ),
     voiceSetting: checkoutVoice(base),
   });
 
