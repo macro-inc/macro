@@ -18,19 +18,19 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chrono::Utc;
+use entity_access::domain::models::EntityAccessReceipt;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
-use entity_access::domain::models::EntityAccessReceipt;
 use models_permissions::share_permission::access_level::ViewAccessLevel;
 use utoipa::OpenApi;
 
+use crate::domain::api::ArtifactsApi;
 use crate::domain::error::ArtifactError;
 use crate::domain::models::Audience;
 use crate::domain::preview::api::PreviewsApi;
 use crate::inbound::axum_router::ArtifactDocumentContext;
-use crate::domain::api::ArtifactsApi;
 
 /// Whether a caller sees everything an artifact's picture shows: its own
 /// view ([`ArtifactsApi::audience`]) and its own database
@@ -50,8 +50,10 @@ impl<A: ArtifactsApi> PreviewAudience for A {
         receipt: &'a EntityAccessReceipt<ViewAccessLevel>,
     ) -> Pin<Box<dyn Future<Output = Result<bool, ArtifactError>> + Send + 'a>> {
         Box::pin(async move {
-            Ok(ArtifactsApi::audience(self, receipt).await? == Audience::Viewer
-                && ArtifactsApi::sees_own_database(self, receipt).await?)
+            Ok(
+                ArtifactsApi::audience(self, receipt).await? == Audience::Viewer
+                    && ArtifactsApi::sees_own_database(self, receipt).await?,
+            )
         })
     }
 }
