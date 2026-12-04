@@ -10,6 +10,8 @@ import { EmailThreadLoadGate } from '@block-email/component/EmailThreadLoadGate'
 import { registerEmailHotkeys } from '@block-email/util/emailHotkeys';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
+import { SplitLayoutContext } from '@components/app/split-layout/context';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import {
   useCanAutofocusSplitContent,
   useSplitDisplayName,
@@ -19,12 +21,20 @@ import { createSplitAutofocus } from '@components/app/split-layout/utils/createS
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
 import { TOKENS } from '@core/hotkey/tokens';
 import { registerScopeSignalHotkey } from '@core/hotkey/utils';
+import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildEntityData } from '@entity';
 import { useThreadQuery } from '@queries/email/thread';
 import { representativeThreadMessage } from '@queries/email/thread-subject';
-import { createEffect, createMemo, type JSX, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  type JSX,
+  onCleanup,
+  Show,
+  useContext,
+} from 'solid-js';
 import { threadBackStepsThroughHistory } from '../core/thread-back';
 import { emailDetailSearch } from '../email-route';
 import { useEmailView } from '../email-view-context';
@@ -100,8 +110,17 @@ export function EmailDetailView(props: {
       done: !thread.inbox_visible,
     });
   });
+  const splitManager = useContext(SplitLayoutContext)?.manager;
+  // Native Back closes the front pane, so there what came before the thread
+  // is the pane behind it, as for the email block.
+  const previousContent = (): SplitContent | null => {
+    if (!isNativeMobilePlatform()) return panel.handle.previousContent();
+    const splits = splitManager?.splits() ?? [];
+    const index = splits.findIndex((split) => split.id === panel.handle.id);
+    return index > 0 ? splits[index - 1].content : null;
+  };
   const back = () => {
-    if (threadBackStepsThroughHistory(panel.handle.previousContent())) {
+    if (threadBackStepsThroughHistory(previousContent())) {
       panel.handle.goBack();
       return;
     }
@@ -116,7 +135,7 @@ export function EmailDetailView(props: {
   const reachedFromMail = createMemo(
     () =>
       openedFromList()?.id === threadId() ||
-      !threadBackStepsThroughHistory(panel.handle.previousContent())
+      !threadBackStepsThroughHistory(previousContent())
   );
   const leave = () => {
     if (reachedFromMail()) closeThread();

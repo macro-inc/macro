@@ -4,6 +4,7 @@ import type {
   EmailThreadHost,
   EmailThreadSource,
 } from '@app/features/email-thread/context/email-thread-context';
+import type { EmailThreadKeyboardHandlers } from '@app/features/email-thread/core/thread-keyboard';
 import {
   selectThreadMessages,
   selectThreadParticipants,
@@ -95,9 +96,7 @@ export function EmailThreadHostView(props: EmailThreadHostViewProps) {
     canCreateEvent,
   };
   const host: EmailThreadHost = mergeProps(props.host, {
-    registerKeyboard: (
-      handlers: Parameters<NonNullable<EmailThreadHost['registerKeyboard']>>[0]
-    ) =>
+    registerKeyboard: (handlers: EmailThreadKeyboardHandlers) =>
       props.host.registerKeyboard?.({
         ...handlers,
         createEvent,

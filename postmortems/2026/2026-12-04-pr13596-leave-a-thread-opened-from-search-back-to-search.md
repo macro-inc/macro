@@ -24,24 +24,24 @@ source: written
 
 ## Symptom
 
-Trashing or marking unread an email thread opened from Search, or closing it,
-opened the Mail list instead of returning to Search, and its j/k and Done
-stepped through Mail's list, so the person landed in Mail.
+Trashing or marking unread an email thread opened from Search opened the Mail
+list instead of returning to Search, and its j/k and Done stepped through Mail's
+list, so the person landed in Mail.
 
 ## Root cause
 
 `EmailDetailView` treated every thread as part of Mail's list. Trash, Mark
-unread, Close and an offline send called `closeThread`, which opens the Mail
-list, and the view always handed the thread Mail's list navigation. Only the
+unread and an offline send called `closeThread`, which opens the Mail list, and the view always handed the thread Mail's list navigation. Only the
 back arrow and Escape (#13521) looked at where the thread came from.
 
 ## Fix
 
 A thread is reached from Mail when Mail's list opened it (`openedFromList`,
-which survives the reading pane's cursor replacing Mail's history entry), its
-split showed Mail before it, or nothing came before it. Only such a thread gets
-Mail's list navigation and closes to the list. Any other thread steps back
-through its split's history on every exit, on desktop and phone.
+which survives the reading pane's cursor replacing Mail's history entry), or
+when Mail or nothing came before it: its split's previous entry, or in the
+native app, whose Back closes the front pane, the pane behind it (as
+`EmailBlockAdapter` reads it). Only such a thread gets Mail's list navigation
+and closes to the list. Any other thread steps back on those exits.
 `EmailThreadHostView` merges the host with `mergeProps` so its list navigation
 stays live instead of being copied at mount.
 
@@ -51,10 +51,11 @@ Found while verifying #13500 on its preview, after trashing a mail opened from S
 
 ## Prevention
 
-`EmailDetailView.test.tsx` covers a thread from Search on desktop and phone
-(every exit steps back, no list navigation), a thread from Mail (walks the list,
-closes to it), and a reading-pane thread whose Mail entry was replaced. They
-fail without the change.
+`EmailDetailView.test.tsx` covers a thread from Search on desktop, phone and
+the native app (its exits step back, no list navigation); those fail without
+the change. Tests for a thread from Mail, in the native app too, and for a
+reading-pane thread whose Mail entry was replaced guard what must not change.
+The live `listNavigation` through `EmailThreadHostView` has no test of its own.
 
 ## Prior art
 

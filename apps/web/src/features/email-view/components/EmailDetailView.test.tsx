@@ -1,4 +1,5 @@
 import type { EmailThreadHost } from '@app/features/email-thread/context/email-thread-context';
+import { SplitLayoutContext } from '@components/app/split-layout/context';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import {
   attachGlobalDOMScope,
@@ -44,6 +45,8 @@ const state = vi.hoisted(() => ({
     | undefined,
   stepKeysEnabled: undefined as (() => boolean) | undefined,
   touch: false,
+  native: false,
+  splits: [] as { id: string; content: SplitContent }[],
   phoneList: undefined as PhoneList | undefined,
 }));
 
@@ -61,7 +64,11 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     splitHotkeyScope: state.splitScope,
     isPanelActive: () => true,
-    handle: { previousContent: () => state.previous, goBack: state.goBack },
+    handle: {
+      id: 'thread-split',
+      previousContent: () => state.previous,
+      goBack: state.goBack,
+    },
   }),
   useCanAutofocusSplitContent: () => false,
   useSplitDisplayName: () => {},
@@ -119,6 +126,9 @@ vi.mock('@block-email/util/emailHotkeys', () => ({
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => state.touch,
 }));
+vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
+  isNativeMobilePlatform: () => state.native,
+}));
 vi.mock(
   import('@core/mobile/native-network-status'),
   async (importOriginal) => ({
@@ -161,6 +171,8 @@ beforeEach(() => {
   state.onTrashUndone = undefined;
   state.stepKeysEnabled = undefined;
   state.touch = false;
+  state.native = false;
+  state.splits = [];
   state.phoneList = undefined;
 });
 afterEach(() => {
@@ -182,7 +194,11 @@ function renderThread(loadFailed: boolean) {
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
         <div ref={attachSplit} tabIndex={0} data-testid="split">
-          <EmailDetailView thread={{ id: 'thread-1' }} />
+          <SplitLayoutContext.Provider
+            value={{ manager: { splits: () => state.splits } } as never}
+          >
+            <EmailDetailView thread={{ id: 'thread-1' }} />
+          </SplitLayoutContext.Provider>
         </div>
       </div>
     );
@@ -286,4 +302,33 @@ it('leaves a thread opened from Search back to Search on a phone', () => {
   list.onMarkedUnread?.();
   expect(state.goBack).toHaveBeenCalledTimes(2);
   expect(state.closeThread).not.toHaveBeenCalled();
+});
+
+it('leaves a thread opened from Search back to Search in the native app', () => {
+  state.touch = true;
+  state.native = true;
+  state.splits = [
+    { id: 'search-split', content: { type: 'component', id: 'search' } },
+    { id: 'thread-split', content: { type: 'component', id: 'mail' } },
+  ];
+  renderThread(false);
+  const list = state.phoneList!;
+  expect(list.listNavigation).toBeUndefined();
+  list.onDeleted?.();
+  expect(state.goBack).toHaveBeenCalledOnce();
+  expect(state.closeThread).not.toHaveBeenCalled();
+});
+
+it("keeps a thread opened from Mail in Mail's list in the native app", () => {
+  state.touch = true;
+  state.native = true;
+  state.splits = [
+    { id: 'mail-split', content: { type: 'component', id: 'mail' } },
+    { id: 'thread-split', content: { type: 'component', id: 'mail' } },
+  ];
+  renderThread(false);
+  const list = state.phoneList!;
+  expect(list.listNavigation).toBeDefined();
+  list.onDeleted?.();
+  expect(state.closeThread).toHaveBeenCalledOnce();
 });
