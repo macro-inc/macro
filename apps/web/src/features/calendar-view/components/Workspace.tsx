@@ -7,6 +7,7 @@ import {
   useCalendarPager,
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
+import { StagedCalendarPages } from '@app/features/calendar/components/StagedCalendarPages';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
@@ -27,7 +28,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   type JSX,
   Match,
   on,
@@ -184,16 +184,14 @@ function CalendarPages() {
               : undefined,
           }}
         >
-          <For each={calendarPager.pager.pages()}>
-            {(page) => (
-              <SnapPager.Page page={page} inert={pageIsInert(page.key)}>
-                <CalendarPeriodPage
-                  id={page.key}
-                  useNarrowDayHeaders={useNarrowDayHeaders()}
-                />
-              </SnapPager.Page>
+          <StagedCalendarPages inert={pageIsInert}>
+            {(id) => (
+              <CalendarPeriodPage
+                id={id}
+                useNarrowDayHeaders={useNarrowDayHeaders()}
+              />
             )}
-          </For>
+          </StagedCalendarPages>
         </SnapPager.Viewport>
         <Show when={viewport()}>
           {(boundary) => (
