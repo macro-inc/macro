@@ -157,8 +157,6 @@ test.describe('Escape on a slider', () => {
   });
 });
 
-||||||| parent of 1e0181e1ee3 (fix(scheduling): step the booking link duration boxes with the arrow keys)
-
 test.describe('keyboard', () => {
   test.use({ viewport: { width: 1280, height: 820 } });
 
