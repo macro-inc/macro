@@ -1,5 +1,7 @@
 import type * as FeatureFlags from '@core/constant/featureFlags';
+import type { EntityData } from '@entity';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { entityMatchesQuery } from '../filters/query-filters';
 
 const flags = vi.hoisted(() => ({ calendarSearch: true }));
 
@@ -203,6 +205,50 @@ it('lets an explicit status operator replace a stored exact-status view conditio
   expect(combined.taskStatusCategories?.include).toBeUndefined();
 });
 
+it('admits only the exact operator status while retaining the view owner filter', () => {
+  const state = queryStateFrom({
+    include: {
+      subType: ['task'],
+      documentOwnerId: ['owner'],
+      properties: [
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+          type: 'select',
+          value: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const effective = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:in-progress'))
+  );
+  const task = {
+    type: 'document',
+    id: 'task',
+    name: 'task',
+    fileType: 'md',
+    ownerId: 'owner',
+    subType: { type: 'task' },
+    properties: [
+      {
+        definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+        value: {
+          type: 'SelectOption',
+          value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
+        },
+      },
+    ],
+  } as EntityData;
+
+  expect(entityMatchesQuery(task, state)).toBe(false);
+  expect(entityMatchesQuery(task, effective)).toBe(true);
+  expect(entityMatchesQuery({ ...task, ownerId: 'other' }, effective)).toBe(
+    false
+  );
+  expect(effective.taskStatusCategories?.include).toBeUndefined();
+});
 describe('searchOperatorQuery', () => {
   afterEach(() => {
     flags.calendarSearch = true;
