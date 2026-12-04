@@ -964,6 +964,18 @@ without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
 included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+A booking page shown in a language other than English offers a Language
+switch at the end of the brand's row (the shared `Tabs`, `variant="ink"`):
+the visitor's language, named as Settings names it, and English. The device
+remembers the choice for every booking page (`booking-page-language-v1`):
+`language.browser.e2e.ts` checks it is absent in English, switches both
+ways by mouse, keyboard (one Tab stop, arrows, Space) and touch (44 px
+options), keeps the owner's text as written, carries English across a
+reload onto the receipt, rescheduling, cancelling and a receipt opened from
+its link (the fixture's `#receipt`), and keeps the switch on the brand's row
+in German and Chinese on desktop and a 390 px phone, under it for a long
+name (Português (Portugal)), and keeps a framed (embedded) page, which has
+no switch, in the visitor's language.
 The booking link editor's Duration hours and minutes boxes, new and edited,
 show their value and three typed digits in Inter, Playfair Display, Roboto Mono
 and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
@@ -2300,6 +2312,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   in the other languages. See the [i18n rule](../../.agents/rules/web/i18n.md).
   The resolved interface language is reported to PostHog as the person
   property `interface_language` when the account language loads.
+  `showInEnglish` shows the interface in English without changing that
+  language (`ownInterfaceLanguage` keeps it; `interfaceLanguage` is what
+  shows); only the public booking pages use it, through
+  `createBookingLanguage` in their shell, which turns it off on leaving.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
 - Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.

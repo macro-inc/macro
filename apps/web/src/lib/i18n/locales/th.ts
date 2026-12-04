@@ -902,6 +902,7 @@ export default {
     backToMacro: 'กลับไปที่ Macro',
     brandLabel: 'Macro การนัดหมาย',
     brandProduct: 'การนัดหมาย',
+    language: 'ภาษา',
     schedulingByMacro: 'การนัดหมายโดย Macro',
     pageLoading: 'กำลังโหลดหน้าการจอง…',
     pageUnavailable: 'หน้าการจองนี้ไม่พร้อมใช้งาน',

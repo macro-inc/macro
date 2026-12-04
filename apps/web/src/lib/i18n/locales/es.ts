@@ -973,6 +973,7 @@ export default {
     backToMacro: 'Volver a Macro',
     brandLabel: 'Macro Reservas',
     brandProduct: 'Reservas',
+    language: 'Idioma',
     schedulingByMacro: 'Reservas con Macro',
     pageLoading: 'Cargando la página de reservas…',
     pageUnavailable: 'Esta página de reservas no está disponible.',

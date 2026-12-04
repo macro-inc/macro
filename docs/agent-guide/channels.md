@@ -1180,7 +1180,13 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar.
+shown, and Escape hides the rows first and then closes the bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to where the person was when they last went back into
+the field (`Cmd+F`, a click or a tap). An editor takes it back through its
+own focus, keeping its caret (`createFindBarController`). When nothing had it,
+as when the channel's menu opens the bar, or that element is gone or hidden,
+the message list takes it.
 
 The request (`readChannelFindQuery`) sends `from:` people as
 `/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words

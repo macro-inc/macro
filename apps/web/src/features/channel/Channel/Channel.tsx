@@ -787,6 +787,7 @@ export function Channel(props: ChannelProps) {
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
+    focusMessageList: () => focusMessageList(),
   });
 
   // A latest request waits for both the query and the rendered list. Keeping

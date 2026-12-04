@@ -207,7 +207,8 @@ function mount(
   load: (id: string) => Promise<Loaded>,
   cleanupEditor?: () => void,
   documentId: Accessor<string> = () => 'private-document',
-  discard?: (data: Loaded) => void
+  discard?: (data: Loaded) => void,
+  recordsOpen?: boolean
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -221,6 +222,7 @@ function mount(
         recover={invalidateBundle}
         dispose={(data) => data.source?.cleanup()}
         discard={discard}
+        recordsOpen={recordsOpen}
       >
         {(data) => {
           onCleanup(() => cleanupEditor?.());
@@ -534,6 +536,23 @@ describe('file access errors', () => {
       ['private-document', 'md'],
       ['next-document', 'md'],
     ]);
+  });
+
+  it('leaves the open to a host that already counted it', async () => {
+    const container = mount(
+      async () => ({ userAccessLevel: 'view' }),
+      undefined,
+      undefined,
+      undefined,
+      false
+    );
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain('Document content: view')
+    );
+
+    expect(analytics.pageView).not.toHaveBeenCalled();
+    expect(analytics.track).not.toHaveBeenCalled();
+    expect(trackOpen).not.toHaveBeenCalled();
   });
 
   it('counts no open for a document that failed to load', async () => {

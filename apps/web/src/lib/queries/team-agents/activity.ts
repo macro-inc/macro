@@ -24,6 +24,7 @@ const activityPushSchema = z.object({
       kind: z.enum(['working', 'idle']),
       // A line whose time doesn't parse can't be ordered: invalid.
       at: z.string().refine((at) => !Number.isNaN(Date.parse(at))),
+      listeningUntil: z.string().nullable().optional(),
     })
     .nullable(),
 });

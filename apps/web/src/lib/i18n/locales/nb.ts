@@ -939,6 +939,7 @@ export default {
     backToMacro: 'Tilbake til Macro',
     brandLabel: 'Macro Timebestilling',
     brandProduct: 'Timebestilling',
+    language: 'Språk',
     schedulingByMacro: 'Timebestilling fra Macro',
     pageLoading: 'Laster inn bookingsiden…',
     pageUnavailable: 'Denne bookingsiden er ikke tilgjengelig.',

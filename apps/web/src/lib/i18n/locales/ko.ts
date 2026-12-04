@@ -907,6 +907,7 @@ export default {
     backToMacro: 'Macro로 돌아가기',
     brandLabel: 'Macro 일정 예약',
     brandProduct: '일정 예약',
+    language: '언어',
     schedulingByMacro: 'Macro 제공 일정 예약',
     pageLoading: '예약 페이지 로드 중…',
     pageUnavailable: '이 예약 페이지를 사용할 수 없습니다.',
