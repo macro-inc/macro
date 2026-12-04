@@ -58,7 +58,7 @@ cap (x below 0).
 
 ## Prior art
 
-- [#12181](https://github.com/macro-inc/macro/pull/12181): gave the channel's find bar its phone placement (inset top, capped width); the PDF's bar was left out.
+- [#4146](https://github.com/macro-inc/macro/pull/4146): made phone panes full-frame under floating chrome and moved overlays such as the canvas's floating menu below `--mobile-content-inset-top`; the PDF's find bar stayed at `top-4`.
 - [#8387](https://github.com/macro-inc/macro/pull/8387): the spreadsheet adopted the channel's compact top-right find bar, with a mobile browser test.
 - [#8766](https://github.com/macro-inc/macro/pull/8766), [#8775](https://github.com/macro-inc/macro/pull/8775): content under the floating phone header must clear `--mobile-content-inset-top`; surfaces without it were fixed one at a time.
 - [#7170](https://github.com/macro-inc/macro/pull/7170): the touch header's islands take taps, so anything they overlap can't be tapped.
