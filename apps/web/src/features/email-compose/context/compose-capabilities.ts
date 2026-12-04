@@ -377,6 +377,11 @@ export interface EmailComposeFeedback {
       options?: ComposeNoticeOptions
     ): number | undefined;
     alert(message: string, options?: ComposeNoticeOptions): number | undefined;
+    /** Work in progress, such as a send under way. */
+    loading(
+      message: string,
+      options?: ComposeNoticeOptions
+    ): number | undefined;
     dismiss(id: number): void;
   };
   /** A modal notice with a single acknowledgement; resolves when dismissed. */

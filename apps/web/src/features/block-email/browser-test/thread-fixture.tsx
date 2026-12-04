@@ -66,6 +66,7 @@ export const fixtureCompose: EmailComposeContext = {
       success: () => undefined,
       failure: () => undefined,
       alert: () => undefined,
+      loading: () => undefined,
       dismiss: () => {},
     },
     blockingNotice: async () => {},

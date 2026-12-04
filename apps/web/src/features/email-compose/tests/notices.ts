@@ -4,7 +4,7 @@ import type {
   EmailComposeContext,
 } from '../context/compose-capabilities';
 
-type Tone = 'success' | 'failure' | 'alert';
+type Tone = 'success' | 'failure' | 'alert' | 'loading';
 type OpenNotice = {
   tone: Tone;
   message: string;
@@ -38,6 +38,7 @@ export function recordNotices(context: EmailComposeContext) {
   vi.mocked(feedback.success).mockImplementation(show('success'));
   vi.mocked(feedback.failure).mockImplementation(show('failure'));
   vi.mocked(feedback.alert).mockImplementation(show('alert'));
+  vi.mocked(feedback.loading).mockImplementation(show('loading'));
   const close = (id: number, how: 'dismiss' | 'expire') => {
     const notice = open.get(id);
     if (!notice) return;

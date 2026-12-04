@@ -440,6 +440,7 @@ async function boot(world: WorldCore) {
       const notices = {
         feedback: {
           success: () => undefined,
+          loading: () => undefined,
           failure: (message: string) => {
             failure(message);
             return undefined;

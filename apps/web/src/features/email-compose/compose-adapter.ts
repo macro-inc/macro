@@ -263,6 +263,7 @@ export function createEmailComposeContext(): EmailComposeContext {
     notices: {
       feedback: {
         success: (message, options) => toast.success(message, notice(options)),
+        loading: (message, options) => toast.loading(message, notice(options)),
         failure: (message, options) => {
           if (options?.persistent) {
             const isDraftRecovery = options.actions?.some(

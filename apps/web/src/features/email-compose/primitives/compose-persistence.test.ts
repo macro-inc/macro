@@ -1203,7 +1203,7 @@ it('does not mistake its own in-flight send for a delivery elsewhere', async () 
 
   expect(composeContext.notices.feedback.alert).not.toHaveBeenCalled();
   expect(composeContext.drafts.saveDraft).toHaveBeenCalledTimes(2);
-  expect(composeContext.notices.feedback.success).toHaveBeenCalledWith(
+  expect(composeContext.notices.feedback.loading).toHaveBeenCalledWith(
     expect.any(String),
     expect.objectContaining({
       actions: [expect.objectContaining({ label: 'Undo' })],
@@ -1239,7 +1239,7 @@ it('does not announce a plain send as a scheduled one', async () => {
     'Scheduled email sent'
   );
   expect(composeContext.notices.feedback.alert).not.toHaveBeenCalled();
-  expect(composeContext.notices.feedback.success).toHaveBeenCalledWith(
+  expect(composeContext.notices.feedback.loading).toHaveBeenCalledWith(
     expect.any(String),
     expect.objectContaining({
       actions: [expect.objectContaining({ label: 'Undo' })],

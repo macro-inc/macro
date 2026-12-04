@@ -43,7 +43,7 @@ export function announceQueuedSend(options: {
   let stall: ReturnType<typeof setTimeout> | undefined;
 
   const show = (
-    tone: 'success' | 'failure' | 'alert',
+    tone: 'success' | 'failure' | 'alert' | 'loading',
     message: string,
     noticeOptions?: ComposeNoticeOptions
   ) => {
@@ -89,7 +89,8 @@ export function announceQueuedSend(options: {
   const sending = (message: string, offerUndo: boolean) => {
     sendingMessage = message;
     offeringUndo = offerUndo && undo !== undefined;
-    show('success', message, {
+    // Not sent yet: a spinner until the outcome replaces it.
+    show('loading', message, {
       actions: offeringUndo
         ? [
             {
