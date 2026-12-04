@@ -1,3 +1,7 @@
+import {
+  leavesOutMemberAddress,
+  otherMemberAddresses,
+} from '@core/util/member-address-match';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
@@ -77,6 +81,9 @@ export function createEmbeddedSearchSource(options: {
   enabled: Accessor<boolean>;
   /** What typed operator names reach; operators alone list with it. */
   operatorLookup: Accessor<SearchOperatorLookup>;
+  /** The viewer, whose channels a minus word holding `@` leaves out by
+   * another member's address, as the service does. */
+  viewerId?: Accessor<string | undefined>;
 }) {
   // Typed operators beside a word go to the search service, which reads
   // them; operators alone, which it refuses, browse with the filters they set.
@@ -131,9 +138,17 @@ export function createEmbeddedSearchSource(options: {
       createSearchResultFilter(kind, base)
     );
     const leftOut = parts().leftOutWords;
+    const viewerId = options.viewerId?.();
     return (entity: EntityData) =>
       searchable(entity) &&
       !leavesOutName(entity.name, leftOut) &&
+      !(
+        entity.type === 'channel' &&
+        leavesOutMemberAddress(
+          otherMemberAddresses(entity.participantIds, viewerId),
+          leftOut
+        )
+      ) &&
       (inOperatorTypes.length === 0 ||
         inOperatorTypes.some((matchesType) => matchesType(entity)));
   };
