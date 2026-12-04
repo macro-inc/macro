@@ -835,8 +835,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     pendingTextOps++;
     const done = (async () => {
       try {
-        await session.apply(ops, group);
-        if (before) noteTextStep(before);
+        const step = await session.applyStep(ops, group);
+        if (before) noteTextStep(step, before);
       } finally {
         pendingTextOps--;
       }
@@ -854,8 +854,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
   const textSteps = new Map<number, TextStep>();
 
   /** Notes the undo step a text edit just made or extended. */
-  function noteTextStep(before: TextSelection) {
-    const step = session.history().undoStep;
+  function noteTextStep(step: number | undefined, before: TextSelection) {
     const edit = editing();
     const s = slide();
     if (step === undefined || !edit || !s) return;
@@ -1068,8 +1067,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
       const t = target(edit);
       if (!t) return;
       const range = formatRange(edit.layout, edit.selection);
-      await session.apply([build(t, range)]);
-      noteTextStep(edit.selection);
+      const step = await session.applyStep([build(t, range)]);
+      noteTextStep(step, edit.selection);
       await refreshEditing();
       return;
     }

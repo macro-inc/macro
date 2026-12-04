@@ -73,6 +73,11 @@ export interface PresentationSession {
   saveState: Accessor<SaveState>;
   /** Applies a batch; resolves with what changed, or `null` when it was refused. */
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
+  /**
+   * Applies a batch like `apply`; resolves with the id of the undo step it
+   * made or joined (`undefined` when it was refused or changed nothing).
+   */
+  applyStep: (ops: EditOp[], group?: string) => Promise<number | undefined>;
   undo: () => Promise<EditResult | null>;
   redo: () => Promise<EditResult | null>;
   breakGroup: () => void;
@@ -411,6 +416,15 @@ export function createPresentationSession(
     slideVersion: (id) => versions().get(id) ?? 0,
     saveState,
     apply: (ops, group) => run(() => engine.apply(ops, group)),
+    applyStep: async (ops, group) => {
+      let step: number | undefined;
+      const result = await run(async () => {
+        const outcome = await engine.apply(ops, group);
+        step = outcome.history.undoStep;
+        return outcome;
+      });
+      return result ? step : undefined;
+    },
     undo: () => run(() => engine.undo()),
     redo: () => run(() => engine.redo()),
     breakGroup: () => {
