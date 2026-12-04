@@ -60,7 +60,7 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
 | `peer.ts`                     | Turns between agents over the room's data channel (below).                                                                                                            |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
-| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
+| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `steer_job`, `stop_job`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
 | `voices.ts`                   | The session's options and the voice, in one place.                                                                                                                    |
 | `join.ts`                     | One call (`joinCall`): a seat, the room, the session, the greeting, leaving. Writes `state/log/calls/<id>/`.                                                          |
@@ -415,6 +415,18 @@ work-log row linking the call. The next reply in that DM or channel within a
 day is shown up to three of those summaries, under "Calls in this
 conversation" (`replyPrompt`), and `readCallTranscript` reads the rest. No
 raw id goes in a page or a note, only the call's own id.
+
+## Work asked for on a call
+
+`hand_off` starts the job at once and the call watches it (`foreground.ts`,
+the join's job watch, every 5 s): each report it writes is said on the call
+once ("On <job>: …"), and so is its end ("<job> is done. …", "didn't work
+out", "Stopped <job>."), cut to a sentence or two; the brain's transcript
+gets each line too. The brain passes the people's corrections to the job
+with `steer_job` (steering's note, seen after the job's next step) and stops
+it with `stop_job` (`cancelJob`, reason `call` with the speaker's display
+name). A call that ends first leaves the job running, reporting where it was
+asked. Off a call, jobs stay in the background.
 
 ## Placing calls
 

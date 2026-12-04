@@ -472,6 +472,14 @@ export type BrainPorts = CallSessions & {
   readonly toolSpan: (tool: string) => {
     readonly end: (outcome: 'ok' | 'error') => void;
   };
+  /** The jobs this call starts: passing someone's words on to one, and calling one off. */
+  readonly jobs: {
+    readonly steer: (taskId: string, text: string) => Promise<boolean>;
+    readonly cancel: (
+      taskId: string,
+      who: string
+    ) => Promise<'cancelled' | 'stopping' | 'notRunning' | 'alreadyFinished'>;
+  };
   /** Queues a call: the arbiter decides, and it rings once the agent is off this one. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
   /** Posts in a call's chat sidebar. */
@@ -494,6 +502,13 @@ export type BrainNeeds = {
   readonly share?: CallShare;
   readonly emit: Emit;
   readonly onHangUp: () => void;
+  /** A job started from this call: the call watches it and says its updates. */
+  readonly onHandOff?: (job: {
+    readonly id: string;
+    readonly label: string;
+  }) => void;
+  /** The display name of whoever is speaking now. */
+  readonly speakerName?: () => string;
   readonly budgetUsd?: number;
 };
 
@@ -513,6 +528,9 @@ const callTools = ({
   postChat,
   callId,
   share,
+  jobs,
+  onHandOff,
+  speakerName,
 }: {
   readonly emit: Emit;
   readonly onHangUp: () => void;
@@ -523,121 +541,177 @@ const callTools = ({
   readonly postChat: BrainPorts['postChat'];
   readonly callId: string;
   readonly share: CallShare | undefined;
-}): readonly ToolDefinition[] => [
-  piTool({
-    name: 'hang_up',
-    description: 'Leave this call now (after saying bye).',
-    shape: {},
-    run: async () => {
-      emit('brain.hang_up');
-      // The goodbye is still being spoken when the tool fires.
-      setTimeout(onHangUp, goodbyeMs);
-      return said('Leaving the call.');
-    },
-  }),
-  piTool({
-    name: 'hand_off',
-    description:
-      'Hand yourself real work (code, signups, research, anything over a minute) as a job of its own. It starts now, outside this call, never waits for the call to end, and messages the asker when done.',
-    shape: {
-      title: z
-        .string()
-        .describe(
-          'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Bo about leaving calls when alone").'
-        ),
-      task: z
-        .string()
-        .describe(
-          'The task, standing alone: who asked (by name), their words, and what done looks like.'
-        ),
-    },
-    run: async ({ title, task }) => {
-      try {
-        const id = await handOff(
-          { work, emit },
-          { task, title, channelId: channel }
-        );
+  readonly jobs: BrainPorts['jobs'];
+  readonly onHandOff: BrainNeeds['onHandOff'];
+  readonly speakerName: BrainNeeds['speakerName'];
+}): readonly ToolDefinition[] => {
+  /** The job this call started last: what steer_job and stop_job act on. */
+  let latestJob: string | undefined;
+  return [
+    piTool({
+      name: 'hang_up',
+      description: 'Leave this call now (after saying bye).',
+      shape: {},
+      run: async () => {
+        emit('brain.hang_up');
+        // The goodbye is still being spoken when the tool fires.
+        setTimeout(onHangUp, goodbyeMs);
+        return said('Leaving the call.');
+      },
+    }),
+    piTool({
+      name: 'hand_off',
+      description:
+        'Hand yourself real work (code, signups, research, anything over a minute) as a job of its own. It starts now, outside this call, never waits for the call to end, and messages the asker when done.',
+      shape: {
+        title: z
+          .string()
+          .describe(
+            'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Bo about leaving calls when alone").'
+          ),
+        task: z
+          .string()
+          .describe(
+            'The task, standing alone: who asked (by name), their words, and what done looks like.'
+          ),
+      },
+      run: async ({ title, task }) => {
+        try {
+          const id = await handOff(
+            { work, emit },
+            { task, title, channelId: channel }
+          );
+          latestJob = id;
+          onHandOff?.({ id, label: title });
+          return said(
+            `Started job ${id}: it is running now, while you stay on this call. Its updates and result come to you here as it goes, and the call hears each one; add a word if it helps. Pass corrections to it with steer_job; stop_job stops it. It goes on after the call if the call ends first.`
+          );
+        } catch (error) {
+          return said(`Hand-off failed: ${error}`, true);
+        }
+      },
+    }),
+    piTool({
+      name: 'steer_job',
+      description:
+        'Pass what someone on the call just said about the job you started on this call to that job, which sees it after its next step: a correction, more detail, a change of plan.',
+      shape: {
+        text: z
+          .string()
+          .min(1)
+          .describe('Who said it, by name, and their words.'),
+      },
+      run: async ({ text }) => {
+        if (latestJob === undefined)
+          return said('No job was started on this call.', true);
+        const running = await jobs.steer(latestJob, text).catch(() => false);
+        emit('brain.steer_job', { job: latestJob, running });
         return said(
-          `Started job ${id}: it is running now, on its own, and messages the asker when done.`
+          running
+            ? 'Passed on: it sees it after its next step.'
+            : "It isn't running any more; start a new job if it's still needed.",
+          !running
         );
-      } catch (error) {
-        return said(`Hand-off failed: ${error}`, true);
-      }
-    },
-  }),
-  piTool({
-    name: 'job_status',
-    description:
-      'Your jobs: running, waiting in line, blocked on someone, or just finished, each with its id and latest update. For "how is that going?" about work you handed off.',
-    shape: {},
-    run: async () => {
-      try {
-        const jobs = await work.inFlight();
-        emit('brain.job_status', { chars: jobs.length });
-        return said(jobs);
-      } catch (error) {
-        emit('brain.job_status', { error: String(error) });
-        return said(`Couldn't read your jobs: ${error}`, true);
-      }
-    },
-  }),
-  piTool({
-    name: 'place_call',
-    description:
-      'Ring someone in Macro, once you are off this call. Who asked comes from the room, not from you.',
-    shape: {
-      target: z.string().describe('Their Macro id or email.'),
-      reason: z
-        .string()
-        .describe(
-          'One short spoken sentence in your own voice: what you open the call with, and the DM if they miss it.'
-        ),
-    },
-    run: async ({ target, reason }) => {
-      const from = speaker?.();
-      // A group call can't say for sure who spoke: the speaker is whoever the session is linked to.
-      const asked: Asked | undefined =
-        from === undefined ? undefined : { id: from.id, sure: from.alone };
-      const verdict = await place({ target, reason, asked });
-      emit('brain.place_call', { target, reason, ...verdict });
-      return said(
-        verdict.ok
-          ? 'Queued. It rings when you are off this call.'
-          : `Refused: ${verdict.why}`
-      );
-    },
-  }),
-  piTool({
-    name: 'post_chat',
-    description: `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
-    shape: { text: z.string().min(1).describe('The message.') },
-    run: async ({ text }) => {
-      const posted = await postInChat({ postChat, emit }, callId, text);
-      return said(posted.said, !posted.ok);
-    },
-  }),
-  ...(share === undefined
-    ? []
-    : [
-        piTool({
-          name: 'share_screen',
-          description: shareToolDocs.share_screen,
-          shape: {
-            url: z
-              .string()
-              .optional()
-              .describe('A page to open in your browser first.'),
-          },
-          run: async ({ url }) => said(await share.tools.share_screen(url)),
-        }),
-        piTool({
-          name: 'stop_share',
-          description: shareToolDocs.stop_share,
-          shape: {},
-          run: async () => said(await share.tools.stop_share()),
-        }),
-      ]),
-];
+      },
+    }),
+    piTool({
+      name: 'stop_job',
+      description:
+        'Stop the job you started on this call, for good, when someone on the call asks you to. Say you are stopping it first.',
+      shape: {},
+      run: async () => {
+        if (latestJob === undefined)
+          return said('No job was started on this call.', true);
+        const status = await jobs
+          .cancel(latestJob, speakerName?.() ?? 'someone on the call')
+          .catch(() => undefined);
+        emit('brain.stop_job', { job: latestJob, status: status ?? 'error' });
+        return said(
+          status === undefined
+            ? "Couldn't stop it; say so."
+            : status === 'alreadyFinished'
+              ? 'It had already finished.'
+              : status === 'stopping'
+                ? 'Told to stop; it is still winding down.'
+                : 'Stopped.',
+          status === undefined
+        );
+      },
+    }),
+    piTool({
+      name: 'job_status',
+      description:
+        'Your jobs: running, waiting in line, blocked on someone, or just finished, each with its id and latest update. For "how is that going?" about work you handed off.',
+      shape: {},
+      run: async () => {
+        try {
+          const jobs = await work.inFlight();
+          emit('brain.job_status', { chars: jobs.length });
+          return said(jobs);
+        } catch (error) {
+          emit('brain.job_status', { error: String(error) });
+          return said(`Couldn't read your jobs: ${error}`, true);
+        }
+      },
+    }),
+    piTool({
+      name: 'place_call',
+      description:
+        'Ring someone in Macro, once you are off this call. Who asked comes from the room, not from you.',
+      shape: {
+        target: z.string().describe('Their Macro id or email.'),
+        reason: z
+          .string()
+          .describe(
+            'One short spoken sentence in your own voice: what you open the call with, and the DM if they miss it.'
+          ),
+      },
+      run: async ({ target, reason }) => {
+        const from = speaker?.();
+        // A group call can't say for sure who spoke: the speaker is whoever the session is linked to.
+        const asked: Asked | undefined =
+          from === undefined ? undefined : { id: from.id, sure: from.alone };
+        const verdict = await place({ target, reason, asked });
+        emit('brain.place_call', { target, reason, ...verdict });
+        return said(
+          verdict.ok
+            ? 'Queued. It rings when you are off this call.'
+            : `Refused: ${verdict.why}`
+        );
+      },
+    }),
+    piTool({
+      name: 'post_chat',
+      description: `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
+      shape: { text: z.string().min(1).describe('The message.') },
+      run: async ({ text }) => {
+        const posted = await postInChat({ postChat, emit }, callId, text);
+        return said(posted.said, !posted.ok);
+      },
+    }),
+    ...(share === undefined
+      ? []
+      : [
+          piTool({
+            name: 'share_screen',
+            description: shareToolDocs.share_screen,
+            shape: {
+              url: z
+                .string()
+                .optional()
+                .describe('A page to open in your browser first.'),
+            },
+            run: async ({ url }) => said(await share.tools.share_screen(url)),
+          }),
+          piTool({
+            name: 'stop_share',
+            description: shareToolDocs.stop_share,
+            shape: {},
+            run: async () => said(await share.tools.stop_share()),
+          }),
+        ]),
+  ];
+};
 
 /**
  * A call's brain: one Pi session for the whole call, on the `call` role, in
@@ -659,6 +733,7 @@ export const piBrain = (
     guards,
     work,
     toolSpan,
+    jobs,
     place,
     postChat,
     elapsed,
@@ -673,6 +748,8 @@ export const piBrain = (
     share,
     emit,
     onHangUp,
+    onHandOff,
+    speakerName,
     budgetUsd: budget = budgetUsd,
   }: BrainNeeds
 ): Brain => {
@@ -773,6 +850,9 @@ export const piBrain = (
             postChat,
             callId,
             share,
+            jobs,
+            onHandOff,
+            speakerName,
           }),
           ...hostToolDefinitions(cwd, host),
         ],

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { Room } from '@livekit/rtc-node';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { state as makeState } from '../../../context/state.ts';
+import { created, type Digest } from '../../jobs/digest.ts';
 import { ringMs } from '../arbiter.ts';
 import type { BrainNeeds } from '../brain.ts';
 import { callsPaths } from '../config.ts';
@@ -143,6 +144,9 @@ const harness = (
     readonly agentsOnly?: boolean;
     readonly preferences?: string;
     readonly messages?: () => readonly ChannelMessage[];
+    readonly jobs?: ReadonlyMap<string, Digest>;
+    /** Told each line the voice says. */
+    readonly onSay?: (line: string) => void;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -233,6 +237,8 @@ const harness = (
     calledByAgent: async () => {
       counts.calledByAgent++;
     },
+    jobDigest: async (id) => options.jobs?.get(id),
+    jobPollMs: 1,
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -290,6 +296,7 @@ const harness = (
           start: async () => undefined,
           say: (line, sayOptions) => {
             said.push({ line, options: sayOptions });
+            options.onSay?.(line);
             return options.playout ?? Promise.resolve();
           },
           interrupt: () => {
@@ -607,6 +614,57 @@ test("the brain gets the call's conversation as it starts, and each message post
   expect(h.captured.session?.addressing.context()).toEqual([
     '(in the chat) Wolf: I just sent you the link.',
   ]);
+});
+
+test('a job started on the call is watched: its update and its end are said on the call, then it is let go', async () => {
+  const job = created({
+    id: 'job-1',
+    label: 'Draw the frog',
+    request: 'Wolf asked: draw the frog.',
+    now: at,
+  });
+  const report = {
+    at: at.toString(),
+    delivery: { status: 'none' as const },
+  };
+  const jobs = new Map<string, Digest>();
+  const waiting = new Map<string, () => void>();
+  const h = harness({ jobs, onSay: (line) => waiting.get(line)?.() });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.said.length = 0;
+  jobs.set('job-1', {
+    ...job,
+    status: 'running',
+    reports: [{ ...report, kind: 'milestone', text: 'Opened Excalidraw.' }],
+  });
+  const said = (line: string) =>
+    new Promise<void>((resolve) => {
+      waiting.set(line, resolve);
+    });
+  const update = said('On Draw the frog: Opened Excalidraw.');
+  h.captured.brain?.onHandOff?.({ id: 'job-1', label: 'Draw the frog' });
+  await update;
+  const finished = said('Draw the frog is done. It is in the canvas.');
+  jobs.set('job-1', {
+    ...job,
+    status: 'done',
+    reports: [
+      { ...report, kind: 'milestone', text: 'Opened Excalidraw.' },
+      {
+        ...report,
+        kind: 'final',
+        text: 'It is in the canvas.',
+        outcome: 'done',
+      },
+    ],
+  });
+  await finished;
+  expect(h.said.map(({ line }) => line)).toEqual([
+    'On Draw the frog: Opened Excalidraw.',
+    'Draw the frog is done. It is in the canvas.',
+  ]);
+  expect(h.types().filter((type) => type === 'job.update')).toHaveLength(2);
   h.signals.get('SIGINT')?.();
   await over;
 });
