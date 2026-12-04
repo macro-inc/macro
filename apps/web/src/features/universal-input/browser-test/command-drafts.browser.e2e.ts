@@ -288,6 +288,27 @@ test.describe('with an input method on Firefox', () => {
       page.getByPlaceholder('Search...', { exact: true })
     ).toHaveValue('');
   });
+
+  test('keeps none of the text a composition replaced when Command K closes during it', async ({
+    page,
+  }) => {
+    const { input } = await reopenEditedDraft(page);
+    await input.evaluate((element) =>
+      element.dispatchEvent(
+        new CompositionEvent('compositionstart', { data: '', bubbles: true })
+      )
+    );
+    await expect
+      .poll(() => input.evaluate((element) => element.textContent))
+      .toBe(' ​');
+    await page.mouse.click(5, 5);
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await reopen(page);
+    await expect(
+      page.getByPlaceholder('Search...', { exact: true })
+    ).toHaveValue('');
+  });
 });
 
 test('opens empty after a search was acted on', async ({ page }) => {
