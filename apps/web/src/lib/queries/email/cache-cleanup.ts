@@ -1,4 +1,3 @@
-import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { emailClient } from '@service-email/client';
@@ -7,6 +6,7 @@ import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
+import { emailThreadPageVariables } from './graphql/thread-page-variables';
 
 /** REST discard and label 404s need a fresh thread lookup before cache eviction. */
 export async function refreshEmailThreadCache(threadId: string): Promise<void> {
@@ -15,7 +15,7 @@ export async function refreshEmailThreadCache(threadId: string): Promise<void> {
     const result = await getGraphqlSoupClient()
       .query(
         EmailThreadPageDocument,
-        { threadId, offset: 0, limit: DEFAULT_THREAD_MESSAGES_LIMIT },
+        emailThreadPageVariables(threadId),
         { requestPolicy: 'network-only' }
       )
       .toPromise();
