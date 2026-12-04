@@ -962,7 +962,8 @@ Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
-type prediction. Formatting alone (bold, italic, inline code) refreshes nothing
+type prediction. Selecting text shows the formatting bar, whose buttons and
+**More** and text style menus take clicks inside the dialog. Formatting alone (bold, italic, inline code) refreshes nothing
 in a search, so **Search for** keeps its extracted operators; other forms predict
 again so their body keeps the formatting. The classifier chooses a form; extraction supplies its addressing
 and outgoing body. It recognizes AI, global Macro search, email,
@@ -1067,7 +1068,7 @@ result. Before Universal Input activates, Shift+Enter in the Command K search
 input opens the selected result in a new split. Multiline input hides the
 Macro logo and removes its reserved spacing so text uses the full width. **Escape** exits
 result navigation; a second Escape closes the menu. In the composer, Escape first
-closes an open editor menu (the formatting bar, a link, mention or skill menu),
+closes an open editor menu (the formatting bar or one of its menus, a link, mention or skill menu),
 and the next one closes Command K, keeping the draft. The content type selector
 uses the shared styled dropdown with a selection checkmark and platform-specific
 shortcut tooltip. Search navigation and type cycling use the app's scoped
@@ -1148,9 +1149,11 @@ Relative starts such as “in 30 minutes” do not set the event's duration;
 “in 30 minutes for 15 minutes” creates a 15-minute event. An ISO date such as
 “2026-10-10 at 7pm” still uses the default one-hour duration.
 
-Drafts are transient for the lifetime of the open Command K menu. Failed
+Drafts live in memory only. Closing Command K keeps an unsent draft for its next
+opening, with its type, **Search for** and other fields as they were; nothing is
+predicted again until the draft changes. Failed
 inference allows manual type selection and field entry; failed submission keeps
-the open draft. Closing the menu discards it. Successful actions close the menu;
+the open draft. Successful actions close the menu;
 reopening starts with a blank query. AI and search navigate immediately. Attached
 AI context must be removed before submitting another type. Home, Agents, and
 mobile Home retain their usual composers and navigation behavior. Browser
