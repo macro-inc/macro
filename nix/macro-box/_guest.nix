@@ -108,6 +108,7 @@ in
   imports = [
     ./_agent.nix
     ./_agent-inbox.nix
+    ./_home.nix
   ];
 
   options.macro.box = {
@@ -324,7 +325,8 @@ in
       };
     };
 
-    # Agents install with `nix shell` and `nix profile install`.
+    # Agents try tools with `nix shell`; a teammate keeps its own with Home
+    # Manager (`_home.nix`).
     nix.settings = {
       experimental-features = [
         "nix-command"

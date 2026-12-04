@@ -50,9 +50,12 @@ Your screen settings name their size `size`; the runtime now calls it
   agent also tells the owner whether it is `reversible`. When the agent
   decides one itself (`ask_owner: false`, applied or declined with no
   `decidedBy`), the runtime DMs the owner instead: the `owner_message` of
-  one that changed the brain, or the reason for a decline, gathered into one
-  DM per wake (`capabilities/migrations/tell.ts`). Write it so it reads as
-  done, for that case.
+  one that changed the brain, or the reason for a decline. Answers go into
+  an outbox under the agent's run state, so one made by `bin/agent` in the
+  wake's shell counts too; the agent's process sends them as one DM when the
+  migrations wake ends and at each migrations check
+  (`capabilities/migrations/tell.ts`). Write it so it reads as done, for
+  that case.
 - `main.ts` exports `apply(repo: string): Promise<boolean>` (whether it
   changed anything). It must be idempotent, change only paths in `touches`,
   and import only `node:` modules and files in its own folder.

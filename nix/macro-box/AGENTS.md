@@ -41,7 +41,14 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `_agent-runtime.nix` builds its `node_modules` from `packages/teammate`'s
   own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
   `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
-  `@macro-inc/sdk` (built against those packages) beside them. Evaluation
+  `@macro-inc/sdk` (built against those packages) beside them. It is two
+  halves laid over each other: `passthru.base` (the packages and the built
+  SDK) and `passthru.sources` (the TypeScript, `bun.lock` and
+  `template.json`), which share no path; `files/agent-runtime-prewarm` then
+  fills `transpiler-cache` with `passthru.agentBun`. `run_local --computers
+  docker` builds the halves and does both outside the store (`xtask_local`'s
+  `teammate_runtime.rs`), so a TypeScript edit makes a local release in
+  seconds; keep both overlays a plain union. Evaluation
   fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
   is the teammate's compatibility check, since both ship in one runtime.
   That is `.#macro-agent-runtime`, which `main` releases; the image does not
@@ -60,7 +67,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   written by `macrod enroll`; without one, the deployed S3 bucket), with
   curl limited to that origin's scheme, so only a local stack's LocalStack
   is plain http. An image runtime that ships `identity`
-  (`<version>:<digest>`, a pinned published release) answers a plain update
+  (`<sourceSha>:<digest>`, a pinned published release) answers a plain update
   to that release as already ready, without a download or restart. It
   stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
@@ -85,6 +92,29 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
   `_computer-use-linux.nix` builds computer-use-linux (MIT) from source at a
   pinned release.
+- `_home.nix` gives a teammate its own tools with Home Manager, native: the
+  `home-manager` CLI, and a flake registry (`flake-registry`, the one Nix
+  resolves a flake's inputs through; never downloaded) of `nixpkgs` (the image's),
+  `home-manager` (the `home-manager` input, pinned to a commit of the nixpkgs
+  lock's day; evaluation fails when its release differs from nixpkgs') and
+  `macro-base` (`_macro-base/`: Macro's defaults, whose home it is, all
+  overridable, with `settings.json` from the image). The teammate's brain
+  holds `home/flake.nix` and `home/home.nix` (seeded by
+  `packages/starter-agent` and brain migration 07, with `flake.lock`
+  gitignored so every switch locks to the running image) and runs
+  `home-manager switch --flake ~/workspace/home` itself through the nix
+  daemon (the `home-manager` guide in `packages/teammate`). Generations and
+  the profile live in its home (`~/.local/state/nix/profiles`), on the data
+  disk; the agent unit's PATH ends with `~/.nix-profile/bin`, so what it
+  installs never shadows the image's tools. `macro-home-activate` (in the
+  agent sandbox, wanted by `macro-agent.target` and the agent) runs
+  `files/home-activate` once per boot: it activates the newest generation
+  again when its store path is valid (a reboot) and otherwise builds
+  nothing (an image update replaced the store), writing `none`, `active`
+  or `needs-switch` to `~/.local/state/macro-home/status`; the next switch
+  builds against the new image. `min-free`/`max-free` collect garbage
+  during a build that would fill the store's disk. Nothing restricts what
+  it installs.
 - `files/` holds the enrollment probe script, the agent's `start-agent`,
   `agent-stopped`, `git-credential-agent`, the browser network's
   `agent-browser-net`, `agent-browser`, `agent-browser-check`,
@@ -233,8 +263,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/tmp` (`JoinsNamespaceOf` the display), which holds only `:1`'s socket.
   They keep user namespaces (Chromium's sandbox) and W+X memory (JITs). The
   firewall rejects group `macro-agent` on 127.0.0.1:5900 and :9222 (macro's
-  own VNC and DevTools) and on its own display's VNC (5901) and X port
-  (6011), and neither Xvnc listens on an abstract socket.
+  own VNC and DevTools) and on its own display's VNC (5901), X port
+  (6011) and browser's DevTools port (9224), and neither Xvnc listens on an
+  abstract socket.
 - A person's take-over of the agent's screen pauses only its computer use;
   nothing freezes the agent. Its runtime refuses its own desktop and browser
   steps while `~macro/agent/state/screen-driver` says a person drives, and
@@ -249,13 +280,26 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   so not even a Bash `xdotool` reaches the screen. It fails closed: a
   missing or unreadable `/run/macro-agent-screen` holds the input too. It
   logs each change of state and each such error to the journal.
-  Screenshots, accessibility and the clipboard still pass. The agent's Xvnc
-  runs with `-SendPrimary=0`. `checks.macro-box-agent-xgate` tests its
-  framing and the driver state.
+  Screenshots, accessibility and the clipboard still pass (the driver's own
+  copy in the agent's Chromium is that client's selection, so the clipboard
+  can't be gated). The agent's Xvnc runs with `-SendPrimary=0`.
+  `checks.macro-box-agent-xgate` tests its framing and the driver state.
+  The browser's DevTools have a gate too: Chromium listens on 9224 and
+  `macro-agent-cdpgate` (`files/macro-agent-cdpgate.py`, the same user)
+  serves the agent's 9223, relaying HTTP and WebSockets (it drops
+  `Sec-WebSocket-Extensions`, so frames are never compressed) and, while
+  the driver file exists, answering every `Input.*` call itself with a
+  DevTools error instead of passing it, so a Bash Playwright `page.click`
+  doesn't reach the page either. Every other method passes (page script
+  such as `Runtime.evaluate` of `el.click()` still runs). It fails closed
+  the same way and closes a connection it can't follow.
+  `checks.macro-box-agent-cdpgate` tests it. Both gates read the driver
+  state through `files/macro_agent_gate.py`, beside them in one store
+  directory.
 - `macro-agent-restart` (from `macro-agent.path`) and the runtime updater's
   switch take one lock, `/run/macro-agent-restart/lock` (root only), so a
   restart never lands mid-switch. No CI job builds the macro-box checks
-  (`macro-box-agent-xgate`, `macro-box-boot`): run
+  (`macro-box-agent-xgate`, `macro-box-agent-cdpgate`, `macro-box-boot`): run
   `nix build .#checks.x86_64-linux.<check>` by hand when you change
   `nix/macro-box`.
 - agent.env is a systemd credential (`LoadCredential`), never process
@@ -308,7 +352,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   inspection. Chromium retains its user namespaces. Boot-time pruning
   requires an empty agent cgroup because children can survive a restart.
 - The agent's desktop is five system units in that sandbox, and the display
-  gate beside it, none in macro's session, wanted by
+  and DevTools gates beside them, none in macro's session, wanted by
   `macro-agent-desktop.target`: `macro-agent-display` (Xvnc `:11` on
   loopback TCP 6011, reached as `:1` through `macro-agent-xgate`; VNC
   127.0.0.1:5901),
@@ -317,8 +361,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
   monitor a call or a listening session records) and `macro-agent-browser` (Chromium with forced
-  accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
-  as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
+  accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9224
+  behind the DevTools gate on 127.0.0.1:9223, `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
   after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
   makes the shared `/tmp`. They and computer-use-linux get
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
@@ -666,7 +710,8 @@ the volume, and mounted at `/home` in the initrd. It holds every home
 profile) and `/home/.system/macrod`, which `/var/lib/macrod` links to (the
 enrollment marker), and Docker's data root `/home/.system/docker`. The root
 disk, `/etc/passwd` included, comes from the image: users created at runtime
-and `nix profile` installs do not survive. Size the volume for Docker images
+and store paths do not survive (a teammate's Home Manager configuration and
+generations do, and its next switch builds them again). Size the volume for Docker images
 too. After an update, `macrod-enroll` finds the marker on the data disk and no
 newer generation, and keeps the enrollment; macrod reconnects with its
 existing credentials: no new pairing and no Claude login.
@@ -693,7 +738,11 @@ existing credentials: no new pairing and no Claude login.
   DevTools on loopback only with a profile under its home; the `agent` sink
   and its monitor exist; the listening capture (parec on the monitor, 16 kHz
   mono PCM16) reads an idle desktop as silence under the capability's gate
-  and a tone played into the sink well above it; the clipboard round-trips on `:1`; AT-SPI reports
+  and a tone played into the sink well above it; while a person drives, its
+  input stops at the display gate and its DevTools refuse `Input.*` calls
+  but still evaluate and take screenshots, its slice is not frozen and
+  its display answers, and both pass again after the hand-back; the
+  clipboard round-trips on `:1`; AT-SPI reports
   `IsEnabled`; computer-use-linux lists Chromium's
   window, reads its AT-SPI tree and returns a screenshot PNG; the agent rejects a credentialed repo URL without
   contacting the repo; an environment macro stages in the inbox is installed
@@ -772,12 +821,11 @@ existing credentials: no new pairing and no Claude login.
   (`builtins.getFlake "github:macro-inc/macro/<sourceSha>"`): the
   repository is public, so no credentials are needed, and the first
   evaluation on a machine downloads that commit's source once (~500 MB in
-  the store). `version` is `null` only for a `main` commit that was never
-  released. A released
-  pin also ships `identity` (`<sourceSha>:<digest>`, linked beside the
-  release's files), so the updater answers the rollout's request for that
-  release as already ready on a computer still on its image; an unreleased
-  pin ships none.
+  the store). The pin is always a release (`version` is required; boot
+  an unreleased runtime with `macro.box.agent.runtime`), and ships
+  `identity` (`<sourceSha>:<digest>`, linked beside the release's files),
+  so the updater answers the rollout's request for that release as already
+  ready on a computer still on its image.
   Bump it to a newer release of the major the release channels roll out,
   never across majors: the updater checks every update's revision against
   the image runtime too, so a pin in an older major refuses the channel's
@@ -833,6 +881,17 @@ existing credentials: no new pairing and no Claude login.
   in the inbox is installed as `/var/lib/macrod/agent.env`, 0600 macro).
   The cold boot, as an agent that never starts, gets both desktops from
   the timer, not before.
+- `nix build .#checks.x86_64-linux.macro-box-home` boots an agent computer
+  and uses Home Manager as the teammate does, in its sandbox's mount view
+  with its PATH: the starter's `home/` in a brain checkout, a package added
+  and switched to is on PATH, a second generation, rollback by activating
+  the previous one, a reboot that activates it again (`active`), and an
+  image update (its store paths deleted) that leaves `needs-switch` until a
+  switch brings the tools back. The VM is offline, so both generations are
+  built on the host from the same inputs; a switch inside that needed a
+  build would fail, so it also proves the brain's flake evaluates to the
+  image's nixpkgs. Run it after changing `_home.nix`, `_macro-base/`, the
+  starter's `home/` or the `home-manager` input.
 - `nix build .#checks.x86_64-linux.macro-box-claude-wrapper` runs
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.

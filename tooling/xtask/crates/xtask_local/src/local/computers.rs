@@ -112,6 +112,10 @@ impl Computers {
         self.fleet
     }
 
+    pub fn instance(&self) -> &Instance {
+        &self.instance
+    }
+
     /// Host directory holding each Docker computer's enrollment.
     pub fn enrollment_dir(&self) -> PathBuf {
         self.instance

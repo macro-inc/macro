@@ -453,6 +453,25 @@ export async function scheduleElsewhere(
 }
 
 /**
+ * Cancels a draft's schedule the way another tab or device does, through the
+ * email service as the signed-in user: the draft is editable again.
+ */
+export async function unscheduleElsewhere(
+  mailbox: Mailbox,
+  draftId: string
+): Promise<void> {
+  const generation = await draftGeneration(mailbox, draftId);
+  const response = await mailbox.api(
+    `/email/email/drafts/scheduled/${draftId}?draft_generation=${generation}`,
+    { method: 'DELETE' }
+  );
+  if (!response.ok)
+    throw new Error(
+      `unscheduling answered ${response.status}: ${await response.text()}`
+    );
+}
+
+/**
  * Deletes a saved draft the way another tab or device does, through the
  * email service as the signed-in user.
  */

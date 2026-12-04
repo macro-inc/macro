@@ -800,6 +800,38 @@ Check the generated wiring without starting anything:
 cargo x validate-local-compose --instance computers --computers docker
 ```
 
+#### Teammate runtime
+
+Agent teammates' runtime (`packages/teammate`, `packages/muppet`,
+`packages/observability` and their packages) reaches local computers the way
+it reaches dev and prod ones: as a release the harness's release rollout
+installs on running teammates. Beside the image build, `run_local --computers
+docker` builds `.#macro-agent-runtime`'s two halves, `base` (the packages and
+the built SDK) and `sources` (the TypeScript, lockfile and template), lays
+`sources` over a kept copy of `base` in
+`infra/local/generated/<instance>/computers/teammate-runtime/tree`, as the
+derivation itself does, and packs it with the release workflows'
+`agent_runtime_pack.sh`. Once LocalStack
+is up it publishes that bundle to the `local-teammate-runtime` bucket in the
+release bucket's layout (`agent-runtime-bundles/<source>/runtime.tar.zst`,
+`manifest.json`, `contracts/<major>.json`, `releases/<version>.json`) and,
+when the stack has no default release channel, creates one (`local`) that
+follows the newest release of the teammate package's major. The harness's
+30-second rollout pass then updates running teammates; a new computer boots
+its image's runtime first.
+
+- A local release's `sourceSha` is the first 40 hex digits of the bundle's
+  SHA-256, not a commit, so a dirty worktree has one and identical bytes get
+  the same one.
+- Its version follows the release workflow: an archive identical to the
+  newest release of `packages/teammate`'s major.minor is that release again,
+  so a rerun publishes nothing; any other is the next patch, so the newest
+  publish is the newest release.
+- A TypeScript-only change rebuilds only `sources` (a few MB) and replaces
+  its paths in the tree; `base` is copied again only when
+  `packages/teammate/bun.lock` or the SDK changes. Packing (tar and zstd of
+  about 300 MB) is most of the rest.
+
 ## Port Conflicts (macOS)
 
 The default instance binds a fixed set of host ports. macOS reserves some of them

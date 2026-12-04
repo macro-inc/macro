@@ -145,6 +145,13 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   through `Engine::pass_reads` and keeps what it read for the write that
   follows, which reuses it only while `Storage::write_position` holds still.
 
+- A property's owner comes from the response whenever an entity in it lists
+  the property (`properties`): a parent's snapshot carries it, and an entity
+  outside `PARENTS` (an initiative, an agent session) has no index document.
+  Only a property written without its entity looks its owner up in the index
+  (`owners`), which can walk every profile's sort index up to the window cap:
+  never run that lookup for a property the response already places.
+
 - What a page must hold (`backfill_requirements`) is chosen by operation
   name, and the streamed sync's server names its lane operations: change a
   name or a rule only together with `soup_sync_stream::LANE_QUERIES`, keeping

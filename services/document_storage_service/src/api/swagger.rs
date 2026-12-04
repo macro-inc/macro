@@ -402,6 +402,11 @@ impl Modify for StableTags {
         passwords_inbound::agent_router::pending,
         passwords_inbound::agent_router::resolve,
         passwords_inbound::agent_router::revoke,
+        passwords_inbound::agent_router::request_credential,
+        passwords_inbound::agent_router::credential_request_state,
+        passwords_inbound::agent_router::credential_request_view,
+        passwords_inbound::agent_router::answer_credential_request,
+        passwords_inbound::agent_router::decline_credential_request,
 
         dictation_inbound::axum_router::transcribe_handler,
         health::health_handler,

@@ -11,6 +11,7 @@ schema = ["dep:utoipa", "macro_user_id/schema"]
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, features = ["serde"] }

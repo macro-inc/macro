@@ -133,17 +133,7 @@ const started = await orExit(startup(process.env));
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = await orExit(
-  makeBase(
-    started,
-    runsTheAgent
-      ? (keys) =>
-          console.warn(
-            JSON.stringify({ event: 'teammate.settings.legacy_keys', keys })
-          )
-      : undefined
-  )
-);
+const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
@@ -488,13 +478,15 @@ const replyRuns = receipts({
 });
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
-// way back into this agent with no key, and its git identity: nothing else
-// of this process.
+// way back into this agent with no key, its git identity and where spans go:
+// nothing else of this process.
 const toolEnvironment = async () =>
   childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
     ...(await base.environment()),
+    // Where spans go, so a `bin/agent` the shell runs exports its own.
+    ...telemetryEnvironment(process.env),
   });
 
 const sessionStore = sessionFiles({

@@ -37,6 +37,8 @@ pub(crate) struct Vault {
     pub(crate) directory: Arc<FakeDirectory>,
     pub(crate) availability: Arc<FakeAgentAvailability>,
     pub(crate) sink: Arc<FakeSink>,
+    pub(crate) channels: Arc<FakeChannels>,
+    pub(crate) changes: Arc<FakeChanges>,
 }
 
 pub(crate) fn vault() -> Vault {
@@ -66,7 +68,14 @@ pub(crate) fn vault() -> Vault {
         retired: Mutex::new(vec![]),
         deferred: Mutex::new(vec![]),
         credential_events: Mutex::new(vec![]),
+        credential_requests: Mutex::new(HashMap::new()),
+        request_events: Mutex::new(vec![]),
     });
+    let channels = Arc::new(FakeChannels {
+        participants: Mutex::new(HashMap::new()),
+        teams: Mutex::new(HashMap::new()),
+    });
+    let changes = Arc::new(FakeChanges::default());
     let directory = Arc::new(FakeDirectory {
         agent: Mutex::new(Some(DirectoryAgent {
             agent_user_id: user(AGENT),
@@ -88,16 +97,19 @@ pub(crate) fn vault() -> Vault {
         delivered: Mutex::new(vec![]),
         credential_hints: Mutex::new(vec![]),
         failing: Mutex::new(vec![]),
+        request_facts: Mutex::new(vec![]),
     });
     let service = AgentVaultService {
         vault: Arc::new(PasswordService {
             setup: Arc::new(crate::test_support::fakes::NoSetup),
-            changes: Arc::new(passwords_core::ports::NoVaultChanges),
+            changes: changes.clone(),
             repository: items.clone(),
             provider: provider.clone(),
             availability: Arc::new(FakeAvailability),
         }),
         agents: agents.clone(),
+        requests: agents.clone(),
+        channels: channels.clone(),
         directory: directory.clone(),
         availability: availability.clone(),
         events: sink.clone(),
@@ -111,5 +123,7 @@ pub(crate) fn vault() -> Vault {
         directory,
         availability,
         sink,
+        channels,
+        changes,
     }
 }

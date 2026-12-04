@@ -41,6 +41,7 @@ macro_user_id = { workspace = true }
 messages_core = { workspace = true, default-features = false, features = ["broker"] }
 model_file_type = { workspace = true }
 pagination_types = { workspace = true }
+password_events = { workspace = true }
 rootcause = {workspace = true}
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }

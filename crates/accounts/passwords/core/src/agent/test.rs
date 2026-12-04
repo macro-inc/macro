@@ -7,6 +7,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
 mod credential;
+mod credential_request;
 mod totp_window;
 
 use crate::test_support::agent_vault::*;

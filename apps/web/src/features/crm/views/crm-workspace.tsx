@@ -34,7 +34,7 @@ import {
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button, ButtonGroup, cn, Tooltip } from '@ui';
+import { Button, ButtonGroup, cn } from '@ui';
 import { Result } from 'neverthrow';
 import {
   createEffect,
@@ -780,17 +780,15 @@ export function CrmWorkspaceView(props: {
             <>
               <div class="flex h-12 min-w-0 shrink-0 items-center gap-3 px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2">
                 <CrmNavigationControls />
-                <Tooltip label="Back">
-                  <Button
-                    aria-label="Close settings"
-                    tooltip="Close settings"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={settings.close}
-                  >
-                    <ArrowLeftIcon class="size-4" />
-                  </Button>
-                </Tooltip>
+                <Button
+                  aria-label="Close settings"
+                  tooltip="Close settings"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={settings.close}
+                >
+                  <ArrowLeftIcon class="size-4" />
+                </Button>
                 <ViewSidebar.Title caret={false} class="h-7 flex-1">
                   Settings
                 </ViewSidebar.Title>

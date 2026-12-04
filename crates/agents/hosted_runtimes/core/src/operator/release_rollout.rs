@@ -69,6 +69,7 @@ where
                 major = channel.major.get(),
                 target = Empty,
                 candidate = Empty,
+                followed = Empty,
                 paused = channel.pause.is_some(),
                 batch = Empty,
                 computers = Empty,
@@ -99,6 +100,7 @@ where
         if listed.pause.is_some() {
             return self.page_once(&listed, PauseSource::Found).await;
         }
+        let listed = self.follow_newest(listed).await?;
         let Some(version) = rolling(&listed) else {
             return Ok(());
         };
@@ -205,6 +207,41 @@ where
             }
         }
         Ok(())
+    }
+
+    /// A channel that follows the newest release of its major takes that
+    /// release as its candidate once it is newer than what the channel rolls
+    /// (its candidate, or with none its target), so it rolls in the
+    /// channel's batches like a promoted one. Returns the channel as it now
+    /// is. Only an unpaused channel follows: a pause holds what it rolls.
+    async fn follow_newest(
+        &self,
+        channel: ReleaseChannel,
+    ) -> Result<ReleaseChannel, ComputerError> {
+        if !channel.settings.follow_newest {
+            return Ok(channel);
+        }
+        let Some(newest) = self
+            .catalog
+            .newest_in_major(u64::from(channel.major.get()))
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(channel);
+        };
+        let newest = newest.version();
+        if rolling(&channel).is_some_and(|current| current >= *newest) {
+            return Ok(channel);
+        }
+        let followed = self
+            .channels
+            .set_candidate(&channel.name, newest, self.clock.now())
+            .await
+            .map_err(internal)?;
+        record_releases(&followed);
+        tracing::Span::current().record("followed", newest.to_string());
+        tracing::info!(channel = %channel.name, version = %newest, "release channel follows the newest release of its major");
+        Ok(followed)
     }
 
     /// Read the channel's computers and the rollout's updates and plan the

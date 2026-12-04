@@ -46,10 +46,11 @@ pub use crate::events::{ActivityMacroEvent, ActivityTopicEvent, ActivityWireRow,
 
 pub use crate::models::{
     AccessRequest, Action, ActionDecodeError, ActionTag, Activity, ActivityRecord, ActivitySource,
-    Actor, AppearanceChange, AppearanceUpdate, Attribution, CallStart, CommonAction,
-    DomainActivity, DroppedPropertyValue, EntityType, Ingest, InitiativeTaskChange,
-    MergedRecordName, NON_TOUCH_ACTION_TAGS, ParticipantChange, PropertyChange, PurgedActivity,
-    RecordMerge, RecordedAction, TimeLog, TimeLogSource, VIEW_ACTION_TAGS, activity_id, event_time,
+    Actor, AgentCredentialNeed, AgentRequest, AgentRequestKind, AppearanceChange, AppearanceUpdate,
+    Attribution, CallStart, CommonAction, DomainActivity, DroppedPropertyValue, EntityType, Ingest,
+    InitiativeTaskChange, MergedRecordName, NON_TOUCH_ACTION_TAGS, ParticipantChange,
+    PropertyChange, PurgedActivity, RecordMerge, RecordedAction, TimeLog, TimeLogSource,
+    VIEW_ACTION_TAGS, activity_id, event_time,
 };
 
 pub use crate::overview::{

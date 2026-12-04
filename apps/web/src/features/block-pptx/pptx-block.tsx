@@ -116,6 +116,7 @@ function PresentationHost(props: {
     download: (bytes, name, mimeType) => download(bytes, name, mimeType),
     notifyError: (message) => toast.failure(message),
     notifyInfo: (message) => toast.success(message),
+    notifyWarning: (message) => toast.alert(message),
     watchStoredFile: (onChange) =>
       watchPresentationChanges(props.documentId, onChange),
     fetchLatest: () => fetchPresentationFile(props.documentId),

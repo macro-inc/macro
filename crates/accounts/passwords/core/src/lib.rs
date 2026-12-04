@@ -7,6 +7,7 @@ pub mod agent;
 pub mod models;
 pub mod ports;
 pub mod service;
+pub mod trace_context;
 
 #[cfg(test)]
 extern crate self as passwords_core;

@@ -30,7 +30,6 @@ agent_session_inbound = {workspace = true, features = ["schema"], default-featur
 agent_harness_core = { workspace = true, features = ["test-utils"], default-features = false }
 async-trait = {workspace = true}
 bot_id = { workspace = true, features = ["test-utils"] }
-channel_sender = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
@@ -38,12 +37,8 @@ rootcause = { workspace = true }
 serde_json = {workspace = true}
 tokio-tungstenite = { workspace = true }
 tower = { workspace = true }
-trigger_context = { workspace = true }
-agent_trigger_core = {workspace = true, default-features = false}
 ai_billing_core = {workspace = true, default-features = false}
-channels_core = {workspace = true, default-features = false}
 jev_classifier_core = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["test-utils"], default-features = false}
 agent_fold_core = {workspace = true, features = ["test-utils"]}
 agent_runtime_protocol_core = {workspace = true}
 agent_session_core = {workspace = true, features = ["admission", "schema", "test-utils"]}

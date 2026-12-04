@@ -17,8 +17,9 @@
 //! pass once it runs. A rollback (when the channel pauses on rollback) or a
 //! computer held for operator recovery halts the channel. When every running
 //! computer runs the candidate, or cannot, the candidate becomes the
-//! target. The channel's `follow_newest` and `max_unavailable` settings
-//! are not acted on yet.
+//! target. A channel that follows the newest release of its major takes
+//! that release as its candidate first (`ReleaseRollout::follow_newest`).
+//! The channel's `max_unavailable` setting is not acted on yet.
 
 use chrono::{DateTime, Duration, Utc};
 use semver::Version;

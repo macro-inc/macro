@@ -29,9 +29,10 @@ each time ([Rules](../../CLAUDE.md)).
   cloning; creates are dataset clones). The pool itself is the host's disko
   layout.
 - **A path from the control plane to the agent port (8444)**, with mTLS pinned
-  both ways. Production: a WireGuard tunnel, the module's `tunnel` option, so
-  the agent listens only on the tunnel address. Dev only: the NIC address with
-  `apiSources` and a cloud firewall rule.
+  both ways. Target: a WireGuard tunnel, the module's `tunnel` option, so
+  the agent listens only on the tunnel address. Without a gateway (dev, and
+  production until its gateway exists, security exception S-17): the NIC
+  address with `apiSources` and a cloud firewall rule (`controlPlaneSources`).
 - **Secrets outside the Nix store**, root 0600, copied with `--extra-files` at
   install: `/var/lib/macro/wg.key` (WireGuard),
   `/var/lib/macro/datadog-api-key` and, with `alloy.enable`,
@@ -42,7 +43,10 @@ each time ([Rules](../../CLAUDE.md)).
 ## The host's NixOS configuration
 
 A host file next to the module sets what is particular to it, and is added to
-`nix/hosts.nix` as `flake.nixosConfigurations.<host>`:
+`nix/hosts.nix` as `flake.nixosConfigurations.<host>` (with
+`inputs.disko.nixosModules.disko` and the `package` option).
+[`firecracker-prod-1.nix`](../../nix/hosts/_nixos/firecracker-prod-1.nix) is
+a complete one without a tunnel; with one, it looks like this:
 
 ```nix
 {

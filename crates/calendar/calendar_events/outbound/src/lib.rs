@@ -24,3 +24,6 @@ pub mod pg_team;
 /// SQS calendar reminder dispatch queue.
 #[cfg(feature = "dispatch-sqs")]
 pub mod sqs_dispatch_queue;
+
+#[cfg(test)]
+mod test_spans;

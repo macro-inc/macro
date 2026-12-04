@@ -187,8 +187,10 @@ read it before changing behaviour.
   longer on it (`RuntimeUpdate::halted` at the claim: one no lease tried is
   deferred at once, even near its deadline), and every other refusal is a
   try. An `applied` outcome passes its computer: it is the updater's own
-  readiness receipt; the online report only times downtime. `follow_newest`
-  and `max_unavailable` are stored but not acted on yet. Three refusals in a row skip a computer
+  readiness receipt; the online report only times downtime. A channel with
+  `follow_newest` takes the newest release of its major as its candidate
+  once it is newer than what the channel rolls (span field `followed`);
+  `max_unavailable` is stored but not acted on yet. Three refusals in a row skip a computer
   (`exclusion`, logged once by the update pass). A newly held computer
   pauses the channel; one held since before the last unpause is skipped.
   No state outside channel and update rows. A pause pages once:
