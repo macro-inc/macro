@@ -1,9 +1,9 @@
 import { ItemPreview } from '@core/component/ItemPreview';
 import { announcePresentationChanged } from '@core/pptx-engine/changes';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
-import { storageServiceClient } from '@service-storage/client';
+import { usePresentationRenderQuery } from '@queries/presentation-renders/presentation-renders';
 import {
-  createResource,
+  createMemo,
   createSignal,
   For,
   type JSX,
@@ -28,19 +28,19 @@ function plural(count: number, noun: string) {
 
 /** One stored render, loaded with the viewer's access to the deck. */
 function SlideImage(props: { documentId: string; image: SlideImageRef }) {
-  const [src] = createResource(
-    () => ({ documentId: props.documentId, fileId: props.image.fileId }),
-    async (args) => {
-      const result = await storageServiceClient.getPresentationRender(args);
-      if (result.isErr()) return undefined;
-      // A copy backed by a plain ArrayBuffer, which Blob accepts.
-      const png = new Uint8Array(result.value);
-      return URL.createObjectURL(new Blob([png], { type: 'image/png' }));
-    }
-  );
-  onCleanup(() => {
-    const url = src();
-    if (url) URL.revokeObjectURL(url);
+  const png = usePresentationRenderQuery(() => ({
+    documentId: props.documentId,
+    fileId: props.image.fileId,
+  }));
+  const src = createMemo(() => {
+    const bytes = png.data;
+    if (!bytes) return undefined;
+    // A copy backed by a plain ArrayBuffer, which Blob accepts.
+    const url = URL.createObjectURL(
+      new Blob([new Uint8Array(bytes)], { type: 'image/png' })
+    );
+    onCleanup(() => URL.revokeObjectURL(url));
+    return url;
   });
   return (
     <Show when={src()}>

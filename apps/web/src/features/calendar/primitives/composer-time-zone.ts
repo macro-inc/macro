@@ -52,6 +52,15 @@ function zonedInstant(
   return date.toISOString();
 }
 
+/** A clock time (`yyyy-MM-ddTHH:mm`) as the moment it names in `timeZone`, or `undefined` when it names none there. */
+export function clockInstantIn(
+  value: string,
+  timeZone: string
+): Date | undefined {
+  const instant = zonedInstant(value, timeZone, false);
+  return instant ? new Date(instant) : undefined;
+}
+
 /** Project the editor's wall-clock range into grid instants in its chosen zone. */
 export function composerRangeInstants(
   range: DateTimeRangeValue,

@@ -236,7 +236,7 @@ where
 {
     type Output = RenderPresentationResponse;
 
-    #[tracing::instrument(skip_all, fields(user_id = ?req.user_id, document_id = %self.document_id, slides = self.slides.as_ref().map(Vec::len)), err)]
+    #[tracing::instrument(skip_all, fields(document_id = %self.document_id, slides = self.slides.as_ref().map(Vec::len)), err)]
     async fn call(
         &self,
         ctx: ServiceContext<DocumentToolContext<D, A, W>>,

@@ -17,6 +17,13 @@ import type { ToolHost } from '../../context/tool-host/index.ts';
 /** Pi's own tools a wake has: they run in the tool host. */
 export const hostTools = ['bash', 'read', 'write', 'edit'] as const;
 
+/** The host tools whose output isn't masked: a file's content. */
+export const unmaskedHostTools: readonly (typeof hostTools)[number][] = [
+  'read',
+  'write',
+  'edit',
+];
+
 /** Pi's own tools (`hostTools`), each run in `host`. */
 export const hostToolDefinitions = (
   cwd: string,

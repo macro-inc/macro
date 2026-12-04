@@ -1196,7 +1196,7 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
 
     #[tracing::instrument(
         skip(self, access_token, target, patch),
-        fields(calendar_id = %target.calendar_id),
+        fields(calendar_id = %target.calendar_id, instance_lookup = tracing::field::Empty),
         err
     )]
     async fn update_event_instance(
@@ -1295,7 +1295,7 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
 
     #[tracing::instrument(
         skip(self, access_token, target),
-        fields(calendar_id = %target.calendar_id),
+        fields(calendar_id = %target.calendar_id, instance_lookup = tracing::field::Empty),
         err
     )]
     async fn delete_event_instance(
@@ -1305,36 +1305,19 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
         master_provider_event_id: &str,
         original_start: &str,
     ) -> Result<ProviderSeriesMutationOutcome, CalendarProviderError> {
-        let Some(start) = parse_occurrence_start(original_start) else {
-            return Err(CalendarProviderError::new(
-                CalendarProviderErrorKind::Permanent,
-                "the occurrence identifier is not a recognizable start",
-            ));
-        };
-        // A one-day window around the occurrence bounds the lookup; the
-        // exact instance is matched locally by its original start.
-        let window = occurrence_window(&start);
-        let instances = self
-            .instances(
+        let matched = self
+            .instance_id_at(
                 access_token,
-                target.email_link_id,
-                &target.provider_calendar_id,
+                target,
                 master_provider_event_id,
-                &window,
+                original_start,
             )
             .await?;
-        let matched = instances.into_iter().find(|instance| {
-            instance
-                .original_start_time
-                .as_ref()
-                .and_then(google_start)
-                .is_some_and(|candidate| candidate == start)
-        });
         // Only a landed delete makes the refresh non-retryable; when no
         // instance matched nothing was written, so a flaky refresh may retry.
         match matched {
-            Some(instance) => {
-                self.delete_event_raw(access_token, target, &instance.id)
+            Some(instance_id) => {
+                self.delete_event_raw(access_token, target, &instance_id)
                     .await?;
                 self.series_outcome(access_token, target, master_provider_event_id)
                     .await
@@ -1416,7 +1399,7 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
 
     #[tracing::instrument(
         skip(self, access_token, target, actor),
-        fields(calendar_id = %target.calendar_id),
+        fields(calendar_id = %target.calendar_id, instance_lookup = tracing::field::Empty),
         err
     )]
     async fn rsvp_event(
@@ -1478,7 +1461,7 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
 
     #[tracing::instrument(
         skip(self, access_token, target, actor, guests),
-        fields(calendar_id = %target.calendar_id),
+        fields(calendar_id = %target.calendar_id, instance_lookup = tracing::field::Empty),
         err
     )]
     async fn add_attendees(
@@ -1641,8 +1624,10 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
                 "the occurrence identifier is not a recognizable start",
             ));
         };
+        // A one-day window around the occurrence bounds the lookup; the
+        // exact instance is matched locally by its original start.
         let window = occurrence_window(&start);
-        Ok(self
+        let near = self
             .instances(
                 access_token,
                 target.email_link_id,
@@ -1652,14 +1637,61 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
             )
             .await?
             .into_iter()
-            .find(|instance| {
-                instance
-                    .original_start_time
-                    .as_ref()
-                    .and_then(google_start)
-                    .is_some_and(|candidate| candidate == start)
+            .find(|instance| originally_starts_at(instance, &start));
+        if let Some(instance) = near {
+            tracing::Span::current().record("instance_lookup", "near");
+            return Ok(Some(instance.id));
+        }
+        // Google lists an instance where it is now, so one moved more than a
+        // day away is outside that window. A moved occurrence is an exception,
+        // listed with its series however far it moved.
+        let moved = self
+            .moved_instance_id(access_token, target, master_provider_event_id, &start)
+            .await?;
+        tracing::Span::current().record(
+            "instance_lookup",
+            if moved.is_some() { "moved" } else { "none" },
+        );
+        Ok(moved)
+    }
+
+    /// The exception of the series that replaces the occurrence at `start`.
+    async fn moved_instance_id(
+        &self,
+        access_token: &str,
+        target: &ProviderCalendarTarget,
+        master_provider_event_id: &str,
+        start: &EventStart,
+    ) -> Result<Option<String>, CalendarProviderError> {
+        let Some(master) = self
+            .event(
+                access_token,
+                target.email_link_id,
+                &target.provider_calendar_id,
+                master_provider_event_id,
+            )
+            .await?
+        else {
+            return Ok(None);
+        };
+        if master.ical_uid.is_empty() || master.status.as_deref() == Some("cancelled") {
+            return Ok(None);
+        }
+        Ok(self
+            .events_by_ical_uid(
+                access_token,
+                target.email_link_id,
+                &target.provider_calendar_id,
+                &master.ical_uid,
+            )
+            .await?
+            .into_iter()
+            .find(|exception| {
+                exception.recurring_event_id.as_deref() == Some(master.id.as_str())
+                    && exception.status.as_deref() != Some("cancelled")
+                    && originally_starts_at(exception, start)
             })
-            .map(|instance| instance.id))
+            .map(|exception| exception.id))
     }
 
     /// Rewrite just the actor's `responseStatus` on one provider event,
@@ -1855,6 +1887,16 @@ fn occurrence_window(start: &EventStart) -> OccurrenceRange {
         start_date: date - chrono::Duration::days(1),
         end_date: date + chrono::Duration::days(1),
     }
+}
+
+/// Whether `instance` stands for the occurrence the series rule puts at
+/// `start`, wherever it was moved.
+fn originally_starts_at(instance: &GoogleEvent, start: &EventStart) -> bool {
+    instance
+        .original_start_time
+        .as_ref()
+        .and_then(google_start)
+        .is_some_and(|candidate| candidate == *start)
 }
 
 /// Rewrite a recurrence property list to end just before `cutoff`,
