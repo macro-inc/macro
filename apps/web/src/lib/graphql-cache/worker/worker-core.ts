@@ -279,12 +279,40 @@ function isOrderingBarrier(request: QueuedWork): boolean {
   );
 }
 
-/** A new engine or cleared storage: not even a typed search runs ahead. */
-function stopsTypedSearch(request: QueuedWork): boolean {
+/**
+ * A new engine, cleared storage or a permission transition that can retire
+ * records: not even a typed search runs ahead. A transition that repeats an
+ * authority already settled (`settled`) changes nothing, so a search passes
+ * it as it passes other fences.
+ */
+function stopsTypedSearch(
+  request: QueuedWork,
+  settled: CacheAuthority | undefined
+): boolean {
+  if (request.kind === 'transition-authority')
+    return !repeatsSettledAuthority(request, settled);
+  return request.kind === 'init' || request.kind === 'clear';
+}
+
+/**
+ * Whether a transition asks for the policy the engine already holds, settled,
+ * at the generation it expects. The engine changes a generation's policy only
+ * to fill an empty one and issues a new generation for any other change, and
+ * a generation once ready stays ready. So when it runs, either the generation
+ * is still the expected one and the transition returns unchanged, or it moved
+ * and the transition is refused as stale: neither writes anything
+ * (`begin_authority_transition` in cache-core).
+ */
+function repeatsSettledAuthority(
+  request: Extract<QueuedWork, { kind: 'transition-authority' }>,
+  settled: CacheAuthority | undefined
+): boolean {
   return (
-    request.kind === 'init' ||
-    request.kind === 'clear' ||
-    request.kind === 'transition-authority'
+    settled !== undefined &&
+    settled.ready &&
+    settled.identity === request.identity &&
+    settled.generation === request.expected &&
+    settled.policy === request.policy
   );
 }
 
@@ -421,6 +449,8 @@ export class CacheWorkerCore {
   private readonly drainWaiters = new Set<() => void>();
   private resetRequiredReported = false;
   private executingAuthority: string | undefined;
+  /** The last authority the engine reported (`repeatsSettledAuthority`). */
+  private settledAuthority: CacheAuthority | undefined;
   private hotCapacity: number | undefined;
   private readonly ports = new Set<PortLike>();
   private readonly telemetry: CacheTelemetryRecorderLike;
@@ -1405,7 +1435,7 @@ export class CacheWorkerCore {
     let index = selectedIndex;
     let priority = selectedPriority;
     let searchEnd = this.queue.findIndex((queued) =>
-      stopsTypedSearch(queued.request)
+      stopsTypedSearch(queued.request, this.settledAuthority)
     );
     if (searchEnd === -1) searchEnd = this.queue.length;
     for (let i = segmentEnd; i < searchEnd; i += 1) {
@@ -1824,9 +1854,11 @@ export class CacheWorkerCore {
     return await match(request)
       .with({ kind: 'init' }, async (request) => {
         await this.init(request.scope, request.hotCapacity);
-        this.executingAuthority = (
-          await this.requireEngine().currentAuthority(request.scope)
-        ).generation;
+        const authority = await this.requireEngine().currentAuthority(
+          request.scope
+        );
+        this.executingAuthority = authority.generation;
+        this.settledAuthority = authority;
         return null;
       })
       .with({ kind: 'current-authority' }, async (request) => {
@@ -1836,6 +1868,7 @@ export class CacheWorkerCore {
         if (this.executingAuthority !== authority.generation)
           this.push({ kind: 'authority-changed', authority });
         this.executingAuthority = authority.generation;
+        this.settledAuthority = authority;
         return authority;
       })
       .with({ kind: 'transition-authority' }, async (request) => {
@@ -1854,6 +1887,7 @@ export class CacheWorkerCore {
           })
         );
         this.executingAuthority = result.authority.generation;
+        this.settledAuthority = result.authority;
         if (result.changed) {
           // The run's pages were fetched under the retired generation.
           this.sync.abort();

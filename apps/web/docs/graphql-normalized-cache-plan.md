@@ -375,7 +375,12 @@ coordinator admission order, except that a typed search (a `search` with a
 query) reaches a new engine first and, inside the engine worker, runs ahead of
 list rereads and past generation checks and operation teardowns. It registers
 nothing and writes nothing, so those fences do not order it; it never passes
-`init` or `clear`, nor a change made on this device queued ahead of it. It can
+`init` or `clear`, nor a change made on this device queued ahead of it, nor a
+permission transition (`transition-authority`) that could retire records. A
+transition that repeats the policy the engine last reported as settled, at the
+generation it expects, changes nothing (a generation keeps a set policy, and
+any other change issues a new one), so a search passes it like a generation
+check: every booting tab sends one. It can
 run before a network write queued ahead of it, returning rows that are only
 older; that write's cache change then refreshes the list.
 The record reads that load the rows a typed search named (`read-records-by-keys`
