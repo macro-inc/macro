@@ -1009,11 +1009,12 @@ opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
 Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
 `colors.browser.e2e.ts` checks in German. The banners above the grid and in
-Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
-`SyncStatus` and `RangeUnavailableBanner` over the inbox and calendar
-queries): each setup state (connect, grant access, turned off, reconnect, a
-calendar that stopped syncing), the first sync, dates the calendar doesn't
-hold, and German messages that arrive after the banner draws.
+Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
+`CalendarGridColumn` over the inbox and calendar queries): each setup state
+(connect, grant access, turned off, reconnect, a calendar that stopped
+syncing), the first sync, dates the calendar doesn't hold, and German messages
+that arrive after the banner draws. On a phone (`?phone`), the dates banner
+sits above the grid, clear of the floating bottom bar.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

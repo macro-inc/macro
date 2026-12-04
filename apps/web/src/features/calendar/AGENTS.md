@@ -49,6 +49,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Seed values that arrive after a new event's composer opens (suggestions, the person's time zone) only into an untouched draft, re-basing its initial state so it stays clean.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
 - Constrain floating composers with the popover library's pane boundary, flip/shift, and collision padding; cap dimensions to the visible pane independently of viewport-sized library sizing.
+- Put the calendar grid's banners before the grid on every device (`CalendarGridColumn`): a phone's bottom bar floats over the end of the column.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
 - Omit single-occurrence visibility, recurrence, and guest-policy writes without mutating the staged series draft.
 - Compose phone menus as inline choices or pages inside the same sheet, never stacked drawers.
