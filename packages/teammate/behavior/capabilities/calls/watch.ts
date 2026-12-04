@@ -34,7 +34,7 @@ import {
   joinCapability,
   placePrefix,
 } from './config.ts';
-import { JoinInput, rejoinExit } from './join.ts';
+import { carriedOver, JoinInput, type JoinPorts, rejoinExit } from './join.ts';
 import { type CallApi, refusalOfExit } from './macro.ts';
 import type { Asks, NewAskRow, NewPlaceRow, Placed } from './types.ts';
 
@@ -205,6 +205,15 @@ export type WatchState = {
     { readonly pid: number; readonly args: InCall['args'] }
   >;
   readonly tries: Map<string, Tries>;
+  /**
+   * Calls a join left to come straight back with a new voice, by call id:
+   * when it left, and the channel of a channel's call. What was said is in
+   * the call's `carried.json` until the rejoin reads it.
+   */
+  readonly carried: Map<
+    string,
+    { readonly since: Temporal.Instant; readonly channelId?: string }
+  >;
   /** Joins it's been told to leave, by pid. */
   readonly leaving: Map<
     number,
@@ -225,6 +234,7 @@ export type WatchState = {
 export const watchState = (): WatchState => ({
   running: new Map(),
   tries: new Map(),
+  carried: new Map(),
   leaving: new Map(),
   weighing: new Set(),
   logged: new Map(),
@@ -234,8 +244,10 @@ export type WatchPorts = {
   readonly clock: Clock;
   readonly paths: Pick<
     CallsPaths,
-    'told' | 'leave' | 'events' | 'followUps' | 'followUp'
+    'told' | 'leave' | 'events' | 'followUps' | 'followUp' | 'carried'
   >;
+  /** Hands a call on as finished, as its last join would: for a call whose rejoin never came back. */
+  readonly finished: Pick<JoinPorts, 'appraise' | 'record'>;
   readonly disk: {
     readonly list: (directory: string) => Promise<readonly string[]>;
     readonly exists: (path: string) => Promise<boolean>;
@@ -426,7 +438,7 @@ const weighAsks = (
 
 const startJoin = async (
   ports: WatchPorts,
-  { running, tries }: WatchState,
+  { running, tries, carried }: WatchState,
   join: Join
 ): Promise<void> => {
   const { clock, disk, paths, placed, hangUp, log, wake } = ports;
@@ -450,6 +462,11 @@ const startJoin = async (
       const refused = refusalOfExit(code);
       // It left to come straight back (a new voice): due again at once.
       const rejoin = code === rejoinExit;
+      if (rejoin)
+        carried.set(join.callId, {
+          since: exited,
+          ...(join.args[0] === 'channel' ? { channelId: join.args[1] } : {}),
+        });
       tries.set(join.callId, {
         ...tried,
         rejoin,
@@ -491,6 +508,41 @@ const startJoin = async (
     )
     // The slot is free: someone may be waiting, and a failed join re-plans the sleep.
     .finally(wake);
+};
+
+/** How long a call a join left for a new voice waits for its rejoin before the watcher records it as it was. */
+export const carriedMostMs = 60_000;
+
+/**
+ * A call whose join left for a new voice and never came back (the rejoin
+ * never started, kept failing, or the call ended first): once no join of it
+ * runs and the call is over or `carriedMostMs` has passed, the watcher hands
+ * what was said on as the call's record, as the last join would have, and
+ * removes `carried.json`. A rejoin that did come back read and removed it.
+ */
+const recordUnreturned = async (
+  { clock, disk, paths, finished, log }: WatchPorts,
+  { carried }: WatchState,
+  live: ReadonlySet<string>,
+  joins: readonly { readonly callId: string | null }[]
+): Promise<void> => {
+  for (const [callId, { since, channelId }] of carried) {
+    if (joins.some((join) => join.callId === callId)) continue;
+    if (live.has(callId) && elapsed(clock.now(), since) < carriedMostMs)
+      continue;
+    carried.delete(callId);
+    const events = await carriedOver(disk, paths.carried(callId));
+    if (events.length === 0) continue;
+    const call = {
+      callId,
+      ...(channelId === undefined ? {} : { channelId }),
+      events,
+    };
+    finished.appraise(call);
+    finished.record(call);
+    await disk.remove(paths.carried(callId));
+    await log({ recorded_unreturned: callId, events: events.length });
+  }
 };
 
 const leave = async (
@@ -651,6 +703,7 @@ export const tick = async (
   ]);
   for (const id of tries.keys())
     if (!live.has(id) && !running.has(id)) tries.delete(id);
+  await recordUnreturned(ports, state, live, joins);
 
   const owed = followUps(
     await readFollowUps(ports),

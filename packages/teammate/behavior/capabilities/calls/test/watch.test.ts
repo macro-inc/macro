@@ -12,10 +12,11 @@ import {
 } from '../arbiter.ts';
 import { after, callsPaths, placePrefix } from '../config.ts';
 import { running } from '../context/processes.ts';
-import { type JoinInput, rejoinExit } from '../join.ts';
+import { type Appraisal, type JoinInput, rejoinExit } from '../join.ts';
 import type { CallApi } from '../macro.ts';
 import type { AskRow, NewAskRow, NewPlaceRow, Placed } from '../types.ts';
 import {
+  carriedMostMs,
   followCalls,
   identify,
   joinInput,
@@ -265,6 +266,7 @@ const fakes = (
   const askRows: NewAskRow[] = [];
   const exits: ((code: number) => void)[] = [];
   const logged: object[] = [];
+  const finished: { readonly as: string; readonly call: Appraisal }[] = [];
   const ports: WatchPorts = {
     clock,
     paths,
@@ -312,6 +314,10 @@ const fakes = (
     weigh: async () => ({ go: false, reason: 'no', need: '', by: 'rule' }),
     topic: async () => '',
     hangUp: async () => undefined,
+    finished: {
+      appraise: (call) => void finished.push({ as: 'appraise', call }),
+      record: (call) => void finished.push({ as: 'record', call }),
+    },
     log: async (entry) => void logged.push(entry),
     wake: () => undefined,
   };
@@ -325,6 +331,7 @@ const fakes = (
     askRows,
     exits,
     logged,
+    finished,
     move: (ms: number) => {
       now = after(now, ms);
     },
@@ -572,4 +579,67 @@ test('a join that left to come straight back (a new voice) is started again at o
   exits[1]?.(0);
   await settle();
   expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: false });
+});
+
+const carriedEvents = [
+  { t: 1, type: 'turn.heard', name: 'Cy', text: 'sound calmer?' },
+  { t: 2, type: 'brain.text', text: 'Switching now.' },
+];
+
+test('a call whose rejoin never came back is recorded from what its join carried, once the call ends', async () => {
+  const { ports, files, exits, finished, logged, move } = fakes();
+  const state = watchState();
+  await tick(base({ calls: [dm('a', cy)] }), state, ports);
+  files.set(paths.carried('a'), JSON.stringify(carriedEvents));
+  move(1_000);
+  exits[0]?.(rejoinExit);
+  await settle();
+  // The call ended before the rejoin got in.
+  await tick(base(), state, ports);
+  const call = { callId: 'a', channelId: 'ch-a', events: carriedEvents };
+  expect(finished).toEqual([
+    { as: 'appraise', call },
+    { as: 'record', call },
+  ]);
+  expect(files.has(paths.carried('a'))).toBe(false);
+  expect(logged).toContainEqual({ recorded_unreturned: 'a', events: 2 });
+  // Once: the next tick has nothing left to record.
+  await tick(base(), state, ports);
+  expect(finished.length).toBe(2);
+});
+
+test('a live call waits for its rejoin up to carriedMostMs; past that the carried call is recorded', async () => {
+  const { ports, files, exits, finished, move } = fakes();
+  const state = watchState();
+  await tick(base({ calls: [dm('a', cy)] }), state, ports);
+  files.set(paths.carried('a'), JSON.stringify(carriedEvents));
+  exits[0]?.(rejoinExit);
+  await settle();
+  // Hung up meanwhile, so no rejoin starts: the call itself goes on.
+  const stillLive = base({ calls: [dm('a', cy)], hungUp: new Set(['a']) });
+  move(carriedMostMs - 1_000);
+  await tick(stillLive, state, ports);
+  expect(finished).toEqual([]);
+  move(2_000);
+  await tick(stillLive, state, ports);
+  expect(finished.map(({ as }) => as)).toEqual(['appraise', 'record']);
+  expect(files.has(paths.carried('a'))).toBe(false);
+});
+
+test('a rejoin that came back took the carried file: nothing is recorded for it twice', async () => {
+  const { ports, exits, started, finished, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  exits[0]?.(rejoinExit);
+  await settle();
+  await tick(w, state, ports);
+  expect(started.at(-1)).toMatchObject({ rejoined: true });
+  // The rejoin read and removed carried.json; it ends the call and records it itself.
+  exits[1]?.(0);
+  await settle();
+  move(carriedMostMs + 1_000);
+  await tick(base(), state, ports);
+  expect(finished).toEqual([]);
+  expect(state.carried.size).toBe(0);
 });
