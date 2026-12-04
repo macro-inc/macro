@@ -169,8 +169,13 @@ A session a task assignment opens (origin `task_assigned`, or
 `project_inherited` when a task takes a Project's agents) is followed by its
 owner in the transaction that creates it (`SessionPurpose::owner_follows`),
 managed or opened by an external runtime: the owner is the person behind the
-assignment, or the runtime's acting user. Thread mentions stay unfollowed, as
-do runtime-forwarded triggers, system and bot turns. Following never grants
+assignment, or the runtime's acting user. So is a session a mention opens
+(origin `mentioned`) when its bot is the owner's own: the create transaction
+reads `bots.owner_user_id` and compares it with the owner
+(`SessionBotOwnership::SessionOwner`), never with the origin's `by`, which may
+be a runtime's claim. Mentions of a team agent, a system bot (no `bots` row,
+such as Macro) or someone else's agent stay unfollowed, as do
+runtime-forwarded triggers, system and bot turns. Following never grants
 access.
 
 Session names: the first prompt names a session (`set_name_if_default`), and

@@ -21,14 +21,31 @@ use super::{
 #[cfg(test)]
 mod test;
 
-/// Who owns the bot a session runs as, for deciding what its originating
-/// channel may do with the session.
+/// Who owns the bot a session runs as, relative to the session's owner, for
+/// deciding what its originating channel may do with the session and whether
+/// its owner follows it from creation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionBotOwnership {
-    /// A user's private agent.
-    User,
+    /// The session owner's own private agent.
+    SessionOwner,
+    /// Another user's private agent.
+    OtherUser,
     /// A team agent, or a first-party system bot that belongs to everyone.
     Shared,
+}
+
+impl SessionBotOwnership {
+    /// Classify a bot from its owning user (`bots.owner_user_id`; none for a
+    /// team agent, and a system bot has no row at all) against the session's
+    /// owner.
+    #[must_use]
+    pub fn of(bot_owner: Option<&str>, session_owner: &str) -> Self {
+        match bot_owner {
+            Some(user) if user == session_owner => Self::SessionOwner,
+            Some(_) => Self::OtherUser,
+            None => Self::Shared,
+        }
+    }
 }
 
 /// The access the channel a session was invoked from gets to it.
@@ -38,7 +55,7 @@ pub enum SessionBotOwnership {
 /// only their owner drives.
 pub fn originating_channel_access(bot: SessionBotOwnership) -> AccessLevel {
     match bot {
-        SessionBotOwnership::User => AccessLevel::View,
+        SessionBotOwnership::SessionOwner | SessionBotOwnership::OtherUser => AccessLevel::View,
         SessionBotOwnership::Shared => AccessLevel::Edit,
     }
 }

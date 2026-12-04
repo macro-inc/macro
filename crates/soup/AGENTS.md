@@ -153,9 +153,11 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   session grants only, and leave out
   `hidden` sessions (thread-started, DM contexts) except for their followers
   (`agent_session_follower`: people who prompted the session from the session
-  itself, and the owner of a session a task assignment opened, from its
-  creation), who may also read them through the thread's parent. A session a
-  thread mention opened stays out until someone follows it. The notified and
+  itself, and the owner of a session a task assignment or a mention of the
+  owner's own agent opened, from its creation), who may also read them through
+  the thread's parent. A session a thread mention of a shared agent (a team
+  agent or a system bot) or of someone else's agent opened stays out until
+  someone follows it. The notified and
   work feeds, and so the ping check, share that rule through
   `notified::agent_session_gate`.
   Every session row also carries `owner_follows` (the owner has a follower

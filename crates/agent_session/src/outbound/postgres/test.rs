@@ -3267,6 +3267,37 @@ async fn session_opening_storage_removes_credentials_from_single_and_batch_write
     }
 }
 
+/// A team agent: a bots row that names a team and no owning user.
+pub(super) async fn create_team_bot(pool: &PgPool) -> BotId {
+    let team_id = macro_uuid::generate_uuid_v7();
+    let team_owner = "macro|agent-session-team-owner@example.com";
+    insert_user(pool, team_owner).await;
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', $2)",
+        team_id,
+        team_owner,
+    )
+    .execute(pool)
+    .await
+    .expect("create team");
+    PgBotsRepo::new(pool.clone())
+        .create_owned_bot(
+            BotOwner::Team { team_id },
+            user_id(team_owner),
+            CreateBotRequest {
+                team_id: Some(team_id),
+                name: "Team Agent".to_string(),
+                handle: format!("team-agent-{}", macro_uuid::generate_uuid_v7()),
+                description: None,
+                avatar_url: None,
+                has_agent: None,
+            },
+        )
+        .await
+        .expect("create team bot")
+        .id
+}
+
 async fn channel_grant(pool: &PgPool, session: AgentSessionId, channel_id: Uuid) -> String {
     sqlx::query_scalar!(
         r#"SELECT access_level::text AS "access_level!" FROM entity_access WHERE entity_id = $1 AND entity_type = 'agent_session' AND source_id = $2"#,
@@ -3284,34 +3315,7 @@ async fn channel_grant(pool: &PgPool, session: AgentSessionId, channel_id: Uuid)
 async fn the_originating_channel_steers_only_shared_agents_sessions(pool: PgPool) {
     let repo = test_repo(&pool);
     let private_bot = create_test_bot(&pool).await;
-
-    let team_id = macro_uuid::generate_uuid_v7();
-    let team_owner = "macro|agent-session-team-owner@example.com";
-    insert_user(&pool, team_owner).await;
-    sqlx::query!(
-        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', $2)",
-        team_id,
-        team_owner,
-    )
-    .execute(&pool)
-    .await
-    .expect("create team");
-    let team_bot = PgBotsRepo::new(pool.clone())
-        .create_owned_bot(
-            BotOwner::Team { team_id },
-            user_id(team_owner),
-            CreateBotRequest {
-                team_id: Some(team_id),
-                name: "Team Agent".to_string(),
-                handle: format!("team-agent-{}", macro_uuid::generate_uuid_v7()),
-                description: None,
-                avatar_url: None,
-                has_agent: None,
-            },
-        )
-        .await
-        .expect("create team bot")
-        .id;
+    let team_bot = create_team_bot(&pool).await;
 
     for (bot, expected) in [
         (private_bot, "view"),

@@ -310,8 +310,9 @@ pub struct OpenExternalAgentSession {
     /// Instructions the session's runtime works under, when any were stated.
     pub instructions: Option<String>,
     /// What opened the session, as the runtime was told on the trigger event.
-    /// It never decides visibility; an assignment's makes the owner, who can
-    /// already open the session, follow it (`SessionPurpose::owner_follows`).
+    /// It never decides visibility; an assignment's, or a mention's of the
+    /// owner's own agent, makes the owner, who can already open the session,
+    /// follow it (`SessionPurpose::owner_follows`).
     pub origin: trigger_context::TriggerOrigin,
 }
 
