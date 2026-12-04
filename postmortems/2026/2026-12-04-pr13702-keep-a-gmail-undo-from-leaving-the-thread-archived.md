@@ -64,7 +64,7 @@ The model test checks the writes each move decides.
 
 ## Left out
 
-Gmail applies the label writes from a queue that keeps them in order per label, but not across labels. If a Trash's TRASH write is already in flight when its Undo's INBOX write reaches Gmail, Gmail drops INBOX as the TRASH lands. That is tracked separately.
+The order in which Gmail applies the writes is not fixed by this change. Writes on different labels are never ordered against each other, and on one label a newer write waits only for older ones that have not been sent yet, so two writes can be on their way to Gmail at once. If a Trash's TRASH write reaches Gmail after its Undo's INBOX write, Gmail drops INBOX as the TRASH lands. That is tracked separately.
 
 ## Prior art
 
