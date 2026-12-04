@@ -34,10 +34,10 @@ import { CallRecordingParts } from '../component/CallRecording/CallRecordingPart
 import { CallRecordingVideo } from '../component/CallRecording/CallRecordingVideo';
 import { CallTranscript } from '../component/CallTranscript';
 import { recordingGaps } from '../core/recording-parts';
-import { transcriptEmptyText } from '../utils';
 import { createRecordingDownload } from '../primitives/recording-download';
 import { createRecordingPlayback } from '../primitives/recording-playback';
 import { createRecordingTimeline } from '../primitives/recording-timeline';
+import { transcriptEmptyText } from '../utils';
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -205,7 +205,9 @@ function Fixture() {
                     <QuickAccessProvider>
                       <main class="h-dvh overflow-y-auto bg-page text-ink">
                         <Recording
-                          record={params.has('deleted') ? deletedRecord : record}
+                          record={
+                            params.has('deleted') ? deletedRecord : record
+                          }
                         />
                       </main>
                     </QuickAccessProvider>

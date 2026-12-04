@@ -30,6 +30,7 @@ import { createRecordingNavigation } from '../../primitives/recording-navigation
 import { createRecordingPlayback } from '../../primitives/recording-playback';
 import { createRecordingTimeline } from '../../primitives/recording-timeline';
 import { createTranscriptFollow } from '../../primitives/transcript-scroll';
+import { transcriptEmptyText } from '../../utils';
 import { CallTranscript } from '../CallTranscript';
 import { useCallAgain } from '../use-call-again';
 import { CallRecordingChat } from './CallRecordingChat';
@@ -41,7 +42,6 @@ import { useRecordingPartPosition } from './CallRecordingRoot';
 import { CallRecordingSummarySection } from './CallRecordingSummary';
 import { CallRecordingTitle } from './CallRecordingTitle';
 import { CallRecordingVideo } from './CallRecordingVideo';
-import { transcriptEmptyText } from '../../utils';
 
 export function CallRecordingBody(props: {
   record: CallRecord;
