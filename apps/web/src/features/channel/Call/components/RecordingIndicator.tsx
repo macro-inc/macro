@@ -1,11 +1,27 @@
 import { t } from '@app/lib/i18n';
+import Trash from '@icon/system/regular/trash-simple.svg';
 import { Button, cn, Tooltip } from '@ui';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import type { CallRecordingStatus } from '../primitives/create-call-recording';
-import { type RecordedStatus, RecordingStatusLabel } from './RecordingStatus';
+import {
+  type RecordedStatus,
+  type RecordingChangeNotice,
+  RecordingStatusLabel,
+} from './RecordingStatus';
 
 /** How long "Recording resumed" shows before it reads "Recording" again. */
 const RECORDING_RESUMED_MS = 4000;
+
+/** What the chip says for a moment after the recording changed. */
+function recordingChangeNotice(
+  status: CallRecordingStatus,
+  previous: CallRecordingStatus | undefined
+): RecordingChangeNotice | undefined {
+  if (status === 'discarded' && previous && previous !== 'off')
+    return 'deleted';
+  if (status === 'recording' && previous === 'discarded') return 'started';
+  return undefined;
+}
 
 /**
  * Says whether a recorded call is being recorded, for as long as the call
@@ -26,6 +42,11 @@ export function RecordingIndicator(props: {
   onResume?: () => void;
   /** A resume is under way. */
   resuming?: boolean;
+  /**
+   * Given only to someone who may stop and delete the recording, on a
+   * surface without another way to: a button beside the chip asks to.
+   */
+  onDiscard?: () => void;
   class?: string;
 }) {
   const [resumed, setResumed] = createSignal(false);
@@ -41,6 +62,20 @@ export function RecordingIndicator(props: {
       }
     )
   );
+  // A delete, or a start after one, says so for a moment, as a resume does.
+  const [notice, setNotice] = createSignal<RecordingChangeNotice>();
+  createEffect(
+    on(
+      () => props.status,
+      (status, previous) => {
+        const change = recordingChangeNotice(status, previous);
+        setNotice(change);
+        if (!change) return;
+        const timer = setTimeout(() => setNotice(), RECORDING_RESUMED_MS);
+        onCleanup(() => clearTimeout(timer));
+      }
+    )
+  );
   const recorded = (): RecordedStatus | undefined =>
     props.status === 'off' ? undefined : props.status;
   const owner = () => !!props.onStop || !!props.onResume;
@@ -48,6 +83,14 @@ export function RecordingIndicator(props: {
     props.status === 'recording'
       ? t('calls.recordingDescription')
       : t('calls.recordingStoppedDescription');
+  const resumeTooltip = () =>
+    props.status === 'discarded'
+      ? t('calls.startRecording')
+      : t('calls.resumeRecording');
+  const resumeLabel = () =>
+    props.status === 'discarded'
+      ? t('calls.recordingStartAction')
+      : t('calls.recordingResumeAction');
   const run = () => {
     if (props.status === 'recording') props.onStop?.();
     else props.onResume?.();
@@ -66,7 +109,11 @@ export function RecordingIndicator(props: {
                   aria-label={description()}
                   class="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink"
                 >
-                  <RecordingStatusLabel status={status()} resumed={resumed()} />
+                  <RecordingStatusLabel
+                    status={status()}
+                    resumed={resumed()}
+                    notice={notice()}
+                  />
                 </span>
               </Tooltip>
             }
@@ -78,17 +125,34 @@ export function RecordingIndicator(props: {
               tooltip={
                 props.status === 'recording'
                   ? t('calls.stopRecording')
-                  : t('calls.resumeRecording')
+                  : resumeTooltip()
               }
               aria-label={
                 props.status === 'recording'
                   ? t('calls.recordingStopAction')
-                  : t('calls.recordingResumeAction')
+                  : resumeLabel()
               }
               disabled={props.resuming}
               onClick={run}
             >
-              <RecordingStatusLabel status={status()} resumed={resumed()} />
+              <RecordingStatusLabel
+                status={status()}
+                resumed={resumed()}
+                notice={notice()}
+              />
+            </Button>
+          </Show>
+          <Show when={props.onDiscard && props.status !== 'discarded'}>
+            <Button
+              data-call-recording-discard
+              class="ml-1"
+              variant="secondary"
+              size="icon-xs"
+              tooltip={t('calls.deleteRecordingAction')}
+              aria-label={t('calls.deleteRecordingAction')}
+              onClick={() => props.onDiscard?.()}
+            >
+              <Trash class="size-3.5 text-failure-ink" />
             </Button>
           </Show>
         </div>

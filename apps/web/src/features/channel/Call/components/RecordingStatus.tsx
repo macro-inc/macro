@@ -19,6 +19,9 @@ export function RecordingStatusDot(props: { status: RecordedStatus }) {
   );
 }
 
+/** A change to the recording a moment ago, beside a resume. */
+export type RecordingChangeNotice = 'started' | 'deleted';
+
 /**
  * The recording's dot and what it says: Recording, Recording resumed for a
  * moment after a resume, or Recording stopped. Any control that shows the
@@ -28,8 +31,16 @@ export function RecordingStatusLabel(props: {
   status: RecordedStatus;
   /** It resumed a moment ago. */
   resumed: boolean;
+  /** It was deleted, or started again after a delete, a moment ago. */
+  notice?: RecordingChangeNotice;
 }) {
   const text = () => {
+    // Stopped and deleted: "Recording deleted" for a moment, then this.
+    if (props.status === 'discarded')
+      return props.notice === 'deleted'
+        ? t('calls.recordingDeleted')
+        : t('calls.notRecording');
+    if (props.notice === 'started') return t('calls.recordingStarted');
     if (props.status === 'stopped') return t('calls.recordingStopped');
     return props.resumed ? t('calls.recordingResumed') : t('calls.recording');
   };

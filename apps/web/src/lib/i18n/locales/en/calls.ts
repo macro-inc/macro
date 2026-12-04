@@ -288,4 +288,21 @@ export default {
     'Everyone’s audio and video will be recorded and transcribed again from now on.',
   resumeRecordingConfirm: 'Resume',
   recordingResumed: 'Recording resumed',
+  // Stopping and deleting the recording, and starting it again after.
+  deleteRecording: 'Stop and delete recording…',
+  deleteRecordingAction: 'Stop and delete recording',
+  deleteRecordingTitle: 'Stop and delete this recording?',
+  deleteRecordingBody:
+    'Everything recorded in this call so far, including the transcript, is deleted for everyone. This can’t be undone.',
+  deleteRecordingConfirm: 'Stop and delete',
+  deleteRecordingFailed: 'The recording couldn’t be deleted. Try again.',
+  recordingDeleted: 'Recording deleted',
+  notRecording: 'Not recording',
+  startRecording: 'Start recording',
+  recordingStartAction: 'Not recording, start recording',
+  startRecordingTitle: 'Start recording?',
+  startRecordingBody:
+    'Everyone’s audio and video will be recorded and transcribed from now on.',
+  startRecordingConfirm: 'Start',
+  recordingStarted: 'Recording started',
 };

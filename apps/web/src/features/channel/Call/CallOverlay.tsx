@@ -52,7 +52,10 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
-import { createRecordingChangeConfirm } from './primitives/create-call-recording';
+import {
+  createRecordingChangeConfirm,
+  createRecordingDiscardConfirm,
+} from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -100,6 +103,13 @@ export function CallOverlay(props: {
     change: callCtx.recording.resume,
     onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   });
+  // Stop and delete: the More menu on desktop, beside the chip on phones.
+  const discardRecording = createRecordingDiscardConfirm({
+    recording: callCtx.recording,
+    onFailed: () => toast.failure(t('calls.deleteRecordingFailed')),
+  });
+  const recordingDiscarded = () =>
+    callCtx.recording.status() === 'discarded';
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -471,6 +481,11 @@ export function CallOverlay(props: {
                 : undefined
             }
             resuming={resumeRecording.pending()}
+            onDiscard={
+              isMobile() && callCtx.recording.canDiscard()
+                ? discardRecording.request
+                : undefined
+            }
             class="absolute top-2 left-2 z-30"
           />
           <Resize.Zone
@@ -819,6 +834,14 @@ export function CallOverlay(props: {
                                   !resumeRecording.pending()
                                 }
                                 onSelect={resumeRecording.request}
+                                start={recordingDiscarded()}
+                              />
+                              <CallMoreMenu.DiscardRecording
+                                canDiscard={
+                                  callCtx.recording.canDiscard() &&
+                                  !discardRecording.pending()
+                                }
+                                onSelect={discardRecording.request}
                               />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
@@ -904,12 +927,21 @@ export function CallOverlay(props: {
           }
         />
         <RecordingChangeDialog
-          change="resume"
+          change={recordingDiscarded() ? 'start' : 'resume'}
           open={resumeRecording.open()}
           pending={resumeRecording.pending()}
           onOpenChange={resumeRecording.setOpen}
           onConfirm={() =>
             fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
+          }
+        />
+        <RecordingChangeDialog
+          change="discard"
+          open={discardRecording.open()}
+          pending={discardRecording.pending()}
+          onOpenChange={discardRecording.setOpen}
+          onConfirm={() =>
+            fireAndForget(discardRecording.confirm(), 'call-discard-recording')
           }
         />
       </div>

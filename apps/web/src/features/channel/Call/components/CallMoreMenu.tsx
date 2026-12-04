@@ -8,6 +8,7 @@ import Keyboard from '@icon/system/regular/keyboard.svg';
 import Play from '@icon/system/regular/play.svg';
 import LayoutIcon from '@icon/system/regular/sidebar-simple.svg';
 import Stop from '@icon/system/regular/stop.svg';
+import Trash from '@icon/system/regular/trash-simple.svg';
 import UsersSlash from '@icon/system/regular/users-slash.svg';
 import { Popover } from '@kobalte/core/popover';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -392,12 +393,33 @@ function StopRecording(props: { canStop: boolean; onSelect: () => void }) {
   );
 }
 /** The call owner's Resume recording, shown only while they may resume it. */
-function ResumeRecording(props: { canResume: boolean; onSelect: () => void }) {
+function ResumeRecording(props: {
+  canResume: boolean;
+  onSelect: () => void;
+  /** Nothing is left to resume (it was deleted): it starts a new recording. */
+  start?: boolean;
+}) {
   return (
     <Show when={props.canResume}>
       <Dropdown.Item onSelect={props.onSelect}>
         <Play class="size-4" />
-        <span class="flex-1">{t('calls.resumeRecording')}</span>
+        <span class="flex-1">
+          {props.start ? t('calls.startRecording') : t('calls.resumeRecording')}
+        </span>
+      </Dropdown.Item>
+    </Show>
+  );
+}
+/**
+ * The call owner's Stop and delete recording, shown only while there is a
+ * recording to delete. It asks first: the delete can't be undone.
+ */
+function DiscardRecording(props: { canDiscard: boolean; onSelect: () => void }) {
+  return (
+    <Show when={props.canDiscard}>
+      <Dropdown.Item class="text-failure-ink" onSelect={props.onSelect}>
+        <Trash class="size-4" />
+        <span class="flex-1">{t('calls.deleteRecording')}</span>
       </Dropdown.Item>
     </Show>
   );
@@ -411,4 +433,5 @@ export const CallMoreMenu = {
   Reactions,
   StopRecording,
   ResumeRecording,
+  DiscardRecording,
 };

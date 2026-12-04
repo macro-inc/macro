@@ -1,3 +1,4 @@
+import { beginInteraction } from '@app/observability/flow';
 import { Telemetry } from '@macro-inc/observability';
 import type {
   CallRecordingDiscarded,
@@ -326,4 +327,30 @@ export function createRecordingChangeConfirm(options: {
     setOpen,
     confirm,
   };
+}
+
+/**
+ * The owner's Stop and delete recording: asks first, as it can't be undone,
+ * then deletes as the interaction their confirm started, so its request joins
+ * that trace.
+ */
+export function createRecordingDiscardConfirm(options: {
+  recording: {
+    canDiscard: Accessor<boolean>;
+    discard: () => Promise<boolean>;
+  };
+  onFailed: () => void;
+}) {
+  return createRecordingChangeConfirm({
+    allowed: options.recording.canDiscard,
+    change: async () => {
+      const interaction = beginInteraction('call.recording.discard');
+      try {
+        return await interaction.span.run(options.recording.discard);
+      } finally {
+        interaction.end();
+      }
+    },
+    onFailed: options.onFailed,
+  });
 }
