@@ -36444,8 +36444,12 @@
       "AgentPermissionCatalogEntity": {
         "type": "object",
         "description": "An entity and its methods, as the catalog lists them.",
-        "required": ["entity", "label", "methods"],
+        "required": ["entity", "label", "description", "methods"],
         "properties": {
+          "description": {
+            "type": "string",
+            "description": "What it covers."
+          },
           "entity": {
             "$ref": "#/components/schemas/EntityName",
             "description": "The entity."
@@ -52171,7 +52175,7 @@
       },
       "EntityName": {
         "type": "string",
-        "description": "An SDK entity: the `packages/sdk/src/entities/<entity>/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.",
+        "description": "An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.",
         "example": "crm"
       },
       "EntityPermission": {

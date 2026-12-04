@@ -86,8 +86,7 @@ pub enum PermissionState {
 /// default later is one line.
 pub const FALLBACK_STATE: PermissionState = PermissionState::Allow;
 
-/// An SDK entity: the `packages/sdk/src/entities/<entity>/` folder its methods
-/// are written in, e.g. `crm` or `agent-sessions`.
+/// An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(try_from = "String", into = "String")]
 #[schema(value_type = String, example = "crm")]
@@ -106,11 +105,11 @@ pub struct MethodKey(String);
 #[error("not a valid {0}")]
 pub struct InvalidName(pub &'static str);
 
-/// `[a-z][a-z0-9-]*`.
+/// `[a-z][a-z0-9_-]*`.
 fn entity_name(input: &str) -> IResult<&str, &str> {
     recognize((
         take_while1(|c: char| c.is_ascii_lowercase()),
-        take_while(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+        take_while(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-'),
     ))
     .parse(input)
 }
@@ -449,6 +448,8 @@ pub struct CatalogEntity {
     pub entity: EntityName,
     /// Its name for people.
     pub label: String,
+    /// What it covers.
+    pub description: String,
     /// Its methods.
     pub methods: Vec<CatalogMethod>,
 }

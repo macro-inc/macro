@@ -11,6 +11,7 @@ pub(crate) fn catalog() -> MemoryCatalog {
     let entity = |name: &str, methods: &[(&str, Kind)]| CatalogEntity {
         entity: EntityName::parse(name).unwrap(),
         label: name.to_owned(),
+        description: format!("{name} description"),
         methods: methods
             .iter()
             .map(|(method, kind)| CatalogMethod {

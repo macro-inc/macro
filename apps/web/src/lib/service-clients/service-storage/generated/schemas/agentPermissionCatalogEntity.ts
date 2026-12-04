@@ -12,6 +12,8 @@ import type { EntityName } from './entityName';
  * An entity and its methods, as the catalog lists them.
  */
 export interface AgentPermissionCatalogEntity {
+  /** What it covers. */
+  description: string;
   /** The entity. */
   entity: EntityName;
   /** Its name for people. */
