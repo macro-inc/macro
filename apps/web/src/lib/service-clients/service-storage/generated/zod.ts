@@ -29105,6 +29105,12 @@ export const getDocumentByTeamSlugResponse = zod.object({
                 .describe('The time the project was created'),
               deletedAt: zod.iso.datetime({}).nullish(),
               id: zod.string().describe('The id of the project'),
+              initiativeId: zod
+                .uuid()
+                .nullish()
+                .describe(
+                  'The user-facing project (`initiative.id`) backed by this folder, if any.'
+                ),
               name: zod.string().describe('The name of the project'),
               parentId: zod
                 .string()
@@ -52575,6 +52581,12 @@ export const getHistoryHandlerResponse = zod.object({
             .describe('The time the project was created'),
           deletedAt: zod.iso.datetime({}).nullish(),
           id: zod.string().describe('The id of the project'),
+          initiativeId: zod
+            .uuid()
+            .nullish()
+            .describe(
+              'The user-facing project (`initiative.id`) backed by this folder, if any.'
+            ),
           name: zod.string().describe('The name of the project'),
           parentId: zod.string().nullish().describe('The parent project id'),
           updatedAt: zod.iso
@@ -52732,6 +52744,12 @@ export const createInitiativeBody = zod
         'Optional member user ids. Invalid ids fail at the service boundary.'
       ),
     name: zod.string().describe('Display name.'),
+    parentFolderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Optional Drive folder (`\"Project\".id`) to nest this project inside on create.'
+      ),
     propertyValues: zod
       .array(
         zod
@@ -52981,6 +52999,12 @@ export const createInitiativeResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('When the initiative was created.'),
+    folderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Backing folder (`\"Project\".id`) storing files and subfolders for this project.'
+      ),
     id: zod
       .uuid()
       .describe(
@@ -52991,6 +53015,12 @@ export const createInitiativeResponse = zod
       .describe('Member user ids. The owner is never stored here.'),
     name: zod.string().describe('Display name.'),
     ownerId: zod.string(),
+    parentFolderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Parent Drive folder (`\"Project\".id`) containing this project, if nested.'
+      ),
     sharePermission: zod.object({
       channelSharePermissions: zod
         .array(
@@ -53308,6 +53338,12 @@ export const getInitiativeResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('When the initiative was created.'),
+    folderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Backing folder (`\"Project\".id`) storing files and subfolders for this project.'
+      ),
     id: zod
       .uuid()
       .describe(
@@ -53318,6 +53354,12 @@ export const getInitiativeResponse = zod
       .describe('Member user ids. The owner is never stored here.'),
     name: zod.string().describe('Display name.'),
     ownerId: zod.string(),
+    parentFolderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Parent Drive folder (`\"Project\".id`) containing this project, if nested.'
+      ),
     sharePermission: zod.object({
       channelSharePermissions: zod
         .array(
@@ -53400,6 +53442,12 @@ export const updateInitiativeBody = zod
         'Full replacement collaborator list when present. Only the owner may send this field.'
       ),
     name: zod.string().nullish().describe('Replacement name.'),
+    parentFolderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to\nDrive root; `Some(Some(id))` moves into the target folder. Only the owner may send this.'
+      ),
     sharePermission: zod
       .union([
         zod.null(),
@@ -53527,6 +53575,12 @@ export const updateInitiativeResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('When the initiative was created.'),
+    folderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Backing folder (`\"Project\".id`) storing files and subfolders for this project.'
+      ),
     id: zod
       .uuid()
       .describe(
@@ -53537,6 +53591,12 @@ export const updateInitiativeResponse = zod
       .describe('Member user ids. The owner is never stored here.'),
     name: zod.string().describe('Display name.'),
     ownerId: zod.string(),
+    parentFolderId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Parent Drive folder (`\"Project\".id`) containing this project, if nested.'
+      ),
     sharePermission: zod.object({
       channelSharePermissions: zod
         .array(
@@ -90469,6 +90529,12 @@ export const getPinsHandlerResponse = zod.object({
                     .describe('The time the project was created'),
                   deletedAt: zod.iso.datetime({}).nullish(),
                   id: zod.string().describe('The id of the project'),
+                  initiativeId: zod
+                    .uuid()
+                    .nullish()
+                    .describe(
+                      'The user-facing project (`initiative.id`) backed by this folder, if any.'
+                    ),
                   name: zod.string().describe('The name of the project'),
                   parentId: zod
                     .string()
@@ -90621,6 +90687,12 @@ export const getPinsHandlerResponse = zod.object({
                     .describe('The time the project was created'),
                   deletedAt: zod.iso.datetime({}).nullish(),
                   id: zod.string().describe('The id of the project'),
+                  initiativeId: zod
+                    .uuid()
+                    .nullish()
+                    .describe(
+                      'The user-facing project (`initiative.id`) backed by this folder, if any.'
+                    ),
                   name: zod.string().describe('The name of the project'),
                   parentId: zod
                     .string()
@@ -92067,6 +92139,12 @@ export const applyProjectTemplateBody = zod
             'Optional member user ids. Invalid ids fail at the service boundary.'
           ),
         name: zod.string().describe('Display name.'),
+        parentFolderId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            'Optional Drive folder (`\"Project\".id`) to nest this project inside on create.'
+          ),
         propertyValues: zod
           .array(
             zod
@@ -94957,6 +95035,12 @@ export const getProjectsHandlerResponse = zod.object({
           .describe('The time the project was created'),
         deletedAt: zod.iso.datetime({}).nullish(),
         id: zod.string().describe('The id of the project'),
+        initiativeId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            'The user-facing project (`initiative.id`) backed by this folder, if any.'
+          ),
         name: zod.string().describe('The name of the project'),
         parentId: zod.string().nullish().describe('The parent project id'),
         updatedAt: zod.iso
@@ -94990,6 +95074,12 @@ export const createProjectHandlerResponse = zod.object({
       .describe('The time the project was created'),
     deletedAt: zod.iso.datetime({}).nullish(),
     id: zod.string().describe('The id of the project'),
+    initiativeId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The user-facing project (`initiative.id`) backed by this folder, if any.'
+      ),
     name: zod.string().describe('The name of the project'),
     parentId: zod.string().nullish().describe('The parent project id'),
     updatedAt: zod.iso
@@ -95016,6 +95106,12 @@ export const getPendingProjectsHandlerResponse = zod.object({
             .describe('The time the project was created'),
           deletedAt: zod.iso.datetime({}).nullish(),
           id: zod.string().describe('The id of the project'),
+          initiativeId: zod
+            .uuid()
+            .nullish()
+            .describe(
+              'The user-facing project (`initiative.id`) backed by this folder, if any.'
+            ),
           name: zod.string().describe('The name of the project'),
           parentId: zod.string().nullish().describe('The parent project id'),
           updatedAt: zod.iso
@@ -96171,6 +96267,12 @@ export const getProjectHandlerResponse = zod.object({
         .describe('The time the project was created'),
       deletedAt: zod.iso.datetime({}).nullish(),
       id: zod.string().describe('The id of the project'),
+      initiativeId: zod
+        .uuid()
+        .nullish()
+        .describe(
+          'The user-facing project (`initiative.id`) backed by this folder, if any.'
+        ),
       name: zod.string().describe('The name of the project'),
       parentId: zod.string().nullish().describe('The parent project id'),
       updatedAt: zod.iso
@@ -96361,6 +96463,12 @@ export const getProjectContentHandlerResponse = zod.object({
               .describe('The time the project was created'),
             deletedAt: zod.iso.datetime({}).nullish(),
             id: zod.string().describe('The id of the project'),
+            initiativeId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'The user-facing project (`initiative.id`) backed by this folder, if any.'
+              ),
             name: zod.string().describe('The name of the project'),
             parentId: zod.string().nullish().describe('The parent project id'),
             updatedAt: zod.iso
@@ -96614,6 +96722,12 @@ export const recentlyDeletedResponse = zod.object({
                 .describe('The time the project was created'),
               deletedAt: zod.iso.datetime({}).nullish(),
               id: zod.string().describe('The id of the project'),
+              initiativeId: zod
+                .uuid()
+                .nullish()
+                .describe(
+                  'The user-facing project (`initiative.id`) backed by this folder, if any.'
+                ),
               name: zod.string().describe('The name of the project'),
               parentId: zod
                 .string()
