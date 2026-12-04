@@ -112,7 +112,7 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
     background_repo
         .expect_attach_meeting_recording()
         .times(1)
-        .return_once(move |id, egress| {
+        .return_once(move |id, _, egress| {
             assert_eq!(*id, STARTED_EVENT_CALL_ID);
             assert_eq!(egress, "egress");
             Box::pin(async move {
@@ -153,6 +153,7 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
         access_key: "test".into(),
         secret: "test".into(),
     });
+    allow_live_recording(&mut background_repo);
     configure_repository_clone(&service.repo, background_repo);
     let token = tokio::time::timeout(
         Duration::from_millis(200),
@@ -245,10 +246,13 @@ async fn ended_call_does_not_ring_recipients() {
     repo.expect_get_call_by_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(None) }));
-    let mut rtc = MockCallRtcClient::new();
-    rtc.expect_dispatch_transcription_agent()
+    // The call ended before its first agent was dispatched: there is no
+    // live call to hold, so none is.
+    repo.expect_claim_recording_change()
         .times(1)
-        .returning(|_| Box::pin(async { Ok(()) }));
+        .returning(|_| Box::pin(async { Ok(None) }));
+    let mut rtc = MockCallRtcClient::new();
+    rtc.expect_dispatch_transcription_agent().never();
     rtc.expect_start_room_composite_egress().never();
     let connection = RecordingConnectionService::default();
     let startup = super::super::channel_startup::ChannelCallStartup {
@@ -264,6 +268,7 @@ async fn ended_call_does_not_ring_recipients() {
         server_url: "wss://example.com".into(),
         ring_status_base_url: None,
         egress_s3_config: None,
+        recording: crate::domain::models::CallRecordingSettings::default(),
         event_broker: macro_event_broker::NoopMacroEventBroker,
     };
     startup

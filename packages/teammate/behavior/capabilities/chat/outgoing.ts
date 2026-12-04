@@ -1,5 +1,6 @@
+import type { Effects } from '../../context/effects.ts';
 import type { Log } from '../../context/log.ts';
-import type { Chat } from './macro.ts';
+import type { Chat, Posted } from './macro.ts';
 
 type Outgoing = Pick<Chat, 'send' | 'reply' | 'dm'>;
 
@@ -41,6 +42,20 @@ const namesTool = (text: string, names: Iterable<string>): boolean => {
   return false;
 };
 
+/** Why `text` reads as the agent's internals (an SDK call, a tool's name, a raw error), by category; none for plain prose. */
+export const internalWordingIn = (
+  text: string,
+  /** The agent's own function names, from its capability catalog. */
+  toolNames: Iterable<string>
+): readonly string[] => {
+  const found = internalWording
+    .filter(({ pattern }) => pattern.test(text))
+    .map(({ reason }) => reason);
+  return !found.includes('tool-name') && namesTool(text, toolNames)
+    ? [...found, 'tool-name']
+    : found;
+};
+
 /** Observe internal wording without making delivery depend on the warning. */
 export const observeOutgoing = (
   chat: Outgoing,
@@ -49,13 +64,7 @@ export const observeOutgoing = (
   toolNames: () => Iterable<string>
 ): Outgoing => {
   const warn = async (text: string) => {
-    const found = internalWording
-      .filter(({ pattern }) => pattern.test(text))
-      .map(({ reason }) => reason);
-    const reasons =
-      !found.includes('tool-name') && namesTool(text, toolNames())
-        ? [...found, 'tool-name']
-        : found;
+    const reasons = internalWordingIn(text, toolNames());
     if (reasons.length === 0) return;
     // Keep only categories: messages can contain private information. This
     // is advisory because a heuristic must not suppress someone's reply.
@@ -76,5 +85,46 @@ export const observeOutgoing = (
       await warn(text);
       return chat.dm(userId, text);
     },
+  };
+};
+
+/** A message's reference in a session's effects: its channel and id. */
+const refOf = ({ channelId, messageId }: Posted): string =>
+  `${channelId}/${messageId}`;
+
+const postedOf = (ref: string): Posted => {
+  const [channelId = '', messageId = ''] = ref.split('/');
+  return { channelId, messageId };
+};
+
+/**
+ * Every send recorded in the session of the run that made it: started before
+ * it goes out, committed with the message it made. A run resumed after a
+ * crash is told from these what its cut-off sends came to.
+ */
+export const recordOutgoing = (chat: Outgoing, effects: Effects): Outgoing => {
+  const recorded = (
+    effect: string,
+    target: string,
+    send: () => Promise<Posted>
+  ) =>
+    effects.run({
+      effect,
+      target,
+      act: async () => {
+        const made = await send();
+        return { made, ref: refOf(made) };
+      },
+      again: postedOf,
+    });
+  return {
+    send: (channelId, text) =>
+      recorded('chat.send', channelId, () => chat.send(channelId, text)),
+    reply: (channelId, root, text) =>
+      recorded('chat.reply', `${channelId}/${root}`, () =>
+        chat.reply(channelId, root, text)
+      ),
+    dm: (userId, text) =>
+      recorded('chat.dm', userId, () => chat.dm(userId, text)),
   };
 };

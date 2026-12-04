@@ -1,4 +1,5 @@
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
+import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
@@ -88,12 +89,12 @@ type UserInfoResult = {
   data: UserInfoData | undefined;
 };
 
-/** Copies `text`, confirming either way; rejects when nothing was copied. */
-async function copyLink(text: string, copied: string, failed: string) {
-  if (await writeClipboardData({ 'text/plain': text })) {
-    toast.success(copied);
-    return;
-  }
+/**
+ * Copies `text`; rejects, reporting why, when nothing was copied. The copy
+ * button confirms success in place.
+ */
+async function copyLink(text: string, failed: string) {
+  if (await writeClipboardData({ 'text/plain': text })) return;
   toast.failure(failed);
   throw new Error(failed);
 }
@@ -322,8 +323,10 @@ export function createAppOnboardingContext(): OnboardingContext {
       await adopt({ name: team.name, ownerId: team.owner_id });
     },
     joinTeam: async (inviteId) => {
+      if (!(await confirmJoiningTeam())) return false;
       await joinTeam.mutateAsync({ teamInviteId: inviteId });
       await onboardingTeams().replace();
+      return true;
     },
     copyTeamInviteLink: async () => {
       const url = linkUrl(teamInviteLinkToken());
@@ -336,10 +339,7 @@ export function createAppOnboardingContext(): OnboardingContext {
           toast.failure("Couldn't get your team's invite link");
         throw error;
       }
-      if (await copied) {
-        toast.success('Invite link copied');
-        return;
-      }
+      if (await copied) return;
       toast.failure('Could not copy invite link');
       throw new Error('Could not copy invite link');
     },
@@ -357,7 +357,6 @@ export function createAppOnboardingContext(): OnboardingContext {
       }
       await copyLink(
         `${getWebOrigin()}/app/signup?referral_code=${code}`,
-        'Referral link copied',
         'Failed to copy link'
       );
     },

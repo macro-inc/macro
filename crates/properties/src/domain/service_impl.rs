@@ -686,6 +686,28 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
+    #[tracing::instrument(skip(self, access, property_ids), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type(), property_count = property_ids.len()), err)]
+    async fn get_property_values(
+        &self,
+        access: &ViewReceipt,
+        property_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
+        if property_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let subject = self.resolve_subject(access).await?;
+        Ok(self
+            .repository
+            .get_entity_property_values(
+                access.entity_id(),
+                subject.storage_entity_type,
+                property_ids,
+            )
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
     #[tracing::instrument(skip(self, access), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type(), property_key = ?property_key))]
     async fn get_system_property_value(
         &self,
@@ -766,6 +788,11 @@ where
                 tracing::debug!("no value provided, attaching property without value");
                 None
             }
+        };
+
+        let writer_zone = match &value {
+            Some(SetPropertyValue::Date { time_zone, .. }) => *time_zone,
+            _ => None,
         };
 
         // Validate property options at service layer (before upserting)
@@ -856,6 +883,7 @@ where
                 property_definition_id,
                 property_value,
                 source.as_ref(),
+                writer_zone,
             )
             .await?;
 

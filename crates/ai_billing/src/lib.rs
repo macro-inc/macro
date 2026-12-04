@@ -57,10 +57,11 @@ pub mod outbound;
 
 pub use ai_usage::{AiFeature, AiUsageEnforcement};
 pub use domain::{
-    AdmissionFuture, AiAdmissionError, AiAdmissionService, AiPricing, AiUsageBilling,
-    AllowanceDecision, AutoReloadSnapshot, AutoReloadThresholds, BillingAdmissionService,
-    BillingError, BillingPeriod, BillingService, BillingSettings, CREDIT_PACKS_CENTS,
-    CreditPurchaseSnapshot, CreditPurchaseStatus, DenyReason, DisabledAiAdmissionService,
-    Entitlement, FALLBACK_TOKEN_PRICES, IncludedAllowanceCents, OverageMarkupPercent, PayerScope,
-    PlanAllowances, PlanTier, PricingError, TokenPrices, UsageSnapshot, UserPlan, cost_cents,
+    AdmissionFuture, AiAdmissionError, AiAdmissionService, AiPricing, AiStanding, AiStandingReader,
+    AiUsageBilling, AllowanceDecision, AutoReloadSnapshot, AutoReloadThresholds,
+    BillingAdmissionService, BillingError, BillingPeriod, BillingService, BillingSettings,
+    CREDIT_PACKS_CENTS, CreditPurchaseSnapshot, CreditPurchaseStatus, DenyReason,
+    DisabledAiAdmissionService, Entitlement, FALLBACK_TOKEN_PRICES, IncludedAllowanceCents,
+    MeteredStanding, OverageMarkupPercent, PayerScope, PlanAllowances, PlanTier, PricingError,
+    StandingFuture, TokenPrices, UsageSnapshot, UserPlan, cost_cents,
 };

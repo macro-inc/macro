@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::models::RepoToken;
+use crate::domain::profile::ProfileChange;
 use crate::domain::template::PersonaSeed;
 use crate::domain::voice::VoiceConfig;
 
@@ -36,6 +37,18 @@ pub struct SetVoiceRequest {
     pub team_id: Uuid,
     /// The new `config/voice.json`.
     pub voice: VoiceConfig,
+}
+
+/// Commit a team admin's rename or job description change to the agent's
+/// repo.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetProfileRequest {
+    /// The agent's team, already authorized by the caller.
+    pub team_id: Uuid,
+    /// What changes.
+    #[serde(flatten)]
+    pub change: ProfileChange,
 }
 
 /// Recover a missing repo with the credential saved in its computer persona.
@@ -108,4 +121,20 @@ impl std::fmt::Debug for CloneTokenResponse {
             .field("expires_in_seconds", &self.expires_in_seconds)
             .finish_non_exhaustive()
     }
+}
+
+/// How many agents a listing returns.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnansweredQuery {
+    /// At most this many.
+    pub limit: u32,
+}
+
+/// A list of agents.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsResponse {
+    /// The agents' Macro users.
+    pub agents: Vec<MacroUserIdStr<'static>>,
 }

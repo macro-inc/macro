@@ -5,9 +5,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, CreateMailbox, MailMessage, MessageList, MessagePage, OutgoingMessage,
-    ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage, SendReservation,
-    SentMessage,
+    AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
+    MailboxAddress, MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox,
+    ProviderMailboxId, ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox,
+    QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord,
+    SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -26,9 +28,13 @@ pub enum ProviderError {
     /// The thing named does not exist.
     #[error("not found at the provider")]
     NotFound,
-    /// The provider refused the request as invalid, or its account is full.
+    /// The provider refused the request as invalid.
     #[error("provider rejected the request")]
     Rejected,
+    /// The provider account has no mailbox left: creating one is refused
+    /// until a mailbox is deleted or the plan grows.
+    #[error("provider mailbox limit reached")]
+    MailboxLimit,
     /// The provider could not be reached, throttled, or failed; the outcome
     /// is unknown and the same request may be retried.
     #[error("provider unavailable")]
@@ -102,7 +108,7 @@ pub trait AgentDirectory: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
 }
 
-/// Mailbox rows and the daily send count.
+/// Mailbox rows, the send counts, and the queue of sends past the caps.
 pub trait AgentMailboxRepository: Send + Sync + 'static {
     /// The error type.
     type Err: std::error::Error + Send + Sync + 'static;
@@ -146,16 +152,178 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         provider_mailbox: Option<&ProviderMailboxId>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Count a send under its key against `per_day` sends in the 24 hours
-    /// before `now`. A key counted within those 24 hours proceeds without
-    /// counting again; one counted before them has expired.
+    /// Index a message in the agent's mailbox with no wake: one it sent, or
+    /// one a walk read from the provider's listing. Refreshes an indexed
+    /// message's content, never its wake. `send_key` is the provider key a
+    /// send went out under, so a retry with it finds the message.
+    fn index_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        message: &IndexedMessage,
+        send_key: Option<Uuid>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// A page of the agent's indexed messages, newest first, after `after`;
+    /// without bodies.
+    fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<IndexedMessage>, Self::Err>> + Send;
+
+    /// One of the agent's indexed messages, with its body.
+    fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<Option<IndexedMessage>, Self::Err>> + Send;
+
+    /// Claim the next ready mailbox whose provider listing was never walked
+    /// into the index, holding it from other walkers for `lease`. `None`
+    /// when none is due.
+    fn claim_unwalked(
+        &self,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Option<MailboxWalk>, Self::Err>> + Send;
+
+    /// Record that the mailbox was walked once (even cut short at its page
+    /// limit, or gone at the provider), so it is never walked again.
+    fn record_walked(
+        &self,
+        walk: &MailboxWalk,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The agent's received mail that the screen let wake it, recorded after
+    /// the event `after` (from the start when `None`), oldest first.
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<WakeArrival>, Self::Err>> + Send;
+
+    /// Claim up to `limit` seated agent teammates whose mailbox is not
+    /// ready and whose retry is due (or never tried), holding each from other
+    /// replicas for `lease`.
+    fn claim_provisioning(
+        &self,
+        limit: u8,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+
+    /// Record a failed attempt to make the agent's mailbox, putting its next
+    /// attempt off: twice as long each time, from 30 seconds to an hour.
+    fn record_provision_failure(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        failure: ProvisionFailure,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Forget the agent's failed attempts: its mailbox is made.
+    fn clear_provisioning(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The agent's last failed attempt, if its mailbox is not made yet.
+    fn provision_attempt(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ProvisionAttempt>, Self::Err>> + Send;
+
+    /// Up to `limit` agents with a mailbox row who are no longer seated
+    /// agent teammates: their mailbox is to be released.
+    fn unseated(
+        &self,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+
+    /// Every provider mailbox this environment records, with its agent.
+    fn recorded_mailboxes(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, Self::Err>> + Send;
+
+    /// Count a send under its key against `limits` in the hour and the 24
+    /// hours before `now`. A key counted within those 24 hours proceeds
+    /// without counting again; one counted before them has expired.
     fn reserve_send(
         &self,
         agent: &MacroUserIdStr<'_>,
         idempotency_key: Uuid,
-        per_day: u32,
+        limits: SendLimits,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<SendReservation, Self::Err>> + Send;
+
+    /// The send already made under this provider key, queued, sent or failed.
+    fn send_by_key(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        send_key: Uuid,
+    ) -> impl Future<Output = Result<Option<SendRecord>, Self::Err>> + Send;
+
+    /// Queue a send, unless `queue_limit` sends are queued already (`None`).
+    /// A send already made under its key is returned as it stands.
+    fn queue_send(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        entry: &QueueEntry,
+        queue_limit: u32,
+    ) -> impl Future<Output = Result<Option<SendRecord>, Self::Err>> + Send;
+
+    /// Take up to `limit` queued sends that are due, and sends whose earlier
+    /// claim's lease ran out, marking each `sending` and holding it for
+    /// `lease` so no other replica sends it meanwhile.
+    fn claim_due_sends(
+        &self,
+        limit: u16,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Vec<DueSend>, Self::Err>> + Send;
+
+    /// Record a claimed send as sent: it takes the provider's id, and `at`
+    /// becomes `sent_at`. False when it is no longer `sending` (another
+    /// relay, which took it after this one's lease ran out, recorded it).
+    fn mark_queued_sent(
+        &self,
+        due: &DueSend,
+        sent: &SentMessage,
+        sent_at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Put a claimed send back in the queue until `send_at`, with
+    /// `attempts` failed so far.
+    fn reschedule_queued(
+        &self,
+        due: &DueSend,
+        send_at: DateTime<Utc>,
+        attempts: u32,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Mark a claimed send failed for good.
+    fn fail_queued(
+        &self,
+        due: &DueSend,
+        failure: SendFailure,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Delete the agent's queued send, unless the relay is sending it.
+    fn cancel_queued(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        queued: &ProviderMessageId,
+    ) -> impl Future<Output = Result<CancelQueued, Self::Err>> + Send;
+
+    /// The agent's sends counted against `limits` in the hour and the 24
+    /// hours before `now`, and its queue against `queue_limit`.
+    fn send_caps(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        limits: SendLimits,
+        queue_limit: u32,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<SendCaps, Self::Err>> + Send;
 }
 
 /// Whether agent teammates are on for an agent: `enable-agent-teammates` as
@@ -163,4 +331,91 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
 pub trait TeammatesRollout: Send + Sync + 'static {
     /// Whether `agent` may use its mailbox now.
     fn enabled(&self, agent: &MacroUserIdStr<'_>) -> impl Future<Output = bool> + Send;
+}
+
+/// The arrivals outbox: one row per received message, written when a
+/// provider delivery is accepted, and relayed (event, then wake) afterwards.
+pub trait ArrivalOutbox: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The ready mailbox with this provider mailbox, if any.
+    fn mailbox_by_provider(
+        &self,
+        mailbox: &ProviderMailboxId,
+    ) -> impl Future<Output = Result<Option<AgentMailbox>, Self::Err>> + Send;
+
+    /// Index a received message with its wake, once. False when the webhook
+    /// already recorded it; a message only walked before gets its wake.
+    fn record_received(
+        &self,
+        mail: &ReceivedMail,
+        message: &IndexedMessage,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Take up to `limit` received messages still to relay, holding each
+    /// for `lease` so no other replica relays it meanwhile.
+    fn claim_due(
+        &self,
+        limit: u16,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Vec<ReceivedMail>, Self::Err>> + Send;
+
+    /// Record that `mail.received` went out for it.
+    fn mark_published(
+        &self,
+        mail: &ReceivedMail,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Mark a received message relayed.
+    fn mark_relayed(
+        &self,
+        mail: &ReceivedMail,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Put a failed relay off, longer after each failure.
+    fn defer(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
+/// Publishes the `mail.received` event to the agent.
+pub trait MailEvents: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Publish one received message, under its event id.
+    fn received(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
+/// Wakes an agent teammate's computer if it is hibernated. Never waits for
+/// the agent to connect.
+pub trait AgentWakes: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Wake the agent's computer for received mail.
+    fn wake(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
+/// The provider account's mailboxes, for operators.
+pub trait MailboxInventory: Send + Sync + 'static {
+    /// Every mailbox the provider account holds, all environments' alike.
+    fn mailboxes(&self)
+    -> impl Future<Output = Result<Vec<ProviderMailbox>, ProviderError>> + Send;
+}
+
+/// The addresses of agents' mailboxes, for showing an agent teammate's email
+/// beside its name.
+pub trait MailboxAddresses: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The address of each of `agents`' ready mailboxes. An agent whose
+    /// mailbox is not made yet, or not ready, is left out.
+    fn ready_addresses(
+        &self,
+        agents: &[MacroUserIdStr<'_>],
+    ) -> impl Future<Output = Result<Vec<MailboxAddress>, Self::Err>> + Send;
 }

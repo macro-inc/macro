@@ -6,8 +6,10 @@
 
 mod config;
 
+use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
 use agent_trigger::domain::context::{DiscussionReader, PeopleDirectory};
+use agent_trigger::domain::fanout::{FanoutGuard, MAX_FANOUT_DEPTH};
 use agent_trigger::domain::processing::process_message_event;
 use agent_trigger::domain::project_assignment::ProjectAssignmentService;
 use agent_trigger::domain::service::AgentTriggerService;
@@ -261,6 +263,16 @@ async fn run() -> anyhow::Result<()> {
         )),
         SilentAssignmentNotifications,
     );
+    let fanout = FanoutGuard::new(
+        std::sync::Arc::new(agent_correlation::outbound::PgCorrelationRepository(
+            pool.clone(),
+        )),
+        PgAgentSessionRepo::new(
+            pool.clone(),
+            OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone()))),
+        ),
+        MAX_FANOUT_DEPTH,
+    );
     let messages = messages::domain::service::MessageService::new(
         PgMessageRepository::new(pool),
         messages::domain::effects::MessageEffects::new(
@@ -281,6 +293,7 @@ async fn run() -> anyhow::Result<()> {
             channel_types,
             discussions,
             people,
+            fanout,
         },
         &messages,
         &task_context,
@@ -290,10 +303,12 @@ async fn run() -> anyhow::Result<()> {
 }
 
 /// What the trigger reads beside the post to describe the agents it calls.
-struct ContextReaders<Discussions, People> {
+struct ContextReaders<Discussions, People, Lineage> {
     channel_types: ChannelTypes,
     discussions: Discussions,
     people: People,
+    /// Attributes and depth-limits the sessions agents open.
+    fanout: FanoutGuard<Lineage>,
 }
 
 /// Read the trigger topic until shutdown, evaluating every committed post.
@@ -301,7 +316,7 @@ async fn consume<Events: TriggerEvents>(
     consumer: KafkaConsumerAdapter<AgentTriggerConsumerGroup, ()>,
     trigger: &Trigger,
     publisher: &Publisher,
-    readers: &ContextReaders<impl DiscussionReader, impl PeopleDirectory>,
+    readers: &ContextReaders<impl DiscussionReader, impl PeopleDirectory, impl SessionLineageRepo>,
     messages: &dyn MessageCommands,
     task_context: &impl TaskAssignmentContext,
     project_assignments: &ProjectAssignmentService<
@@ -361,10 +376,10 @@ async fn consume<Events: TriggerEvents>(
                         process_message_event(trigger, publisher, &readers.channel_types, &readers.discussions, posted).await?;
                     }
                     if let Some(assignment) = &decoded.assignment {
-                        process_task_assignment(trigger, publisher, messages, task_context, &readers.people, assignment).await?;
+                        process_task_assignment(trigger, publisher, messages, task_context, &readers.people, &readers.fanout, assignment).await?;
                     }
                     if let Some(added) = &decoded.project_task {
-                        project_assignments.process(added).await?;
+                        project_assignments.process(added, &readers.fanout).await?;
                     }
                     commit_message(&consumer, kafka_message)?;
                     Ok(())

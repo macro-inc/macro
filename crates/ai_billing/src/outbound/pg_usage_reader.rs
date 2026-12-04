@@ -1,4 +1,5 @@
-//! Reads prospectively counted AI usage from `ai_usage` at provider cost.
+//! Reads AI usage from `ai_usage` at provider cost: counted usage for
+//! billing, and every row for showing what an account spends.
 
 #[cfg(test)]
 mod test;
@@ -7,7 +8,8 @@ use crate::domain::plan_change::{
     PlanChange, PlanUsageSegment, RecordedPlanChange, meter_plan_usage,
 };
 use crate::domain::{
-    BillingError, BillingPeriod, FALLBACK_TOKEN_PRICES, PlanTier, Result, SeatUsage, UsageReader,
+    BillingError, BillingPeriod, DailyUsageCost, DailyUsageCostReader, FALLBACK_TOKEN_PRICES,
+    PlanTier, Result, SeatUsage, UsageReader, cost_cents,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
@@ -107,6 +109,43 @@ impl UsageReader for PgUsageReader {
             });
         }
         Ok(result)
+    }
+}
+
+impl DailyUsageCostReader for PgUsageReader {
+    #[tracing::instrument(
+        name = "ai_billing.daily_usage_cost",
+        skip_all,
+        fields(days = tracing::field::Empty),
+        err
+    )]
+    async fn daily_usage_cost_cents(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+    ) -> Result<Vec<DailyUsageCost>> {
+        let rows = sqlx::query_file!(
+            "src/outbound/pg_usage_reader/daily_cost.sql",
+            agent.as_ref(),
+            period.start,
+            period.end,
+            FALLBACK_TOKEN_PRICES.input,
+            FALLBACK_TOKEN_PRICES.output,
+            FALLBACK_TOKEN_PRICES.cache_read,
+            FALLBACK_TOKEN_PRICES.cache_write,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| BillingError::Storage(e.into()))?;
+        tracing::Span::current().record("days", rows.len());
+        Ok(rows
+            .into_iter()
+            .map(|row| DailyUsageCost {
+                day: row.day,
+                cost_cents: cost_cents(row.usd),
+                counted_cost_cents: cost_cents(row.counted_usd),
+            })
+            .collect())
     }
 }
 

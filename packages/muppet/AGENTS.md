@@ -25,7 +25,9 @@ fails isn't run.
   of typed functions, and how scripts run (in the agent's process, or each in
   its own with `inSubprocess`).
 - `utilities/scripts/index.ts`: the type checker and loader for
-  scripts.
+  scripts; checking a script apart from running it (`scriptCheck`,
+  `sourceHash`); and a checker served on another thread
+  (`serveChecker`, `checkerClient`).
 - `utilities/greeting/index.ts`: a new agent's first hello, and the model
   for a utility that is a behavior with every port injected.
 - `examples/`: two small agents that run without credentials.
@@ -34,7 +36,8 @@ fails isn't run.
 
 - Owns: the behavior, event, hook, capability and runtime mechanisms; the
   Claude Code agent; utilities any agent can use (schedules, jobs,
-  credentials, browser (a running Chromium's tab over CDP), Macro chat, failures, time,
+  credentials, browser (a running Chromium's tab over CDP), Macro chat, failures,
+  telemetry (the agent's own recent spans, kept in memory), time,
   greeting (a new agent's first hello to its owner, from the agent's own prompt file)).
 - Not here: any particular agent's prompts, memory or product logic →
   the agent's own repository, started from `../starter-agent`, running the
@@ -80,7 +83,7 @@ in `packages/sdk`:
   (names only, for a script's own process). `sopsCredentials` is deprecated
   and unused, kept only because the API never loses a name; it goes at
   muppet's next major.
-- The Claude Code tools are `RunCapabilityScript` and `DescribeCapabilities`
+- The code-mode tools are `RunCapabilityScript` and `DescribeCapabilities`
   (`agents/code-tools.ts`): never Macro's own MCP tool names (`ExecuteCode`,
   `DescribeCodeTools`, `ReadCodeDocs`), which an agent may also be given. An
   agent passes both sets to the greeting's `unsayable` as its own words.

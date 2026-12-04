@@ -533,6 +533,13 @@ impl OutlookCalendarRepository for PgCalendarRepository {
             .map_err(report)?
             .rows_affected()
                 > 0;
+            // Calendar caches refetch a calendar only when the log names it.
+            if providers_changed {
+                log.record(
+                    lease.binding.link_id,
+                    CalendarChangeOp::UpsertCalendar(c.id),
+                );
+            }
             change.changed |= calendar_changed || providers_changed;
             // Only the sync's schedule and sync health read it, so no viewer
             // refreshes.
@@ -578,6 +585,15 @@ impl OutlookCalendarRepository for PgCalendarRepository {
             WHERE account_id=$1 AND NOT(provider_calendar_id=ANY($2::text[])) AND NOT is_deleted RETURNING id"#,lease.account_id,&observed).fetch_all(&mut *tx).await.map_err(report)?;
         change.changed |= !removed.is_empty();
         for c in removed {
+            tracing::info!(
+                account_id = %lease.account_id,
+                calendar_id = %c.id,
+                "an Outlook calendar left its mailbox"
+            );
+            log.record(
+                lease.binding.link_id,
+                CalendarChangeOp::DeleteCalendar(c.id),
+            );
             retire_sources(&mut tx, &mut log, c.id, &[]).await?;
             rescan_for_verification(&mut tx, lease.account_id, c.id, true).await?;
         }

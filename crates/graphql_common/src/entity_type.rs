@@ -35,6 +35,10 @@ pub enum GraphqlSoupEntityType {
     AgentSession,
     /// Row of a Macro database table.
     DatabaseRow,
+    /// Macro database: a collection of user-defined tables.
+    Database,
+    /// Macro form: a questionnaire answered into a database table.
+    Form,
     /// A paired runtime, listed only by attention feeds.
     Harness,
     /// A team, listed only by attention feeds.
@@ -128,6 +132,8 @@ impl GraphqlSoupEntityType {
             EntityType::AgentSession => Self::AgentSession,
             EntityType::Initiative => Self::Initiative,
             EntityType::DatabaseRow => Self::DatabaseRow,
+            EntityType::Database => Self::Database,
+            EntityType::Form => Self::Form,
             EntityType::Harness => Self::Harness,
             EntityType::Team => Self::Team,
             EntityType::User
@@ -136,9 +142,7 @@ impl GraphqlSoupEntityType {
             | EntityType::Skill
             | EntityType::ScheduledAction
             | EntityType::CrmPipeline
-            | EntityType::Database
-            | EntityType::ExternalChat
-            | EntityType::Form => return None,
+            | EntityType::ExternalChat => return None,
         })
     }
 
@@ -160,6 +164,8 @@ impl GraphqlSoupEntityType {
             Self::AgentSession => EntityType::AgentSession,
             Self::Initiative => EntityType::Initiative,
             Self::DatabaseRow => EntityType::DatabaseRow,
+            Self::Database => EntityType::Database,
+            Self::Form => EntityType::Form,
             Self::Harness => EntityType::Harness,
             Self::Team => EntityType::Team,
             Self::OutsideSoup => {

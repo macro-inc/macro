@@ -64,6 +64,14 @@ flexible admin query API.
   `for_agent_session`, which stamps the session on any event that names
   none. A service that keeps the recorder it was built with (image
   generation) gets no stamp and must carry the session in its request.
+- `UsageContext::with_agent_user` keeps the agent teammate that made a call
+  billed to its creator (`user_id`) in `agent_user_id`, so each call says
+  which agent made it while its creator's allowance, credits and overage
+  pay for it. The tracking
+  journal (`TrackedInvocation.user`) stays the agent that made the call: it
+  attributes, it never funds. `count_usage` says only whether a call counts
+  against an allowance (enforcement on, a billable feature, not the system
+  user, no bot's own key), never what it cost.
 - `UsageContext::with_routine` stores the routine a call was made for
   (`routine_id`, `routine_root_id`: the parent of a sub-routine) and the run
   and step (`routine_run_id`, `routine_step`). A condition check shares its

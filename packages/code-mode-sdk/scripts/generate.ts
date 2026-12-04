@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderSdkDocs } from '@macro-inc/sdk-docs/render';
-import ts from 'typescript';
+import ts from 'typescript6';
 import { entityDirectories } from './catalog';
 import { packageEntityDocs, readMarkdownPages } from './typedoc';
 
@@ -96,6 +96,7 @@ const postReads = new Set([
   'auth.getUserNames',
   'auth.getUserNamesWithEmail',
   'cognition.decisions',
+  'cognition.decisionsBatch',
   'cognition.getBatchPreview',
   'cognition.getChatHistoryBatchMessagesHandler',
   'cognition.getUsageHandler',
@@ -128,6 +129,7 @@ const postReads = new Set([
 ]);
 const labels: Record<string, string> = {
   'cognition.decisions': 'Classify content',
+  'cognition.decisionsBatch': 'Classify content',
   'cognition.structuredCompletion': 'Generate structured content',
   'scheduled-action.checkScheduledAction': 'Check routine',
   'storage.postItemsSoupAst': 'Browse workspace',

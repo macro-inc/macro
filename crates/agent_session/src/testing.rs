@@ -315,6 +315,7 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
             acp_session_id: None,
             external: None,
             status: SessionStatus::default(),
+            runtime_credential_stale: false,
             created_at: now,
             modified_at: now,
             source: params.purpose.source(),
@@ -527,6 +528,26 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
         hashes.retain(|_, session| *session != id);
         hashes.insert(hash.to_owned(), id);
         Ok(())
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.get(id).await?;
+        Ok(self
+            .egress_token_hashes
+            .lock()
+            .expect("token store poisoned")
+            .iter()
+            .find_map(|(hash, session)| (*session == id).then(|| hash.clone())))
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        let mut sessions = self.sessions.lock().expect("session store poisoned");
+        let Some(session) = sessions.get_mut(&id) else {
+            return Ok(false);
+        };
+        let changed = session.runtime_credential_stale != stale;
+        session.runtime_credential_stale = stale;
+        Ok(changed)
     }
 
     async fn set_turn_prompter(&self, id: AgentSessionId, prompter: &TurnPrompter) -> Result<()> {
@@ -1050,6 +1071,28 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
         self.create_projected(log, None, None, None).await
     }
 
+    // Check, then append: not atomic like the Postgres repo, which is enough
+    // for sequential tests but would let a concurrent one race through.
+    async fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: agent_fold::domain::model::TurnState,
+        folded_through: Option<macro_uuid::Uuid>,
+    ) -> Result<Option<StoredAgentSessionLog>> {
+        let latest = self
+            .logs
+            .lock()
+            .expect("in-memory log store is not poisoned")
+            .get(&log.agent_session_id)
+            .and_then(|rows| rows.last().map(|row| row.id));
+        if latest != folded_through {
+            return Ok(None);
+        }
+        self.create_projected(log, None, None, Some(turn_state))
+            .await
+            .map(Some)
+    }
+
     async fn participants(
         &self,
         agent_session_id: AgentSessionId,
@@ -1271,6 +1314,7 @@ pub fn test_agent_session(id: AgentSessionId) -> AgentSession {
         acp_session_id: None,
         external: None,
         status: SessionStatus::NoMessages,
+        runtime_credential_stale: false,
         created_at: now,
         modified_at: now,
         source: SessionSource::User,
@@ -1290,6 +1334,7 @@ pub fn test_agent_session(id: AgentSessionId) -> AgentSession {
 pub struct RecordingRealtime {
     published: Arc<Mutex<Vec<LogAppended>>>,
     updated: Arc<Mutex<Vec<AgentSessionId>>>,
+    turn_updated: Arc<Mutex<Vec<AgentSessionId>>>,
     down: bool,
 }
 
@@ -1306,13 +1351,20 @@ impl RecordingRealtime {
         Self {
             published: Arc::default(),
             updated: Arc::default(),
+            turn_updated: Arc::default(),
             down: true,
         }
     }
 
-    /// Sessions whose persisted metadata changed.
+    /// Sessions whose persisted metadata changed, viewers told to refetch
+    /// the log too.
     pub fn updated(&self) -> Vec<AgentSessionId> {
         self.updated.lock().unwrap().clone()
+    }
+
+    /// Sessions whose turn started or ended, the log left to live frames.
+    pub fn turn_updated(&self) -> Vec<AgentSessionId> {
+        self.turn_updated.lock().unwrap().clone()
     }
 
     /// Everything published, in order.
@@ -1334,6 +1386,17 @@ impl AgentSessionRealtime for RecordingRealtime {
             return Err(rootcause::report!("the connection gateway is down"));
         }
         self.updated.lock().unwrap().push(session);
+        Ok(())
+    }
+
+    async fn publish_turn_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> std::result::Result<(), rootcause::Report> {
+        if self.down {
+            return Err(rootcause::report!("the connection gateway is down"));
+        }
+        self.turn_updated.lock().unwrap().push(session);
         Ok(())
     }
 

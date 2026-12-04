@@ -52,6 +52,7 @@ import type {
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
+  MailboxRemovalSource,
   PersonalViewsSource,
   PropertyCommands,
   TeamConfigSource,
@@ -61,6 +62,7 @@ import type {
 import type { EmailPolicySource } from './email-policy';
 import type {
   AddToPipelineSource,
+  LastPipeline,
   PipelineEditor,
   PipelineEntriesView,
   PipelineSharing,
@@ -68,12 +70,21 @@ import type {
   PipelineTransfer,
 } from './pipelines';
 
+/** The record a Share sends, as its message names it. */
+export type CrmShareRecord = {
+  type: 'company' | 'contact';
+  id: string;
+  name: string;
+};
+
 export type CrmContext = {
   /** Admitted record data; pending/error stay gated. Pipeline grants are separate. */
   canAccess: Accessor<boolean>;
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(): EmailPolicySource;
+  /** Removing what only one mailbox added, and the CRM Trash. */
+  createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */
   connectMailbox(): void;
   /** Owner-scoped email reference, available independently of CRM viewing access. */
@@ -90,6 +101,7 @@ export type CrmContext = {
     update: CrmMutation<EmailPrivacyChange, EmailPrivacy>;
   };
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
+  createLastPipeline(): LastPipeline;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
   /**
@@ -112,11 +124,11 @@ export type CrmContext = {
   createContactPhoto?(email: string): Accessor<string | undefined>;
   contactInitials(name: string | null | undefined, email: string): string;
   userEmail(id: string): string;
+  /** Copy links resolve to whether they copied; failures toast. */
   copyViewLink(
-    config: import('../core/saved-view').CrmViewConfig,
-    options?: { silent?: boolean }
+    config: import('../core/saved-view').CrmViewConfig
   ): Promise<boolean>;
-  copyPipelineLink(pipelineId: string): void;
+  copyPipelineLink(pipelineId: string): Promise<boolean>;
   copyRecordLink(target: {
     type: 'company' | 'contact';
     id: string;
@@ -137,15 +149,18 @@ export type CrmContext = {
   listsEnabled(): Accessor<boolean>;
 
   feedback: { success(message: string): void; failure(message: string): void };
+  /** `pageSize` threads a page; a preview asks for only what it shows. */
   createCompanyEmails(
     domains: Accessor<string[]>,
     scope: Accessor<CrmEmailScope>,
-    signal: Accessor<CrmEmailSignal>
+    signal: Accessor<CrmEmailSignal>,
+    pageSize?: number
   ): ItemListSource;
   createContactEmails(
     emails: Accessor<string[]>,
     scope: Accessor<CrmEmailScope>,
-    signal: Accessor<CrmEmailSignal>
+    signal: Accessor<CrmEmailSignal>,
+    pageSize?: number
   ): ItemListSource;
   /** Paged CRM-wide activity, limited to associated records. */
   createActivity(
@@ -153,7 +168,16 @@ export type CrmContext = {
     options?: Accessor<CrmActivityViewState>
   ): ItemListSource;
   openCreateItem(kind: 'notes' | 'calls'): void;
-  openEmailComposer(recipient?: string): void;
+  /** Opens a new email split; several recipients are the To line. */
+  openEmailComposer(recipient?: string | readonly string[]): void;
+  /** The record's Share button, which sends it to a channel or a DM. */
+  ShareRecord: Component<{ record: CrmShareRecord }>;
+  /** Opens an agent split with this company or contact attached. */
+  openRecordChat(record: {
+    type: 'company' | 'contact';
+    id: string;
+    name: string;
+  }): void;
   createActivityState(
     tab: CrmActivityTab
   ): readonly [
@@ -323,6 +347,11 @@ export type CrmContext = {
   >;
   editContactCompany(): CrmMutation<
     { contact: CrmContact; companyId: string | null },
+    CrmContact
+  >;
+  /** Null removes the link. */
+  editContactLinkedin(): CrmMutation<
+    { contactId: string; url: string | null },
     CrmContact
   >;
   editCompanyDomain(): CrmMutation<{

@@ -107,6 +107,7 @@ impl GraphqlPropertyMatchValue {
                             async_graphql::Error::new(format!("invalid dateRange.end: {err}"))
                         })?
                         .map(|value| value.with_timezone(&chrono::Utc)),
+                    whole_days_in: None,
                 })
             }
         })

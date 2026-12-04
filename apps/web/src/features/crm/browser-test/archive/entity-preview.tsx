@@ -114,6 +114,9 @@ export const isTaskEntity = (entity: { type: string }) =>
 export const isCrmCompanyEntity = (entity: { type: string }) =>
   entity.type === 'crm_company';
 
+export const isCrmContactEntity = (entity: { type: string }) =>
+  entity.type === 'crm_contact';
+
 Object.assign(window, {
   emailPickerFixture: {
     holdNext() {

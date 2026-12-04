@@ -4,11 +4,14 @@
 use super::models::{
     Error, ItemId, ItemKind, LoginUrl, Permission, Record, SecretString, SecretValues, TeamId,
 };
+use agent_wake::WakeId;
 use chrono::{DateTime, Utc};
+use credential::CredentialUse;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+pub mod credential;
 pub mod ports;
 pub mod service;
 pub(crate) mod totp;
@@ -31,20 +34,32 @@ pub struct DirectoryAgent {
     pub computer_live: bool,
 }
 
-/// Untrusted wake correlation: a UUIDv7 inside the accepted time window.
-/// It authorizes nothing and proves no session or process binding.
+/// Untrusted run correlation: the UUIDv7 an agent process mints at start and
+/// sends on credential fetches made outside a wake. Like a wake, it authorizes
+/// nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WakeId(pub Uuid);
+pub struct RunId(pub Uuid);
 
-/// An agent the directory currently admits to one team. Only the agent service
-/// constructs it, after flags and directory admission.
+/// Untrusted correlation of an agent action: the wake it ran in, or, for a
+/// credential fetch by a long-running process between wakes, its run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attribution {
+    /// `X-Macro-Agent-Session-Id`.
+    Wake(WakeId),
+    /// `X-Macro-Agent-Run-Id`.
+    Run(RunId),
+}
+
+/// An agent the directory currently admits to one team, with the untrusted
+/// correlation it was admitted with (a wake, unless stated). Only the agent
+/// service constructs it, after flags and directory admission.
 #[derive(Clone, Debug)]
-pub struct AdmittedAgent {
+pub struct AdmittedAgent<Attribution = WakeId> {
     pub(super) agent_user_id: MacroUserIdStr<'static>,
     pub(super) team: TeamId,
-    pub(super) wake: WakeId,
+    pub(super) attribution: Attribution,
 }
-impl AdmittedAgent {
+impl<Attribution: Copy> AdmittedAgent<Attribution> {
     /// Authenticated agent account.
     pub fn agent_user_id(&self) -> &MacroUserIdStr<'static> {
         &self.agent_user_id
@@ -53,9 +68,9 @@ impl AdmittedAgent {
     pub fn team(&self) -> TeamId {
         self.team
     }
-    /// Untrusted wake correlation recorded in audit and traces.
-    pub fn wake(&self) -> WakeId {
-        self.wake
+    /// Untrusted correlation recorded in audit and traces.
+    pub fn attribution(&self) -> Attribution {
+        self.attribution
     }
 }
 
@@ -284,13 +299,16 @@ fn present<'de, D: Deserializer<'de>>(
     Option::<LoginUrl>::deserialize(deserializer).map(Some)
 }
 
-/// Accepted disclosure intent. Typing is a later additive value.
+/// Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = PasswordAgentPurpose)]
 pub enum AgentPurpose {
     /// The capability places the value on the clipboard.
     Copy,
+    /// The agent's own process puts the value in one request header to an
+    /// MCP server the agent added; it never reaches the model or a script.
+    RequestHeader,
 }
 
 /// One-field disclosure request.
@@ -359,6 +377,10 @@ pub struct AgentCreateItem {
     pub url: Option<LoginUrl>,
     /// Typed values.
     pub secret: AgentCreateSecret,
+    /// Pins where and how the value may be sent as a credential. Optional: the
+    /// first credential fetch can pin it instead.
+    #[serde(default, rename = "use")]
+    pub credential_use: Option<CredentialUse>,
 }
 
 /// Agent item update.
@@ -376,6 +398,11 @@ pub struct AgentPatchItem {
     /// Display fields to replace.
     #[serde(default)]
     pub metadata_patch: Option<AgentEditableMetadata>,
+    /// Pins the credential use when the item has none; an item's pinned use is
+    /// fixed for agents, so a different one is `forbidden` and an equal one
+    /// changes nothing.
+    #[serde(default, rename = "use")]
+    pub credential_use: Option<CredentialUse>,
 }
 
 /// Verification-code seed setup for an item the agent created.
@@ -462,6 +489,8 @@ pub struct AgentSearchHit {
     pub url: Option<String>,
     /// Committed positive version.
     pub version: i32,
+    /// Pinned credential use; null until an agent pins it.
+    pub credential_use: Option<CredentialUse>,
     /// Current access.
     pub access: AgentItemAccess,
 }
@@ -654,6 +683,8 @@ pub enum AgentAction {
     AgentAccessDeny,
     /// Human revoked access.
     AgentAccessRevoke,
+    /// The runtime fetched a field for use as a credential.
+    AgentCredentialFetch,
 }
 
 /// Sanitized agent failures; payload-free except the typed retry hint.
@@ -704,6 +735,18 @@ pub enum AgentError {
     #[error("team vault is not provisioned")]
     /// The team's vault has not been set up; retrying cannot help.
     NotProvisioned,
+    #[error("team vault is being set up")]
+    /// Automatic setup of the team's vault is in progress; retry shortly.
+    SettingUp,
+    #[error("team vault setup failed")]
+    /// The team's vault exists with a configuration setup must not change.
+    SetupFailed,
+    #[error("team vault needs recovery")]
+    /// The team's vault existed and is now missing.
+    NeedsRecovery,
+    #[error("credential use required")]
+    /// The item has no pinned credential use and the fetch supplied none.
+    CredentialUseRequired,
 }
 impl From<Error> for AgentError {
     fn from(error: Error) -> Self {
@@ -715,6 +758,9 @@ impl From<Error> for AgentError {
             Error::Busy => Self::Busy,
             Error::Unavailable => Self::Unavailable,
             Error::NotProvisioned => Self::NotProvisioned,
+            Error::SettingUp => Self::SettingUp,
+            Error::SetupFailed => Self::SetupFailed,
+            Error::NeedsRecovery => Self::NeedsRecovery,
         }
     }
 }
@@ -841,6 +887,7 @@ pub(crate) fn hit(record: &Record, policy: &AgentPolicy) -> AgentSearchHit {
         kind: record.metadata.kind.clone(),
         url: record.metadata.url.clone().map(String::from),
         version: record.metadata.version,
+        credential_use: record.credential_use.clone(),
         access: policy.access(),
     }
 }

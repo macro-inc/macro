@@ -7,44 +7,66 @@ version = "0.1.0"
 [features]
 default = []
 inbound = [
+  "agent_mail_events/schema",
   "dep:axum",
+  "dep:hex",
+  "dep:hmac",
   "dep:macro_authorization",
+  "dep:serde_json",
+  "dep:sha2",
   "dep:utoipa",
   "macro_user_id/schema",
   "wire",
 ]
 wire = ["dep:serde", "uuid/serde"]
+# The operator tool that registers the provider's webhook.
+register-webhook = ["dep:clap", "dep:tokio", "inbound", "outbound"]
 outbound = [
   "dep:agent_credentials",
+  "dep:computer_wake_client",
   "dep:feature_flags",
   "dep:http",
+  "dep:macro_event_broker",
   "dep:macro_service_urls",
   "dep:macro_tower_layers",
   "dep:reqwest",
   "dep:serde",
+  "dep:serde_json",
   "dep:sqlx",
   "dep:urlencoding",
 ]
 
 [dependencies]
 agent_credentials = { path = "../agent_credentials", optional = true }
+agent_mail_events = { path = "../agent_mail_events" }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
+clap = { workspace = true, optional = true, features = ["derive", "env"] }
+computer_wake_client = { path = "../computer_wake_client", optional = true }
+email_utils = { path = "../email_utils" }
 email_validator = { path = "../email_validator" }
 feature_flags = { path = "../feature_flags", optional = true }
-lazy-regex = { workspace = true }
+hex = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
+lazy-regex = { workspace = true }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
+macro_event_broker = { path = "../macro_event_broker", optional = true }
 macro_service_urls = { path = "../macro_service_urls", optional = true }
 macro_tower_layers = { path = "../macro_tower_layers", optional = true }
 macro_user_id = { path = "../macro_user_id" }
+opentelemetry = { workspace = true, features = ["metrics", "trace"] }
 reqwest = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 unicode-normalization = { workspace = true }
 urlencoding = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true, features = ["chrono", "uuid"] }
@@ -59,9 +81,14 @@ macro_authorization = { path = "../macro_authorization", default-features = fals
 reqwest = { workspace = true, features = ["json"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
 model_user = { path = "../model_user" }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }
 urlencoding = { workspace = true }
 wiremock = { workspace = true }
+
+[[bin]]
+name = "register_deadsimple_webhook"
+required-features = ["register-webhook"]

@@ -1,6 +1,7 @@
 /** Renaming and trashing a form: the unified entity mutation router, as for databases. */
 import { queryClient } from '@queries/client';
 import { invalidatePreview, setPreviewName } from '@queries/preview';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { databasesKeys, formsKeys } from '@queries/storage/keys';
 import type { FormDetail } from '@service-storage/generated/schemas/formDetail';
 import type { ListedForm } from '@service-storage/generated/schemas/listedForm';
@@ -85,6 +86,7 @@ export function renameForm(
           }
       );
       const databaseId = cachedDatabaseIdOf(formId);
+      refreshCatalogSoupLists('form-rename');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey }),
         queryClient.invalidateQueries({
@@ -124,6 +126,7 @@ export function trashForm(
     );
     if (outcome.isOk()) {
       queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
+      refreshCatalogSoupLists('form-trash');
       queryClient.invalidateQueries({
         queryKey: formsKeys.forDatabase._def,
       });

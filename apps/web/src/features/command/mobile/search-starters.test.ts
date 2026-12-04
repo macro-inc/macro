@@ -24,9 +24,7 @@ describe('startSearchOperator', () => {
     expect(startSearchOperator('type:task launch', 'type')).toBe(
       'launch type:'
     );
-    expect(startSearchOperator('tag:a OR tag:b launch', 'tag')).toBe(
-      'launch tag:'
-    );
+    expect(startSearchOperator('tag:a launch', 'tag')).toBe('launch tag:');
     expect(startSearchOperator('after:2026/06/01 launch', 'date')).toBe(
       'launch newer_than:'
     );
@@ -47,6 +45,30 @@ describe('startSearchOperator', () => {
     expect(
       startSearchOperator('type:event OR type:meeting launch', 'type')
     ).toBe('launch type:');
+  });
+
+  it('keeps several senders or tags and joins the next one to them at the end', () => {
+    expect(
+      startSearchOperator(
+        'from:ana@example.com OR from:pat@example.com budget',
+        'from'
+      )
+    ).toBe('budget from:ana@example.com OR from:pat@example.com OR from:');
+    expect(startSearchOperator('tag:a OR tag:b launch', 'tag')).toBe(
+      'launch tag:a OR tag:b OR tag:'
+    );
+    // Tags that must all hold stay so; the next one joins the last.
+    expect(startSearchOperator('tag:a launch tag:b', 'tag')).toBe(
+      'launch tag:a tag:b OR tag:'
+    );
+    // The sender still being typed goes, so the new one is the one at the end.
+    expect(
+      startSearchOperator('from:me OR from:pat@example.com from:', 'from')
+    ).toBe('from:me OR from:pat@example.com OR from:');
+    // One value written twice is one value, edited as one.
+    expect(startSearchOperator('from:me OR from:ME launch', 'from')).toBe(
+      'launch from:'
+    );
   });
 
   it('toggles Unread', () => {
@@ -112,6 +134,20 @@ describe('searchStarterLabel', () => {
     expect(label('after:2026/06/01', 'date')).toBe(
       'searchOperators.after {"date":"2026/06/01"}'
     );
+  });
+
+  it('names every sender and tag the search keeps, as it joins them', () => {
+    expect(label('from:ana@example.com OR from:pat@example.com', 'from')).toBe(
+      'ana@example.com or pat@example.com'
+    );
+    expect(label('from:me OR from:pat@example.com', 'from')).toBe(
+      'searchOperators.you or pat@example.com'
+    );
+    expect(label('tag:a OR tag:b launch', 'tag')).toBe('a or b');
+    // Without an OR, every tag must hold.
+    expect(label('tag:a tag:b', 'tag')).toBe('a and b');
+    expect(label('tag:a OR tag:b tag:c', 'tag')).toBe('a or b and c');
+    expect(label('tag:a OR tag:a', 'tag')).toBe('a');
   });
 
   it('names every type the search reads as an alternative, each kind once', () => {

@@ -13,7 +13,7 @@ use crate::api::search::email_operators::{
 };
 use crate::api::search::search_operators::{
     SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
-    reaches_beyond_email,
+    leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::search::simple::{simple_channel, simple_chat};
 use crate::api::{
@@ -384,14 +384,26 @@ fn read_query(
         clock,
     )?;
     let include_crm = include_crm && email_query.is_none();
-    // Alone, a sender or an `in:` name searches the mail it reaches, as
-    // Mail's operators do: channels and calls need a word to match.
-    if terms.is_empty() && filters.should_include_emails && typed.reaches_mail_alone() {
+    // With no word, a sender lists what they sent in channels and said on
+    // calls, beside the mail Mail's `from:` reaches, and an organizer the
+    // events they organized. An `in:` name alone searches the mail it
+    // reaches, as Mail's operators do: channels and calls need a word or a
+    // sender to match.
+    let lists_senders = terms.is_empty() && typed.names_sender();
+    let lists_organizers = terms.is_empty() && typed.names_organizer();
+    if terms.is_empty()
+        && !lists_senders
+        && filters.should_include_emails
+        && typed.reaches_mail_alone()
+    {
         filters.should_include_channels = false;
         filters.should_include_call_records = false;
     }
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
-    if reads_conditions && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
+    if reads_conditions
+        && terms.is_empty()
+        && reaches_beyond_email(filters, include_crm, lists_senders, lists_organizers)
+    {
         return Err(SearchError::OperatorsNeedAWord);
     }
     let from_me = match (
@@ -871,6 +883,8 @@ async fn search_unified_sources(
                 excluded_sub_types,
                 names_senders,
                 from_me: _,
+                mut left_out,
+                mail_from,
             },
         include_crm,
         from_me,
@@ -909,6 +923,12 @@ async fn search_unified_sources(
     }
     let _turn = take_search_turn(&ctx.search_lanes, caller).await?;
 
+    // Calendar events are searched only where the flag allows, so an
+    // organizer `me` reads no inboxes for a search that reaches no event.
+    search_filters.should_include_calendar_events = calendar_events_searchable(
+        search_filters.should_include_calendar_events,
+        ctx.calendar_search_enabled,
+    );
     // Tag, inbox, channel and people's names resolve for the caller in their turn.
     let typed_names = typed.names_reaching(&search_filters);
     let named = if typed_names.is_empty() {
@@ -927,6 +947,11 @@ async fn search_unified_sources(
         user_id.as_ref(),
     );
     property_filter_args.extend(named_property_filters);
+    leave_out_names(&typed, &named, &mut left_out);
+    if search_terms.is_empty() {
+        left_out.leave_out_unlisted(&mut search_filters);
+    }
+    let organizer_calendars = own_organizer_calendars(&typed, &named, &search_filters);
     // A tag filter keeps only the tag-indexed sources; channels and CRM drop
     // out below (see should_include_channels), so response pages contain only
     // rows the filter was actually applied to.
@@ -958,6 +983,7 @@ async fn search_unified_sources(
     let call_filters = search_filters.call_filters;
     let calendar_event_filters = ScopedCalendarEventFilters {
         filters: search_filters.calendar_event_filters,
+        organizer_calendars,
         scope: calendar_event_scope,
     };
 
@@ -975,10 +1001,7 @@ async fn search_unified_sources(
     let should_include_projects = search_filters.should_include_projects;
     let should_include_emails = search_filters.should_include_emails;
     let should_include_call_records = search_filters.should_include_call_records;
-    let should_include_calendar_events = calendar_events_searchable(
-        search_filters.should_include_calendar_events,
-        ctx.calendar_search_enabled,
-    );
+    let should_include_calendar_events = search_filters.should_include_calendar_events;
     let email_terms = search_terms.clone();
 
     // Term matching only applies to document content, so a search that leaves
@@ -1026,7 +1049,8 @@ async fn search_unified_sources(
                     &user_id,
                     &email_filters,
                     should_include_emails,
-                    from_me
+                    from_me,
+                    &mail_from,
                 ),
                 project_filters.filter_to_search_args(
                     ctx,
@@ -1082,9 +1106,12 @@ async fn search_unified_sources(
     filter_document_response.terms = search_terms.clone();
     filter_document_response.property_filters = property_filter_args;
     filter_document_response.excluded_sub_types = excluded_sub_types;
+    filter_document_response.excluded_property_filters = left_out.assignee_filters();
+    filter_document_response.excluded_owner_ids = left_out.owners;
     filter_document_response.tag_groups = tag_groups.clone();
     filter_document_response.term_matching = document_term_matching;
     filter_channel_response.terms = search_terms.clone();
+    filter_channel_response.excluded_sender_ids = left_out.senders.clone();
     filter_chat_response.terms = search_terms.clone();
     filter_chat_response.tag_groups = tag_groups.clone();
     let email_searchable = email.is_some();
@@ -1104,10 +1131,13 @@ async fn search_unified_sources(
     filter_email_response.terms = email_terms.clone();
     filter_email_response.tag_groups = tag_groups.clone();
     filter_call_record_response.terms = search_terms.clone();
+    filter_call_record_response.excluded_speaker_ids = left_out.senders;
     filter_call_record_response.tag_groups = tag_groups.clone();
     filter_project_response.terms = search_terms.clone();
     filter_project_response.tag_groups = tag_groups.clone();
     filter_calendar_event_response.terms = search_terms.clone();
+    filter_calendar_event_response.excluded_organizer_emails = left_out.organizers;
+    filter_calendar_event_response.excluded_organizer_calendars = left_out.organizer_calendars;
     filter_calendar_event_response.tag_groups = tag_groups;
 
     // Extract individual cursors from the combined cursor (SearchCursorOption)
