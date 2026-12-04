@@ -94,6 +94,30 @@ const eventKey = (id: string) => `GraphqlCalendarEvent:${id}`;
 const occurrenceKey = (id: string) => `GraphqlCalendarOccurrence:${id}`;
 const calendarKey = (id: string) => `GraphqlCalendar:${id}`;
 
+type LinkWatermark = { linkId: string; seq: string };
+
+/**
+ * Whether a first page changes nothing a fresh cache holds, so committing it
+ * would rewrite the same state and only make every view read again.
+ */
+function changesNothing(
+  page: CalendarChangesPage,
+  since: readonly LinkWatermark[],
+  to: readonly LinkWatermark[]
+): boolean {
+  if (
+    page.hasMore ||
+    page.events.length > 0 ||
+    page.deletedEventIds.length > 0 ||
+    page.calendars.length > 0 ||
+    page.deletedCalendarIds.length > 0 ||
+    since.length !== to.length
+  )
+    return false;
+  const held = new Map(since.map((link) => [link.linkId, link.seq]));
+  return to.every((link) => held.get(link.linkId) === link.seq);
+}
+
 export const fetchCalendarChanges: FetchCalendarChanges = async (since) =>
   (await fetchCached(CalendarChangesDocument, { input: { since } })).user
     .calendarChanges;
@@ -422,6 +446,17 @@ export class CalendarSyncController {
           : 'retention';
         await this.reset(to, generation, span, reason);
         return notices;
+      }
+      // A week the server answered, or one told of a change, rereads from the
+      // cache on the commit, so only a pass with neither outstanding skips it.
+      if (
+        page === 0 &&
+        notices <= this.appliedNotices &&
+        state.freshness === 'fresh' &&
+        changesNothing(changes, since, to)
+      ) {
+        span.setAttr('calendar.delta.unchanged', true);
+        break;
       }
       const visible = new Set(to.map((link) => link.linkId));
       const removedLinkIds = since

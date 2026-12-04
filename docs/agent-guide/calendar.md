@@ -373,7 +373,9 @@ server's watermark only. Span `calendar.delta_sync` records
 `calendar.delta.trigger` (what started the pass: `notice` for a poke or a
 write settling, `fallback`, `read`, `retry`, or a scheduled reason such as
 `start` or `reconnect`), `calendar.delta.reset` (`first_link`, `new_link`,
-`retention`) and `calendar.delta.pages`. RSVPs, edits, deletions, and creates show at once
+`retention`), `calendar.delta.pages`, and `calendar.delta.unchanged` (the pass
+found nothing new while the cache was caught up, so it committed nothing and no
+view read again). RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
 apps whose engine lacks the calendar cache commands read without the cache. Until the

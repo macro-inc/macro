@@ -3,6 +3,7 @@ import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cach
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import type {
   CalendarCommitArgs,
+  CalendarFreshness,
   CalendarRangeCacheResult,
 } from '@graphql-cache/index';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
@@ -63,13 +64,14 @@ it('refreshes the calendar list while the visible list is reading the cache', as
 });
 
 const syncState = (
-  watermark: Array<{ linkId: string; seq: string }> | null
+  watermark: Array<{ linkId: string; seq: string }> | null,
+  freshness: CalendarFreshness = 'fresh'
 ): CalendarRangeCacheResult => ({
   kind: 'range',
   revision: '1' as never,
   occurrenceKeys: [],
   gaps: [],
-  freshness: 'fresh',
+  freshness,
   uncertainEventKeys: [],
   optimistic: false,
   watermark,
@@ -275,6 +277,43 @@ describe('CalendarSyncController', () => {
       },
     });
     expect(refetchCalendars).not.toHaveBeenCalled();
+  });
+
+  it('commits a pass that finds nothing new only once a notice is outstanding', async () => {
+    const unchanged = changes({
+      newWatermark: [
+        { linkId: 'link-2', seq: '7' },
+        { linkId: 'link-1', seq: '1' },
+      ],
+    });
+    const { host, refetchCalendars, controller } = setup([
+      unchanged,
+      unchanged,
+    ]);
+
+    await controller.runDelta();
+    controller.noticeChange();
+    await controller.runDelta();
+
+    expect(host.calendarCommit).toHaveBeenCalledTimes(1);
+    expect(refetchCalendars).not.toHaveBeenCalled();
+    expect(controller.caughtUp()).toBe(true);
+  });
+
+  it('commits a pass with nothing new while the cache is not yet fresh', async () => {
+    const watermark = [{ linkId: 'link-1', seq: '5' }];
+    const { host, controller } = setup([changes()], watermark);
+    host.calendarRange.mockResolvedValueOnce(syncState(watermark, 'unknown'));
+
+    await controller.runDelta();
+
+    expect(host.calendarCommit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        freshness: 'fresh',
+        watermark: { kind: 'advance', since: watermark, to: watermark },
+      }),
+      expect.anything()
+    );
   });
 
   it('resets the cache with the server watermark when required', async () => {

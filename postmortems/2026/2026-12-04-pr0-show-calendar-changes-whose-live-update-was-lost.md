@@ -31,7 +31,7 @@ With calendar reads on the local cache, the only path from a change on the serve
 
 ## Fix
 
-`CalendarSyncController.pollWhile` runs a delta 30 s after the last pass started, whatever started it, while its condition holds; `useCalendarCache` passes "the tab is visible and a view observes an occurrence query". Any pass (a notice's, a read's, a reconnect's) puts the next fallback off, so a tab whose notices arrive adds no requests while changes keep coming, and a hidden tab or one with no calendar on screen sends none. It is one timer per cache, and it goes through the same delta, watermark, reset and caught-up rules as every other pass. Each `calendar.delta_sync` span now records `calendar.delta.trigger`.
+`CalendarSyncController.pollWhile` runs a delta 30 s after the last pass started, whatever started it, while its condition holds; `useCalendarCache` passes "the tab is visible and a view observes an occurrence query". Any pass (a notice's, a read's, a reconnect's) puts the next fallback off, so a tab whose notices arrive adds no requests while changes keep coming, and a hidden tab or one with no calendar on screen sends none. It is one timer per cache, and it goes through the same delta, watermark, reset and caught-up rules as every other pass. A pass that finds nothing new while the cache is caught up now commits nothing: the commit would rewrite the same state and make every open view in every tab read again. Each `calendar.delta_sync` span now records `calendar.delta.trigger`.
 
 ## How it was found
 
@@ -39,7 +39,7 @@ Reported on dev after the cache rollout: an Outlook attendee copy changed by a G
 
 ## Prevention
 
-`sync-controller.test.ts` runs the fallback 30 s after the last pass while due, puts it off after a notice's pass, runs none while not due or after disposal, and records each pass's trigger, including a pass run again for a request made during it. `use-calendar-cache.test.ts` checks the condition follows tab visibility and whether a view observes occurrences.
+`sync-controller.test.ts` runs the fallback 30 s after the last pass while due, puts it off after a notice's pass, runs none while not due or after disposal, and records each pass's trigger, including a pass run again for a request made during it. It also checks that a pass finding nothing new commits only when a notice is outstanding or the cache is not yet fresh. `use-calendar-cache.test.ts` checks the condition follows tab visibility and whether a view observes occurrences.
 
 ## Prior art
 
