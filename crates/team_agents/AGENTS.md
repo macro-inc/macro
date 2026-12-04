@@ -28,7 +28,9 @@ and purchase (`AgentMailboxes::provision`, email_service's internal `PUT`):
 a failure is logged on `team_agents.invite.mailbox`, never fails the invite,
 and email_service's reconciler retries it; the team admins' mailbox read
 carries where it stands (`TeamAgentMailbox.setup`) for the Mail pane. A failure before the purchase completes undoes the repo, membership
-and account, newest first. The computer is handed the agent's credentials
+and account, newest first. If the keys or repo can't be released, the undo
+stops and keeps the account (whose deletion would cascade the rows naming
+them), so the agent stays listed and removing it finishes. The computer is handed the agent's credentials
 when macrod connects, so that undo also revokes the agent's keys and
 mailbox, and `issue_enrollment` issues nothing to a released computer (and
 revokes the key it issued and deletes the repository again as the agent was removed). If
