@@ -11,4 +11,5 @@ Part of `hosted_runtimes` (see [the family's AGENTS.md](../AGENTS.md)): the doma
 
 ## Checks
 
+- `cargo check -p hosted_runtimes_core --no-default-features` verifies the daemon's schema-free build.
 - `cargo check -p hosted_runtimes_core --all-features --tests`

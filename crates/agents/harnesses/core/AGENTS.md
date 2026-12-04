@@ -11,4 +11,5 @@ Part of `harnesses` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
 
 ## Checks
 
+- `cargo check -p harnesses_core --no-default-features` verifies the daemon's schema-free build.
 - `cargo check -p harnesses_core --all-features --tests`

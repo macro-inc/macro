@@ -60,7 +60,8 @@ pub struct StoredSample {
 }
 
 /// A computer's use at one point of the graph.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UsagePoint {
     /// Share of its CPUs in use, 0 to 100. Absent until a second reading
@@ -73,11 +74,12 @@ pub struct UsagePoint {
 }
 
 /// A computer's CPU and memory over the last day.
-#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerUsage {
     /// The computer.
-    #[schema(value_type = String)]
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub computer_id: ComputerId,
     /// Its use now; absent when it has no reading from the last few minutes
     /// (off, or idle and put to sleep).
