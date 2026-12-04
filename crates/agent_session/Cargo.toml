@@ -63,6 +63,7 @@ ai_usage = { path = "../ai_usage", optional = true }
 feature_flags = { path = "../feature_flags", optional = true }
 jev = { path = "../jev", optional = true }
 dashmap = { workspace = true }
+futures = { workspace = true }
 macro_uuid = { path = "../macro_uuid" }
 messages = { path = "../messages", features = ["ports", "schema"] }
 mockall = { workspace = true, optional = true }
