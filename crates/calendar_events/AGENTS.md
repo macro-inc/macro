@@ -1,17 +1,17 @@
 # calendar_events
 
 The `CalendarEvent` entity, its Google, Outlook and invitation sources,
-occurrences, mutations, reminders and team availability. Scheduling is in
-`crates/calendar_scheduling`; the sync outbox in `services/calendar_service`.
-Role model for `pattern-queues`; keep it exemplary, change the skill when you change the shape.
+occurrences, mutations, reminders and team availability. Scheduling lives in
+`crates/calendar_scheduling`; the sync outbox in `services/calendar_service`. Role model for `pattern-queues`.
 
 ## Checks
 
-- `cargo test -p calendar_events` (live DB, `SQLX_OFFLINE` unset); `cargo test -p gmail_emulator calendar` for new Google calls.
+- `cargo test -p calendar_events` (live DB, `SQLX_OFFLINE` unset);
+  `cargo test -p gmail_emulator calendar` when calling Google in a new way.
 
 ## Gotchas
 
-- Each connected inbox holds its own copy of a meeting; copies pair by
+- Each connected inbox holds its own copy of a meeting; copies pair by SQL
   `calendar_meeting_uid(ical_uid)` (unwraps Exchange's `vCal-Uid`), never the
   raw UID. Recurrence instances are occurrences, not entities.
 - Occurrence reads reject windows outside the materialized range
@@ -30,10 +30,10 @@ Role model for `pattern-queues`; keep it exemplary, change the skill when you ch
   `confirmation_required`).
 - `domain::labels` alone decides "whose calendar / my role"; every
   `calendar_availability_preferences` reader defaults `COALESCE(..., true)`.
-- A person's zone: `CalendarOccurrenceService::time_zone`, not `calendars.time_zone`.
+- A person's zone is `CalendarOccurrenceService::time_zone`, not `calendars.time_zone`.
 - A channel-shared event imports as a capability-free snapshot
   (`mutations/copy.rs`); never import over a UID the calendar holds.
-- Custom colors: `calendar_color_preferences` (sync overwrites `calendars.color`).
+- Custom colors live in `calendar_color_preferences` (sync overwrites `calendars.color`).
 - `upsert_event` strips U+0000 first: one failing Outlook event blocks its
   calendar. Unreadable Outlook events are skipped, not errors.
 - A gate refusal (`CalendarProviderErrorKind::Deferred`) is not a failure:
