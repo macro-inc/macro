@@ -65,7 +65,7 @@ export function ComposerDescriptionEditor(
     <TextField.Surface
       class={
         props.plain
-          ? 'min-h-0 border-0 bg-transparent px-3 py-1 shadow-none'
+          ? 'min-h-0 border-0 bg-transparent px-3 py-1 shadow-none keyboard:has-focus-visible:ring-2 keyboard:has-focus-visible:ring-edge-muted'
           : undefined
       }
       style={{
