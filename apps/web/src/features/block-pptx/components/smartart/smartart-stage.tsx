@@ -79,6 +79,7 @@ function NodeEditor(props: {
     (text: string) => s().setText(node, text, at),
     (error) => Telemetry.error(error, { surface: 'pptx-editor' })
   );
+  onCleanup(s().registerPending(() => sender.flush()));
   const commit = () => {
     const text = value();
     if (text === sent) return;

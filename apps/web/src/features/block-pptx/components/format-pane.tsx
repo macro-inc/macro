@@ -10,7 +10,7 @@ import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Telemetry } from '@macro-inc/observability';
 import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import { boxOf } from '../core/geometry';
 import { swatchCss } from '../core/palette';
 import { unionBounds } from '../core/selection';
@@ -196,11 +196,11 @@ function FillControls(props: {
   const solid = () => run(solidSpec());
   // Transparency applies while it is dragged, one undo step per drag.
   let drag: string | undefined;
-  let drags = 0;
   const live = createLatestSender(
     (group: string | undefined) => applyFill(solidSpec(), group),
     (error) => Telemetry.error(error, { surface: 'pptx-editor' })
   );
+  onCleanup(props.env.commands.registerPending(() => live.flush()));
   const gradient = () =>
     run({ kind: 'gradient', colors: [...stops()], angle: angle() });
   return (
@@ -248,7 +248,7 @@ function FillControls(props: {
             value={transparency()}
             disabled={props.disabled}
             onPointerDown={() => {
-              drag = `fill-transparency:${++drags}`;
+              drag = `fill-transparency:${crypto.randomUUID()}`;
             }}
             onInput={(e) => {
               setTransparency(Number(e.currentTarget.value));

@@ -195,4 +195,29 @@ describe('presentation session edits', () => {
     expect(t.session.slideVersion(256)).toBe(before + 1);
     t.dispose();
   });
+
+  it('undoes only after typing still on its way has been applied', async () => {
+    const t = setup();
+    await t.session.refresh();
+    const order: string[] = [];
+    const engineUndo = t.engine.undo;
+    t.engine.undo = async () => {
+      order.push('undo');
+      return engineUndo();
+    };
+    let applyTyping: () => void = () => {};
+    const typing = new Promise<void>((resolve) => {
+      applyTyping = () => {
+        order.push('typing');
+        resolve();
+      };
+    });
+    t.session.registerPending(() => typing);
+
+    const undone = t.session.undo();
+    applyTyping();
+    await undone;
+    expect(order).toEqual(['typing', 'undo']);
+    t.dispose();
+  });
 });

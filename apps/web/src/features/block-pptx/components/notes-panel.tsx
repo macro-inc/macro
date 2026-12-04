@@ -1,11 +1,12 @@
 /**
  * Speaker notes for the current slide. Every keystroke goes to the engine
  * at once (`onType`); `onDone` ends the typing burst (one undo step) and
- * resolves once what was typed has been applied.
+ * resolves once what was typed has been applied. What was typed shows until
+ * the stored notes match it.
  */
 
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createSignal, onCleanup } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup } from 'solid-js';
 
 export function NotesPanel(props: {
   /** Identifies the slide, so a draft never leaks onto another one. */
@@ -33,6 +34,19 @@ export function NotesPanel(props: {
     );
   };
   onCleanup(done);
+
+  // Once the stored notes hold exactly what was typed, the draft has done its
+  // job: drop it, so a later change from someone else shows.
+  createEffect(
+    on(
+      () => props.notes,
+      (notes) => {
+        const d = draft();
+        if (d && d.slideId === props.slideId && d.text === notes)
+          setDraft(null);
+      }
+    )
+  );
 
   const value = () => {
     const d = draft();

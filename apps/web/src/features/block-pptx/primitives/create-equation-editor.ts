@@ -40,6 +40,8 @@ export interface EquationPicture {
 export interface EquationEditorOptions {
   engine: Pick<PresentationEngine, 'renderEquation'>;
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
+  /** Changes still on their way to the engine; undo waits for them. */
+  registerPending?: (flush: () => Promise<unknown>) => () => void;
   /** The equation the text selection covers (selected as a whole). */
   selected: Accessor<SelectedEquation | undefined>;
   /** After a new equation went in (`result` reports a new text box). */
@@ -87,6 +89,7 @@ export function createEquationEditor(options: EquationEditorOptions) {
   let input: HTMLTextAreaElement | undefined;
   /** The linear text's selection when it lost focus (to a gallery). */
   let lastSelection: [number, number] | undefined;
+  let disposed = false;
   /** What was last put on the slide per equation (`text|display`). */
   const pushed = new Map<string, string>();
   let renderToken = 0;
@@ -186,6 +189,8 @@ export function createEquationEditor(options: EquationEditorOptions) {
 
   /** Renders the current text and puts a typed change on the slide. */
   async function sync() {
+    // A change still waiting when the editor closed has nothing to show.
+    if (disposed || !target()) return;
     const text = latex();
     const asDisplay = display();
     const valid = await refreshPreview(text, asDisplay);
@@ -225,6 +230,8 @@ export function createEquationEditor(options: EquationEditorOptions) {
 
   /** Resolves once every change so far is rendered and applied. */
   const flush = () => syncs.flush();
+  const unregister = options.registerPending?.(flush);
+  onCleanup(() => unregister?.());
 
   // The preview follows what is shown: rendering it is the worker's job.
   const shown = createMemo(() => {
@@ -397,6 +404,7 @@ export function createEquationEditor(options: EquationEditorOptions) {
   }
 
   onCleanup(() => {
+    disposed = true;
     const picture = preview();
     if (picture) URL.revokeObjectURL(picture.url);
     for (const p of thumbnails.values())

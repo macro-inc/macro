@@ -771,20 +771,17 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const deck = session.outline();
     const s = slide();
     lastBackground = fill;
-    if (!deck || !s) return;
+    if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
       : selectedSlides().map((x) => x.id);
-    fireAndForget(
-      apply(
-        ids.map((id) => ({
-          op: 'setBackground' as const,
-          slide: id,
-          fill: fill ?? undefined,
-        })),
-        group
-      ),
-      'pptx-editor'
+    return apply(
+      ids.map((id) => ({
+        op: 'setBackground' as const,
+        slide: id,
+        fill: fill ?? undefined,
+      })),
+      group
     );
   };
 
@@ -1470,6 +1467,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   return {
     canEdit,
+    /** Edits still on their way to the engine; undo and redo wait for them. */
+    registerPending: session.registerPending,
     animate,
     updateAnimations,
     moveAnimation,

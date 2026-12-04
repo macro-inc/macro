@@ -98,6 +98,7 @@ export function SmartArtTextPane(props: {
       'pptx-editor'
     );
   };
+  onCleanup(s().registerPending(() => chain));
   // Closing the pane (or deselecting the graphic) sends what was typed.
   onCleanup(() => {
     for (const id of [...pending.keys()])

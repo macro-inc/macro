@@ -490,6 +490,7 @@ export function PptxEditor() {
   };
   const equations = createEquationEditor({
     engine,
+    registerPending: session.registerPending,
     selected: selectedEq,
     apply: async (ops, group) => {
       const result = await session.apply(ops, group);
@@ -630,6 +631,7 @@ export function PptxEditor() {
   // SmartArt: the selected graphic and node, the Text Pane, and its edits.
   const smartArt = createSmartArt({
     apply: (ops, group) => session.apply(ops, group),
+    registerPending: session.registerPending,
     slide: session.currentSlide,
     selection: () => editor.selection(),
     select: (id) => editor.select(id),
@@ -1603,12 +1605,14 @@ export function PptxEditor() {
       }
       sender.push(text);
     },
+    flush: () => Promise.all([...notesSenders.values()].map((s) => s.flush())),
     done: async () => {
-      await Promise.all([...notesSenders.values()].map((s) => s.flush()));
+      await notesTyping.flush();
       notesSenders.clear();
       session.breakGroup();
     },
   };
+  session.registerPending(notesTyping.flush);
   const [pane, setPane] = createSignal<PaneSection | null>(null);
   const [find, setFind] = createSignal<{ replace: boolean } | null>(null);
   // ---- animations -----------------------------------------------------------
