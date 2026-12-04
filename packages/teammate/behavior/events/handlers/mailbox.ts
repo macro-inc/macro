@@ -1,7 +1,7 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import type { Trace } from '../../agent/trace.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import type { Wakes } from '../../agent/wakes.ts';
 import type { Chat } from '../../capabilities/chat/macro.ts';
 import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
@@ -13,6 +13,7 @@ import {
 import type { Arrival } from '../../capabilities/mailbox/macro.ts';
 import {
   arrivedWake,
+  failedNotice,
   screenedNotice,
   unansweredNotice,
 } from '../../capabilities/mailbox/prompt.ts';
@@ -27,7 +28,7 @@ const turnSpan = 'mailbox.turn';
 
 /** What a mail turn uses of the context. */
 export type Mailing = {
-  readonly mailLedger: Pick<MailLedger, 'claim' | 'done'>;
+  readonly mailLedger: Pick<MailLedger, 'claim' | 'done' | 'release'>;
   readonly log: Pick<Log, 'event'>;
   readonly clock: Pick<Clock, 'now'>;
   readonly trace: Trace;
@@ -64,18 +65,41 @@ const answered = async (
 
 /**
  * One mail turn: wakes the agent once for mail that arrived, as a child of
- * the server's trace, and records the message handled however the turn
- * ended. The message must be claimed first.
+ * the server's trace, and records the message handled. The message must be
+ * claimed first.
  *
- * Mail the provider rates a high injection risk wakes no model: the owner is
- * told in a DM that it was screened out, and why. A turn that ends with no
- * email sent and nothing said to the owner tells the owner what the agent
- * made of the mail, so mail never ends in silence.
+ * Mail never ends in silence. Mail the provider rates a high injection risk
+ * wakes no model: the owner is told in a DM that it was screened out, and
+ * why. A turn that fails tells the owner it failed, and one that ends with
+ * no email sent and nothing said to the owner tells them what the agent made
+ * of the mail. When the owner can't be told that mail was screened out or
+ * that its turn failed, the message is given back unhandled, so the next
+ * catch-up takes it again.
  */
 export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
   const { mailLedger, log, clock, trace } = context;
   const { messageId, injectionRisk } = arrival;
   const started = clock.now();
+  let handled = true;
+  /** Tells the owner, recording on the span whether it was said. */
+  const told = async (
+    span: TraceSpan,
+    notice: string
+  ): Promise<boolean> => {
+    const said = await context.tellOwner(notice).then(
+      () => true,
+      async (error: unknown) => {
+        await log.event(mailboxLog, {
+          message_id: messageId,
+          failed: 'tell_owner',
+          error: String(error),
+        });
+        return false;
+      }
+    );
+    span.set('mailbox.turn.notice', said ? 'sent' : 'failed');
+    return said;
+  };
   return trace(
     turnSpan,
     async (span) => {
@@ -85,12 +109,13 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
       const queued = millisecondsSince(arrival.receivedAt, started);
       if (queued !== undefined) span.set('mailbox.turn.queued_ms', queued);
       if (injectionRisk === 'high') {
-        await context.tellOwner(screenedNotice(arrival));
-        span.set('mailbox.turn.result', 'told_owner');
+        handled = await told(span, screenedNotice(arrival));
+        const result = handled ? 'told_owner' : 'notice_failed';
+        span.set('mailbox.turn.result', result);
         await log.event(mailboxLog, {
           message_id: messageId,
           injection_risk: injectionRisk,
-          result: 'told_owner',
+          result,
         });
         return;
       }
@@ -101,24 +126,39 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
         );
       recordOutcome(span, turnSpan, woke);
       span.set('mailbox.turn.result', woke.kind);
-      const unanswered =
-        woke.kind === 'done' && !(await answered(arrival, context));
+      if (woke.kind === 'failed') {
+        handled = await told(span, failedNotice(arrival));
+        span.set('mailbox.turn.told_owner', handled);
+        await log.event(mailboxLog, {
+          message_id: messageId,
+          injection_risk: injectionRisk,
+          result: woke.kind,
+          ...(handled ? { told_owner: 'failed' } : { notice: 'failed' }),
+        });
+        return;
+      }
+      const unanswered = !(await answered(arrival, context));
       const silent =
         unanswered &&
         (await context.behaviorSettings.read()).settings.reportUnansweredMail;
       span.set('mailbox.turn.unanswered', unanswered);
       span.set('mailbox.turn.told_owner', silent);
-      if (silent)
-        await context.tellOwner(unansweredNotice(arrival, woke.reply));
+      // A turn that ran may have acted, so it isn't run again when this fails.
+      const noticed = silent
+        ? await told(span, unansweredNotice(arrival, woke.reply))
+        : false;
       await log.event(mailboxLog, {
         message_id: messageId,
         injection_risk: injectionRisk,
         result: woke.kind,
-        ...(silent ? { told_owner: 'unanswered' } : {}),
+        ...(noticed ? { told_owner: 'unanswered' } : {}),
+        ...(silent && !noticed ? { notice: 'failed' } : {}),
       });
     },
     arrival.traceparent
-  ).finally(() => mailLedger.done(messageId));
+  ).finally(() =>
+    handled ? mailLedger.done(messageId) : mailLedger.release(messageId)
+  );
 };
 
 /**
