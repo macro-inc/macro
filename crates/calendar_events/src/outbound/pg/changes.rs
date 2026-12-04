@@ -327,7 +327,7 @@ impl CalendarChangeRepository for PgCalendarRepository {
                     WHERE d.mailbox_key = calendar_outlook_mailbox_key(link.id)
                       AND d.provider_calendar_id = calendar.provider_calendar_id
                       AND d.confirmed_at IS NULL
-                      AND d.submitted_at < now() - interval '5 minutes'
+                      AND d.unconfirmed_at IS NOT NULL
                 ) AS "unconfirmed_reply!",
                 calendar.consecutive_sync_failures,
                 account.provider,

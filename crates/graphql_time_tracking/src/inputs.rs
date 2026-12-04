@@ -71,6 +71,9 @@ pub struct StartTimerInput {
     pub time_zone: Option<String>,
     /// An earlier start, RFC 3339, within the last 24 hours; only Undo on a switch sends it.
     pub started_at: Option<String>,
+    /// The viewer's planned session on the task to work from; the entry the
+    /// timer saves replaces it.
+    pub planned_session_id: Option<ID>,
 }
 
 /// The viewer's timer to stop, and what to log for it.
@@ -181,6 +184,10 @@ impl StartTimerInput {
                 id: Some(parse_id(self.id, "id")?),
                 time_zone: parse_time_zone(self.time_zone.as_deref()).map_err(time_zone_error)?,
                 started_at: parse_optional_instant(self.started_at.as_deref(), "startedAt")?,
+                planned_session_id: self
+                    .planned_session_id
+                    .map(|id| parse_id(id, "plannedSessionId"))
+                    .transpose()?,
             },
         ))
     }

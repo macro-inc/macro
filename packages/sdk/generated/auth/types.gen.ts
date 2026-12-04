@@ -2702,9 +2702,19 @@ export type TeamAgentMail = {
      */
     from: string;
     /**
+     * HTML body, sanitized, when the provider has one. Untrusted HTML:
+     * render it only through the email renderer with remote images blocked.
+     */
+    htmlBody?: string | null;
+    /**
      * The provider's id.
      */
     id: string;
+    /**
+     * [`Self::html_body`] without the quoted thread, so the renderer can
+     * fold it. Untrusted HTML, like `html_body`.
+     */
+    replylessHtmlBody?: string | null;
     /**
      * Subject line.
      */

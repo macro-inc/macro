@@ -45,6 +45,8 @@ FILES = {
         'serde = "1"\n\n[dev-dependencies]\ntest-only = { path = "../../../../crates/test-only" }\n'
     ),
     "apps/web/tauri/src-tauri/src/main.rs": "fn main() {}\n",
+    "apps/web/tauri/src-tauri/tauri.conf.json": "{}\n",
+    "apps/web/tauri/src-tauri/icons/icon.png": "png\n",
     "apps/web/tauri/desktop-cef/Cargo.toml": (
         '[package]\nname = "macro-desktop-cef"\n\n[dependencies]\napp = { path = "../src-tauri" }\n'
     ),
@@ -212,6 +214,24 @@ class NativeBuildInputs(unittest.TestCase):
         (self.root / "crates/client/cache-core/src/bin/codegen.rs").write_text('const T: &str = include_str!("t.ts");\n')
         code, out = self.run_check()
         self.assertEqual((code, out), (0, ""))
+
+    def test_a_listed_path_that_does_not_exist_fails(self) -> None:
+        self.write_nix(
+            LINUX_LIST
+            + "          ../crates/client/cache-core/src/schema_change/unrecorded.schema\n"
+            + "          ../crates/client/cache-core/src/schema_change/gone.schema\n"
+        )
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("`../crates/client/cache-core/src/schema_change/gone.schema` in `extraFileset`", out)
+        self.assertIn("is not a tracked file or directory", out)
+
+    def test_a_nested_crate_is_not_scanned_as_its_parent(self) -> None:
+        self.listed()
+        (self.root / "crates/client/cache-core/fuzz/src").mkdir(parents=True)
+        (self.root / "crates/client/cache-core/fuzz/Cargo.toml").write_text('[package]\nname = "fuzz"\n')
+        (self.root / "crates/client/cache-core/fuzz/src/main.rs").write_text('const C: &str = include_str!("c.txt");\n')
+        self.assertEqual(self.run_check(), (0, ""))
 
 
 if __name__ == "__main__":
