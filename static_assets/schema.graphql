@@ -1397,7 +1397,7 @@ input DeleteChannelMessageInput {
 	"""
 	id: ID!
 	"""
-	Echoed on the realtime event.
+	Echoed on the connection gateway's `message_update`.
 	"""
 	nonce: String
 }
@@ -1541,7 +1541,7 @@ input EditChannelMessageInput {
 	"""
 	addAttachments: [ChannelAttachmentInput!]! = []
 	"""
-	Echoed on the realtime event.
+	Echoed on the connection gateway's `message_update`.
 	"""
 	nonce: String
 }
@@ -4203,7 +4203,9 @@ type GraphqlChannelMessageWrite {
 	"""
 	Channel position both include every change up to, encoded as in
 	`channelChanges`: the one this write committed, or, when there was
-	nothing left to write, the channel's position before the read.
+	nothing left to write, the channel's position before the read. A floor
+	for these records only, not a `channelChanges` cursor: changes by others
+	below it may not have been read yet.
 	"""
 	seq: String!
 }
@@ -13276,7 +13278,7 @@ input ReactToChannelMessageInput {
 	"""
 	add: Boolean!
 	"""
-	Echoed on the realtime event.
+	Echoed on the connection gateway's `message_update`.
 	"""
 	nonce: String
 }
@@ -13560,7 +13562,8 @@ input SendChannelMessageInput {
 	"""
 	attachments: [ChannelAttachmentInput!]! = []
 	"""
-	Echoed on the realtime event so the sender can recognize its own write.
+	Echoed on the connection gateway's `message_update` so the sender can
+	recognize its own write.
 	"""
 	nonce: String
 }
