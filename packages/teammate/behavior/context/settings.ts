@@ -37,7 +37,7 @@ export const Settings = z.object({
   // have applied the agent.json model-role cleanup.
   model: z.unknown().optional(),
   thinking: z.unknown().optional(),
-  // TODO(migration 05): Remove this key after existing teammate repositories
+  // TODO(migration 06): Remove this key after existing teammate repositories
   // have dropped the owner's time zone, which Macro now answers.
   timeZone: z.unknown().optional(),
 });

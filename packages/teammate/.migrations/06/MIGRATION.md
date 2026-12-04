@@ -1,5 +1,5 @@
 ---
-number: 5
+number: 6
 title: Remove the owner's time zone from agent.json
 why: The runtime reads the owner's time zone from Macro (their calendar settings, else their primary calendar) and ignores agent.json's timeZone.
 owner_message: >-
