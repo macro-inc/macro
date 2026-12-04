@@ -90,7 +90,8 @@ in `packages/sdk`:
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
 - Code-driven behavior an owner may want changed (a greeting, the typing
-  indicator, a fixed DM) is a setting in `behavior/capabilities/settings/registry.ts`
+  indicator, how fast it types, a fixed DM) is a setting (on or off, or a
+  whole number in bounds) in `behavior/capabilities/settings/registry.ts`
   (`config/behavior.json`), read where it acts with `readBehavior`, so the
   agent can list it (`mySettings`, its "What you are" section) and change it
   (`setMySetting`) instead of only noting the instruction.
