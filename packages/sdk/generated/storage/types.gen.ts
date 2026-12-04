@@ -35687,7 +35687,10 @@ export type EditPresentationResponses = {
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
 
 export type SavePresentationFileData = {
-    body: Array<number>;
+    /**
+     * The whole .pptx, at most 100 MiB.
+     */
+    body: Blob | File;
     path: {
         /**
          * Document identity

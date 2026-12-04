@@ -18551,15 +18551,12 @@
           }
         ],
         "requestBody": {
+          "description": "The whole .pptx, at most 100 MiB.",
           "content": {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
               "schema": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "format": "int32",
-                  "minimum": 0
-                }
+                "type": "string",
+                "format": "binary"
               }
             }
           },

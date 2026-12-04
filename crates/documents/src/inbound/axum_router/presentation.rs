@@ -352,7 +352,7 @@ async fn original_project<T, Svc: EntityAccessService, Auth>(
         ("document_id" = String, Path, description = "Document identity"),
         PresentationSaveQuery
     ),
-    request_body(content = Vec<u8>, content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    request_body(content = inline(super::upload_file::FileBytes), content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation", description = "The whole .pptx, at most 100 MiB."),
     responses(
         (status = 200, body = PresentationSaved),
         (status = 400, description = "Not a PowerPoint presentation, or an empty body", body = model_error_response::ErrorResponse),

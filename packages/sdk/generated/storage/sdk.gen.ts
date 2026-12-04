@@ -3384,6 +3384,7 @@ export class Sdk extends HeyApiClient {
      */
     public savePresentationFile<ThrowOnError extends boolean = false>(options: Options<SavePresentationFileData, ThrowOnError>): RequestResult<SavePresentationFileResponses, SavePresentationFileErrors, ThrowOnError> {
         return (options.client ?? this.client).put<SavePresentationFileResponses, SavePresentationFileErrors, ThrowOnError>({
+            bodySerializer: null,
             url: '/documents/{document_id}/presentation/file',
             ...options,
             headers: {
