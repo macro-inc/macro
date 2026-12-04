@@ -273,6 +273,9 @@ pub enum AgentApprovalDanger {
     PostPublicly,
     /// Accept terms on the team's behalf.
     AcceptTerms,
+    /// Write first to someone outside the team who hasn't written to the
+    /// agent.
+    ContactOutsider,
 }
 
 /// A screenshot an agent attached to a request, stored as a file.

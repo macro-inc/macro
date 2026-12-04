@@ -14,7 +14,8 @@ CREATE TABLE agent_approval_requests (
     channel_id UUID NOT NULL,
     danger TEXT NOT NULL CHECK (danger IN (
         'payment','send_money','delete_data','irreversible_submit',
-        'share_secret','post_publicly','accept_terms'
+        'share_secret','post_publicly','accept_terms',
+        'contact_outsider'
     )),
     purpose TEXT NOT NULL CHECK (char_length(purpose) BETWEEN 1 AND 500),
     screenshot_file_id TEXT CHECK (char_length(screenshot_file_id) BETWEEN 1 AND 200),

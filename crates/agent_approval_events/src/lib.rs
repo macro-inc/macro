@@ -33,6 +33,9 @@ pub enum AgentApprovalDanger {
     PostPublicly,
     /// Accept terms on the team's behalf.
     AcceptTerms,
+    /// Write first to someone outside the team who hasn't written to the
+    /// agent.
+    ContactOutsider,
 }
 
 impl AgentApprovalDanger {
@@ -46,6 +49,7 @@ impl AgentApprovalDanger {
             Self::ShareSecret => "share_secret",
             Self::PostPublicly => "post_publicly",
             Self::AcceptTerms => "accept_terms",
+            Self::ContactOutsider => "contact_outsider",
         }
     }
 
@@ -59,6 +63,7 @@ impl AgentApprovalDanger {
             "share_secret" => Some(Self::ShareSecret),
             "post_publicly" => Some(Self::PostPublicly),
             "accept_terms" => Some(Self::AcceptTerms),
+            "contact_outsider" => Some(Self::ContactOutsider),
             _ => None,
         }
     }

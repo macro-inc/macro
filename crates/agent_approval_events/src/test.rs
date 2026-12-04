@@ -80,6 +80,7 @@ fn every_danger_round_trips_through_its_stored_text() {
         AgentApprovalDanger::ShareSecret,
         AgentApprovalDanger::PostPublicly,
         AgentApprovalDanger::AcceptTerms,
+        AgentApprovalDanger::ContactOutsider,
     ] {
         assert_eq!(AgentApprovalDanger::parse(danger.as_str()), Some(danger));
         assert_eq!(

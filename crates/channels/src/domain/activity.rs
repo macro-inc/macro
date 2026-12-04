@@ -209,6 +209,9 @@ pub fn ingest_agent_approval_event(event_id: Uuid, event: &AgentApprovalTopicEve
                 agent_approval_events::AgentApprovalDanger::AcceptTerms => {
                     AgentApprovalDanger::AcceptTerms
                 }
+                agent_approval_events::AgentApprovalDanger::ContactOutsider => {
+                    AgentApprovalDanger::ContactOutsider
+                }
             };
             let screenshot = m
                 .screenshot
