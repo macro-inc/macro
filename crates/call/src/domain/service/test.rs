@@ -278,7 +278,11 @@ impl CallRtcClient for MockRtcClient {
         unreachable!("stop_transcription not exercised by these tests")
     }
 
-    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+    async fn announce_recording_stopped(
+        &self,
+        _room_name: &str,
+        _resume_failed: bool,
+    ) -> anyhow::Result<()> {
         unreachable!("announce_recording_stopped not exercised by these tests")
     }
 

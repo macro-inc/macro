@@ -5,6 +5,7 @@ export default {
   moreResults: 'More Results',
   searching: 'Searching...',
   loadingMore: 'Loading more...',
+  clearSearch: 'Clear search',
   // Ends the list when a load read several pages without a match and more
   // remain; pressing it reads on.
   searchFurther: 'No matches in the next pages. Search further',

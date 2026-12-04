@@ -1003,10 +1003,12 @@ pub trait CallRtcClient: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
     /// Tell everyone connected to a room, and whoever connects later, that
-    /// its recording stopped.
+    /// its recording stopped, and whether it stopped because a resume
+    /// failed, which the owner's client tells them.
     fn announce_recording_stopped(
         &self,
         room_name: &str,
+        resume_failed: bool,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
     /// Tell everyone connected to a room, and whoever connects later, that

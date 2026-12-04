@@ -356,6 +356,31 @@ describe('property sorting', () => {
     expect(propertySortKey(property('2026-02-30T00:00:00Z'))).toBeUndefined();
   });
 
+  it('orders a whole day by its midnight in the zone the list sent, as Soup does', () => {
+    const due = (id: string, value: string, hasTime?: boolean) =>
+      boardEntity(id, [
+        boardProperty(
+          SYSTEM_PROPERTY_IDS.DUE_DATE,
+          { type: 'Date', value, ...(hasTime && { has_time: true }) },
+          'DATE'
+        ),
+      ]);
+    // Dec 5 as a whole day, and 03:00 UTC on Dec 5, which is the evening of
+    // Dec 4 in Los Angeles and the afternoon of Dec 5 in Auckland.
+    const rows = [
+      due('morning', '2026-12-05T03:00:00Z', true),
+      due('day', '2026-12-05T00:00:00Z'),
+    ];
+    const order = (timeZone?: string) =>
+      sortTasks(rows, [{ id: 'due_date_earliest' }], undefined, timeZone).map(
+        (row) => row.id
+      );
+
+    expect(order()).toEqual(['day', 'morning']);
+    expect(order('America/Los_Angeles')).toEqual(['morning', 'day']);
+    expect(order('Pacific/Auckland')).toEqual(['day', 'morning']);
+  });
+
   it('uses cached option display order rather than option labels or identifiers', () => {
     const id = SYSTEM_PROPERTY_IDS.PRIORITY;
     const high = boardProperty(

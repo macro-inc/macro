@@ -17,7 +17,8 @@ agent_harness_service serves with the proxy pool. Both build
 hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
-placeholder `@agents.macro.invalid` address, no sign-in) →
+placeholder `@agents.macro.invalid` address, no sign-in; never shown: the
+name reads serve its mailbox address as `email`, or none) →
 `TeamService::add_team_agent` (included seat, no Stripe change) → workspace
 repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
 per-computer purchase with the computer linked to the agent
@@ -138,7 +139,7 @@ again or moved keeps it. It ends when renewals stop (`LEASE_STALE_AFTER`,
 past the grace window never keeps it: the lease ends and the agent gets in
 line, even before the sweep), when the
 agent moves to a free proxy in its preferred country, or when its proxy goes
-bad (three failed checks in a row, or one failed check after the computer
+bad (two failed checks in a row, or one failed check after the computer
 reports it failing for its current generation while it still holds it,
 `POST /me/browser_network/failed` with `probeFailed` or `forwarderExited`)
 or passes its provider's expiry. A check whose tunnel fails while Macro's
@@ -291,6 +292,21 @@ fails the read. The notification carries the report's `traceparent`; the
 listener opens `team_agent_activity.relay` per change under it and hands its
 own context on in `ActivityChange.traceparent`, so a screen's re-send joins
 the report's trace.
+
+The teammate sidebar's Tasks pane is kept live the same way
+(`domain/tasks_changed.rs`): `TasksChangedPushes::changed` takes a
+`TaskChange` (a task id, plus the assignees before and after an Assignees
+change, so an agent taken off a task hears it too), asks `TaskTeammates`
+which agent teammates it concerns, and pushes `team_agent_tasks_changed`
+(`{team_agent_id, channel_id}`, no task content) to the viewers of each
+one's 1:1 DMs through `TasksAudience`. Both audiences share
+`DirectMessageViewers` (DMs and their viewers, the agent left out, eight
+lookups at once). Pushes are coalesced per agent on each replica
+(`PushThrottle`): one at once, then at most one more per `PUSH_INTERVAL`
+(1 s), which every change inside the interval rides on. agent_harness_service
+feeds it from Kafka (`src/teammate_tasks.rs`). Span
+`team_agent.tasks_changed.push`: the agent's telemetry id, team id, counts
+and outcome.
 
 ## Start here
 

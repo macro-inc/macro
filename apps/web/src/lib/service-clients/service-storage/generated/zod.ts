@@ -101828,6 +101828,223 @@ export const exportTimeResponse = zod
   .describe("A scope's entries over a period as CSV text.");
 
 /**
+ * @summary The caller's planned sessions overlapping a span, earliest start first.
+ */
+export const listPlannedSessionsQueryParams = zod.object({
+  from: zod.iso.datetime({}).describe("The span's first instant, RFC 3339."),
+  to: zod.iso
+    .datetime({})
+    .describe(
+      'The instant after its last, RFC 3339; at most 62 days after `from`.'
+    ),
+});
+
+export const listPlannedSessionsResponseSessionsItemMinutesMin = 0;
+
+export const listPlannedSessionsResponse = zod
+  .object({
+    complete: zod
+      .boolean()
+      .describe(
+        'False when more than [`MAX_RANGE_SESSIONS`] overlapped the span.'
+      ),
+    sessions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+            endsAt: zod.iso
+              .datetime({})
+              .describe(
+                'When it is planned to end, after the start, at most 24 hours later.'
+              ),
+            id: zod
+              .uuid()
+              .describe(
+                "The session's id; the entry it becomes when logged keeps it."
+              ),
+            minutes: zod
+              .number()
+              .min(listPlannedSessionsResponseSessionsItemMinutesMin)
+              .describe('Length in whole minutes.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When the work is planned to start, to the minute.'),
+            taskId: zod
+              .string()
+              .describe('The task document the work is planned on.'),
+            updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+            userId: zod
+              .string()
+              .describe('The person who planned it, the only one who sees it.'),
+          })
+          .describe("A person's plan to work on a task over a span.")
+      )
+      .describe('The sessions, on tasks the caller can see, out of the Trash.'),
+  })
+  .describe("The caller's sessions overlapping a span, earliest start first.");
+
+/**
+ * @summary One of the caller's planned sessions.
+ */
+export const getPlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const getPlannedSessionResponseMinutesMin = 0;
+
+export const getPlannedSessionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(getPlannedSessionResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
+ * @summary Remove one's own planned session.
+ */
+export const deletePlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+/**
+ * @summary Move or resize one's own planned session.
+ */
+export const updatePlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const updatePlannedSessionBody = zod
+  .object({
+    endsAt: zod.iso
+      .datetime({})
+      .describe('The new end, 1 minute to 24 hours after the start.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('The new start; kept to the minute.'),
+  })
+  .describe("A planned session's new span.");
+
+export const updatePlannedSessionResponseMinutesMin = 0;
+
+export const updatePlannedSessionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(updatePlannedSessionResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
+ * @summary Log one's own started planned session as an entry of the same span. The
+session goes and the entry keeps its id; logging it again returns that entry.
+ */
+export const logPlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const logPlannedSessionBody = zod
+  .object({
+    note: zod
+      .string()
+      .nullish()
+      .describe('What the time was spent on, up to 2000 characters.'),
+    timeZone: zod
+      .string()
+      .nullish()
+      .describe(
+        "IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted."
+      ),
+  })
+  .describe('How to log a planned session.');
+
+export const logPlannedSessionResponseEntryMinutesMin = 0;
+
+export const logPlannedSessionResponseTotalMinutesMin = 0;
+
+export const logPlannedSessionResponse = zod
+  .object({
+    entry: zod
+      .object({
+        createdAt: zod.iso.datetime({}).describe('When it was logged.'),
+        date: zod.iso
+          .date()
+          .describe("The logger's own calendar day for the work."),
+        endedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the work ended, given exactly when `started_at` is.'),
+        id: zod
+          .uuid()
+          .describe("The entry's id; a timer's entry keeps the timer's id."),
+        minutes: zod
+          .number()
+          .min(logPlannedSessionResponseEntryMinutesMin)
+          .describe(
+            'Length in whole minutes; the truth even when a start and end are given.'
+          ),
+        note: zod.string().nullish().describe('What the time was spent on.'),
+        source: zod
+          .enum(['manual', 'timer'])
+          .describe('How a time entry was made.'),
+        startedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the work started, if known.'),
+        taskId: zod
+          .string()
+          .describe('The task document the time was spent on.'),
+        updatedAt: zod.iso.datetime({}).describe('When it last changed.'),
+        userId: zod.string().describe('Who logged it.'),
+      })
+      .describe('Time a person logged on a task.'),
+    totalMinutes: zod
+      .number()
+      .min(logPlannedSessionResponseTotalMinutesMin)
+      .describe("The task's Time logged, in minutes."),
+  })
+  .describe(
+    "An entry and its task's Time logged after the write that returned it."
+  );
+
+/**
  * @summary A scope's time over a period: the total, totals by the first grouping,
 each split by the second, and the second grouping's totals. Only tasks
 the caller can see count, out of the Trash; a scope past 5,000 tasks is
@@ -102196,6 +102413,139 @@ export const logTimeResponse = zod
   .describe(
     "An entry and its task's Time logged after the write that returned it."
   );
+
+/**
+ * @summary The caller's planned sessions on a task, earliest start first.
+ */
+export const listTaskPlannedSessionsParams = zod.object({
+  task_id: zod.string().describe("The task document's id."),
+});
+
+export const listTaskPlannedSessionsQueryLimitMax = 200;
+
+export const listTaskPlannedSessionsQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listTaskPlannedSessionsQueryLimitMax)
+    .optional()
+    .describe('Sessions per page, 1 to 200; 50 when omitted.'),
+  cursorStartsAt: zod.iso
+    .datetime({})
+    .optional()
+    .describe("The `startsAt` of the previous page's `nextCursor`."),
+  cursorId: zod
+    .uuid()
+    .optional()
+    .describe("The `id` of the previous page's `nextCursor`."),
+});
+
+export const listTaskPlannedSessionsResponseSessionsItemMinutesMin = 0;
+
+export const listTaskPlannedSessionsResponse = zod
+  .object({
+    nextCursor: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod.uuid().describe('The id of the last session returned.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('The start of the last session returned.'),
+          })
+          .describe(
+            "Where a page of a task's sessions continues: after this start and id,\nearliest first."
+          ),
+      ])
+      .optional(),
+    sessions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+            endsAt: zod.iso
+              .datetime({})
+              .describe(
+                'When it is planned to end, after the start, at most 24 hours later.'
+              ),
+            id: zod
+              .uuid()
+              .describe(
+                "The session's id; the entry it becomes when logged keeps it."
+              ),
+            minutes: zod
+              .number()
+              .min(listTaskPlannedSessionsResponseSessionsItemMinutesMin)
+              .describe('Length in whole minutes.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When the work is planned to start, to the minute.'),
+            taskId: zod
+              .string()
+              .describe('The task document the work is planned on.'),
+            updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+            userId: zod
+              .string()
+              .describe('The person who planned it, the only one who sees it.'),
+          })
+          .describe("A person's plan to work on a task over a span.")
+      )
+      .describe('Sessions of this page.'),
+  })
+  .describe("The caller's sessions on a task, earliest start first.");
+
+/**
+ * @summary Plan work on a task over a span. Resending the same `id` returns the stored session.
+ */
+export const planTimeParams = zod.object({
+  task_id: zod.string().describe("The task document's id."),
+});
+
+export const planTimeBody = zod
+  .object({
+    endsAt: zod.iso
+      .datetime({})
+      .describe('When it is to end, 1 minute to 24 hours after the start.'),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'A UUIDv7 chosen by the client, so a retry plans once; generated when omitted.'
+      ),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is to start; kept to the minute.'),
+  })
+  .describe('Work to plan on a task.');
+
+export const planTimeResponseMinutesMin = 0;
+
+export const planTimeResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(planTimeResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
 
 /**
  * @summary The caller's running timer, if any, and the server's clock.

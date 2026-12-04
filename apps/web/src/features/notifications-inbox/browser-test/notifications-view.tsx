@@ -164,6 +164,93 @@ const THREE = new URLSearchParams(location.search).has('three');
 // undoes through the undo stack, as the app's global hotkey does.
 const NOTICES = new URLSearchParams(location.search).has('notices');
 
+// `?previews`: the list starts with messages whose preview has more than text
+// to show: quotes of the message they answer, in a direct message, a group
+// chat and a reaction, and a message that is only an image.
+const PREVIEWS = new URLSearchParams(location.search).has('previews');
+
+/** The quote a reply starts with, as the composer writes it. */
+const REPLY_TARGET = `<m-reply-target>${JSON.stringify({
+  parent: { type: 'channel', id: 'previews' },
+  targetMessageId: 'quoted',
+  targetThreadId: 'quoted',
+  displayText: 'Can someone check the deploy?',
+  senderId: idOf('Theo'),
+})}</m-reply-target>`;
+const QUOTING_REPLY = `${REPLY_TARGET}\n\nOn it, rolling back now`;
+
+/** One notification's row in a channel of `channelType`. */
+const previewRow = (
+  id: string,
+  sender: string,
+  at: number,
+  channel: { channelType: string; name: string },
+  metadata: { tag: string; content: Record<string, unknown> }
+): NotificationInboxRow => {
+  queryClient.setQueryData(channelKeys.picture(id).queryKey, null);
+  return {
+    id,
+    type: 'channel_messages',
+    alsoListedAs: [],
+    revision: 'rev',
+    latestAt: at,
+    actor: { kind: 'user', id: idOf(sender) },
+    actions: [],
+    unseen: true,
+    count: 1,
+    content: {
+      entity: { type: 'channel', id, ...channel } as never,
+      notifications: [
+        {
+          id: `${id}-1`,
+          entity_type: 'channel',
+          entity_id: id,
+          sender_id: idOf(sender),
+          created_at: new Date(at).toISOString(),
+          notification_metadata: {
+            tag: metadata.tag,
+            content: {
+              senderDisplayName: sender,
+              channelType: channel.channelType,
+              channelName: channel.name,
+              messageId: `${id}-message`,
+              ...metadata.content,
+            },
+          },
+        } as unknown as UnifiedNotification,
+      ],
+    },
+  };
+};
+
+const DM = (name: string) => ({ channelType: 'directMessage', name });
+const PREVIEW_ROWS: NotificationInboxRow[] = PREVIEWS
+  ? [
+      previewRow('dm-reply', 'Mara', NOW + 4_000, DM('Mara'), {
+        tag: 'channel_message_send',
+        content: { messageContent: QUOTING_REPLY },
+      }),
+      previewRow(
+        'group-reply',
+        'Mara',
+        NOW + 3_000,
+        { channelType: 'private', name: 'Release crew' },
+        {
+          tag: 'channel_message_send',
+          content: { messageContent: QUOTING_REPLY },
+        }
+      ),
+      previewRow('reaction-reply', 'Leo', NOW + 2_000, DM('Leo'), {
+        tag: 'channel_message_reaction',
+        content: { messageContent: QUOTING_REPLY, emoji: '👍' },
+      }),
+      previewRow('dm-image', 'Sam', NOW + 1_000, DM('Sam'), {
+        tag: 'channel_message_send',
+        content: { messageContent: '', hasAttachments: true },
+      }),
+    ]
+  : [];
+
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
 const projectCommentRow = (at: number): NotificationInboxRow => ({
@@ -209,6 +296,7 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
 
 // A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
+  ...PREVIEW_ROWS,
   dmRow(
     'dm-stack',
     'Ana',
