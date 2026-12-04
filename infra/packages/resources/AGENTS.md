@@ -14,8 +14,10 @@ helpers remain for legacy stacks; new services follow the gateway and Doppler pa
 ## Gotchas
 
 - `src/resources/datadog.ts` wires the one existing Datadog key; never create a
-  parallel secret. `shared/src/datadog.ts` looks up its metadata only when a
-  consumer requests the ARN, so importing shared helpers needs no Datadog access.
+  parallel secret. Importing the resources barrel evaluates its Datadog ARN
+  export and performs a metadata lookup, even for unrelated resource helpers.
+  The getter in `shared/src/datadog.ts` is lazy; importing only the shared package
+  needs no Datadog access.
 - Pass `DD_API_KEY` through ECS container `secrets` and FireLens `apikey` through
   `logConfiguration.secretOptions`. `DopplerEcsEnvironment` grants the execution
   role access to that specific ARN. Lambda extensions use the same
