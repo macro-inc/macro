@@ -1,7 +1,6 @@
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
-use crm_core::auth::CrmContactReceipt;
 use crm_core::companies_repo::CompaniesRepository;
 use crm_core::model::CrmError;
 use crm_core::service::{CrmService, CrmServiceImpl};
@@ -117,7 +116,7 @@ async fn the_service_stores_a_pasted_link_in_one_form(pool: PgPool) -> anyhow::R
         CompaniesRepositoryImpl::new(pool.clone()),
         NoOpCompanyMetadataResolver,
     );
-    let access = CrmContactReceipt::<ViewAccessLevel>::dangerously_internal(contact_id, team_id);
+    let access = crate::test_receipts::contact::<ViewAccessLevel>(contact_id, team_id).await;
 
     let contact = service
         .set_contact_linkedin(&access, Some("uk.linkedin.com/in/jane-doe/?trk=nav"))

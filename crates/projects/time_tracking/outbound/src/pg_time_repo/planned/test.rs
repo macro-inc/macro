@@ -93,7 +93,7 @@ fn entry_row(session: &PlannedSession) -> NewEntryRow {
                 ended_at: session.ends_at,
             }),
         },
-        source: TimeEntrySource::Manual,
+        source: time_tracking_core::models::TimeEntrySource::Manual,
     }
 }
 

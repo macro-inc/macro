@@ -419,6 +419,7 @@ where
         }
     }
 
+    test_visible! {
     /// The reaper's pass: resolve stale Drive copies of users with no Drive
     /// write running, so a late copy is resolved even when its owner never
     /// imports again. Best effort.
@@ -456,6 +457,7 @@ where
                 tracing::warn!(error = %error, "the stale Drive copy sweep could not be marked done");
             }
         }
+    }
     }
 
     /// Stop the write when another attempt holds its run now.

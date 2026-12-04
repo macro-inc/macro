@@ -893,7 +893,7 @@ impl ToolEntityCreator {
                 user,
                 None,
                 &folder.to_string(),
-                model_entity::EntityType::Project,
+                entity_kind::EntityType::Project,
             )
             .await
             .map_err(database_folder_access_failure)?;

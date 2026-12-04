@@ -566,7 +566,7 @@ impl NotionRunRepo for PgImportRepo {
         source: ImportSource,
         attempt: RunAttempt,
     ) -> Result<bool> {
-        Ok(sqlx::query_scalar!(
+        sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
                 SELECT 1 FROM import_run
@@ -579,7 +579,7 @@ impl NotionRunRepo for PgImportRepo {
         )
         .fetch_one(&self.pool)
         .await
-        .map_err(map_sqlx_error)?)
+        .map_err(map_sqlx_error)
     }
 
     #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, outcome = tracing::field::Empty), err)]
@@ -1699,7 +1699,7 @@ async fn stale_candidates(
     after: Option<&StaleCursor>,
     limit: usize,
 ) -> Result<Vec<StaleCandidate>> {
-    Ok(sqlx::query_as!(
+    sqlx::query_as!(
         StaleCandidate,
         r#"
         SELECT entity.user_id, written.import_id, written.kind, written.object,
@@ -1739,7 +1739,7 @@ async fn stale_candidates(
     )
     .fetch_all(pool)
     .await
-    .map_err(map_sqlx_error)?)
+    .map_err(map_sqlx_error)
 }
 
 /// Mark a stale copy resolved: trashed, or `kept` as the owner's. A

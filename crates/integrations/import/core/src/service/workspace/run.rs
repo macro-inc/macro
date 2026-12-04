@@ -307,6 +307,7 @@ where
         }
     }
 
+    test_visible! {
     /// One round of [`sweep_stalled_notion_imports`](Self::sweep_stalled_notion_imports):
     /// adopt every source's stalled runs, then sweep stale Drive copies.
     pub(crate) async fn sweep_round(&self) {
@@ -335,6 +336,7 @@ where
                 .await;
         }
         span.record("adopted", adopted);
+    }
     }
 
     /// Resume an adopted run in the background, or give it up when it has no

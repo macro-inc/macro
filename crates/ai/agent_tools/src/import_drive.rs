@@ -254,9 +254,9 @@ impl DriveImportWriter for DriveDocumentWriter {
 
     fn name_limit(&self, folder: bool) -> usize {
         if folder {
-            projects::domain::service::MAX_PROJECT_NAME_GRAPHEMES
+            folder_core::service::MAX_PROJECT_NAME_GRAPHEMES
         } else {
-            model::document::MAX_DOCUMENT_NAME_GRAPHEMES
+            shared_types::document::MAX_DOCUMENT_NAME_GRAPHEMES
         }
     }
 

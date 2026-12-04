@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use serde::Serialize;
-use service_urls::AgentHarnessServiceUrl;
 use zeroize::Zeroizing;
 use {
     team_agents_core::browser_network::ProxyCountry, team_agents_core::browser_network::ProxyScheme,
