@@ -6,6 +6,7 @@ import {
   type RunningTimerQuery,
   StartTimerDocument,
   type StartTimerMutation,
+  StartTimerWithoutReplacedSessionDocument,
   StopTimerDocument,
   type StopTimerMutation,
   type TimeTrackingFieldsFragment,
@@ -14,6 +15,14 @@ import type { Client, OperationResult } from '@urql/core';
 import { err, ok, type Result } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
 import { authoritativeWriteResult, type TimeWriteResult } from './write-result';
+
+/**
+ * A planned session a switch's stopped timer replaced, as the start's reply
+ * gave it; Undo on that switch plans it again.
+ */
+export type ReplacedSession = NonNullable<
+  StartTimerMutation['startTimer']['stoppedReplacedSession']
+>;
 
 /** The viewer's running timer with the task it times, or null when none runs. */
 export type RunningTimer = NonNullable<
@@ -125,29 +134,71 @@ export async function readRunningTimer(
   return ok(timeTrackingOf(result.data).runningTimer ?? undefined);
 }
 
+/** Whether a server older than `stoppedReplacedSession` refused the document unrun. */
+function lacksReplacedSession(result: OperationResult): boolean {
+  return (
+    result.error?.graphQLErrors.some((error) =>
+      error.message.startsWith('Unknown field "stoppedReplacedSession" ')
+    ) ?? false
+  );
+}
+
+/**
+ * Whether a start refused `restoreSession` before it ran anything: a server
+ * older than the field refuses it, and one that cannot plan the session again
+ * answers that it is not found.
+ */
+export function refusesRestore(result: TimeWriteResult<unknown>): boolean {
+  if (result.isOk() || result.error.kind !== 'refused') return false;
+  const { code, message } = result.error;
+  if (code === undefined) return message.includes('"restoreSession"');
+  return code === 'NOT_FOUND' && message === 'planned session not found';
+}
+
 /**
  * Start timing a task. A timer running on another task stops and saves its
  * entry in the same step (`stoppedEntry`), or is dropped when it ran under
- * half a minute. Not queued offline: the server's
- * clock decides the start. `startedAt` restores an earlier start (Undo).
- * The timer keeps `id`, so a caller can recognize it without the reply.
+ * half a minute; the planned session that entry replaced comes back as
+ * `stoppedReplacedSession`. Not queued offline: the server's
+ * clock decides the start. `startedAt` restores an earlier start (Undo), and
+ * `restoreSession` plans the session that switch replaced again and starts
+ * from it. The timer keeps `id`, so a caller can recognize it without the reply.
  */
 export async function startTimer(
-  args: { id: string; taskId: string; startedAt?: string },
+  args: {
+    id: string;
+    taskId: string;
+    startedAt?: string;
+    restoreSession?: ReplacedSession;
+  },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StartTimerMutation['startTimer']>> {
   const { client } = dependencies;
+  const restore = args.restoreSession;
+  const input = {
+    id: args.id,
+    taskId: args.taskId,
+    timeZone: deviceTimeZone(),
+    startedAt: args.startedAt,
+    restoreSession: restore && {
+      sessionId: restore.sessionId,
+      startsAt: restore.startsAt,
+      endsAt: restore.endsAt,
+    },
+  };
   const result = await client
-    .mutation(StartTimerDocument, {
-      input: {
-        id: args.id,
-        taskId: args.taskId,
-        timeZone: deviceTimeZone(),
-        startedAt: args.startedAt,
-      },
-    })
+    .mutation(StartTimerDocument, { input })
     .toPromise();
-  return authoritativeWriteResult(result, (data) => data.startTimer);
+  if (!lacksReplacedSession(result)) {
+    return authoritativeWriteResult(result, (data) => data.startTimer);
+  }
+  const older = await client
+    .mutation(StartTimerWithoutReplacedSessionDocument, { input })
+    .toPromise();
+  return authoritativeWriteResult(older, (data) => ({
+    ...data.startTimer,
+    stoppedReplacedSession: null,
+  }));
 }
 
 /**

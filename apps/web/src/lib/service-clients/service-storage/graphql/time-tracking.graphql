@@ -158,6 +158,27 @@ mutation StartTimer($input: StartTimerInput!) {
     stoppedTask {
       ...TimeTrackedTaskFields
     }
+    stoppedReplacedSession {
+      sessionId
+      startsAt
+      endsAt
+    }
+  }
+}
+
+# StartTimer for a server that predates stoppedReplacedSession, which refuses
+# the whole document while a deploy rolls out.
+mutation StartTimerWithoutReplacedSession($input: StartTimerInput!) {
+  startTimer(input: $input) {
+    timeTracking {
+      ...TimeTrackingFields
+    }
+    stoppedEntry {
+      ...TimeEntryFields
+    }
+    stoppedTask {
+      ...TimeTrackedTaskFields
+    }
   }
 }
 

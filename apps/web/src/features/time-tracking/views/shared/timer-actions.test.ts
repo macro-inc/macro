@@ -145,6 +145,7 @@ it('says what a switch saved, and Undo puts the first timer back', async () => {
         },
         stoppedEntry: SAVED,
         stoppedTask: null,
+        stoppedReplacedSession: null,
       },
     });
   });
@@ -171,6 +172,114 @@ it('says what a switch saved, and Undo puts the first timer back', async () => {
   ]);
 });
 
+const REPLACED = {
+  sessionId: 'session-1',
+  startsAt: '2026-11-23T09:00:00.000Z',
+  endsAt: '2026-11-23T10:00:00.000Z',
+};
+
+function switchedFromSession(timer: ReturnType<typeof fakeTimer>) {
+  timer.start.mockImplementationOnce(async () =>
+    ok({
+      kind: 'committed',
+      data: {
+        timeTracking: {
+          id: 'tracking',
+          serverNow: WIREFRAMES.startedAt,
+          runningTimer: WIREFRAMES,
+        },
+        stoppedEntry: SAVED,
+        stoppedTask: null,
+        stoppedReplacedSession: REPLACED,
+      },
+    })
+  );
+  timer.discard.mockImplementation(async (timerId) => {
+    calls.push(`discard ${timerId}`);
+    return ok({ kind: 'committed', data: null });
+  });
+}
+
+function restartedReply() {
+  return ok({
+    kind: 'committed' as const,
+    data: {
+      timeTracking: {
+        id: 'tracking',
+        serverNow: '',
+        runningTimer: { ...DESIGN, id: 'timer-3' },
+      },
+      stoppedEntry: null,
+      stoppedTask: null,
+      stoppedReplacedSession: null,
+    },
+  });
+}
+
+async function pressUndo() {
+  await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
+  calls.length = 0;
+  mocks.success.mock.calls[0]?.[1].actions[0].onClick();
+}
+
+it('Undo on a switch from a planned block plans that block again', async () => {
+  const timer = fakeTimer(DESIGN);
+  switchedFromSession(timer);
+  timer.start.mockImplementation(async (args) => {
+    calls.push(`start ${args.taskId} from ${args.restoreSession?.sessionId}`);
+    return restartedReply();
+  });
+
+  actionsFor(timer).start('task-b');
+  await pressUndo();
+
+  await vi.waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls).toEqual([
+    'discard timer-2',
+    'start task-a from session-1',
+    'remove',
+  ]);
+  expect(timer.start.mock.calls[1]?.[0]).toMatchObject({
+    startedAt: DESIGN.startedAt,
+    restoreSession: REPLACED,
+  });
+  expect(mocks.failure).not.toHaveBeenCalled();
+});
+
+it('Undo restarts the timer alone when the server cannot plan the block again', async () => {
+  const timer = fakeTimer(DESIGN);
+  switchedFromSession(timer);
+  timer.start
+    .mockImplementationOnce(async (args) => {
+      calls.push(`start ${args.taskId} from ${args.restoreSession?.sessionId}`);
+      return err({
+        kind: 'refused',
+        code: undefined,
+        message:
+          'Invalid value for argument "input", unknown field "restoreSession" of type "StartTimerInput"',
+      });
+    })
+    .mockImplementationOnce(async (args) => {
+      calls.push(`start ${args.taskId} from ${args.restoreSession?.sessionId}`);
+      return restartedReply();
+    });
+
+  actionsFor(timer).start('task-b');
+  await pressUndo();
+
+  await vi.waitFor(() => expect(calls).toHaveLength(4));
+  expect(calls).toEqual([
+    'discard timer-2',
+    'start task-a from session-1',
+    'start task-a from undefined',
+    'remove',
+  ]);
+  expect(timer.start.mock.calls[2]?.[0].id).toBe(
+    timer.start.mock.calls[1]?.[0].id
+  );
+  expect(mocks.failure).not.toHaveBeenCalled();
+});
+
 it('leaves one record of the time when Undo cannot delete the saved entry', async () => {
   const timer = fakeTimer(DESIGN);
   const restarted = { ...DESIGN, id: 'timer-3' };
@@ -186,6 +295,7 @@ it('leaves one record of the time when Undo cannot delete the saved entry', asyn
           },
           stoppedEntry: SAVED,
           stoppedTask: null,
+          stoppedReplacedSession: null,
         },
       })
     )
@@ -200,6 +310,7 @@ it('leaves one record of the time when Undo cannot delete the saved entry', asyn
           },
           stoppedEntry: null,
           stoppedTask: null,
+          stoppedReplacedSession: null,
         },
       })
     );
@@ -234,6 +345,7 @@ it('finishes Undo when a step whose reply was lost did land', async () => {
           },
           stoppedEntry: SAVED,
           stoppedTask: null,
+          stoppedReplacedSession: null,
         },
       })
     )
@@ -260,6 +372,7 @@ it('discards a restart whose reply was lost when Undo cannot delete the entry', 
           },
           stoppedEntry: SAVED,
           stoppedTask: null,
+          stoppedReplacedSession: null,
         },
       })
     )
@@ -295,6 +408,7 @@ it('keeps the saved entry when Undo cannot start the first timer again', async (
           },
           stoppedEntry: SAVED,
           stoppedTask: null,
+          stoppedReplacedSession: null,
         },
       })
     )
@@ -326,6 +440,7 @@ it('says nothing when Undo is pressed while another timer change runs', async ()
         },
         stoppedEntry: SAVED,
         stoppedTask: null,
+        stoppedReplacedSession: null,
       },
     })
   );
@@ -354,6 +469,7 @@ it('names and undoes only the timer the server says it stopped', async () => {
         },
         stoppedEntry: SAVED,
         stoppedTask: null,
+        stoppedReplacedSession: null,
       },
     })
   );

@@ -22,6 +22,7 @@ import { refreshOnTimeTrackingChanges } from '../queries/time-tracking-changes';
 import {
   createRunningTimerQuery,
   discardTimer,
+  type ReplacedSession,
   type RunningTimer,
   readRunningTimer,
   startTimer,
@@ -48,7 +49,12 @@ const BUSY = {
 } as const;
 
 /** `id` names the timer before the reply does, for a caller that must know it. */
-type StartArgs = { id?: string; taskId: string; startedAt?: string };
+type StartArgs = {
+  id?: string;
+  taskId: string;
+  startedAt?: string;
+  restoreSession?: ReplacedSession;
+};
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
 
 /** The timer writes, for use inside one exclusive change. */
