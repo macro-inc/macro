@@ -18,7 +18,8 @@ routes in `crates/time_tracking` instead.
   `complete_graph` composes onto `GraphqlSoupDocument`.
 - `src/planned.rs`: the viewer's planned sessions and logged time,
   `GraphqlUser.plannedSessions(input)`, `taskPlannedSessions(taskId, from)`
-  (the Time panel's list, from the start of the viewer's day) and `loggedTime(input)` (entries with their tasks), all
+  (the Time panel's list, from the start of the viewer's day) and
+  `loggedTime(input)` (entries with their tasks), all
   composed in `complete_graph`; and the replies of `planTime`,
   `updatePlannedSession`, `deletePlannedSession` and `logPlannedSession`.
   Each session's task, and each logged entry's, resolves through
