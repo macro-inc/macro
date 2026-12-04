@@ -1,8 +1,6 @@
 import {
   CollapsibleSection,
-  createCollapsedSidebarSectionsStorage,
   SearchBar,
-  setSidebarSectionCollapsed,
   ViewSidebar,
 } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
@@ -13,7 +11,6 @@ import { SchedulingHost } from '@app/features/scheduling/scheduling';
 import { EventDetailsDialog } from '@app/features/scheduling/views/event-details-view';
 import { EventEditor } from '@app/features/scheduling/views/event-editor-view';
 import { t } from '@app/lib/i18n';
-import { makePersistedState } from '@app/lib/persistence';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction, usePending } from '@app/observability/flow';
 import { bookingLinksRoute } from '@app/routes/routes';
@@ -35,7 +32,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { createSidebarSectionOpen } from '../primitives/create-sidebar-section-open';
 
 const INLINE_LIMIT = 5;
 const SEARCH_THRESHOLD = 10;
@@ -58,24 +55,14 @@ function BookingLinksContent() {
   );
   const source = owner.source;
   usePending('calendar.booking_links', source.loading);
-  const storage = createCollapsedSidebarSectionsStorage({
+  const section = createSidebarSectionOpen({
     key: 'calendar-booking-links-sidebar',
-    userId,
-    restore: true,
+    sectionId: SECTION_ID,
   });
-  const [sections, setSections] = makePersistedState(
-    createStore({ collapsedSidebarSectionIds: [] as string[] }),
-    { storages: storage }
-  );
   createEffect(
     on(
       userId,
       () => {
-        const restored = storage.restore(sections);
-        setSections(
-          'collapsedSidebarSectionIds',
-          restored?.collapsedSidebarSectionIds ?? []
-        );
         owner.discardEditors();
         setDetails(undefined);
         setMoreOpen(false);
@@ -84,12 +71,6 @@ function BookingLinksContent() {
       { defer: true }
     )
   );
-  const open = () => !sections.collapsedSidebarSectionIds.includes(SECTION_ID);
-  const setOpen = (value: boolean) =>
-    setSections(
-      'collapsedSidebarSectionIds',
-      setSidebarSectionCollapsed(SECTION_ID, value)
-    );
   const [moreOpen, setMoreOpen] = createSignal(false);
   const [search, setSearch] = createSignal('');
   const [details, setDetails] = createSignal<{
@@ -201,8 +182,8 @@ function BookingLinksContent() {
       <CollapsibleSection.Root
         sectionId={SECTION_ID}
         sectionLabel={t('calendar.bookingLinks')}
-        open={open()}
-        onOpenChange={setOpen}
+        open={section.open()}
+        onOpenChange={section.setOpen}
       >
         <CollapsibleSection.Header>
           <CollapsibleSection.Trigger>
