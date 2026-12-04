@@ -887,6 +887,11 @@ language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
 language's messages arrive switches once they load:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
+Dragging out a new event names it in the interface language
+(`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
+speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
+states, and the controls that show the rest of a long list and hide it again,
+by mouse and keyboard, in the same suite.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
