@@ -164,6 +164,15 @@ read it before changing behaviour.
   `[100]`, no pause on rollback). `Update` and `Status` are one computer's
   update, its `confirm` the typed computer id.
 
+- `src/domain/host_admin.rs` (`HostAdmin`, `HostCommand`), port
+  `ports/hosts.rs` (`HostAdminRepo`, on `PgComputerRepo` in
+  `outbound/pg/hosts.rs`): the control plane's `hosts` area. `List`,
+  `Register` (an https endpoint and one PEM certificate; not admitting,
+  measured defaults) and `Edit` (`HostSettings`: admitting,
+  `max_concurrent_starts` and the overcommit columns), written in one
+  conditional `UPDATE` only while every setting is still the `expected` one,
+  its `confirm` the typed host name.
+
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.

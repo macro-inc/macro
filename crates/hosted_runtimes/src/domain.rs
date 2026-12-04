@@ -8,6 +8,7 @@ pub mod claude_sign_in;
 pub mod enrollment;
 #[cfg(test)]
 pub(crate) mod fakes;
+pub mod host_admin;
 pub mod ids;
 pub mod image;
 pub mod image_upgrade;

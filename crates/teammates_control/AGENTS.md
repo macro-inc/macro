@@ -13,7 +13,9 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
 
 - `src/domain/command.rs`: `AdminCommand` / `AdminOutcome`, one variant per
   area, each the owning crate's own command type (`runtime`:
-  `hosted_runtimes::domain::runtime_admin`). Flat JSON: `area` next to the
+  `hosted_runtimes::domain::runtime_admin`; `hosts`:
+  `hosted_runtimes::domain::host_admin`, re-exported by
+  `domain/areas/hosts.rs`). Flat JSON: `area` next to the
   area's `command` (or `outcome`) tag and fields.
 - `src/domain/control_plane.rs`: `ControlPlane::new(audit, runtime)`, each
   other area `Unbuilt` (`notYet`) until `with_<area>` sets its handler, so

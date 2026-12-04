@@ -4,7 +4,8 @@
 
 The one operator CLI for agent teammates (`teammates_admin`). It has
 `mail` for agent mailboxes, `proxies` for residential browser proxies,
-`computers` for Firecracker computer operations, `channels` for teammate
+`hosts` for Firecracker hosts, `computers` for Firecracker computer
+operations, `channels` for teammate
 runtime release channels and `runtime` for the runtime every teammate runs
 and one computer's update. Add provisioning and removal operations under `agents`.
 
@@ -21,7 +22,8 @@ and one computer's update. Add provisioning and removal operations under `agents
 - `src/control_plane.rs`: `ControlPlane`, the teammates control plane's one
   endpoint (`POST /internal/admin`) with `TEAMMATES_OPERATOR_KEY` and, in a
   GitHub Actions run, `GITHUB_RUN_ID` as the audited actor. Areas move onto
-  it one by one (`runtime` so far), each clap command mapping straight onto
+  it one by one (`runtime` and `hosts`
+  so far), each clap command mapping straight onto
   its area's command.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - Feature `mail` (default) holds the `mail` area, whose direct provider and
@@ -150,6 +152,27 @@ and one computer's update. Add provisioning and removal operations under `agents
   ask for the typed version or computer id unless `--yes`. The Agent runtime
   rollout workflow runs `update --yes`. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
+- `hosts` sends the control plane's `hosts` commands the same way:
+
+  ```bash
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- hosts list
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    hosts register <name> --endpoint https://<address>:8444 --certificate server.crt
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    hosts edit <name> --admitting true --max-concurrent-starts 8
+  ```
+
+  `register` adds a host not admitting, with the measured overcommit
+  defaults. `edit` reads the host, changes only the flags given (every
+  setting of the [overcommit runbook](../../docs/runbooks/computer-overcommit.md)
+  and `--admitting`), asks for the typed host name unless `--yes`, and is
+  refused if the host changed since it was read. `list` prints each host's
+  settings, hardware, last memory report, units and computers, never its
+  certificate.
 
 ## Checks
 

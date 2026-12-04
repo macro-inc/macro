@@ -5,6 +5,7 @@ mod redeploy;
 mod agents;
 mod boot;
 mod effect_signals;
+mod host_admin;
 mod host_scope;
 mod overcommit;
 mod overcommit_scenario;

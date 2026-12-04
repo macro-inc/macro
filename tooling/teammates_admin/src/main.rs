@@ -10,6 +10,7 @@ mod control_plane;
 #[cfg(feature = "mail")]
 mod environment;
 mod harness;
+mod hosts;
 #[cfg(feature = "mail")]
 mod mail;
 mod proxies;
@@ -35,6 +36,9 @@ enum Command {
     /// Residential browser proxies leased by agent teammates.
     #[command(subcommand)]
     Proxies(proxies::ProxyCommand),
+    /// Firecracker hosts: register one, and its admission and overcommit.
+    #[command(subcommand)]
+    Hosts(hosts::HostCommandLine),
     /// Agent teammates' Firecracker computers.
     #[command(subcommand)]
     Computers(computers::ComputerCommand),
@@ -52,6 +56,7 @@ async fn main() -> ExitCode {
         #[cfg(feature = "mail")]
         Command::Mail(command) => mail::run(command).await,
         Command::Proxies(command) => proxies::run(command).await,
+        Command::Hosts(command) => hosts::run(command).await,
         Command::Computers(command) => computers::run(command).await,
         Command::Channels(command) => channels::run(command).await,
         Command::Runtime(command) => runtime::run(command).await,
