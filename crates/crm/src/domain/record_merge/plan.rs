@@ -9,9 +9,9 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{
-    DroppedValue, FieldConflict, MAX_MERGE_SOURCES, MergeBlock, MergeError, MergePreview,
-    MergeRecordType, MergeTargets, OtherCompanyPerson, PeopleGroupBlock, PeopleMergeChoice,
-    SameAddressPerson, SharingRulesChoice,
+    DroppedLinkedin, DroppedValue, FieldConflict, LinkedinConflict, MAX_MERGE_SOURCES, MergeBlock,
+    MergeError, MergePreview, MergeRecordType, MergeTargets, OtherCompanyPerson, PeopleGroupBlock,
+    PeopleMergeChoice, SameAddressPerson, SharingRulesChoice,
 };
 use crate::domain::email_rules::{EmailInclusionRule, EmailRuleDefinitionError, EmailRuleSet};
 use crate::domain::generic_email_domains::is_personal_email_domain;
@@ -405,6 +405,54 @@ pub struct MergingContact {
     pub company: Option<(Uuid, String)>,
     /// Every address it holds, lowercased.
     pub addresses: Vec<String>,
+    /// Its LinkedIn profile, when it has one.
+    pub linkedin_url: Option<String>,
+}
+
+/// The LinkedIn profile the person who stays has after a merge.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LinkedinPlan {
+    /// The profile kept, if anyone had one.
+    pub kept: Option<String>,
+    /// The merged person it comes from, when the person who stays had none.
+    pub moved_from: Option<Uuid>,
+    /// The other profiles, for the review.
+    pub conflict: Option<LinkedinConflict>,
+}
+
+/// [`plan_values`]' rule for a person's LinkedIn profile: the profile of the
+/// person who stays wins; without one, the first merged person (by id) who
+/// has one gives it. Equal profiles collapse, and every other profile is
+/// dropped and shown in the review.
+pub fn plan_linkedin(survivor: &MergingContact, sources: &[MergingContact]) -> LinkedinPlan {
+    let mut held: Vec<(Uuid, &str)> = sources
+        .iter()
+        .filter_map(|source| Some((source.contact_id, source.linkedin_url.as_deref()?)))
+        .collect();
+    held.sort_by_key(|(contact_id, _)| *contact_id);
+    if let Some(own) = survivor.linkedin_url.as_deref() {
+        held.insert(0, (survivor.contact_id, own));
+    }
+    let Some(&(kept_by, kept)) = held.first() else {
+        return LinkedinPlan::default();
+    };
+
+    let dropped: Vec<DroppedLinkedin> = held[1..]
+        .iter()
+        .filter(|(_, url)| *url != kept)
+        .map(|(record_id, url)| DroppedLinkedin {
+            record_id: *record_id,
+            url: (*url).to_owned(),
+        })
+        .collect();
+    LinkedinPlan {
+        kept: Some(kept.to_owned()),
+        moved_from: (kept_by != survivor.contact_id).then_some(kept_by),
+        conflict: (!dropped.is_empty()).then(|| LinkedinConflict {
+            kept: kept.to_owned(),
+            dropped,
+        }),
+    }
 }
 
 /// The contact that stays keeps its company, so a person merged away from

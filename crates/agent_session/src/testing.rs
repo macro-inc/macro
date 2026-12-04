@@ -542,9 +542,9 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
 
     async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
         let mut sessions = self.sessions.lock().expect("session store poisoned");
-        let session = sessions
-            .get_mut(&id)
-            .ok_or(AgentSessionError::NotFound(id))?;
+        let Some(session) = sessions.get_mut(&id) else {
+            return Ok(false);
+        };
         let changed = session.runtime_credential_stale != stale;
         session.runtime_credential_stale = stale;
         Ok(changed)

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Spinner } from '@ui';
 import {
@@ -11,41 +12,59 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import type { BookingReceipt, PublicEvent, PublicProfile } from '../core/types';
 import {
-  type BookingReceipt,
-  meetingPlaceLabel,
-  type PublicEvent,
-  type PublicProfile,
-} from '../core/types';
-import {
+  type BookingFlowError,
   type BookingSource,
   createBookingFlow,
   type FinishState,
 } from '../primitives/booking-flow';
+import {
+  formatGuestDateTime,
+  formatGuestDay,
+  formatGuestMonth,
+  formatGuestTime,
+  guestMeetingPlace,
+  guestWeekdayInitials,
+} from './booking-page-text';
 import { Field, TextArea, TextInput, TimeZoneInput } from './fields';
 
 function finishTitle(state: FinishState) {
   return match(state)
-    .with('resending', () => 'Finishing your booking')
-    .with('slow', () => 'Still finishing your booking')
-    .with('paused', () => 'We couldn’t finish your booking yet')
+    .with('resending', () => t('bookingPage.finishingTitle'))
+    .with('slow', () => t('bookingPage.slowTitle'))
+    .with('paused', () => t('bookingPage.pausedTitle'))
     .exhaustive();
 }
 
 function finishHint(state: FinishState) {
   return match(state)
-    .with('resending', () => 'This takes a moment. Keep this page open.')
-    .with(
-      'slow',
-      () =>
-        'This is taking longer than usual. Keep this page open and check your connection.'
-    )
-    .with(
-      'paused',
-      () =>
-        'Your time may already be held. Check your connection, then try again. Trying again never books twice.'
-    )
+    .with('resending', () => t('bookingPage.finishingHint'))
+    .with('slow', () => t('bookingPage.slowHint'))
+    .with('paused', () => t('bookingPage.pausedHint'))
     .exhaustive();
+}
+
+function flowErrorMessage(error: BookingFlowError) {
+  return match(error)
+    .with('rejected', () => t('bookingPage.requestRejected'))
+    .exhaustive();
+}
+
+function submitLabel(state: {
+  preview?: boolean;
+  finishState?: FinishState;
+  finishing: boolean;
+  submitting: boolean;
+  requiresConfirmation: boolean;
+}) {
+  if (state.preview) return t('bookingPage.previewOnly');
+  if (state.finishState === 'paused') return t('common.tryAgain');
+  if (state.finishing) return t('bookingPage.finishingBooking');
+  if (state.submitting) return t('bookingPage.booking');
+  return state.requiresConfirmation
+    ? t('bookingPage.requestBooking')
+    : t('bookingPage.confirmBooking');
 }
 
 function dateKey(date: Date) {
@@ -150,8 +169,10 @@ export function BookingPicker(props: {
             {event().title}
           </h2>
           <div class="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-muted @3xl:flex-col">
-            <p>{event().durationMinutes} minutes</p>
-            <p>{meetingPlaceLabel(event())}</p>
+            <p>
+              {t('bookingPage.minutes', { count: event().durationMinutes })}
+            </p>
+            <p>{guestMeetingPlace(event())}</p>
           </div>
           <Show when={event().description}>
             <p class="mt-5 whitespace-pre-wrap text-sm leading-relaxed text-ink-muted">
@@ -162,20 +183,16 @@ export function BookingPicker(props: {
             {(selected) => (
               <div class="mt-6 rounded-lg bg-accent-bg p-3 text-sm">
                 <p class="text-xs font-medium text-ink-muted">
-                  Your selected time
+                  {t('bookingPage.selectedTime')}
                 </p>
                 <p class="mt-2 font-medium">
-                  {new Date(selected()).toLocaleString([], {
-                    timeZone: zone(),
-                    dateStyle: 'full',
-                    timeStyle: 'short',
-                  })}
+                  {formatGuestDateTime(selected(), zone())}
                 </p>
               </div>
             )}
           </Show>
           <div class="mt-6">
-            <Field label="Your time zone">
+            <Field label={t('bookingPage.yourTimeZone')}>
               <TimeZoneInput
                 value={zone()}
                 disabled={locked()}
@@ -191,7 +208,7 @@ export function BookingPicker(props: {
         </aside>
         <div class="min-w-0">
           <ol
-            aria-label="Booking progress"
+            aria-label={t('bookingPage.progress')}
             class="flex items-center gap-5 border-b border-edge-muted px-5 py-4 text-xs @md:px-7"
           >
             <li
@@ -203,7 +220,7 @@ export function BookingPicker(props: {
               <span aria-hidden="true" class="mr-2">
                 1.
               </span>
-              Date & time
+              {t('bookingPage.stepDateTime')}
             </li>
             <li
               aria-current={flow.selected() ? 'step' : undefined}
@@ -214,17 +231,19 @@ export function BookingPicker(props: {
               <span aria-hidden="true" class="mr-2">
                 2.
               </span>
-              Your details
+              {t('bookingPage.yourDetails')}
             </li>
           </ol>
           <div class="@container/booking-content p-5 @md:p-7">
             <Show when={flow.error()}>
-              <p
-                role="alert"
-                class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure"
-              >
-                {flow.error()}
-              </p>
+              {(error) => (
+                <p
+                  role="alert"
+                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure"
+                >
+                  {flowErrorMessage(error())}
+                </p>
+              )}
             </Show>
             <Show when={flow.finishState()}>
               {(state) => (
@@ -256,15 +275,17 @@ export function BookingPicker(props: {
                     onClick={flow.back}
                     disabled={locked()}
                   >
-                    ← Choose another time
+                    ← {t('bookingPage.chooseAnotherTime')}
                   </Button>
                   <div>
-                    <h3 class="text-lg font-semibold">Your details</h3>
+                    <h3 class="text-lg font-semibold">
+                      {t('bookingPage.yourDetails')}
+                    </h3>
                     <p class="mt-1 text-sm text-ink-muted">
-                      Tell the host who is joining.
+                      {t('bookingPage.detailsHint')}
                     </p>
                   </div>
-                  <Field label="Name">
+                  <Field label={t('bookingPage.name')}>
                     <TextInput
                       required
                       disabled={locked()}
@@ -273,7 +294,7 @@ export function BookingPicker(props: {
                       onInput={(e) => setName(e.currentTarget.value)}
                     />
                   </Field>
-                  <Field label="Email address">
+                  <Field label={t('bookingPage.email')}>
                     <TextInput
                       type="email"
                       disabled={locked()}
@@ -308,42 +329,36 @@ export function BookingPicker(props: {
                       props.preview
                     }
                   >
-                    {props.preview
-                      ? 'Booking is off in preview'
-                      : flow.finishState() === 'paused'
-                        ? 'Try again'
-                        : flow.finishing()
-                          ? 'Finishing booking…'
-                          : flow.submitting()
-                            ? 'Booking…'
-                            : event().requiresConfirmation
-                              ? 'Request booking'
-                              : 'Confirm booking'}
+                    {submitLabel({
+                      preview: props.preview,
+                      finishState: flow.finishState(),
+                      finishing: flow.finishing(),
+                      submitting: flow.submitting(),
+                      requiresConfirmation: event().requiresConfirmation,
+                    })}
                   </Button>
                   <p class="text-xs leading-relaxed text-ink-muted">
-                    Your details are shared with the meeting hosts.
+                    {t('bookingPage.detailsShared')}
                   </p>
                 </form>
               }
             >
-              <h3 class="text-lg font-semibold">Select a date & time</h3>
+              <h3 class="text-lg font-semibold">
+                {t('bookingPage.selectDateTime')}
+              </h3>
               <p class="mt-1 text-sm text-ink-muted">
-                Times are shown in your time zone.
+                {t('bookingPage.timesInYourZone')}
               </p>
               <div class="mt-6 grid gap-6 @lg/booking-content:grid-cols-[minmax(220px,1fr)_160px]">
                 <div class="min-w-0">
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-sm font-medium">
-                      {month().toLocaleDateString([], {
-                        timeZone: 'UTC',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
+                      {formatGuestMonth(month())}
                     </span>
                     <div class="flex gap-1">
                       <Button
-                        aria-label="Previous month"
-                        tooltip="Previous month"
+                        aria-label={t('bookingPage.previousMonth')}
+                        tooltip={t('bookingPage.previousMonth')}
                         type="button"
                         variant="ghost"
                         disabled={month() <= currentMonth()}
@@ -352,8 +367,8 @@ export function BookingPicker(props: {
                         ‹
                       </Button>
                       <Button
-                        aria-label="Next month"
-                        tooltip="Next month"
+                        aria-label={t('bookingPage.nextMonth')}
+                        tooltip={t('bookingPage.nextMonth')}
                         type="button"
                         variant="ghost"
                         onClick={() => shiftMonth(1)}
@@ -363,7 +378,7 @@ export function BookingPicker(props: {
                     </div>
                   </div>
                   <div class="mt-3 grid grid-cols-7 gap-1">
-                    <For each={['S', 'M', 'T', 'W', 'T', 'F', 'S']}>
+                    <For each={guestWeekdayInitials()}>
                       {(day) => (
                         <span class="py-2 text-center text-xs text-ink-muted">
                           {day}
@@ -383,10 +398,7 @@ export function BookingPicker(props: {
                           class="h-auto w-full aspect-square"
                           aria-pressed={date() === dateKey(d)}
                           disabled={dateKey(d) < today()}
-                          aria-label={d.toLocaleDateString([], {
-                            timeZone: 'UTC',
-                            dateStyle: 'full',
-                          })}
+                          aria-label={formatGuestDay(d)}
                           onClick={() => choose(dateKey(d))}
                         >
                           {d.getUTCDate()}
@@ -400,12 +412,14 @@ export function BookingPicker(props: {
                     when={date()}
                     fallback={
                       <p class="text-sm leading-relaxed text-ink-muted">
-                        Choose a date to see available times.
+                        {t('bookingPage.chooseDateForTimes')}
                       </p>
                     }
                   >
                     <div class="mb-3 flex items-center justify-between gap-1">
-                      <h4 class="text-sm font-medium">Available times</h4>
+                      <h4 class="text-sm font-medium">
+                        {t('bookingPage.availableTimes')}
+                      </h4>
                       <Button
                         ref={refreshButton}
                         type="button"
@@ -413,7 +427,7 @@ export function BookingPicker(props: {
                         variant="ghost"
                         onClick={() => choose(date())}
                       >
-                        Refresh
+                        {t('bookingPage.refresh')}
                       </Button>
                     </div>
                     <Switch
@@ -423,7 +437,7 @@ export function BookingPicker(props: {
                             each={flow.slots()}
                             fallback={
                               <p class="col-span-full text-sm leading-relaxed text-ink-muted">
-                                No times available. Please choose another date.
+                                {t('bookingPage.noTimes')}
                               </p>
                             }
                           >
@@ -433,14 +447,7 @@ export function BookingPicker(props: {
                                 variant="secondary"
                                 onClick={() => flow.select(slot.startsAt)}
                               >
-                                {new Date(slot.startsAt).toLocaleTimeString(
-                                  [],
-                                  {
-                                    timeZone: zone(),
-                                    hour: 'numeric',
-                                    minute: '2-digit',
-                                  }
-                                )}
+                                {formatGuestTime(slot.startsAt, zone())}
                               </Button>
                             )}
                           </For>
@@ -449,7 +456,7 @@ export function BookingPicker(props: {
                     >
                       <Match when={flow.loading()}>
                         <p role="status" class="text-sm text-ink-muted">
-                          Checking calendars…
+                          {t('bookingPage.checkingCalendars')}
                         </p>
                       </Match>
                       <Match when={flow.timesFailed()}>
@@ -458,8 +465,7 @@ export function BookingPicker(props: {
                             role="alert"
                             class="text-sm leading-relaxed text-ink-muted"
                           >
-                            Availability could not be loaded. Please retry or
-                            contact the host.
+                            {t('bookingPage.timesFailed')}
                           </p>
                           <Button
                             type="button"
@@ -471,7 +477,7 @@ export function BookingPicker(props: {
                               choose(date());
                             }}
                           >
-                            Try again
+                            {t('common.tryAgain')}
                           </Button>
                         </div>
                       </Match>

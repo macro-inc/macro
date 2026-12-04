@@ -54,6 +54,7 @@ mod runtime_gauges;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod teammate_tasks;
 mod teammates;
 mod trigger;
 mod voice_gateway;
@@ -127,7 +128,7 @@ use agent_runtime_directory::PgAgentRuntimeDirectory;
 use agent_session::domain::model::{AgentMcpServers, ReplicaId};
 use agent_session::domain::ports::{NoOpRealtime, SessionOwnership as _};
 use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
-use agent_session::domain::work_registration::{SessionListRealtime, WorkRegistrationService};
+use agent_session::domain::session_list_realtime::SessionListRealtime;
 use agent_session::inbound::axum_router::{
     AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
 };
@@ -375,10 +376,10 @@ pub async fn run() -> anyhow::Result<()> {
         macro_event_broker::GlobalSpawner,
     );
     // A session's viewers hear its list-field changes as Soup patches, which the GraphQL process
-    // already streams to each of them: their Soup lists and registered work re-read the row.
-    // Signals run off the publishing task.
-    let work_registration_signal =
-        soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal(Arc::new(
+    // already streams to each of them: their Soup lists re-read the row. Signals run off the
+    // publishing task.
+    let session_list_signal =
+        soup_realtime::outbound::agent_sessions::SoupSessionListSignal(Arc::new(
             soup_realtime::domain::service::SoupRealtimeServiceImpl::new(
                 soup_realtime::outbound::entity_access::EntityAccessExpander::new(
                     (*entity_access).clone(),
@@ -388,7 +389,7 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
             ),
         ));
-    let work_registration_tasks = tokio_util::task::TaskTracker::new();
+    let session_list_tasks = tokio_util::task::TaskTracker::new();
     let notifications = Arc::new(notification::domain::service::SqsNotificationIngress {
         queue: notification::outbound::queue::SqsQueue::new(
             aws_sdk_sqs::Client::new(&aws_config),
@@ -461,8 +462,8 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 redis.clone(),
             ),
-            work_registration_signal.clone(),
-            work_registration_tasks.clone(),
+            session_list_signal.clone(),
+            session_list_tasks.clone(),
         ),
         // After each finished turn Jev decides whether a generated name has
         // stopped fitting; only then does Haiku propose a new one. Without a
@@ -998,8 +999,8 @@ pub async fn run() -> anyhow::Result<()> {
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
+        session_list_signal.clone(),
+        session_list_tasks.clone(),
     );
     let auto_archive_settings = agent_session::domain::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
@@ -2238,8 +2239,8 @@ pub async fn run() -> anyhow::Result<()> {
                     connection_gateway.clone(),
                     session_audience.clone(),
                 ),
-                work_registration_signal.clone(),
-                work_registration_tasks.clone(),
+                session_list_signal.clone(),
+                session_list_tasks.clone(),
             ),
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),
@@ -2431,21 +2432,6 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let work_registrations_service = WorkRegistrationService::new(
-        session_repo.clone(),
-        Arc::new(
-            agent_session::domain::audience::EntityAccessSessionView::new((*entity_access).clone()),
-        ),
-        work_registration_signal.clone(),
-    );
-    let work_registrations =
-        agent_session::inbound::axum_router::work_registration::work_registration_router(
-            AgentSessionRouterState::new(
-                work_registrations_service.clone(),
-                entity_access.clone(),
-                MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-            ),
-        );
     let code_executions = agent_code_mode::inbound::axum_router::code_execution_router(
         agent_code_mode::inbound::axum_router::CodeExecutionRouterState::new(
             code_mode,
@@ -2624,7 +2610,6 @@ pub async fn run() -> anyhow::Result<()> {
             .with_session_tasks(session_task_links)
             .with_updates(updates)
             .with_auto_archive(auto_archive)
-            .with_work_registrations(work_registrations)
             .with_tool_approvals(tool_approval_answers)
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
@@ -2800,8 +2785,8 @@ pub async fn run() -> anyhow::Result<()> {
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
+        session_list_signal.clone(),
+        session_list_tasks.clone(),
     );
     let recovery = tokio::spawn(async move {
         let mut ticker =
@@ -2844,32 +2829,43 @@ pub async fn run() -> anyhow::Result<()> {
         },
     ));
 
-    let work_registration_sweep = work_registrations_service.clone();
-    let work_registration_sweep_shutdown = service_shutdown.clone();
-    tokio::spawn(async move {
-        agent_session::inbound::work_registration_sweep::run_work_registration_sweep(
-            &work_registration_sweep,
-            agent_session::inbound::work_registration_sweep::WORK_REGISTRATION_SWEEP_INITIAL_DELAY,
-            agent_session::inbound::work_registration_sweep::WORK_REGISTRATION_SWEEP_INTERVAL,
-            work_registration_sweep_shutdown.cancelled_owned(),
-        )
-        .await;
-    });
-
-    let pull_request_work_registrations = work_registrations_service;
     let pull_request_archive_shutdown = service_shutdown.clone();
     let pull_request_archive_brokers = config.kafka_brokers.as_ref().to_owned();
     tokio::spawn(async move {
         if let Err(error) = pull_request_archive::run(
             &pull_request_archive_brokers,
             &pull_request_archive,
-            &pull_request_work_registrations,
             pull_request_archive_shutdown.clone(),
         )
         .await
         {
             tracing::error!(error = ?error, "pull request auto-archive consumer stopped");
             pull_request_archive_shutdown.cancel();
+        }
+    });
+
+    // Agent teammates' Tasks panes: a changed task assigned to a teammate is
+    // pushed to the viewers of its 1:1 DMs, as its status line is.
+    let teammate_tasks_shutdown = service_shutdown.clone();
+    let teammate_tasks_brokers = config.kafka_brokers.as_ref().to_owned();
+    let teammate_tasks = team_agents::domain::tasks_changed::TasksChangedPushes::new(
+        teammate_tasks::PgTaskTeammates::new(pool.clone()),
+        brain_status::HarnessActivityAudience::new(
+            pool.clone(),
+            channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+            connection_gateway.clone(),
+        ),
+    );
+    tokio::spawn(async move {
+        if let Err(error) = teammate_tasks::run(
+            &teammate_tasks_brokers,
+            teammate_tasks,
+            teammate_tasks_shutdown.clone(),
+        )
+        .await
+        {
+            tracing::error!(error = ?error, "agent teammate tasks consumer stopped");
+            teammate_tasks_shutdown.cancel();
         }
     });
 
@@ -3181,8 +3177,8 @@ pub async fn run() -> anyhow::Result<()> {
     auto_archive_tasks.wait().await;
     activity_summary_tasks.close();
     activity_summary_tasks.wait().await;
-    work_registration_tasks.close();
-    work_registration_tasks.wait().await;
+    session_list_tasks.close();
+    session_list_tasks.wait().await;
     http.abort();
     if let Err(error) = agent_git::drain(&agent_git_tasks).await {
         tracing::warn!(error = ?error, "agent git processes outlived shutdown");

@@ -321,7 +321,8 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 `Shift+M` also work on a thread opened in its own split. In a thread, `O` opens
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
-messages like the arrows, and `Space`/`Shift+Space` page the thread down and
+messages like the arrows but pass over an open reply (only the arrows stop
+in it), and `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every
@@ -1209,6 +1210,9 @@ sent already goes to everyone it went to, so it has no Reply all; one the
 inbox sent only to itself goes back to it, as in other mail apps, rather than
 opening with no recipients. A message from another
 of the viewer's inboxes counts as someone else's, as it does in the composer.
+Send on a reply whose recipients were all removed sends nothing and shows
+"Please select at least one recipient" under To, opening the desktop reply's
+recipients, as the new-email composer does, until someone is added.
 Replies appear inline on desktop and in a full-screen composer on touch devices,
 including tablets. Reply, Reply all, and Forward use the same grouped header
 actions as new email: attach, schedule, and send. The schedule clock matches
@@ -1230,6 +1234,10 @@ The reply composer reopens with the saved text.
 On desktop, a saved reply that reappears with its thread (opening it, stepping
 to it with j/k, the reading pane following the list) stays unfocused, so the
 next j moves on instead of typing into it; `r` or a click continues it.
+Escape in a desktop reply hands the keyboard back to the message it answers
+(the selected message, else that one): a reply with text stays open with its
+draft, an empty one closes and discards its draft, and a menu open in the
+reply (emoji search, mentions) takes the first Escape.
 Desktop draft bodies and app-controlled message text use 15px, matching channels.
 HTML messages with preserved sender typography retain their explicit sizes.
 Desktop reply actions sit together at the bottom right: discard, attach, schedule,

@@ -167,23 +167,23 @@ as it was: unread ones stay unread, and anything the reader changed since the
 clear is left alone.
 
 **Filter notifications** (funnel, or `f`) offers **Type** checkboxes that start
-unchecked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
-Calendar, Access requests, and Agents. Nothing selected shows every kind;
-selecting kinds narrows the feed to those kinds, and unchecking the last one
-restores everything. Selecting every current kind still excludes kinds added by
-a newer server; only no selection automatically includes those new kinds.
-Mentions covers both channel and comment mentions, Replies both channel and
-comment threads. A row that is two kinds shows when either is
-selected, once: a thread whose reply mentions you is under Mentions and Replies,
-a top-level message that mentions you and has replies likewise, an entity's
-comments that mention you under Mentions and Comments, and a pull request or
-agent session that mentions you under Mentions and Pull requests or Agents.
-Clearing either kind takes such a row whole. The trigger counts selected kinds;
-**Reset filters** (or **Clear** in the touch drawer) empties the selection without
-changing All or Unread. Choices persist per user across reloads. Old saved hidden
-kinds convert to the kinds that remained visible; an old empty hidden list becomes
-no selection. Selections without matching rows show **No notifications match
-these filters**.
+checked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
+Calendar, Access requests, and Agents. Uncheck a kind to exclude it. **Only**
+isolates a kind; the isolated kind offers **All** to restore everything. These
+shortcuts appear on row hover or keyboard focus on desktop and stay visible
+on touch. Space toggles a desktop row, Shift+Enter activates its Only/All
+shortcut, and Enter selects it and closes the menu. **Select all** and **None**
+sit above the choices. None shows no results, disables Clear notifications,
+and stays empty after reload. Select all includes future server kinds too.
+
+Mentions covers channel and comment mentions; Replies covers channel and comment
+threads. A row listed under multiple kinds appears once if any selected kind
+matches. Clearing any matching kind takes that row whole. The trigger counts
+excluded kinds. **Reset filters** restores all kinds without changing All/Unread.
+Choices persist per user; legacy empty selections migrate to all, preserving
+what was visible. The touch sheet keeps Reset and **Show notifications** in its
+footer; Show notifications dismisses the sheet, since changes apply immediately.
+Selections without matching rows show **No notifications match these filters**.
 
 **Display options** (sliders, beside the filter and Clear, desktop only) offers
 **Condensed** and **Notification settings…**. Condensed (kept per user) shows
@@ -381,6 +381,12 @@ so the same WebSocket event should not create a second local notification. Tappi
 a notification opens its target; simply receiving one does not navigate. Check
 this with the app foregrounded, backgrounded, and after ordinary process death.
 Logout clears delivered notifications and disables receipt for the old account.
+In the desktop app, which shows notifications from the Soup websocket rather
+than push, sign out and sign in as another account (also without signing out
+first): no notification for the first account may appear. The second
+account's socket has a `graphql.websocket.identity_check` span recording
+`websocket.identity.outcome: verified`; a check for the first account's socket
+can end otherwise (`mismatch`, `superseded`, `closed`).
 After a transient native listener failure, verify that notification taps recover
 without restarting the app. Android alerts without display text show
 `New notification`; silent read/done clears must remain silent.

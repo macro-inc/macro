@@ -17,6 +17,7 @@ fn boundaries_are_half_open_and_null_has_a_distinct_key() {
             },
         ],
         missing_value_bucket_key: "no date".into(),
+        whole_days_in: None,
     };
     assert_eq!(buckets.validate(), Ok(()));
     assert_eq!(
@@ -46,6 +47,7 @@ fn rejects_gaps_overlaps_empty_intervals_and_unbounded_edges() {
             },
         ],
         missing_value_bucket_key: "missing".into(),
+        whole_days_in: None,
     };
     buckets.ranges[1].start = Some(second);
     assert_eq!(
@@ -90,6 +92,7 @@ fn rejects_duplicate_oversized_or_empty_keys_and_invalid_range_counts() {
             end: None,
         }],
         missing_value_bucket_key: "a".into(),
+        whole_days_in: None,
     };
     assert_eq!(buckets.validate(), Err(PropertyDateRangeError::InvalidKey));
     buckets.missing_value_bucket_key = "".into();

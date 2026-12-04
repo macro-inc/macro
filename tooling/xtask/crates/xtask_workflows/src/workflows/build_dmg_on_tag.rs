@@ -56,7 +56,7 @@ impl MacArch {
 
     /// The workflow artifact, and the prefix of its checksum file. The Apple
     /// silicon names predate the Intel build.
-    fn artifact(self) -> &'static str {
+    pub(crate) const fn artifact(self) -> &'static str {
         match self {
             MacArch::Aarch64 => "macro-dmg",
             MacArch::X86_64 => "macro-dmg-x86_64",

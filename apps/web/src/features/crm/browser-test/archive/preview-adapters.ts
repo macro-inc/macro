@@ -27,6 +27,7 @@ import {
 import {
   useContactQuery,
   useSetContactHiddenMutation,
+  useSetContactLinkedinMutation,
   useSetContactNameMutation,
 } from '../../queries/contacts';
 import { companyContactsPage } from '../company-contacts-page';
@@ -151,6 +152,15 @@ let contacts: CrmContactResponse[] = ['Example person', 'Second person'].map(
             personalEmail: full.personalEmail,
           }
         : full),
+      // A server that predates the field omits it.
+      ...(params.has('legacy')
+        ? {}
+        : {
+            linkedinUrl:
+              params.has('linkedin') && index === 0
+                ? 'https://www.linkedin.com/in/example-person'
+                : null,
+          }),
       hidden:
         params.has('legacyParent') && index === 0
           ? false
@@ -186,6 +196,14 @@ function commit(
       updatedAt: new Date().toISOString(),
     };
   });
+  return ok({ ...contacts.find((contact) => contact.id === contactId)! });
+}
+function setLinkedin(contactId: string, linkedinUrl: string | null) {
+  contacts = contacts.map((contact) =>
+    contact.id === contactId
+      ? { ...contact, linkedinUrl, updatedAt: new Date().toISOString() }
+      : contact
+  );
   return ok({ ...contacts.find((contact) => contact.id === contactId)! });
 }
 const held = (contact: CrmContactResponse) =>
@@ -313,6 +331,22 @@ export const storageServiceClient = {
     company = { ...company, emailSync };
     return ok(undefined);
   },
+  // Stores a profile link in the server's one form, refusing anything else.
+  async setContactLinkedin({ contactId, url }) {
+    const slug = url
+      .trim()
+      .match(
+        /^(?:https?:\/\/)?(?:[a-z]+\.)?linkedin\.com\/in\/([^/?#]+)/i
+      )?.[1];
+    if (!(await save()) || !slug)
+      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
+    return setLinkedin(contactId, `https://www.linkedin.com/in/${slug}`);
+  },
+  async removeContactLinkedin({ contactId }) {
+    if (!(await save()))
+      return err([{ code: 'FORBIDDEN', message: 'Save rejected' }]);
+    return setLinkedin(contactId, null);
+  },
 } satisfies Pick<
   typeof Storage,
   | 'setContactEmail'
@@ -327,6 +361,8 @@ export const storageServiceClient = {
   | 'setContactHidden'
   | 'setContactName'
   | 'setEmailSync'
+  | 'setContactLinkedin'
+  | 'removeContactLinkedin'
 >;
 
 const writeOutcome = {
@@ -421,6 +457,7 @@ export const useCrmContext = () => ({
   renameContact: () => useSetContactNameMutation(deps),
   editContactEmail: () => useSetContactEmailMutation(deps),
   editContactCompany: () => useSetContactCompanyMutation(deps),
+  editContactLinkedin: () => useSetContactLinkedinMutation(deps),
   editCompanyDomain: () => useEditCompanyDomainMutation(deps),
   setEmailSync: () => useSetEmailSyncMutation(deps),
   createRecordReferences: (): ItemListSource => ({
