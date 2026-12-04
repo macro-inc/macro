@@ -52,9 +52,8 @@ export class TaskNamespace {
     assignees?: User[];
     /**
      * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
-     * (`'2026-12-05'`), which names that day for everyone, or a Date, sent as
-     * its instant (a whole day is that date at 00:00 UTC, so
-     * `new Date('2026-12-05')`).
+     * (`'2026-12-05'`), sent as that date at 00:00 UTC, or a Date, sent as
+     * its instant (so `new Date('2026-12-05')` for that whole day).
      */
     dueDate?: Date | string;
     /**

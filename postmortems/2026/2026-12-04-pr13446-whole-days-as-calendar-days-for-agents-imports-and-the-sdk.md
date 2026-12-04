@@ -69,7 +69,7 @@ A task date without a time could show or fire a day early for people west of UTC
 
 ## Fix
 
-A per-user rollout port, `WholeDayDates`, backed by the `enable-whole-day-dates` flag. With it on, `SetEntityProperty` and imports store a whole day at 00:00 UTC of the written date, and the sweep fires a stored day at 9:00 on its UTC date in the owner's zone. The SDK takes a `'YYYY-MM-DD'` string. A firing keeps the moment it was woken for across retries: the claim reports a retry, and a late first attempt pins its moment before the handler runs. A flag change between attempts can therefore not fire a routine twice under two ids.
+A per-user rollout port, `WholeDayDates`, backed by the `enable-whole-day-dates` flag. With it on, `SetEntityProperty` and imports store a whole day at 00:00 UTC of the written date, and the sweep fires a stored day at 9:00 on its UTC date in the owner's zone. The SDK takes a `'YYYY-MM-DD'` string. A firing keeps the moment it was woken for across retries: the claim reports a retry, and a late first attempt pins its moment before the handler runs. A flag change between attempts can therefore not fire a routine twice under two ids. A retry still works its moment out from the owner's current zone, so a zone change between attempts can move it.
 
 ## How it was found
 
