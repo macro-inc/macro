@@ -1,0 +1,28 @@
+apps/web/src/features/notification-sounds/primitives/sound-player.ts
+  s_96756c75b44eac::t_4444f7c9ae58e7 53-63
+apps/web/src/features/notification-sounds/browser-test/notification-sounds.browser.e2e.ts
+  s_96756c75b44eac::t_766556259c787a 349-350
+apps/web/src/features/notification-sounds/primitives/sound-player.test.ts
+  s_96756c75b44eac::t_766556259c787a 34,40,255-268
+  s_96756c75b44eac::t_1c8868f328286f 269-273
+docs/agent-guide/calls.md
+  s_96756c75b44eac::t_813b455ba396b7 131-132
+postmortems/2026/2026-12-04-pr13967-stop-safari-looping-the-join-chime-as-a-beep.md
+  s_96756c75b44eac::t_e3827427f90134 33,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c88aeef1483f7e7f918261ff9d1490556ef417ad",
+  "prompts": {},
+  "sessions": {
+    "s_96756c75b44eac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6933d79-f47c-4c3e-be91-fdc60019cc7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
