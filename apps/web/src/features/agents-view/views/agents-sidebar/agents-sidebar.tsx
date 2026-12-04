@@ -1,4 +1,8 @@
 import { createListController } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { LIST_FIND_KEY_ATTRIBUTE } from '@app/components/list/find/list-find-highlight';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import {
   CollapsibleSection,
   useViewControlHotkeys,
@@ -8,6 +12,8 @@ import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { unreadFilterFn } from '@entity/utils/filter';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
@@ -37,7 +43,10 @@ import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
 import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
-import { ConversationRow } from '../shared/conversation-row/conversation-row';
+import {
+  ConversationRow,
+  conversationRowTitle,
+} from '../shared/conversation-row/conversation-row';
 import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
@@ -153,6 +162,40 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
       },
     },
   });
+  // The rows in the order the sections show them, without closed sections'.
+  // A conversation in two sections is found where it first shows.
+  const shownRows = () => [
+    ...listState.waiting(),
+    ...(favoritesOpen() ? listState.favorites() : []),
+    ...(openPullRequestsOpen() ? openPullRequests() : []),
+    ...(conversationsOpen() ? listState.conversations() : []),
+  ];
+  // Cmd+F finds within the loaded conversations. The sections scroll on
+  // their own and aren't virtualized, so a jump scrolls the row's element.
+  const find = createListFindController({
+    viewKind: 'agents.sidebar',
+    rows: shownRows,
+    keyOf: (row) => row.id,
+    textOf: conversationRowTitle,
+    root: () => rowsRoot,
+    scrollToIndex: (index) => {
+      const key = shownRows()[index]?.id;
+      if (key === undefined) return;
+      rowsRoot
+        ?.querySelector(`[${LIST_FIND_KEY_ATTRIBUTE}="${CSS.escape(key)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    },
+    searchInList: (text) => {
+      props.onSearchChange(text);
+      runHotkeyCommand(panel.splitHotkeyScope, TOKENS.soup.searchList);
+    },
+    fallbackFocus: () => rowsRoot?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({
+    scopeId: panel.splitHotkeyScope,
+    find,
+    enabled: () => panel.isPanelActive() && props.activePage !== 'routines',
+  });
   const onScroll = (event: Event & { currentTarget: HTMLElement }) => {
     listState.loadMoreNearEnd(event.currentTarget);
   };
@@ -186,6 +229,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
         activePage={props.activePage}
         onOpenPage={props.onOpenPage}
       >
+        <Show when={find.isOpen()}>
+          <ListFindBar controller={find} listName={t('nav.agents')} />
+        </Show>
         <AgentsSidebarHeader
           search={props.search}
           searchOpen={searchOpen() || !!props.search}
