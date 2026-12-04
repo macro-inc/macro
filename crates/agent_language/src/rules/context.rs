@@ -2,7 +2,9 @@
 //! `{ … }: CodeContext` with shorthand names from `macro`, `session`,
 //! `execution`, `module`, each at most once.
 
-use crate::ast::{BindingProperty, BindingTarget, FunctionDeclaration, Module, ModuleItem, TypeKind};
+use crate::ast::{
+    BindingProperty, BindingTarget, FunctionDeclaration, Module, ModuleItem, TypeKind,
+};
 use crate::diagnostic::{Diagnostic, ErrorCode, Span};
 
 /// The names main's parameter may hold.
@@ -92,13 +94,16 @@ fn check_parameter(main: &FunctionDeclaration) -> Result<(), Diagnostic> {
     for property in &pattern.properties {
         let BindingProperty::Single { name, init, span } = property else {
             let span = match property {
-                BindingProperty::Single { span, .. } | BindingProperty::Property { span, .. } => *span,
+                BindingProperty::Single { span, .. } | BindingProperty::Property { span, .. } => {
+                    *span
+                }
             };
             return Err(context_error(
                 span,
                 "a renamed property in main's parameter".to_string(),
                 WHY_CONTEXT,
-                "use the names as they are: export async function main({ macro }: CodeContext)".to_string(),
+                "use the names as they are: export async function main({ macro }: CodeContext)"
+                    .to_string(),
             ));
         };
         if !CONTEXT_NAMES.contains(&name.name.as_str()) {
@@ -106,11 +111,19 @@ fn check_parameter(main: &FunctionDeclaration) -> Result<(), Diagnostic> {
                 .properties
                 .iter()
                 .filter_map(|p| match p {
-                    BindingProperty::Single { name, .. } if CONTEXT_NAMES.contains(&name.name.as_str()) => Some(name.name.as_str()),
+                    BindingProperty::Single { name, .. }
+                        if CONTEXT_NAMES.contains(&name.name.as_str()) =>
+                    {
+                        Some(name.name.as_str())
+                    }
                     _ => None,
                 })
                 .collect();
-            let names = if kept.is_empty() { "macro".to_string() } else { kept.join(", ") };
+            let names = if kept.is_empty() {
+                "macro".to_string()
+            } else {
+                kept.join(", ")
+            };
             return Err(context_error(
                 name.span,
                 format!("`{}` in main's parameter", name.name),

@@ -528,7 +528,14 @@ impl Diagnostic {
 
         let mut out = format!(
             "error[{}] {}:{}\n    {}\n    {}{}\nfound: {}\nwhy:   {}\n",
-            self.code, self.span.line, self.span.col, line_text.text, pad, carets, self.found, self.why
+            self.code,
+            self.span.line,
+            self.span.col,
+            line_text.text,
+            pad,
+            carets,
+            self.found,
+            self.why
         );
         if let Some(write) = &self.write {
             out.push_str("write: ");
@@ -548,7 +555,11 @@ fn one_line(text: &str) -> String {
     }
     let mut out = String::with_capacity(text.len());
     for (index, line) in text.split(is_break).enumerate() {
-        let line = if index == 0 { line.trim_end() } else { line.trim() };
+        let line = if index == 0 {
+            line.trim_end()
+        } else {
+            line.trim()
+        };
         if index > 0 && !line.is_empty() && !out.is_empty() {
             out.push(' ');
         }

@@ -12,9 +12,10 @@ use std::collections::HashMap;
 use super::builtins::{self, Arity};
 use super::context::CONTEXT_NAMES;
 use crate::ast::{
-    Argument, ArrayElement, ArrowBody, ArrowFunction, BindingProperty, BindingTarget, Block, Expression,
-    ExpressionKind, FormalParameter, FunctionDeclaration, Ident, LetOrConst, LexicalDeclaration, Module, ModuleItem,
-    PropertyDefinition, PropertyName, Statement, StatementKind,
+    Argument, ArrayElement, ArrowBody, ArrowFunction, BindingProperty, BindingTarget, Block,
+    Expression, ExpressionKind, FormalParameter, FunctionDeclaration, Ident, LetOrConst,
+    LexicalDeclaration, Module, ModuleItem, PropertyDefinition, PropertyName, Statement,
+    StatementKind,
 };
 use crate::diagnostic::{Diagnostic, ErrorCode, Span};
 
@@ -104,8 +105,12 @@ pub(crate) fn check(module: &Module) -> Checked {
 
     for item in &module.items {
         match item {
-            ModuleItem::Export { function, .. } => walker.declare(&function.name, BindingKind::Function, true)?,
-            ModuleItem::Function(function) => walker.declare(&function.name, BindingKind::Function, false)?,
+            ModuleItem::Export { function, .. } => {
+                walker.declare(&function.name, BindingKind::Function, true)?
+            }
+            ModuleItem::Function(function) => {
+                walker.declare(&function.name, BindingKind::Function, false)?
+            }
             ModuleItem::Lexical(declaration) => walker.declare_lexical(declaration)?,
         }
     }
@@ -155,7 +160,13 @@ impl Walker {
     }
 
     /// Declares `name` in the innermost scope (S3, G6).
-    fn declare_at(&mut self, name: &Ident, kind: BindingKind, usable_from: usize, is_main: bool) -> Checked {
+    fn declare_at(
+        &mut self,
+        name: &Ident,
+        kind: BindingKind,
+        usable_from: usize,
+        is_main: bool,
+    ) -> Checked {
         if name.name == "arguments" || name.name == "eval" {
             return Err(Diagnostic::new(
                 ErrorCode::Reserved,
@@ -173,7 +184,10 @@ impl Walker {
                 if name.name == "main" {
                     "`main` is the function the host calls; the name stays fixed".to_string()
                 } else {
-                    format!("`{}` is a built-in name, and built-in names stay fixed", name.name)
+                    format!(
+                        "`{}` is a built-in name, and built-in names stay fixed",
+                        name.name
+                    )
                 },
                 Some("choose another name".to_string()),
             ));
@@ -210,7 +224,11 @@ impl Walker {
 
     /// Declares a name usable after its own text (or anywhere, for functions).
     fn declare(&mut self, name: &Ident, kind: BindingKind, is_main: bool) -> Checked {
-        let usable_from = if kind == BindingKind::Function { 0 } else { name.span.end };
+        let usable_from = if kind == BindingKind::Function {
+            0
+        } else {
+            name.span.end
+        };
         self.declare_at(name, kind, usable_from, is_main)
     }
 
@@ -232,7 +250,9 @@ impl Walker {
     fn declare_block(&mut self, statements: &[Statement]) -> Checked {
         for statement in statements {
             match &statement.kind {
-                StatementKind::Function(function) => self.declare(&function.name, BindingKind::Function, false)?,
+                StatementKind::Function(function) => {
+                    self.declare(&function.name, BindingKind::Function, false)?
+                }
                 StatementKind::Lexical(declaration) => self.declare_lexical(declaration)?,
                 _ => {}
             }
@@ -244,7 +264,11 @@ impl Walker {
     fn set_initializing(&mut self, names: &[&Ident], initializing: bool) {
         let depth = self.depth();
         for name in names {
-            let binding = self.scopes.iter_mut().rev().find_map(|scope| scope.names.get_mut(&name.name));
+            let binding = self
+                .scopes
+                .iter_mut()
+                .rev()
+                .find_map(|scope| scope.names.get_mut(&name.name));
             if let Some(binding) = binding {
                 binding.initializing_at = initializing.then_some(depth);
             }
@@ -253,7 +277,12 @@ impl Walker {
 
     /// Resolves a reference (S1). `Ok(None)` is an undeclared name.
     fn resolve(&self, name: &Ident) -> Result<Option<&Binding>, Diagnostic> {
-        let Some(binding) = self.scopes.iter().rev().find_map(|scope| scope.names.get(&name.name)) else {
+        let Some(binding) = self
+            .scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.names.get(&name.name))
+        else {
             return Ok(None);
         };
         if name.span.start < binding.usable_from {
@@ -265,7 +294,10 @@ impl Walker {
                     name.name, binding.span.line, binding.span.col
                 ),
                 "a `const` or `let` is declared earlier in the text than every use of it, closures included",
-                Some(format!("move the declaration of `{}` above this use", name.name)),
+                Some(format!(
+                    "move the declaration of `{}` above this use",
+                    name.name
+                )),
             ));
         }
         if binding.initializing_at == Some(self.depth()) {
@@ -289,7 +321,11 @@ impl Walker {
             return Ok(());
         }
         if builtins::is_builtin(&name.name) {
-            return Err(not_value(name.span, &format!("`{}` used as a value", name.name), &name.name));
+            return Err(not_value(
+                name.span,
+                &format!("`{}` used as a value", name.name),
+                &name.name,
+            ));
         }
         Err(undeclared(name, !self.functions.is_empty()))
     }
@@ -373,16 +409,28 @@ impl Walker {
         let parameters: HashMap<String, (Span, BindingKind)> = self
             .scopes
             .last()
-            .map(|scope| scope.names.iter().map(|(name, b)| (name.clone(), (b.span, b.kind))).collect())
+            .map(|scope| {
+                scope
+                    .names
+                    .iter()
+                    .map(|(name, b)| (name.clone(), (b.span, b.kind)))
+                    .collect()
+            })
             .unwrap_or_default();
         self.scoped(|walker| {
             walker.declare_block(&body.statements)?;
             if let Some(scope) = walker.scopes.last() {
-                let mut repeated: Vec<(&String, &Binding)> =
-                    scope.names.iter().filter(|(name, _)| parameters.contains_key(*name)).collect();
+                let mut repeated: Vec<(&String, &Binding)> = scope
+                    .names
+                    .iter()
+                    .filter(|(name, _)| parameters.contains_key(*name))
+                    .collect();
                 repeated.sort_by_key(|(_, binding)| binding.span.start);
                 if let Some((name, binding)) = repeated.first() {
-                    let (parameter, kind) = parameters.get(*name).copied().unwrap_or((Span::default(), BindingKind::Parameter));
+                    let (parameter, kind) = parameters
+                        .get(*name)
+                        .copied()
+                        .unwrap_or((Span::default(), BindingKind::Parameter));
                     return Err(Diagnostic::new(
                         ErrorCode::Redeclare,
                         binding.span,
@@ -454,7 +502,9 @@ impl Walker {
 
     /// Statements of a block whose declarations are collected.
     fn statements(&mut self, statements: &[Statement]) -> Checked {
-        statements.iter().try_for_each(|statement| self.statement(statement))
+        statements
+            .iter()
+            .try_for_each(|statement| self.statement(statement))
     }
 
     /// A block: a fresh scope.
@@ -494,7 +544,10 @@ impl Walker {
             span,
             found.to_string(),
             why,
-            Some("mark the enclosing function `async`: `async (x) => …` or `async function f(…)`".to_string()),
+            Some(
+                "mark the enclosing function `async`: `async (x) => …` or `async function f(…)`"
+                    .to_string(),
+            ),
         )
     }
 
@@ -503,7 +556,9 @@ impl Walker {
         match &statement.kind {
             StatementKind::Block(block) => self.block(block),
             StatementKind::Empty => Ok(()),
-            StatementKind::Expression(expression) => self.expression(expression, Position::Statement),
+            StatementKind::Expression(expression) => {
+                self.expression(expression, Position::Statement)
+            }
             StatementKind::If {
                 test,
                 consequent,
@@ -565,13 +620,20 @@ impl Walker {
             }
             StatementKind::Continue | StatementKind::Break => {
                 if self.functions.last().is_none_or(|frame| frame.loops == 0) {
-                    let word = if matches!(statement.kind, StatementKind::Break) { "break" } else { "continue" };
+                    let word = if matches!(statement.kind, StatementKind::Break) {
+                        "break"
+                    } else {
+                        "continue"
+                    };
                     return Err(Diagnostic::new(
                         ErrorCode::Break,
                         statement.span,
                         format!("`{word}` outside a loop"),
                         format!("`{word}` jumps within the loop around it, in the same function"),
-                        Some("use `return` to leave a function, or move the statement into the loop".to_string()),
+                        Some(
+                            "use `return` to leave a function, or move the statement into the loop"
+                                .to_string(),
+                        ),
                     ));
                 }
                 Ok(())
@@ -611,7 +673,10 @@ impl Walker {
             ExpressionKind::Identifier(name) => {
                 let Some(binding) = self.resolve(name)? else {
                     if builtins::is_builtin(&name.name) {
-                        return Err(assign_error(target.span, format!("`{operator}` on the built-in name `{}`", name.name)));
+                        return Err(assign_error(
+                            target.span,
+                            format!("`{operator}` on the built-in name `{}`", name.name),
+                        ));
                     }
                     return Err(undeclared(name, !self.functions.is_empty()));
                 };
@@ -627,7 +692,10 @@ impl Walker {
                             binding.span.col
                         ),
                         "only a `let` binding is assigned; constants, parameters, functions, loop constants and caught values keep their value",
-                        Some(format!("declare it with `let {} = …;`, or use a new name", name.name)),
+                        Some(format!(
+                            "declare it with `let {} = …;`, or use a new name",
+                            name.name
+                        )),
                     ));
                 }
                 Ok(())
@@ -637,11 +705,17 @@ impl Walker {
                     && builtins::is_builtin(&name.name)
                     && self.resolve(name)?.is_none()
                 {
-                    return Err(assign_error(target.span, format!("`{operator}` on a member of the built-in `{}`", name.name)));
+                    return Err(assign_error(
+                        target.span,
+                        format!("`{operator}` on a member of the built-in `{}`", name.name),
+                    ));
                 }
                 self.expression(target, Position::Value)
             }
-            _ => Err(assign_error(target.span, format!("`{operator}` on something that is not a name or member"))),
+            _ => Err(assign_error(
+                target.span,
+                format!("`{operator}` on something that is not a name or member"),
+            )),
         }
     }
 
@@ -668,7 +742,10 @@ impl Walker {
     }
 
     /// The built-in name an expression is, when it is an undeclared S2 name.
-    fn builtin_name<'e>(&self, expression: &'e Expression) -> Result<Option<&'e Ident>, Diagnostic> {
+    fn builtin_name<'e>(
+        &self,
+        expression: &'e Expression,
+    ) -> Result<Option<&'e Ident>, Diagnostic> {
         if let ExpressionKind::Identifier(name) = &expression.kind
             && builtins::is_builtin(&name.name)
             && self.resolve(name)?.is_none()
@@ -696,18 +773,29 @@ impl Walker {
                         false
                     };
                     if !fits {
-                        return Err(not_value(call.span, &format!("`{}(…)` with these arguments", name.name), &name.name));
+                        return Err(not_value(
+                            call.span,
+                            &format!("`{}(…)` with these arguments", name.name),
+                            &name.name,
+                        ));
                     }
                 } else {
                     self.reference(name)?;
                 }
             }
-            ExpressionKind::Member { object, property, optional } => {
+            ExpressionKind::Member {
+                object,
+                property,
+                optional,
+            } => {
                 if let Some(name) = self.builtin_name(object)? {
                     if builtins::is_value_member(&name.name, &property.name) {
                         return Err(not_value(
                             call.span,
-                            &format!("`{}.{}` called, which is a value, not a function", name.name, property.name),
+                            &format!(
+                                "`{}.{}` called, which is a value, not a function",
+                                name.name, property.name
+                            ),
                             &name.name,
                         ));
                     }
@@ -751,9 +839,13 @@ impl Walker {
                 .expressions
                 .iter()
                 .try_for_each(|e| self.expression(e, Position::Value)),
-            ExpressionKind::Array(elements) => elements.iter().try_for_each(|element| match element {
-                ArrayElement::Expression(e) | ArrayElement::Spread { argument: e, .. } => self.expression(e, Position::Value),
-            }),
+            ExpressionKind::Array(elements) => {
+                elements.iter().try_for_each(|element| match element {
+                    ArrayElement::Expression(e) | ArrayElement::Spread { argument: e, .. } => {
+                        self.expression(e, Position::Value)
+                    }
+                })
+            }
             ExpressionKind::Object(properties) => {
                 for property in properties {
                     match property {
@@ -764,15 +856,25 @@ impl Walker {
                             }
                             self.expression(value, Position::Value)?;
                         }
-                        PropertyDefinition::Spread { argument, .. } => self.expression(argument, Position::Value)?,
+                        PropertyDefinition::Spread { argument, .. } => {
+                            self.expression(argument, Position::Value)?
+                        }
                     }
                 }
                 Ok(())
             }
-            ExpressionKind::Paren(inner) | ExpressionKind::NonNull(inner) => self.expression(inner, Position::Value),
-            ExpressionKind::As { expression: inner, .. } => self.expression(inner, Position::Value),
+            ExpressionKind::Paren(inner) | ExpressionKind::NonNull(inner) => {
+                self.expression(inner, Position::Value)
+            }
+            ExpressionKind::As {
+                expression: inner, ..
+            } => self.expression(inner, Position::Value),
             ExpressionKind::Arrow(arrow) => self.arrow(arrow),
-            ExpressionKind::Member { object, property, optional } => {
+            ExpressionKind::Member {
+                object,
+                property,
+                optional,
+            } => {
                 if let Some(name) = self.builtin_name(object)? {
                     if !*optional && builtins::is_value_member(&name.name, &property.name) {
                         return Ok(());
@@ -790,13 +892,19 @@ impl Walker {
             }
             ExpressionKind::Index { object, index, .. } => {
                 if let Some(name) = self.builtin_name(object)? {
-                    return Err(not_value(object.span, &format!("`{}[…]`", name.name), &name.name));
+                    return Err(not_value(
+                        object.span,
+                        &format!("`{}[…]`", name.name),
+                        &name.name,
+                    ));
                 }
                 self.expression(object, Position::Value)?;
                 self.expression(index, Position::Value)
             }
             ExpressionKind::Call { callee, arguments } => self.call(expression, callee, arguments),
-            ExpressionKind::New { callee, arguments, .. } => {
+            ExpressionKind::New {
+                callee, arguments, ..
+            } => {
                 let arity = builtins::CONSTRUCTORS
                     .iter()
                     .find(|(name, _)| *name == callee.name)
@@ -817,9 +925,14 @@ impl Walker {
                 }
                 self.expression(argument, Position::Value)
             }
-            ExpressionKind::Update { operator, argument, .. } => {
+            ExpressionKind::Update {
+                operator, argument, ..
+            } => {
                 if position != Position::Statement {
-                    return Err(sub_expression_assignment(expression.span, operator.as_str()));
+                    return Err(sub_expression_assignment(
+                        expression.span,
+                        operator.as_str(),
+                    ));
                 }
                 self.assignment_target(argument, operator.as_str())
             }
@@ -849,9 +962,16 @@ impl Walker {
                 self.expression(consequent, Position::Value)?;
                 self.expression(alternate, Position::Value)
             }
-            ExpressionKind::Assign { operator, target, value } => {
+            ExpressionKind::Assign {
+                operator,
+                target,
+                value,
+            } => {
                 if position != Position::Statement {
-                    return Err(sub_expression_assignment(expression.span, operator.as_str()));
+                    return Err(sub_expression_assignment(
+                        expression.span,
+                        operator.as_str(),
+                    ));
                 }
                 self.assignment_target(target, operator.as_str())?;
                 self.expression(value, Position::Value)
@@ -866,8 +986,14 @@ fn not_value(span: Span, found: &str, name: &str) -> Diagnostic {
         ErrorCode::NotValue,
         span,
         found.to_string(),
-        format!("a built-in name is not a value; `{name}` is used only as {}", builtins::forms(name)),
-        Some(format!("write one of those forms: {}", builtins::forms(name))),
+        format!(
+            "a built-in name is not a value; `{name}` is used only as {}",
+            builtins::forms(name)
+        ),
+        Some(format!(
+            "write one of those forms: {}",
+            builtins::forms(name)
+        )),
     )
 }
 
@@ -879,8 +1005,15 @@ fn unknown_member(object: &Ident, property: &Ident) -> Diagnostic {
             end: property.span.end,
             ..object.span
         },
-        format!("`{}.{}`, which is not available", object.name, property.name),
-        format!("only these forms of `{}` are available: {}", object.name, builtins::forms(&object.name)),
+        format!(
+            "`{}.{}`, which is not available",
+            object.name, property.name
+        ),
+        format!(
+            "only these forms of `{}` are available: {}",
+            object.name,
+            builtins::forms(&object.name)
+        ),
         Some("use one of those forms, or move this work into `module`".to_string()),
     )
 }
@@ -888,16 +1021,23 @@ fn unknown_member(object: &Ident, property: &Ident) -> Diagnostic {
 /// E-NAME for an undeclared name.
 fn undeclared(name: &Ident, in_function: bool) -> Diagnostic {
     let write = match name.name.as_str() {
-        "fetch" => "use the SDK (`macro.web.fetch(url)` for web pages), or move the request into `module`".to_string(),
+        "fetch" => {
+            "use the SDK (`macro.web.fetch(url)` for web pages), or move the request into `module`"
+                .to_string()
+        }
         "macro" | "session" | "execution" | "module" => format!(
             "add `{}` to main's parameter (`export async function main({{ macro, {} }}: CodeContext)`), and pass it to helpers as a parameter",
             name.name, name.name
         ),
-        "globalThis" | "window" | "self" | "Deno" | "process" | "eval" | "Function" | "Reflect" | "Proxy" | "Symbol"
-        | "WebAssembly" | "setTimeout" | "setInterval" | "require" | "structuredClone" => {
+        "globalThis" | "window" | "self" | "Deno" | "process" | "eval" | "Function" | "Reflect"
+        | "Proxy" | "Symbol" | "WebAssembly" | "setTimeout" | "setInterval" | "require"
+        | "structuredClone" => {
             "this is not available; use the SDK, or move the work into `module`".to_string()
         }
-        _ if in_function => format!("declare it first (`const {} = …;`), or pass it as a parameter", name.name),
+        _ if in_function => format!(
+            "declare it first (`const {} = …;`), or pass it as a parameter",
+            name.name
+        ),
         _ => format!("declare it first: `const {} = …;`", name.name),
     };
     Diagnostic::new(

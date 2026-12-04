@@ -6,12 +6,21 @@ use super::{accept, accept_bodies, reject_bodies};
 
 /// The annotation of `let v: <type>;` at the top level.
 fn type_of(annotation: &str) -> TypeKind {
-    let src = format!("let v: {annotation};\nexport async function main({{ macro }}: CodeContext) {{}}\n");
+    let src = format!(
+        "let v: {annotation};\nexport async function main({{ macro }}: CodeContext) {{}}\n"
+    );
     let module = accept(&src);
     match module.items.first() {
         Some(ModuleItem::Lexical(declaration)) => {
-            assert!(matches!(declaration.bindings[0].target, BindingTarget::Identifier(_)));
-            declaration.bindings[0].type_annotation.clone().unwrap().kind
+            assert!(matches!(
+                declaration.bindings[0].target,
+                BindingTarget::Identifier(_)
+            ));
+            declaration.bindings[0]
+                .type_annotation
+                .clone()
+                .unwrap()
+                .kind
         }
         other => panic!("unexpected {other:?}"),
     }
@@ -22,10 +31,17 @@ fn type_annotations() {
     // production: type_annotation
     // production: union_type
     // production: primary_type
-    assert!(matches!(type_of("string"), TypeKind::Predefined(PredefinedType::String)));
+    assert!(matches!(
+        type_of("string"),
+        TypeKind::Predefined(PredefinedType::String)
+    ));
     assert!(matches!(type_of("Task | null"), TypeKind::Union(members) if members.len() == 2));
-    assert!(matches!(type_of("Task[][]"), TypeKind::Array(inner) if matches!(inner.kind, TypeKind::Array(_))));
-    assert!(matches!(type_of("(Task | Document)[]"), TypeKind::Array(inner) if matches!(inner.kind, TypeKind::Paren(_))));
+    assert!(
+        matches!(type_of("Task[][]"), TypeKind::Array(inner) if matches!(inner.kind, TypeKind::Array(_)))
+    );
+    assert!(
+        matches!(type_of("(Task | Document)[]"), TypeKind::Array(inner) if matches!(inner.kind, TypeKind::Paren(_)))
+    );
     assert!(matches!(type_of("-1"), TypeKind::Literal(_)));
     accept_bodies(&[
         "let t: any; let u: unknown; let v: number; let w: boolean; let x: void; let y: undefined; let z: never; let o: object;",
@@ -58,8 +74,16 @@ fn type_annotations() {
 #[test]
 fn type_arguments() {
     // production: type_arguments
-    accept_bodies(&["let t: Promise<Task>;", "let t: Map<string, Task | null>;", "let t: Array<Array<number>>= [];"]);
-    insta::assert_snapshot!(reject_bodies(&["let t: Promise<>;", "let t: Promise<Task;", "let t: Map<string,>;"]));
+    accept_bodies(&[
+        "let t: Promise<Task>;",
+        "let t: Map<string, Task | null>;",
+        "let t: Array<Array<number>>= [];",
+    ]);
+    insta::assert_snapshot!(reject_bodies(&[
+        "let t: Promise<>;",
+        "let t: Promise<Task;",
+        "let t: Map<string,>;"
+    ]));
 }
 
 #[test]
@@ -86,6 +110,14 @@ fn object_types() {
 #[test]
 fn tuple_types() {
     // production: tuple_type
-    accept_bodies(&["let t: [];", "let t: [Task, string];", "let t: [Task, [number, string],];"]);
-    insta::assert_snapshot!(reject_bodies(&["let t: [Task?];", "let t: [...Task[]];", "let t: [Task string];"]));
+    accept_bodies(&[
+        "let t: [];",
+        "let t: [Task, string];",
+        "let t: [Task, [number, string],];",
+    ]);
+    insta::assert_snapshot!(reject_bodies(&[
+        "let t: [Task?];",
+        "let t: [...Task[]];",
+        "let t: [Task string];"
+    ]));
 }

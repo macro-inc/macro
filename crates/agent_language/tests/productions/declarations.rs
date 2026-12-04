@@ -32,7 +32,13 @@ fn lexical_declarations() {
 #[test]
 fn binding_identifiers() {
     // production: binding_identifier
-    accept_bodies(&["const of = 1;", "const async = 1;", "const type = 1;", "let as = 1;", "const value = 1;"]);
+    accept_bodies(&[
+        "const of = 1;",
+        "const async = 1;",
+        "const type = 1;",
+        "let as = 1;",
+        "const value = 1;",
+    ]);
     insta::assert_snapshot!(reject_bodies(&[
         "const let = 1;",
         "const await = 1;",

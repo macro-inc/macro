@@ -38,7 +38,14 @@ fn statement_list_items_and_blocks() {
 #[test]
 fn expression_statements_and_semicolons() {
     // production: expression_statement
-    accept_bodies(&["n = 1;", "n++;", "--n;", "n += a * b;", "await macro.tasks.byId('x').name();", "`${a}`;"]);
+    accept_bodies(&[
+        "n = 1;",
+        "n++;",
+        "--n;",
+        "n += a * b;",
+        "await macro.tasks.byId('x').name();",
+        "`${a}`;",
+    ]);
     insta::assert_snapshot!(reject_bodies(&[
         "n = 1",
         "n = 1\nn = 2\nn = 3;",
@@ -65,7 +72,12 @@ fn if_statements() {
         "if (a) n = 1; else if (b) n = 2; else n = 3;",
         "if (a) if (b) n = 1; else n = 2;",
     ]);
-    insta::assert_snapshot!(reject_bodies(&["if a { n = 1; }", "if (a, b) {}", "if () {}", "if (a) else {}"]));
+    insta::assert_snapshot!(reject_bodies(&[
+        "if a { n = 1; }",
+        "if (a, b) {}",
+        "if () {}",
+        "if (a) else {}"
+    ]));
 }
 
 #[test]

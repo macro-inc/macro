@@ -7,10 +7,14 @@ use super::{accept, accept_bodies, reject_bodies, reject_programs};
 
 /// The value of `literal` as the initializer of a top-level constant.
 fn value(literal: &str) -> ExpressionKind {
-    let src = format!("const v = {literal};\nexport async function main({{ macro }}: CodeContext) {{\n  return {{ data: v }};\n}}\n");
+    let src = format!(
+        "const v = {literal};\nexport async function main({{ macro }}: CodeContext) {{\n  return {{ data: v }};\n}}\n"
+    );
     let module = accept(&src);
     match module.items.first() {
-        Some(ModuleItem::Lexical(declaration)) => declaration.bindings[0].init.clone().unwrap().kind,
+        Some(ModuleItem::Lexical(declaration)) => {
+            declaration.bindings[0].init.clone().unwrap().kind
+        }
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -53,7 +57,10 @@ fn numeric_literals() {
     assert_eq!(number("0x20000000000003"), 9_007_199_254_740_996.0);
     assert_eq!(number("0xFFFFFFFFFFFFFFFFFFFF"), 1.2089258196146292e24);
     assert_eq!(number("1e400"), f64::INFINITY);
-    assert_eq!(number("2.2250738585072011e-308"), 2.225_073_858_507_201e-308);
+    assert_eq!(
+        number("2.2250738585072011e-308"),
+        2.225_073_858_507_201e-308
+    );
     insta::assert_snapshot!(reject_bodies(&[
         "n = 012;",
         "n = 08;",
@@ -78,7 +85,11 @@ fn string_literals() {
     assert_eq!(string("\"\\\"q\\\"\""), "\"q\"");
     assert_eq!(string("'a\u{2028}b'"), "a\u{2028}b");
     assert_eq!(string("'caf\u{e9}'"), "caf\u{e9}");
-    insta::assert_snapshot!(reject_bodies(&["const t = 'open;", "const t = 'one\ntwo';", "const t = \"mixed';"]));
+    insta::assert_snapshot!(reject_bodies(&[
+        "const t = 'open;",
+        "const t = 'one\ntwo';",
+        "const t = \"mixed';"
+    ]));
 }
 
 #[test]

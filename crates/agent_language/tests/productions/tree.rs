@@ -6,7 +6,8 @@ use super::accept;
 
 #[test]
 fn prints_the_format_example() {
-    let module = accept("export async function main({ macro }: CodeContext) { return { data: 1 }; }");
+    let module =
+        accept("export async function main({ macro }: CodeContext) { return { data: 1 }; }");
     assert_eq!(
         print_module(&module),
         "(SourceFile (FunctionDeclaration (ExportKeyword) (AsyncKeyword) (Identifier main) (Parameter (ObjectBindingPattern (BindingElement (Identifier macro)))) (Block (ReturnStatement (ObjectLiteralExpression (PropertyAssignment (Identifier data) (NumericLiteral 3ff0000000000000)))))))"
@@ -50,9 +51,24 @@ fn prints_cooked_strings_as_json() {
     );
     let printed = print_module(&module);
     assert!(printed.contains(r#"(StringLiteral "\ud800")"#), "{printed}");
-    assert!(printed.contains(r#"(StringLiteral "a\"b\\c")"#), "{printed}");
-    assert!(printed.contains(r#"(StringLiteral "\n\t\u0001")"#), "{printed}");
-    assert!(printed.contains("(StringLiteral \"\u{1F600}\")"), "{printed}");
-    assert!(printed.contains("(StringLiteral \"\u{2028}\")"), "{printed}");
-    assert!(printed.contains(r#"(NoSubstitutionTemplateLiteral "\r")"#), "{printed}");
+    assert!(
+        printed.contains(r#"(StringLiteral "a\"b\\c")"#),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(r#"(StringLiteral "\n\t\u0001")"#),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("(StringLiteral \"\u{1F600}\")"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("(StringLiteral \"\u{2028}\")"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(r#"(NoSubstitutionTemplateLiteral "\r")"#),
+        "{printed}"
+    );
 }

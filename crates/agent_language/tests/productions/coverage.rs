@@ -22,10 +22,23 @@ fn every_production_has_a_test() {
             }
         }
     }
-    let missing: Vec<&str> = PRODUCTIONS.iter().copied().filter(|p| !marked.contains(*p)).collect();
-    assert!(missing.is_empty(), "productions without a test: {missing:?}");
-    let unknown: Vec<&String> = marked.iter().filter(|m| !PRODUCTIONS.contains(&m.as_str())).collect();
-    assert!(unknown.is_empty(), "markers naming no production: {unknown:?}");
+    let missing: Vec<&str> = PRODUCTIONS
+        .iter()
+        .copied()
+        .filter(|p| !marked.contains(*p))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "productions without a test: {missing:?}"
+    );
+    let unknown: Vec<&String> = marked
+        .iter()
+        .filter(|m| !PRODUCTIONS.contains(&m.as_str()))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "markers naming no production: {unknown:?}"
+    );
 }
 
 #[test]
@@ -39,5 +52,8 @@ fn every_parser_code_has_a_snapshot() {
         .map(|code| code.as_str())
         .filter(|code| !snapshots.contains(&format!("error[{code}]")))
         .collect();
-    assert!(missing.is_empty(), "parser codes without a snapshot: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "parser codes without a snapshot: {missing:?}"
+    );
 }

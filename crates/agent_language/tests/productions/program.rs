@@ -37,7 +37,9 @@ fn modules_and_items() {
 fn export_declaration() {
     // production: export_declaration
     accept(&main_with("{ macro }: CodeContext"));
-    accept("export async function main({ macro }: CodeContext): Promise<{ data: number }> {\n  return { data: 1 };\n}\n");
+    accept(
+        "export async function main({ macro }: CodeContext): Promise<{ data: number }> {\n  return { data: 1 };\n}\n",
+    );
     insta::assert_snapshot!(reject_programs(&[
         "export function main({ macro }: CodeContext) {}\n",
         "export default async function main({ macro }: CodeContext) {}\n",
@@ -56,7 +58,9 @@ fn main_receives_only_the_context_names() {
     accept(&main_with("{ macro }: CodeContext"));
     accept(&main_with("{ execution, module }: CodeContext"));
     accept(&main_with("{}: CodeContext"));
-    accept(&main_with("{ macro, session, execution, module, }: CodeContext"));
+    accept(&main_with(
+        "{ macro, session, execution, module, }: CodeContext",
+    ));
     insta::assert_snapshot!(reject_programs(&[
         &main_with("{ macro, token }: CodeContext"),
         &main_with("ctx: CodeContext"),

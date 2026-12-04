@@ -62,7 +62,13 @@ pub fn reject(src: &str) -> String {
 pub fn reject_programs(sources: &[&str]) -> String {
     sources
         .iter()
-        .map(|src| format!("=== {}\n{}", src.trim_end().replace('\n', "\u{23CE}"), reject(src)))
+        .map(|src| {
+            format!(
+                "=== {}\n{}",
+                src.trim_end().replace('\n', "\u{23CE}"),
+                reject(src)
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -71,7 +77,13 @@ pub fn reject_programs(sources: &[&str]) -> String {
 pub fn reject_bodies(bodies: &[&str]) -> String {
     bodies
         .iter()
-        .map(|body| format!("=== {}\n{}", body.trim().replace('\n', "\u{23CE}"), reject(&program(body))))
+        .map(|body| {
+            format!(
+                "=== {}\n{}",
+                body.trim().replace('\n', "\u{23CE}"),
+                reject(&program(body))
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

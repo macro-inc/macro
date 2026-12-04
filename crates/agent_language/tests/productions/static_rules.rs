@@ -15,7 +15,9 @@ fn names_resolve_statically() {
         "for (const x of xs) { const y = x; } for (const x of xs) { n = x; }",
         "try { n = 1; } catch (e) { const f = () => e; }",
     ]);
-    accept("function helper(macro: Macro) { return macro; }\nexport async function main({ macro }: CodeContext) {\n  return { data: helper(macro) };\n}\n");
+    accept(
+        "function helper(macro: Macro) { return macro; }\nexport async function main({ macro }: CodeContext) {\n  return { data: helper(macro) };\n}\n",
+    );
     insta::assert_snapshot!(reject_bodies(&[
         "n = missing;",
         "const res = await fetch('https://example.com');",
@@ -90,7 +92,11 @@ fn built_in_names_only_in_their_forms() {
 #[test]
 fn fixed_names_stay_fixed() {
     // S3 and A21; G6 redeclarations.
-    accept_bodies(&["const x = 1; { const x = 2; }", "const f = (x: number) => { { const x = 2; } };", "for (let i = 0; i < 1; i++) { let i = 5; }"]);
+    accept_bodies(&[
+        "const x = 1; { const x = 2; }",
+        "const f = (x: number) => { { const x = 2; } };",
+        "for (let i = 0; i < 1; i++) { let i = 5; }",
+    ]);
     insta::assert_snapshot!(reject_bodies(&[
         "const Promise = 1;",
         "function String() {}",
@@ -114,7 +120,11 @@ fn fixed_names_stay_fixed() {
 #[test]
 fn only_let_is_assigned() {
     // S4.
-    accept_bodies(&["let x = 1; x = 2; x += 1; x++;", "let x; x = 1;", "for (let x of xs) { x = 2; }"]);
+    accept_bodies(&[
+        "let x = 1; x = 2; x += 1; x++;",
+        "let x; x = 1;",
+        "for (let x of xs) { x = 2; }",
+    ]);
     insta::assert_snapshot!(reject_bodies(&[
         "const x = 1; x = 2;",
         "const x = 1; x++;",
@@ -140,13 +150,18 @@ fn await_only_inside_async() {
         "function g() { return await a; }",
         "const f = async () => [1].map((x) => await x);",
     ]));
-    insta::assert_snapshot!(reject_programs(&["const v = await Promise.resolve(1);\nexport async function main({ macro }: CodeContext) {}\n"]));
+    insta::assert_snapshot!(reject_programs(&[
+        "const v = await Promise.resolve(1);\nexport async function main({ macro }: CodeContext) {}\n"
+    ]));
 }
 
 #[test]
 fn break_and_continue_stay_in_their_loop() {
     // G6.
-    accept_bodies(&["while (a) { if (b) { break; } }", "for (const x of xs) { { continue; } }"]);
+    accept_bodies(&[
+        "while (a) { if (b) { break; } }",
+        "for (const x of xs) { { continue; } }",
+    ]);
     insta::assert_snapshot!(reject_bodies(&[
         "break;",
         "continue;",

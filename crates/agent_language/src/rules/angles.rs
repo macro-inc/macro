@@ -9,9 +9,10 @@
 //! operand.
 
 use crate::ast::{
-    Argument, ArrayElement, ArrowBody, BinaryOperator, BindingElement, BindingProperty, BindingTarget, Block,
-    Expression, ExpressionKind, FormalParameter, FunctionDeclaration, LexicalDeclaration, Module, ModuleItem,
-    PropertyDefinition, PropertyName, Statement, StatementKind,
+    Argument, ArrayElement, ArrowBody, BinaryOperator, BindingElement, BindingProperty,
+    BindingTarget, Block, Expression, ExpressionKind, FormalParameter, FunctionDeclaration,
+    LexicalDeclaration, Module, ModuleItem, PropertyDefinition, PropertyName, Statement,
+    StatementKind,
 };
 use crate::diagnostic::{Diagnostic, ErrorCode, LineIndex};
 
@@ -42,7 +43,9 @@ pub(crate) fn check(module: &Module, src: &str) -> Result<(), Diagnostic> {
     };
     for item in &module.items {
         match item {
-            ModuleItem::Export { function, .. } | ModuleItem::Function(function) => walk.function(function)?,
+            ModuleItem::Export { function, .. } | ModuleItem::Function(function) => {
+                walk.function(function)?
+            }
             ModuleItem::Lexical(declaration) => walk.lexical(declaration)?,
         }
     }
@@ -57,7 +60,9 @@ impl Angles<'_> {
         while index < gap.len() {
             let rest = gap.get(index..).unwrap_or("");
             if rest.starts_with("//") {
-                index += rest.find(['\n', '\r', '\u{2028}', '\u{2029}']).unwrap_or(rest.len());
+                index += rest
+                    .find(['\n', '\r', '\u{2028}', '\u{2029}'])
+                    .unwrap_or(rest.len());
             } else if rest.starts_with("/*") {
                 index += rest.find("*/").map_or(rest.len(), |end| end + 2);
             } else if rest.starts_with(op) {
@@ -90,7 +95,11 @@ impl Angles<'_> {
 
     /// Walks a bracket opened inside `level`: its levels inherit `level`'s
     /// pending `<`.
-    fn inside(&self, level: &Level, walk: impl FnOnce() -> Result<(), Diagnostic>) -> Result<(), Diagnostic> {
+    fn inside(
+        &self,
+        level: &Level,
+        walk: impl FnOnce() -> Result<(), Diagnostic>,
+    ) -> Result<(), Diagnostic> {
         let saved = self.inherited.replace(level.less.or(level.inherited));
         let result = walk();
         self.inherited.set(saved);
@@ -101,14 +110,19 @@ impl Angles<'_> {
     /// arguments: `(`, a template or a line break follows it.
     fn closes_type_arguments(&self, greater: usize, right: &Expression) -> bool {
         let gap = self.src.get(greater + 1..right.span.start).unwrap_or("");
-        let next = self.src.get(right.span.start..).and_then(|rest| rest.chars().next());
+        let next = self
+            .src
+            .get(right.span.start..)
+            .and_then(|rest| rest.chars().next());
         matches!(next, Some('(' | '`')) || gap.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
     }
 
     /// A function declaration's parameters and body: nothing pending reaches in.
     fn function(&self, function: &FunctionDeclaration) -> Result<(), Diagnostic> {
         let saved = self.inherited.replace(None);
-        let result = self.parameters(&function.params).and_then(|()| self.block(&function.body));
+        let result = self
+            .parameters(&function.params)
+            .and_then(|()| self.block(&function.body));
         self.inherited.set(saved);
         result
     }
@@ -172,7 +186,10 @@ impl Angles<'_> {
 
     /// A block's statements.
     fn block(&self, block: &Block) -> Result<(), Diagnostic> {
-        block.statements.iter().try_for_each(|statement| self.statement(statement))
+        block
+            .statements
+            .iter()
+            .try_for_each(|statement| self.statement(statement))
     }
 
     /// A statement's expressions, each a fresh level.
@@ -180,7 +197,9 @@ impl Angles<'_> {
         match &statement.kind {
             StatementKind::Block(block) => self.block(block),
             StatementKind::Empty | StatementKind::Continue | StatementKind::Break => Ok(()),
-            StatementKind::Expression(expression) | StatementKind::Throw(expression) => self.root(Some(expression)),
+            StatementKind::Expression(expression) | StatementKind::Throw(expression) => {
+                self.root(Some(expression))
+            }
             StatementKind::Return(argument) => self.root(argument.as_ref()),
             StatementKind::If {
                 test,
@@ -210,7 +229,10 @@ impl Angles<'_> {
                 self.statement(body)
             }
             StatementKind::ForOf {
-                binding, iterable, body, ..
+                binding,
+                iterable,
+                body,
+                ..
             } => {
                 self.target(binding)?;
                 self.root(Some(iterable))?;
@@ -240,7 +262,11 @@ impl Angles<'_> {
         let mut level = self.level();
         for argument in arguments {
             match argument {
-                Argument::Expression(expression) | Argument::Spread { argument: expression, .. } => {
+                Argument::Expression(expression)
+                | Argument::Spread {
+                    argument: expression,
+                    ..
+                } => {
                     self.expression(expression, &mut level)?;
                 }
             }
@@ -258,13 +284,18 @@ impl Angles<'_> {
             | ExpressionKind::String(_)
             | ExpressionKind::Regex { .. } => Ok(()),
             ExpressionKind::Template(template) => self.inside(level, || {
-                template.expressions.iter().try_for_each(|substitution| self.root(Some(substitution)))
+                template
+                    .expressions
+                    .iter()
+                    .try_for_each(|substitution| self.root(Some(substitution)))
             }),
             ExpressionKind::Array(elements) => self.inside(level, || {
                 let mut inner = self.level();
                 for element in elements {
                     match element {
-                        ArrayElement::Expression(e) | ArrayElement::Spread { argument: e, .. } => self.expression(e, &mut inner)?,
+                        ArrayElement::Expression(e) | ArrayElement::Spread { argument: e, .. } => {
+                            self.expression(e, &mut inner)?
+                        }
                     }
                 }
                 Ok(())
@@ -280,7 +311,9 @@ impl Angles<'_> {
                             }
                             self.expression(value, &mut inner)?;
                         }
-                        PropertyDefinition::Spread { argument, .. } => self.expression(argument, &mut inner)?,
+                        PropertyDefinition::Spread { argument, .. } => {
+                            self.expression(argument, &mut inner)?
+                        }
                     }
                 }
                 Ok(())
@@ -302,19 +335,32 @@ impl Angles<'_> {
                 self.expression(callee, level)?;
                 self.inside(level, || self.arguments(arguments))
             }
-            ExpressionKind::New { arguments, .. } => self.inside(level, || self.arguments(arguments)),
+            ExpressionKind::New { arguments, .. } => {
+                self.inside(level, || self.arguments(arguments))
+            }
             ExpressionKind::NonNull(inner)
-            | ExpressionKind::Unary { argument: inner, .. }
+            | ExpressionKind::Unary {
+                argument: inner, ..
+            }
             | ExpressionKind::Await(inner)
-            | ExpressionKind::Update { argument: inner, .. }
+            | ExpressionKind::Update {
+                argument: inner, ..
+            }
             | ExpressionKind::InstanceOf { left: inner, .. }
-            | ExpressionKind::As { expression: inner, .. } => self.expression(inner, level),
-            ExpressionKind::Binary { operator, left, right } => {
+            | ExpressionKind::As {
+                expression: inner, ..
+            } => self.expression(inner, level),
+            ExpressionKind::Binary {
+                operator,
+                left,
+                right,
+            } => {
                 self.expression(left, level)?;
                 match operator {
                     BinaryOperator::Less => {
                         if level.less.is_none() {
-                            level.less = Some(self.operator_offset(left.span.end, right.span.start, "<"));
+                            level.less =
+                                Some(self.operator_offset(left.span.end, right.span.start, "<"));
                         }
                     }
                     BinaryOperator::Greater => {
@@ -328,7 +374,9 @@ impl Angles<'_> {
                             return Err(self.refuse(less, greater));
                         }
                     }
-                    BinaryOperator::And | BinaryOperator::Or | BinaryOperator::Coalesce => level.less = None,
+                    BinaryOperator::And | BinaryOperator::Or | BinaryOperator::Coalesce => {
+                        level.less = None
+                    }
                     _ => {}
                 }
                 self.expression(right, level)

@@ -8,10 +8,14 @@ use super::{accept, accept_bodies, reject_bodies};
 
 /// The initializer of `const v = <expression>;` at the top level.
 fn tree_of(expression: &str) -> ExpressionKind {
-    let src = format!("const v = {expression};\nexport async function main({{ macro }}: CodeContext) {{}}\n");
+    let src = format!(
+        "const v = {expression};\nexport async function main({{ macro }}: CodeContext) {{}}\n"
+    );
     let module = accept(&src);
     match module.items.first() {
-        Some(ModuleItem::Lexical(declaration)) => declaration.bindings[0].init.clone().unwrap().kind,
+        Some(ModuleItem::Lexical(declaration)) => {
+            declaration.bindings[0].init.clone().unwrap().kind
+        }
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -49,7 +53,11 @@ fn expressions_and_assignments() {
 fn conditional_expressions() {
     // production: conditional_expression
     accept_bodies(&["n = a ? b : c;", "n = a ? b ? 1 : 2 : c ? 3 : 4;"]);
-    insta::assert_snapshot!(reject_bodies(&["n = a ? b;", "n = a ? : c;", "n = a ? (b, c) : c;"]));
+    insta::assert_snapshot!(reject_bodies(&[
+        "n = a ? b;",
+        "n = a ? : c;",
+        "n = a ? (b, c) : c;"
+    ]));
 }
 
 #[test]
@@ -72,17 +80,52 @@ fn binary_levels_follow_the_table() {
 
     // Precedence and associativity: `a + b * c` is `a + (b * c)`; `a - b - c`
     // is `(a - b) - c`; `a ** b ** c` is `a ** (b ** c)`.
-    let ExpressionKind::Binary { operator, right, .. } = tree_of("1 + 2 * 3") else { panic!() };
+    let ExpressionKind::Binary {
+        operator, right, ..
+    } = tree_of("1 + 2 * 3")
+    else {
+        panic!()
+    };
     assert_eq!(operator, BinaryOperator::Add);
-    assert!(matches!(right.kind, ExpressionKind::Binary { operator: BinaryOperator::Multiply, .. }));
-    let ExpressionKind::Binary { left, .. } = tree_of("1 - 2 - 3") else { panic!() };
-    assert!(matches!(left.kind, ExpressionKind::Binary { operator: BinaryOperator::Subtract, .. }));
-    let ExpressionKind::Binary { right, .. } = tree_of("2 ** 3 ** 2") else { panic!() };
-    assert!(matches!(right.kind, ExpressionKind::Binary { operator: BinaryOperator::Exponent, .. }));
-    let ExpressionKind::Binary { operator, .. } = tree_of("1 || 2 && 3") else { panic!() };
+    assert!(matches!(
+        right.kind,
+        ExpressionKind::Binary {
+            operator: BinaryOperator::Multiply,
+            ..
+        }
+    ));
+    let ExpressionKind::Binary { left, .. } = tree_of("1 - 2 - 3") else {
+        panic!()
+    };
+    assert!(matches!(
+        left.kind,
+        ExpressionKind::Binary {
+            operator: BinaryOperator::Subtract,
+            ..
+        }
+    ));
+    let ExpressionKind::Binary { right, .. } = tree_of("2 ** 3 ** 2") else {
+        panic!()
+    };
+    assert!(matches!(
+        right.kind,
+        ExpressionKind::Binary {
+            operator: BinaryOperator::Exponent,
+            ..
+        }
+    ));
+    let ExpressionKind::Binary { operator, .. } = tree_of("1 || 2 && 3") else {
+        panic!()
+    };
     assert_eq!(operator, BinaryOperator::Or);
-    assert!(matches!(tree_of("1 + 2 as number"), ExpressionKind::As { .. }));
-    assert!(matches!(tree_of("null as unknown as string"), ExpressionKind::As { .. }));
+    assert!(matches!(
+        tree_of("1 + 2 as number"),
+        ExpressionKind::As { .. }
+    ));
+    assert!(matches!(
+        tree_of("null as unknown as string"),
+        ExpressionKind::As { .. }
+    ));
 
     accept_bodies(&[
         "n = a || b && c;",
@@ -173,7 +216,12 @@ fn array_literals() {
         "const t = [...xs, ...[1]];",
         "const t = [[1, [2]], { k: [3] }];",
     ]);
-    insta::assert_snapshot!(reject_bodies(&["const t = [1,, 2];", "const t = [,];", "const t = [1 2];", "const t = [1;"]));
+    insta::assert_snapshot!(reject_bodies(&[
+        "const t = [1,, 2];",
+        "const t = [,];",
+        "const t = [1 2];",
+        "const t = [1;"
+    ]));
 }
 
 #[test]

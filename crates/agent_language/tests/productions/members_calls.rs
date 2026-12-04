@@ -142,5 +142,8 @@ fn a_pending_angle_reaches_into_brackets() {
 fn a_property_name_stays_on_the_line_of_its_dot() {
     // No line terminator between `.` or `?.` and the name.
     accept_bodies(&["const t = macro\n  .tasks\n  ?.byId('x');"]);
-    insta::assert_snapshot!(reject_bodies(&["const t = macro.\n  tasks;", "const t = macro?.\n  tasks;"]));
+    insta::assert_snapshot!(reject_bodies(&[
+        "const t = macro.\n  tasks;",
+        "const t = macro?.\n  tasks;"
+    ]));
 }

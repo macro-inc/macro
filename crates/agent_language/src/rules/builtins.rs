@@ -26,7 +26,9 @@ pub(crate) enum Arity {
 impl Arity {
     /// Whether `arguments` fit.
     pub(crate) fn accepts(self, arguments: &[Argument]) -> bool {
-        let has_spread = arguments.iter().any(|a| matches!(a, Argument::Spread { .. }));
+        let has_spread = arguments
+            .iter()
+            .any(|a| matches!(a, Argument::Spread { .. }));
         let count = arguments.len();
         match self {
             Self::Any => true,
@@ -83,7 +85,10 @@ pub(crate) const METHODS: &[(&str, &[(&str, Arity)])] = &[
             ("reject", Arity::One),
         ],
     ),
-    ("JSON", &[("stringify", Arity::Stringify), ("parse", Arity::One)]),
+    (
+        "JSON",
+        &[("stringify", Arity::Stringify), ("parse", Arity::One)],
+    ),
     (
         "Object",
         &[
@@ -95,7 +100,14 @@ pub(crate) const METHODS: &[(&str, &[(&str, Arity)])] = &[
             ("hasOwn", Arity::Two),
         ],
     ),
-    ("Array", &[("isArray", Arity::One), ("from", Arity::OneOrTwo), ("of", Arity::Any)]),
+    (
+        "Array",
+        &[
+            ("isArray", Arity::One),
+            ("from", Arity::OneOrTwo),
+            ("of", Arity::Any),
+        ],
+    ),
     (
         "Math",
         &[
@@ -129,7 +141,14 @@ pub(crate) const METHODS: &[(&str, &[(&str, Arity)])] = &[
             ("parseInt", Arity::Any),
         ],
     ),
-    ("Date", &[("now", Arity::Zero), ("parse", Arity::One), ("UTC", Arity::Any)]),
+    (
+        "Date",
+        &[
+            ("now", Arity::Zero),
+            ("parse", Arity::One),
+            ("UTC", Arity::Any),
+        ],
+    ),
     (
         "console",
         &[
@@ -145,7 +164,10 @@ pub(crate) const METHODS: &[(&str, &[(&str, Arity)])] = &[
 /// Built-in properties read as values.
 pub(crate) const VALUE_MEMBERS: &[(&str, &[&str])] = &[
     ("Math", &["PI", "E"]),
-    ("Number", &["MAX_SAFE_INTEGER", "MIN_SAFE_INTEGER", "EPSILON"]),
+    (
+        "Number",
+        &["MAX_SAFE_INTEGER", "MIN_SAFE_INTEGER", "EPSILON"],
+    ),
 ];
 
 /// `new X(…)` forms (G8).
@@ -212,7 +234,8 @@ pub(crate) fn forms(name: &str) -> String {
         forms.push("`e instanceof Error`".to_string());
     }
     if name == "JSON" {
-        return "`JSON.stringify(value)`, `JSON.stringify(value, null, 2)`, `JSON.parse(text)`".to_string();
+        return "`JSON.stringify(value)`, `JSON.stringify(value, null, 2)`, `JSON.parse(text)`"
+            .to_string();
     }
     forms.join(", ")
 }

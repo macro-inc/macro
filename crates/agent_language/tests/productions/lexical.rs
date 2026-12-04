@@ -75,7 +75,11 @@ fn identifier_names() {
         "const o = { delete: 1, new: 2, class: 3 };",
         "const v = { if: 1 }.if;",
     ]);
-    insta::assert_snapshot!(reject_bodies(&["const 1a = 1;", "const a-b = 1;", "const let = 1;"]));
+    insta::assert_snapshot!(reject_bodies(&[
+        "const 1a = 1;",
+        "const a-b = 1;",
+        "const let = 1;"
+    ]));
 }
 
 #[test]

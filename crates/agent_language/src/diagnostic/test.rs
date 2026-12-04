@@ -39,5 +39,9 @@ fn every_code_is_listed_once() {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), ErrorCode::ALL.len());
-    assert!(ErrorCode::PARSER.iter().all(|code| ErrorCode::ALL.contains(code)));
+    assert!(
+        ErrorCode::PARSER
+            .iter()
+            .all(|code| ErrorCode::ALL.contains(code))
+    );
 }
