@@ -7,6 +7,7 @@
 //! - A person can always read, stop or discard their own timer.
 //! - Every write is refused while the rollout is off for the caller.
 
+pub mod planned;
 #[cfg(test)]
 mod test;
 
@@ -255,6 +256,7 @@ where
             TimeTrackingChange {
                 timer: false,
                 task_id: Some(task_id.to_owned()),
+                planned_sessions: false,
             },
         );
     }
@@ -265,6 +267,7 @@ where
             TimeTrackingChange {
                 timer: true,
                 task_id: saved.map(|logged| logged.entry.task_id.clone()),
+                planned_sessions: false,
             },
         );
     }

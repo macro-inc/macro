@@ -11,8 +11,13 @@ use crate::{
 };
 use filter_ast::Expr;
 use item_filters::ast::{
-    EntityFilterAst, calendar_event::CalendarEventLiteral, chat::ChatLiteral,
-    document::DocumentLiteral, initiative::InitiativeLiteral, project::ProjectLiteral,
+    EntityFilterAst,
+    calendar_event::CalendarEventLiteral,
+    chat::ChatLiteral,
+    document::DocumentLiteral,
+    initiative::{DueBound, InitiativeLiteral},
+    project::ProjectLiteral,
+    properties::WholeDayZone,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -30,6 +35,10 @@ fn filters() -> EntityFilterAst {
         calendar_event_filter: Some(Arc::new(Expr::val(CalendarEventLiteral::Id(Uuid::nil())))),
         ..EntityFilterAst::default()
     }
+}
+
+fn due(at: &str) -> anyhow::Result<DueBound> {
+    Ok(at.parse::<chrono::DateTime<chrono::Utc>>()?.into())
 }
 
 fn user() -> MacroUserIdStr<'static> {
@@ -266,28 +275,64 @@ async fn initiatives_grouping_and_property_enrichment(pool: PgPool) -> anyhow::R
         items[0].id(),
         Uuid::from_u128(0xad000000000000000000000000000002)
     );
-    for (literal, expected) in [
+    // The fixture's initiative is due on Feb 10, a whole day held at 00:00 UTC.
+    // A viewer in Los Angeles asks for "due by Feb 9" up to the end of their
+    // Feb 9 and "due from Feb 10" from their Feb 10 midnight: read by instant,
+    // the Feb 10 day falls on Feb 9 there.
+    let los_angeles = WholeDayZone::new("America/Los_Angeles")?;
+    for (literal, zone, expected) in [
         (
-            InitiativeLiteral::DueBefore("2026-02-10T00:00:00Z".parse()?),
+            InitiativeLiteral::DueBefore(due("2026-02-10T00:00:00Z")?),
+            None,
             1,
         ),
         (
-            InitiativeLiteral::DueAfter("2026-02-10T00:00:00Z".parse()?),
+            InitiativeLiteral::DueAfter(due("2026-02-10T00:00:00Z")?),
+            None,
             1,
         ),
         (
-            InitiativeLiteral::DueBefore("2026-02-09T00:00:00Z".parse()?),
+            InitiativeLiteral::DueBefore(due("2026-02-09T00:00:00Z")?),
+            None,
             0,
+        ),
+        (
+            InitiativeLiteral::DueBefore(due("2026-02-10T07:59:59.999Z")?),
+            None,
+            1,
+        ),
+        (
+            InitiativeLiteral::DueAfter(due("2026-02-10T08:00:00Z")?),
+            None,
+            0,
+        ),
+        (
+            InitiativeLiteral::DueBefore(due("2026-02-10T07:59:59.999Z")?),
+            Some(&los_angeles),
+            0,
+        ),
+        (
+            InitiativeLiteral::DueAfter(due("2026-02-10T08:00:00Z")?),
+            Some(&los_angeles),
+            1,
+        ),
+        (
+            InitiativeLiteral::DueBefore(due("2026-02-11T07:59:59.999Z")?),
+            Some(&los_angeles),
+            1,
         ),
     ] {
         let mut filter = filters();
-        filter.initiative_filter = Some(Arc::new(Expr::val(literal)));
+        filter.initiative_filter = Some(Arc::new(Expr::val(literal.clone())));
         let items = expanded_dynamic_cursor_soup(
             &pool,
             ExpandedDynamicCursorArgs {
                 user_id: user(),
                 limit: 20,
-                cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), filter),
+                cursor: Query::Sort(
+                    SimpleSortMethod::UpdatedAt.into(),
+                    filter.with_whole_days_in(zone),
+                ),
                 exclude_frecency: false,
             },
         )
@@ -295,7 +340,7 @@ async fn initiatives_grouping_and_property_enrichment(pool: PgPool) -> anyhow::R
         assert_eq!(
             items.len(),
             expected,
-            "due-date bounds exclude missing dates and include exact matches"
+            "{literal:?} in {zone:?}: due-date bounds exclude missing dates, include exact matches and read a whole day in the viewer's zone"
         );
     }
     Ok(())

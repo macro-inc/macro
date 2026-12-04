@@ -94,6 +94,8 @@ let
     last_good=${lastGood}
     failures=${failures}
     boot_head=${bootHead}
+    patches_boot=${state}/patches-boot
+    patches_failed=${state}/patches-failed
     max_failed_boots=3
     runtime=${cfg.runtime}
     runtime_bundles=${runtimeBundles}
@@ -102,6 +104,7 @@ let
     helper_credentials=/run/credentials/macro-agent.service/agent.env
     setup_traceparent=/run/macrod/agent-traceparent
     setup_traceparent_used=${state}/setup-traceparent
+    computer_image=/run/macro/image
   '';
   credentialHelper = pkgs.writeShellApplication {
     name = "git-credential-agent";
@@ -278,6 +281,9 @@ let
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
     # Where its browser capability marks the browser busy.
     MUPPET_BROWSER_BUSY_DIRECTORY = browserBusy;
+    # Root's snapshot of the network the browser started on, for the
+    # runtime's spans (`browser.exit`).
+    MUPPET_BROWSER_NETWORK_FILE = browserNetworkApplied;
     LIVEKIT_FFMPEG_PATH = lib.getExe pkgs.ffmpeg-headless;
     # LiveKit's native modules link libstdc++.
     LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
@@ -953,6 +959,7 @@ in
         BUSY_POLL_SECONDS = "10";
         BUSY_STALE_SECONDS = "120";
         BUSY_LIMIT_SECONDS = "1800";
+        BUSY_DIRECT_LIMIT_SECONDS = "300";
         SWITCH_WAIT_SECONDS = "120";
       };
       unitConfig = {
