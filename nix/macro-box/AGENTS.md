@@ -1,8 +1,7 @@
 # nix/macro-box
 
-The Macro computer guest: one NixOS module (`_guest.nix`, `macro.box.*`) shipped as a
-Firecracker microVM image restored from a golden snapshot (`_firecracker*.nix`,
-`files/macro-restore`) and as a systemd-PID-1 Docker image for the dev-only DockerFleet.
+Macro computer guest: NixOS module (`_guest.nix`, `macro.box.*`) for Firecracker
+snapshot microVMs (`_firecracker*.nix`, `files/macro-restore`) and dev DockerFleet.
 Docs: `docs/architecture/firecracker-computers.md`,
 `docs/runbooks/firecracker-computers-rollout.md`.
 
@@ -26,7 +25,7 @@ Docs: `docs/architecture/firecracker-computers.md`,
 - Every computer can read the golden snapshot's memory: nothing making a long-lived
   secret runs before `macro-restore`; only root reaches MMDS. Resumes jump clocks:
   `WatchdogSec=0`.
-- The kernel loads no modules: add needs to `kernel/macro-box.fragment`, run `kernel/update.sh`.
+- Kernel loads no modules: edit `kernel/macro-box.fragment`, run `kernel/update.sh`.
 - Screen take-over enforces two fail-closed gates (`macro_agent_gate.py`): X
   display (`macro-agent-xgate.py`) and browser DevTools (`macro-agent-cdpgate.py`
   on `:9223` → Chromium `:9224`, blocking `Input.*`). Firewall blocks `macro-agent`
@@ -40,4 +39,7 @@ Docs: `docs/architecture/firecracker-computers.md`,
   2 rolled back, 3 rollback failed, 5 busy, 6 incompatible (5/6 change nothing).
 - Update `outputHash` in `_agent-runtime.nix` on `packages/teammate/bun.lock` edits;
   starter deps or `muppetApi` bumps need a new runtime major; never edit published records.
+- `_home.nix` provides teammate Home Manager (`flake-registry` pins `nixpkgs`/
+  `home-manager`/`macro-base`; `~/.nix-profile/bin` last on PATH; `home-activate`
+  writes `needs-switch` after image updates; verify `macro-box-home`).
 - Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.
