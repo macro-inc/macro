@@ -269,20 +269,20 @@ async fn a_timer_whose_computer_cannot_be_read_stays_due_and_crashes_nothing() {
     };
     operator.repo.timers.lock().unwrap().push(timer.clone());
     let next_get = operator.repo.gets.load(Ordering::SeqCst) + 1;
-    operator.repo.unavailable_gets.lock().unwrap().push(next_get);
+    operator
+        .repo
+        .unavailable_gets
+        .lock()
+        .unwrap()
+        .push(next_get);
 
     operator.fire_timers().await.unwrap();
 
     assert_eq!(*operator.repo.timers.lock().unwrap(), vec![timer]);
     assert!(
-        !operator
-            .repo
-            .events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(computer, event)| *computer == id
-                && matches!(event, Event::MacrodMissing { .. }))
+        !operator.repo.events.lock().unwrap().iter().any(
+            |(computer, event)| *computer == id && matches!(event, Event::MacrodMissing { .. })
+        )
     );
 
     // Read again on the next pass, it fires with what the fleet says.
