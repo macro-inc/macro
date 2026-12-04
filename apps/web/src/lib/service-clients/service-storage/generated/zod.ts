@@ -33871,10 +33871,22 @@ export const copyPresentationBody = zod
                                   .describe(
                                     "The name's cell (absent for a name the chart holds itself)."
                                   ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
                                 values: zod
                                   .string()
                                   .describe(
-                                    'The values: one row or column, as long as the categories.'
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
                                   ),
                               })
                               .describe(
@@ -37923,10 +37935,22 @@ export const editPresentationBody = zod
                                   .describe(
                                     "The name's cell (absent for a name the chart holds itself)."
                                   ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
                                 values: zod
                                   .string()
                                   .describe(
-                                    'The values: one row or column, as long as the categories.'
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
                                   ),
                               })
                               .describe(

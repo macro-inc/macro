@@ -578,6 +578,8 @@ export * from './chartSeriesData';
 export * from './chartSeriesDataValuesItem';
 export * from './chartSeriesRange';
 export * from './chartSeriesRangeName';
+export * from './chartSeriesRangeSizes';
+export * from './chartSeriesRangeX';
 export * from './chat';
 export * from './chatCreatedAt';
 export * from './chatDeletedAt';

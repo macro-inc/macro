@@ -41968,9 +41968,17 @@
             "type": ["string", "null"],
             "description": "The name's cell (absent for a name the chart holds itself)."
           },
+          "sizes": {
+            "type": ["string", "null"],
+            "description": "A bubble series' sizes, as long as its values."
+          },
           "values": {
             "type": "string",
-            "description": "The values: one row or column, as long as the categories."
+            "description": "The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories."
+          },
+          "x": {
+            "type": ["string", "null"],
+            "description": "A scatter or bubble series' x values, as long as its values."
           }
         },
         "additionalProperties": false
