@@ -59,6 +59,11 @@ const UnavailableHeaderContext = createContext<() => JSX.Element>();
  */
 export const FileDetailUnavailableHeader = UnavailableHeaderContext.Provider;
 
+/** The header an enclosing host provides, for a host inside it to add to. */
+export function useFileDetailUnavailableHeader() {
+  return useContext(UnavailableHeaderContext);
+}
+
 type FileDetailPublication<T> = {
   data: T;
   generation: string;
