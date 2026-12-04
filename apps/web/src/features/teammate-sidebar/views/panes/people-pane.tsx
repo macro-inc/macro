@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/solid-query';
 import { Dropdown } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import { KeptLocally, PersonRow } from '../../components/people-parts';
+import { OwnerOnlyNote, PersonRow } from '../../components/people-parts';
 import {
   PeopleSourceProvider,
   usePeopleSource,
@@ -125,7 +125,7 @@ function PeopleList(props: {
             name: props.agent.name,
           })}
         />
-        <KeptLocally name={props.agent.name} />
+        <OwnerOnlyNote name={props.agent.name} />
       </Match>
       <Match when={everyone().length > 0}>
         <div class="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
@@ -155,7 +155,7 @@ function PeopleList(props: {
             )}
           </For>
         </ul>
-        <KeptLocally name={props.agent.name} />
+        <OwnerOnlyNote name={props.agent.name} />
       </Match>
     </Switch>
   );

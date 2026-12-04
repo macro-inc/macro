@@ -12,7 +12,7 @@ export default {
   ownerOnlyDescription:
     'Ask {{name}} here what it remembers about you, or to forget you.',
   failed: 'Couldn’t reach {{name}}’s computer.',
-  keptLocally: 'Kept on {{name}}’s computer. Not stored in Macro.',
+  ownerOnly: 'Only you can see who {{name}} knows.',
 
   statusClose: 'Close',
   statusFriendly: 'Friendly',

@@ -359,14 +359,14 @@ export function FeelingChart(props: {
   );
 }
 
-/** Where the records live: on the agent's computer, never in Macro. */
-export function KeptLocally(props: { name: string }) {
+/** Who can see the pane: only the teammate's owner. */
+export function OwnerOnlyNote(props: { name: string }) {
   return (
     <p
-      data-people-kept-locally
+      data-people-owner-only
       class="mt-auto px-4 pt-2 pb-4 text-center text-xs text-ink-muted"
     >
-      {t('teammatePeople.keptLocally', { name: props.name })}
+      {t('teammatePeople.ownerOnly', { name: props.name })}
     </p>
   );
 }

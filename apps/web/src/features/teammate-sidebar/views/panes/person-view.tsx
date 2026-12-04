@@ -17,8 +17,8 @@ import {
   FeelingChart,
   formatAgo,
   formatDay,
-  KeptLocally,
   Nudges,
+  OwnerOnlyNote,
   PrivateMark,
   StatusPill,
 } from '../../components/people-parts';
@@ -72,7 +72,7 @@ export function PersonView(props: {
           {(current) => (
             <>
               <PersonBody agentName={props.agent.name} person={current()} />
-              <KeptLocally name={props.agent.name} />
+              <OwnerOnlyNote name={props.agent.name} />
             </>
           )}
         </Match>

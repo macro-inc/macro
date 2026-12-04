@@ -712,7 +712,7 @@ test('People lists who the teammate knows with a status, closest first', async (
     'On thin ice'
   );
   await expect(
-    sidebar.getByText('Kept on Atlas’s computer. Not stored in Macro.')
+    sidebar.getByText('Only you can see who Atlas knows.')
   ).toBeVisible();
   // Read only: nothing in the pane edits a record.
   await expect(sidebar.locator('[data-teammate-people] textarea')).toHaveCount(
