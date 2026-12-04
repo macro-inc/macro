@@ -21,16 +21,13 @@ import {
 } from '@entity';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import ArrowUpIcon from '@icon/system/regular/arrow-up.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FilePlusIcon from '@icon/system/regular/file-plus.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
-import ListIcon from '@icon/system/regular/list.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import {
@@ -90,7 +87,6 @@ import {
   useDriveDisplayItems,
 } from '../shared/use-drive-display-items';
 import { DriveRedesignMobileFilterDrawer } from './drive-redesign-mobile-filter-drawer';
-import { DriveMobileFilterStrip } from './drive-redesign-mobile-filter-strip';
 import { DriveRedesignMobileItemSheet } from './drive-redesign-mobile-item-sheet';
 import { DriveRedesignMobileSidebar } from './drive-redesign-mobile-sidebar';
 
@@ -687,8 +683,9 @@ const NO_SHEET: MobileSheet = { kind: 'none' };
 
 /**
  * Dedicated touch/mobile redesigned Drive workspace (FE-70).
- * Pairs a floating header with location title, expandable folder-scoped
- * search, List/Grid toggle, universal Sort & Filter drawer, scrollable
+ * Pairs a floating header naming the location after Show sidebar, as other
+ * touch lists do, with folder-scoped search and a Sort & Filter drawer that
+ * also picks List or Grid, scrollable
  * touch breadcrumbs, Browse/All files pills, 44px+ rows/cards, bottom item
  * action sheets with inline rename, Trash & Starred views, and a quick-create
  * sheet.
@@ -739,11 +736,6 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
     const id = activeFolderId();
     if (!id) return undefined;
     return sidebar.folders().find((f) => f.id === id);
-  });
-
-  const parentFolder = createMemo(() => {
-    const chain = ancestors();
-    return chain.length > 1 ? chain[chain.length - 2] : undefined;
   });
 
   const currentTitle = () => {
@@ -803,6 +795,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
         <ViewShell.Root
           contentLayout="collection"
           asidePreferenceKey="documents"
+          titledLeftPane
           aside={{ preserveDuringResize: false }}
           main={{ preferredWidth: 640 }}
         >
@@ -814,6 +807,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
             hasDetail={Boolean(
               navigation?.active() || navigation?.activeCallId()
             )}
+            returnToList={() => navigation?.clear()}
             list={
               <MobileListLayout
                 header={
@@ -822,88 +816,38 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                     <Show
                       when={searchOpen() || display.isSearching()}
                       fallback={
-                        <div class="flex min-h-11 min-w-0 items-center gap-2">
+                        <div class="flex h-10 min-w-0 items-center gap-2">
                           <ViewSidebar.Toggle
                             action="expand"
                             presentation="pill"
                           />
-
-                          <div class="island flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-chrome px-3.5">
-                            <Show when={activeFolderId()}>
-                              <button
-                                type="button"
-                                aria-label={t('drive.goToParentFolder')}
-                                class="inline-flex size-7 -ml-1.5 shrink-0 items-center justify-center rounded-full text-ink-muted"
-                                onClick={() => {
-                                  const parent = parentFolder();
-                                  if (parent) state.selectFolder(parent.id);
-                                  else state.selectTab('owned');
-                                }}
-                              >
-                                <ArrowUpIcon
-                                  class="size-4"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            </Show>
-                            <h1 class="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
-                              {currentTitle()}
-                            </h1>
-                          </div>
-
-                          <Button
-                            variant="ghost"
-                            size="icon-md"
-                            aria-label={t('drive.searchDrivePlaceholder')}
-                            finish="island"
-                            class="shrink-0"
-                            onClick={() => {
-                              // Register watcher BEFORE mounting the search input so Solid's
-                              // synchronous render effect doesn't beat the observer on iOS.
-                              triggerFocusNewElement(
-                                '[data-drive-mobile-search-input]',
-                                { touchOnly: false }
-                              );
-                              setSearchOpen(true);
-                            }}
-                          >
-                            <SearchIcon class="size-5" aria-hidden="true" />
-                          </Button>
-
-                          <Show when={!isTrash()}>
+                          <ViewShell.PaneTitle>
+                            {currentTitle()}
+                          </ViewShell.PaneTitle>
+                          <div class="ml-auto flex shrink-0 items-center gap-2">
                             <Button
                               variant="ghost"
                               size="icon-md"
-                              aria-label={
-                                isGridMode()
-                                  ? t('drive.viewList')
-                                  : t('drive.viewGrid')
-                              }
+                              aria-label={t('drive.searchDrivePlaceholder')}
                               finish="island"
                               class="shrink-0"
-                              onClick={() =>
-                                preferences.setViewMode(
-                                  isGridMode() ? 'list' : 'grid'
-                                )
-                              }
+                              onClick={() => {
+                                // Register watcher BEFORE mounting the search input so Solid's
+                                // synchronous render effect doesn't beat the observer on iOS.
+                                triggerFocusNewElement(
+                                  '[data-drive-mobile-search-input]',
+                                  { touchOnly: false }
+                                );
+                                setSearchOpen(true);
+                              }}
                             >
-                              <Show
-                                when={isGridMode()}
-                                fallback={
-                                  <SquaresFourIcon
-                                    class="size-5"
-                                    aria-hidden="true"
-                                  />
-                                }
-                              >
-                                <ListIcon class="size-5" aria-hidden="true" />
-                              </Show>
+                              <SearchIcon class="size-5" aria-hidden="true" />
                             </Button>
-                          </Show>
-
-                          <Show when={!isTrash() && !isStarred()}>
-                            <DriveRedesignMobileFilterDrawer />
-                          </Show>
+                            <Show when={!isTrash() && !isStarred()}>
+                              <DriveRedesignMobileFilterDrawer />
+                            </Show>
+                            <ViewShell.HidePaneButton />
+                          </div>
                         </div>
                       }
                     >
@@ -985,11 +929,6 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                           }}
                         </For>
                       </nav>
-                    </Show>
-
-                    {/* Compact horizontally-scrollable Ask AI + filter pills */}
-                    <Show when={!isTrash() && !isStarred()}>
-                      <DriveMobileFilterStrip />
                     </Show>
 
                     {/* Shared with me provenance touch switcher (All / Direct / Team & Channels) */}

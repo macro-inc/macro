@@ -622,7 +622,7 @@ existing workspace intact when the flag is off.
   each comes back once there is room. The sidebar's **My folders** search icon
   is **Search folders**: it filters the folder tree, while **Search Drive** is
   the header's.
-- **Filter & Ask AI row**: a second row under the header holds **Ask AI**
+- **Filter & Ask AI row** (desktop): a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then **Filter files** (the app's shared filter menu, with **Tags**
   when tags exist, **Type**, **People**, **Modified** and **Source**
@@ -648,10 +648,16 @@ existing workspace intact when the flag is off.
   folders and chats; a trashed database or form comes back only through the
   move's **Undo** for now.
 - **Touch / mobile**: Phone and tablet devices get a dedicated floating header
-  with location title, expandable folder-scoped search, List/Grid toggle,
-  universal Sort & Filter drawer (available inside folders), scrollable touch
-  breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
-  rename. While a rename saves, its Cancel and Save are disabled; a save that
+  row: **Show sidebar**, the location's name (as other touch lists name their
+  view), then **Search Drive** and the Sort & Filter drawer (**Open file
+  filters**). The drawer picks **List** or **Grid** first, then sort, display
+  options and the **Tags**, **Type**, **People**, **Modified** and **Source**
+  filters. **Starred** and **Trash**, which list their items as they are,
+  have none.
+  There is no Ask AI or quick-filter row on touch. Below the row sit scrollable
+  touch breadcrumbs inside folders, 44px+ rows/cards, and bottom item action
+  sheets with inline rename. On a wide touch screen the row ends with **Hide
+  side pane**, as other wide-touch lists do. While a rename saves, its Cancel and Save are disabled; a save that
   fails returns to the form with the typed name, and dismissing the sheet drops
   the rename, so it opens on its actions next time.
 

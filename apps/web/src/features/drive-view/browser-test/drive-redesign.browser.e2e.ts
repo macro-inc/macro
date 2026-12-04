@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const FIXTURE_URL = '/src/features/drive-view/browser-test/drive-redesign.html';
 
@@ -675,19 +675,41 @@ test('desktop Shared with me keeps a section whose read failed, with its own Try
   await expect(directSection.getByRole('alert')).toHaveCount(0);
 });
 
+/** Picks List or Grid in the touch Sort & Filter drawer, then closes it. */
+async function chooseTouchLayout(page: Page, layout: 'List' | 'Grid') {
+  await page.getByRole('button', { name: 'Open file filters' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Sort & Filter' });
+  await drawer.getByRole('radio', { name: layout }).click();
+  await expect(drawer.getByRole('radio', { name: layout })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+}
+
 test.describe('mobile phone width (390x844 touch)', () => {
   test.use({ hasTouch: true, isMobile: true });
 
-  test('shows title, List/Grid toggle, folder breadcrumbs, search, filter drawer, and item action sheet', async ({
+  test('shows title, List/Grid in the filter drawer, folder breadcrumbs, search, and item action sheet', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${FIXTURE_URL}?mobile=1`);
 
-    // Title bar, scrollable Ask AI + quick-filter strip, and Browse/All files pills visible with zero overflow.
-    await expect(page.getByRole('heading', { name: 'My Drive' })).toBeVisible();
-    await expect(page.getByTestId('drive-mobile-filter-strip')).toBeVisible();
-    await expect(page.getByTestId('drive-mobile-ask-ai')).toBeVisible();
+    // The row names the location after Show sidebar, as other touch lists do,
+    // with no Ask AI or quick-filter row beneath it, and nothing overflows.
+    const title = page.getByRole('heading', { name: 'My Drive' });
+    await expect(title).toBeVisible();
+    const toggle = await page
+      .getByRole('button', { name: 'Show sidebar' })
+      .boundingBox();
+    const titleBox = await title.boundingBox();
+    expect(titleBox!.x).toBeGreaterThan(toggle!.x + toggle!.width);
+    expect(
+      Math.abs(
+        titleBox!.y + titleBox!.height / 2 - (toggle!.y + toggle!.height / 2)
+      )
+    ).toBeLessThan(2);
+    await expect(page.getByRole('button', { name: 'Ask AI' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Grid' })).toHaveCount(0);
     await expect(
       page.locator('[data-drive-mobile-row="folder-product"]')
     ).toBeVisible();
@@ -697,12 +719,12 @@ test.describe('mobile phone width (390x844 touch)', () => {
     );
     expect(overflows).toBe(false);
 
-    // Switch to Grid view on phone.
-    await page.getByRole('button', { name: 'Grid' }).click();
+    // Switch to Grid view on phone through the filter drawer.
+    await chooseTouchLayout(page, 'Grid');
     await expect(
       page.locator('[data-drive-mobile-card="folder-product"]')
     ).toBeVisible();
-    await page.getByRole('button', { name: 'List' }).click();
+    await chooseTouchLayout(page, 'List');
 
     // Open item action sheet via ⋯ button and rename inline inside sheet.
     await page
@@ -826,7 +848,7 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await page.goto(`${FIXTURE_URL}?mobile=1`);
     await page.getByRole('button', { name: 'Show sidebar' }).click();
     await page.getByRole('button', { name: 'Shared with me' }).click();
-    await page.getByRole('button', { name: 'Grid' }).click();
+    await chooseTouchLayout(page, 'Grid');
 
     await expect(
       page.locator('[data-drive-mobile-card="doc-shared-direct"]')

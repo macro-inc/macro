@@ -151,7 +151,6 @@ export default {
   filterCreatorLabel: 'People',
   filterModifiedLabel: 'Modified',
   filterSourceLabel: 'Source',
-  filterQuickPicks: 'Quick picks',
   filterPeopleSearchPlaceholder: 'Search people or agents…',
   filterCreatedByMe: 'Created by me',
   filterCreatedByMyAgents: 'My agents',
