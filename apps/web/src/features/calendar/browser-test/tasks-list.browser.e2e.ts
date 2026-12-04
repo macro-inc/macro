@@ -96,6 +96,18 @@ test.describe('completing a task from the calendar Tasks list', () => {
     await expect(check(page, 'Book the venue')).toBeFocused();
   });
 
+  test('a mouse completion leaves no hidden focus on the next row', async ({
+    page,
+  }) => {
+    await openList(page);
+
+    await check(page, 'Send the invoice').click();
+    await land(page);
+
+    await expect(check(page, 'Send the invoice')).toHaveCount(0);
+    await expect(check(page, 'Book the venue')).not.toBeFocused();
+  });
+
   test('the only row hands the keyboard to the heading', async ({ page }) => {
     await openList(page, 1);
 

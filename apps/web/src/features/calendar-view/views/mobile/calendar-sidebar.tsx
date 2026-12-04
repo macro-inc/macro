@@ -45,7 +45,7 @@ function MobileCalendarTasks() {
         <div
           ref={heading}
           tabIndex={-1}
-          class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted outline-none"
+          class="flex items-center justify-between rounded-lg px-3 text-xs font-medium text-ink-extra-muted outline-none focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span>{t('calendar.tasks')}</span>
           <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>

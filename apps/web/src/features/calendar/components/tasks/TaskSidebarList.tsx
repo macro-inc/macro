@@ -33,7 +33,9 @@ export interface TaskSidebarListSource {
  * When the row that holds the keyboard leaves the list, the keyboard goes to
  * the row that takes its place, else the one before it, else the list's
  * heading. The rows are read while the leaving row is still in place, and the
- * keyboard moves once the list has redrawn without it.
+ * keyboard moves once the list has redrawn without it. Focus a mouse press
+ * left on the row stays where it falls, so a later Space completes nothing
+ * the person did not point at.
  */
 function keepKeyboardInList(
   list: HTMLElement,
@@ -129,7 +131,8 @@ export function TaskSidebarList(props: {
                 const [completing, setCompleting] = createSignal(false);
                 let row!: HTMLDivElement;
                 onCleanup(() => {
-                  if (row.contains(document.activeElement))
+                  const active = document.activeElement;
+                  if (row.contains(active) && active?.matches(':focus-visible'))
                     keepKeyboardInList(list, row, heading);
                 });
                 return (
