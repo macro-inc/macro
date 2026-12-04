@@ -222,7 +222,11 @@ fn drop_row(connection: &Db, row: &ChannelTimelineRow) -> Result<(), TursoStorag
 /// of the cache.
 pub(super) fn clear(connection: &Db) -> Result<(), TursoStorageError> {
     for table in TABLES {
-        driver::execute(connection, &format!("DELETE FROM {table}"), Vec::new())?;
+        driver::execute(
+            connection,
+            &crate::sql!("DELETE FROM {table}", table),
+            Vec::new(),
+        )?;
     }
     Ok(())
 }
@@ -249,7 +253,7 @@ pub(super) fn ensure_projection_version(connection: &Db) -> Result<(), TursoStor
     {
         return Ok(());
     }
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         let mut held = driver::query(connection, ALL_ROWS, Vec::new())?
             .iter()
             .map(|row| {
@@ -292,7 +296,7 @@ fn row_values(row: &ChannelTimelineRow) -> Vec<Value> {
 }
 
 /// Deletes at most the one row `sql` finds by record key.
-fn delete_key(connection: &Db, sql: &str, key: &str) -> Result<(), TursoStorageError> {
+fn delete_key(connection: &Db, sql: &'static str, key: &str) -> Result<(), TursoStorageError> {
     match driver::execute(connection, sql, vec![text(key)])? {
         0 | 1 => Ok(()),
         _ => Err(invariant()),
@@ -350,14 +354,15 @@ fn row_by_key(
 /// Runs `select` + `IN (…)` over `keys`, a batch at a time.
 fn by_keys(
     connection: &Db,
-    select: &str,
+    select: &'static str,
     keys: &[String],
     mut visit: impl FnMut(&[Value]) -> Result<(), TursoStorageError>,
 ) -> Result<(), TursoStorageError> {
     for keys in keys.chunks(LOOKUP_BATCH) {
-        let sql = format!(
-            "{select} WHERE record_key IN ({})",
-            sql_placeholders(keys.len())
+        let sql = crate::sql!(
+            "{select} WHERE record_key IN ({placeholders})",
+            select,
+            placeholders = sql_placeholders(keys.len()),
         );
         for row in driver::query(connection, &sql, keys.iter().map(|key| text(key)).collect())? {
             visit(&row)?;
@@ -377,7 +382,7 @@ fn held_rows(connection: &Db, keys: &[String]) -> Result<Vec<HeldRow>, TursoStor
 
 fn window_rows(
     connection: &Db,
-    sql: &str,
+    sql: &'static str,
     request: &ChannelTimelineRequest,
     scope: &TimelineScope,
     low: &str,
@@ -513,7 +518,7 @@ fn query_snapshot(
 
 fn record_keys(
     connection: &Db,
-    sql: &str,
+    sql: &'static str,
     values: &[&str],
 ) -> Result<Vec<String>, TursoStorageError> {
     driver::query(connection, sql, values.iter().copied().map(text).collect())?
@@ -764,7 +769,7 @@ fn apply_eviction(
     })
 }
 
-fn count(connection: &Db, sql: &str) -> Result<u64, TursoStorageError> {
+fn count(connection: &Db, sql: &'static str) -> Result<u64, TursoStorageError> {
     match driver::query(connection, sql, Vec::new())?.as_slice() {
         [row] => u64::try_from(required_i64(row, 0)?).map_err(|_| invariant()),
         _ => Err(invariant()),
@@ -824,7 +829,9 @@ impl ChannelTimelineStorage for TursoStorage {
                 .validate()
                 .map_err(|_| TursoStorageError::InvalidInput)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || apply_eviction(&connection, eviction, kept))
+            driver::write_transaction(&connection, driver::Durability::Cache, || {
+                apply_eviction(&connection, eviction, kept)
+            })
         })();
         self.latch_result(result)
     }

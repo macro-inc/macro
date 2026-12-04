@@ -1,27 +1,12 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableReminders } from '@core/constant/featureFlags';
 import { TOKENS } from '@core/hotkey/tokens';
 import type { EntityData } from '@entity';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import { useEmailFollowupQuery } from '@queries/reminders/email-followup';
 import { Button, ButtonGroup } from '@ui';
-import { Show } from 'solid-js';
 import { makeCreateReminderAction } from '../next-soup/actions/make-create-reminder-action';
 
-/** App-facing status/action, mounted only when the reminder flag is enabled. */
+/** App-facing status/action. */
 export function EmailReminderStatus(props: {
-  entity: EntityData;
-  onSaved?: () => void | Promise<void>;
-  grouped?: boolean;
-}) {
-  const enabled = useFeatureFlag(enableReminders);
-  return (
-    <Show when={enabled().enabled}>
-      <EmailReminderStatusContent {...props} />
-    </Show>
-  );
-}
-function EmailReminderStatusContent(props: {
   entity: EntityData;
   onSaved?: () => void | Promise<void>;
   grouped?: boolean;

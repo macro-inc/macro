@@ -42,6 +42,9 @@ pub struct AdoptedRun {
     pub job: Option<NotionJob>,
     /// How many times the run has been adopted, this time included.
     pub adoptions: u16,
+    /// The lease this adoption took, with its attempt
+    /// (`import_run.attempt_id`).
+    pub lease: crate::domain::ports::RunLease,
 }
 
 /// A Notion run as a transition left it, with the review presenting it.
@@ -53,6 +56,20 @@ pub struct ReviewedRun {
     pub error: Option<String>,
     /// The review presenting the run and its session, once both are known.
     pub review: Option<RunReview>,
+}
+
+/// What a cancel that found the import's ledger rows locked tells the
+/// caller: nothing changed, and cancelling again can succeed.
+pub const CANCEL_BUSY: &str = "The import is busy; try cancelling again.";
+
+/// A run its owner cancelled, and the users whose rows were waiting on the
+/// rows its write left and went back to staged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancelledRun {
+    /// The cancelled run.
+    pub run: ReviewedRun,
+    /// The users whose waiting rows were released.
+    pub released: Vec<String>,
 }
 
 /// The review a Notion run is tied to, and the agent session presenting it.
@@ -160,6 +177,12 @@ pub enum WrittenKind {
     /// The CRM company, contact, pipeline or pipeline entry a HubSpot object
     /// became; recorded as soon as CRM returns its id.
     CrmRecord,
+    /// A Drive copy of an earlier ledger generation that a renewal carried
+    /// over (object: the copy's id), until stale-copy cleanup resolves it.
+    StaleCopy,
+    /// A stale Drive copy the owner had renamed, moved or otherwise taken
+    /// into use (object: the copy's id): theirs, never removed.
+    StaleCopyKept,
 }
 
 /// One durable identity or planning fact: `kind` for ledger row `import_id` (and, for
@@ -203,6 +226,11 @@ impl WrittenObject {
 /// stopped before writing it.
 pub const TEAMMATE_STOPPED: &str =
     "A teammate's import of this stopped before it finished. Import it again.";
+
+/// What a CRM row waiting on a teammate's copy says once that teammate's
+/// write imported it: the row is planned again to link it, which reads the
+/// record as its own user.
+pub const TEAMMATE_IMPORTED: &str = "A teammate imported this; plan it again to link it.";
 
 /// Who writes a Notion object for the team, as seen by one ledger row.
 ///

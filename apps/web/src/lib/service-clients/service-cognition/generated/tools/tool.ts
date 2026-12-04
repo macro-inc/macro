@@ -243,6 +243,22 @@ type ToolParserMap = {
     call: types.ImportCompaniesCsv;
     response: types.ImportCompaniesCsvResponse;
   };
+  ImportFromAsana: {
+    call: types.ImportFromAsana;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
+  ImportFromClickup: {
+    call: types.ImportFromClickup;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromGoogleDrive: {
+    call: types.ImportFromGoogleDrive;
+    response: types.GoogleDriveImportResponse;
+  };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;
     response: types.HubspotImportResponse;
@@ -834,6 +850,22 @@ const toolParserMap = {
   ImportCompaniesCsv: {
     call: schemas.ImportCompaniesCsv,
     response: schemas.ImportCompaniesCsvResponse,
+  },
+  ImportFromAsana: {
+    call: schemas.ImportFromAsana,
+    response: schemas.TrackerImportResponse,
+  },
+  ImportFromAttio: {
+    call: schemas.ImportFromAttio,
+    response: schemas.AttioImportResponse,
+  },
+  ImportFromClickup: {
+    call: schemas.ImportFromClickup,
+    response: schemas.TrackerImportResponse,
+  },
+  ImportFromGoogleDrive: {
+    call: schemas.ImportFromGoogleDrive,
+    response: schemas.GoogleDriveImportResponse,
   },
   ImportFromHubspot: {
     call: schemas.ImportFromHubspot,
@@ -1470,6 +1502,22 @@ type ToolDataMap = {
   ImportCompaniesCsv: {
     call: types.ImportCompaniesCsv;
     response: types.ImportCompaniesCsvResponse;
+  };
+  ImportFromAsana: {
+    call: types.ImportFromAsana;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
+  ImportFromClickup: {
+    call: types.ImportFromClickup;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromGoogleDrive: {
+    call: types.ImportFromGoogleDrive;
+    response: types.GoogleDriveImportResponse;
   };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;

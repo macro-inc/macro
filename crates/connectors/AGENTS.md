@@ -14,9 +14,18 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/domain/service.rs`: the three service traits, the only way in, and
   `Connectors`, their one implementation: `McpConnectionsService` (a user's
   answer, tools for in-process agents, the sandbox proxy's upstream),
-  `ApiConnectionsService` (an app's REST API through the counted connection),
+  `ApiConnectionsService` (an app's REST API through the counted connection;
+  `call` decodes the body as text, `call_bytes` keeps it byte for byte for
+  downloads, served by Pipedream's proxy only, other sources refuse;
+  `ApiHandle::downloads_bytes` and `Surfaces::api_downloads` say which, and
+  an import declared `ImportSurface::DownloadApi`, Google Drive's, is
+  `importAvailable` only through such a connection),
   `ConnectionManagementService` (list, connect, add a server, enable, rename,
-  remove).
+  remove, and `remove_all`: every connection of an `AgentAccount`, for
+  closing it, answering what went and any failure; served to internal callers
+  only at `DELETE /internal/connectors/user/{id}`, which answers 404 for a
+  person's account and which authentication_service calls when an agent
+  teammate is removed).
 - `src/domain/resolve.rs`: the pure function that applies the rules (which
   source counts per app and flag, disabled is not connected, one answer per
   app, `slack_v2` is `slack`, a native row is an app only at its overlay URL,
@@ -33,7 +42,16 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/composition.rs`: `build`/`compose`, the only constructor of adapters.
   Call one once per process; the flag, overlay and Connect catalog caches
   live in what it returns. It re-exports the config types hosts fill in.
-- `src/inbound/`: `axum_router.rs` (`/connectors`), `callbacks.rs` (the
+- `src/inbound/`: `axum_router.rs` (`/connectors`; each connector's
+  `importAvailable` comes from the host's `dto::Importable`, where an import
+  still being rolled out is `with_flagged` and read per user through
+  `with_import_flags`), `managed.rs`
+  (`/teammates/{account}/connectors`: the same routes for an account the
+  caller manages, such as an agent teammate's for its owner; the host says
+  who manages whom through `ConnectorsRouterState::with_managed_accounts`,
+  anyone else's account is 404, only a person in the app manages (never an
+  account manager's or scoped run's credential, or a program), and a managed
+  account gets 403 changing its own connections on `/connectors`), `callbacks.rs` (the
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
   `ConnectMcpServer`; `run` keeps refusals and outages apart for hosts that
@@ -62,6 +80,13 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   `composition.rs`.
 - Give consumers something new: a method on one of the three traits, served
   from `resolve`'s answer; never a new public path to a source.
+- Revalidate a resolved REST credential after an asynchronous fetch with
+  `ApiHandle::uses_same_credential`. Pipedream compares its opaque account ID;
+  Macro Connect names none (`ApiHandle::has_credential_identity` is false), so
+  a caller that must revalidate refuses that route up front. The listing says
+  the same through `Surfaces::api_names_account`: an import declared
+  `ImportSurface::AccountApi` (Attio's) is `importAvailable` only through a
+  connection whose API names its account.
 
 ## Checks
 
@@ -84,12 +109,23 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   A `connect` row keeps Connect's app id in `account_id`.
 - GitHub's `mcp_servers` row only stores the link's toggle and name; the
   native source skips it and the link source owns GitHub.
+- Deleting an app's `mcp_overlays` row (Attio's, in
+  `20261201205532_hand_attio_back_to_pipedream`) changes which source counts
+  for that app as soon as the migration runs, whatever any import flag says:
+  agents' tools and API access for it come from Pipedream, or from Macro
+  Connect for a user whose `macro-connect` flag is on when Connect serves the
+  app (`counted_source`), so users connect it again there. A connection made
+  through the old overlay is no longer the app: its native row stays a server
+  added by URL at the vendor's MCP URL, listed and usable as that custom
+  server until the user removes it, and never counts for the app or an import.
 - OAuth state lives in Redis apart from the server row: a row surviving does
   not mean its sign-in did.
 - A server added by URL with no grant is connected (anonymous servers work);
   one whose row shows a dead grant (a sign-in that never finished, an expired
   token with no refresh token) needs reauth, as the proxy would refuse it.
   A refresh token the server revoked is found only when dialing.
+- `FakeConnection::answering_in_turn` takes text and byte answers in one
+  queue; a text call answered with non-UTF-8 bytes fails, as a decode would.
 
 ## Related
 

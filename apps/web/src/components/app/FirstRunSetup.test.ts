@@ -47,6 +47,12 @@ vi.mock('@solidjs/router', () => ({
   },
   useLocation: () => ({ pathname: '/app/mail', search: '' }),
 }));
+vi.mock('@app/lib/split-router', () => ({
+  useSplitRouter: () => ({
+    layoutSnapshot: () => ({ panes: [] }),
+    layoutHref: () => '/mail',
+  }),
+}));
 
 const NEW_USER: User = {
   authenticated: true,

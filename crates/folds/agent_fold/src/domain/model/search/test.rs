@@ -130,7 +130,7 @@ fn readable_text_omits_non_semantic_permission_boilerplate() {
 #[test]
 fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
     use crate::domain::model::{PermissionOption, PermissionOptionKind};
-    use dynamic_ui::{View, Widget};
+    use dynamic_ui::{ChartKind, ChartSeries, ChartValue, View, Widget};
 
     let message = message(vec![
         MessagePart::Thought {
@@ -208,9 +208,36 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
             detail: ToolDetail::View {
                 view: Some(View {
                     title: Some("Search status".to_owned()),
-                    widgets: vec![Widget::Md {
-                        markdown: "All shards healthy".to_owned(),
-                    }],
+                    widgets: vec![
+                        Widget::Md {
+                            markdown: "All shards healthy".to_owned(),
+                        },
+                        Widget::Chart {
+                            kind: ChartKind::Line,
+                            title: "Shard latency".to_owned(),
+                            labels: vec!["2026-11-20".to_owned()],
+                            series: vec![
+                                ChartSeries {
+                                    name: "p50".to_owned(),
+                                    values: vec![ChartValue::try_new(12.5).unwrap()],
+                                },
+                                ChartSeries {
+                                    name: "p95".to_owned(),
+                                    values: vec![ChartValue::try_new(40.0).unwrap()],
+                                },
+                            ],
+                        },
+                        // One series draws no legend, so its name is not shown.
+                        Widget::Chart {
+                            kind: ChartKind::Bar,
+                            title: "Shard errors".to_owned(),
+                            labels: vec!["2026-11-20".to_owned()],
+                            series: vec![ChartSeries {
+                                name: "error count".to_owned(),
+                                values: vec![ChartValue::try_new(2.0).unwrap()],
+                            }],
+                        },
+                    ],
                 }),
                 error: None,
             },
@@ -233,6 +260,10 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
             "Weekly update",
             "Search status",
             "All shards healthy",
+            "Shard latency",
+            "p50",
+            "p95",
+            "Shard errors",
             "Repair the session index",
         ]
         .join("\n")
@@ -245,6 +276,10 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
         "Search notes",
         "nested finding",
         "Draft body",
+        // A chart's points, which its hover tips show, come with its view.
+        "error count",
+        "\"2026-11-20\"",
+        "12.5",
     ] {
         assert!(readable.contains(hidden), "{hidden} stays readable");
     }

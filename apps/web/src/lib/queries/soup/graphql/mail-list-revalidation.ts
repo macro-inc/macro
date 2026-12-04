@@ -1,47 +1,43 @@
+import type { TraceContext } from '@macro-inc/observability';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
-import { refreshActiveGraphqlSoupQueries } from './active-queries';
+import {
+  type GraphqlSoupFirstPagesRead,
+  refreshActiveGraphqlSoupFirstPages,
+  refreshActiveGraphqlSoupQueries,
+} from './active-queries';
+import {
+  someGraphqlLiteral,
+  soupInitialOf,
+  soupInputFilters,
+} from './input-readers';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
+const emailTree = (input: unknown) =>
+  soupInputFilters(input)?.emailFilter?.tree;
 
-/** Whether any email literal in a filter tree, negated or not, passes `matches`. */
-function someEmailLiteral(
-  node: unknown,
-  matches: (literal: Record<string, unknown>) => boolean
-): boolean {
-  if (!isRecord(node)) return false;
-  if (isRecord(node.l) && matches(node.l)) return true;
-  const and = node['&'];
-  const or = node['|'];
-  const recurse = (child: unknown) => someEmailLiteral(child, matches);
-  return (
-    (Array.isArray(and) && and.some(recurse)) ||
-    (Array.isArray(or) && or.some(recurse)) ||
-    recurse(node['!'])
-  );
-}
-
-const emailFilter = (body: unknown) => (isRecord(body) ? body.ef : undefined);
-
-const filtersByImportance = (body: unknown) =>
-  someEmailLiteral(
-    emailFilter(body),
-    (literal) => typeof literal.Importance === 'boolean'
+/** A list filtered by sender importance. */
+export const inputFiltersByImportance = (input: unknown) =>
+  someGraphqlLiteral(
+    emailTree(input),
+    (literal) => typeof literal.importance === 'boolean'
   );
 
-const filtersByAttachment = (body: unknown) =>
-  someEmailLiteral(
-    emailFilter(body),
-    (literal) => literal.Attachment !== undefined
+/** A list filtered by attachment kind. */
+export const inputFiltersByAttachment = (input: unknown) =>
+  someGraphqlLiteral(
+    emailTree(input),
+    (literal) => literal.attachment !== undefined
   );
 
-/** Sender filter writes return the rule, so the cache needs fresh server
- * membership for lists that use the recomputed thread classification. */
-export function revalidateMailImportanceLists(): Promise<void> {
-  return refreshActiveGraphqlSoupQueries({ where: filtersByImportance });
+/** Reconcile network readers after the sender filter changes importance. */
+export function revalidateMailImportanceLists(
+  unmaintainedOnly = false
+): Promise<void> {
+  return refreshActiveGraphqlSoupQueries({
+    where: inputFiltersByImportance,
+    unmaintainedOnly,
+  });
 }
 
 function carriesAttachment(patch: SoupPatch): boolean {
@@ -53,21 +49,62 @@ function carriesAttachment(patch: SoupPatch): boolean {
 }
 
 /**
- * The local Mail projection has no attachment facts, so a list filtered by
- * attachment kind reads the server and the cache cannot place an arriving
- * thread in it. Mounted lists with that filter refetch when one arrives, and
- * after the Soup socket reconnects, since what it pushed meanwhile is lost.
+ * A host that evaluates Mail locally keeps lists filtered by attachment kind
+ * current from the threads' attachment facts. Elsewhere (a desktop or mobile
+ * binary whose engine predates them, a cold cache) such a list reads the
+ * server and the cache cannot place an arriving thread in it, so mounted lists
+ * the cache does not maintain refetch when one arrives. When the cache did not
+ * take the push (`cacheApplied` false), maintained lists lack it too and refetch.
  */
-export function revalidateMailAttachmentLists(): Promise<void> {
-  return refreshActiveGraphqlSoupQueries({
-    where: filtersByAttachment,
-    unmaintainedOnly: true,
+export async function revalidateMailAttachmentListsForSoupUpdates(
+  patches: readonly SoupPatch[],
+  cacheApplied: boolean
+): Promise<void> {
+  if (!patches.some(carriesAttachment)) return;
+  await refreshActiveGraphqlSoupQueries({
+    where: inputFiltersByAttachment,
+    unmaintainedOnly: cacheApplied,
   });
 }
 
-export async function revalidateMailAttachmentListsForSoupUpdates(
-  patches: readonly SoupPatch[]
-): Promise<void> {
-  if (!patches.some(carriesAttachment)) return;
-  await revalidateMailAttachmentLists();
+/** A list that shows mail: Mail's tabs and saved views, Home, a record's email. */
+const showsMail = (input: unknown) =>
+  typeof soupInitialOf(input)?.emailView === 'string';
+
+/**
+ * Mail pushed while Soup updates were off (the socket down, or the
+ * subscriptions detached) never reached the cache, so neither the lists it
+ * keeps nor the server pages show it until they read the server again. Each
+ * mounted list that shows mail reads its first page once more, where new mail
+ * sorts, and later pages only where that moved their start. A list mounted
+ * later reads the server as it mounts.
+ */
+export function revalidateMailListsAfterMissedUpdates(
+  trace: TraceContext,
+  signal?: AbortSignal
+): Promise<GraphqlSoupFirstPagesRead> {
+  return refreshActiveGraphqlSoupFirstPages(showsMail, trace, signal);
+}
+
+/** A list of the Spam or Trash folder. */
+export const inputListsMailFolder = (input: unknown) => {
+  const emailView = soupInitialOf(input)?.emailView;
+  return emailView === 'SPAM' || emailView === 'TRASH';
+};
+
+/** Lists a newly created entity can join: every list but Spam and Trash, which
+ * only provider changes fill (see `revalidateMailFolderLists`). */
+export const admitsCreatedEntity = (input: unknown) =>
+  !inputListsMailFolder(input);
+
+/**
+ * Spam and Trash are server pages: the cache has no folder membership, so a
+ * provider change that moves a thread in or out of a folder reaches them only
+ * by reading the server again. Their rows' own fields stay live meanwhile.
+ */
+export function revalidateMailFolderLists(): Promise<void> {
+  return refreshActiveGraphqlSoupQueries({
+    where: inputListsMailFolder,
+    unmaintainedOnly: true,
+  });
 }

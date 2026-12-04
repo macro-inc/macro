@@ -1,8 +1,12 @@
 import { isMobile } from '@core/mobile/isMobile';
+import IconAsana from '@icon/import/asana.svg';
+import { ClickUpIcon } from '@icon/import/clickup-icon';
+import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
 import IconLinear from '@icon/mcp-linear.svg';
+import IconAddressBook from '@icon/system/regular/address-book.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import type { RunErrorKind } from '@service-cognition/import';
 import { ActionDialogShell } from '@ui/components/ActionDialogShell';
@@ -22,6 +26,7 @@ import {
   type ImportReviewPhase,
   type ImportTotal,
   type ImportVolume,
+  isCrmSource,
   omissionCountLabel,
   omissionTotals,
   sourceLabel,
@@ -93,8 +98,11 @@ function PhaseStatus(props: {
 }) {
   const imported = () => props.progress?.imported ?? 0;
   const outcome = () => {
-    if (props.source === 'hubspot') {
+    if (isCrmSource(props.source)) {
       return `Imported ${plural(imported(), 'object')}`;
+    }
+    if (props.source === 'google_drive') {
+      return `Imported ${plural(imported(), 'item')}`;
     }
     const confirmed = props.progress?.confirmed;
     const failures =
@@ -191,7 +199,7 @@ function PhaseStatus(props: {
             Import stopped —{' '}
             {plural(
               imported(),
-              props.source === 'hubspot' ? 'imported object' : 'imported item'
+              isCrmSource(props.source) ? 'imported object' : 'imported item'
             )}{' '}
             {imported() === 1 ? 'stays' : 'stay'}
           </p>
@@ -320,6 +328,7 @@ type ImportPlanCardProps = {
   isCollapsed: (id: string) => boolean;
   isShowingRows: (id: string) => boolean;
   isExcluded: (id: string) => boolean;
+  isCopyOverride?: (id: string) => boolean;
   isShared: (id: string) => boolean;
   /** The viewer may trim, approve, and stop this import. */
   canAct: boolean;
@@ -408,7 +417,11 @@ function PlanContents(
             .with('notion', () => <IconNotion class="size-4" />)
             .with('linear', () => <IconLinear class="size-4" />)
             .with('jira', () => <IconJira class="size-4" />)
+            .with('asana', () => <IconAsana class="size-4" />)
             .with('hubspot', () => <IconHubSpot class="size-4" />)
+            .with('attio', () => <IconAddressBook class="size-4" />)
+            .with('clickup', () => <ClickUpIcon class="size-4" />)
+            .with('google_drive', () => <IconGoogleDrive class="size-4" />)
             .exhaustive()}
         </span>
         <Show
@@ -531,7 +544,12 @@ function PlanContents(
           <For each={props.nodes}>
             {(node) => (
               <ImportPlanRow
-                node={node}
+                node={
+                  props.isCopyOverride?.(node.id)
+                    ? { ...node, decision: 'copy', reason: null }
+                    : node
+                }
+                source={props.source}
                 collapsed={props.isCollapsed(node.id)}
                 showingRows={props.isShowingRows(node.id)}
                 excluded={props.isExcluded(node.id)}
@@ -578,8 +596,11 @@ function PlanContents(
       <Show when={!details() && failures().length > 0}>
         <section aria-label="Failures" class="flex flex-col gap-1">
           <h4 class="text-xs font-medium text-ink-muted">
-            {props.source === 'hubspot'
-              ? `${plural(failures().length, 'object')} couldn't be imported`
+            {isCrmSource(props.source) || props.source === 'google_drive'
+              ? `${plural(
+                  props.progress?.failureCount ?? failures().length,
+                  isCrmSource(props.source) ? 'object' : 'item'
+                )} couldn't be imported`
               : failedItemSentence(
                   props.progress?.failureCount ?? failures().length
                 )}
@@ -616,7 +637,9 @@ function PlanContents(
             disabled={!props.editable || props.count === 0}
             onClick={() => props.onApprove()}
           >
-            {planning() ? 'Import' : `Import ${volumeLabel(props.volume)}`}
+            {planning()
+              ? 'Import'
+              : `Import ${volumeLabel(props.volume, props.source)}`}
           </Button>
         </footer>
       </Show>

@@ -159,6 +159,8 @@ impl NotionApi for Pages {
         _: Option<String>,
     ) -> std::result::Result<RowsPage, NotionError> {
         Ok(RowsPage {
+            unread: 0,
+            cut: Vec::new(),
             rows: vec![self.page(&page_id('f')).await?],
             next: import_notion::domain::model::RowsNext::End,
         })
@@ -479,7 +481,7 @@ async fn a_failed_database_keeps_confirmed_rows_without_counting_a_completed_cop
     // A per-source failure still lets the writer account for the remaining plan.
     assert!(
         service
-            .end_write(&owner, RunStatus::Completed, None, None)
+            .end_write(&owner, RunStatus::Completed, None, None, None)
             .await
             .unwrap()
     );
@@ -969,6 +971,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
             )
             .await
             .unwrap()
+            .is_some()
     );
     // The agent presents the plan before planning has staged anything.
     let (review, _) = approved(&pool, &owner, &[]).await;
@@ -1007,7 +1010,15 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
             },
         )
     };
-    let control = JobControl::new(tokio_util::sync::CancellationToken::new());
+    let control = JobControl::new(
+        tokio_util::sync::CancellationToken::new(),
+        crate::domain::ports::RunLease {
+            owner: Uuid::nil(),
+            epoch: 0,
+            review: None,
+            attempt: uuid::Uuid::nil(),
+        },
+    );
 
     // Planning: the tree is staged undecided, then one batch at a time.
     for attempt in ["first", "resumed"] {
@@ -1087,10 +1098,13 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
     }
 }
 
+mod attio;
+mod drive;
 mod events;
 mod hubspot;
 mod inline;
 mod reimport;
+mod rollout;
 /// The session events the import produces, in order.
 mod root;
 mod tracker;
@@ -1267,4 +1281,165 @@ fn a_failure_reads_from_its_kind_never_the_providers_text() {
         ImportSource::Notion,
     );
     assert!(lost.contains("Notion no longer accepts Macro"), "{lost}");
+}
+
+/// A yes the chat sends while the plan is being made approves nothing, and
+/// the review it was said about can never start the plan that replaces it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_approval_before_the_plan_is_ready_never_reaches_it_or_a_replan(pool: PgPool) {
+    let owner = user("approved-while-planning");
+    let (review, rows) = approved_plan(&pool, &owner).await;
+    let repo = PgImportRepo::new(pool.clone());
+    let tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        tokio_util::sync::CancellationToken::new(),
+        tracker.clone(),
+    );
+
+    // The early yes: refused, nothing queued.
+    let early = service
+        .start_notion_write(&owner, review, NotionWriteChoices::default())
+        .await;
+    assert!(
+        matches!(
+            early,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::StillPlanning
+            ))
+        ),
+        "{early:?}"
+    );
+
+    // The plan becomes ready: it waits for an approval of its own.
+    assert!(
+        repo.transition_run(
+            &owner,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Ready,
+            None
+        )
+        .await
+        .unwrap()
+    );
+    assert_eq!(
+        repo.list_runs(&owner).await.unwrap()[0].status,
+        RunStatus::Ready
+    );
+    for row in &rows {
+        let row = repo.get(&owner, *row).await.unwrap().unwrap();
+        assert_eq!(row.status, ImportStatus::Staged, "nothing was claimed");
+    }
+
+    // The plan is made again, differently, and is ready: the first review
+    // cannot start it. (That a fresh approval of a ready plan starts it is
+    // `only_the_ready_plan_a_review_holds_can_start_writing`'s job.)
+    assert!(
+        repo.start_run(&owner, ImportSource::Notion, &[RunStatus::Ready])
+            .await
+            .unwrap()
+    );
+    let replanned = repo
+        .replace_plan(&owner, ImportSource::Notion, &[page('c', "Changed")])
+        .await
+        .unwrap();
+    assert!(
+        repo.transition_run(
+            &owner,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Ready,
+            None
+        )
+        .await
+        .unwrap()
+    );
+    let stale = service
+        .start_notion_write(&owner, review, NotionWriteChoices::default())
+        .await;
+    tracker.close();
+    tracker.wait().await;
+
+    // None of the plan it was said about is left to write.
+    assert!(
+        matches!(
+            stale,
+            Err(ImportError::RunNotReviewable(UnreviewableRun::NothingLeft))
+        ),
+        "{stale:?}"
+    );
+    assert_eq!(
+        repo.list_runs(&owner).await.unwrap()[0].status,
+        RunStatus::Ready
+    );
+    let changed = repo.get(&owner, replanned[0].id).await.unwrap().unwrap();
+    assert_eq!(changed.status, ImportStatus::Staged);
+}
+
+/// A Notion plan presented before runs recorded their review is fenced
+/// before the owner's choices and exclusions are saved. A process that stops
+/// right after that fence leaves a run the stalled-run sweep gives up on: it
+/// creates and shares nothing, rather than writing a plan whose choices were
+/// never saved.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_legacy_notion_write_stopped_after_its_fence_writes_nothing(pool: PgPool) {
+    let owner = user("legacy-notion-fence");
+    let mut child = planned_page('b', "Spec", true);
+    child.parent_foreign_id = Some(page_id('a').as_str().to_string());
+    let (review, rows) =
+        approved(&pool, &owner, &[planned_page('a', "Roadmap", true), child]).await;
+    let repo = PgImportRepo::new(pool.clone());
+    repo.finish_run(&owner, ImportSource::Notion, RunStatus::Ready, None)
+        .await
+        .unwrap();
+    // Presented before runs recorded their review: only the rows name it.
+    sqlx::query!(
+        "UPDATE import_run SET review_id = NULL, review_session_id = NULL WHERE user_id = $1",
+        owner.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    repo.start_reviewed_write(&owner, ImportSource::Notion, review)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1",
+        owner.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        tokio_util::sync::CancellationToken::new(),
+        tracker.clone(),
+    );
+
+    service.adopt_stalled(Some(&owner)).await;
+    tracker.close();
+    tracker.wait().await;
+
+    assert!(service.creator.folders.lock().unwrap().is_empty());
+    assert!(service.creator.shares.lock().unwrap().is_empty());
+    assert!(
+        service
+            .creator
+            .folder_visibilities
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    let runs = repo.list_runs(&owner).await.unwrap();
+    assert_eq!(runs[0].status, RunStatus::Failed, "given up");
+    for row in rows {
+        assert_eq!(
+            repo.get(&owner, row).await.unwrap().unwrap().status,
+            ImportStatus::Staged
+        );
+    }
 }

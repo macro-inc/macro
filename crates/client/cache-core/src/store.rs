@@ -26,6 +26,7 @@ use crate::search::{
     SearchCursor, SearchDocument, SearchDocumentRef, SearchProfile, SearchQuery,
     project_search_documents,
 };
+use crate::sync::SyncLaneRow;
 use crate::value::{EntityKey, Record};
 use maybe_send::MaybeSend;
 use predicate_index::{
@@ -39,6 +40,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod calendar;
 mod channel_timeline;
+mod sync;
 
 /// Whether a storage implementation can provide queue diagnostics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -131,6 +133,10 @@ impl<S: crate::predicate::PredicateIndexStorage> DurableRead for S {
     }
 }
 
+/// What [`Storage::upsert_mutation_and_claim`] returns: the upsert, and the
+/// claim made after it, whose failure leaves the upsert standing.
+pub type UpsertAndClaim<E> = (MutationUpsertResult, Result<Option<ClaimedMutation>, E>);
+
 /// Async KV over normalized records. Batch-oriented by design: the engine
 /// issues one `get_batch` per denormalization round, never per record.
 pub trait Storage: MaybeSend {
@@ -182,6 +188,16 @@ pub trait Storage: MaybeSend {
         &mut self,
         entries: Vec<(EntityKey<'static>, Record)>,
     ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
+    /// [`Self::put_batch`] for state the engine trusts after a crash, such as
+    /// the permission marker: the records are on disk when it returns. A
+    /// backend whose COMMITs do not flush overrides it.
+    fn put_batch_durable(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend {
+        self.put_batch(entries)
+    }
 
     /// Atomically upserts records and generic projection lifecycle changes.
     fn put_batch_with_projections(
@@ -347,6 +363,29 @@ pub trait Storage: MaybeSend {
         reconciliation: OptimisticUpsertReconciliation,
     ) -> impl Future<Output = Result<MutationUpsertResult, Self::Error>> + MaybeSend;
 
+    /// [`Self::upsert_mutation_with_shadow`], then
+    /// [`Self::claim_next_mutation`]. The upsert's result decides the outer
+    /// `Result`; a failed claim is nested and never undoes the upsert.
+    ///
+    /// A backend whose writes each pay a flush overrides this to write both
+    /// in one transaction. It then writes the upsert alone after a failed
+    /// claim, unless undoing the claim failed, which is a reset.
+    fn upsert_mutation_and_claim(
+        &mut self,
+        entry: NewQueuedMutation,
+        now_ms: i64,
+        reconciliation: OptimisticUpsertReconciliation,
+        claim: MutationClaimRequest,
+    ) -> impl Future<Output = Result<UpsertAndClaim<Self::Error>, Self::Error>> + MaybeSend {
+        async move {
+            let upsert = self
+                .upsert_mutation_with_shadow(entry, now_ms, reconciliation)
+                .await?;
+            let claimed = self.claim_next_mutation(claim).await;
+            Ok((upsert, claimed))
+        }
+    }
+
     /// Loads authoritative projection states aligned with `keys`.
     fn load_projection_states(
         &self,
@@ -463,6 +502,52 @@ pub trait Storage: MaybeSend {
     ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
 }
 
+/// Durable streamed-sync state: per-lane progress rows and lane membership
+/// (lane id to record keys). It describes cached records, so `clear`,
+/// `reset_with_records`, and storage replacement wipe it with them, and
+/// deleting records (`delete_batch*`) drops their member rows in the same
+/// transaction.
+pub trait SyncStorage: Storage {
+    /// Every saved lane row, ordered by lane id.
+    fn load_sync_lanes(
+        &self,
+    ) -> impl Future<Output = Result<Vec<SyncLaneRow>, Self::Error>> + MaybeSend;
+
+    /// Upserts a lane row and adds `members` to that lane, atomically.
+    fn save_sync_lane(
+        &mut self,
+        row: SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
+    /// One streamed sync page in one transaction: upserts `records` and
+    /// applies `projections` as [`Storage::put_batch_with_projections`] does,
+    /// then saves `lane` and adds `members` as [`Self::save_sync_lane`] does.
+    fn write_sync_page(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+        projections: Vec<ProjectionMutation>,
+        lane: SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
+    /// Keys recorded as members of any of `lanes`, each once, in key order.
+    fn load_sync_members(
+        &self,
+        lanes: &[String],
+    ) -> impl Future<Output = Result<Vec<EntityKey<'static>>, Self::Error>> + MaybeSend;
+
+    /// Upserts `records` and forgets every lane's state and members,
+    /// atomically: a permission change is about to retire records the lanes
+    /// say they fetched, so every lane runs whole next time. The records are
+    /// the permission marker, so they are on disk when it returns, as with
+    /// [`Storage::put_batch_durable`].
+    fn put_batch_forgetting_sync(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+}
+
 /// Hash-map storage for tests and as the Phase 1 default.
 #[derive(Clone, Debug, Default)]
 pub struct InMemoryStorage {
@@ -480,6 +565,8 @@ pub struct InMemoryStorage {
     calendar_coverage: Vec<CalendarSpan>,
     calendar_sync: CalendarSyncState,
     channel: channel_timeline::InMemoryChannels,
+    sync_lanes: BTreeMap<String, String>,
+    sync_members: std::collections::BTreeSet<(String, EntityKey<'static>)>,
 }
 
 #[derive(Clone, Debug)]
@@ -753,6 +840,8 @@ impl Storage for InMemoryStorage {
         for key in keys {
             self.remove_record(key);
         }
+        self.sync_members
+            .retain(|(_, member)| !keys.contains(member));
         Ok(())
     }
 
@@ -1171,6 +1260,8 @@ impl Storage for InMemoryStorage {
         self.calendar_coverage.clear();
         self.calendar_sync = CalendarSyncState::default();
         self.channel = channel_timeline::InMemoryChannels::default();
+        self.sync_lanes.clear();
+        self.sync_members.clear();
         Ok(())
     }
 

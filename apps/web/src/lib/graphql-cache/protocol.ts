@@ -18,6 +18,7 @@ import type {
   PeopleSearch,
   PeopleSqlRequest,
 } from './people/generated';
+import type { SyncStartArgs } from './sync-protocol';
 
 /**
  * Wire protocol between page contexts and the cache worker (the `CacheHost`
@@ -85,7 +86,7 @@ export function parseStorageGeneration(value: unknown): string {
 /** Scheduling hint for latency-sensitive cache reads. */
 export type CacheReadPriority = 'user-visible';
 
-/** Ranks a record read with the typed search whose rows it loads. */
+/** Ranks a read with the typed search whose rows it loads or checks. */
 export type RecordReadPriority = 'typed-search';
 
 /** Recursive partial-variable object used to limit query inspection work. */
@@ -156,6 +157,9 @@ export type SearchCachePage = {
   nextCursor: SearchCursor | null;
 };
 
+/** The live-view row names a host with `liveQueryRows` shapes. */
+export const CHANNEL_LIST_ROW_NAME = 'channel-list';
+
 /** Maximum server-page membership evidence in one reconciliation request. */
 export const MAX_RECONCILIATION_BASELINE = 5_000;
 
@@ -168,6 +172,11 @@ export type EntityFilterCacheArgs = {
     fragmentName: string;
     since?: CacheRevision;
     release?: boolean;
+    /**
+     * A row shape the engine sends instead of the selected record
+     * (`live_row_shape`); only on hosts with `liveQueryRows`.
+     */
+    row?: typeof CHANNEL_LIST_ROW_NAME;
   };
   filters: Record<string, unknown>;
   sortMethod: 'CREATED_AT' | 'UPDATED_AT' | 'VIEWED_AT' | 'VIEWED_UPDATED';
@@ -240,7 +249,22 @@ export type LiveQueryUpdate = {
   removed: string[];
   retainedKeys: string[];
   optimistic: boolean;
+  /**
+   * The row shape the records are in, when the engine shaped them. The page's
+   * host sets it from the request it sent; no engine sends it.
+   */
+  row?: typeof CHANNEL_LIST_ROW_NAME;
 };
+
+/** Marks a live-view reply to a request that named a row shape as shaped. */
+export function withLiveRowShape<T extends EntityFilterCacheResult>(
+  result: T,
+  row: typeof CHANNEL_LIST_ROW_NAME | undefined
+): T {
+  return row !== undefined && result.kind === 'live-query'
+    ? { ...result, row }
+    : result;
+}
 
 /** Unit of a calendar span: UTC milliseconds, or local days since 1970-01-01. */
 export type CalendarSpanKind = 'timed' | 'allDay';
@@ -772,6 +796,59 @@ export function isValidChannelTimelineEvictArgs(
   );
 }
 
+const isStringArray = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const isStringRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  Object.values(value).every((item) => typeof item === 'string');
+
+const isValidSyncCalendar = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['timeZone']) &&
+    typeof value.timeZone === 'string');
+
+const isValidSyncClient = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['session', 'stream', 'platform']) &&
+    typeof value.session === 'string' &&
+    Number.isSafeInteger(value.stream) &&
+    (value.platform === 'browser' || value.platform === 'native'));
+
+/**
+ * Whether `value` has the shape of `SyncStartArgs`: checked once, where a
+ * request enters the coordinator. Values are the engine's and the server's
+ * to judge (lane ids, limits, the URL).
+ */
+export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
+  return (
+    isRecord(value) &&
+    hasOnlyCalendarKeys(value, [
+      'url',
+      'headers',
+      'pass',
+      'maxPages',
+      'calendar',
+      'completedSince',
+      'skipLanes',
+      'queries',
+      'client',
+    ]) &&
+    typeof value.url === 'string' &&
+    isStringRecord(value.headers) &&
+    (value.pass === 'first' || value.pass === 'second') &&
+    (value.maxPages === undefined || Number.isSafeInteger(value.maxPages)) &&
+    isValidSyncCalendar(value.calendar) &&
+    (value.completedSince === undefined ||
+      typeof value.completedSince === 'string') &&
+    (value.skipLanes === undefined || isStringArray(value.skipLanes)) &&
+    isStringRecord(value.queries) &&
+    isValidSyncClient(value.client)
+  );
+}
+
 export function validateRecordSelectionKeys(keys: string[]): string[] {
   if (keys.length > MAX_RECORD_SELECTION_PAGE_SIZE) {
     throw new RangeError(
@@ -929,6 +1006,10 @@ export type WriteResult = CacheChangeHints & {
    */
   unwritableResponse?: string;
   mutationUuid?: string;
+  /** How long proving `unchangedViews` took, on browser writes that ran the proof. */
+  proofMs?: number;
+  /** Set on a browser write whose proof failed: every live view reads again. */
+  proofFailed?: true;
   /** Effective-view revision installed by this logical mutation. */
   revision: CacheRevision;
   /** Whether this write advanced `revision`. */
@@ -1218,6 +1299,8 @@ export type CacheRequest = {
   | {
       kind: 'entity-filter';
       request: EntityFilterCacheArgs;
+      /** As a row read's, for a read without `liveQuery`, which registers nothing. */
+      priority?: RecordReadPriority;
     }
   | {
       kind: 'calendar-range';
@@ -1264,6 +1347,21 @@ export type CacheRequest = {
   /** Apply explicit server-provided cache-deletion effects. */
   | { kind: 'delete-records'; keys: string[] }
   | { kind: 'clear' }
+  /**
+   * Streamed cache sync: the engine worker opens the stream and writes it.
+   * Replies with a `SyncRunOutcome` when the run ends; never replayed.
+   */
+  | { kind: 'sync-start'; args: SyncStartArgs }
+  /**
+   * Stops the run in progress, if any, after its current write. With `run`
+   * (the id its `sync-start` reached the engine with), only when that is the
+   * run in progress: the coordinator's stop for a lost tab's run must not
+   * stop a run another tab started since.
+   */
+  | { kind: 'sync-stop'; run?: number }
+  | { kind: 'sync-fence'; keys: string[] }
+  /** Every lane's saved state (`SyncLaneState[]`), for the sync debug view. */
+  | { kind: 'sync-lanes' }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */
@@ -1303,10 +1401,13 @@ export function isTypedSearch(request: CacheRequest): boolean {
   return query.trim() !== '';
 }
 
-/** The rows a typed search named: the search is not answered until they load. */
+/** The rows a typed search named, or a filter over them (which of its cached
+ * threads are shared with the viewer): the search is not answered until they
+ * load. */
 export function isTypedSearchRowRead(request: CacheRequest): boolean {
   return (
-    request.kind === 'read-records-by-keys' &&
+    (request.kind === 'read-records-by-keys' ||
+      request.kind === 'entity-filter') &&
     request.priority === 'typed-search'
   );
 }

@@ -287,7 +287,7 @@ function setup(
         id: 'plan',
         status: 'pending',
         error: null,
-        draft: { source: 'notion' },
+        draft: { source: 'notion', excluded: [], shared: [], personal: [] },
         result: null,
         ...options.item,
       },
@@ -303,7 +303,15 @@ function setup(
       items: [
         decision.action === 'edit'
           ? decision.draft.kind === 'import'
-            ? { ...item, draft: decision.draft.draft }
+            ? {
+                ...item,
+                draft: {
+                  ...decision.draft.draft,
+                  excluded: decision.draft.draft.excluded ?? [],
+                  shared: decision.draft.draft.shared ?? [],
+                  personal: decision.draft.draft.personal ?? [],
+                },
+              }
             : item
           : {
               ...item,
@@ -709,6 +717,47 @@ describe('import review', () => {
     }
   );
 
+  it('shows the notices of a ready plan with no rows, from its own report only', () => {
+    imports.entities = [];
+    const ready = (reviewId: string): NotionImportReport => ({
+      status: 'ready',
+      reviewId,
+      pages: 0,
+      dataSources: 0,
+      copy: 0,
+      tasks: 0,
+      skip: 0,
+      hand: 0,
+      documents: 0,
+      databases: 0,
+      databaseRows: 0,
+      taskRows: 0,
+      imported: 0,
+      waiting: 0,
+      writing: 0,
+      warnings: ['Skipped 2 unreadable Asana projects (1201, 1202).'],
+    });
+    const draft = {
+      source: 'asana' as const,
+      excluded: [],
+      shared: [],
+      personal: [],
+    };
+    imports.report = ready('review');
+    setup({ item: { draft } });
+    expect(
+      screen.getByText('Skipped 2 unreadable Asana projects (1201, 1202).')
+    ).toBeTruthy();
+    cleanup();
+
+    // Another review's report is not this card's.
+    imports.report = ready('another-review');
+    setup({ item: { draft } });
+    expect(
+      screen.queryByText('Skipped 2 unreadable Asana projects (1201, 1202).')
+    ).toBeNull();
+  });
+
   it('saves what the owner leaves out and imports the rest', async () => {
     const decide = setup();
     expect(
@@ -721,7 +770,7 @@ describe('import review', () => {
     expect(
       screen.getByRole<HTMLInputElement>('checkbox', { name: 'Import Scratch' })
         .disabled
-    ).toBe(true);
+    ).toBe(false);
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Import Roadmap' }));
     expect(screen.getByRole('button', { name: 'Import 1 page' })).toBeTruthy();
@@ -873,6 +922,7 @@ describe('import review', () => {
       handItems: [],
       failures: [],
       hubspot: null,
+      drive: null,
     };
     setup({ item: { status: 'completed' } });
     expect(
@@ -1036,6 +1086,7 @@ describe('import review', () => {
       'forbidden',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',
@@ -1096,6 +1147,71 @@ describe('import review', () => {
 
     expect(screen.getByText('Dismissed — nothing was imported')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('saves a skipped Notion page as Copy before approving', async () => {
+    imports.entities = [
+      entity('template', null, 'Workspace template', {
+        decision: 'skip',
+        reason: 'Setup page',
+      }),
+      entity('manual', null, 'Needs a decision', { decision: 'hand' }),
+    ];
+    const decide = setup();
+    const checkbox = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Import Workspace template',
+    });
+    expect(checkbox.disabled).toBe(false);
+    expect(checkbox.checked).toBe(false);
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', {
+        name: 'Import Needs a decision',
+      }).disabled
+    ).toBe(true);
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 page' }));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[0][0]).toMatchObject({
+      action: 'edit',
+      draft: { kind: 'import', draft: { copySkipped: ['template'] } },
+    });
+    expect(decide.mock.calls[1][0]).toMatchObject({
+      action: 'submit',
+      revision: 1,
+    });
+  });
+
+  it('honors a restored Copy choice when approving immediately', async () => {
+    imports.entities = [
+      entity('template', null, 'Workspace template', { decision: 'skip' }),
+    ];
+    const decide = setup({
+      item: {
+        draft: {
+          source: 'notion',
+          excluded: [],
+          shared: [],
+          personal: [],
+          copySkipped: ['template'],
+        },
+      },
+    });
+    const checkbox = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Import Workspace template',
+    });
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(checkbox);
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 page' }));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[0][0]).toMatchObject({
+      action: 'edit',
+      draft: { kind: 'import', draft: { copySkipped: ['template'] } },
+    });
+    expect(decide.mock.calls[1][0]).toMatchObject({
+      action: 'submit',
+      revision: 1,
+    });
   });
 
   it('saves who each object is shared with, down the tree', async () => {
@@ -1383,7 +1499,12 @@ describe('import review', () => {
         { importId: 'contact', kind: 'hubspot_contact', title: 'Contact' },
       ],
     };
-    setup({ item: { status: 'completed', draft: { source: 'hubspot' } } });
+    setup({
+      item: {
+        status: 'completed',
+        draft: { source: 'hubspot', excluded: [], shared: [], personal: [] },
+      },
+    });
 
     expect(screen.getByRole('status').textContent).toBe(
       `Imported 1 object — ${error}`

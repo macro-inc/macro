@@ -228,7 +228,12 @@ pub struct CreatedItem {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckedStepProblems {
-    /// Its place among the routine's steps, from zero.
+    /// The sub-routine whose step it is, by id; absent for the routine's
+    /// own steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub sub_routine: Option<String>,
+    /// Its place among the steps of its routine or sub-routine, from zero.
     pub index: usize,
     /// Its title.
     pub title: String,
@@ -293,6 +298,14 @@ pub enum ActionPolicyError {
     EventManagementDisabled,
     #[error("email label triggers are not enabled")]
     EmailLabelsDisabled,
+    #[error("task due and start triggers are not enabled")]
+    TaskDatesDisabled,
+    /// Saving a program that defines sub-routines, or a spawned routine's
+    /// inputs, before their rollout reaches the owner.
+    #[error(
+        "sub-routines are not enabled for this routine's owner yet: start follow-up routines with `macro.routines.create` in a code step instead"
+    )]
+    SubRoutinesDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]
@@ -333,6 +346,41 @@ pub enum ActionPolicyError {
          change one to"
     )]
     OwnerIdentityNeedsPerson,
+    #[error(
+        "only a routine's run can spawn its sub-routines; create a routine with \
+         `macro.routines.create` here"
+    )]
+    SpawnOutsideRun,
+    #[error("{0}")]
+    Spawn(#[from] routine_program::SpawnError),
+    #[error("sub-routine `{id}`: {reason}")]
+    InvalidSubRoutine {
+        /// The definition.
+        id: String,
+        /// What is wrong.
+        reason: String,
+    },
+    /// A NUL character in the routine, which the store can't hold
+    /// (`nul_characters`). The place, for its author, is told to the caller
+    /// alone ([`ActionPolicyError::for_caller`]): it can name a knob or key
+    /// the author wrote, and this text is recorded on spans.
+    #[error("the routine contains a NUL character (U+0000), which a routine can't store")]
+    NulCharacter(String),
+}
+
+impl ActionPolicyError {
+    /// What the caller is told: the error, and for a NUL character where it
+    /// is and how to fix it.
+    pub fn for_caller(&self) -> String {
+        match self {
+            Self::NulCharacter(place) => format!(
+                "{place} contains a NUL character (U+0000), which a routine can't store: remove \
+                 it, or where code needs one, write it as the six characters \\u0000 in the \
+                 code's text"
+            ),
+            other => other.to_string(),
+        }
+    }
 }
 
 /// Most active sub-routines one routine can have; finished one-time ones
@@ -355,12 +403,47 @@ impl SubRoutineKey {
         if key.is_empty() || key.chars().count() > MAX_KEY_CHARS {
             return Err(ActionPolicyError::InvalidKey);
         }
+        super::nul_characters::refuse_nul_in_key(key)?;
         Ok(Self(key.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A routine's run spawning one of the sub-routines its routine defines
+/// (`routine_program::SubRoutineDefinition`): the answer to
+/// `POST /scheduled-actions/spawn`. Which run and routine come from the
+/// credential, as for a create.
+#[derive(Deserialize, Debug, Clone, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SpawnSubRoutine {
+    /// The definition's id, as the routine's `sub_routines` names it.
+    pub sub_routine: String,
+    /// A value for each of its inputs, by name; one with a default may be
+    /// left out.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub inputs: serde_json::Map<String, Value>,
+    /// When a `once` definition runs; without it, `after_minutes` after now,
+    /// or now. Kept to whole seconds.
+    #[serde(default)]
+    pub at: Option<DateTime<Utc>>,
+    /// Names it among the parent's sub-routines: spawning with the same key
+    /// again updates that one instead of adding another.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// A trigger to run on instead of the definition's.
+    #[serde(default)]
+    pub trigger: Option<ActionTrigger>,
+    /// A name instead of the definition's.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Whether it starts on; on unless false. A parent that is off keeps it
+    /// off.
+    #[serde(default)]
+    pub enabled: Option<bool>,
 }
 
 /// How a routine created by a routine's run belongs to that routine.
@@ -371,8 +454,9 @@ pub struct SubRoutine {
     /// creates follows the same top-level routine.
     #[schema(value_type = String, format = Uuid)]
     pub parent_id: Uuid,
-    /// The run that created it: the id of that run's history record, which
-    /// exists once the run ends.
+    /// The run that created it, or that last spawned it from a definition
+    /// under its key: the id of that run's history record, which exists once
+    /// the run ends.
     #[schema(value_type = String, format = Uuid)]
     pub created_by_run_id: Uuid,
     /// The name its creating code gave it, when it gave one.
@@ -861,3 +945,71 @@ impl std::fmt::Display for OwnerNotUserError {
 }
 
 impl std::error::Error for OwnerNotUserError {}
+
+/// A run refused over the apps its routine requires. It names them, so the
+/// run's history and the person starting the run are told which to fix.
+/// Callers at the HTTP boundary map this to 422 with the apps.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RoutineAppsError {
+    /// The owner hasn't connected every one of these apps.
+    #[error("{}", not_connected(.0))]
+    NotConnected(Vec<String>),
+    /// The routine's agent can't use apps added to a routine.
+    #[error("{}", unsupported(.0))]
+    Unsupported(Vec<String>),
+}
+
+impl RoutineAppsError {
+    /// The routine's apps by name, each once.
+    pub fn apps(&self) -> &[String] {
+        match self {
+            Self::NotConnected(apps) | Self::Unsupported(apps) => apps,
+        }
+    }
+
+    /// Which refusal, for logs. The names are the routine's configuration,
+    /// shown to its owner, so logs carry this and the count instead.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NotConnected(_) => "apps_not_connected",
+            Self::Unsupported(_) => "apps_unsupported",
+        }
+    }
+}
+
+/// The agent session names no app, so every app the routine requires is
+/// named: when it requires one, that is the one to connect. The routine's
+/// own Connections section connects each of them; Settings → Integrations
+/// doesn't list some (Google Sheets, for one).
+fn not_connected(apps: &[String]) -> String {
+    match apps {
+        [] => "Under Connections on the routine's page, connect every app it requires, then run it again."
+            .to_owned(),
+        [app] => format!(
+            "This routine needs {app} connected. Connect it under Connections on the routine's page, then run it again."
+        ),
+        _ => format!(
+            "This routine needs {} connected. Under Connections on the routine's page, connect any that aren't, then run it again.",
+            app_list(apps)
+        ),
+    }
+}
+
+fn unsupported(apps: &[String]) -> String {
+    let apps = match apps {
+        [] => "its apps".to_owned(),
+        _ => app_list(apps),
+    };
+    format!(
+        "The agent this routine runs on can't use apps. Remove {apps} from the routine or pick another agent, then run it again."
+    )
+}
+
+/// "Linear", "Linear and Slack", "Linear, Notion and Slack".
+fn app_list(apps: &[String]) -> String {
+    match apps {
+        [] => String::new(),
+        [app] => app.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}

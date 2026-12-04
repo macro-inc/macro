@@ -11,7 +11,10 @@ import {
   withAuth,
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { SplitPanel } from '@components/app/split-panel';
-import { enablePasswords } from '@core/constant/featureFlags';
+import {
+  enableAgentTeammates,
+  enablePasswords,
+} from '@core/constant/featureFlags';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { idToDisplayName } from '@core/user/util';
 import LockIcon from '@icon/system/regular/lock.svg';
@@ -58,6 +61,11 @@ function PasswordsSkeleton() {
 }
 
 function PasswordsTeamView() {
+  // Agent access requests are agent teammates': none while that flag is off
+  // or loading.
+  const agentTeammates = useFeatureFlag(enableAgentTeammates);
+  const agentTeammatesOn = () =>
+    !agentTeammates().loading && agentTeammates().enabled;
   const team = useCurrentTeamQuery();
   const names = useUserNames({
     userIds: () =>
@@ -177,10 +185,14 @@ function PasswordsTeamView() {
                     onGuard={(next) => {
                       guard = next;
                     }}
-                    agentRequests={createAgentRequestSource(current.teamId, {
-                      isCurrent,
-                      signal: viewer.signal,
-                    })}
+                    agentRequests={
+                      agentTeammatesOn()
+                        ? createAgentRequestSource(current.teamId, {
+                            isCurrent,
+                            signal: viewer.signal,
+                          })
+                        : undefined
+                    }
                     focus={focus()}
                   />
                 </PasswordsProvider>

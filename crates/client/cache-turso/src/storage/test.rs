@@ -1,15 +1,19 @@
 use super::*;
+use crate::sql::Template;
 
+mod agent_session_list_cost;
 mod cold_writes;
 mod conjunction_cost;
 mod conjunction_semantics;
 mod contact_search;
 mod derived_sorts;
+mod durability;
 mod engine_writes;
 mod fact_lookup_cost;
 mod filter_scope_cost;
 mod filter_scope_semantics;
 mod id_list_semantics;
+mod mail_attachments;
 mod migration;
 // Its I/O, CPU and memory counters read Linux's `/proc`.
 #[cfg(target_os = "linux")]
@@ -159,11 +163,15 @@ fn token(owner: &str, generation: u64) -> MutationClaimToken {
     }
 }
 
-fn raw_execute(storage: &TursoStorage, sql: &str, values: Vec<Value>) -> i64 {
+fn raw_execute<'s>(
+    storage: &TursoStorage,
+    sql: impl Into<Template<'s>>,
+    values: Vec<Value>,
+) -> i64 {
     driver::execute(&storage.connection(), sql, values).unwrap()
 }
 
-fn raw_scalar(storage: &TursoStorage, sql: &str) -> i64 {
+fn raw_scalar<'s>(storage: &TursoStorage, sql: impl Into<Template<'s>>) -> i64 {
     let rows = driver::query(&storage.connection(), sql, Vec::new()).unwrap();
     required_i64(&rows[0], 0).unwrap()
 }
@@ -2000,6 +2008,10 @@ struct FaultIo {
     /// Reads from every file, so a test can tell a cached page from a read one.
     reads: Arc<AtomicU64>,
     database_writes: Arc<AtomicU64>,
+    /// Write requests to every file.
+    writes: Arc<AtomicU64>,
+    /// Syncs of every file.
+    syncs: Arc<AtomicU64>,
 }
 
 impl FaultIo {
@@ -2009,7 +2021,17 @@ impl FaultIo {
             fault: Arc::new(AtomicU8::new(IoFault::None as u8)),
             reads: Arc::new(AtomicU64::new(0)),
             database_writes: Arc::new(AtomicU64::new(0)),
+            writes: Arc::new(AtomicU64::new(0)),
+            syncs: Arc::new(AtomicU64::new(0)),
         })
+    }
+
+    fn writes(&self) -> u64 {
+        self.writes.load(Ordering::SeqCst)
+    }
+
+    fn syncs(&self) -> u64 {
+        self.syncs.load(Ordering::SeqCst)
     }
 
     fn arm(&self, fault: IoFault) {
@@ -2063,6 +2085,8 @@ impl IO for FaultIo {
             database: !path.ends_with("-wal"),
             reads: self.reads.clone(),
             database_writes: self.database_writes.clone(),
+            writes: self.writes.clone(),
+            syncs: self.syncs.clone(),
             inner: self.inner.open_file(path, flags, direct)?,
         }))
     }
@@ -2099,6 +2123,8 @@ struct FaultFile {
     database: bool,
     reads: Arc<AtomicU64>,
     database_writes: Arc<AtomicU64>,
+    writes: Arc<AtomicU64>,
+    syncs: Arc<AtomicU64>,
     inner: Arc<dyn File>,
 }
 
@@ -2160,6 +2186,7 @@ impl File for FaultFile {
         if self.database {
             self.database_writes.fetch_add(1, Ordering::SeqCst);
         }
+        self.writes.fetch_add(1, Ordering::SeqCst);
         self.inner.pwrite(pos, buffer, completion)
     }
 
@@ -2178,6 +2205,7 @@ impl File for FaultFile {
         if self.database {
             self.database_writes.fetch_add(1, Ordering::SeqCst);
         }
+        self.writes.fetch_add(1, Ordering::SeqCst);
         self.inner.pwritev(pos, buffers, completion)
     }
 
@@ -2192,6 +2220,7 @@ impl File for FaultFile {
         if self.take(IoFault::Sync) || (self.database && self.take(IoFault::DatabaseSync)) {
             return Err(CompletionError::IOError(std::io::ErrorKind::Other, "sync").into());
         }
+        self.syncs.fetch_add(1, Ordering::SeqCst);
         self.inner.sync(completion, sync_type)
     }
 
@@ -2229,6 +2258,7 @@ fn fault_storage(io: Arc<FaultIo>) -> TursoStorage {
         database,
         connection,
         storage_upgraded_from: None,
+        attachment_facts: std::sync::Mutex::new(None),
         fault: Mutex::new(None),
     }
 }

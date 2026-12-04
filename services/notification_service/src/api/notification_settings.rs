@@ -1,5 +1,7 @@
-//! The authenticated user's own channel and Chat section notification settings.
+//! The authenticated user's own channel, Chat section and agent session
+//! notification settings.
 
+pub(crate) mod agent_sessions;
 pub(crate) mod sections;
 
 use axum::{
@@ -7,7 +9,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, patch},
+    routing::{get, patch, put},
 };
 use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use model::response::{EmptyResponse, ErrorResponse};
@@ -32,6 +34,14 @@ pub fn router() -> Router<ApiContext> {
         .route(
             "/sections",
             get(sections::list_section_settings).patch(sections::update_section_settings),
+        )
+        .route(
+            "/agent_sessions",
+            get(agent_sessions::list_agent_session_settings),
+        )
+        .route(
+            "/agent_sessions/{session_id}",
+            put(agent_sessions::update_agent_session_settings),
         )
 }
 

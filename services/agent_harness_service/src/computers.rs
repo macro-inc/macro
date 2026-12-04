@@ -1,8 +1,8 @@
 //! Macro computers' control plane in this process: the fleet operator and
 //! its loops, and macrod presence → lifecycle events.
 //!
-//! Purchases, billing and the team routes live in authentication_service,
-//! which owns Stripe; both share the `hosted_runtime*` tables.
+//! Purchases and the team routes live in authentication_service; both share
+//! the `hosted_runtime*` tables.
 
 use hosted_runtimes::domain::ids::{ComputerId, PairingId};
 use hosted_runtimes::domain::image::GuestImages;
@@ -40,12 +40,15 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
+pub(crate) mod agent_redelivery;
+pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
 pub mod harnessd;
 mod in_use;
 pub(crate) mod moves;
+pub mod next_wake;
 mod presence;
 pub mod screen;
 pub mod sign_in_ahead;
@@ -69,6 +72,10 @@ const MOVE_TICK: Duration = Duration::from_secs(5);
 /// An image upgrade advances one step per pass; a step can wait on a
 /// host's system disk replacement (a shutdown and a boot).
 const IMAGE_UPGRADE_TICK: Duration = Duration::from_secs(10);
+/// How often every admitting Firecracker host is checked for the goldens of
+/// the images new computers are created from; a missing one takes a build
+/// of about a minute and a half.
+const GOLDENS_TICK: Duration = Duration::from_secs(60);
 /// How often expiry notices are checked.
 const CLAUDE_SIGN_IN_TICK: Duration = Duration::from_secs(60);
 /// How often every awake computer's harnessd status is read, catching a
@@ -138,7 +145,7 @@ impl screen::tunnel::ScreenWaker for Operator {
         >,
     > {
         use screen::tunnel::ComputerPower;
-        // Asked when a screen stopped short, and before a hand-back's thaw.
+        // Asked when a screen stopped short.
         Box::pin(async move {
             Ok(
                 if screen::tunnel::ScreenWaker::awake(self)
@@ -234,6 +241,15 @@ pub(crate) async fn operator(
         tracing::warn!("no computer fleet attached; computer routes are unavailable");
         return Ok(None);
     };
+    // The images Firecracker computers are created from, whose goldens the
+    // goldens pass keeps ready; Docker containers have none.
+    let golden_images = match &fleet_config {
+        ComputerFleetConfig::Firecracker(settings) => vec![
+            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_image)?,
+            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_agent_image)?,
+        ],
+        ComputerFleetConfig::Docker(_) => Vec::new(),
+    };
     let fleet = match fleet_config {
         ComputerFleetConfig::Firecracker(settings) => HostFleets::new(
             None,
@@ -284,7 +300,7 @@ pub(crate) async fn operator(
     ServiceDeployment.deployment()?;
 
     let operator = ComputerOperator::start(
-        PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
+        PgComputerRepo::new(operator_pool(pool)),
         fleet,
         HostedHarnesses {
             service: harnesses,
@@ -301,9 +317,10 @@ pub(crate) async fn operator(
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
     .with_computers_in_use(Arc::new(in_use::SessionsInUse::new(
-        PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
+        PgComputerRepo::new(operator_pool(pool)),
         pool.clone(),
-    )));
+    )))
+    .with_golden_images(golden_images);
     Ok(Some(Arc::new(operator)))
 }
 
@@ -389,6 +406,7 @@ enum Pass {
     Moves,
     ImageUpgrade,
     RuntimeUpdate,
+    Goldens,
     ClaudeSignIns,
     ClaudeStatus,
 }
@@ -402,6 +420,7 @@ impl Pass {
             Self::Overcommit => OVERCOMMIT_TICK,
             Self::Moves => MOVE_TICK,
             Self::ImageUpgrade | Self::RuntimeUpdate => IMAGE_UPGRADE_TICK,
+            Self::Goldens => GOLDENS_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
             Self::ClaudeStatus => CLAUDE_STATUS_TICK,
         }
@@ -439,6 +458,7 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
         Pass::Reconcile,
         Pass::Overcommit,
         Pass::Moves,
+        Pass::Goldens,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
     ];
@@ -482,6 +502,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 | Pass::Moves
                 | Pass::ImageUpgrade
                 | Pass::RuntimeUpdate
+                | Pass::Goldens
                 | Pass::ClaudeSignIns
                 | Pass::ClaudeStatus => std::future::pending().await,
             }
@@ -531,6 +552,12 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::RuntimeUpdate => shutdown
                     .run_until_cancelled(operator.advance_runtime_update(environment))
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::Goldens => shutdown
+                    .run_until_cancelled(operator.ensure_goldens())
                     .await
                     .transpose()
                     .map(|_| ())
@@ -745,6 +772,22 @@ impl Harnesses for HostedHarnesses {
         Ok(())
     }
 
+    #[tracing::instrument(skip(self), err)]
+    async fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    ) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, Self::Err> {
+        Ok(crate::runtime_commands::request_redelivery(
+            &self.runtime_bus,
+            harness_id,
+            computer_id,
+            generation,
+        )
+        .await?)
+    }
+
     async fn create_default_agent(
         &self,
         computer: &Computer,
@@ -927,5 +970,16 @@ impl harnessd::HarnessdTransport for FleetTransport {
                 .await
                 .map_err(|_| harnessd::HarnessdError::Timeout)?
         })
+    }
+}
+
+impl next_wake::NextWakes for Operator {
+    fn set_agent_next_wake(
+        &self,
+        agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> impl Future<Output = Result<bool, hosted_runtimes::domain::service::ComputerError>> + Send
+    {
+        Operator::set_agent_next_wake(self, agent, at)
     }
 }

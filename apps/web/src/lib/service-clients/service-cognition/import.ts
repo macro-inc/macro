@@ -74,6 +74,7 @@ const RUN_ERROR_KINDS = {
   connection_unavailable: true,
   not_connected: true,
   rate_limited: true,
+  project_quota: true,
   unreachable: true,
   usage_refused: true,
   interrupted: true,
@@ -162,14 +163,34 @@ export type RunImportOutcome = {
 
 export const importClient = {
   /** Report on the selected reviewed workspace source. */
-  async getWorkspaceReport(source: 'notion' | 'linear' | 'jira' | 'hubspot') {
+  async getWorkspaceReport(
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'attio'
+      | 'asana'
+      | 'clickup'
+      | 'google_drive'
+  ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}`,
       { method: 'GET' }
     );
   },
   /** Stop this source only, preserving completed entities. */
-  async cancelWorkspace(source: 'notion' | 'linear' | 'jira' | 'hubspot') {
+  async cancelWorkspace(
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'attio'
+      | 'asana'
+      | 'clickup'
+      | 'google_drive'
+  ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}/cancel`,
       { method: 'POST' }

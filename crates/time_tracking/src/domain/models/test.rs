@@ -20,6 +20,7 @@ fn timer_started_at(started_at: DateTime<Utc>) -> RunningTimer {
         id: Uuid::from_u128(0x71),
         task_id: "task-1".to_string(),
         started_at,
+        planned_session_id: None,
     }
 }
 
@@ -27,7 +28,9 @@ fn timer_started_at(started_at: DateTime<Utc>) -> RunningTimer {
 fn a_timer_stopped_now_logs_its_rounded_length_on_its_start_day() {
     let timer = timer_started_at(at(9, 0, 0));
 
-    let row = finish_timer(&timer, &user(), at(10, 12, 31), TimerEnding::Now, None).unwrap();
+    let row = finish_timer(&timer, &user(), at(10, 12, 31), TimerEnding::Now, None)
+        .unwrap()
+        .expect("an entry");
 
     assert_eq!(row.id, timer.id);
     assert_eq!(row.source, TimeEntrySource::Timer);
@@ -43,12 +46,36 @@ fn a_timer_stopped_now_logs_its_rounded_length_on_its_start_day() {
 }
 
 #[test]
-fn a_timer_under_half_a_minute_still_logs_one_minute() {
+fn a_timer_logs_the_nearest_minute_and_nothing_under_half_a_minute() {
     let timer = timer_started_at(at(9, 0, 0));
 
-    let row = finish_timer(&timer, &user(), at(9, 0, 12), TimerEnding::Now, None).unwrap();
+    for (seconds, minutes) in [
+        (5, None),
+        (29, None),
+        (30, Some(1)),
+        (89, Some(1)),
+        (90, Some(2)),
+    ] {
+        let stopped_at = at(9, 0, 0) + TimeDelta::seconds(seconds);
+        let row = finish_timer(&timer, &user(), stopped_at, TimerEnding::Now, None).unwrap();
+        assert_eq!(row.map(|row| row.values.minutes), minutes, "{seconds} s");
+    }
+}
 
-    assert_eq!(row.values.minutes, 1);
+#[test]
+fn a_stated_stop_under_half_a_minute_after_the_start_saves_nothing() {
+    let timer = timer_started_at(at(1, 0, 0));
+
+    let row = finish_timer(
+        &timer,
+        &user(),
+        at(12, 0, 0),
+        TimerEnding::At(at(1, 0, 20)),
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(row, None);
 }
 
 #[test]
@@ -64,7 +91,9 @@ fn a_timer_past_the_limit_is_refused_until_the_person_says_what_to_log() {
 fn a_timer_exactly_at_the_limit_still_stops() {
     let timer = timer_started_at(at(1, 0, 0));
 
-    let row = finish_timer(&timer, &user(), at(9, 0, 0), TimerEnding::Now, None).unwrap();
+    let row = finish_timer(&timer, &user(), at(9, 0, 0), TimerEnding::Now, None)
+        .unwrap()
+        .expect("an entry");
 
     assert_eq!(row.values.minutes, 480);
 }
@@ -73,7 +102,9 @@ fn a_timer_exactly_at_the_limit_still_stops() {
 fn log_all_keeps_the_whole_run_past_the_limit() {
     let timer = timer_started_at(at(1, 0, 0));
 
-    let row = finish_timer(&timer, &user(), at(11, 30, 0), TimerEnding::LogAll, None).unwrap();
+    let row = finish_timer(&timer, &user(), at(11, 30, 0), TimerEnding::LogAll, None)
+        .unwrap()
+        .expect("an entry");
 
     assert_eq!(row.values.minutes, 630);
 }
@@ -99,7 +130,8 @@ fn a_stated_stop_time_ends_the_entry_there() {
         TimerEnding::At(at(3, 15, 0)),
         None,
     )
-    .unwrap();
+    .unwrap()
+    .expect("an entry");
 
     assert_eq!(row.values.minutes, 135);
     assert_eq!(
@@ -145,7 +177,8 @@ fn work_begun_before_midnight_stays_on_its_day_in_the_stopping_zone() {
         TimerEnding::Now,
         zone,
     )
-    .unwrap();
+    .unwrap()
+    .expect("an entry");
 
     assert_eq!(row.values.date, day(2026, 11, 20));
 }
@@ -165,7 +198,8 @@ fn without_a_zone_a_timer_entry_takes_the_utc_day() {
         TimerEnding::Now,
         None,
     )
-    .unwrap();
+    .unwrap()
+    .expect("an entry");
 
     assert_eq!(row.values.date, day(2026, 11, 21));
 }
@@ -387,13 +421,11 @@ fn a_note_with_a_nul_character_is_refused() {
 }
 
 #[test]
-fn a_clock_behind_the_start_ends_the_span_just_after_it() {
+fn a_clock_behind_the_start_saves_nothing() {
     let timer = timer_started_at(at(10, 0, 0));
 
     for ending in [TimerEnding::Now, TimerEnding::LogAll] {
         let row = finish_timer(&timer, &user(), at(9, 59, 59), ending, None).unwrap();
-        let span = row.values.span.unwrap();
-        assert!(span.ended_at > span.started_at, "{ending:?}");
-        assert_eq!(row.values.minutes, 1);
+        assert_eq!(row, None, "{ending:?}");
     }
 }

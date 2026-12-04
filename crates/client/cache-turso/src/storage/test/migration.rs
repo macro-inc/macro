@@ -210,7 +210,7 @@ fn channel_message(id: &str) -> (EntityKey<'static>, Record) {
 /// The channel timeline tables arrive empty, beside a channel message an
 /// older build had stored: it has no stamp, so it is no timeline entry.
 #[test]
-fn storage_13_cache_gains_empty_channel_tables_and_keeps_its_messages() {
+fn storage_14_cache_gains_empty_channel_tables_and_keeps_its_messages() {
     use cache_core::channel_timeline::ChannelTimelineStorage;
     block_on(async {
         let directory = tempfile::tempdir().unwrap();
@@ -220,9 +220,9 @@ fn storage_13_cache_gains_empty_channel_tables_and_keeps_its_messages() {
         let message = channel_message("m1");
         storage.put_batch(vec![message.clone()]).await.unwrap();
         let fresh_schema = schema_rows(&storage.connection());
-        test_hooks::rewrite_as_storage_13(&mut storage).unwrap();
+        test_hooks::rewrite_as_storage_14(&mut storage).unwrap();
         assert_ne!(schema_rows(&storage.connection()), fresh_schema);
-        assert_eq!(stored_storage_version(&storage.connection()), 13);
+        assert_eq!(stored_storage_version(&storage.connection()), 14);
         storage.try_close().unwrap();
 
         let mut storage = database.open("scope").unwrap();
@@ -287,6 +287,7 @@ fn upgrade_reports_the_previous_version_once() {
         Initialized {
             format_migrated: false,
             storage_upgraded_from: Some(11),
+            attachment_facts: None,
         }
     );
     assert_eq!(open(), Initialized::default(), "nothing is left to upgrade");
@@ -352,7 +353,7 @@ fn versions_without_a_chain_and_failing_steps_still_reset() {
             let database = TursoMemoryDatabase::new(format!("no-chain-{name}.db"));
             let mut storage = database.open("scope").unwrap();
             populate(&mut storage).await;
-            raw_execute(&storage, sql, Vec::new());
+            raw_execute(&storage, &sql.to_owned(), Vec::new());
             let before = table_rows(&storage.connection());
             storage.try_close().unwrap();
             expect_reset_reason(database.open("scope"), PhysicalResetReason::Compatibility);
@@ -429,7 +430,7 @@ fn a_rejected_upgrade_leaves_the_older_file_untouched() {
         test_hooks::add_unknown_table(&mut storage).unwrap();
         // The last step's transaction runs the checks, so the file stays as
         // the version before it left it.
-        test_hooks::rewrite_as_storage_13(&mut storage).unwrap();
+        test_hooks::rewrite_as_storage_14(&mut storage).unwrap();
         let schema = schema_rows(&storage.connection());
         let rows = table_rows(&storage.connection());
         storage.try_close().unwrap();
@@ -445,7 +446,7 @@ fn a_rejected_upgrade_leaves_the_older_file_untouched() {
         let connection = Db::uncached(raw.connect().unwrap());
         assert_eq!(
             crate::storage::migration::stored_storage_version(&connection),
-            Some(13)
+            Some(14)
         );
         assert_eq!(schema_rows(&connection), schema);
         assert_eq!(table_rows(&connection), rows);

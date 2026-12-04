@@ -16,7 +16,9 @@ import {
 import { eventGuestOptions } from '@app/features/calendar/components/composer/guest-options';
 import { ComposerRoot } from '@app/features/calendar/components/composer/parts/ComposerRoot';
 import type { ComposerMetadataChanges } from '@app/features/calendar/core/composer-metadata';
+import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import { useCalendarGuestInvitesFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { createAgentComposer } from '@app/features/calendar/primitives/create-agent-composer';
 import { DEFAULT_CALENDAR_SOURCE } from '@app/features/calendar/types';
 import {
@@ -112,9 +114,11 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const [preferences] = useCalendarPreferences();
   const resolveAppLink = useMacroMentionLinkResolver();
   const calendarsQuery = useVisibleCalendarsQuery();
+  const { sourceById } = useCalendarSources();
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
   const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
   const loadingCalendars = () =>
@@ -162,6 +166,23 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       );
     })
   );
+  // Nothing will sync and nothing can be chosen: no inbox of theirs holds the
+  // requested calendar, none has a calendar they can write to, and none is
+  // still discovering its first calendars.
+  const noCalendarToChoose = () =>
+    !requestedInbox() &&
+    writableCalendars().length === 0 &&
+    !agent.model.calendarFirstSync();
+  const unavailableAdvice = () => {
+    const canChoose = agent.model.showsCalendarChoice();
+    if (requestedNeedsAccess())
+      return canChoose
+        ? 'Reconnect it or choose another calendar.'
+        : 'Reconnect it.';
+    return canChoose
+      ? 'Wait for it to sync or choose another calendar.'
+      : 'Wait for it to sync.';
+  };
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
     writableCalendars().map((calendar) => ({
@@ -169,7 +190,8 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       provider: calendar.provider,
       capabilities: calendar.capabilities,
       label: calendarDisplayLabel(calendar, calendarsSpanInboxes()),
-      color: calendar.color ?? DEFAULT_CALENDAR_SOURCE.color,
+      color:
+        sourceById().get(calendar.id)?.color ?? DEFAULT_CALENDAR_SOURCE.color,
       defaultReminders: calendar.defaultReminders,
       isPrimary: calendar.isPrimary,
     }))
@@ -272,7 +294,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
         : undefined) ??
       (state.title.trim() ? undefined : t('calendar.previewMissingTitle')) ??
       controller.conferenceError() ??
-      (controller.selectedCalendarOption()
+      (controller.selectedCalendarOption() || !agent.model.showsCalendarChoice()
         ? undefined
         : t('calendar.chooseCalendar'))
     );
@@ -310,10 +332,13 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
           >
             <Show when={!loadingCalendars()} fallback="Loading your calendars…">
               <span>
-                The requested calendar is unavailable.{' '}
-                {requestedNeedsAccess()
-                  ? 'Reconnect it or choose another calendar.'
-                  : 'Wait for it to sync or choose another calendar.'}
+                {noCalendarToChoose() ? (
+                  'Connect a calendar to create this event.'
+                ) : (
+                  <>
+                    The requested calendar is unavailable. {unavailableAdvice()}
+                  </>
+                )}
               </span>
               <Show when={requestedNeedsAccess() && requestedInbox()}>
                 {(link) => (
@@ -324,7 +349,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                       fireAndForget(
                         startAddInbox({
                           scopes: calendarConsentScopes(link()),
+                          provider: link().provider,
+                          reconnectLinkId: link().id,
                           emailAddress: link().email_address,
+                          purpose: 'calendar',
                         }),
                         'add-inbox'
                       )
@@ -338,12 +366,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() =>
-                    fireAndForget(
-                      startAddInbox({ scopes: 'gmail_and_calendar' }),
-                      'add-inbox'
-                    )
-                  }
+                  onClick={() => fireAndForget(connectCalendar(), 'add-inbox')}
                 >
                   Connect calendar
                 </Button>

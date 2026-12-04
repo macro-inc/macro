@@ -44,7 +44,7 @@ function countsOf(suggestions: Suggestion[]): FeedCounts {
 /** The topics a server would send for `suggestions`: those of the open ones. */
 function topicsOf(suggestions: Suggestion[]): Topic[] {
   return suggestions.flatMap(({ status, topic }) =>
-    topic && status !== 'done' ? [{ ...topic, reason: `${topic.key} now` }] : []
+    topic && status !== 'done' ? [topic] : []
   );
 }
 
@@ -593,35 +593,27 @@ describe('suggestions feed', () => {
     });
   });
 
-  it('groups Today by topic, keeps a group whose rows settle, and leaves the other lists flat', async () => {
-    const acme = { key: 'customer:acme', name: 'Acme renewal' };
-    const first = { ...replySuggestion, topic: acme };
-    const second = { ...backgroundSuggestion, topic: acme };
-    const lone = {
-      ...reviewSuggestion,
-      topic: { key: 'event:offsite', name: 'Spring offsite' },
-    };
+  it('groups Today by section under the rows in none, keeps a group whose rows settle, and leaves the other lists flat', async () => {
+    const customers = { key: 'area:customers', name: 'Customers' };
+    const first = { ...replySuggestion, topic: customers };
+    const second = { ...backgroundSuggestion, topic: customers };
+    const lone = { ...reviewSuggestion };
     await withFeed([lone, first, second], async (feed) => {
       const grouped = () =>
         feed
           .groups('today')
           .map(({ topic, entries }) => [
             topic?.name,
-            topic?.reason,
             entries.map((entry) => entry.suggestion.id),
           ]);
-      const inAcme = [
-        'Acme renewal',
-        'customer:acme now',
-        [first.id, second.id],
-      ];
-      expect(grouped()).toEqual([inAcme, [undefined, undefined, [lone.id]]]);
+      const inCustomers = ['Customers', [first.id, second.id]];
+      expect(grouped()).toEqual([[undefined, [lone.id]], inCustomers]);
       expect(feed.groups('toDo')).toHaveLength(1);
       expect(feed.topics().map((topic) => topic.waiting)).toEqual([2]);
 
       // Its topic now has one open row, and stays together.
       await feed.dismiss(first);
-      expect(grouped()).toEqual([inAcme, [undefined, undefined, [lone.id]]]);
+      expect(grouped()).toEqual([[undefined, [lone.id]], inCustomers]);
       expect(feed.topics().map((topic) => topic.waiting)).toEqual([1]);
 
       const [topic] = feed.topics();

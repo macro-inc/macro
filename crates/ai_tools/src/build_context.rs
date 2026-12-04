@@ -424,6 +424,11 @@ pub async fn build_tool_service_context_from_env(
                 .and_then(|host| host.value()),
             environment,
         )?,
+        static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
+            env.internal_api_key.to_string(),
+            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            std::time::Duration::from_secs(10),
+        ),
     };
     let databases_gateway = side_effect_clients.connection_gateway.as_ref().clone();
     let channel_tool_context = crate::tool_context::build_channel_tool_context_with_side_effects(
@@ -446,6 +451,8 @@ pub async fn build_tool_service_context_from_env(
             pool.clone(),
         )),
         macro_event_broker: macro_event_broker.clone(),
+        // The sharing tool's changes name the viewers they left out.
+        audience: Some(entity_access_service.clone()),
     };
 
     let document_tool_context = DocumentToolContext::new(
@@ -470,10 +477,15 @@ pub async fn build_tool_service_context_from_env(
     .with_photoshop_files(Arc::new(document_files.clone()))
     .with_illustrator_files(Arc::new(document_files));
 
+    let whole_days = properties::outbound::whole_day_dates::whole_day_dates(
+        matches!(side_effect_clients.environment, Environment::Local),
+        side_effect_clients.feature_flags.clone(),
+    );
     let properties_tool_context = crate::tool_context::build_properties_tool_context(
         properties_service.clone(),
         entity_access_service.clone(),
-    );
+    )
+    .with_whole_day_dates(whole_days.clone());
 
     let user_email_service = Arc::new(
         EmailServiceImpl::new(
@@ -673,7 +685,8 @@ pub async fn build_tool_service_context_from_env(
             document_properties:
                 import::outbound::document_properties::DocumentPropertiesApplicator::new(
                     properties_service.clone(),
-                ),
+                )
+                .with_whole_day_dates(whole_days),
             team_repository: crate::tool_context::build_team_repository(pool.clone()),
             initiative_service: initiative_tool_context.service.clone(),
             project_service: project_tool_context.service.clone(),
@@ -697,18 +710,34 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_jira::outbound::client::JiraConnections::new(
                     Arc::clone(&connections),
                 )),
+                Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                    Arc::clone(&connections),
+                )),
             )
+            .with_clickup(Arc::new(
+                import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+            ))
+            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
-            .with_hubspot(
-                Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                    connections,
-                )),
-                Arc::new(crate::HubspotCrmWriter::new(
-                    &crm_tool_context,
-                    &pipeline_tool_context,
+            .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+                Arc::clone(&connections),
+            )))
+            .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+                Arc::clone(&connections),
+            )))
+            .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
+                &crm_tool_context,
+                &pipeline_tool_context,
+                entity_creator.clone(),
+            )))
+            .with_drive(
+                Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
+                Arc::new(crate::DriveDocumentWriter::new(
                     entity_creator,
+                    document_tool_context.awaited_creator(),
+                    sync_client.as_ref().clone(),
                 )),
             )
             .with_admission(admission.clone())
@@ -809,6 +838,17 @@ pub async fn build_tool_service_context_from_env(
         recorder,
         usage_context: ai_usage::UsageContext::system(ai_usage::AiFeature::Chat),
     })
+}
+
+/// Which users may plan an import still being rolled out: its flag where the
+/// host has a flag client, off where it has none.
+pub fn import_rollout(
+    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn import::domain::ports::ImportRollout> {
+    match flags {
+        Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
+        None => Arc::new(import::domain::ports::ImportsOff),
+    }
 }
 
 /// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by

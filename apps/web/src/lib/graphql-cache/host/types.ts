@@ -47,11 +47,18 @@ import type {
   ReadRecordsByKeysResult,
   ReadResult,
   RecordFieldChange,
+  RecordReadPriority,
   RollbackOptimisticWriteResult,
   SearchCacheArgs,
   SearchCachePage,
   WriteResult,
 } from '../protocol';
+import type { SyncHost } from '../sync-protocol';
+
+export type EntityFilterOptions = {
+  priority?: RecordReadPriority;
+  signal?: AbortSignal;
+};
 
 export interface CacheReadArgs {
   /** urql operation key; registers the op for re-execution when set. */
@@ -163,6 +170,12 @@ export interface CacheHost {
   readonly authority?: CacheAuthorityHost;
   /** The host understands engine-maintained fragment query requests. */
   readonly liveQueries?: boolean;
+  /**
+   * The host shapes the live-view rows a request names (`liveQuery.row`).
+   * May turn false once, when a native binary turns out not to have them;
+   * a reply read after that was not shaped.
+   */
+  readonly liveQueryRows?: boolean;
   /** Stable id of this context; used to namespace operation ids. */
   readonly clientId: string;
   /** True for the storage-free fallback when browser cache APIs are unsupported,
@@ -194,14 +207,23 @@ export interface CacheHost {
   ): Promise<ReadRecordsByKeysResult>;
   /** Context-aware contact policy; absent on disabled/older host adapters. */
   readonly people?: PeopleCache;
+  /** The streamed cache sync (`sync-protocol.ts`); absent on hosts that
+   * cannot stream. */
+  readonly sync?: SyncHost;
   /** Searches the compact write-through materialized projection. Aborting
    * `signal` releases a search the caller has superseded. */
   search(
     args: SearchCacheArgs,
     options?: { signal?: AbortSignal }
   ): Promise<SearchCachePage>;
-  /** Evaluates an exact initial Soup filter page over complete local projections. */
-  entityFilter(args: EntityFilterCacheArgs): Promise<EntityFilterCacheResult>;
+  /** Evaluates an exact initial Soup filter page over complete local projections.
+   * `priority` ranks a read without `liveQuery` with the typed search whose
+   * rows it checks; only the browser engine orders by it. Aborting `signal`
+   * ends the caller's wait, and a read still held for an owner is never sent. */
+  entityFilter(
+    args: EntityFilterCacheArgs,
+    options?: EntityFilterOptions
+  ): Promise<EntityFilterCacheResult>;
   /** Answers a calendar viewport from the local range index. */
   calendarRange(
     args: CalendarRangeCacheArgs

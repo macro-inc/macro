@@ -585,6 +585,7 @@ fn document_event_cases() -> Vec<EventCase> {
                     project_id: None,
                     file_type: None,
                     share_permission_updated: false,
+                    lost_access: Vec::new(),
                 }),
                 2,
             )),
@@ -1363,6 +1364,40 @@ async fn fans_out_exact_envelope_once_per_personal_and_team_webhook() {
         assert_eq!(message.event.broker_envelope, expected_envelope);
         assert_eq!(message.event.entity_id, COPIED_DOCUMENT_ID);
     }
+}
+
+#[tokio::test]
+async fn an_unshared_document_update_does_not_tell_subscribers_who_was_left_out() {
+    let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        appearance_change: None,
+        document_id: DOCUMENT_ID.to_string(),
+        owner: Owner::User(user_id("macro|owner@example.com")),
+        actor_user_id: Some(user_id("macro|owner@example.com")),
+        actor: None,
+        on_behalf_of: None,
+        document_name: None,
+        previous_project_id: None,
+        project_id: None,
+        file_type: None,
+        share_permission_updated: true,
+        lost_access: vec![user_id("macro|former@example.com")],
+    }));
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(
+        vec![PERSONAL_WORKSPACE_ID.to_string()],
+        vec![webhook("wh_personal", PERSONAL_WORKSPACE_ID)],
+    );
+    let enqueuer = MockEnqueuer::default();
+
+    service(access, repository, enqueuer.clone())
+        .ingest_document_event(event)
+        .await
+        .expect("fan-out succeeds");
+
+    let messages = lock(&enqueuer.state);
+    let metadata = &messages.attempted_messages[0].event.broker_envelope["metadata"];
+    assert_eq!(metadata["share_permission_updated"], true);
+    assert!(metadata.get("lost_access").is_none());
 }
 
 #[tokio::test]
@@ -2169,4 +2204,109 @@ async fn a_resolved_password_request_reaches_only_the_requesting_agent() {
             .get("recipientUserId")
             .is_none()
     );
+}
+
+/// Received agent mail is a private wake-up for the addressed agent: it streams
+/// to that one user, durable webhooks match only the agent's own workspace, and
+/// the delivered payload drops the routing field but keeps the `traceparent`
+/// the agent uses to join the delivery's trace.
+#[tokio::test]
+async fn received_agent_mail_reaches_only_the_addressed_agent() {
+    use crate::domain::ingestion::stream::agent_mail_stream_candidate;
+    use crate::domain::stream::StreamAudience;
+    use agent_mail_events::{AgentMailTopicEvent, InjectionRisk, MailReceivedMetadata};
+
+    let agent = "macro|agent@example.com";
+    let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let event = Event::new(AgentMailTopicEvent::Received(MailReceivedMetadata {
+        recipient_user_id: user_id(agent),
+        message_id: "msg-1".to_owned(),
+        received_at: "2026-12-01T10:00:00Z".parse().expect("valid timestamp"),
+        injection_risk: InjectionRisk::Medium,
+        traceparent: Some(traceparent.to_owned()),
+    }));
+
+    let candidate = agent_mail_stream_candidate(&event)
+        .expect("received mail normalizes")
+        .expect("received mail streams");
+    assert_eq!(
+        candidate.audience,
+        StreamAudience::User {
+            user_id: agent.to_owned(),
+        },
+    );
+    assert_eq!(candidate.event.event_name, "mail.received");
+    assert_eq!(candidate.event.entity_type, "agent_mail_message");
+    assert_eq!(candidate.event.entity_id, "msg-1");
+    assert_eq!(
+        candidate.event.broker_envelope["metadata"],
+        serde_json::json!({
+            "messageId": "msg-1",
+            "receivedAt": "2026-12-01T10:00:00Z",
+            "injectionRisk": "medium",
+            "traceparent": traceparent,
+        }),
+    );
+
+    // Durable webhooks: only the agent's own workspace is matched; no entity
+    // access is resolved, so teammates' workspaces are never consulted.
+    let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")]);
+    let repository = MockRepository::new(
+        vec![agent.to_string(), TEAM_WORKSPACE_ID.to_string()],
+        vec![webhook("wh_agent", agent)],
+    );
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access.clone(), repository.clone(), enqueuer.clone());
+    service
+        .ingest_agent_mail_event(event)
+        .await
+        .expect("received mail is ingested");
+
+    assert!(lock(&access.calls).is_empty());
+    let repository_state = lock(&repository.state);
+    assert!(repository_state.workspace_calls.is_empty());
+    assert_eq!(
+        repository_state.match_calls,
+        vec![MatchCall {
+            workspace_ids: vec![agent.to_string()],
+            event_name: "mail.received".to_string(),
+            entity_id: "msg-1".to_string(),
+        }]
+    );
+    drop(repository_state);
+    let enqueuer_state = lock(&enqueuer.state);
+    assert_eq!(enqueuer_state.attempted_messages.len(), 1);
+    assert!(
+        enqueuer_state.attempted_messages[0].event.broker_envelope["metadata"]
+            .get("recipientUserId")
+            .is_none()
+    );
+}
+
+/// A `mail.changed` hint is for the web app's live mailbox view: it streams to
+/// no one, the agent included, and matches no webhook.
+#[tokio::test]
+async fn a_mail_change_hint_reaches_no_webhook_or_stream() {
+    use crate::domain::ingestion::stream::agent_mail_stream_candidate;
+    use agent_mail_events::{AgentMailTopicEvent, MailChangedMetadata};
+
+    let agent = "macro|agent@example.com";
+    let event = Event::new(AgentMailTopicEvent::Changed(MailChangedMetadata {
+        recipient_user_id: user_id(agent),
+        message_ids: vec!["msg-1".to_owned()],
+    }));
+    let access = MockAccessService::with_users(vec![]);
+    let repository = MockRepository::new(vec![agent.to_string()], vec![webhook("wh_agent", agent)]);
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access, repository.clone(), enqueuer.clone());
+
+    let candidate = agent_mail_stream_candidate(&event).expect("the hint is skipped");
+    service
+        .ingest_agent_mail_event(event)
+        .await
+        .expect("the hint is skipped");
+
+    assert!(candidate.is_none());
+    assert!(lock(&repository.state).match_calls.is_empty());
+    assert!(lock(&enqueuer.state).attempted_messages.is_empty());
 }

@@ -2,6 +2,7 @@
 //! rows a merge moves: properties, pipelines, discussions, favorites, lists,
 //! activity and teammates' sharing rules.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use databases::domain::models::Viewer;
@@ -16,23 +17,31 @@ use entity_access::{
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use model_entity::EntityType;
+use model_notifications::{CrmDiscussionMetadata, CrmDiscussionReason};
+use notification::domain::models::{SendNotificationRequestBuilder, TaggedContent};
+use notification::outbound::repository::NotificationDbOps;
 use properties::PropertiesPgRepo;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
 use super::helpers::*;
 use crate::domain::auth::CrmTeamReceipt;
 use crate::domain::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crate::domain::model::CrmError;
+use crate::domain::model::TeamStage;
 use crate::domain::pipeline_workflows::*;
 use crate::domain::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crate::domain::record_merge::{
-    MergeBlock, MergeCommand, MergeError, MergeRecordType, MergeScope, MergeTargets,
-    SharingRulesChoice, service::RecordMergeRepository,
+    DroppedLinkedin, LinkedinConflict, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeError,
+    MergePreview, MergeRecordType, MergeScope, MergeTargets, PeopleGroupBlock, PeopleMergeChoice,
+    SharingRulesChoice,
+    service::{RecordMergeRepository, SharingOwner},
 };
 use crate::domain::service::CrmServiceImpl;
-use crate::domain::stages::{StageDefinitionStore, StageReplacePlan, TeamStage, TeamStageSet};
+use crate::domain::stages::DefaultStageStore;
 use crate::outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
     pipelines::PgPipelineRepo, record_merge::PgRecordMergeRepository,
@@ -53,41 +62,15 @@ type Workflows = PipelineWorkflowServiceImpl<
 
 struct Stages;
 
-impl StageDefinitionStore for Stages {
-    async fn get_team_stage_set(
+impl DefaultStageStore for Stages {
+    async fn default_stages(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Option<TeamStageSet>, CrmError> {
-        Ok(Some(TeamStageSet {
-            definition_id: Uuid::nil(),
-            stages: vec![TeamStage {
-                id: Uuid::nil(),
-                label: "Lead".into(),
-                display_order: 0,
-            }],
-        }))
-    }
-    async fn create_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: &[String],
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn replace_stages(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-        _: StageReplacePlan,
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn delete_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-    ) -> Result<(), CrmError> {
-        unreachable!()
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(Some(vec![TeamStage {
+            id: Uuid::nil(),
+            label: "Lead".into(),
+        }]))
     }
 }
 
@@ -283,7 +266,7 @@ impl World {
         targets: &MergeTargets,
         sharing_rules: SharingRulesChoice,
     ) -> Result<crate::domain::record_merge::MergeOutcome, MergeError> {
-        let preview = self.merges.preview(&self.scope(), targets).await?;
+        let preview = self.merges.preview(&self.scope(), targets, &[]).await?;
         self.merges
             .commit(
                 &self.scope(),
@@ -292,6 +275,7 @@ impl World {
                     revision: preview.revision,
                     request_key: Uuid::now_v7(),
                     sharing_rules,
+                    people: Vec::new(),
                 },
             )
             .await
@@ -470,7 +454,11 @@ async fn a_merge_moves_everything_that_names_the_merged_companies_to_the_one_tha
     let (revision_before, _) = world.active_rules().await;
 
     let merge = targets(stays, &[merged, alumni]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     assert_eq!(preview.survivor.name, "Wrenmoor University");
     assert_eq!(
         preview.identifiers[0], "wrenmoor-university.example.com",
@@ -520,6 +508,7 @@ async fn a_merge_moves_everything_that_names_the_merged_companies_to_the_one_tha
                 revision: preview.revision.clone(),
                 request_key: Uuid::now_v7(),
                 sharing_rules: SharingRulesChoice::Keep,
+                people: Vec::new(),
             },
         )
         .await
@@ -684,6 +673,7 @@ async fn a_merge_moves_everything_that_names_the_merged_companies_to_the_one_tha
         ("records_merged", "system")
     );
     assert_eq!(details["merge_id"], json!(merge_id));
+    assert_eq!(details["record_type"], "company");
 
     // One activity entry on the survivor, with only the team-visible value.
     let (action, payload): (String, Value) = sqlx::query_as(
@@ -772,12 +762,17 @@ async fn a_retry_returns_the_first_result_and_a_changed_review_is_refused(pool: 
     let other = world.company("Other", true, &["other.example.com"]).await;
 
     let merge = targets(stays, &[merged]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     let command = MergeCommand {
         targets: merge.clone(),
         revision: preview.revision.clone(),
         request_key: Uuid::now_v7(),
         sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
     };
 
     // A person filed after the review changes what it showed.
@@ -787,7 +782,11 @@ async fn a_retry_returns_the_first_result_and_a_changed_review_is_refused(pool: 
         Err(MergeError::PreviewStale)
     ));
 
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     let command = MergeCommand {
         revision: preview.revision,
         ..command
@@ -823,7 +822,11 @@ async fn people_sharing_an_address_across_companies_block_the_merge(pool: PgPool
     let archived = world.person(merged, "pat@shared.example.com", true).await;
 
     let merge = targets(stays, &[merged]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     let Some(MergeBlock::SameAddressPeople { people }) = preview.blocked.clone() else {
         panic!("expected the same-address block");
     };
@@ -841,6 +844,7 @@ async fn people_sharing_an_address_across_companies_block_the_merge(pool: PgPool
                 revision: preview.revision,
                 request_key: Uuid::now_v7(),
                 sharing_rules: SharingRulesChoice::Keep,
+                people: Vec::new(),
             },
         )
         .await;
@@ -867,7 +871,7 @@ async fn archived_foreign_and_merged_companies_are_refused(pool: PgPool) {
         .await
         .unwrap();
     assert!(matches!(
-        world.merges.preview(&world.scope(), &targets(stays, &[archived])).await,
+        world.merges.preview(&world.scope(), &targets(stays, &[archived]), &[]).await,
         Err(MergeError::RecordHidden(id)) if id == archived
     ));
 
@@ -881,7 +885,7 @@ async fn archived_foreign_and_merged_companies_are_refused(pool: PgPool) {
     assert!(matches!(
         world
             .merges
-            .preview(&world.scope(), &targets(stays, &[foreign]))
+            .preview(&world.scope(), &targets(stays, &[foreign]), &[])
             .await,
         Err(MergeError::RecordUnavailable)
     ));
@@ -893,7 +897,7 @@ async fn archived_foreign_and_merged_companies_are_refused(pool: PgPool) {
         .unwrap();
     let third = world.company("Third", true, &["third.example.com"]).await;
     assert!(matches!(
-        world.merges.preview(&world.scope(), &targets(third, &[merged])).await,
+        world.merges.preview(&world.scope(), &targets(third, &[merged]), &[]).await,
         Err(MergeError::AlreadyMerged { record_id, current_id }) if record_id == merged && current_id == stays
     ));
 }
@@ -948,7 +952,11 @@ async fn keeping_a_rule_set_past_the_limit_is_refused_but_stopping_works(pool: P
         .await;
 
     let merge = targets(stays, &[merged]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     assert!(!preview.sharing_rules.unwrap().keep_fits);
     assert!(matches!(
         world.merge(&merge, SharingRulesChoice::Keep).await,
@@ -966,12 +974,17 @@ async fn opposing_merges_at_once_commit_one_and_refuse_the_other(pool: PgPool) {
     let commands = [targets(first, &[second]), targets(second, &[first])];
     let mut reviewed = Vec::new();
     for merge in &commands {
-        let preview = world.merges.preview(&world.scope(), merge).await.unwrap();
+        let preview = world
+            .merges
+            .preview(&world.scope(), merge, &[])
+            .await
+            .unwrap();
         reviewed.push(MergeCommand {
             targets: merge.clone(),
             revision: preview.revision,
             request_key: Uuid::now_v7(),
             sharing_rules: SharingRulesChoice::Keep,
+            people: Vec::new(),
         });
     }
     let runs = reviewed.into_iter().map(|command| {
@@ -1011,7 +1024,11 @@ async fn an_admin_demoted_after_the_review_cannot_commit_it(pool: PgPool) {
     let stays = world.company("Stays", true, &["stays.example.com"]).await;
     let merged = world.company("Merged", true, &["merged.example.com"]).await;
     let merge = targets(stays, &[merged]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
 
     sqlx::query("UPDATE team_user SET team_role = 'member' WHERE team_id = $1 AND user_id = $2")
         .bind(world.team)
@@ -1023,7 +1040,7 @@ async fn an_admin_demoted_after_the_review_cannot_commit_it(pool: PgPool) {
         matches!(
             world
                 .merges
-                .preview(&world.scope(), &targets(stays, &[merged]))
+                .preview(&world.scope(), &targets(stays, &[merged]), &[])
                 .await,
             Err(MergeError::PermissionRequired)
         ),
@@ -1034,6 +1051,7 @@ async fn an_admin_demoted_after_the_review_cannot_commit_it(pool: PgPool) {
         revision: preview.revision,
         request_key: Uuid::now_v7(),
         sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
     };
     assert!(matches!(
         world.merges.commit(&world.scope(), &command).await,
@@ -1075,7 +1093,11 @@ async fn a_domain_changing_company_after_the_review_makes_it_stale(pool: PgPool)
     let stays = world.company("Stays", true, &["stays.example.com"]).await;
     let merged = world.company("Merged", true, &["merged.example.com"]).await;
     let merge = targets(stays, &[merged]);
-    let before = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let before = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
 
     // The review shows the same domains either way; only who holds one moved.
     sqlx::query("UPDATE crm_domains SET company_id = $1 WHERE domain = 'merged.example.com'")
@@ -1083,7 +1105,11 @@ async fn a_domain_changing_company_after_the_review_makes_it_stale(pool: PgPool)
         .execute(&pool)
         .await
         .unwrap();
-    let after = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let after = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     assert_eq!(after.identifiers, before.identifiers);
     assert_ne!(after.revision, before.revision);
 }
@@ -1214,7 +1240,11 @@ async fn a_trashed_pipeline_restored_later_names_the_company_that_stays(pool: Pg
         .unwrap();
 
     let merge = targets(stays, &[merged]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     assert_eq!(preview.moves.pipeline_entries, 0, "the trash isn't shown");
     let outcome = world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
 
@@ -1302,16 +1332,27 @@ async fn a_commit_names_each_teammate_whose_rules_it_rewrote_to_tell_them(pool: 
         })
         .await;
     let merge = targets(stays, &[merged]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     let command = MergeCommand {
         targets: merge,
         revision: preview.revision,
         request_key: Uuid::now_v7(),
         sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
     };
 
     let committed = world.merges.commit(&world.scope(), &command).await.unwrap();
-    assert_eq!(committed.sharing_owners, vec![SHARER.to_string()]);
+    assert_eq!(
+        committed.sharing_owners,
+        vec![SharingOwner {
+            user_id: SHARER.to_string(),
+            record_type: MergeRecordType::Company,
+        }]
+    );
     let again = world.merges.commit(&world.scope(), &command).await.unwrap();
     assert!(again.replayed);
     assert!(
@@ -1340,12 +1381,17 @@ async fn release_when_blocked(pool: PgPool, writer: sqlx::Transaction<'static, s
 
 /// The review of `merge`, ready to commit.
 async fn reviewed_command(world: &World, merge: &MergeTargets) -> MergeCommand {
-    let preview = world.merges.preview(&world.scope(), merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), merge, &[])
+        .await
+        .unwrap();
     MergeCommand {
         targets: merge.clone(),
         revision: preview.revision,
         request_key: Uuid::now_v7(),
         sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
     }
 }
 
@@ -1718,7 +1764,11 @@ async fn a_contact_merge_moves_addresses_mailboxes_and_everything_naming_the_mer
         .await;
 
     let merge = contact_targets(stays, &[merged, unfiled]);
-    let preview = world.merges.preview(&world.scope(), &merge).await.unwrap();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
     assert_eq!(preview.record_type, MergeRecordType::Contact);
     assert_eq!(preview.survivor.name, "Pat Lee");
     let mut names: Vec<&str> = preview
@@ -1935,6 +1985,16 @@ async fn a_contact_merge_moves_addresses_mailboxes_and_everything_naming_the_mer
         ],
         "keeping shares the merged contact's addresses, never the survivor"
     );
+    // Their history says people were merged, not companies.
+    let details: Value = sqlx::query_scalar(
+        "SELECT details FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2 AND action = 'records_merged'",
+    )
+    .bind(world.team)
+    .bind(SHARER)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["record_type"], "contact");
     // The log keeps every changed row by its key, with its value before.
     let log: Vec<(String, String, Value, Value)> = sqlx::query_as(
         "SELECT owner, table_name, row_key, previous FROM crm_merge_changes WHERE merge_id = $1",
@@ -2030,7 +2090,7 @@ async fn a_person_under_another_company_with_a_work_address_blocks_a_contact_mer
     let blocked = contact_targets(stays, &[at_work]);
     let preview = world
         .merges
-        .preview(&world.scope(), &blocked)
+        .preview(&world.scope(), &blocked, &[])
         .await
         .unwrap();
     let Some(MergeBlock::DifferentCompanies { people }) = preview.blocked.clone() else {
@@ -2090,7 +2150,7 @@ async fn archived_foreign_and_merged_contacts_are_refused(pool: PgPool) {
     assert!(matches!(
         world
             .merges
-            .preview(&world.scope(), &contact_targets(stays, &[archived]))
+            .preview(&world.scope(), &contact_targets(stays, &[archived]), &[])
             .await,
         Err(MergeError::RecordHidden(id)) if id == archived
     ));
@@ -2107,7 +2167,7 @@ async fn archived_foreign_and_merged_contacts_are_refused(pool: PgPool) {
     assert!(matches!(
         world
             .merges
-            .preview(&world.scope(), &contact_targets(stays, &[under_archived]))
+            .preview(&world.scope(), &contact_targets(stays, &[under_archived]), &[])
             .await,
         Err(MergeError::RecordHidden(id)) if id == under_archived
     ));
@@ -2129,7 +2189,7 @@ async fn archived_foreign_and_merged_contacts_are_refused(pool: PgPool) {
     assert!(matches!(
         world
             .merges
-            .preview(&world.scope(), &contact_targets(stays, &[foreign]))
+            .preview(&world.scope(), &contact_targets(stays, &[foreign]), &[])
             .await,
         Err(MergeError::RecordUnavailable)
     ));
@@ -2147,7 +2207,7 @@ async fn archived_foreign_and_merged_contacts_are_refused(pool: PgPool) {
     assert!(matches!(
         world
             .merges
-            .preview(&world.scope(), &contact_targets(other, &[twin]))
+            .preview(&world.scope(), &contact_targets(other, &[twin]), &[])
             .await,
         Err(MergeError::AlreadyMerged { record_id, current_id })
             if record_id == twin && current_id == stays
@@ -2181,6 +2241,188 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
     assert_eq!(
         world.addresses(stays).await,
         ["pat@home.example.com", "pat@mail.example.com"].map(String::from)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn companies_named_alike_are_named_with_their_domain_in_the_review(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Harbor", true, &["harbor.example.com"]).await;
+    let namesake = world
+        .company("Harbor", true, &["harbor-old.example.com"])
+        .await;
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[namesake]), &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Harbor (harbor.example.com)")
+    );
+    assert_eq!(
+        preview
+            .sources
+            .iter()
+            .map(|source| (source.id, source.label.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![(namesake, Some("Harbor (harbor-old.example.com)"))]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_kept_without_linkedin_takes_a_merged_persons_and_the_review_shows_the_other(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Pat"), &["pat@home.example.com"], 1)
+        .await;
+    let first = world
+        .contact(None, Some("Pat"), &["pat2@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["pat3@home.example.com"], 1)
+        .await;
+    for (contact, url) in [
+        (first, "https://www.linkedin.com/in/pat"),
+        (second, "https://www.linkedin.com/in/pat-2"),
+    ] {
+        sqlx::query("UPDATE crm_contacts SET linkedin_url = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(url)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let merge = contact_targets(stays, &[second, first]);
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.linkedin_conflict,
+        Some(LinkedinConflict {
+            kept: "https://www.linkedin.com/in/pat".into(),
+            dropped: vec![DroppedLinkedin {
+                record_id: second,
+                url: "https://www.linkedin.com/in/pat-2".into(),
+            }],
+        })
+    );
+
+    let command = reviewed_command(&world, &merge).await;
+    sqlx::query("UPDATE crm_contacts SET linkedin_url = NULL WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            world.merges.commit(&world.scope(), &command).await,
+            Err(MergeError::PreviewStale)
+        ),
+        "a link changed after the review is not merged as it was shown"
+    );
+
+    sqlx::query(
+        "UPDATE crm_contacts SET linkedin_url = 'https://www.linkedin.com/in/pat' WHERE id = $1",
+    )
+    .bind(first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
+    let kept: Option<String> = world
+        .scalar("SELECT linkedin_url FROM crm_contacts WHERE id = $1", stays)
+        .await;
+    assert_eq!(kept.as_deref(), Some("https://www.linkedin.com/in/pat"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn people_named_alike_are_named_with_their_address_in_the_review_and_activity(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Robin Okafor"), &["robin@harbor.example.com"], 1)
+        .await;
+    let namesake = world
+        .contact(
+            None,
+            Some("Robin Okafor"),
+            &["r.okafor@mail.example.com"],
+            1,
+        )
+        .await;
+    let other = world
+        .contact(None, Some("Rob O."), &["rob@home.example.com"], 1)
+        .await;
+    let preview = world
+        .merges
+        .preview(
+            &world.scope(),
+            &contact_targets(stays, &[namesake, other]),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Robin Okafor (robin@harbor.example.com)"),
+        "the review names the Robin Okafor kept by address too"
+    );
+    let mut labels: Vec<(Uuid, Option<String>)> = preview
+        .sources
+        .iter()
+        .map(|source| (source.id, source.label.clone()))
+        .collect();
+    labels.sort();
+    let mut expected_labels = vec![
+        (
+            namesake,
+            Some("Robin Okafor (r.okafor@mail.example.com)".to_owned()),
+        ),
+        (other, None),
+    ];
+    expected_labels.sort();
+    assert_eq!(labels, expected_labels, "a name of its own needs no label");
+    world
+        .merge(
+            &contact_targets(stays, &[namesake, other]),
+            SharingRulesChoice::Keep,
+        )
+        .await
+        .unwrap();
+    let payload: Value = world
+        .scalar(
+            "SELECT action_payload FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1::text AND action = 'record_merged'",
+            stays,
+        )
+        .await;
+    let mut names: Vec<(String, String)> = payload["merged"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|merged| {
+            (
+                merged["id"].as_str().unwrap().to_owned(),
+                merged["name"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    names.sort();
+    let mut expected = vec![
+        (
+            namesake.to_string(),
+            "Robin Okafor (r.okafor@mail.example.com)".to_owned(),
+        ),
+        (other.to_string(), "Rob O.".to_owned()),
+    ];
+    expected.sort();
+    assert_eq!(
+        names, expected,
+        "the entry on Robin Okafor tells the Robin Okafor merged in apart by address"
     );
 }
 
@@ -2280,4 +2522,1156 @@ async fn stopping_sharing_removes_a_contact_rule_without_pointing_it_at_the_surv
             domain: "partner.example.net".into()
         }]
     );
+}
+
+impl World {
+    /// A mention of the owner in a record's Discussion, as ingress files it:
+    /// under the record, on the notification and the owner's copy.
+    async fn mention(&self, entity_type: &str, record: Uuid) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO notification (id, notification_event_type, event_item_id, event_item_type, service_sender)
+             VALUES ($1, 'crm_discussion', $2, $3, 'test')",
+        )
+        .bind(id)
+        .bind(record.to_string())
+        .bind(entity_type)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO user_notification (user_id, notification_id, event_item_type, event_item_id, notification_event_type)
+             VALUES ($1, $2, $3, $4, 'crm_discussion')",
+        )
+        .bind(OWNER)
+        .bind(id)
+        .bind(entity_type)
+        .bind(record.to_string())
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    /// The record a notification is filed under, its owner's copy, and what
+    /// merges logged each was filed under before, by table.
+    async fn filed(&self, notification: Uuid) -> (String, String, Vec<(String, Value)>) {
+        let entity: String =
+            sqlx::query_scalar("SELECT event_item_id FROM notification WHERE id = $1")
+                .bind(notification)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        let copy: String = sqlx::query_scalar(
+            "SELECT event_item_id FROM user_notification WHERE notification_id = $1",
+        )
+        .bind(notification)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let logged: Vec<(String, Value)> = sqlx::query_as(
+            "SELECT table_name, previous FROM crm_merge_changes
+             WHERE owner = 'notifications'
+             AND (row_key->>'id' = $1 OR row_key->>'notification_id' = $1)
+             ORDER BY merge_id, seq",
+        )
+        .bind(notification.to_string())
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        (entity, copy, logged)
+    }
+
+    /// Delivers a Discussion mention of `record` through `pool` as notification
+    /// ingress does, and returns its id and the record its delivered rows name.
+    async fn deliver(
+        &self,
+        pool: &PgPool,
+        entity_type: EntityType,
+        record: Uuid,
+    ) -> Result<(Uuid, Vec<String>), rootcause::Report> {
+        let id = Uuid::now_v7();
+        let message = Uuid::now_v7();
+        let request = SendNotificationRequestBuilder {
+            notification_entity: entity_type.with_entity_string(record.to_string()),
+            secondary_notification_entity: None,
+            notification: TaggedContent::new(CrmDiscussionMetadata {
+                record_name: "Record".to_string(),
+                reason: CrmDiscussionReason::Mention,
+                message_id: message,
+                thread_id: message,
+                text: "A mention".to_string(),
+                sender_display_name: None,
+                sender_profile_picture_url: None,
+            }),
+            sender_id: None,
+            recipient_ids: HashSet::from([MacroUserIdStr::parse_from_str(OWNER)
+                .unwrap()
+                .into_owned()]),
+        };
+        let rows = pool
+            .create_notification(request, id, "test", None)
+            .await?
+            .unwrap_or_default();
+        Ok((
+            id,
+            rows.into_iter()
+                .map(|row| row.entity.entity_id.into_owned())
+                .collect(),
+        ))
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_companys_notifications_are_filed_under_the_one_that_stays(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let on_merged = world.mention("crm_company", merged).await;
+    let on_stays = world.mention("crm_company", stays).await;
+
+    world
+        .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    let before = json!({ "event_item_id": merged.to_string() });
+    assert_eq!(
+        world.filed(on_merged).await,
+        (
+            stays.to_string(),
+            stays.to_string(),
+            vec![
+                ("user_notification".to_string(), before.clone()),
+                ("notification".to_string(), before),
+            ]
+        )
+    );
+    assert_eq!(
+        world.filed(on_stays).await,
+        (stays.to_string(), stays.to_string(), vec![])
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_contacts_notifications_follow_it_to_the_last_one_it_went_into(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let first = world
+        .contact(None, Some("Pat"), &["a@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["b@home.example.com"], 1)
+        .await;
+    let last = world
+        .contact(None, Some("Pat"), &["c@home.example.com"], 1)
+        .await;
+    let on_first = world.mention("crm_contact", first).await;
+
+    world
+        .merge(&contact_targets(second, &[first]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    world
+        .merge(&contact_targets(last, &[second]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    let from_first = json!({ "event_item_id": first.to_string() });
+    let from_second = json!({ "event_item_id": second.to_string() });
+    assert_eq!(
+        world.filed(on_first).await,
+        (
+            last.to_string(),
+            last.to_string(),
+            vec![
+                ("user_notification".to_string(), from_first.clone()),
+                ("notification".to_string(), from_first),
+                ("user_notification".to_string(), from_second.clone()),
+                ("notification".to_string(), from_second),
+            ]
+        )
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mention_delivered_after_its_record_merged_is_filed_under_the_one_that_stays(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let kept = world
+        .contact(None, Some("Pat"), &["a@home.example.com"], 1)
+        .await;
+    let gone = world
+        .contact(None, Some("Pat"), &["b@home.example.com"], 1)
+        .await;
+    world
+        .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    world
+        .merge(&contact_targets(kept, &[gone]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    for (entity_type, retired, survivor) in [
+        (EntityType::CrmCompany, merged, stays),
+        (EntityType::CrmContact, gone, kept),
+    ] {
+        let (id, delivered) = world.deliver(&pool, entity_type, retired).await.unwrap();
+        assert_eq!(delivered, vec![survivor.to_string()]);
+        assert_eq!(
+            world.filed(id).await,
+            (survivor.to_string(), survivor.to_string(), vec![])
+        );
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mention_delivered_while_a_merge_holds_its_record_waits_for_the_merge(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let record = world.company("Merged", true, &["merged.example.com"]).await;
+    let mut merge = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM crm_companies WHERE id = $1 FOR UPDATE")
+        .bind(record)
+        .execute(&mut *merge)
+        .await
+        .unwrap();
+    let impatient = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            pool.connect_options()
+                .as_ref()
+                .clone()
+                .options([("lock_timeout", "200ms")]),
+        )
+        .await
+        .unwrap();
+
+    let waited = world
+        .deliver(&impatient, EntityType::CrmCompany, record)
+        .await
+        .unwrap_err();
+    assert!(format!("{waited:?}").contains("lock timeout"), "{waited:?}");
+
+    merge.rollback().await.unwrap();
+    let (_, delivered) = world
+        .deliver(&impatient, EntityType::CrmCompany, record)
+        .await
+        .unwrap();
+    assert_eq!(delivered, vec![record.to_string()]);
+}
+
+/// Each group's people merge as the review listed it, keeping its `keep`.
+fn people_of(preview: &MergePreview, sharing_rules: SharingRulesChoice) -> Vec<PeopleMergeChoice> {
+    preview
+        .people_merges
+        .iter()
+        .flat_map(|merges| merges.groups.iter())
+        .map(|group| PeopleMergeChoice {
+            targets: MergeTargets::new(
+                MergeRecordType::Contact,
+                group.keep,
+                group
+                    .people
+                    .iter()
+                    .map(|person| person.contact_id)
+                    .filter(|id| *id != group.keep),
+            )
+            .unwrap(),
+            sharing_rules,
+        })
+        .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn people_sharing_an_address_merge_with_their_companies_when_the_commit_names_them(
+    pool: PgPool,
+) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let kept = world.person(stays, "pat@shared.example.com", false).await;
+    let twin = world.person(merged, "pat@shared.example.com", false).await;
+    // An address on a domain neither company has: its lock is taken with
+    // the companies' before any record.
+    sqlx::query("INSERT INTO crm_contact_emails (contact_id, email) VALUES ($1, $2)")
+        .bind(twin)
+        .bind("pat@elsewhere.example.com")
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    let other = world.person(merged, "lee@merged.example.com", false).await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert!(
+        matches!(preview.blocked, Some(MergeBlock::SameAddressPeople { .. })),
+        "a client that can't merge the people still sees the block"
+    );
+    let merges = preview.people_merges.clone().expect("the group is offered");
+    assert_eq!(merges.groups.len(), 1);
+    assert_eq!(merges.max_groups, 50);
+    let group = &merges.groups[0];
+    assert_eq!(group.addresses, vec!["pat@shared.example.com"]);
+    assert_eq!(group.keep, kept, "the person under the company that stays");
+    assert!(group.blocked.is_none());
+    let review = group.review.clone().unwrap();
+    assert_eq!(review.survivor.id, kept);
+    assert_eq!(
+        review
+            .sources
+            .iter()
+            .map(|source| source.id)
+            .collect::<Vec<_>>(),
+        vec![twin]
+    );
+    assert_eq!(
+        review.identifiers,
+        vec!["pat@shared.example.com", "pat@elsewhere.example.com"]
+    );
+    assert_eq!(
+        preview.moves.contacts, 1,
+        "only the person not merged into another moves"
+    );
+
+    // A commit naming no people is refused, as it always was.
+    let command = MergeCommand {
+        targets: merge.clone(),
+        revision: preview.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::Conflict(MergeBlock::SameAddressPeople { .. }))
+    ));
+
+    let command = MergeCommand {
+        request_key: Uuid::now_v7(),
+        people: people_of(&preview, SharingRulesChoice::Keep),
+        ..command
+    };
+    let committed = world.merges.commit(&world.scope(), &command).await.unwrap();
+    let [people_merge] = committed.outcome.people_merges.as_slice() else {
+        panic!(
+            "one people merge, got {:?}",
+            committed.outcome.people_merges
+        );
+    };
+    assert_eq!(people_merge.survivor_id, kept);
+    assert_eq!(people_merge.merged_ids, vec![twin]);
+
+    let left: i64 = world
+        .scalar("SELECT count(*) FROM crm_contacts WHERE id = $1", twin)
+        .await;
+    assert_eq!(left, 0);
+    for person in [kept, other] {
+        let company: Uuid = world
+            .scalar("SELECT company_id FROM crm_contacts WHERE id = $1", person)
+            .await;
+        assert_eq!(company, stays);
+    }
+    let addresses: Vec<String> = sqlx::query_scalar(
+        "SELECT email FROM crm_contact_emails WHERE contact_id = $1 ORDER BY email",
+    )
+    .bind(kept)
+    .fetch_all(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        addresses,
+        vec!["pat@elsewhere.example.com", "pat@shared.example.com"]
+    );
+    let alias: Uuid = world
+        .scalar(
+            "SELECT contact_id FROM crm_contact_aliases WHERE retired_id = $1",
+            twin,
+        )
+        .await;
+    assert_eq!(alias, kept);
+
+    // The people merge has its own log entry, changes, key and activity.
+    let (record_type, survivor, key): (String, Uuid, Uuid) = sqlx::query_as(
+        "SELECT record_type, survivor_id, request_key FROM crm_merges WHERE id = $1",
+    )
+    .bind(people_merge.merge_id)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!((record_type.as_str(), survivor), ("contact", kept));
+    assert_eq!(key, Uuid::new_v5(&command.request_key, kept.as_bytes()));
+    let changes: i64 = world
+        .scalar(
+            "SELECT count(*) FROM crm_merge_changes WHERE merge_id = $1",
+            people_merge.merge_id,
+        )
+        .await;
+    assert!(changes > 0);
+    let merged_activity: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM activity_events WHERE entity_id::text = $1")
+            .bind(kept.to_string())
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!(merged_activity, 1, "the person kept records the merge");
+
+    // A retry gets the same merges back; the key can't name other people.
+    let again = world.merges.commit(&world.scope(), &command).await.unwrap();
+    assert!(again.replayed);
+    assert_eq!(again.outcome.merge_id, committed.outcome.merge_id);
+    assert_eq!(again.outcome.people_merges, committed.outcome.people_merges);
+    let reused = MergeCommand {
+        people: Vec::new(),
+        ..command.clone()
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &reused).await,
+        Err(MergeError::RequestReused)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_groups_review_shows_the_linkedin_profile_its_people_merge_drops(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let first = world.person(stays, "pat@shared.example.com", false).await;
+    let second = world.person(merged, "pat@shared.example.com", false).await;
+    for (contact, url) in [
+        (first, "https://www.linkedin.com/in/pat"),
+        (second, "https://www.linkedin.com/in/pat-2"),
+    ] {
+        sqlx::query("UPDATE crm_contacts SET linkedin_url = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(url)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[merged]), &[first])
+        .await
+        .unwrap();
+    let group = &preview.people_merges.as_ref().unwrap().groups[0];
+    assert_eq!(
+        group.review.as_ref().unwrap().linkedin_conflict,
+        Some(LinkedinConflict {
+            kept: "https://www.linkedin.com/in/pat".into(),
+            dropped: vec![DroppedLinkedin {
+                record_id: second,
+                url: "https://www.linkedin.com/in/pat-2".into(),
+            }],
+        })
+    );
+    assert_eq!(
+        preview.linkedin_conflict, None,
+        "a company merge has no profile of its own"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn whom_each_group_keeps_is_chosen_in_the_review(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let first = world.person(stays, "pat@shared.example.com", false).await;
+    let second = world.person(merged, "pat@shared.example.com", false).await;
+
+    let merge = targets(stays, &[merged]);
+    let default = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let chosen = world
+        .merges
+        .preview(&world.scope(), &merge, &[second])
+        .await
+        .unwrap();
+    let group = &chosen.people_merges.as_ref().unwrap().groups[0];
+    assert_eq!(group.keep, second);
+    assert_eq!(group.review.as_ref().unwrap().survivor.id, second);
+    assert_ne!(
+        chosen.revision, default.revision,
+        "the revision binds whom each group keeps"
+    );
+
+    // Keeping someone other than the confirmed review kept is stale.
+    let stale = MergeCommand {
+        targets: merge.clone(),
+        revision: default.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: people_of(&chosen, SharingRulesChoice::Keep),
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &stale).await,
+        Err(MergeError::PreviewStale)
+    ));
+
+    // Confirming that review without its people says they share an address,
+    // not that the review changed.
+    let unnamed = MergeCommand {
+        targets: merge.clone(),
+        revision: chosen.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &unnamed).await,
+        Err(MergeError::Conflict(MergeBlock::SameAddressPeople { .. }))
+    ));
+
+    let command = MergeCommand {
+        revision: chosen.revision.clone(),
+        request_key: Uuid::now_v7(),
+        ..stale
+    };
+    world.merges.commit(&world.scope(), &command).await.unwrap();
+    let company: Uuid = world
+        .scalar("SELECT company_id FROM crm_contacts WHERE id = $1", second)
+        .await;
+    assert_eq!(company, stays, "the person kept moves with their company");
+    let left: i64 = world
+        .scalar("SELECT count(*) FROM crm_contacts WHERE id = $1", first)
+        .await;
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_commit_must_name_exactly_the_reviews_groups(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let kept = world.person(stays, "pat@shared.example.com", false).await;
+    world.person(merged, "pat@shared.example.com", false).await;
+    let unrelated = world.person(merged, "lee@merged.example.com", false).await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let wrong = MergeCommand {
+        targets: merge.clone(),
+        revision: preview.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: vec![PeopleMergeChoice {
+            targets: contact_targets(kept, &[unrelated]),
+            sharing_rules: SharingRulesChoice::Keep,
+        }],
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &wrong).await,
+        Err(MergeError::PreviewStale)
+    ));
+
+    // People named where nobody shares an address are a different review.
+    let quiet = world.company("Quiet", true, &["quiet.example.com"]).await;
+    let plain = targets(stays, &[quiet]);
+    let plain_preview = world
+        .merges
+        .preview(&world.scope(), &plain, &[])
+        .await
+        .unwrap();
+    assert!(plain_preview.people_merges.is_none());
+    let named = MergeCommand {
+        targets: plain,
+        revision: plain_preview.revision,
+        ..wrong
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &named).await,
+        Err(MergeError::PreviewStale)
+    ));
+    let left: i64 = world
+        .scalar("SELECT count(*) FROM crm_contacts WHERE id = $1", unrelated)
+        .await;
+    assert_eq!(left, 1, "nothing is written");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_group_with_an_archived_person_keeps_the_block(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let kept = world.person(stays, "pat@shared.example.com", false).await;
+    let archived = world.person(merged, "pat@shared.example.com", true).await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let group = &preview.people_merges.as_ref().unwrap().groups[0];
+    assert_eq!(group.keep, kept);
+    assert_eq!(
+        group.blocked,
+        Some(PeopleGroupBlock::ArchivedPeople {
+            contact_ids: vec![archived]
+        })
+    );
+    assert!(group.review.is_none());
+    let command = MergeCommand {
+        targets: merge,
+        revision: preview.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: vec![PeopleMergeChoice {
+            targets: contact_targets(kept, &[archived]),
+            sharing_rules: SharingRulesChoice::Keep,
+        }],
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::Conflict(MergeBlock::SameAddressPeople { .. }))
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_teammates_rules_naming_a_company_and_a_person_both_change(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    world.person(stays, "pat@shared.example.com", false).await;
+    let twin = world.person(merged, "pat@shared.example.com", false).await;
+    world
+        .sharer(&EmailRuleSet {
+            schema_version: 1,
+            include: vec![
+                EmailInclusionRule::Company { company_id: merged },
+                EmailInclusionRule::Contact { contact_id: twin },
+            ],
+        })
+        .await;
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let committed = world
+        .merges
+        .commit(
+            &world.scope(),
+            &MergeCommand {
+                targets: merge,
+                revision: preview.revision.clone(),
+                request_key: Uuid::now_v7(),
+                sharing_rules: SharingRulesChoice::Keep,
+                people: people_of(&preview, SharingRulesChoice::Keep),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        committed.sharing_owners,
+        vec![
+            SharingOwner {
+                user_id: SHARER.to_string(),
+                record_type: MergeRecordType::Contact,
+            },
+            SharingOwner {
+                user_id: SHARER.to_string(),
+                record_type: MergeRecordType::Company,
+            },
+        ]
+    );
+    // Each rewrite starts from the one before, so neither is lost.
+    let (_, rules) = world.active_rules().await;
+    let mut want = vec![
+        EmailInclusionRule::Address {
+            address: "pat@shared.example.com".into(),
+        },
+        EmailInclusionRule::Domain {
+            domain: "merged.example.com".into(),
+        },
+    ];
+    want.sort();
+    assert_eq!(rules.include, want);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_one_group_rewrites_and_a_later_group_deletes_is_not_reported(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    // Groups merge in the order of their first person: Pat's, then Lee's.
+    let pat = world.person(stays, "pat@shared.example.com", false).await;
+    let pat_twin = world.person(merged, "pat@shared.example.com", false).await;
+    let lee = world.person(stays, "lee@shared.example.com", false).await;
+    let lee_twin = world.person(merged, "lee@shared.example.com", false).await;
+    let manager = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO property_definitions (id, display_name, data_type, is_multi_select, specific_entity_type, team_id)
+         VALUES ($1, 'Manager', 'ENTITY', true, 'CONTACT', $2)",
+    )
+    .bind(manager)
+    .bind(world.team)
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    world
+        .value(&lee.to_string(), "CONTACT", manager, contact_refs(&[pat]))
+        .await;
+    // Pat's merge points this at Pat; Lee's then deletes it, since Lee keeps
+    // a manager of their own.
+    let rewritten = world
+        .value(
+            &lee_twin.to_string(),
+            "CONTACT",
+            manager,
+            contact_refs(&[pat_twin]),
+        )
+        .await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let committed = world
+        .merges
+        .commit(
+            &world.scope(),
+            &MergeCommand {
+                targets: merge,
+                revision: preview.revision.clone(),
+                request_key: Uuid::now_v7(),
+                sharing_rules: SharingRulesChoice::Keep,
+                people: people_of(&preview, SharingRulesChoice::Keep),
+            },
+        )
+        .await
+        .unwrap();
+    let [first, _] = committed.outcome.people_merges.as_slice() else {
+        panic!(
+            "two people merges, got {:?}",
+            committed.outcome.people_merges
+        );
+    };
+    assert_eq!(first.survivor_id, pat);
+    let first_logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM crm_merge_changes
+         WHERE merge_id = $1 AND row_key = jsonb_build_object('id', $2::text)",
+    )
+    .bind(first.merge_id)
+    .bind(rewritten)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!(first_logged, 1, "Pat's merge rewrote the row");
+    let left: i64 = world
+        .scalar(
+            "SELECT count(*) FROM entity_properties WHERE id = $1",
+            rewritten,
+        )
+        .await;
+    assert_eq!(left, 0, "Lee's merge deleted it");
+
+    let reported: Vec<Uuid> = committed
+        .changed_properties
+        .iter()
+        .map(|change| change.entity_property_id)
+        .collect();
+    assert!(
+        !reported.contains(&rewritten),
+        "no update for a row the commit deleted: {reported:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_one_group_rewrites_and_a_later_group_moves_is_reported_on_the_one_kept(
+    pool: PgPool,
+) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    // Groups merge in the order of their first person: Pat's, then Lee's.
+    let pat = world.person(stays, "pat@shared.example.com", false).await;
+    let pat_twin = world.person(merged, "pat@shared.example.com", false).await;
+    let lee = world.person(stays, "lee@shared.example.com", false).await;
+    let lee_twin = world.person(merged, "lee@shared.example.com", false).await;
+    let manager = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO property_definitions (id, display_name, data_type, is_multi_select, specific_entity_type, team_id)
+         VALUES ($1, 'Manager', 'ENTITY', true, 'CONTACT', $2)",
+    )
+    .bind(manager)
+    .bind(world.team)
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    // Pat's merge points this at Pat; Lee's then moves it to Lee, who has no
+    // manager of their own.
+    let moved = world
+        .value(
+            &lee_twin.to_string(),
+            "CONTACT",
+            manager,
+            contact_refs(&[pat_twin]),
+        )
+        .await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let committed = world
+        .merges
+        .commit(
+            &world.scope(),
+            &MergeCommand {
+                targets: merge,
+                revision: preview.revision.clone(),
+                request_key: Uuid::now_v7(),
+                sharing_rules: SharingRulesChoice::Keep,
+                people: people_of(&preview, SharingRulesChoice::Keep),
+            },
+        )
+        .await
+        .unwrap();
+    let owner: String = world
+        .scalar(
+            "SELECT entity_id FROM entity_properties WHERE id = $1",
+            moved,
+        )
+        .await;
+    assert_eq!(owner, lee.to_string(), "Lee's merge moved the row to Lee");
+
+    let reported: Vec<(Uuid, &str)> = committed
+        .changed_properties
+        .iter()
+        .map(|change| (change.entity_property_id, change.entity_id.as_str()))
+        .collect();
+    let lee_id = lee.to_string();
+    assert!(
+        reported.contains(&(moved, lee_id.as_str())),
+        "an update for the row on Lee: {reported:?}"
+    );
+    assert!(
+        reported
+            .iter()
+            .all(|(_, entity)| *entity != lee_twin.to_string()),
+        "no update naming someone merged away: {reported:?}"
+    );
+    let pat_id = pat.to_string();
+    let value = committed
+        .changed_properties
+        .iter()
+        .find(|change| change.entity_property_id == moved)
+        .and_then(|change| serde_json::to_value(&change.value).ok())
+        .unwrap_or_default();
+    assert!(
+        value.to_string().contains(&pat_id),
+        "the update carries the rewritten value: {value}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_two_groups_rewrite_is_reported_once_with_its_final_value(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    // Groups merge in the order of their first person: Pat's, then Lee's.
+    let pat = world.person(stays, "pat@shared.example.com", false).await;
+    let pat_twin = world.person(merged, "pat@shared.example.com", false).await;
+    let lee = world.person(stays, "lee@shared.example.com", false).await;
+    let lee_twin = world.person(merged, "lee@shared.example.com", false).await;
+    let sam = world.person(stays, "sam@stays.example.com", false).await;
+    let manager = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO property_definitions (id, display_name, data_type, is_multi_select, specific_entity_type, team_id)
+         VALUES ($1, 'Manager', 'ENTITY', true, 'CONTACT', $2)",
+    )
+    .bind(manager)
+    .bind(world.team)
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    // Pat's merge points this at Pat, then Lee's points it at Lee too.
+    let both = world
+        .value(
+            &sam.to_string(),
+            "CONTACT",
+            manager,
+            contact_refs(&[pat_twin, lee_twin]),
+        )
+        .await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let committed = world
+        .merges
+        .commit(
+            &world.scope(),
+            &MergeCommand {
+                targets: merge,
+                revision: preview.revision.clone(),
+                request_key: Uuid::now_v7(),
+                sharing_rules: SharingRulesChoice::Keep,
+                people: people_of(&preview, SharingRulesChoice::Keep),
+            },
+        )
+        .await
+        .unwrap();
+
+    let reports: Vec<_> = committed
+        .changed_properties
+        .iter()
+        .filter(|change| change.entity_property_id == both)
+        .collect();
+    let [report] = reports.as_slice() else {
+        panic!("one update for the row both groups rewrote: {reports:?}");
+    };
+    let value = serde_json::to_value(&report.value)
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        value.contains(&pat.to_string()) && value.contains(&lee.to_string()),
+        "the update carries the final value: {value}"
+    );
+    assert!(
+        !value.contains(&pat_twin.to_string()) && !value.contains(&lee_twin.to_string()),
+        "the update names no one merged away: {value}"
+    );
+    let previous = serde_json::to_value(&report.previous_value)
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        previous.contains(&pat_twin.to_string()) && previous.contains(&lee_twin.to_string()),
+        "the update's previous value is the one before the commit: {previous}"
+    );
+}
+
+/// Pairs of people, one under each company, each pair sharing its own
+/// address.
+async fn shared_pairs(world: &World, stays: Uuid, merged: Uuid, pairs: usize) {
+    for n in 0..pairs {
+        let address = format!("p{n}@shared.example.com");
+        world.person(stays, &address, false).await;
+        world.person(merged, &address, false).await;
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn more_groups_than_one_merge_takes_are_counted_not_reviewed(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    shared_pairs(&world, stays, merged, MAX_PEOPLE_MERGES + 1).await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let merges = preview.people_merges.clone().unwrap();
+    assert_eq!(merges.too_many_groups, Some(51));
+    assert!(merges.groups.is_empty());
+    assert!(matches!(
+        preview.blocked,
+        Some(MergeBlock::SameAddressPeople { .. })
+    ));
+
+    // The commit is refused before taking the groups' domain locks.
+    let command = MergeCommand {
+        targets: merge,
+        revision: preview.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::Conflict(MergeBlock::SameAddressPeople { .. }))
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merge_at_the_group_cap_commits_in_one_transaction(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    shared_pairs(&world, stays, merged, MAX_PEOPLE_MERGES).await;
+
+    let merge = targets(stays, &[merged]);
+    let started = std::time::Instant::now();
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let reviewed = started.elapsed();
+    let people = people_of(&preview, SharingRulesChoice::Keep);
+    assert_eq!(people.len(), MAX_PEOPLE_MERGES);
+    let started = std::time::Instant::now();
+    let committed = world
+        .merges
+        .commit(
+            &world.scope(),
+            &MergeCommand {
+                targets: merge,
+                revision: preview.revision.clone(),
+                request_key: Uuid::now_v7(),
+                sharing_rules: SharingRulesChoice::Keep,
+                people,
+            },
+        )
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+    eprintln!("{MAX_PEOPLE_MERGES} groups: review {reviewed:?}, commit {elapsed:?}");
+    assert_eq!(committed.outcome.people_merges.len(), MAX_PEOPLE_MERGES);
+    let people: i64 = world
+        .scalar(
+            "SELECT count(*) FROM crm_contacts WHERE company_id = $1",
+            stays,
+        )
+        .await;
+    assert_eq!(people, 50);
+    assert!(
+        elapsed < std::time::Duration::from_secs(30),
+        "well inside the commit's 60-second statement timeout"
+    );
+}
+
+/// The agent tools over the merge service and this test's database.
+#[cfg(feature = "ai_tools")]
+mod tools {
+    use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
+
+    use super::*;
+    use crate::domain::record_merge::service::{MergeGate, RecordMergeService};
+    use crate::inbound::toolset::merge::{
+        MergeRecords, MergeToolContext, PreviewMerge, ToolMergeRecordType, ToolPeopleMerge,
+        ToolSharingRules,
+    };
+
+    #[derive(Debug)]
+    struct On;
+
+    #[async_trait::async_trait]
+    impl MergeGate for On {
+        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, MergeError> {
+            Ok(true)
+        }
+    }
+
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn an_agent_merges_companies_and_people_who_share_an_address_with_the_tools(
+        pool: PgPool,
+    ) {
+        let world = World::new(pool.clone()).await;
+        let stays = world.company("Stays", true, &["stays.example.com"]).await;
+        let merged = world.company("Merged", true, &["merged.example.com"]).await;
+        let kept = world.person(stays, "pat@shared.example.com", false).await;
+        let twin = world.person(merged, "pat@shared.example.com", false).await;
+
+        let access = Arc::new(Access::new(PgAccessRepository::new(pool.clone())));
+        let databases = Arc::new(build_service(
+            pool.clone(),
+            access.clone(),
+            NoOpTableEventPublisher,
+            NoopMacroEventBroker,
+        ));
+        let context = MergeToolContext {
+            merges: Arc::new(
+                RecordMergeService::new(PgRecordMergeRepository::new(pool.clone(), databases))
+                    .with_gate(Arc::new(On)),
+            ),
+            entity_access_service: access,
+        };
+        let request = RequestContext::new(user(OWNER));
+
+        let reviewed = PreviewMerge {
+            record_type: ToolMergeRecordType::Company,
+            survivor_id: stays,
+            source_ids: vec![merged],
+            keep_people: Vec::new(),
+        }
+        .call(ServiceContext(context.clone()), request.clone())
+        .await
+        .unwrap();
+        assert_eq!(reviewed.review["blocked"]["kind"], "same_address_people");
+        // The agent builds one people merge per group from the review.
+        let people: Vec<ToolPeopleMerge> = reviewed.review["peopleMerges"]["groups"]
+            .as_array()
+            .expect("the review lists the groups")
+            .iter()
+            .map(|group| {
+                let keep: Uuid = group["keep"].as_str().unwrap().parse().unwrap();
+                ToolPeopleMerge {
+                    survivor_id: keep,
+                    source_ids: group["people"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|person| person["contactId"].as_str().unwrap().parse().unwrap())
+                        .filter(|id: &Uuid| *id != keep)
+                        .collect(),
+                    sharing_rules: ToolSharingRules::Keep,
+                }
+            })
+            .collect();
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].survivor_id, kept);
+
+        let merge = |people: Vec<ToolPeopleMerge>| MergeRecords {
+            record_type: ToolMergeRecordType::Company,
+            survivor_id: stays,
+            source_ids: vec![merged],
+            revision: reviewed.revision.clone(),
+            request_key: Uuid::now_v7(),
+            sharing_rules: ToolSharingRules::Keep,
+            people,
+        };
+        let refused = merge(Vec::new())
+            .call(ServiceContext(context.clone()), request.clone())
+            .await
+            .unwrap_err();
+        assert!(refused.description.starts_with("merge_conflict:"));
+        assert!(
+            refused.description.contains("pass people")
+                && refused
+                    .description
+                    .contains("Don't delete or edit addresses"),
+            "the refusal says how through: {}",
+            refused.description
+        );
+
+        let committed = merge(people)
+            .call(ServiceContext(context.clone()), request)
+            .await
+            .unwrap();
+        assert_eq!(committed.survivor_id, stays);
+        assert_eq!(committed.people_merges.len(), 1);
+        assert_eq!(committed.people_merges[0].survivor_id, kept);
+        assert_eq!(committed.people_merges[0].merged_ids, vec![twin]);
+        let left: i64 = world
+            .scalar("SELECT count(*) FROM crm_contacts WHERE id = $1", twin)
+            .await;
+        assert_eq!(left, 0);
+    }
 }

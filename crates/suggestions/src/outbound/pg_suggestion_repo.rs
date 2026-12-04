@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use model_entity::EntityType;
+use model_entity::{EntityAppearance, EntityType};
 use sqlx::{PgConnection, PgPool};
 
 use crate::domain::lifecycle::{self, LifecycleEvent};
@@ -71,6 +71,20 @@ struct SuggestionRow {
     draft_preview: Option<String>,
     routine_suggestion_id: Option<Uuid>,
     topic_key: Option<String>,
+    /// Decoded per row (`appearance_of`): an appearance this version doesn't
+    /// know (an icon or colour added since, then rolled back) must not fail
+    /// the whole read.
+    appearance: Option<serde_json::Value>,
+}
+
+/// A stored appearance, or none when this version can't read it: the
+/// suggestion then shows its kind's tile instead of going missing.
+fn appearance_of(suggestion: Uuid, value: serde_json::Value) -> Option<EntityAppearance> {
+    serde_json::from_value(value)
+        .inspect_err(|error| {
+            tracing::warn!(suggestion_id = %suggestion, error = %error, "dropped an undecodable suggestion appearance");
+        })
+        .ok()
 }
 
 /// [`SuggestionRepo`] on MacroDB.
@@ -107,7 +121,8 @@ impl PgSuggestionRepo {
                               e.action AS "action?", e.waiting_since AS "waiting_since?",
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
-                              i.topic_key
+                              i.topic_key,
+                              i.appearance
                        FROM suggestion i
                        LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id
                        LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id
@@ -134,7 +149,8 @@ impl PgSuggestionRepo {
                               e.action AS "action?", e.waiting_since AS "waiting_since?",
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
-                              i.topic_key
+                              i.topic_key,
+                              i.appearance
                        FROM (
                            SELECT * FROM suggestion
                            WHERE user_id = $1 AND state IN ('proposed', 'accepted')
@@ -163,7 +179,8 @@ impl PgSuggestionRepo {
                               e.action AS "action?", e.waiting_since AS "waiting_since?",
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
-                              i.topic_key
+                              i.topic_key,
+                              i.appearance
                        FROM suggestion i
                        LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id
                        LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id
@@ -185,7 +202,8 @@ impl PgSuggestionRepo {
                               e.action AS "action?", e.waiting_since AS "waiting_since?",
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
-                              i.topic_key
+                              i.topic_key,
+                              i.appearance
                        FROM suggestion i
                        LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id
                        LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id
@@ -347,6 +365,7 @@ impl PgSuggestionRepo {
                         let name = topics.get(&key)?.clone();
                         Some(TopicName { key, name })
                     }),
+                    appearance: row.appearance.and_then(|value| appearance_of(id, value)),
                     about: of(TargetRole::About),
                     produced,
                     created_at: row.created_at,
@@ -917,8 +936,8 @@ impl SuggestionRepo for PgSuggestionRepo {
         let inserted = sqlx::query!(
             r#"INSERT INTO suggestion
                  (id, user_id, kind, dedup_key, title, summary, importance, categories,
-                  session_id, created_at, updated_at, state_changed_at, topic_key)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $10, $11)
+                  session_id, created_at, updated_at, state_changed_at, topic_key, appearance)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $10, $11, $12)
                ON CONFLICT (user_id, dedup_key) DO NOTHING"#,
             id,
             user.as_ref(),
@@ -931,6 +950,7 @@ impl SuggestionRepo for PgSuggestionRepo {
             change.session,
             change.at,
             content.topic.as_deref(),
+            content.appearance.as_ref().map(sqlx::types::Json) as _,
         )
         .execute(&mut *tx)
         .await?
@@ -1013,7 +1033,7 @@ impl SuggestionRepo for PgSuggestionRepo {
             r#"UPDATE suggestion
                SET title = $4, summary = $5, importance = $6, categories = $7,
                    state = $8, state_reason = NULL, session_id = $9, updated_at = $10,
-                   topic_key = $11,
+                   topic_key = $11, appearance = $12,
                    state_changed_at = CASE WHEN state = $8 THEN state_changed_at ELSE $10 END
                WHERE user_id = $1 AND id = $2 AND state = $3"#,
             user.as_ref(),
@@ -1027,6 +1047,7 @@ impl SuggestionRepo for PgSuggestionRepo {
             change.session,
             change.at,
             content.topic.as_deref(),
+            content.appearance.as_ref().map(sqlx::types::Json) as _,
         )
         .execute(&mut *tx)
         .await?

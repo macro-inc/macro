@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alreadyInMacro,
   alreadyInMacroSummary,
   buildPlanTree,
+  crmTotals,
+  driveTotals,
   EMPTY_IMPORT_DRAFT,
   failureCopy,
-  hubspotTotals,
   type ImportPlanEntry,
   type ImportProgress,
   importCount,
@@ -256,12 +258,62 @@ describe('already in Macro', () => {
   });
 });
 
+describe('alreadyInMacro', () => {
+  const company = (
+    id: string,
+    status: ImportPlanEntry['status'],
+    error: string | null
+  ): ImportPlanEntry => ({
+    id,
+    parentId: null,
+    kind: 'company',
+    title: id,
+    decision: 'copy',
+    reason: null,
+    rows: null,
+    status,
+    error,
+    ...unshared,
+    alreadyImported: {
+      by: 'teammate@example.com',
+      entityId: `crm-${id}`,
+      entityType: 'crm_company',
+    },
+  });
+
+  it('leaves out a teammate copy whose own write was refused, and keeps a live one', () => {
+    const planned = [
+      company('acme', 'staged', null),
+      company('hidden', 'staged', 'That CRM record is no longer available.'),
+      company('linked', 'imported', null),
+    ];
+
+    expect(alreadyInMacro(planned).map((entry) => entry.id)).toEqual([
+      'acme',
+      'linked',
+    ]);
+    expect(alreadyInMacroSummary(planned)).toBe(
+      '2 already in Macro (imported by teammate@example.com)'
+    );
+  });
+});
+
 describe('planSummary', () => {
   it('does not call an undecided plan an empty import', () => {
     const waiting = entries.map((entry) => ({ ...entry, decision: null }));
     const summary = planSummary(planCounts(waiting), importVolume(waiting, []));
     expect(summary).toContain('Deciding what to import');
     expect(summary).not.toContain('importing nothing');
+  });
+
+  it('names Asana items tasks, as Asana does', () => {
+    const counts = { ...planCounts([]), pages: 9, databases: 5 };
+    expect(planSummary(counts, importVolume([], []), 'asana')).toBe(
+      'Asana shared 9 tasks and 5 projects — importing nothing'
+    );
+    expect(planSummary(counts, importVolume([], []), 'jira')).toBe(
+      'Jira shared 9 issues and 5 projects — importing nothing'
+    );
   });
 
   it('reads the plan size and decisions', () => {
@@ -292,6 +344,8 @@ describe('importVolume', () => {
       companies: 0,
       contacts: 0,
       deals: 0,
+      folders: 0,
+      files: 0,
       documents: 2,
       databases: 1,
       rows: 405,
@@ -319,7 +373,8 @@ describe('importReviewPhase', () => {
     waiting: 1,
     writing: 1,
     failures: [],
-    hubspot: null,
+    crm: null,
+    drive: null,
   };
 
   it('follows the review item until the plan is approved', () => {
@@ -426,6 +481,7 @@ describe('importReviewPhase', () => {
       'forbidden',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',
@@ -483,7 +539,8 @@ describe('planning', () => {
     waiting: 0,
     writing: 0,
     failures: [],
-    hubspot: null,
+    crm: null,
+    drive: null,
   };
 
   it('reads Notion until the plan is staged, then counts what is decided', () => {
@@ -506,6 +563,8 @@ describe('planning', () => {
       companies: 0,
       contacts: 0,
       deals: 0,
+      folders: 0,
+      files: 0,
       documents: 1,
       databases: 0,
       rows: 0,
@@ -566,6 +625,8 @@ it('counts tracker issues as tasks independently of their projects', () => {
     companies: 0,
     contacts: 0,
     deals: 0,
+    folders: 0,
+    files: 0,
     documents: 0,
     databases: 0,
     rows: 0,
@@ -629,17 +690,20 @@ describe('HubSpot plans', () => {
       },
     ];
     expect([
-      ...planTotals(crm, ['contact']),
-      ...hubspotTotals({
-        owners: 2,
-        ownersMatched: 1,
-        created: 3,
-        linked: 1,
-        losses: [
-          { loss: 'owner_not_member', count: 25 },
-          { loss: 'deal_without_company', count: 10 },
-        ],
-      }),
+      ...planTotals(crm, ['contact'], 'hubspot'),
+      ...crmTotals(
+        {
+          owners: 2,
+          ownersMatched: 1,
+          created: 3,
+          linked: 1,
+          losses: [
+            { loss: 'owner_not_member', count: 25 },
+            { loss: 'deal_without_company', count: 10 },
+          ],
+        },
+        'hubspot'
+      ),
     ]).toEqual([
       { label: 'Pipelines', value: '1' },
       { label: 'Companies', value: '1' },
@@ -651,6 +715,115 @@ describe('HubSpot plans', () => {
       { label: 'Owners not on your team', value: '25' },
       { label: 'Deals without a company', value: '10' },
     ]);
-    expect(hubspotTotals(null)).toEqual([]);
+    expect(crmTotals(null, 'hubspot')).toEqual([]);
+  });
+});
+
+describe('Attio plans', () => {
+  it('calls contacts people and names its own losses', () => {
+    const crm: ImportPlanEntry[] = [
+      { ...entries[0], id: 'pipeline', kind: 'pipeline' },
+      { ...entries[0], id: 'company', kind: 'company' },
+      { ...entries[0], id: 'person', kind: 'contact', parentId: 'company' },
+      { ...entries[0], id: 'deal', kind: 'deal', parentId: 'pipeline' },
+    ];
+    expect([
+      ...planTotals(crm, [], 'attio'),
+      ...crmTotals(
+        {
+          owners: 0,
+          ownersMatched: 0,
+          created: 0,
+          linked: 0,
+          losses: [
+            { loss: 'deal_people', count: 4 },
+            { loss: 'archived_stage', count: 2 },
+            { loss: 'merged_contact', count: 1 },
+          ],
+        },
+        'attio'
+      ),
+    ]).toEqual([
+      { label: 'Pipelines', value: '1' },
+      { label: 'Companies', value: '1' },
+      { label: 'People', value: '1' },
+      { label: 'Deals', value: '1' },
+      { label: 'People linked to deals', value: '4' },
+      { label: 'Deals in archived stages', value: '2' },
+      { label: 'People merged by email', value: '1' },
+    ]);
+    expect(volumeLabel(importVolume(crm, []), 'attio')).toBe(
+      '1 pipeline, 1 company, 1 person, 1 deal'
+    );
+  });
+
+  it('counts deals with an unmapped owner as deals, beside workspace-member owners', () => {
+    // Two deals owned by one API token: two deals, not two owners.
+    expect(
+      crmTotals(
+        {
+          owners: 1,
+          ownersMatched: 1,
+          created: 0,
+          linked: 0,
+          losses: [{ loss: 'owner_not_member', count: 2 }],
+        },
+        'attio'
+      )
+    ).toEqual([
+      { label: 'Workspace-member owners matched', value: '1 of 1' },
+      { label: 'Deals with an unmapped owner', value: '2' },
+    ]);
+  });
+
+  it('totals a Google Drive plan with what it leaves in Drive', () => {
+    const drive: ImportPlanEntry[] = [
+      { ...entries[0], id: 'folder', kind: 'folder', parentId: null },
+      { ...entries[0], id: 'doc', kind: 'page', parentId: 'folder' },
+      { ...entries[0], id: 'pdf', kind: 'file', parentId: 'folder' },
+      {
+        ...entries[0],
+        id: 'movie',
+        kind: 'file',
+        parentId: null,
+        decision: 'skip',
+        reason: 'Larger than the 50 MB import limit.',
+      },
+    ];
+    expect([
+      ...planTotals(drive, []),
+      ...driveTotals({
+        outsideMyDrive: 3,
+        fileLimit: 50 * 1024 * 1024,
+        bytes: 12.4 * 1024 * 1024,
+        exports: 2,
+        alreadyImported: 4,
+        losses: [
+          { loss: 'too_large', count: 1 },
+          { loss: 'shortcut', count: 2 },
+        ],
+      }),
+    ]).toEqual([
+      { label: 'Folders', value: '1' },
+      { label: 'Files', value: '1' },
+      { label: 'Documents', value: '1' },
+      { label: 'Skipped', value: '1' },
+      { label: 'To download', value: '12 MB plus 2 Sheets and Slides decks' },
+      { label: 'Files over 50 MB', value: '1' },
+      { label: 'Shortcuts', value: '2' },
+      { label: 'Outside My Drive', value: '3' },
+      { label: 'Already in Macro', value: '4' },
+    ]);
+    expect(driveTotals(null)).toEqual([]);
+  });
+});
+
+describe('daily project quota', () => {
+  it('says to try tomorrow, not in a few minutes, and offers no reconnect', () => {
+    const copy = failureCopy('plan', 'google_drive', 'project_quota');
+    expect(copy.detail).toBe(
+      'Macro’s daily Google Drive quota is used up. Try again tomorrow.'
+    );
+    expect(copy.reconnect).toBe(false);
   });
 });

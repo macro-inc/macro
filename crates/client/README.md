@@ -275,6 +275,73 @@ ordinary engine handoff preserves the marker and continues the saved scan.
 Reset notifications restart active backfills promptly, but checkpoint validity
 does not depend on observing a notification.
 
+## Streamed sync
+
+`cache_core::sync` fills the cache from one streamed NDJSON response
+(contract: [streamed cache sync](../../docs/architecture/streamed-cache-sync.md)
+and `apps/web/src/lib/graphql-cache/sync-protocol.ts`). The server plans each
+pass's lanes. Hosts own the network: they start a run with
+`Engine::sync_begin`, whose request (`SyncRun::request_body`) carries the pass,
+every lane's saved state, the app's lane documents, the app's `client` (sync
+session, stream index, platform) and, for calendars, the cache's coverage;
+they feed response bytes to `SyncRun::push_bytes` and apply each decoded
+frame with `Engine::sync_apply_next`, one call per frame, scheduling
+foreground reads between frames (a frame is a bounded amount of work: a page
+and its lane state, or a membership deletion in chunks).
+
+A run keeps one `LaneRun` per declared lane (its `LaneDeclaration`, the
+document the request sent for its operation, its status and counts) and the
+lanes' saved state, read once when it begins (a row that does not decode is
+treated as absent). It applies frames only to the cache it began against (its
+`RunBasis`): `clear`, an account reset, `external_reset` or a permission
+transition that retires records renews the engine's reset epoch, any
+permission transition the authority generation, and the run's next frame fails as `SyncStreamError::Superseded`, which hosts
+report as `aborted`. A sync page never switches the account: a page for
+another account than the bound one supersedes the run, and a page for an
+unbound cache binds it. A page the cache cannot write (no `data.user.id`, an
+item without an id, a document or response that does not normalize) refuses
+its lane: the
+lane's later frames are skipped and its saved state resumes it next run. A
+lane's `laneError` (the server sends no failed page) fails it the same way.
+
+Records a confirmed edit wrote are fenced (`SyncFence`): from the first run
+on, the run in progress and a run begun within 60 s of the edit leave them as
+they are until a run that began after the edit completes, so a page read
+ahead or from a replica that lags the edit never writes the old state back.
+A run begun later is not held, so it cannot skip a newer change for good:
+the catch-up overlap (10 minutes) reaches back past the edit.
+
+The engine stays I/O-free: both hosts use
+`soup_filter_cache_adapter::host_projections::SoupSyncHooks`, which composes
+a page's projections like ordinary hydration and a membership deletion's like
+a server deletion, with the host's clocks. Hydrate lanes declared with
+`members` (the server sets it on lanes a membership listing reads) record
+delivered keys as lane members; a completed membership listing deletes unlisted
+members like a server deletion, and when the lane declares `refetch` and it
+lists a record no scope lane delivered (created before the scope lanes'
+latest watermark, or at a time the page does not give), clears those lanes' watermarks and
+resume points (once all of them completed a pass) and reports `refetch` on the run result, so the
+host runs the pass again and fetches them whole; calendar lanes that complete
+commit their coverage with the lowest per-link watermark. Lane state and
+members live in `sync_lanes` / `sync_members` (storage schema 14). `clear`,
+`reset_with_records`, format migration, a schema change that drops any type's
+records, and a retiring permission transition (its marker is written with
+`put_batch_forgetting_sync`) drop them, so the next run fetches every lane
+whole; deleting records drops their member rows in the same transaction.
+
+Stream failures carry a class (`SyncStreamFailureClass`: `decode`,
+`truncated`, `server_end`, and the hosts' own `network`), and
+`SyncFailureKind` is the one mapping from an engine failure to what a host
+reports. The browser engine worker drives runs (`worker/sync-driver.ts`); the
+native plugin drives them in Rust (`graphql_cache_plugin/src/sync.rs`)
+through an HTTP opener the app installs at setup, which builds a client per
+stream and decodes gzip.
+
+A run's memory is bounded by the hosts' read-ahead (16 MiB of received but
+unapplied bytes, plus the chunk read while waiting for room), plus one line
+the decoder has not completed (up to `MAX_SYNC_LINE_BYTES`, 64 MiB), plus that
+line's copy and parsed frame: the server caps a page by items, not bytes.
+
 ## Soup page retention
 
 Backfill hydration persists normalized descendants (including email message
@@ -333,7 +400,7 @@ Views are released on unsubscribe and bounded by an LRU; eviction is safe becaus
 a subscriber with an unavailable cursor receives a full replacement.
 
 Web code has one default reactive read per data shape: `createSoupLiveQuery` for
-Soup lists, which feature code reaches through `useSoupAstItemsQuery`, and
+Soup lists, which feature code reaches through `useSoupItemsQuery`, and
 `createLiveQuery` for other GraphQL documents. See
 [choosing a reactive read](../../apps/web/docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
 
@@ -365,8 +432,9 @@ records into UI entities through one keyed mapper. Fetched versions remain
 separate from local display versions so pagination coverage cannot drift.
 
 Inside `createSoupLiveQuery`, a Soup-internal binding owns subscription,
-coalescing, cleanup and engine-generation recovery, preserving keyed row stores
-and applying patches in one batch. Its only source is a reconciled flat Soup
+coalescing, cleanup and engine-generation recovery. It keeps the rows as
+immutable values: each reply replaces the rows it changes, keeps every other
+row's object, and applies in one batch. Its only source is a reconciled flat Soup
 filter; it is not a general query API.
 
 Mutations still use ordinary GraphQL execution and the registered local resolver.
@@ -458,11 +526,12 @@ validation protects the predicate/collation; a pre-release local schema-12 shape
 without it is incompatible, since it already records version 12 and no step
 runs. No contacts store was introduced.
 
-Storage schema 14 adds the channel timeline tables (`channel_timeline`,
-`channel_removed`, `channel_coverage`, `channel_sync`), created empty by a step in
-`storage/migration.rs`: an upgraded native database keeps its records and queued
-mutations and holds no channel until a page is fetched. Native binaries must be
-rebuilt to gain the tables and the commands that read them.
+Storage schema 15 adds the channel timeline tables (`channel_timeline`,
+`channel_removed`, `channel_coverage`, `channel_sync`), created empty by the 14 to
+15 step (`upgrade_14_to_15` in `storage/migration.rs`): an upgraded native database
+keeps its records, sync lanes and queued mutations and holds no channel until a
+page is fetched, and a browser opens a new database (`s4.v4.t15`). Native binaries
+must be rebuilt to gain the tables and the commands that read them.
 
 `cargo test -p cache-turso --test search` checks matching/ranking parity, including
 Unicode, escapes, NUL, and late high-ranking matches. Run the ignored 100k-row
@@ -591,6 +660,54 @@ projection rebuild upgrades existing indexes once on open, preserving normalized
 records, storage generation, and queued mutations. Routine opens with the current
 projection version do not scan the corpus.
 
+Mail attachment kind facts (`mail-attachment`, one exact value per kind) come from
+a thread's `attachments` and each attachment record's `mimeType`, by the MIME
+prefixes the server's thread attachment flags use (`AttachmentKind::mime_prefixes`).
+A cache written before the projection carried them gets them mostly after it
+opens (`storage/mail_attachments.rs`), from the records it holds, so the open costs
+what it did before. The open gives the Mail documents of queued writes their
+threads' kinds, before an engine loads the queue (a push composes a thread's shadow
+from its queued document again, and one queued by an older build holds none); it
+is bounded by the queue. The host then writes the rest a batch at a time while the
+engine is idle (`TursoStorage::write_attachment_facts`, called by the browser
+worker's and the native plugin's idle work before the WAL copy below), each batch
+in its own transaction: 64 authoritative Mail documents per batch, then the Mail
+shadows. Until the last batch the storage reports the attribute as backfilling
+(`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
+answered from the server, as by a build without the facts
+(`soup_filter_cache_adapter::mail::page`). When its first page comes back, the write
+passes write the batches left before reconciliation reads the page
+(`PredicateIndexStorage::finish_backfill`): the page is evidence of what every
+thread in its window holds, so each must hold its facts first. That costs at most
+the backfill once, for a filter that reads them in the seconds after the open. The
+derived sort list (meta `sort_fact_derivations`) records them as
+`mail-attachment-facts:1` once written, and while the batches run the next one
+(`mail-attachment-facts:1@a.0.512`),
+so the next open goes on from there. Every storage-13 build rewrites that list with
+its own entries on open, so after an older build had the cache (a rollback) the next
+open starts the batches over. A batch gives each authoritative document the kinds
+its thread record names in place of any it held, so ones an older build left stale
+(it stores a thread's new attachments without rewriting them) go too. A document
+written meanwhile has the facts from its projection. The last batch marks the kinds
+of every complete Mail shadow uncertain and writes no fact: a shadow composed before
+then may have been composed over a document without its kinds, and which composition
+wrote it last is not stored (a push composes without the aliases settled creates
+left, a settlement with them). The thread's next composition replaces the shadow
+and its uncertainty. Until no marked shadow is left (`mail-attachment-facts:1@d`,
+`PredicateIndexStorage::doubted_shadows`), a list filtered by kind is still
+answered from the server, and reconciliation of its first page decides a marked
+thread from its stored document: the page is evidence about it, and the queue
+replay that decides any thread with queued writes compares its result with the
+shadow but for the kinds. Every prefix of that replay reads each write as the server
+applies it, one queued under a local key reaching the thread its settled create named,
+because the masked kinds would hide an edit made under that key; its end may match the
+shadow, or the whole queue as stored may, composed as a push composes it. Each prefix is
+composed as storage composes a shadow, the attribute limit checked on its result. A shadow composed from a
+queued document keeps that document's kinds until the write settles. Documents past the
+attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
+the storage version stay. An attachment record the cache does not hold gives no kind
+until a response names it with its type.
+
 ## Local filter execution
 
 Single-partition queries first probe at most `max(64, 2 * limit)` sort-index
@@ -683,11 +800,28 @@ Search Datadog logs for `service:web-app "graphql_cache.slow_query"`:
 - `cache.duration_ms`: binding, stepping/OPFS I/O, row collection, and cleanup;
   excludes statement preparation and time queued in the worker.
 - `db.query.fingerprint`: 16-digit lowercase FNV-1a hash of the exact unexpanded
-  SQL template, allowing repeated executions to be grouped without exporting SQL.
+  SQL template, allowing repeated executions to be grouped.
+- `db.query.text`: that template, placeholders and all, on the first slow report
+  of each fingerprint per engine thread (a sent set of 512, cleared whole when
+  full). A template over 8 KiB of UTF-8 is sent as its first and last halves
+  around a ` /* <length> bytes */ ` marker, within the 8 KiB. Templates are built from
+  `&'static str` parts (`cache-turso/src/sql.rs`), so no bound value or other
+  run-time text can be in one; a statement that must embed outside text runs as
+  `UnreportedSql` and reports its fingerprint only. The page drops a template
+  whose own FNV-1a hash is not the fingerprint beside it, unless it has the
+  engine's excerpt shape (`crates/client/cache-turso/src/query_telemetry/excerpt.json`
+  holds one both sides test). The check catches a sender bug, not a hostile
+  script: any same-origin script can already send the page's telemetry itself.
 - `cache.outcome`: `success` or `error`; slow failures are reported too.
 - `cache.slow_query_threshold_ms`: `200`.
+- `cache.storage.writes`, `cache.storage.write_bytes`, `cache.storage.write_ms`,
+  `cache.storage.flushes`, `cache.storage.flush_ms`: the OPFS writes and flushes
+  made during the statement. A slow `COMMIT` shows its WAL append (writes) and
+  the WAL header sync after a restart of the log; a queue write's flush runs
+  after the statement and is not in it. Any other statement shows the page
+  writes it caused.
 
-Parameters, results, raw SQL, and user identity are not exported. Logging uses
+Parameters, results, expanded SQL, and user identity are not exported. Logging uses
 an anonymous span context. A throwing JS telemetry callback cannot change query
 results. Native hosts are unchanged unless they install their own telemetry sink.
 
@@ -713,22 +847,82 @@ points:
   WAL and what an open after a crash reads back.
 - A healthy close copies the WAL and empties its file.
 
+Before the idle copy, an engine still writing Mail attachment facts into an older
+cache (see the Mail attachment kind facts above) writes one batch per idle turn,
+and the next right after it while no request has arrived. On the web each batch is
+a `graphql_cache.attachment_facts` event (`cache.count` threads read,
+`cache.duration_ms` the batch took); on native hosts each is a
+`graphql_cache.native.attachment_facts` span.
+
 Each of these is a passive checkpoint followed by a restart checkpoint with
 nothing left to copy. The restart starts the log over and keeps the
 connection's view of it current, so the page cache survives the copy.
 Turso's restart checkpoint alone would start the log over before it syncs the
 database file.
 
-An idle copy that ran is reported as `graphql_cache.wal_checkpoint` with
-`cache.duration_ms`, `cache.count` (frames copied) and `cache.wal_frames` (frames
-in the WAL when it ran; a count below it is a partial copy). A failed copy is
+A copy that ran is reported as `graphql_cache.wal_checkpoint` with
+`cache.checkpoint_kind` (`idle`, or `capped` for the copy a COMMIT reaching
+10,000 frames runs), `cache.duration_ms`, `cache.count` (frames copied) and
+`cache.wal_frames` (frames in the WAL when it ran; a count below it is a partial
+copy). A capped copy also carries the `cache.storage.*` writes and flushes it
+made, since it runs inside the write that triggered it. A failed idle copy is
 reported with its error class and retried once the next request has run; it
 leaves the WAL whole and resets the cache only when the error means corruption.
+A failed capped copy is reported with `cache.error_code` `unknown` and no frame
+counts; it also leaves the WAL whole, and the next COMMIT that writes tries it
+again.
+
+The engine worker also reports `graphql_cache.storage_io` when the engine
+opens, at most once a minute while it runs, and when it drains: the COMMITs
+that wrote (`cache.storage.commits`, `cache.storage.commit_ms`) and the
+completed OPFS writes and flushes (`cache.storage.*`) since its last report.
+The OPFS counts cover every file of the worker, so
+`cache.storage.flushes / cache.storage.commits` is the worker's flushes per
+COMMIT, checkpoint and close flushes included.
+
+## WAL flushes
+
+The browser's connection runs `synchronous = NORMAL` (`DEFER_COMMIT_FLUSH` in
+turso-opfs), so a COMMIT appends to the WAL without flushing it (Turso still
+syncs a new WAL header, after a checkpoint restarts the log). A closed or
+crashed tab, or a killed browser, keeps every COMMIT; an OS crash or power
+loss can drop the newest ones and leaves the database as of an earlier
+COMMIT, which opens whole.
+
+- Queue writes flush before they answer: an enqueue (one transaction with its
+  first claim), claim, defer, complete and discard, a rewrite of queued
+  layers, a schema adoption (it can retire queued layers), the queue reset
+  and the salvage import. So do the records the engine
+  trusts after a crash (`Storage::put_batch_durable`): the permission marker
+  and the storage generation, including the marker a retirement writes as it
+  forgets the sync lanes (`put_batch_forgetting_sync`). A failed flush leaves the write's outcome
+  unknown, and the cache needs a physical reset
+  (`TransactionOutcomeUncertain`).
+- Cache writes hold data the server sends again. After a request that can
+  write, the engine worker calls `flushWal` once nothing has run for 250 ms
+  (a request that starts restarts the wait), or before the next request once
+  the first unflushed write is 2 s old. A power loss can take the cache
+  writes of the last 2 s, and more while one long request runs. A read of
+  the storage generation flushes first: the hydration checkpoints kept
+  outside the cache are saved after it, so a cursor never outlives the pages
+  it counts. A WAL inherited from a session that ended without flushing
+  counts as unflushed, so the new owner's first flush covers it. A drain
+  cancels the quiet wait, though the requests it still runs flush as before
+  (a generation read first, or once 2 s have passed): closing the engine on
+  release, handoff or close flushes the WAL and then copies it into the
+  database. When that flush fails it closes reset-required without copying:
+  the OS may have dropped the dirty pages, and a later sync that succeeds
+  would let the copy move them into the database. A failed copy leaves the
+  WAL as it was. A wipe deletes the file.
+- A failed deferred flush is reported as `graphql_cache.wal_flush` with its
+  error class and resets the cache, as a failed sync inside a COMMIT did.
 
 ## Slow request telemetry
 
 The engine worker reports each request that answers **1 s or more** after it
-arrived as `graphql_cache.slow_request`, unsampled. A page gives up on a
+arrived as `graphql_cache.slow_request`, unsampled, and also any write whose
+live-view proof failed, however fast (`cache.proof_failed`; filter it out when
+counting stalls). A page gives up on a
 request after 10 s; these spans say what held the engine meanwhile. Search
 Datadog spans for `service:web-app resource_name:graphql_cache.slow_request`:
 
@@ -737,6 +931,8 @@ Datadog spans for `service:web-app resource_name:graphql_cache.slow_request`:
 - `cache.duration_ms`: time it ran, from start to its answer.
 - `cache.queue_depth`: requests still queued when it started.
 - `cache.outcome`, `cache.error_code`: `success`/`none`, or the error class.
+- `cache.proof_ms`: on a write, how long proving its unchanged live views took.
+- `cache.proof_failed`: set when that proof failed, so every live view read again.
 
 A stall shows as one request with a long `duration_ms` and the requests behind
 it with long `queue_wait_ms`.

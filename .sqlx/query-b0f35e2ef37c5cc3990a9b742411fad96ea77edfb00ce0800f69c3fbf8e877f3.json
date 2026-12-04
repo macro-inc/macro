@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_browser_proxies\n            SET status = 'bad',\n                consecutive_failures = $2,\n                last_checked_at = $3,\n                lease_agent_id = NULL,\n                leased_at = NULL,\n                lease_renewed_at = NULL\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0f35e2ef37c5cc3990a9b742411fad96ea77edfb00ce0800f69c3fbf8e877f3"
+}

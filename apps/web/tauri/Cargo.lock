@@ -260,6 +260,7 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "block2 0.6.2",
  "clap",
@@ -287,6 +288,7 @@ dependencies = [
  "objc2-ui-kit",
  "objc2-user-notifications",
  "reqwest",
+ "rfd",
  "rootcause",
  "rustls-platform-verifier",
  "semver",
@@ -303,6 +305,7 @@ dependencies = [
  "tauri-plugin-android-auth",
  "tauri-plugin-android-mobile",
  "tauri-plugin-android-push",
+ "tauri-plugin-app-review",
  "tauri-plugin-auth",
  "tauri-plugin-call-kit",
  "tauri-plugin-deep-link",
@@ -339,6 +342,7 @@ dependencies = [
  "uuid",
  "webauthn-authenticator-rs",
  "webauthn-rs-proto",
+ "windows 0.61.3",
  "zbus",
 ]
 
@@ -1090,6 +1094,7 @@ dependencies = [
  "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -3120,6 +3125,7 @@ dependencies = [
 name = "graphql_cache_plugin"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "cache-core",
  "cache-turso",
  "pollster",
@@ -3130,7 +3136,9 @@ dependencies = [
  "soup-filter-projection",
  "tauri",
  "tempfile",
+ "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tracing",
  "uuid",
 ]
@@ -6588,6 +6596,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "rfd"
+version = "0.15.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef2bee61e6cffa4635c72d7d81a84294e28f0930db0ddcb0f66d10244674ebed"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "js-sys",
+ "log",
+ "objc2 0.6.4",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7519,6 +7548,7 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.0",
  "item-filter-index",
+ "maybe_send",
  "predicate-index",
  "serde",
  "serde_json",
@@ -8130,6 +8160,14 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-app-review"
+version = "0.1.0"
+dependencies = [
  "tauri",
  "tauri-plugin",
 ]
@@ -8902,6 +8940,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "pin-project-lite",
  "tokio",
 ]

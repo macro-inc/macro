@@ -7,12 +7,16 @@ import {
   OCCURRENCE_FOCUS_TIMEOUT_MS,
   useCalendarFocus,
 } from '@app/features/calendar-view/calendar-focus-target';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import type { CalendarOccurrenceMove } from '@queries/calendar/graphql/mutations';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createRoot, createSignal } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarEvent } from '../types';
+import { createCalendarComposerSession } from '../primitives/create-calendar-composer-session';
+import { createCalendarPanelState } from '../primitives/create-calendar-panel-state';
+import { type CalendarEvent, TEAM_OOO_SOURCE_ID } from '../types';
 import {
   CalendarViewContextProvider,
   createCalendarEventSelection,
@@ -20,7 +24,9 @@ import {
   useCalendarView,
 } from './CalendarViewContext';
 
-const teamReset = vi.hoisted(() => ({ fire: () => {} }));
+const teamReset = vi.hoisted(() => ({
+  fire: (_reset: { expired: boolean }) => {},
+}));
 const creates = vi.hoisted(() => ({
   creating: new Set<string>(),
   landed: new Map<string, string>(),
@@ -32,11 +38,29 @@ const moves = vi.hoisted(() => ({
   listeners: new Set<(move?: CalendarOccurrenceMove) => void>(),
 }));
 
+const entry = vi.hoisted(() => ({
+  saved: {} as Record<string, unknown>,
+  captors: new Map<string, () => unknown>(),
+}));
+vi.mock('@components/app/split-layout/layoutUtils', () => ({
+  useSplitPanelOrThrow: () => ({
+    handle: {
+      currentEntryState: () => entry.saved,
+      registerEntryStateCaptor: (key: string, captor: () => unknown) => {
+        entry.captors.set(key, captor);
+        return () => entry.captors.delete(key);
+      },
+    },
+  }),
+}));
 vi.mock('@queries/calendar/team-cache', () => ({
-  subscribeToTeamCalendarReset: (onReset: () => void) => {
+  subscribeToTeamCalendarReset: (
+    onReset: (reset: { expired: boolean }) => void
+  ) => {
     teamReset.fire = onReset;
     return () => {};
   },
+  subscribeToTeamOutOfOfficeAnswers: () => () => {},
 }));
 vi.mock('@queries/calendar/graphql/mutations', () => ({
   isCalendarEventCreating: (id: string) => creates.creating.has(id),
@@ -51,6 +75,19 @@ vi.mock('@queries/calendar/graphql/mutations', () => ({
     return () => moves.listeners.delete(listener);
   },
 }));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('../hooks/use-calendar-ui-flag', () => ({
+  useCalendarTeamOooFlag: () => () => true,
+}));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({
+    isSuccess: true,
+    data: {
+      team: { id: 'team' },
+      members: [{ user_id: 'member' }, { user_id: 'other-member' }],
+    },
+  }),
+}));
 vi.mock('../hooks/use-calendar-sources', () => ({
   useCalendarSources: () => ({
     sources: () => [],
@@ -58,8 +95,12 @@ vi.mock('../hooks/use-calendar-sources', () => ({
     sourcesReady: () => true,
   }),
 }));
+const [preferences, setPreferences] = createStore<{
+  hiddenSourceIds: string[];
+  teamOooMemberSelections: Record<string, string[]>;
+}>({ hiddenSourceIds: [], teamOooMemberSelections: {} });
 vi.mock('../utils/preferences', () => ({
-  useCalendarPreferences: () => [{ hiddenSourceIds: [] }, vi.fn()],
+  useCalendarPreferences: () => [preferences, setPreferences],
 }));
 
 const EVENT = { id: 'ooo', eventId: 'ooo-1' } as CalendarEvent;
@@ -148,6 +189,49 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    setPreferences('hiddenSourceIds', []);
+    setPreferences('teamOooMemberSelections', {});
+  });
+
+  it.each([TEAM_OOO_SOURCE_ID, 'team-ooo:member'])(
+    'closes a selected team overlay when its source %s is hidden',
+    (sourceId) => {
+      const { view } = renderContexts();
+      const event: CalendarEvent = {
+        ...EVENT,
+        calendar: { id: 'team-ooo:member', name: 'Team member', color: 'blue' },
+        sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
+        teamProjection: { ownerId: 'member', kind: 'details' },
+      };
+      view().selectEvent(event, document.createElement('a'));
+      view().setSourceVisibility('team-ooo:other-member', false);
+      expect(view().selectedEvent()).toBe(event);
+      view().setSourceVisibility(sourceId, false);
+      expect(view().selectedEvent()).toBeUndefined();
+      expect(view().selectedEventAnchor()).toBeUndefined();
+      expect(view().invalidatedOccurrence()).toBeUndefined();
+    }
+  );
+
+  it('keeps a card from the list open while teammates are added, and closes it when its teammate leaves', () => {
+    const { view } = renderContexts();
+    const event: CalendarEvent = {
+      ...EVENT,
+      calendar: { id: 'team-ooo:member', name: 'Team member', color: 'blue' },
+      sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
+      teamProjection: { ownerId: 'member', kind: 'details' },
+    };
+    view().setTeamOooMembers(['member']);
+    // With the overlay off, a card opened from the list counts as hidden.
+    view().setSourceVisibility(TEAM_OOO_SOURCE_ID, false);
+    view().selectEvent(event, document.createElement('button'), 'agenda');
+
+    view().setTeamOooMembers(['member', 'other-member']);
+    view().resetTeamOooMembers();
+    expect(view().selectedEvent()).toBe(event);
+
+    view().setTeamOooMembers(['other-member']);
+    expect(view().selectedEvent()).toBeUndefined();
   });
 
   it('lets a newer selection cancel the waiting row', () => {
@@ -169,7 +253,7 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     const onTimeout = vi.fn();
 
     focus().focusOccurrence(OCCURRENCE, onTimeout);
-    teamReset.fire();
+    teamReset.fire({ expired: false });
 
     expect(focus().pendingTarget()).toBeUndefined();
     vi.advanceTimersByTime(OCCURRENCE_FOCUS_TIMEOUT_MS);
@@ -624,5 +708,199 @@ describe('details opened on an event that was just moved', () => {
     view().refreshSelectedEventFromPage(page(movedInstance), true);
 
     expect(view().selectedEvent()).toBe(movedInstance);
+  });
+});
+
+// Exercise the real split entry captor with the same adapter the composer host uses.
+describe('pinned event entry restoration', () => {
+  const first = {
+    ...EVENT,
+    id: 'first',
+    eventId: 'first',
+    occurrenceKey: 'first-key',
+    start: '2026-11-19T10:00:00+00:00',
+    end: '2026-11-19T11:00:00+00:00',
+    allDay: false,
+    sourceCalendarIds: ['visible'],
+  };
+  const second = {
+    ...first,
+    id: 'second',
+    eventId: 'first',
+    occurrenceKey: 'second-key',
+  };
+  const range = {
+    start: new Date('2026-11-19T00:00:00+00:00'),
+    end: new Date('2026-11-20T00:00:00+00:00'),
+  };
+  const page = (...events: CalendarEvent[]) =>
+    new Map(events.map((event) => [event.id, event]));
+  let view!: ReturnType<typeof useCalendarView>;
+  let panels!: ReturnType<typeof createCalendarPanelState>;
+  const mount = () => {
+    render(() => (
+      <CalendarFocusContextProvider>
+        <CalendarViewContextProvider>
+          <Probe />
+        </CalendarViewContextProvider>
+      </CalendarFocusContextProvider>
+    ));
+  };
+  function Probe() {
+    view = useCalendarView();
+    const [pinnedOccurrence, setPinnedOccurrence] = useEntryState<
+      { eventId: string; occurrenceKey: string } | undefined
+    >('calendar.pinnedOccurrence', { default: undefined });
+    panels = createCalendarPanelState({
+      event: view.selectedEvent,
+      sessions: createCalendarComposerSession({
+        confirmDiscard: async () => true,
+      }),
+      open: async () => undefined,
+      pinnedOccurrence,
+      setPinnedOccurrence,
+      invalidatedOccurrence: view.invalidatedOccurrence,
+    });
+    return null;
+  }
+  const capture = () => {
+    entry.saved = Object.fromEntries(
+      [...entry.captors].map(([key, captor]) => [key, captor()])
+    );
+    cleanup();
+  };
+  beforeEach(() => {
+    entry.saved = {};
+    entry.captors.clear();
+    creates.creating.clear();
+    moves.moving.clear();
+  });
+  afterEach(() => cleanup());
+
+  it('restores an occurrence only after selection matches and then follows live selection', () => {
+    mount();
+    view.selectEvent(first, document.createElement('a'));
+    panels.setCardPinned(true);
+    expect(panels.leftPanelPinned()).toBe(true);
+    capture();
+    expect(entry.saved['calendar.pinnedOccurrence']).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'first-key',
+    });
+
+    mount();
+    expect(panels.leftPanelPinned()).toBe(false);
+    view.selectEvent(second, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(false);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'first-key',
+    });
+    view.closeEventDetails();
+    view.selectEvent(first, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(true);
+    view.selectEvent(second, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(true);
+    capture();
+    expect(entry.saved['calendar.pinnedOccurrence']).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'second-key',
+    });
+  });
+
+  it('keeps intent through non-authoritative closure and clears it when ready page data proves absence', () => {
+    entry.saved = {
+      'calendar.pinnedOccurrence': {
+        eventId: 'first',
+        occurrenceKey: 'first-key',
+      },
+    };
+    mount();
+    view.selectEvent(first, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), false);
+    expect(panels.leftPanelPinned()).toBe(true);
+    view.closeEventDetails();
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+    view.selectEvent(first, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), true, undefined, range);
+    expect(view.invalidatedOccurrence()).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'first-key',
+    });
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toBeUndefined();
+  });
+
+  it.each([
+    undefined,
+    {
+      start: new Date('2026-12-01T00:00:00+00:00'),
+      end: new Date('2026-12-02T00:00:00+00:00'),
+    },
+  ])(
+    'retains pin intent when a ready page cannot prove this occurrence is missing: %s',
+    (otherRange) => {
+      entry.saved = {
+        'calendar.pinnedOccurrence': {
+          eventId: 'first',
+          occurrenceKey: 'first-key',
+        },
+      };
+      mount();
+      view.selectEvent(first, document.createElement('a'));
+      view.refreshSelectedEventFromPage(page(), true, undefined, otherRange);
+      expect(view.invalidatedOccurrence()).toBeUndefined();
+      expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+        entry.saved['calendar.pinnedOccurrence']
+      );
+    }
+  );
+
+  it('keeps the restored occurrence when a different selection disappears or an agenda row closes', () => {
+    entry.saved = {
+      'calendar.pinnedOccurrence': {
+        eventId: 'first',
+        occurrenceKey: 'first-key',
+      },
+    };
+    mount();
+    view.selectEvent(second, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), true, undefined, range);
+    expect(view.invalidatedOccurrence()).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'second-key',
+    });
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+    view.selectEvent(first, document.createElement('button'), 'agenda');
+    view.refreshSelectedEventFromPage(page(), true);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+  });
+  it('does not invalidate intent for team projection shortcuts or explicit unpin followed by selection', () => {
+    entry.saved = {
+      'calendar.pinnedOccurrence': {
+        eventId: 'first',
+        occurrenceKey: 'first-key',
+      },
+    };
+    mount();
+    const projected = {
+      ...first,
+      teamProjection: { ownerId: 'one', kind: 'details' as const },
+    };
+    view.selectEvent(projected, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), true, undefined, range);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+    view.selectEvent(first, document.createElement('a'));
+    panels.setCardPinned(false);
+    view.selectEvent(second, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(false);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toBeUndefined();
   });
 });

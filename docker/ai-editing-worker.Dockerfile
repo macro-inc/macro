@@ -5,7 +5,7 @@ RUN npm install -g bun
 
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
-WORKDIR /app/services/ai-editing-worker
+WORKDIR /app/services/ai_editing_service
 EXPOSE 8933
 
 CMD ["sh", "-c", "\

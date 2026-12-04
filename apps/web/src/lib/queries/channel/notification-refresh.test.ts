@@ -1,4 +1,6 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import { type Client, CombinedError, gql } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,6 +73,38 @@ const deletion = (
   graphqlTypeName,
 });
 const tick = () => vi.advanceTimersByTimeAsync(100);
+type FakeSpan = {
+  attrs: Record<string, unknown>;
+  error: ReturnType<typeof vi.fn>;
+  end: ReturnType<typeof vi.fn>;
+  run: ReturnType<typeof vi.fn>;
+};
+/** Each `channel_list.read_again` span opened from here on; others are real. */
+function fakeReadAgainSpans(): FakeSpan[] {
+  const spans: FakeSpan[] = [];
+  const span = Telemetry.span.bind(Telemetry) as (
+    ...args: unknown[]
+  ) => unknown;
+  vi.spyOn(Telemetry, 'span').mockImplementation(((
+    name: string,
+    ...rest: unknown[]
+  ) => {
+    if (name !== 'channel_list.read_again') return span(name, ...rest);
+    const attrs: Record<string, unknown> = {};
+    const fake = {
+      attrs,
+      setAttr: (key: string, value: unknown) => {
+        attrs[key] = value;
+      },
+      error: vi.fn(),
+      end: vi.fn(),
+      run: vi.fn(<T>(work: () => T) => work()),
+    };
+    spans.push(fake);
+    return fake;
+  }) as typeof Telemetry.span);
+  return spans;
+}
 function deferred() {
   let resolve!: (result: {}) => void;
   const promise = new Promise<{}>((done) => {
@@ -80,6 +114,53 @@ function deferred() {
 }
 
 describe('shared channel notification refresh', () => {
+  it.each([false, true])(
+    'retains the recovery trace through a delegated read retry (newer trace: %s)',
+    async (newerTrace) => {
+      const f = setup();
+      f.register();
+      const pending = Promise.withResolvers<{ error: CombinedError }>();
+      f.request.mockReturnValueOnce(pending.promise);
+      f.queue.onPatch(patch(), false);
+      const parents: string[] = [];
+      const parent = (name: string) => ({
+        run<T>(work: () => T): T {
+          parents.push(name);
+          return work();
+        },
+      });
+      const trace = parent('admission');
+      expect(
+        delegateChannelNotificationRefresh(f.client, descriptor(), trace)
+      ).toBe(true);
+      await tick();
+      const originalRead =
+        f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      originalRead?.run(() => {});
+      originalRead?.run(() => {});
+      expect(parents).toEqual(['admission']);
+
+      const retryTrace = newerTrace ? parent('newer') : trace;
+      if (newerTrace)
+        expect(
+          delegateChannelNotificationRefresh(f.client, descriptor(), retryTrace)
+        ).toBe(true);
+      pending.resolve({
+        error: new CombinedError({ networkError: new Error('offline') }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(f.query).toHaveBeenCalledTimes(2);
+      const retryRead = f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      retryRead?.run(() => {});
+      retryRead?.run(() => {});
+      expect(parents).toEqual([
+        'admission',
+        newerTrace ? 'newer' : 'admission',
+      ]);
+    }
+  );
+
   it('shares one operation across readers and batches websocket + committed mutations', async () => {
     const f = setup();
     f.register();
@@ -422,6 +503,153 @@ describe('shared channel notification refresh', () => {
     await tick();
     await refresh;
     expect(f.query).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a query again in its turn and answers when that read lands', async () => {
+    const f = setup();
+    f.register();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    await expect(landed).resolves.toBe(true);
+    await expect(
+      f.queue.readAgain(descriptor('unregistered'), Date.now())
+    ).resolves.toBe(false);
+  });
+
+  it('holds a read again while hidden, unlike an explicit refresh', async () => {
+    const f = setup();
+    f.register();
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(true);
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await tick();
+    expect(f.query).not.toHaveBeenCalled();
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(false);
+    globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    await expect(landed).resolves.toBe(true);
+  });
+
+  it('keeps the background retry delay for a read again', async () => {
+    const f = setup();
+    f.register();
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    f.queue.onPatch(patch(), false);
+    await tick();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await expect(landed).resolves.toBe(true);
+  });
+
+  it('keeps a read again waiting through a failure that can recover', async () => {
+    const f = setup();
+    f.register();
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    const answer = vi.fn();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    const answered = (async () => answer(await landed))();
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    expect(answer).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await answered;
+    expect(answer).toHaveBeenCalledWith(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+  });
+
+  it('records each attempt of a read again on its own span, and live updates on none', async () => {
+    const f = setup();
+    f.register();
+    const spans = fakeReadAgainSpans();
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    // Waiting while hidden opens no span: one opens as an attempt sends.
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(true);
+    const landed = f.queue.readAgain(descriptor(), Date.now() - 45_000);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(spans).toHaveLength(0);
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(false);
+    globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    await tick();
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(landed).resolves.toBe(true);
+    f.queue.onPatch(patch(), false);
+    await tick();
+
+    // The first attempt sends 100 ms (the queue's least delay) after the tab
+    // shows; the retry, 1 s after it fails.
+    expect(spans.map((entry) => entry.attrs)).toEqual([
+      {
+        'channel_list.queued_ms': 5100,
+        'channel_list.missed_ms': 50_100,
+        'channel_list.read_attempt': 1,
+        'channel_list.read_outcome': 'retrying',
+      },
+      {
+        'channel_list.queued_ms': 6100,
+        'channel_list.missed_ms': 51_100,
+        'channel_list.read_attempt': 2,
+        'channel_list.read_outcome': 'landed',
+      },
+    ]);
+    expect(spans.map((entry) => entry.end.mock.calls.length)).toEqual([1, 1]);
+    // A fixed message: an error's own text can carry the request's URL.
+    expect(spans[0]?.error.mock.calls).toEqual([
+      ['Channel list read again failed'],
+    ]);
+    expect(spans[1]?.error).not.toHaveBeenCalled();
+    // Each attempt's request runs in its span once; a re-sent operation would
+    // join no ended trace. The live update's read names no trace.
+    const contexts = f.query.mock.calls.map(([, , context]) => context);
+    for (const [index, context] of contexts.slice(0, 2).entries()) {
+      const trace: TraceContext | undefined =
+        context?.[TRACE_PARENT_CONTEXT_KEY];
+      trace?.run(() => 'sent');
+      trace?.run(() => 're-sent');
+      expect(spans[index]?.run).toHaveBeenCalledOnce();
+    }
+    expect(contexts[2]).toEqual({ requestPolicy: 'network-only' });
+  });
+
+  it("counts a read again's attempts from when it was asked for", async () => {
+    const f = setup();
+    f.register();
+    const spans = fakeReadAgainSpans();
+    // A live update's read fails, and a read again asked for during its
+    // backoff waits for the retry: that retry is the read again's first try.
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    f.queue.onPatch(patch(), false);
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(landed).resolves.toBe(true);
+    expect(
+      spans.map((entry) => entry.attrs['channel_list.read_attempt'])
+    ).toEqual([1]);
+  });
+
+  it('answers that a read again did not land when its reader closes first', async () => {
+    const f = setup();
+    const { dispose } = f.register();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    dispose();
+    await expect(landed).resolves.toBe(false);
+    await tick();
+    expect(f.query).not.toHaveBeenCalled();
   });
 
   it('unregisters duplicate views independently and cancels the last pending job', async () => {

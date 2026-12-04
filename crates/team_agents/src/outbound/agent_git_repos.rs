@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
+use agent_git::domain::profile::ProfileChange;
 use agent_git::domain::template::PersonaSeed as RepoSeed;
 use agent_git::domain::voice::VoiceConfig;
 use macro_service_urls::AgentGitServiceUrl;
@@ -10,7 +11,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentRepo, PersonaSeed, TeamAgentError, VoiceModel};
+use crate::domain::models::{AgentRepo, PersonaSeed, RepoToken, TeamAgentError, VoiceModel};
 use crate::domain::ports::AgentRepos;
 
 #[cfg(test)]
@@ -112,6 +113,34 @@ impl AgentRepos for AgentGitRepos {
         })
     }
 
+    // No `err`: the invite's `team_agents.invite.repo_seed` records the
+    // outcome, with its `warn!`, and the client's span the error.
+    #[tracing::instrument(name = "team_agents.repo.seed", skip_all)]
+    async fn seed(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        seed: &PersonaSeed,
+    ) -> Result<(), TeamAgentError> {
+        // agent_git's recovery path: it inserts a missing repo under this
+        // token and never replaces an existing one's. The token is thrown
+        // away; enrollment's create issues the one the agent uses. A repo
+        // enrollment already made refuses it as a token mismatch, which the
+        // caller logs like any other failed seed.
+        self.client
+            .ensure_repo(
+                agent.clone().into_owned(),
+                team_id,
+                repo_seed(seed),
+                &RepoToken::generate(),
+            )
+            .await
+            .map_err(|error| {
+                TeamAgentError::RepoUnavailable(rootcause::Report::new(error).into_dynamic())
+            })?;
+        Ok(())
+    }
+
     #[tracing::instrument(name = "team_agents.repo.delete", skip_all, err)]
     async fn delete(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.client.delete_repo(agent).await.map_err(|error| {
@@ -150,5 +179,28 @@ impl AgentRepos for AgentGitRepos {
             .map_err(|error| {
                 TeamAgentError::VoiceUnavailable(rootcause::Report::new(error).into_dynamic())
             })
+    }
+
+    #[tracing::instrument(name = "team_agents.repo.set_profile", skip_all, fields(repo_exists = tracing::field::Empty), err)]
+    async fn set_profile(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        name: Option<&str>,
+        job_description: Option<&str>,
+    ) -> Result<(), TeamAgentError> {
+        let change = ProfileChange {
+            name: name.map(str::to_owned),
+            job_description: job_description.map(str::to_owned),
+        };
+        let exists = self
+            .client
+            .set_profile(agent, team_id, change)
+            .await
+            .map_err(|error| {
+                TeamAgentError::RepoUnavailable(rootcause::Report::new(error).into_dynamic())
+            })?;
+        tracing::Span::current().record("repo_exists", exists);
+        Ok(())
     }
 }

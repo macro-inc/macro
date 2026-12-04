@@ -18,6 +18,13 @@ use std::sync::Arc;
 #[cfg(test)]
 mod test;
 
+/// An import review can be approved only when its plan is ready and still
+/// held by that review: never while it is being planned, and never a plan
+/// made again under another review.
+fn plan_approvable(report: &NotionImportReport, review: uuid::Uuid) -> bool {
+    report.review_id == Some(review) && report.status == Some(RunStatus::Ready)
+}
+
 /// The source of an import review's one draft, fixed at presentation.
 fn import_source(
     record: &ReviewRecord,
@@ -83,6 +90,14 @@ fn start_error(
             CodeModeError::NotApprovable(format!(
                 "The import was not started: {}.",
                 refusal.describe(source)
+            ))
+        }
+        // Refused before anything about the plan changed: the import is not
+        // rolled out to this user. The item goes back to pending.
+        import::domain::ports::ImportError::NotRolledOut(source) => {
+            CodeModeError::NotApprovable(format!(
+                "The import was not started: the {label} import is in early access and not turned on for this account yet. Nothing was imported; tell the user plainly and do not retry.",
+                label = source.label()
             ))
         }
         // Failed before anything about the plan changed: approving again is
@@ -157,7 +172,7 @@ where
         let report = self
             .import_report(account_holder, import_source(record)?)
             .await?;
-        Ok(report.review_id == Some(record.id.0) && report.status == Some(RunStatus::Ready))
+        Ok(plan_approvable(&report, record.id.0))
     }
     async fn released(
         &self,
@@ -229,6 +244,7 @@ where
                 record.id.0,
                 NotionWriteChoices {
                     excluded: draft.excluded.clone(),
+                    copy_skipped: draft.copy_skipped.clone(),
                     shared: draft.shared.clone(),
                     personal: draft.personal.clone(),
                 },

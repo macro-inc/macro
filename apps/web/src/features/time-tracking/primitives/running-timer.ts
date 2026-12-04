@@ -14,17 +14,19 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
 } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
 import { elapsedSeconds, serverOffset } from '../core/timer-clock';
+import type { TimerListsHost } from '../queries/planned-sessions';
 import { refreshOnTimeTrackingChanges } from '../queries/time-tracking-changes';
 import {
   createRunningTimerQuery,
   discardTimer,
+  type ReplacedSession,
   type RunningTimer,
   readRunningTimer,
+  refusesStartSession,
   startTimer,
   stopTimer,
 } from '../queries/timer';
@@ -34,6 +36,8 @@ export type RunningTimerDependencies = {
   client: Accessor<Client>;
   /** Whether time tracking is on for this person. */
   enabled: Accessor<boolean>;
+  /** The cache whose planned and logged lists a stop's reply edits. */
+  host?: Accessor<TimerListsHost | undefined>;
 };
 
 const OFFLINE = {
@@ -49,7 +53,13 @@ const BUSY = {
 } as const;
 
 /** `id` names the timer before the reply does, for a caller that must know it. */
-type StartArgs = { id?: string; taskId: string; startedAt?: string };
+type StartArgs = {
+  id?: string;
+  taskId: string;
+  startedAt?: string;
+  plannedSessionId?: string;
+  restoreSession?: ReplacedSession;
+};
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
 
 /** The timer writes, for use inside one exclusive change. */
@@ -82,20 +92,25 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     return deviceLooksOffline();
   };
 
-  const [offset, setOffset] = createSignal(0);
-  createEffect(
-    on([query.serverNow, query.fresh], ([serverNow, fresh]) => {
-      if (serverNow && fresh) setOffset(serverOffset(serverNow, Date.now()));
-    })
-  );
+  const offset = () => {
+    const reading = query.serverClock();
+    return reading ? serverOffset(reading.serverNow, reading.readAt) : 0;
+  };
 
   const timerId = createMemo(() => query.timer()?.id);
   const [deviceNow, setDeviceNow] = createSignal(Date.now());
   createEffect(() => {
     if (!timerId()) return;
-    setDeviceNow(Date.now());
-    const tick = setInterval(() => setDeviceNow(Date.now()), 1000);
-    onCleanup(() => clearInterval(tick));
+    const redraw = () => setDeviceNow(Date.now());
+    redraw();
+    // A hidden page's interval runs late, so the count catches up the moment
+    // the page shows again rather than at its next tick.
+    const tick = setInterval(redraw, 1000);
+    document.addEventListener('visibilitychange', redraw);
+    onCleanup(() => {
+      clearInterval(tick);
+      document.removeEventListener('visibilitychange', redraw);
+    });
   });
   // The tick only makes a running count redraw; with no timer running the
   // device clock is still read fresh, so a stop time chosen then is current.
@@ -133,17 +148,30 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     return ok({ kind: 'committed', data: undefined });
   }
 
+  const writes = () => ({
+    client: dependencies.client(),
+    host: dependencies.host?.(),
+  });
+
   const ops: TimerOps = {
     start: async (args) => {
       const id = args.id ?? uuidv7();
-      return settle(
-        await startTimer({ ...args, id }, { client: dependencies.client() }),
-        (timer) => timer?.id === id
-      );
+      const timerWrites = writes();
+      const started = await startTimer({ ...args, id }, timerWrites);
+      // Without a session it can use, start the task's timer on its own.
+      const result =
+        args.plannedSessionId &&
+        refusesStartSession(started, 'plannedSessionId')
+          ? await startTimer(
+              { ...args, id, plannedSessionId: undefined },
+              timerWrites
+            )
+          : started;
+      return settle(result, (timer) => timer?.id === id);
     },
     stop: async (args) =>
       settle(
-        await stopTimer(args, { client: dependencies.client() }),
+        await stopTimer(args, writes()),
         (timer) => timer?.id !== args.timerId
       ),
     discard: async (timerId) =>
@@ -178,7 +206,11 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     },
     /** The server's current time, as this device best knows it, in ms. */
     now,
-    pending: query.pending,
+    /**
+     * The server has not answered this page's read of the running timer, so
+     * a cached copy can still miss a timer started elsewhere.
+     */
+    pending: () => !query.answered(),
     /** A timer write is in flight. */
     busy,
     /** Timer writes need a connection. */

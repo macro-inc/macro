@@ -54,6 +54,14 @@ visitor's local day, across host dates and daylight-saving boundaries. Requests
 without `timeZone` retain schedule-date semantics for existing clients and host
 administration. The booking's own reservation and calendar event remain excluded.
 
+Book and reschedule requests may carry `language`, the interface language of the
+booking page; a tag this build doesn't know reads as none. The booking keeps the
+latest one, and the calendar event's "Manage this booking" line is written in it
+(English when there is none). A guest reschedule rewrites only that line's label,
+in the same calendar update as the new time, so the guest gets one updated
+invitation; a line the host removed or reworded is left alone. Host
+administration keeps the booking's language.
+
 Booking queries accept a half-open `from`/`to` range of start times, up to 733 days
 (room for two full comparison years across daylight-saving changes). They return the
 complete range or a clear error when more than 5,000 records match. The management UI starts with a 61-day range and exposes date controls so large profiles can narrow it; round-robin balancing uses aggregate host counts and is independent of this list limit. Insights must not
@@ -73,13 +81,18 @@ can be counted as completed, but this alone is not evidence of attendance.
   checks client validation and request races/retries.
 - `/src/features/scheduling/browser-test/index.html` on the Vite dev server mounts
   the real scheduling components with injected sample data. It never sends invitations
-  or writes hosted data; it is separate from production routes.
+  or writes hosted data; it is separate from production routes. Its Playwright suite
+  (`src/features/scheduling/browser-test/playwright.config.ts`) checks a booking whose
+  answer is lost and a receipt still processing.
 
 ## Operational behavior
 
-A booking holds its host reservations before calling the provider. An uncertain
-provider write leaves the booking `failed` (or `processing` after a process crash),
-with reservations retained to avoid duplicate meetings. Durable operation intents, stable
+A booking holds its host reservations before calling the provider. The HTTP routes
+that book, approve, cancel, reschedule or change a booking run it on its own task, so
+a caller that hangs up mid-request (a dropped connection, a closed tab) still leaves
+it finished and saved within seconds; a retry of the same request returns it. An
+uncertain provider write leaves the booking `failed` (or `processing` after a process
+crash), with reservations retained to avoid duplicate meetings. Durable operation intents, stable
 provider creation IDs, pinned calendars, and version-fenced retries recover these states after
 five minutes. The calendar-service worker runs every 15 seconds and failures back off to an hour.
 A refusal decided before anything reaches the provider (no writable calendar, a read-only calendar,

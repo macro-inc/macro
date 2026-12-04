@@ -45,15 +45,19 @@ mod linux_notification;
 mod logging;
 #[cfg(target_os = "macos")]
 mod macos_notification_permission;
+mod notification_activation;
 #[cfg(feature = "cef")]
 pub mod screen_capture;
 mod share_target;
 mod staged_upload;
+mod sync_stream;
 #[cfg(test)]
 mod test;
 mod whatsapp_passkey;
 #[cfg(desktop)]
 mod window_state;
+#[cfg(target_os = "windows")]
+mod windows_notification;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AppEnvironment {
@@ -217,6 +221,10 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
 
     registry.init();
 
+    // Before the single-instance plugin hands this launch to a running Macro.
+    #[cfg(target_os = "windows")]
+    windows_notification::allow_activated_instance_to_take_foreground();
+
     // UIKit must be queried on the main thread, and `run()` is called straight
     // from `main()` (`ffi::start_app()` on iOS), so this is it. The idiom never
     // changes at runtime, so a one-shot snapshot is enough.
@@ -278,7 +286,19 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 tracing::debug!("single instance callback with argv: {argv:?}");
                 desktop::main_window::reveal(app);
             }))
-            .plugin(window_state::plugin());
+            .plugin(window_state::plugin())
+            // Paths of files dropped on a window, for uploads from disk.
+            .manage(desktop::upload_files::DesktopUploadFiles::default())
+            .on_window_event(|window, event| {
+                if let tauri::WindowEvent::DragDrop(event) = event {
+                    desktop::upload_files::record_drag_drop(window.app_handle(), event);
+                }
+            })
+            .on_webview_event(|webview, event| {
+                if let tauri::WebviewEvent::DragDrop(event) = event {
+                    desktop::upload_files::record_drag_drop(webview.app_handle(), event);
+                }
+            });
     }
 
     #[cfg(target_os = "linux")]
@@ -297,6 +317,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
     #[cfg(target_os = "ios")]
     {
         builder = builder
+            .plugin(tauri_plugin_app_review::init())
             .plugin(tauri_plugin_auth::init())
             .plugin(tauri_plugin_virtual_keyboard::init())
             .plugin(tauri_plugin_edit_menu::init())
@@ -414,6 +435,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         .manage(DeepLinkDelivery::default())
         .manage(graphql_cache_plugin::CacheState::default())
         .manage(IsIpad(is_ipad_device))
+        .manage(staged_upload::ActiveUploads::default())
         .invoke_handler(tauri::generate_handler![
             whatsapp_passkey::whatsapp_passkey_authenticate,
             desktop_update::get_native_update_status,
@@ -421,6 +443,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             desktop_update::take_native_update_reports,
             diagnostics::read_desktop_diagnostics,
             diagnostics::record_frontend_diagnostic,
+            diagnostics::sample_desktop_memory,
             #[cfg(desktop)]
             crash_reports::take_native_crash_reports,
             #[cfg(desktop)]
@@ -436,6 +459,8 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             macos_notification_permission::request_macos_notification_permission,
             #[cfg(target_os = "macos")]
             macos_notification_permission::send_macos_notification,
+            #[cfg(target_os = "windows")]
+            windows_notification::send_windows_notification,
             #[cfg(feature = "cef")]
             screen_capture::list_screen_capture_sources,
             #[cfg(feature = "cef")]
@@ -461,6 +486,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_contact_snapshot,
             graphql_cache_plugin::commands::graphql_cache_contact_reconcile,
             graphql_cache_plugin::commands::graphql_cache_entity_filter,
+            graphql_cache_plugin::commands::graphql_cache_entity_filter_rows,
             graphql_cache_plugin::commands::graphql_cache_entity_filter_resume,
             graphql_cache_plugin::commands::graphql_cache_calendar_range,
             graphql_cache_plugin::commands::graphql_cache_calendar_commit,
@@ -483,6 +509,10 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_delete_records,
             graphql_cache_plugin::commands::graphql_cache_teardown,
             graphql_cache_plugin::commands::graphql_cache_clear,
+            graphql_cache_plugin::commands::graphql_cache_sync_start,
+            graphql_cache_plugin::commands::graphql_cache_sync_stop,
+            graphql_cache_plugin::commands::graphql_cache_sync_fence,
+            graphql_cache_plugin::commands::graphql_cache_sync_lanes,
             macro_bundle_updater_plugin::inbound::plugin::grant_bundle_update,
             macro_bundle_updater_plugin::inbound::plugin::perform_update,
             macro_bundle_updater_plugin::inbound::plugin::ack_bundle_update_reload,
@@ -499,6 +529,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             read_shared_file_text,
             flush_launch_deep_link,
             staged_upload::upload_staged_file_to_presigned_url,
+            staged_upload::cancel_staged_upload,
             #[cfg(desktop)]
             desktop::macrod::macrod_support,
             #[cfg(desktop)]
@@ -513,6 +544,14 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             desktop::macrod::macrod_status,
             #[cfg(desktop)]
             desktop::pasteboard::stage_desktop_pasteboard_files,
+            #[cfg(desktop)]
+            desktop::upload_files::desktop_upload_support,
+            #[cfg(desktop)]
+            desktop::upload_files::stage_desktop_upload_file,
+            #[cfg(desktop)]
+            desktop::upload_files::hash_desktop_upload_file,
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            desktop::upload_files::pick_desktop_upload_files,
         ])
         .setup(move |app| {
             #[cfg(desktop)]
@@ -540,6 +579,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             }
 
             app.chain(attach_deep_link_handler);
+            install_cache_sync_opener(app.handle());
             cleanup_stale_staged_files(&app.handle());
             #[cfg(desktop)]
             {
@@ -628,7 +668,19 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             if let Some(state) = app_handle.try_state::<diagnostics::Diagnostics>() {
                 state.record_native_event(diagnostics::events::NativeEvent::Background);
             }
+            // A suspended app stops its cache sync; the next run resumes from
+            // the last written page.
+            if let Some(state) = app_handle.try_state::<graphql_cache_plugin::CacheState>() {
+                state.stop_sync();
+            }
         }
+        // A window coming to the front checks for a native update the
+        // six-hourly timer may have missed while the computer slept.
+        #[cfg(desktop)]
+        RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => desktop_update::on_focus(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);
@@ -652,6 +704,21 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         }
         _ => {}
     });
+}
+
+/// Gives the native cache its sync stream opener: clients on the HTTP
+/// plugin's cookie jar. Plugins are initialized before setup, so the jar exists.
+fn install_cache_sync_opener<R: Runtime>(handle: &AppHandle<R>) {
+    let (Some(http), Some(cache)) = (
+        handle.try_state::<tauri_plugin_http::Http>(),
+        handle.try_state::<graphql_cache_plugin::CacheState>(),
+    ) else {
+        tracing::error!("graphql cache sync opener needs the HTTP plugin and cache state");
+        return;
+    };
+    cache.install_sync_opener(std::sync::Arc::new(sync_stream::CookieSyncOpener::new(
+        http.cookies_jar.clone(),
+    )));
 }
 
 /// fn to merge the headers from the http cookie store into the initial
@@ -767,8 +834,13 @@ fn emit_navigate_for_deep_link(url: Url, handle: &AppHandle) -> Result<(), Repor
     };
     // we send a navigate event instead of calling navigate directly
     // because navigate performs a full browser navigation
+    handle.emit("navigate", payload)?;
 
-    Ok(handle.emit("navigate", payload)?)
+    // A clicked desktop notification, which the Windows smoke check looks for.
+    if let Some(notification_id) = notification_activation::notification_id(&macro_scheme.0) {
+        tracing::info!(%notification_id, "Opening notification");
+    }
+    Ok(())
 }
 
 fn deliver_deep_link(url: Url, handle: &AppHandle) {

@@ -8,7 +8,15 @@ import {
 import { match } from 'ts-pattern';
 
 /** Sources reviewed as a whole workspace, each with its own report. */
-export type WorkspaceSource = 'notion' | 'linear' | 'jira' | 'hubspot';
+export type WorkspaceSource =
+  | 'notion'
+  | 'linear'
+  | 'jira'
+  | 'hubspot'
+  | 'attio'
+  | 'asana'
+  | 'clickup'
+  | 'google_drive';
 
 /** Where one import job stands, as the tray shows it. */
 export type ImportJobPhase =
@@ -18,11 +26,19 @@ export type ImportJobPhase =
   | { kind: 'choosingChannels' }
   | { kind: 'importing'; done: number; total: number }
   | { kind: 'importingChannels'; channels: number }
-  /** `partial` when some objects could not be imported. */
-  | { kind: 'completed'; partial: boolean }
+  | { kind: 'completed'; outcome: CompletedOutcome }
   /** `errorKind` says why, when the server recorded it. */
   | { kind: 'failed'; errorKind: RunErrorKind | null }
   | { kind: 'cancelled' };
+
+/**
+ * What a finished run wrote: everything, nothing, or some of it with
+ * `problems` objects it could not import (`null` until its report says).
+ */
+export type CompletedOutcome =
+  | { kind: 'all' }
+  | { kind: 'nothing' }
+  | { kind: 'some'; problems: number | null };
 
 /** How long a run waiting on the owner (a plan to approve) stays listed. */
 export const RECENT_MS = 60 * 60 * 1000;
@@ -60,7 +76,11 @@ export function isWorkspaceSource(
     source === 'notion' ||
     source === 'linear' ||
     source === 'jira' ||
-    source === 'hubspot'
+    source === 'hubspot' ||
+    source === 'attio' ||
+    source === 'asana' ||
+    source === 'clickup' ||
+    source === 'google_drive'
   );
 }
 
@@ -155,7 +175,7 @@ export function importJobPhase(
     })
     .with('completed', () => ({
       kind: 'completed',
-      partial: Boolean(run.error),
+      outcome: completedOutcome(run, report),
     }))
     .with('failed', () => ({
       kind: 'failed',
@@ -163,6 +183,23 @@ export function importJobPhase(
     }))
     .with('dismissed', () => ({ kind: 'cancelled' }))
     .exhaustive();
+}
+
+/**
+ * The report lists at most this many failures (`REPORT_LIST_LIMIT` in the
+ * import crate), so a full list may stand for more.
+ */
+const LISTED_FAILURES_LIMIT = 50;
+
+function completedOutcome(
+  run: ImportRun,
+  report: NotionImportReport | undefined
+): CompletedOutcome {
+  const listed = report?.failures?.length ?? 0;
+  if (!run.error && listed === 0) return { kind: 'all' };
+  if (report?.imported === 0) return { kind: 'nothing' };
+  const counted = listed > 0 && listed < LISTED_FAILURES_LIMIT;
+  return { kind: 'some', problems: counted ? listed : null };
 }
 
 /** Completed fraction for a determinate phase, or null when unmeasured. */

@@ -121,11 +121,13 @@ pub(crate) fn routine_claims(
 /// object-safe, so the adapter holds it as `Arc<dyn OwnerTimeZones>`.
 #[async_trait::async_trait]
 pub trait OwnerTimeZones: Send + Sync + 'static {
-    /// The IANA zone of `owner`'s primary calendar, when they have one.
+    /// `owner`'s IANA zone: their calendar settings' default, else their
+    /// primary calendar's, when either names one.
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String>;
 }
 
-/// Owners' zones from their primary calendars.
+/// Owners' zones from the calendar's resolver: their setting, else their
+/// primary calendar's.
 pub struct CalendarTimeZones<Calendars>(pub Arc<Calendars>);
 
 #[async_trait::async_trait]
@@ -135,11 +137,12 @@ where
 {
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String> {
         self.0
-            .primary_time_zone(owner.as_ref())
+            .time_zone(owner.as_ref())
             .await
             .inspect_err(|error| tracing::warn!(?error, "owner's calendar zone unavailable"))
             .ok()
             .flatten()
+            .map(|zone| zone.time_zone.name().to_owned())
     }
 }
 
@@ -230,7 +233,8 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             Ok(diagnostics) => diagnostics,
             Err(CheckError::InvalidSource) => {
                 return Ok(vec![StepProblems {
-                    index: 0,
+                    sub_routine: files[0].sub_routine.clone(),
+                    index: files[0].index,
                     title: files[0].title.clone(),
                     problems: vec![
                         "A code step is empty or larger than the 64 KiB limit.".to_owned(),
@@ -252,16 +256,20 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 .as_deref()
                 .and_then(|name| files.iter().find(|file| file.name == name))
                 .unwrap_or(&files[0]);
-            match failing.iter_mut().find(|step| step.index == file.index) {
+            match failing
+                .iter_mut()
+                .find(|step| step.sub_routine == file.sub_routine && step.index == file.index)
+            {
                 Some(step) => step.problems.push(diagnostic.message),
                 None => failing.push(StepProblems {
+                    sub_routine: file.sub_routine.clone(),
                     index: file.index,
                     title: file.title.clone(),
                     problems: vec![diagnostic.message],
                 }),
             }
         }
-        failing.sort_by_key(|step| step.index);
+        failing.sort_by(|a, b| (&a.sub_routine, a.index).cmp(&(&b.sub_routine, b.index)));
         Ok(failing)
     }
 

@@ -13,6 +13,7 @@ import {
   type CachePush,
   type CacheRequest,
   type CacheResponse,
+  CHANNEL_LIST_ROW_NAME,
   isCachePush,
   isCacheResponse,
   isCacheRevision,
@@ -29,6 +30,7 @@ import {
   isValidChannelTimelineArgs,
   isValidChannelTimelineEvictArgs,
   isValidNormalizedRecordKey,
+  isValidSyncStartArgs,
   isWorkerMessage,
   MAX_MAIL_THROUGH_ROWS,
   MAX_RECONCILIATION_BASELINE,
@@ -51,7 +53,7 @@ function isPeopleTraceparent(value: unknown): boolean {
 }
 
 /** Version of the topology envelope and routed cache RPC surface. */
-export const CACHE_COORDINATOR_PROTOCOL_VERSION = 18 as const;
+export const CACHE_COORDINATOR_PROTOCOL_VERSION = 19 as const;
 /**
  * Startup phases in order. The engine may touch storage only in
  * `opening-database`, which begins once it holds the database owner lock. It
@@ -886,8 +888,12 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           ? request.mail.through
           : undefined;
       return (
-        hasOnlyKeys(value, ['id', 'kind', 'request']) &&
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'priority']) &&
         isRecord(request) &&
+        // A live query registers a view, so it never runs ahead of the fences.
+        (value.priority === undefined ||
+          (value.priority === 'typed-search' &&
+            request.liveQuery === undefined)) &&
         hasOnlyKeys(request, [
           'filters',
           'sortMethod',
@@ -915,6 +921,7 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
               'fragmentName',
               'since',
               'release',
+              'row',
             ]) &&
             typeof request.liveQuery.id === 'string' &&
             request.liveQuery.id.length > 0 &&
@@ -927,6 +934,8 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
               isCacheRevision(request.liveQuery.since)) &&
             (request.liveQuery.release === undefined ||
               typeof request.liveQuery.release === 'boolean') &&
+            (request.liveQuery.row === undefined ||
+              request.liveQuery.row === CHANNEL_LIST_ROW_NAME) &&
             request.mail === undefined &&
             request.baseline !== undefined)) &&
         (request.mail === undefined ||
@@ -1013,11 +1022,23 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
       return hasOnlyKeys(value, ['id', 'kind', 'opId']) && isString(value.opId);
     case 'invalidate':
     case 'delete-records':
+    case 'sync-fence':
       return (
         hasOnlyKeys(value, ['id', 'kind', 'keys']) && isStringArray(value.keys)
       );
     case 'clear':
+    case 'sync-lanes':
       return hasOnlyKeys(value, ['id', 'kind']);
+    case 'sync-stop':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'run']) &&
+        isOptionalPositiveInteger(value.run)
+      );
+    case 'sync-start':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'args']) &&
+        isValidSyncStartArgs(value.args)
+      );
     default:
       return false;
   }
@@ -1695,7 +1716,7 @@ export function tabIdFromLivenessLockName(
 export const CACHE_STORAGE_VERSION = {
   schemaCompatibilityEpoch: 4,
   formatVersion: 4,
-  storageSchemaVersion: 14,
+  storageSchemaVersion: 15,
 } as const;
 
 /**

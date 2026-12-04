@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::domain::model::{ListedSessions, PermissionPolicyConfig, RuntimeAccessFacts};
 use agent_client_protocol::schema::v1::SessionId;
+use agent_runtime_protocol::domain::credential::PresentedCredential;
 use agent_session::domain::connection::RuntimeAttachment;
 use agent_session::domain::model::{AgentMcpServers, AgentSessionId, SandboxSize};
 use agent_session::domain::ports::AgentConnector;
@@ -172,6 +173,10 @@ pub struct RuntimeAccepts {
     /// `ToRuntimeMessage::ApplyAgent`: without it the runtime can't run an
     /// agent teammate.
     pub apply_agent: bool,
+    /// Its image keeps the browser network's key from the agent: without
+    /// it, `ApplyAgent` goes without the key, and the computer's browser
+    /// browses directly.
+    pub browser_network_key: bool,
 }
 
 /// A harness and one of its runtime connections.
@@ -418,6 +423,21 @@ pub trait RuntimeConnections: Send + Sync + 'static {
         bot: BotId,
         session: AgentSessionId,
     ) -> impl Future<Output = Option<RuntimeAttachment<Self::Connector>>> + Send;
+
+    /// The Macro credential the agent `bot`'s runtime runs for the ACP session
+    /// `session` was launched with, while that agent still runs.
+    ///
+    /// Asked before binding a session that has run on the runtime before, so a
+    /// running agent keeps the credential it holds. `None` when the bot has no
+    /// connection here, the runtime does not answer this, no agent runs, or the
+    /// runtime does not answer in time; the caller then provisions a fresh
+    /// credential. Never log or record what this returns. Required, so a
+    /// wrapper never drops the question by falling back to a default.
+    fn session_credential(
+        &self,
+        bot: BotId,
+        session: &SessionId,
+    ) -> impl Future<Output = Option<PresentedCredential>> + Send;
 
     /// The harness a bot's sessions currently bind to, without attaching
     /// anything. `None` for an unbound bot. Same resolution as [`bind`], for

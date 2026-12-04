@@ -30,6 +30,7 @@ use graphql_channel::{
     ChannelTimelineSubscriptionRoot, NoOpChannelActivityMutationService,
 };
 use graphql_common::{GraphqlSoupEntityType, parse_id, require_authorized_user};
+use graphql_crm::CrmMutationRoot;
 use graphql_email::{
     GraphqlEmailMutation, GraphqlEmailQuery, NoOpSoupEmailContentEdgeReader, SoupEmailEdgeReader,
     load_email_focus_thread_ids,
@@ -60,9 +61,7 @@ use graphql_properties::{
     NoOpEntityPropertyWriter, PropertiesMutationRoot, PropertyCatalogMutationRoot,
     load_property_definitions, load_property_options, load_tag_sets,
 };
-use graphql_registered_work::{
-    GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot, resolve_registered_work,
-};
+use graphql_registered_work::{GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot};
 use graphql_scheduled_action::{GraphqlScheduledAction, resolve_scheduled_actions};
 use graphql_soup::{
     GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GraphqlSoupInitiative,
@@ -71,6 +70,7 @@ use graphql_soup::{
     resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
     resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
 };
+use graphql_team_agent_mail::TeamAgentMailSubscriptionRoot;
 use graphql_time_tracking::{GraphqlTimeTracking, TimeTrackingMutationRoot};
 use graphql_work_feed::{
     GraphqlWorkFeedPage, WorkFeedInput, WorkFeedMutationRoot, WorkFeedSubscriptionRoot,
@@ -94,6 +94,7 @@ use soup_realtime::domain::ports::{
 };
 
 use crate::SoupEdges;
+use crate::entity_property_effects::EntityPropertyEffectsRoot;
 
 /// Mutation root combining independent domain GraphQL adapters.
 #[derive(MergedObject)]
@@ -109,6 +110,7 @@ pub struct CompleteMutationRoot<
     ES: EmailService + EmailSendService,
 >(
     PropertiesMutationRoot<W>,
+    EntityPropertyEffectsRoot<W, E>,
     PropertyCatalogMutationRoot<W, PR>,
     EntityMutationRoot<M, E>,
     FavoriteMutationRoot<F, E>,
@@ -120,9 +122,11 @@ pub struct CompleteMutationRoot<
     InitiativeMutationRoot<E>,
     TimeTrackingMutationRoot<E>,
     CalendarMutationRoot,
+    CrmMutationRoot<E>,
     WorkFeedMutationRoot<E>,
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
+    graphql_passwords::PasswordsMutationRoot,
 );
 
 impl<
@@ -141,6 +145,7 @@ impl<
     fn new() -> Self {
         Self(
             PropertiesMutationRoot::<W>::new(),
+            EntityPropertyEffectsRoot::<W, E>::default(),
             PropertyCatalogMutationRoot::<W, PR>::new(),
             EntityMutationRoot::<M, E>::new(),
             FavoriteMutationRoot::<F, E>::new(),
@@ -152,16 +157,18 @@ impl<
             InitiativeMutationRoot::<E>::default(),
             TimeTrackingMutationRoot::<E>::default(),
             CalendarMutationRoot,
+            CrmMutationRoot::<E>::default(),
             WorkFeedMutationRoot::<E>::default(),
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
+            graphql_passwords::PasswordsMutationRoot,
         )
     }
 }
 
 /// Root subscription object combining realtime Soup, notification,
-/// activity, work feed, notification inbox, registered work and channel
-/// timeline adapters.
+/// activity, work feed, notification inbox, registered work, channel timeline
+/// and agent mailbox adapters.
 #[derive(MergedSubscription)]
 pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
     SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
@@ -171,6 +178,7 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     ChannelTimelineSubscriptionRoot,
+    TeamAgentMailSubscriptionRoot,
 )
 where
     R: SoupRealtimeSubscriptionService,
@@ -307,6 +315,10 @@ impl FromRef<SchemaOnlyState> for MacroAuthorizationState<SchemaOnlyAuthorizatio
 /// state, and reader generics without requiring values of those types.
 type ServicesMarker<E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> =
     PhantomData<fn() -> (E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR)>;
+
+/// The always-empty `registeredWork` list of the removed registered work stub.
+type RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> =
+    Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>;
 
 /// Root GraphQL query object for Soup.
 pub struct SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> {
@@ -506,8 +518,11 @@ where
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
             ChannelTimelineSubscriptionRoot,
+            TeamAgentMailSubscriptionRoot,
         ),
     )
+    .extension(graphql_soup::ShareProvenancePerOperation)
+    .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }
 
@@ -904,6 +919,40 @@ where
         .await
     }
 
+    /// The mailbox of the agent teammate `agentId` as the authenticated user
+    /// sees it beside the agent's DM: its address, setup and messages. Null
+    /// unless they are an admin or the owner of the agent's team.
+    async fn team_agent_mailbox(
+        &self,
+        ctx: &Context<'_>,
+        agent_id: ID,
+    ) -> async_graphql::Result<Option<graphql_team_agent_mail::GraphqlTeamAgentMailbox>> {
+        graphql_team_agent_mail::resolve_team_agent_mailbox(ctx, &self.user_id, agent_id).await
+    }
+
+    /// One message of an agent teammate's mailbox by its `id`, as the
+    /// authenticated user sees it; null when it is gone or they are not an
+    /// admin or the owner of the agent's team.
+    async fn team_agent_mail_message(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Option<graphql_team_agent_mail::GraphqlTeamAgentMailMessage>> {
+        graphql_team_agent_mail::resolve_team_agent_mail_message(ctx, &self.user_id, id).await
+    }
+
+    /// A password vault's metadata as the authenticated user sees it: items,
+    /// folders, sharing and agent access, never values. Today a vault's id is
+    /// its team's id. Null when Passwords is off for the user, they are not a
+    /// member, or the request is not their own signed-in session.
+    async fn password_vault(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Option<graphql_passwords::GraphqlPasswordVault>> {
+        graphql_passwords::resolve_password_vault(ctx, id).await
+    }
+
     /// The authenticated user's running timer and the server's clock.
     async fn time_tracking(
         &self,
@@ -923,6 +972,54 @@ where
         graphql_time_tracking::GraphqlTimeSummary<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     > {
         graphql_time_tracking::resolve_time_summary(ctx, &self.user_id, input).await
+    }
+
+    /// The authenticated user's planned sessions overlapping a span of at
+    /// most 62 days, earliest start first, on tasks they can see and out of
+    /// the Trash. Only they see their sessions.
+    async fn planned_sessions(
+        &self,
+        ctx: &Context<'_>,
+        input: graphql_time_tracking::PlannedSessionsInput,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlPlannedSessionList<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_planned_sessions(ctx, &self.user_id, input).await
+    }
+
+    /// A page of the authenticated user's planned sessions on a task they can
+    /// see, earliest start first, `limit` at a time (50 by default, at most
+    /// 200), continuing `after` a cursor a previous page returned.
+    async fn task_planned_sessions(
+        &self,
+        ctx: &Context<'_>,
+        task_id: ID,
+        limit: Option<i32>,
+        after: Option<String>,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlPlannedSessionPage<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_task_planned_sessions(
+            ctx,
+            &self.user_id,
+            task_id,
+            limit,
+            after,
+        )
+        .await
+    }
+
+    /// The authenticated user's own time entries over at most 62 days of
+    /// their calendar, oldest day first, with the entries' tasks, on tasks
+    /// they can see and out of the Trash.
+    async fn logged_time(
+        &self,
+        ctx: &Context<'_>,
+        input: graphql_time_tracking::LoggedTimeInput,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlLoggedTime<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_logged_time(ctx, &self.user_id, input).await
     }
 
     /// AI routines the authenticated user can access.
@@ -1068,20 +1165,17 @@ where
         .await
     }
 
-    /// The agent sessions `accountIds` registered as their work that the
-    /// authenticated user can view, newest first, at most 50 accounts.
-    /// Registrations of sessions the user cannot view are completely hidden.
+    /// The removed registered work of `accountIds`: always empty. Kept so
+    /// documents from older clients validate.
+    #[graphql(
+        deprecation = "Registered work was removed; this is always empty. Remove after 2027-01-05."
+    )]
     async fn registered_work(
         &self,
-        ctx: &Context<'_>,
         account_ids: Vec<ID>,
-    ) -> async_graphql::Result<Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>> {
-        resolve_registered_work::<SoupEdges<NR, PR, ER, FR, AR, AcR>>(
-            ctx,
-            self.user_id.clone(),
-            account_ids,
-        )
-        .await
+    ) -> RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> {
+        let _ = account_ids;
+        Vec::new()
     }
 
     /// A page of the authenticated user's notifications inbox, newest group

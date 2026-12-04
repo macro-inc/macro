@@ -85,11 +85,6 @@ export const wallpapers: Record<
     ridge: 570,
     crest: 460,
   },
-  macrod: {
-    colors: ['#d5e6f5', '#8badd5', '#686cb0', '#3b396b'],
-    ridge: 920,
-    crest: 300,
-  },
   'teams-admin': {
     colors: ['#d9e8e7', '#8dbbbd', '#477f8c', '#254657'],
     ridge: 720,

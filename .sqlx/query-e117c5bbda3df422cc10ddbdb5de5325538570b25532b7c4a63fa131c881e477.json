@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_captcha_runs SET recognitions_used = recognitions_used + 1\n               WHERE id = $1 AND user_id = $2 AND expires_at > now() AND ended_at IS NULL\n                 AND recognitions_used < $3\n               RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e117c5bbda3df422cc10ddbdb5de5325538570b25532b7c4a63fa131c881e477"
+}

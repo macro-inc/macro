@@ -25,8 +25,8 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 0e83658f9309cf2f8f80548544f3e697e2396c52873c6d8ade16db393d1e4089
-        checksum/provisioning: 430db35f1cd2bdfd0cb01dedaa78bae7ce32a0a6d277599987d0b66bc06e56c3
+        checksum/config: 1a6898a961e0789abacb8110313db492de460f1776e9b919af580944c4039a63
+        checksum/provisioning: 4c7b681e378616797cbd4f04bc02018cafb804541227442d8bd71bd3e324ac0a
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
         kubectl.kubernetes.io/default-container: grafana
       labels:
@@ -138,9 +138,6 @@ spec:
             - mountPath: /etc/grafana/grafana.ini
               name: config
               subPath: grafana.ini
-            - mountPath: /etc/grafana/provisioning/alerting
-              name: grafana-alerting
-              readOnly: true
             - mountPath: /etc/grafana/provisioning/dashboards
               name: grafana-dashboard-providers
               readOnly: true
@@ -150,14 +147,71 @@ spec:
             - mountPath: /etc/grafana/dashboards/macro-agents
               name: grafana-dashboards-macro-agents
               readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-apm
+              name: grafana-dashboards-macro-apm
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-aws
+              name: grafana-dashboards-macro-aws
+              readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-ci
               name: grafana-dashboards-macro-ci
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-computers-fleet
               name: grafana-dashboards-macro-computers-fleet
               readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-agent-harness-runtimes
+              name: grafana-dashboards-macro-dd-agent-harness-runtimes
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-ai-providers
+              name: grafana-dashboards-macro-dd-ai-providers
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-computer-capacity-alerts
+              name: grafana-dashboards-macro-dd-computer-capacity-alerts
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-firecracker-computers
+              name: grafana-dashboards-macro-dd-firecracker-computers
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-macrodb-alerts
+              name: grafana-dashboards-macro-dd-macrodb-alerts
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-notification-retention
+              name: grafana-dashboards-macro-dd-notification-retention
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-outlook-sync
+              name: grafana-dashboards-macro-dd-outlook-sync
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-queue-alerts
+              name: grafana-dashboards-macro-dd-queue-alerts
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-redis-alerts
+              name: grafana-dashboards-macro-dd-redis-alerts
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-regression-alerts
+              name: grafana-dashboards-macro-dd-regression-alerts
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-routine-suggestions
+              name: grafana-dashboards-macro-dd-routine-suggestions
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-search-freshness
+              name: grafana-dashboards-macro-dd-search-freshness
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-storage-pool-saturation
+              name: grafana-dashboards-macro-dd-storage-pool-saturation
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-dd-web-performance
+              name: grafana-dashboards-macro-dd-web-performance
+              readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-email-focus
               name: grafana-dashboards-macro-email-focus
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-errors
+              name: grafana-dashboards-macro-errors
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-grafana
+              name: grafana-dashboards-macro-grafana
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-home
+              name: grafana-dashboards-macro-home
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-postgres
               name: grafana-dashboards-macro-postgres
@@ -170,6 +224,9 @@ spec:
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-run-local
               name: grafana-dashboards-macro-run-local
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-slo
+              name: grafana-dashboards-macro-slo
               readOnly: true
             - mountPath: /etc/grafana/provisioning/datasources
               name: grafana-datasources
@@ -186,6 +243,9 @@ spec:
               readOnly: true
             - mountPath: /etc/grafana/database
               name: grafana-db
+              readOnly: true
+            - mountPath: /etc/grafana/provisioning/alerting
+              name: grafana-alerting
               readOnly: true
       enableServiceLinks: false
       securityContext:
@@ -219,9 +279,6 @@ spec:
             name: grafana
           name: config
         - configMap:
-            name: grafana-alerting
-          name: grafana-alerting
-        - configMap:
             name: grafana-dashboard-providers
           name: grafana-dashboard-providers
         - configMap:
@@ -231,14 +288,71 @@ spec:
             name: grafana-dashboards-macro-agents
           name: grafana-dashboards-macro-agents
         - configMap:
+            name: grafana-dashboards-macro-apm
+          name: grafana-dashboards-macro-apm
+        - configMap:
+            name: grafana-dashboards-macro-aws
+          name: grafana-dashboards-macro-aws
+        - configMap:
             name: grafana-dashboards-macro-ci
           name: grafana-dashboards-macro-ci
         - configMap:
             name: grafana-dashboards-macro-computers-fleet
           name: grafana-dashboards-macro-computers-fleet
         - configMap:
+            name: grafana-dashboards-macro-dd-agent-harness-runtimes
+          name: grafana-dashboards-macro-dd-agent-harness-runtimes
+        - configMap:
+            name: grafana-dashboards-macro-dd-ai-providers
+          name: grafana-dashboards-macro-dd-ai-providers
+        - configMap:
+            name: grafana-dashboards-macro-dd-computer-capacity-alerts
+          name: grafana-dashboards-macro-dd-computer-capacity-alerts
+        - configMap:
+            name: grafana-dashboards-macro-dd-firecracker-computers
+          name: grafana-dashboards-macro-dd-firecracker-computers
+        - configMap:
+            name: grafana-dashboards-macro-dd-macrodb-alerts
+          name: grafana-dashboards-macro-dd-macrodb-alerts
+        - configMap:
+            name: grafana-dashboards-macro-dd-notification-retention
+          name: grafana-dashboards-macro-dd-notification-retention
+        - configMap:
+            name: grafana-dashboards-macro-dd-outlook-sync
+          name: grafana-dashboards-macro-dd-outlook-sync
+        - configMap:
+            name: grafana-dashboards-macro-dd-queue-alerts
+          name: grafana-dashboards-macro-dd-queue-alerts
+        - configMap:
+            name: grafana-dashboards-macro-dd-redis-alerts
+          name: grafana-dashboards-macro-dd-redis-alerts
+        - configMap:
+            name: grafana-dashboards-macro-dd-regression-alerts
+          name: grafana-dashboards-macro-dd-regression-alerts
+        - configMap:
+            name: grafana-dashboards-macro-dd-routine-suggestions
+          name: grafana-dashboards-macro-dd-routine-suggestions
+        - configMap:
+            name: grafana-dashboards-macro-dd-search-freshness
+          name: grafana-dashboards-macro-dd-search-freshness
+        - configMap:
+            name: grafana-dashboards-macro-dd-storage-pool-saturation
+          name: grafana-dashboards-macro-dd-storage-pool-saturation
+        - configMap:
+            name: grafana-dashboards-macro-dd-web-performance
+          name: grafana-dashboards-macro-dd-web-performance
+        - configMap:
             name: grafana-dashboards-macro-email-focus
           name: grafana-dashboards-macro-email-focus
+        - configMap:
+            name: grafana-dashboards-macro-errors
+          name: grafana-dashboards-macro-errors
+        - configMap:
+            name: grafana-dashboards-macro-grafana
+          name: grafana-dashboards-macro-grafana
+        - configMap:
+            name: grafana-dashboards-macro-home
+          name: grafana-dashboards-macro-home
         - configMap:
             name: grafana-dashboards-macro-postgres
           name: grafana-dashboards-macro-postgres
@@ -251,6 +365,9 @@ spec:
         - configMap:
             name: grafana-dashboards-macro-run-local
           name: grafana-dashboards-macro-run-local
+        - configMap:
+            name: grafana-dashboards-macro-slo
+          name: grafana-dashboards-macro-slo
         - configMap:
             name: grafana-datasources
           name: grafana-datasources
@@ -267,3 +384,10 @@ spec:
         - name: grafana-db
           secret:
             secretName: grafana-db
+        - name: grafana-alerting
+          projected:
+            sources:
+              - configMap:
+                  name: grafana-alerting
+              - configMap:
+                  name: grafana-alerting-slo

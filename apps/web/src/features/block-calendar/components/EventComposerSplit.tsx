@@ -15,7 +15,7 @@ export function EventComposerSplit(
   const panel = useSplitPanelOrThrow();
   onMount(() =>
     panel.handle.setDisplayName(
-      props.event ? t('calendar.editEvent') : t('calendar.newEvent')
+      props.event ? t('calendar.editEvent') : t('calendar.composerNewEvent')
     )
   );
   return (

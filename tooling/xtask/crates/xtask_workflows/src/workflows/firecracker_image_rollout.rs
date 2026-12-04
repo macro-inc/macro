@@ -6,11 +6,16 @@
 //! 1. `validate`: the inputs. The image version is immutable
 //!    (`<name>/<YYYY-MM-DD><letter>`, never a branch or `latest`), built from a
 //!    full commit SHA on `main` at or after the agent trace wiring (#12046).
-//! 2. `build`: build a portable `image-upgrade` from the workflow's commit
+//! 2. `check-teammate`: `packages/teammate`'s typecheck and tests at the image
+//!    commit. The image ships that package as every agent's runtime, and two
+//!    changes green apart can break it together on `main`, so the image is
+//!    never built from a commit they fail on. Runs on a reused version too,
+//!    since it is only an install and the package's checks.
+//! 3. `build`: build a portable `image-upgrade` from the workflow's commit
 //!    and record its checksum. Build `.#macro-box-firecracker` at the image
 //!    commit and publish the compressed files and digests to the cache bucket.
 //!    Reuse the manifest for an already published version from that commit.
-//! 3. `roll out`: on the in-VPC migrator runner, with the environment's
+//! 4. `roll out`: on the in-VPC migrator runner, with the environment's
 //!    database URL, verify the binary, presign the files, record the upgrade
 //!    through `hosted_runtimes`' `image-upgrade`, then wait for it. The control
 //!    plane's upgrade pass stages the image on the hosts, moves idle computers
@@ -30,6 +35,7 @@ use crate::workflows::{runners, steps, vars};
 mod test;
 
 const VALIDATE: JobHandle<()> = JobHandle::new("validate", ());
+const CHECK_TEAMMATE: JobHandle<()> = JobHandle::new("check-teammate", ());
 
 struct BuildOutputs {
     cli_sha256: JobOutput<Str>,
@@ -122,6 +128,7 @@ pub fn firecracker_image_rollout() -> Workflow {
             .cancel_in_progress(false),
         )
         .add_job(VALIDATE, validate())
+        .add_job(CHECK_TEAMMATE, check_teammate())
         .add_job(BUILD, build())
         .add_job("roll-out", roll_out())
 }
@@ -158,7 +165,9 @@ fn validate() -> Job {
         .name("Validate the inputs")
         .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(10u32)
-        .add_step(steps::checkout(true, false))
+        // One commit: the script fetches main's commits itself. A full checkout
+        // fetches every branch's history and can outlast the job's timeout.
+        .add_step(steps::checkout(false, false))
         .add_step(with_inputs(
             Step::new("Check the inputs")
                 .run(include_str!(
@@ -168,10 +177,52 @@ fn validate() -> Job {
         ))
 }
 
+/// The toolchain comes from the workflow's commit, as in [`build`]; the
+/// package, its dependencies and the SDK it imports from the image's commit.
+/// Mounts only the Nix store and Bun's package cache from the web volume,
+/// never the `node_modules` pull requests leave there.
+fn check_teammate() -> Job {
+    Job::default()
+        .name("Check the teammate package")
+        .needs(vec![VALIDATE.to_string()])
+        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .timeout_minutes(20u32)
+        .add_step(
+            ActionsCheckout::new("Checkout the workflow's commit")
+                .r#ref(github().sha())
+                .persist_credentials(false)
+                .step(),
+        )
+        .add_step(steps::mount_web_cache_volume(false))
+        .add_step(steps::setup_nix())
+        .add_step(steps::setup_dev_shell())
+        .add_step(
+            ActionsCheckout::new("Checkout the image's commit")
+                .r#ref(input::<Str>("source_sha"))
+                .persist_credentials(false)
+                .clean(false)
+                .step(),
+        )
+        .add_step(Step::new("Install dependencies").run("bun install --frozen-lockfile"))
+        // The teammate imports the SDK by its package exports, which point at
+        // `dist/`.
+        .add_step(
+            Step::new("Build the SDK")
+                .run("bun run build")
+                .working_directory(xtask_paths::repo_dir!("packages/sdk")),
+        )
+        .add_step(
+            Step::new("Typecheck and test the teammate package")
+                .run("bun run check")
+                .working_directory(xtask_paths::repo_dir!("packages/teammate")),
+        )
+        .add_step(steps::teardown_nix())
+}
+
 fn build() -> Job {
     Job::default()
         .name("Build and publish the image")
-        .needs(vec![VALIDATE.to_string()])
+        .needs(vec![VALIDATE.to_string(), CHECK_TEAMMATE.to_string()])
         .runs_on(runners::Runner::Mid.with_cache_tag("firecracker-image"))
         .timeout_minutes(120u32)
         .add_output(
@@ -192,8 +243,10 @@ fn build() -> Job {
         .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
         .add_step(
             Step::new("Build the rollout CLI")
-                .run(include_str!("scripts/firecracker_image_rollout_cli.sh"))
+                .run(include_str!("scripts/build_rollout_cli.sh"))
                 .id(BUILD_CLI.id())
+                .add_env(("CLI_BIN", "image-upgrade"))
+                .add_env(("CLI_FEATURE", "image-upgrade-cli"))
                 .shell("bash"),
         )
         .add_step(steps::upload_artifact(CLI_ARTIFACT, CLI_PATH))

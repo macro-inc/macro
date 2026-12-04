@@ -1,6 +1,7 @@
 //! Approve exactly the saved selection before scheduling a workspace write.
 
 use super::*;
+use crate::domain::ports::PlanRow;
 
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
@@ -10,7 +11,16 @@ where
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
-    #[tracing::instrument(name = "notion.start_write", skip_all, fields(review_id = %review_id), err)]
+    #[tracing::instrument(
+        name = "notion.start_write",
+        skip_all,
+        fields(
+            review_id = %review_id,
+            copy_overrides = tracing::field::Empty,
+            copy_override_outcome = tracing::field::Empty,
+        ),
+        err
+    )]
     pub(super) async fn start_write(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -63,6 +73,30 @@ where
             })
             .map(|fact| fact.import_id)
             .collect();
+        let requested_copies: std::collections::HashSet<_> =
+            choices.copy_skipped.iter().copied().collect();
+        let excluded: std::collections::HashSet<_> = choices.excluded.iter().copied().collect();
+        let mut promoted = Vec::new();
+        for (row, item) in &mut planned {
+            if item.kind == ImportKind::Page
+                && item.decision == NotionDecision::Skip
+                && !item.already_imported
+                && requested_copies.contains(&row.id)
+                && !excluded.contains(&row.id)
+            {
+                item.decision = NotionDecision::Copy;
+                row.metadata["plan"]["decision"] = serde_json::json!(NotionDecision::Copy);
+                row.metadata["plan"]["reason"] =
+                    serde_json::json!("Selected in the import review.");
+                promoted.push(PlanRow {
+                    kind: row.kind,
+                    foreign_id: row.foreign_id.clone(),
+                    parent_foreign_id: None,
+                    metadata: row.metadata.clone(),
+                });
+            }
+        }
+        tracing::Span::current().record("copy_overrides", promoted.len());
         let team_id = self
             .repo
             .user_team_id(user)
@@ -78,6 +112,32 @@ where
             .start_reviewed_write(user, self.workspace_source, review_id)
             .await
             .map_err(ImportError::not_started)?;
+        // The reviewed Copy overrides are saved right after the fence, before
+        // the run is held, so a resume rebuilds the same selection and a
+        // failure here leaves the plan as it was, approvable again.
+        let (outcome, persisted) = if promoted.is_empty() {
+            ("none", Ok(()))
+        } else {
+            match self
+                .repo
+                .update_plan_rows(user, self.workspace_source, &promoted)
+                .await
+            {
+                Ok(count) if count == promoted.len() as u64 => ("persisted", Ok(())),
+                Ok(_) => (
+                    "stale",
+                    Err(ImportError::NotReady(
+                        "The Notion plan changed before the selected pages could be saved. Review the plan again.",
+                    )),
+                ),
+                Err(error) => ("failed", Err(error)),
+            }
+        };
+        tracing::Span::current().record("copy_override_outcome", outcome);
+        if let Err(error) = persisted {
+            self.reopen_plan(user, from).await;
+            return Err(error.not_started());
+        }
         // The owner's sharing changes are recorded on the rows before the
         // write starts, so a resumed write shares exactly what they approved.
         let items: Vec<write::WriteItem> = planned.iter().map(|(_, item)| item.clone()).collect();
@@ -94,12 +154,13 @@ where
                 item.shared = false;
             }
         }
-        self.hold_new_run(user, RunStatus::Importing, &NotionJob::Write { review_id })
+        let lease = self
+            .hold_new_run(user, RunStatus::Importing, &NotionJob::Write { review_id })
             .await?;
 
         let mut to_write = Vec::new();
         for (row, item) in planned {
-            let left_out = choices.excluded.contains(&row.id)
+            let left_out = excluded.contains(&row.id)
                 || (!item.dependency_of.is_empty() && !approved_dependencies.contains(&row.id));
             match (left_out, item.decision) {
                 (true, _) | (false, NotionDecision::Skip) => {
@@ -118,13 +179,39 @@ where
             .filter(|item| item.shared && item.writes())
             .map(|item| item.import_id)
             .collect();
-        let claimed: std::collections::HashSet<Uuid> = self
+        // Claimed only while the run still writes this review: a cancel that
+        // landed since the fence settled the review, and this approval stops.
+        let claimed = match self
             .repo
-            .claim_importing(user, &ids, &shared, team_id)
-            .await?
-            .into_iter()
-            .map(|row| row.id)
-            .collect();
+            .claim_reviewed(
+                user,
+                self.workspace_source,
+                review_id,
+                &ids,
+                &shared,
+                team_id,
+            )
+            .await
+        {
+            Ok(Some(claimed)) => claimed,
+            Ok(None) => {
+                // Whatever moved the run dropped the lease too; giving it up
+                // here is a no-op unless the run still names it.
+                self.release_run(user, lease).await;
+                self.notify(user).await;
+                return Ok(self.report_after_start(user).await);
+            }
+            // Rows held past the bound: nothing was claimed, so the plan goes
+            // back to approvable (which drops the lease) and the approval can
+            // be retried.
+            Err(error @ ImportError::LedgerBusy) => {
+                self.reopen_plan(user, from).await;
+                return Err(error.not_started());
+            }
+            Err(error) => return Err(error),
+        };
+        let claimed: std::collections::HashSet<Uuid> =
+            claimed.into_iter().map(|row| row.id).collect();
         to_write.retain(|item| claimed.contains(&item.import_id));
         self.notify(user).await;
 
@@ -137,7 +224,7 @@ where
         };
         self.jobs
             .tracker
-            .spawn(async move { service.write_plan(&owner, set).await }.in_current_span());
+            .spawn(async move { service.write_plan(&owner, lease, set).await }.in_current_span());
         Ok(self.report_after_start(user).await)
     }
 }

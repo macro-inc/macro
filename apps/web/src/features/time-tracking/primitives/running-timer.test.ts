@@ -1,9 +1,9 @@
 import type { Client } from '@urql/core';
 import { err, ok } from 'neverthrow';
-import { createRoot, createSignal } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createMemo, createRoot, createSignal } from 'solid-js';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { TimeTrackingChange } from '../queries/time-tracking-changes';
-import type { RunningTimer } from '../queries/timer';
+import type { RunningTimer, ServerClockReading } from '../queries/timer';
 import { createRunningTimer } from './running-timer';
 
 const STARTED = '2026-11-23T10:00:00.000Z';
@@ -25,16 +25,17 @@ const query = vi.hoisted(() => ({
     | undefined,
 }));
 const [timer, setTimer] = createSignal<RunningTimer | undefined>();
-const [serverNow, setServerNow] = createSignal<string | undefined>();
-const [fresh, setFresh] = createSignal(false);
+const [serverClock, setServerClock] = createSignal<ServerClockReading>();
 let offline = false;
 
-vi.mock('../queries/timer', () => ({
+vi.mock('../queries/timer', async (importOriginal) => ({
+  refusesStartSession: (
+    await importOriginal<typeof import('../queries/timer')>()
+  ).refusesStartSession,
   createRunningTimerQuery: () => ({
     timer,
-    serverNow,
-    fresh,
-    pending: () => false,
+    serverClock,
+    answered: () => serverClock() !== undefined,
     refetch: query.refetch,
   }),
   startTimer: query.startTimer,
@@ -58,8 +59,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-23T10:10:00.000Z'));
   setTimer(undefined);
-  setServerNow(undefined);
-  setFresh(false);
+  setServerClock(undefined);
   offline = false;
   query.refetch.mockReset();
   query.startTimer.mockReset();
@@ -88,22 +88,54 @@ function mountTimer() {
   });
 }
 
-it('counts on the server clock taken from a fresh reply', () => {
+it('counts on the server clock taken from its reply', () => {
   const state = mountTimer();
   setTimer(TIMER);
   expect(state.seconds()).toBe(600);
-  setServerNow('2026-11-23T10:10:05.000Z');
-  setFresh(true);
+  setServerClock({
+    serverNow: '2026-11-23T10:10:05.000Z',
+    readAt: Date.now(),
+  });
   expect(state.seconds()).toBe(605);
   vi.advanceTimersByTime(2_000);
   expect(state.seconds()).toBe(607);
 });
 
-it('ignores the clock in a cached copy', () => {
+it('is pending until the server answers this page', () => {
   const state = mountTimer();
   setTimer(TIMER);
-  setServerNow('2026-11-23T08:00:00.000Z');
-  expect(state.seconds()).toBe(600);
+  expect(state.pending()).toBe(true);
+  setServerClock({
+    serverNow: '2026-11-23T10:10:00.000Z',
+    readAt: Date.now(),
+  });
+  expect(state.pending()).toBe(false);
+});
+
+it('keeps the correction a reply gave as time passes', () => {
+  const state = mountTimer();
+  setTimer(TIMER);
+  setServerClock({
+    serverNow: '2026-11-23T10:10:05.000Z',
+    readAt: Date.now(),
+  });
+  vi.advanceTimersByTime(5 * 60_000);
+  expect(state.seconds()).toBe(905);
+});
+
+it('shows the elapsed time as soon as a hidden page shows again', () => {
+  const state = mountTimer();
+  setTimer(TIMER);
+  const shown = createRoot((disposeShown) => {
+    onTestFinished(disposeShown);
+    return createMemo(() => state.seconds());
+  });
+  expect(shown()).toBe(600);
+  // A hidden page's interval waits, while the clock keeps going.
+  vi.setSystemTime(new Date('2026-11-23T10:15:00.000Z'));
+  expect(shown()).toBe(600);
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(shown()).toBe(900);
 });
 
 it('refuses timer writes offline without asking the server', async () => {
@@ -126,6 +158,42 @@ it('starts through the server when online', async () => {
     { id: expect.any(String), taskId: 'task-1' },
     expect.anything()
   );
+});
+
+it.each([
+  [
+    'a server that predates the field',
+    undefined,
+    'Invalid value for argument "input", unknown field "plannedSessionId" of type "StartTimerInput"',
+  ],
+  ['a session gone from the server', 'NOT_FOUND', 'planned session not found'],
+])(
+  'starts from a planned session, and without it on %s',
+  async (_case, code, message) => {
+    query.startTimer
+      .mockResolvedValueOnce(err({ kind: 'refused', code, message }))
+      .mockResolvedValueOnce(ok({ kind: 'committed', data: undefined }));
+    const result = await mountTimer().start({
+      taskId: 'task-1',
+      plannedSessionId: 'session-1',
+    });
+    expect(result.isOk()).toBe(true);
+    const [first, second] = query.startTimer.mock.calls.map(([args]) => args);
+    expect(first).toMatchObject({ plannedSessionId: 'session-1' });
+    expect(second).toEqual({ ...first, plannedSessionId: undefined });
+  }
+);
+
+it('keeps any other refusal of a start from a session', async () => {
+  query.startTimer.mockResolvedValue(
+    err({ kind: 'refused', code: 'NOT_FOUND', message: 'task not found' })
+  );
+  const result = await mountTimer().start({
+    taskId: 'task-1',
+    plannedSessionId: 'session-1',
+  });
+  expect(result.isErr() && result.error).toMatchObject({ code: 'NOT_FOUND' });
+  expect(query.startTimer).toHaveBeenCalledOnce();
 });
 
 it('refuses a second timer change while one is in flight', async () => {

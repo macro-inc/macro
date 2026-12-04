@@ -21,6 +21,7 @@ pub use staged_hydrate::StagedHydrate;
 mod test;
 
 pub mod live_query;
+pub mod sync;
 pub mod watch_query;
 mod window_observation;
 
@@ -452,10 +453,12 @@ struct OptimisticLayer {
     uncertain_calendar_event_keys: Vec<EntityKey<'static>>,
 }
 
-struct BegunOptimisticWrite {
+struct BegunOptimisticWrite<E> {
     transaction_id: OptimisticTransactionId,
     upsert_kind: MutationUpsertKind,
     write_result: WriteResult,
+    /// The claim made with the upsert, when one was asked for.
+    claim: Option<Result<Option<ClaimedMutation>, E>>,
 }
 
 /// Reserved storage key holding the identity bound to this cache. The
@@ -537,6 +540,14 @@ pub struct Engine<S: Storage> {
     /// What the last projection passes read, for the write that follows.
     kept_reads: Option<pass_reads::KeptReads>,
     channel_listener: Option<Box<dyn channel_changes::ChannelListener>>,
+    /// Renewed whenever the cache's contents stop being the ones a sync run
+    /// began against (`clear`, an account reset, `external_reset`, a
+    /// permission transition that retires records); a run begun under
+    /// another epoch applies nothing more.
+    reset_epoch: Uuid,
+    /// Records server-confirmed edits wrote, which sync pages leave as they
+    /// are until a run begun after them completes (see [`sync::SyncFence`]).
+    sync_fence: sync::SyncFence,
 }
 
 impl<S: Storage> Engine<S> {
@@ -573,6 +584,8 @@ impl<S: Storage> Engine<S> {
             optimistic_hydrated: false,
             kept_reads: None,
             channel_listener: None,
+            reset_epoch: Uuid::now_v7(),
+            sync_fence: sync::SyncFence::default(),
         }
     }
 
@@ -643,8 +656,10 @@ impl<S: Storage> Engine<S> {
             STORAGE_GENERATION_VALUE_FIELD.to_string(),
             crate::value::CacheValue::String(generation.to_string()),
         );
+        // Hydration checkpoints outside the cache carry it, so a crash must not
+        // replace it.
         self.storage
-            .put_batch(vec![(key, record)])
+            .put_batch_durable(vec![(key, record)])
             .await
             .map_err(EngineError::Storage)?;
         Ok(generation)
@@ -1719,6 +1734,7 @@ impl<S: Storage> Engine<S> {
         let doc = Self::document(&mut self.docs, query)?;
         let op = doc.operation(operation_name)?;
         let is_query = op.kind == OperationKind::Query;
+        let is_mutation = op.kind == OperationKind::Mutation;
         // A subscription event is a network snapshot of its records like a
         // query response, so the same before/after comparison is exact for it.
         // Leaving it unscoped made every open Quick Access list replay its
@@ -1813,12 +1829,17 @@ impl<S: Storage> Engine<S> {
                 Refused::Drop,
             )
             .await?;
+        // A mutation's response is the server's state after the edit.
+        let mutation_keys = is_mutation.then(|| updates.keys().cloned().collect::<Vec<_>>());
         let ComposedChanges {
             persisted,
             visible_changed,
         } = self
             .persist_composed(updates, admission, projections)
             .await?;
+        if let Some(keys) = mutation_keys {
+            self.sync_fence.fence(keys);
+        }
         let PersistedChanges {
             field_changes,
             changed,
@@ -2447,7 +2468,7 @@ impl<S: Storage> Engine<S> {
         projection_mutations: Vec<OptimisticProjectionMutation>,
     ) -> Result<(OptimisticTransactionId, WriteResult), EngineError<S::Error>> {
         let begun = self
-            .upsert_optimistic_write(origin_op, input, projection_mutations, Vec::new())
+            .upsert_optimistic_write(origin_op, input, projection_mutations, Vec::new(), None)
             .await?;
         Ok((begun.transaction_id, begun.write_result))
     }
@@ -2458,7 +2479,8 @@ impl<S: Storage> Engine<S> {
         input: BeginOptimisticWrite<'_>,
         projection_mutations: Vec<OptimisticProjectionMutation>,
         uncertain_calendar_event_keys: Vec<EntityKey<'static>>,
-    ) -> Result<BegunOptimisticWrite, EngineError<S::Error>> {
+        claim: Option<MutationClaimRequest>,
+    ) -> Result<BegunOptimisticWrite<S::Error>, EngineError<S::Error>> {
         let uuid = Uuid::parse_str(input.uuid)
             .map_err(|_| EngineError::InvalidMutationUuid(input.uuid.to_owned()))?;
         self.ensure_revision_can_advance()?;
@@ -2649,19 +2671,33 @@ impl<S: Storage> Engine<S> {
                 uncertainty: projection.uncertainty,
             })
             .collect();
-        let upsert = self
-            .storage
-            .upsert_mutation_with_shadow(
-                entry,
-                created_at_ms,
-                OptimisticUpsertReconciliation {
-                    expected_queue: Some(expected_queue),
-                    affected_keys: affected_projection_keys,
-                    replacements,
-                },
-            )
-            .await
-            .map_err(EngineError::Storage)?;
+        let reconciliation = OptimisticUpsertReconciliation {
+            expected_queue: Some(expected_queue),
+            affected_keys: affected_projection_keys,
+            replacements,
+        };
+        // The claim goes with the upsert, so a storage that pays a flush per
+        // write pays one for both.
+        let (upsert, claim) = match claim {
+            Some(claim) => {
+                let (upsert, claimed) = self
+                    .storage
+                    .upsert_mutation_and_claim(entry, created_at_ms, reconciliation, claim)
+                    .await
+                    .map_err(EngineError::Storage)?;
+                (upsert, Some(claimed))
+            }
+            None => (
+                self.storage
+                    .upsert_mutation_with_shadow(entry, created_at_ms, reconciliation)
+                    .await
+                    .map_err(EngineError::Storage)?,
+                None,
+            ),
+        };
+        // The expected queue snapshot matched, so a storage that keeps its
+        // contract returns the kind it promised. One that does not fails the
+        // enqueue here, and a claim made with it lapses with its lease.
         if upsert.kind != expected_kind {
             return Err(EngineError::StaleOptimisticUpsert);
         }
@@ -2691,6 +2727,7 @@ impl<S: Storage> Engine<S> {
             },
         );
         Ok(BegunOptimisticWrite {
+            claim,
             transaction_id: upsert.id,
             upsert_kind: upsert.kind,
             write_result: WriteResult {
@@ -2758,12 +2795,17 @@ impl<S: Storage> Engine<S> {
                 input,
                 projection_mutations,
                 uncertain_calendar_event_keys,
+                Some(claim),
             )
             .await?;
-        let initial_claim = match self.claim_next_mutation(claim).await {
-            Ok(Some(claimed)) => InitialClaimOutcome::Claimed(Box::new(claimed)),
-            Ok(None) => InitialClaimOutcome::NotRunnable,
-            Err(error) => InitialClaimOutcome::Failed(error),
+        let initial_claim = match begun.claim {
+            Some(Ok(Some(claimed))) => InitialClaimOutcome::Claimed(Box::new(claimed)),
+            Some(Ok(None)) => InitialClaimOutcome::NotRunnable,
+            Some(Err(error)) => InitialClaimOutcome::Failed(EngineError::Storage(error)),
+            // A claim was asked for, so it is never missing; were it, the
+            // queued mutation would wait for the next claim rather than fail
+            // an enqueue that is already durable.
+            None => InitialClaimOutcome::NotRunnable,
         };
         Ok(EnqueueOptimisticMutationResult {
             transaction_id: begun.transaction_id,
@@ -3208,6 +3250,7 @@ impl<S: Storage> Engine<S> {
             .position(|layer| layer.id == transaction)
             .ok_or(EngineError::UnknownTransaction(transaction))?;
         let mutation_uuid = Some(self.optimistic[index].uuid.to_string());
+        let edited = layer_keys(std::slice::from_ref(&self.optimistic[index]));
         let mut bindings = self.optimistic[index].identity_bindings.clone();
         let doc = Self::document(&mut self.docs, query)?;
         let op = doc.operation(operation_name)?;
@@ -3441,12 +3484,20 @@ impl<S: Storage> Engine<S> {
             return Err(EngineError::StaleMutationClaim(transaction));
         }
         let revision = self.advance_revision()?;
+        let entries_keys = entries
+            .iter()
+            .map(|(key, _)| key.clone())
+            .collect::<Vec<_>>();
         for (key, record) in entries {
             self.hot.put(key, record);
         }
 
         // No fallible reads after settlement: publish exactly the staged view.
         self.optimistic = replacement;
+        // What the server confirmed: a sync page read before it must not
+        // write back the state it replaced.
+        self.sync_fence
+            .fence(edited.into_iter().chain(entries_keys));
         live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
         let live_records = candidates.clone();
         let visible_changed: BTreeSet<EntityKey<'static>> = candidates
@@ -3750,6 +3801,8 @@ impl<S: Storage> Engine<S> {
         self.optimistic_hydrated = false;
         self.identity = IdentityState::NotHydrated;
         self.authority = std::sync::OnceLock::new();
+        self.reset_epoch = Uuid::now_v7();
+        self.sync_fence.forget_all();
         let affected = self.deps.all_ops();
         self.advance_revision()?;
         Ok(self.revisioned(affected))
@@ -3771,9 +3824,11 @@ impl<S: Storage> Engine<S> {
     }
 
     /// Handles records invalidated from outside a write, such as a push:
-    /// evicts them from the hot tier so the next read hits storage, and returns
-    /// the local active operations that depend on them. One engine owns a
-    /// database at a time, so no other engine instance changes its records.
+    /// evicts them from the hot tier so the next read
+    /// hits storage, and returns the local active operations that depend on
+    /// them. A sync run begun before leaves them as they are, since its pages
+    /// may predate the change. One engine owns a database at a time, so no
+    /// other engine instance changes its records.
     pub fn invalidate_keys<'k>(
         &mut self,
         keys: impl IntoIterator<Item = &'k EntityKey<'static>>,
@@ -3789,7 +3844,9 @@ impl<S: Storage> Engine<S> {
         keys: impl IntoIterator<Item = &'k EntityKey<'static>>,
     ) -> BTreeSet<OpId> {
         let mut affected = BTreeSet::new();
+        let mut fenced = Vec::new();
         for key in keys {
+            fenced.push(key.clone());
             if key.typename() == Some("GraphqlContact") {
                 self.contact_fence = Uuid::now_v7();
             }
@@ -3799,6 +3856,7 @@ impl<S: Storage> Engine<S> {
             self.hot.pop(key);
             affected.extend(self.deps.ops_for_keys([key]));
         }
+        self.sync_fence.fence(fenced);
         affected
     }
 
@@ -3852,6 +3910,8 @@ impl<S: Storage> Engine<S> {
         // The wipe below removes the binding record too.
         self.identity = IdentityState::Missing;
         self.authority = std::sync::OnceLock::from(None);
+        self.reset_epoch = Uuid::now_v7();
+        self.sync_fence.forget_all();
         self.advance_revision()
     }
 

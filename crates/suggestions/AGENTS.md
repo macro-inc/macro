@@ -40,15 +40,30 @@ scheduler's spec.
   again, replacing both, at most 15 topics a generation) before a suggestion may
   carry its key. Suggesting a key again keeps its topic unless the new version
   names one, or null. Which topics
-  there are and what belongs to them is the session's call alone. A routine
+  there are and what belongs to them is the session's call alone: the brief
+  makes them sections, areas of the person's work as they would name them
+  (`area:security`, "Security"), a handful a feed and the same every night,
+  never a sender, company, kind of work or one result. It writes no reason.
+  Every section's key is `area:<area>`, which is all the web groups by: an
+  earlier topic whose key isn't, even one named for an area
+  (`work:security`), has each open row moved to its area's `area:` section,
+  or to none, retiring that key. A routine
   suggestion has none. `review` and the feed return the topics of the
   open suggestions they list (`review`, of its closed ones too), in the order
   those first appear, each with how many are open; a topic is never deleted but with its person, so the key keeps its
-  name when suggestions come back to it. A reason is left out, never reworded,
+  name when suggestions come back to it. The API still takes and returns a
+  reason, which earlier generations wrote and the app doesn't show; it is left out, never reworded,
   when it may no longer hold or the person may not see what it says: once one
   of the topic's suggestions became done or resolved after the topic was last
   named (taking that back brings it back), and while the person can't open its
   source, the message it names was deleted, or either can't be checked.
+- A suggestion may carry an `appearance` (`model_entity::EntityAppearance`,
+  `suggestion.appearance`): the icon and colour its generation session picked,
+  a Macro icon from the catalog and never an emoji (`check::appearance`).
+  Suggesting the same `dedupKey` without one keeps the stored one. A read
+  decodes it per row and drops one this version doesn't know (a newer icon
+  or colour, after a rollback), so it never fails the feed. A routine
+  suggestion has none of its own: the feed shows its drafted routine's.
 - A reply suggestion carries `waitingSince` and `from` (the sender's name,
   never an address): its email thread's newest message, or its channel
   message, unless the person sent it, read when a session writes it
@@ -121,8 +136,11 @@ scheduler's spec.
   (`macro.email.createDraft`, never sent) and attach it to an open entity
   suggestion with action `reply` (`PUT /suggestions/{id}/draft`, `suggestion.attachDraft`). The
   draft must be an unsent draft in one of the person's own inboxes (not a
-  delegated one; `SuggestionDrafts`, read through the email domain's `EmailRepo`),
-  in an email thread the suggestion is about. It is stored as the `suggestion_target` of
+  delegated one, the person's own other Macro account's included;
+  `SuggestionDrafts`, read through the email domain's `EmailRepo` and its
+  owner rule `is_own_inbox`), in an email thread the suggestion is about. The
+  brief writes one only when the thread's inbox `isOwn()` (the inbox listing's
+  `is_own`, the same rule), so it never writes a draft it can't attach. It is stored as the `suggestion_target` of
   role `draft` (the thread, with the draft as the part); a new one replaces
   it, logged as `rewritten` with `{"draft": ...}` before and after. While a
   suggestion has a draft, its `about` keeps the draft's thread. Opening the

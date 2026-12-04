@@ -6,7 +6,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub use super::acting::{ActorInboxes, OwnedInbox};
+pub use super::acting::{ActorInboxes, OwnOrganizers, OwnedInbox};
 pub use super::capabilities::{GuestPolicy, ViewerCapabilities};
 
 /// Read and write events on every calendar the user can access. Covers the
@@ -961,6 +961,9 @@ pub struct TeamOutOfOffice {
     pub visibility: EventVisibility,
     /// Occurrence time span.
     pub time: EventTime,
+    /// Raw RFC 5545 recurrence properties of the series, empty for a one-off
+    /// absence.
+    pub recurrence_lines: Vec<String>,
 }
 
 /// One mentioned event to resolve for a requester's mention preview.
@@ -1630,6 +1633,11 @@ pub struct VisibleCalendar {
     pub name: String,
     /// Provider color.
     pub color: Option<String>,
+    /// The requester's own color for this calendar, as lowercase `#rrggbb`,
+    /// shown instead of [`Self::color`]. Each viewer chooses their own, and
+    /// provider sync never changes it.
+    #[serde(default)]
+    pub custom_color: Option<String>,
     /// Whether this is its account's primary calendar.
     pub is_primary: bool,
     /// Whether the grant can create and modify events on this calendar.

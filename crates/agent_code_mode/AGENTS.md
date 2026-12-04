@@ -76,6 +76,15 @@ stacks. Process isolation belongs to
   `CodeModeError::ConnectedAppRateLimited` (HTTP 429 with `Retry-After`) is
   a call egress's budget (`agent_egress::outbound::budgeted_mcp`) could not
   get through; it did not run.
+- `src/domain/teammate_apps.rs`: an agent teammate's own connected apps,
+  outside any session. `GET|POST /teammates/me/connected-apps…`
+  (`src/inbound/teammate_router.rs`) admits only a teammate's own account
+  (`Teammates`, over `team_agents`) and calls through `agent_egress`'s
+  `AccountMcpExchange` (harness adapter
+  `agent_harness_service/src/code_mode/teammate_apps.rs`): nothing is held
+  for approval, since a teammate spends only its own connections. Search is
+  `connected_apps::search_across`, shared with executions. Failures answer
+  an `ErrorResponse`.
 - `src/domain/ui_commands.rs`: a running execution's `macro.ui.open`.
   `POST /agent-sessions/{id}/ui-commands` admits the same way connected apps
   do, then sends only for a turn a person prompted from an app tab
@@ -139,7 +148,8 @@ which refuses them before decoding the decision; `DecideReview` requires a real 
 review's acting account. Every Submit, from the card or the chat, waits for
 `ReviewActions::approvable` (default: always), the hook a kind uses to refuse
 until it is ready, and is refused with `CodeModeError::NotApprovable` (400, shown on the card
-like a draft problem). A write its fence refuses after the submit puts the
+like a draft problem, so its text speaks to the owner; `DecideReview` appends what the agent
+should do: nothing was queued, never promise to start it later). A write its fence refuses after the submit puts the
 item back to pending with the reason, never `unknown`, and settles the review
 with the typed `refused` outcome: the review is open again, unchanged.
 Dismissing a review calls `ReviewActions::released`, so an import review
@@ -164,8 +174,13 @@ longer delivery state.
   generated from the public SDK at build time; change the SDK or
   `packages/code-mode-sdk`, never a generated file.
 
-Import reviews contain exactly one draft, with source `notion`, `linear`, or
-`jira`. Source selection stays on that draft through presentation and approval.
+Import reviews contain exactly one draft, with source `notion`, `linear`,
+`jira`, `hubspot`, `asana`, `clickup` or `google_drive`. Source selection stays on that
+draft through presentation and approval.
+The optional `copySkipped` list records skipped Notion pages the owner chose
+to copy. The import service applies it to the approved plan. Roll out the
+server that decodes `copySkipped` before serving a web build that writes it.
+Drain reviews with saved overrides before rolling back to an older decoder.
 
 The web and SDK review types are generated from these Rust types with specta
 (`src/bin/export_review_types.rs`, `just gen-agent-review-types` in `apps/web`).

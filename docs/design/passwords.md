@@ -136,7 +136,13 @@ is retried once; a freshly issued token that is denied is a policy failure and i
 not retried.
 Runtime tokens cannot create namespaces, policies, or auth roles. A
 separate provisioning identity owns those operations; never ship a root token
-to the browser or use it for hosted runtime requests. Agents may become typed
+to the browser or use it for hosted runtime requests. That identity's root
+policy (`openbao-provisioner`) may create `team-*` namespaces and their pinned
+mounts, keys, policy and roles, but cannot read values, delete, or write root
+policies. DSS holds it: its provisioner logs in at `macro-provisioner` with a
+JWT from the Passwords signing key. A team's first write asks it to create what
+is missing; a namespace that existed and vanished is recorded for recovery, never
+recreated (`crates/passwords` AGENTS.md). Agents may become typed
 grantees later, but v1 exposes no agent tool, requests, approvals, or agent UI.
 
 OpenBao's encrypted storage barrier provides envelope encryption. Namespaces are
@@ -168,6 +174,30 @@ maps those causes to sanitized domain failures; only a true CAS mismatch becomes
 a version conflict.
 OpenBao's audit device and Macro's activity records complement each other; a
 failed audit write must not silently produce an unaudited disclosure.
+
+## Live metadata over GraphQL
+
+The web app reads vault **metadata** as GraphQL entities in its normalized
+cache (`crates/graphql_passwords`, `GraphqlUser.passwordVault(id)`): items,
+folders, human grants, the viewer's favorites, credential-use pins and agent
+access requests. A vault's id is its team's id today; the field shape leaves
+room for other vaults. Every resolver calls the `passwords` domain services as
+the viewer, so rollout, membership, grants and administrator policy are the
+REST routes' own, and only a person's own session (`CredentialOrigin::Session`)
+gets a vault.
+
+The normalized cache keeps every record, and every queued mutation's
+variables, on the device. So nothing that carries a secret is a GraphQL type,
+field, argument or payload: saving values, TOTP seeds and imports stay REST
+writes that put their returned metadata in the cache, and reveal, copy,
+usernames, codes, history and activity stay REST reads with `no-store`.
+`complete_graph`'s passwords SDL test pins every vault type to an exact field
+list and rejects secret-like names on any `Password*` type; an ast-grep rule
+keeps secret-bearing types out of `graphql_passwords`.
+
+Committed metadata changes publish id-only hints to `macro.password_vault`,
+keyed by vault, after commit and best effort (`VaultChangeSink`). Private
+favorites publish nothing.
 
 ## Logos
 
@@ -203,7 +233,8 @@ rotation, and monitored availability. This change does not deploy OpenBao or
 alter production. Disable discovery until the backing environment is ready.
 Provision team namespaces explicitly before use. Namespace erasure uses a separate
 parent JWT role, `auth/macro-lifecycle/role/team-<team-id>`, bound to the lifecycle
-subject/audience and exact team claim. Its token may read/delete only that team's
+subject/audience and exact team claim. Its token, through the templated `passwords-lifecycle`
+policy keyed on the team claim, may read/delete only that team's
 namespace and expires within 60 seconds; the normal values role gains no parent
 privileges. Local bootstrap provisions it idempotently. Hosted deployment must
 provision the same role before deploying this deletion path; missing roles fail

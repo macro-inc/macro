@@ -1,21 +1,63 @@
 import { t } from '@app/lib/i18n';
+import { createNaturalTime } from '@core/natural-time/create-natural-time';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { Popover } from '@kobalte/core/popover';
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { Dropdown } from '@ui';
-import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { EntryForm } from '../components/entry-form';
 import { LogTimeInput, QuickLengths } from '../components/log-time-input';
+import { PlannedList } from '../components/planned-list';
 import { TimePill } from '../components/time-pill';
 import { TimerControl } from '../components/timer-control';
 import { useTimeTracking } from '../context/time-tracking-context';
 import { localDay } from '../core/entry-days';
 import type { TimeEntryValues } from '../core/entry-values';
+import type { PlanOption } from '../core/plan-phrase';
+import { planChoicesFor } from '../primitives/create-plan-options';
+import { createTaskPlanning } from '../primitives/create-task-planning';
 import { createTaskTime } from '../primitives/create-task-time';
 import { EntriesSection } from './shared/entries-section';
+import { PlannedActions } from './shared/planned-actions';
 import { reportWrite } from './shared/report-write';
 import type { TaskTimeViewProps } from './shared/task-time-props';
 import { createTimerActions } from './shared/timer-actions';
+
+/** The panel's field; it reads typed times only once the panel is open. */
+function PanelLogInput(props: {
+  today: string;
+  planning: boolean;
+  onLog: (minutes: number, day: string) => void;
+  onCustom: (minutes: number) => void;
+  onPlan: (option: PlanOption) => void;
+}): JSX.Element {
+  const naturalTime = createMemo(() =>
+    props.planning ? createNaturalTime() : undefined
+  );
+  const plan = () => {
+    const reader = naturalTime();
+    if (!reader) return undefined;
+    return {
+      choices: (text: string) => planChoicesFor(text, reader()),
+      onPlan: props.onPlan,
+    };
+  };
+  return (
+    <LogTimeInput
+      today={props.today}
+      onLog={props.onLog}
+      onCustom={props.onCustom}
+      plan={plan()}
+    />
+  );
+}
 
 type Mode =
   | { kind: 'list' }
@@ -35,6 +77,10 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
   const timer = capabilities.runningTimer;
   const timerActions = createTimerActions(capabilities);
   const timingThis = () => timer.timer()?.taskId === props.taskId;
+  const planning = createTaskPlanning(() =>
+    props.planning ? props.taskId : undefined
+  );
+  const planned = () => (props.planning ? planning.sessions() : []);
   let anchor: HTMLButtonElement | undefined;
 
   const log = (values: TimeEntryValues) =>
@@ -76,6 +122,7 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
           anchor = element;
         }}
         minutes={props.minutes}
+        next={props.planning ? planning.next() : undefined}
         aria-expanded={open()}
         onClick={() => {
           setMode({ kind: 'list' });
@@ -142,16 +189,27 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
               </Match>
               <Match when={mode().kind === 'list'}>
                 <Show when={props.canEdit}>
-                  <LogTimeInput
+                  <PanelLogInput
                     today={today()}
+                    planning={props.planning}
                     onLog={logLength}
                     onCustom={(minutes) => setMode({ kind: 'new', minutes })}
+                    onPlan={(option) =>
+                      reportWrite(
+                        planning.plan(option),
+                        t('timeTracking.planFailed')
+                      )
+                    }
                   />
                   <TimerControl
                     variant="row"
                     running={timingThis()}
                     seconds={timer.seconds()}
-                    disabled={timer.busy() || timer.offline()}
+                    disabled={
+                      timer.busy() ||
+                      timer.offline() ||
+                      (!timingThis() && timer.pending())
+                    }
                     disabledReason={
                       timer.offline()
                         ? t('timeTracking.timerOffline')
@@ -173,6 +231,22 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
                       {t('timeTracking.customEntryHint')}
                     </span>
                   </button>
+                  <div class="my-1 border-t border-edge-divider" />
+                </Show>
+                <Show when={planned().length > 0}>
+                  <PlannedList
+                    sessions={planned()}
+                    today={today()}
+                    viewerId={capabilities.viewerId() ?? ''}
+                    person={props.person}
+                    actions={(session) => (
+                      <PlannedActions
+                        session={session}
+                        planning={planning}
+                        canEdit={props.canEdit}
+                      />
+                    )}
+                  />
                   <div class="my-1 border-t border-edge-divider" />
                 </Show>
                 <EntriesSection

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::email_policy_api::EmailPolicyActor;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sync_and_billing_changes_preserve_legacy_and_modern_tokens(
@@ -39,6 +40,7 @@ async fn pending_reauth_refuses_a_grant_but_a_cleared_same_grant_preserves_inten
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,

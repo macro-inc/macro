@@ -31,7 +31,7 @@ import type { AttendeeResponseStatus } from '@service-storage/generated/schemas/
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import { createCallback } from '@solid-primitives/rootless';
-import { Avatar, Button, cn } from '@ui';
+import { Avatar, Button, CopyButton, cn } from '@ui';
 import {
   type Accessor,
   createMemo,
@@ -61,7 +61,7 @@ import {
   resolveReminderOverrides,
 } from '../utils/event-reminders';
 import {
-  formatEventSchedule,
+  formatEventScheduleInEnglish,
   parseCalendarDate,
 } from '../utils/event-schedule';
 import {
@@ -540,7 +540,7 @@ export function EventDetails(props: {
           {props.event.title}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
-          {formatEventSchedule(props.event, props.timeFormat)}
+          {formatEventScheduleInEnglish(props.event, props.timeFormat)}
         </div>
         <Show when={props.event.eventType === 'out_of_office'}>
           <div class="select-text text-sm text-ink-extra-muted sm:text-xs">
@@ -580,22 +580,20 @@ export function EventDetails(props: {
                 {conferenceLabel()}
                 <ArrowSquareOutIcon class="size-3.5 shrink-0" />
               </Button>
-              <Button
+              <CopyButton
                 aria-label="Copy call link"
                 tooltip="Copy call link"
                 variant="ghost"
                 size="icon-sm"
                 class="shrink-0"
                 onClick={async () => {
-                  if (await writeClipboardData({ 'text/plain': url() })) {
-                    toast.success('Call link copied');
-                  } else {
-                    toast.failure('Could not copy call link');
-                  }
+                  if (await writeClipboardData({ 'text/plain': url() }))
+                    return true;
+                  toast.failure('Could not copy call link');
+                  return false;
                 }}
-              >
-                <CopyIcon class="size-3.5" />
-              </Button>
+                icon={<CopyIcon class="size-3.5" />}
+              />
             </div>
           </div>
         )}
