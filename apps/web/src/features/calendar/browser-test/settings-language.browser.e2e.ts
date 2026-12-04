@@ -167,6 +167,7 @@ for (const { locale, messages } of LANGUAGES) {
         main.getByText(words.syncFailed.replace('{{error}}', 'invalid_grant'))
       ).toBeVisible();
       await expect(main.getByText(words.yourTimeZone).first()).toBeVisible();
+      await expect(main.getByText('America/New_York')).toBeVisible();
       await expect(
         main.getByText(words.sharingBusyDescription, { exact: true })
       ).toBeVisible();
@@ -221,6 +222,7 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(
         main.getByText(words.yourTimeZone, { exact: true })
       ).toBeVisible();
+      await expect(main.getByText(/^New York/)).toBeVisible();
       await expectNoEnglish(main, messages, DATA);
       await screenshot(page, `settings-phone-${locale}`);
 
