@@ -84,7 +84,7 @@ use agent_harness::domain::model::{
     AgentKind, AgentRuntimeConfig, HarnessCommand, HarnessDefaults, SessionDefaults,
     SessionRepository, StaticFileLinks,
 };
-use agent_harness::domain::model_load::AgentModelsServiceImpl;
+use agent_harness::domain::model_load::{AgentModelsServiceImpl, ProbeDeadlines};
 use agent_harness::domain::ports::AgentRuntimeDirectory as _;
 use agent_harness::domain::ports::LateBoundHeldToolCallObserver;
 use agent_harness::domain::service::AgentHarnessService;
@@ -191,7 +191,8 @@ use macro_service_urls::{
     StaticFilePublicUrl, StaticFileServiceUrl,
 };
 use model_providers::{
-    CursorModels, InMemoryModels, MacrodModels, PgKnownModels, VisibleHarnessAccess,
+    CursorModels, InMemoryModels, MACROD_MODEL_PROBE_TIMEOUT, MacrodModels, PgKnownModels,
+    VisibleHarnessAccess,
 };
 use permission_policy::PgPermissionPolicySource;
 use rdkafka::consumer::CommitMode;
@@ -2018,9 +2019,15 @@ pub async fn run() -> anyhow::Result<()> {
             }
         }
     });
-    let model_probe_timeout = std::time::Duration::from_secs(10);
-    let macrod_models =
-        MacrodModels::new(Arc::clone(&runtimes), redis.clone(), model_probe_timeout);
+    let model_probe_deadlines = ProbeDeadlines {
+        hosted: std::time::Duration::from_secs(10),
+        macrod: MACROD_MODEL_PROBE_TIMEOUT,
+    };
+    let macrod_models = MacrodModels::new(
+        Arc::clone(&runtimes),
+        redis.clone(),
+        MACROD_MODEL_PROBE_TIMEOUT,
+    );
 
     // Capture only the session's linked GitHub pull request, for every harness.
     let changes_extractor = PullRequestChanges::new(GithubPullRequestChangesetStore::new(
@@ -2224,7 +2231,7 @@ pub async fn run() -> anyhow::Result<()> {
                     ),
                     CursorModels::new(cursor_keys.clone(), cursor_api_base_url()),
                     macrod_models.clone(),
-                    model_probe_timeout,
+                    model_probe_deadlines,
                 ),
             ),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2240,7 +2247,7 @@ pub async fn run() -> anyhow::Result<()> {
         CursorModels::new(cursor_keys, cursor_api_base_url()),
         macrod_models,
         PgKnownModels::new(pool.clone()),
-        model_probe_timeout,
+        model_probe_deadlines,
     ));
     let model_state = AgentModelsRouterState::new(
         model_service,

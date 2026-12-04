@@ -7,6 +7,11 @@ use agent_client_protocol::schema::v1::{
 
 use super::*;
 
+const DEADLINES: ProbeDeadlines = ProbeDeadlines {
+    hosted: Duration::from_secs(1),
+    macrod: Duration::from_secs(1),
+};
+
 fn caller() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("models@example.com").unwrap()
 }
@@ -90,13 +95,8 @@ async fn macrod_authorizes_before_dispatch_and_projects_the_catalog() {
     let in_memory = Probe::new(unsupported);
     let cursor = Probe::new(unsupported);
     let macrod = Probe::new(available);
-    let service = AgentCapabilitiesServiceImpl::new(
-        Access(true),
-        in_memory,
-        cursor,
-        macrod,
-        Duration::from_secs(1),
-    );
+    let service =
+        AgentCapabilitiesServiceImpl::new(Access(true), in_memory, cursor, macrod, DEADLINES);
 
     let result = service
         .load(
@@ -127,7 +127,7 @@ async fn invisible_macrod_is_forbidden_without_probing() {
         Probe::new(unsupported),
         Probe::new(unsupported),
         Probe::new(available),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -155,7 +155,7 @@ async fn unsupported_provider_returns_the_supported_response_shape() {
         Probe::new(unsupported),
         Probe::new(available),
         Probe::new(available),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -183,7 +183,7 @@ async fn cursor_receives_the_authenticated_caller() {
         Probe::new(unsupported),
         Probe::new(available),
         Probe::new(unsupported),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -211,7 +211,7 @@ async fn invalid_targets_are_rejected_without_probing() {
         Probe::new(available),
         Probe::new(available),
         Probe::new(available),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     for (harness, harness_id) in [
@@ -247,7 +247,10 @@ async fn cursor_probe_obeys_the_service_timeout() {
         Probe::new(unsupported),
         HangingCursor,
         Probe::new(unsupported),
-        Duration::from_millis(1),
+        ProbeDeadlines {
+            hosted: Duration::from_millis(1),
+            macrod: Duration::from_secs(1),
+        },
     );
 
     let result = service
@@ -280,7 +283,7 @@ async fn a_rejected_cursor_credential_is_not_a_probe_failure() {
         Probe::new(unsupported),
         Probe::new(credential_rejected),
         Probe::new(unsupported),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -298,4 +301,48 @@ async fn a_rejected_cursor_credential_is_not_a_probe_failure() {
         matches!(&result, Err(DiscoverAgentCapabilitiesError::CredentialRejected(message)) if message == "reconnect"),
         "got {result:?}"
     );
+}
+
+/// A machine whose agent takes 20 s to report its session settings.
+struct SlowMacrod;
+
+impl CapabilityProbe for SlowMacrod {
+    type Target = HarnessId;
+
+    async fn probe(
+        &self,
+        _harness: &HarnessId,
+        _model: Option<&str>,
+    ) -> Result<RawCapabilityProbe, CapabilityProbeError> {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        available()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_machine_is_discovered_within_its_own_deadline() {
+    let service = AgentCapabilitiesServiceImpl::new(
+        Access(true),
+        Probe::new(unsupported),
+        Probe::new(unsupported),
+        SlowMacrod,
+        ProbeDeadlines {
+            hosted: Duration::from_secs(10),
+            macrod: Duration::from_secs(50),
+        },
+    );
+
+    let result = service
+        .load(
+            caller(),
+            DiscoverAgentCapabilities {
+                harness: CapabilityHarness::Macrod,
+                harness_id: Some(HarnessId::TEST_A),
+                model: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(result.config_options[0].id, "model");
 }

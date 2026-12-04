@@ -8,6 +8,11 @@ use agent_client_protocol::schema::v1::{
 use super::*;
 use chrono::TimeZone as _;
 
+const DEADLINES: ProbeDeadlines = ProbeDeadlines {
+    hosted: Duration::from_secs(1),
+    macrod: Duration::from_secs(1),
+};
+
 fn caller() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("models@example.com").unwrap()
 }
@@ -138,7 +143,7 @@ async fn macrod_authorizes_before_dispatch_and_projects_the_catalog() {
         cursor,
         macrod,
         Known::default(),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -168,7 +173,7 @@ async fn invisible_macrod_is_forbidden_without_probing() {
         Probe::new(unsupported),
         Probe::new(available),
         Known::default(),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -193,7 +198,7 @@ async fn unsupported_provider_returns_the_supported_response_shape() {
         Probe::new(available),
         Probe::new(available),
         Known::default(),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -221,7 +226,10 @@ async fn cursor_probe_obeys_the_service_timeout() {
         HangingCursor,
         Probe::new(unsupported),
         Known::default(),
-        Duration::from_millis(1),
+        ProbeDeadlines {
+            hosted: Duration::from_millis(1),
+            macrod: Duration::from_secs(1),
+        },
     );
 
     let result = service
@@ -249,7 +257,7 @@ async fn a_rejected_cursor_credential_is_not_a_probe_failure() {
         Probe::new(credential_rejected),
         Probe::new(unsupported),
         Known::default(),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service
@@ -283,7 +291,7 @@ async fn a_live_macrod_catalog_is_remembered_and_not_marked_cached() {
         Probe::new(unsupported),
         Probe::new(available),
         Known::default(),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service.load(caller(), macrod_request()).await.unwrap();
@@ -313,7 +321,7 @@ async fn a_powered_off_computer_serves_its_last_catalog_without_probing() {
             options: options(),
             observed_at,
         }),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service.load(caller(), macrod_request()).await.unwrap();
@@ -336,7 +344,7 @@ async fn a_failed_probe_falls_back_to_the_last_catalog() {
             options: options(),
             observed_at,
         }),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service.load(caller(), macrod_request()).await.unwrap();
@@ -352,10 +360,49 @@ async fn a_disconnected_runtime_never_seen_is_still_disconnected() {
         Probe::new(unsupported),
         Probe::new(available),
         Known::default(),
-        Duration::from_secs(1),
+        DEADLINES,
     );
 
     let result = service.load(caller(), macrod_request()).await;
 
     assert!(matches!(result, Err(LoadAgentModelsError::Disconnected)));
+}
+
+/// A machine whose agent takes `startup` to report its models.
+struct SlowMacrod(Duration);
+
+impl MacrodModelProbe for SlowMacrod {
+    async fn probe(&self, _harness: HarnessId) -> Result<RawModelProbe, ModelProbeError> {
+        tokio::time::sleep(self.0).await;
+        available()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_machine_gets_its_own_deadline_longer_than_hosted_providers() {
+    let deadlines = ProbeDeadlines {
+        hosted: Duration::from_secs(10),
+        macrod: Duration::from_secs(50),
+    };
+    let slow = AgentModelsServiceImpl::new(
+        Access(HarnessModelReach::Connected),
+        Probe::new(unsupported),
+        Probe::new(unsupported),
+        SlowMacrod(Duration::from_secs(20)),
+        Known::default(),
+        deadlines,
+    );
+    let result = slow.load(caller(), macrod_request()).await.unwrap();
+    assert_eq!(result.status, AgentModelsStatus::Available);
+
+    let stuck = AgentModelsServiceImpl::new(
+        Access(HarnessModelReach::Connected),
+        Probe::new(unsupported),
+        Probe::new(unsupported),
+        SlowMacrod(Duration::from_secs(60)),
+        Known::default(),
+        deadlines,
+    );
+    let result = stuck.load(caller(), macrod_request()).await;
+    assert!(matches!(result, Err(LoadAgentModelsError::Timeout)));
 }

@@ -1115,7 +1115,12 @@ A paired macrod connects on startup, so models can load before any agents are bo
 A harness can show `Loading models…`, an unsupported message, or
 a retryable error without hiding the other harnesses. Editing preserves a saved model that
 is no longer offered and labels it `saved, unavailable`. A macrod with no responding runtime
-can remain loading until the 10-second discovery timeout; use Retry after reconnecting it.
+can remain loading until the 50-second discovery timeout (the machine itself gives a fresh
+agent 45 seconds to start and report its models); use Retry after reconnecting it. When a
+paired machine's models fail to load, for any reason (a probe that timed out, a machine that is
+offline or unreachable), Create stays enabled: the error and Retry remain, and the
+agent is saved with the machine's `default` model (as for a machine without a model picker)
+until a successful Retry shows the machine's current model.
 New macrod sessions use the agent's saved model before sending the first prompt.
 Changing that default applies to new sessions; existing sessions keep their selected model.
 If the runtime rejects the saved model, the prompt fails instead of using a different model.

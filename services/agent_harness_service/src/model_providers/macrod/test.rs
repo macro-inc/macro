@@ -209,3 +209,13 @@ async fn concurrent_callers_can_observe_the_same_fresh_harness_result() {
     assert!(matches!(one, Ok(RawModelProbe::Options(_))));
     assert!(matches!(two, Ok(RawModelProbe::Options(_))));
 }
+
+#[test]
+fn the_service_outwaits_the_machines_own_probe_deadline() {
+    // The machine answers a probe its agent could not finish with a typed
+    // error; the service must still be listening when it arrives.
+    assert!(
+        MACROD_MODEL_PROBE_TIMEOUT
+            > agent_runtime_protocol::domain::connection::MODEL_PROBE_TIMEOUT
+    );
+}

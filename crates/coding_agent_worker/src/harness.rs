@@ -9,6 +9,8 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(unix)]
 use std::time::Duration;
 
 use crate::computer::Computer;
@@ -19,7 +21,7 @@ use crate::self_knowledge::SelfKnowledge;
 use crate::turns::ActiveTurns;
 use agent_client_protocol::{LineDirection, RawJsonRpcMessage};
 use agent_runtime_protocol::domain::connection::{
-    ConnectionError, ModelProbeHandler, RuntimeChannel,
+    ConnectionError, MODEL_PROBE_TIMEOUT, ModelProbeHandler, RuntimeChannel,
 };
 use agent_runtime_protocol::domain::schema::v0::{
     AcpMessage, ModelProbeResult, SystemEvent, ToRuntimeMessage, ToServerMessage,
@@ -29,8 +31,6 @@ use tokio::task::JoinSet;
 
 #[cfg(test)]
 mod test;
-
-const MODEL_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long the relay may take to settle the agent's pipes and flush the
 /// socket when handing the agent off.
@@ -219,6 +219,11 @@ async fn relay(
         .expect("the bridge holds the sender");
     // Owned by the relay: ending it aborts every probe subprocess.
     let mut probe_tasks = JoinSet::new();
+    // Whether a probe has yet to answer. Each probe starts a whole agent,
+    // which on a slow machine takes tens of seconds; several at once would
+    // slow each other past the deadline. Answers carry no request id, so the
+    // probe running when a request arrives answers it too.
+    let probing = Arc::new(AtomicBool::new(false));
     let mut self_knowledge = SelfKnowledge::default();
     loop {
         tokio::select! {
@@ -273,15 +278,23 @@ async fn relay(
                         }
                     }
                     Some(ToRuntimeMessage::ModelProbeRequest) => {
-                        let probes = probes.clone();
-                        let to_service = to_service.clone();
-                        probe_tasks.spawn(async move {
-                            let result = match probes.probe().await {
-                                Ok(config_options) => ModelProbeResult::Available { config_options },
-                                Err(message) => ModelProbeResult::Error { message },
-                            };
-                            let _ = to_service.send(ToServerMessage::ModelProbeResponse { result });
-                        });
+                        if !probing.swap(true, Ordering::SeqCst) {
+                            let probes = probes.clone();
+                            let to_service = to_service.clone();
+                            let probing = Arc::clone(&probing);
+                            probe_tasks.spawn(async move {
+                                let result = match probes.probe().await {
+                                    Ok(config_options) => ModelProbeResult::Available { config_options },
+                                    Err(message) => ModelProbeResult::Error { message },
+                                };
+                                // Cleared just before the answer is sent, so a
+                                // request handled from here on starts a fresh
+                                // probe; one handled before it is answered by
+                                // this answer.
+                                probing.store(false, Ordering::SeqCst);
+                                let _ = to_service.send(ToServerMessage::ModelProbeResponse { result });
+                            });
+                        }
                     }
                     Some(ToRuntimeMessage::AgentsChanged) => agents_changed.notify_one(),
                     Some(ToRuntimeMessage::ApplyAgent { environment, traceparent }) => {
@@ -491,8 +504,17 @@ impl ModelProbeHandler for HarnessModelProbes {
     async fn probe(
         &self,
     ) -> Result<Vec<agent_client_protocol::schema::v1::SessionConfigOption>, String> {
+        let started = tokio::time::Instant::now();
         probe_subprocess(&self.process, MODEL_PROBE_TIMEOUT)
             .await
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = %error,
+                    elapsed_ms = started.elapsed().as_millis(),
+                    deadline_ms = MODEL_PROBE_TIMEOUT.as_millis(),
+                    "the agent's model probe failed"
+                );
+            })
             .map_err(safe_probe_error)
     }
 }

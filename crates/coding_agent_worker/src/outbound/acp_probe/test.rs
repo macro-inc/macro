@@ -68,6 +68,64 @@ async fn connected_probe_is_bounded() {
     assert!(matches!(error, ProbeError::Timeout(_)));
 }
 
+/// Spawn an agent that answers `session/new` only after `startup`, as a
+/// heavy agent does while it loads its plugins on a slow machine.
+fn slow_agent(startup: Duration) -> (Channel, tokio::task::JoinHandle<()>) {
+    let (client_channel, agent_channel) = Channel::duplex();
+    let agent = tokio::spawn(async move {
+        let _ = Agent
+            .builder()
+            .on_receive_request(
+                async |request: InitializeRequest, responder, _connection| {
+                    responder.respond(InitializeResponse::new(request.protocol_version))
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_request(
+                async move |_: NewSessionRequest, responder, _connection| {
+                    tokio::time::sleep(startup).await;
+                    responder.respond(
+                        NewSessionResponse::new(SessionId::new("probe"))
+                            .config_options(model_options("fast")),
+                    )
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .connect_to(agent_channel)
+            .await;
+    });
+    (client_channel, agent)
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_slower_than_the_old_ten_second_deadline_still_reports_its_models() {
+    // A cold `hermes acp` took 9.2 s to answer on half a server core, and
+    // longer on a NAS: past the ten seconds the probe used to allow.
+    let startup = Duration::from_secs(20);
+
+    let (client_channel, agent) = slow_agent(startup);
+    let error = probe_channel(
+        client_channel,
+        Path::new("/workspace"),
+        Duration::from_secs(10),
+    )
+    .await
+    .expect_err("ten seconds is too short for this agent");
+    assert!(matches!(error, ProbeError::Timeout(_)), "got {error:?}");
+    agent.abort();
+
+    let (client_channel, agent) = slow_agent(startup);
+    let options = probe_channel(
+        client_channel,
+        Path::new("/workspace"),
+        agent_runtime_protocol::domain::connection::MODEL_PROBE_TIMEOUT,
+    )
+    .await
+    .expect("the runtime's probe deadline covers a slow agent's startup");
+    assert_eq!(options, model_options("fast"));
+    agent.abort();
+}
+
 #[tokio::test]
 async fn subprocess_probe_uses_configured_command_arguments_and_cwd() {
     let cwd = tempfile::tempdir().expect("temporary cwd");
