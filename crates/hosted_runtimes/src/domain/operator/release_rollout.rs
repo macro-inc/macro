@@ -214,7 +214,10 @@ where
     /// (its candidate, or with none its target), so it rolls in the
     /// channel's batches like a promoted one. Returns the channel as it now
     /// is. Only an unpaused channel follows: a pause holds what it rolls.
-    async fn follow_newest(&self, channel: ReleaseChannel) -> Result<ReleaseChannel, ComputerError> {
+    async fn follow_newest(
+        &self,
+        channel: ReleaseChannel,
+    ) -> Result<ReleaseChannel, ComputerError> {
         if !channel.settings.follow_newest {
             return Ok(channel);
         }
