@@ -1039,6 +1039,15 @@ function zoneOffset(formatter: Intl.DateTimeFormat, at: number) {
   return wallClock(formatter, whole) - whole;
 }
 
+/** Whether `timeZone`'s clock reads the same as the reader's at `at`. */
+export function zoneReadsReaderClock(timeZone: string, at: Date) {
+  const formatter = zoneClockFormatter(timeZone);
+  if (!formatter || Number.isNaN(at.getTime())) return false;
+  return (
+    zoneOffset(formatter, at.getTime()) === -at.getTimezoneOffset() * 60_000
+  );
+}
+
 const readerDayShifts = new Map<string, number | null>();
 
 /**

@@ -75,6 +75,8 @@ export function createEmailSendDispatcher(options: {
     context: EmailSendDispatchContext
   ): Promise<EmailSendAttemptFieldsFragment | null>;
   report(intent: EmailSendIntent, error?: unknown): void;
+  /** The provider delivered the send; told once, by the tab holding its lease. */
+  sent?(intent: EmailSendIntent, attempt: EmailSendAttemptFieldsFragment): void;
   /** The browser's Web Locks unless given; without them leases only expire. */
   locks?: OwnerLocks;
   /** Where `pagehide` and `pageshow` arrive; the window unless given. */
@@ -210,7 +212,7 @@ export function createEmailSendDispatcher(options: {
         attempt = await options.submit(claimed, controller.signal, context);
       }
       if (disposed) return;
-      await options.journal.settleSend(
+      const settled = await options.journal.settleSend(
         options.session,
         row.uuid,
         claimOwner,
@@ -220,6 +222,9 @@ export function createEmailSendDispatcher(options: {
           nextAttemptAt: Date.now() + 5_000,
         }
       );
+      // A tab that lost the lease leaves the delivery to the one holding it.
+      if (settled && attempt?.status === 'SENT')
+        options.sent?.(claimed, attempt);
       options.report(claimed);
     } catch (error) {
       if (disposed) return;

@@ -33,7 +33,10 @@ import {
   transferEmailDraft,
   useDeleteDraftMutation,
 } from '@queries/email/draft';
-import { subscribeToDraftLifecycleChanges } from '@queries/email/draft-lifecycle-events';
+import {
+  publishDraftDeleted,
+  subscribeToDraftLifecycleChanges,
+} from '@queries/email/draft-lifecycle-events';
 import {
   assertEmailDraftQueueAvailable,
   deleteEmailDraftQueued,
@@ -422,6 +425,13 @@ export function createEmailComposeContext(): EmailComposeContext {
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
           }
+          try {
+            publishDraftDeleted(input.draftId, inboxId, {
+              queued: outcome.kind === 'queued',
+            });
+          } catch (error) {
+            reportError(error);
+          }
           return;
         }
         await remove.mutateAsync({
@@ -430,7 +440,7 @@ export function createEmailComposeContext(): EmailComposeContext {
           skipSoupRefetch: completingThread,
         });
         try {
-          publishDraftLifecycleChange(input.draftId, inboxId);
+          publishDraftDeleted(input.draftId, inboxId);
         } catch (error) {
           reportError(error);
         }

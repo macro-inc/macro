@@ -1,14 +1,10 @@
 import { MobileBlockHeader } from '@components/app/mobile-header/mobile-block-header';
-import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import type { BlockAlias, BlockName } from '@core/block';
 import type { ParentProps } from 'solid-js';
-import { usePreviewUnavailableHeader } from '../shared/preview-unavailable-parts';
-
-const OPS: FileOperation[] = [
-  { op: 'rename' },
-  { op: 'moveToProject' },
-  { op: 'delete' },
-];
+import {
+  PREVIEW_UNAVAILABLE_OPS,
+  usePreviewUnavailableHeader,
+} from '../shared/preview-unavailable-parts';
 
 /**
  * A file that can't be shown on touch, yet or at all: the phone header with
@@ -31,7 +27,7 @@ export function MobilePreviewUnavailable(
         permissions={header.permissions()}
         iconType={header.document()?.fileType ?? 'unknown'}
         menuTools={[header.share]}
-        ops={OPS}
+        ops={PREVIEW_UNAVAILABLE_OPS}
       />
       {props.children}
     </>

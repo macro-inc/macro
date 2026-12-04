@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
+import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import type { BlockAlias, BlockName } from '@core/block';
 import { getPermissions } from '@core/component/SharePermissions';
 import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton';
@@ -11,6 +12,13 @@ import {
   useDocumentAccessLevelQuery,
   useDocumentMetadataQuery,
 } from '@queries/storage/document-metadata';
+
+/** The menu operations of a file that can't be shown. */
+export const PREVIEW_UNAVAILABLE_OPS: FileOperation[] = [
+  { op: 'rename' },
+  { op: 'moveToProject' },
+  { op: 'delete' },
+];
 
 /**
  * The name, access and Share action of a file that can't be shown, read from
