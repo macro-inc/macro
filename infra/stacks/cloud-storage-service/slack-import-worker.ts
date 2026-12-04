@@ -1,7 +1,7 @@
 import * as aws from '@pulumi/aws';
 import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
-import { DATADOG_API_KEY } from '../../packages/resources/src/resources/datadog';
+import { DATADOG_API_KEY_SECRET_ARN } from '../../packages/resources/src/resources/datadog';
 import { DEFAULT_CONTINUE_BEFORE_STEADY_STATE } from '../../packages/resources/src/resources/ecs_deployment_defaults';
 import { EcsDeploymentFailureAlarm } from '../../packages/resources/src/resources/ecs_deployment_failure_alarm';
 import { withTelemetry } from '../../packages/resources/src/resources/telemetry';
@@ -139,10 +139,12 @@ export class SlackImportWorker extends pulumi.ComponentResource {
                 ],
                 logConfiguration: {
                   logDriver: 'awsfirelens',
+                  secretOptions: [
+                    { name: 'apikey', valueFrom: DATADOG_API_KEY_SECRET_ARN },
+                  ],
                   options: {
                     Name: 'datadog',
                     Host: 'http-intake.logs.us5.datadoghq.com',
-                    apikey: DATADOG_API_KEY,
                     dd_service: SERVICE_NAME,
                     dd_source: 'fargate',
                     dd_tags: `env:${stack}`,

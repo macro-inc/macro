@@ -2,10 +2,17 @@ import { beforeAll, describe, expect, mock, test } from 'bun:test';
 import * as pulumi from '@pulumi/pulumi';
 import servicesConfig from '../../../.github/services-config.json';
 
+const stack = process.env.PULUMI_TEST_STACK ?? 'dev';
+
 const resources: pulumi.runtime.MockResourceArgs[] = [];
 const calls: pulumi.runtime.MockCallArgs[] = [];
+let datadogLookupsBeforeWorker: pulumi.runtime.MockCallArgs[] = [];
 const secretArn =
   'arn:aws:secretsmanager:us-east-1:123456789012:secret:doppler';
+const grafanaSecretArn =
+  'arn:aws:secretsmanager:us-east-1:123456789012:secret:grafana-test';
+const datadogSecretArn =
+  'arn:aws:secretsmanager:us-east-1:123456789012:secret:datadog-test';
 
 beforeAll(async () => {
   pulumi.runtime.setAllConfig({
@@ -31,21 +38,42 @@ beforeAll(async () => {
       },
       call(args) {
         calls.push(args);
+        if (
+          args.inputs.name === 'datadog-api-key' ||
+          args.inputs.secretId === 'datadog-api-key'
+        ) {
+          return {
+            ...args.inputs,
+            arn: datadogSecretArn,
+            secretString: 'datadog-secret-must-not-appear-in-resources',
+          };
+        }
+        if (args.inputs.name === 'observability/dev-ingest') {
+          return { ...args.inputs, arn: grafanaSecretArn };
+        }
         return { ...args.inputs, arn: secretArn, secretString: 'test-only' };
       },
     },
     'slack-import-tests',
-    'dev',
+    stack,
     false
   );
   // Isolate the shared barrel's ESM cycle, keeping the real Doppler/image helpers.
   mock.module('../../packages/shared', () => ({
-    stack: 'dev',
-    grafanaTelemetryEnabled: true,
-    grafanaIngestSecretArn: secretArn,
+    stack,
+    grafanaTelemetryEnabled: stack === 'dev',
+    grafanaIngestSecretArn: stack === 'dev' ? grafanaSecretArn : undefined,
     config: new pulumi.Config('cloud-storage-service'),
     CLOUD_TRAIL_SNS_TOPIC_ARN: 'arn:aws:sns:us-east-1:123456789012:alerts',
   }));
+  // Shared-only stacks must not need the Datadog secret just to import helpers.
+  await import('../../packages/shared/src/doppler_environment');
+  await pulumi.runtime.waitForRPCs();
+  datadogLookupsBeforeWorker = calls.filter(
+    (call) =>
+      call.inputs.name === 'datadog-api-key' ||
+      call.inputs.secretId === 'datadog-api-key'
+  );
   const { deploySlackImportWorker } = await import('./slack-import-worker');
   expect(
     deploySlackImportWorker('slack-import-worker-dev', {
@@ -70,6 +98,10 @@ function resource(type: string): pulumi.runtime.MockResourceArgs {
 }
 
 describe('Slack import Fargate worker', () => {
+  test('importing shared ECS helpers does not require the Datadog secret', () => {
+    expect(datadogLookupsBeforeWorker).toEqual([]);
+  });
+
   test('default and explicit opt-out create no worker resources or secret lookups', async () => {
     const { deploySlackImportWorker } = await import('./slack-import-worker');
     for (const value of [undefined, 'false']) {
@@ -128,7 +160,7 @@ describe('Slack import Fargate worker', () => {
     });
     const task = service.taskDefinitionArgs;
     expect(task.cpu).toBe('1024');
-    expect(task.memory).toBe('3072');
+    expect(task.memory).toBe(stack === 'dev' ? '3072' : '2048');
     expect(task.containers.worker.stopTimeout).toBe(120);
     expect(task.containers.worker.memory).toBe(1536);
     let memory = 0;
@@ -143,7 +175,7 @@ describe('Slack import Fargate worker', () => {
       );
       expect(container.portMappings ?? []).toEqual([]);
     }
-    expect(memory).toBe(2560);
+    expect(memory).toBe(stack === 'dev' ? 2560 : 2048);
     expect(service.deploymentCircuitBreaker).toEqual({
       enable: true,
       rollback: true,
@@ -193,7 +225,7 @@ describe('Slack import Fargate worker', () => {
       calls.some(
         (call) =>
           call.inputs.secretId ===
-          '/doppler-sync/slack-import-worker/dev/doppler'
+          `/doppler-sync/slack-import-worker/${stack}/doppler`
       )
     ).toBe(true);
   });
@@ -208,12 +240,69 @@ describe('Slack import Fargate worker', () => {
       ])
     );
     expect(env).toMatchObject({
-      ENVIRONMENT: 'dev',
+      ENVIRONMENT: stack,
       DD_SERVICE: 'slack-import-worker',
-      DD_ENV: 'dev',
-      GRAFANA_OTLP_ENDPOINT: 'http://127.0.0.1:14317',
+      DD_ENV: stack,
     });
+    expect(env.GRAFANA_OTLP_ENDPOINT).toBe(
+      stack === 'dev' ? 'http://127.0.0.1:14317' : undefined
+    );
     expect(env.SEARCH_SERVICE_URL).toBeUndefined();
     expect(env.OVERRIDE_SEARCH_SERVICE_URL).toBeUndefined();
+  });
+
+  test('telemetry uses runtime secret injection without resolving the Datadog key', () => {
+    const task = resource('awsx:ecs:FargateService').inputs.taskDefinitionArgs;
+    expect(JSON.stringify(resources)).not.toContain(
+      'datadog-secret-must-not-appear-in-resources'
+    );
+    for (const name of ['datadog_agent', 'log_router']) {
+      expect(task.containers[name].environment).not.toContainEqual({
+        name: 'DD_API_KEY',
+        value: expect.anything(),
+      });
+      expect(task.containers[name].secrets).toContainEqual({
+        name: 'DD_API_KEY',
+        valueFrom: datadogSecretArn,
+      });
+    }
+    expect(
+      task.containers.worker.logConfiguration.options.apikey
+    ).toBeUndefined();
+    expect(task.containers.worker.logConfiguration.secretOptions).toEqual([
+      { name: 'apikey', valueFrom: datadogSecretArn },
+    ]);
+    expect(
+      calls.filter((call) => call.inputs.secretId === 'datadog-api-key')
+    ).toEqual([]);
+  });
+
+  test('the execution role can read exactly the application and telemetry secrets', () => {
+    const policy = resource('aws:iam/policy:Policy');
+    expect(policy.inputs.policy.Statement).toEqual([
+      {
+        Action: ['secretsmanager:GetSecretValue'],
+        Resource:
+          stack === 'dev'
+            ? [secretArn, datadogSecretArn, grafanaSecretArn]
+            : [secretArn, datadogSecretArn],
+        Effect: 'Allow',
+      },
+    ]);
+    const executionRole = resources.find(
+      (item) =>
+        item.type === 'aws:iam/role:Role' &&
+        item.name === 'slack-import-worker-execution-role'
+    );
+    expect(executionRole?.inputs.managedPolicyArns).toContain(
+      `arn:aws:mock:us-east-1:123456789012:${policy.name}`
+    );
+    expect(
+      resource('awsx:ecs:FargateService').inputs.taskDefinitionArgs
+        .executionRole
+    ).toEqual({
+      roleArn:
+        'arn:aws:mock:us-east-1:123456789012:slack-import-worker-execution-role',
+    });
   });
 });

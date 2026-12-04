@@ -2,7 +2,7 @@ import * as aws from '@pulumi/aws';
 import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
 import {
-  DATADOG_API_KEY,
+  DATADOG_API_KEY_SECRET_ARN,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
   withTelemetry,
@@ -561,10 +561,12 @@ export class AuthenticationService extends pulumi.ComponentResource {
               secrets: [...dopplerEcsEnvironment.containerSecrets],
               logConfiguration: {
                 logDriver: 'awsfirelens',
+                secretOptions: [
+                  { name: 'apikey', valueFrom: DATADOG_API_KEY_SECRET_ARN },
+                ],
                 options: {
                   Name: 'datadog',
                   Host: 'http-intake.logs.us5.datadoghq.com',
-                  apikey: DATADOG_API_KEY,
                   dd_service: 'authentication-service',
                   dd_source: 'fargate',
                   dd_tags: `project:cloudstorage, env:${stack}`,

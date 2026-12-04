@@ -1,4 +1,3 @@
-import * as aws from '@pulumi/aws';
 import type { ecs } from '@pulumi/awsx/types/input';
 import { SoftwareCatalog } from '@pulumi/datadog';
 import {
@@ -6,17 +5,10 @@ import {
   type ComponentResourceOptions,
 } from '@pulumi/pulumi';
 import { grafanaTelemetryEnabled, stack } from '../../../shared';
+import { getDatadogApiKeySecretArn } from '../../../shared/src/datadog';
 
-const DATADOG_API_KEY_SECRET_KEY = 'datadog-api-key';
-
-const datadogApiKey = aws.secretsmanager.getSecretVersionOutput({
-  secretId: DATADOG_API_KEY_SECRET_KEY,
-});
-
-export const DATADOG_API_KEY = datadogApiKey.secretString;
-// Extensions fetch the existing key themselves; don't copy its value into
-// Lambda environment variables or grant access to unrelated secrets.
-export const DATADOG_API_KEY_SECRET_ARN = datadogApiKey.arn;
+// Read only metadata: ECS and Lambda extensions retrieve the value at runtime.
+export const DATADOG_API_KEY_SECRET_ARN = getDatadogApiKeySecretArn();
 
 interface DatadogServiceEntityArgs {
   serviceName: string;
@@ -87,14 +79,11 @@ export const fargateLogRouterSidecarContainer = {
       'enable-ecs-log-metadata': 'true',
     },
   },
+  secrets: [{ name: 'DD_API_KEY', valueFrom: DATADOG_API_KEY_SECRET_ARN }],
   environment: [
     {
       name: 'ECS_FARGATE',
       value: 'true',
-    },
-    {
-      name: 'DD_API_KEY',
-      value: DATADOG_API_KEY,
     },
     {
       name: 'DD_ENV',
@@ -126,6 +115,7 @@ export const datadogAgentContainer = {
   name: 'datadog-agent',
   image: 'public.ecr.aws/datadog/agent:latest',
   stopTimeout: 10, // 10 seconds to force kill the task
+  secrets: [{ name: 'DD_API_KEY', valueFrom: DATADOG_API_KEY_SECRET_ARN }],
   environment: [
     {
       name: 'ECS_FARGATE',
@@ -138,10 +128,6 @@ export const datadogAgentContainer = {
     {
       name: 'DD_SITE',
       value: 'us5.datadoghq.com',
-    },
-    {
-      name: 'DD_API_KEY',
-      value: DATADOG_API_KEY,
     },
     // APM/Tracing configuration
     {

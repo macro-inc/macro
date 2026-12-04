@@ -1,6 +1,7 @@
 import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
 import { stack } from '.';
+import { getDatadogApiKeySecretArn } from './datadog';
 import { grafanaIngestSecretArn } from './grafana_telemetry';
 
 export type DopplerEcsEnvironmentArgs = {
@@ -36,9 +37,11 @@ export class DopplerEcsEnvironment extends pulumi.ComponentResource {
           Statement: [
             {
               Action: ['secretsmanager:GetSecretValue'],
-              Resource: grafanaIngestSecretArn
-                ? [dopplerSecretSyncArn, grafanaIngestSecretArn]
-                : pulumi.interpolate`${dopplerSecretSyncArn}`,
+              Resource: [
+                dopplerSecretSyncArn,
+                getDatadogApiKeySecretArn(),
+                ...(grafanaIngestSecretArn ? [grafanaIngestSecretArn] : []),
+              ],
               Effect: 'Allow',
             },
           ],

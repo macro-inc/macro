@@ -3,7 +3,7 @@ import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
 import * as doppler from '@pulumiverse/doppler';
 import {
-  DATADOG_API_KEY,
+  DATADOG_API_KEY_SECRET_ARN,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
   ServiceTargetGroup,
@@ -594,10 +594,12 @@ export class AgentHarnessService extends pulumi.ComponentResource {
               ],
               logConfiguration: {
                 logDriver: 'awsfirelens',
+                secretOptions: [
+                  { name: 'apikey', valueFrom: DATADOG_API_KEY_SECRET_ARN },
+                ],
                 options: {
                   Name: 'datadog',
                   Host: 'http-intake.logs.us5.datadoghq.com',
-                  apikey: DATADOG_API_KEY,
                   dd_service: 'agent-harness-service',
                   dd_source: 'fargate',
                   dd_tags: `project:agent-harness-service, env:${stack}`,

@@ -2,7 +2,7 @@ import * as aws from '@pulumi/aws';
 import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
 import {
-  DATADOG_API_KEY,
+  DATADOG_API_KEY_SECRET_ARN,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
   withTelemetry,
@@ -180,13 +180,15 @@ export class SearchFreshnessProbe extends pulumi.ComponentResource {
                 portMappings: [{ containerPort: 8080, hostPort: 8080 }],
                 logConfiguration: {
                   logDriver: 'awsfirelens',
+                  secretOptions: [
+                    { name: 'apikey', valueFrom: DATADOG_API_KEY_SECRET_ARN },
+                  ],
                   options: {
                     Name: 'datadog',
                     Host: 'http-intake.logs.us5.datadoghq.com',
                     // Egress allows only 443; Fluent Bit defaults to plain 80.
                     TLS: 'on',
                     Port: '443',
-                    apikey: DATADOG_API_KEY,
                     dd_service: BASE_NAME,
                     dd_source: 'fargate',
                     dd_tags: `env:${stack}`,
