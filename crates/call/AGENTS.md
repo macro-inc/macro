@@ -138,12 +138,19 @@ in-call chat.
   30 s lease) for their whole run, and a second one gets 409: a stop lists and
   deletes every transcription dispatch in the room, so it must never run beside
   a resume that just dispatched one, and the later room announcement must be
-  the one that holds. A resume announces before it starts the recorder and the
-  agent, so a participant who never agreed unpublishes first, and when any of
-  those three fails it runs the stop's steps (`roll_back_resume`) before it
-  answers, so nobody is told it records while nothing does. The call's
-  start-up agent dispatch holds the recording too, and dispatches nothing once
-  the owner has stopped it (a resume dispatches its own agent).
+  the one that holds. Each runs on its own task (`RecordingChange`) and
+  answers the owner once the change is stored and announced; the recorder and
+  the agent (stopping takes under a second, starting a recorder seconds) go on
+  after the answer, still under the hold, which is let go only when they are
+  done. A stop stops its media at once beside the announcement and retries a
+  failure five times over about 8 s; it never announces recording again. A
+  resume announces before it starts the recorder and the agent, so a
+  participant who never agreed unpublishes first; when the announcement or
+  the media fail it runs the stop's steps (`roll_back_resume`) and announces
+  the stop with `resumeFailed`, which the owner's client reports, so nobody is
+  told it records while nothing does. The call's start-up agent dispatch holds
+  the recording too, and dispatches nothing once the owner has stopped it (a
+  resume dispatches its own agent).
 - `edit_call_record_handler` refuses share permission and team sharing
   changes from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field

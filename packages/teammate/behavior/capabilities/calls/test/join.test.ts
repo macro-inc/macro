@@ -155,7 +155,14 @@ const harness = (
   const appraised: Appraisal[] = [];
   const cards: unknown[] = [];
   const humans: string[] = [];
-  const counts = { left: 0, closed: 0, interrupted: 0, disposed: 0, byes: 0 };
+  const counts = {
+    left: 0,
+    closed: 0,
+    interrupted: 0,
+    disposed: 0,
+    byes: 0,
+    calledByAgent: 0,
+  };
   const spans: { name: string; fields: Record<string, unknown> }[] = [];
   const captured: {
     handlers?: RoomHandlers;
@@ -203,6 +210,9 @@ const harness = (
       },
     },
     preferences: async () => options.preferences,
+    calledByAgent: async () => {
+      counts.calledByAgent++;
+    },
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -361,6 +371,7 @@ test('a join: events from t=0, the pid, the call id on stdout, the greeting, and
     interrupted: 0,
     disposed: 1,
     byes: 0,
+    calledByAgent: 0,
   });
   expect(h.types().slice(-2)).toEqual(['call.leave', 'call.end']);
   expect(h.spans).toEqual([
@@ -496,6 +507,7 @@ test('called by another agent: no greeting over its opening; when it says it is 
   await h.settle();
   expect(h.said).toEqual([]);
   expect(h.types()).toContain('call.greeting_skipped');
+  expect(h.counts.calledByAgent).toBe(1);
   h.captured.session?.peerDone();
   const outcome = await over;
   expect(outcome.why).toBe('the other agent hung up');

@@ -193,7 +193,11 @@ is created, changed, renamed or deleted (or the teammate is taken off one),
 which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only. An opened message with an HTML body
+renders through the email renderer (`packages/email-renderer`, in a shadow
+root) with remote and inline images blocked, its quoted reply and signature
+folded behind the "Show quoted text" button; one without HTML shows its plain
+text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
