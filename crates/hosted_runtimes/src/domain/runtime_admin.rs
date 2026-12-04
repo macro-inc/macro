@@ -298,7 +298,9 @@ where
         .await
         .map_err(RuntimeAdminError::Catalog)?
         .map(Some)
-        .ok_or(RuntimeAdminError::Refused(PromoteRefusal::NotReleased(version)))
+        .ok_or(RuntimeAdminError::Refused(PromoteRefusal::NotReleased(
+            version,
+        )))
 }
 
 /// The runtime commands over channel storage, the release catalog and,
