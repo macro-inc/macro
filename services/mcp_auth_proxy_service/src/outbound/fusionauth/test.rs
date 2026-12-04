@@ -114,3 +114,67 @@ fn an_outage_looking_up_microsoft_fails_startup() {
 
     assert!(outage.is_err(), "got {outage:?}");
 }
+
+fn provider(microsoft_idp_id: Option<&str>) -> super::FusionAuthOAuthProvider {
+    let client = fusionauth::FusionAuthClient::new(
+        "api-key".to_owned(),
+        "macro-app".to_owned(),
+        "client-secret".to_owned(),
+        "https://auth.example".to_owned(),
+        "https://mcp.example/oauth/callback".to_owned(),
+        "google-client".to_owned(),
+        "google-secret".to_owned(),
+    );
+    super::FusionAuthOAuthProvider {
+        client: std::sync::Arc::new(client),
+        google_idp_id: "google-idp".to_owned(),
+        microsoft_idp_id: microsoft_idp_id.map(str::to_owned),
+    }
+}
+
+fn query(url: &str) -> std::collections::HashMap<String, String> {
+    url::Url::parse(url)
+        .expect("an authorize URL")
+        .query_pairs()
+        .into_owned()
+        .collect()
+}
+
+#[test]
+fn microsoft_goes_to_its_provider_and_asks_which_account() {
+    use crate::domain::{models::UpstreamLogin, ports::OAuthProvider};
+
+    let provider = provider(Some("microsoft-idp"));
+    assert!(provider.offers_microsoft());
+    let url = provider
+        .construct_authorize_url("session-1", UpstreamLogin::Microsoft)
+        .expect("an authorize URL");
+    let query = query(&url);
+
+    assert!(
+        url.starts_with("https://auth.example/oauth2/authorize?"),
+        "{url}"
+    );
+    assert_eq!(query["idp_hint"], "microsoft-idp");
+    assert_eq!(query["prompt"], "select_account");
+    assert_eq!(query["client_id"], "macro-app");
+    assert_eq!(query["state"], "\"session-1\"");
+
+    let google = self::query(
+        &provider
+            .construct_authorize_url("session-1", UpstreamLogin::Google)
+            .expect("an authorize URL"),
+    );
+    assert_eq!(google["idp_hint"], "google-idp");
+    assert!(
+        !google.contains_key("prompt"),
+        "Google's sign-in is unchanged"
+    );
+}
+
+#[test]
+fn without_a_microsoft_provider_nothing_is_offered() {
+    use crate::domain::ports::OAuthProvider;
+
+    assert!(!provider(None).offers_microsoft());
+}

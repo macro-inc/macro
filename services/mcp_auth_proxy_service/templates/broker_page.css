@@ -7,7 +7,7 @@
   --surface: #f5f1e8;
   --ink: #1d1c1a;
   --ink-muted: #54524f;
-  --ink-extra-muted: #72706c;
+  --ink-extra-muted: #686662;
   --ink-placeholder: #8f8c86;
   --edge: #d9d4ca;
   --input: #faf8f3;
@@ -24,7 +24,7 @@
     --surface: #000;
     --ink: #fff;
     --ink-muted: #a8a8a8;
-    --ink-extra-muted: #737373;
+    --ink-extra-muted: #808080;
     --ink-placeholder: #737373;
     --edge: #292929;
     --input: #171717;
@@ -240,7 +240,8 @@ input[type="text"]::placeholder {
 }
 input[type="email"]:focus,
 input[type="text"]:focus {
-  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
   outline: none;
 }
 .copy {

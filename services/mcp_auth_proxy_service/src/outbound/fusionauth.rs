@@ -118,19 +118,16 @@ impl OAuthProvider for FusionAuthOAuthProvider {
                 None,
                 Some(state.to_owned()),
             ),
-            // The chooser offers Microsoft only when the provider exists; a
-            // stale chooser's choice already fell back to the login page.
-            UpstreamLogin::Microsoft => match &self.microsoft_idp_id {
-                Some(idp_id) => self.client.construct_oauth2_authorize_url_with_prompt(
-                    idp_id,
-                    None,
-                    MICROSOFT_PROMPT,
-                    Some(state.to_owned()),
-                ),
-                None => self
-                    .client
-                    .construct_oauth2_login_page_url(Some(state.to_owned())),
-            },
+            // `SignInMethod::upstream_login` sends Microsoft to the login page
+            // when there is no provider, so this has one.
+            UpstreamLogin::Microsoft => self.client.construct_oauth2_authorize_url_with_prompt(
+                self.microsoft_idp_id
+                    .as_deref()
+                    .context("FusionAuth has no Microsoft identity provider")?,
+                None,
+                MICROSOFT_PROMPT,
+                Some(state.to_owned()),
+            ),
             UpstreamLogin::LoginPage => self
                 .client
                 .construct_oauth2_login_page_url(Some(state.to_owned())),

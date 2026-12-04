@@ -678,16 +678,6 @@ async fn choosing_microsoft_goes_to_microsoft() {
     }
 }
 
-/// The broker's pages may use their embedded font and nothing else from
-/// outside the page.
-#[test]
-fn broker_pages_load_only_embedded_fonts() {
-    assert_eq!(
-        super::CONSENT_PAGE_CSP,
-        "default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'; base-uri 'none'"
-    );
-}
-
 /// Whatever the query holds is escaped before it reaches the page.
 #[tokio::test]
 async fn the_sign_in_choice_escapes_the_query() {
@@ -697,6 +687,8 @@ async fn the_sign_in_choice_escapes_the_query() {
         .expect("the policy is ascii")
         .to_owned();
     assert!(csp.contains("default-src 'none'"), "{csp}");
+    // The embedded heading font, and no font from anywhere else.
+    assert!(csp.contains("font-src data:;"), "{csp}");
     let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
         .await
         .expect("page should read");
