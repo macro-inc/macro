@@ -1,0 +1,29 @@
+apps/web/src/features/projects/views/projects-collection.tsx
+  s_fc1d1bd83ebfbd::t_6446155832238a 530
+apps/web/src/features/projects/views/projects-list.tsx
+  s_0a899b04421f3d::t_0d44cc870092d2 2-4,7-8,24-27,45-49,57-60,69,131-157,182-186,210-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a9101c93472d3ba22f1d7be460d3028e4f885960",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fc1d1bd83ebfbd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d462d07-b852-4cf6-9752-713529b4451e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
