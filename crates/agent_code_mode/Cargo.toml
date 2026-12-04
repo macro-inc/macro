@@ -55,6 +55,7 @@ tempfile = { workspace = true }
 jev = { path = "../jev", features = ["outbound"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
+model_owner = { path = "../model_owner" }
 agent_session = { path = "../agent_session", default-features = false, features = ["test-utils", "outbound"] }
 entity_access = { path = "../entity_access", features = ["outbound"] }
 trigger_context = { path = "../trigger_context" }

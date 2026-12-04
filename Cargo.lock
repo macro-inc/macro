@@ -365,6 +365,7 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "model-error-response",
+ "model_owner",
  "nom 8.0.0",
  "nutype",
  "rootcause",

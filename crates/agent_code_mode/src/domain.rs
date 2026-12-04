@@ -29,3 +29,5 @@ mod gate;
 pub use gate::*;
 
 mod kinds;
+
+pub mod permission_settings;

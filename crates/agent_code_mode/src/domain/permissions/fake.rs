@@ -210,15 +210,6 @@ impl FakePolicies {
         policy
     }
 
-    /// Make `agent` for `user` use `policy`, as sharing does.
-    pub(crate) fn share(&self, user: &MacroUserIdStr<'static>, agent: BotId, policy: PolicyId) {
-        let mut guard = self.lock();
-        guard
-            .agents
-            .insert((user.as_ref().to_owned(), agent), policy);
-        guard.policies.entry(policy).or_default();
-    }
-
     /// The session entry for `method`, if any.
     pub(crate) fn session_state(
         &self,

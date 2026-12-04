@@ -95,6 +95,10 @@ async fn fake_resolves_most_specific_first() {
         .allow_for_session(session, &["email.send".into()])
         .await
         .expect("allow");
+    assert_eq!(
+        policies.session_state(session, &"email.send".into()),
+        Some(PermissionState::Allow)
+    );
 
     let keys: Vec<MethodKey> = [
         "email.send",
