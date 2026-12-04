@@ -247,6 +247,7 @@ export function EntityDetail(props: EntityDetailProps) {
           <UnloadedFileSplitHeader
             blockType={blockType()}
             documentId={props.target.id}
+            fileType={documentTarget()?.fileType}
             fallbackName={documentTarget()?.fallbackName}
           />
         )}

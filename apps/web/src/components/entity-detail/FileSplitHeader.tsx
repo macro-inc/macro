@@ -211,6 +211,7 @@ export function FileSplitHeader(props: {
 export function UnloadedFileSplitHeader(props: {
   blockType: BlockName | BlockAlias;
   documentId: string;
+  fileType?: string;
   fallbackName?: string;
 }) {
   const liveName = useItemRawName(() => ({
@@ -220,7 +221,11 @@ export function UnloadedFileSplitHeader(props: {
   return (
     <SplitHeaderLeft>
       <EntitySplitLabel
-        targetType={props.blockType}
+        targetType={
+          props.blockType === 'unknown'
+            ? (props.fileType ?? props.blockType)
+            : props.blockType
+        }
         name={liveName() ?? props.fallbackName ?? 'Untitled'}
         lockRename
       />
