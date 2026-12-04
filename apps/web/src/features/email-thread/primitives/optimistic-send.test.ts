@@ -561,3 +561,70 @@ it('keeps the time a reply was sent until the read shows it delivered', () => {
     state.dispose();
   }
 });
+
+it("leaves a scheduled reply's copy as the read shows it while a reply to the same message sends", () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const reply = {
+      ...outgoing,
+      message: { ...outgoing.message, replying_to_id: 'received' },
+    };
+    // The server keeps a scheduled reply a draft until its time, then holds
+    // it undated until delivery.
+    const scheduled = (id: string, overrides: Partial<EmailMessage>) =>
+      message(id, {
+        from: { email: 'me@example.com' },
+        replying_to_id: 'received',
+        internal_date_ts: undefined,
+        ...overrides,
+      });
+    const ids = () =>
+      state.source.thread()?.messages.map((shown) => shown.db_id);
+
+    vi.setSystemTime(SEND);
+    state.setSnapshot(
+      thread([
+        received,
+        scheduled('due', {
+          is_draft: true,
+          scheduled_send_time: at(1),
+          scheduled_send_status: 'pending',
+        }),
+      ])
+    );
+    // Nothing of this device's stands in for a scheduled reply.
+    expect(state.source.thread()).toBe(state.snapshot());
+
+    state.setSends([reply]);
+    expect(ids()).toEqual(['received', 'due', 'draft']);
+
+    // It goes out at its time, and another is scheduled meanwhile, while
+    // this reply still waits for the outbox's answer.
+    vi.setSystemTime(SEND + 1500);
+    state.setSnapshot(
+      thread([
+        received,
+        scheduled('due', {
+          scheduled_send_time: at(1),
+          scheduled_send_status: 'sending',
+        }),
+        scheduled('later', {
+          is_draft: true,
+          scheduled_send_time: at(3 * 60 * 60),
+          scheduled_send_status: 'pending',
+        }),
+      ])
+    );
+    expect(ids()).toEqual(['received', 'due', 'later', 'draft']);
+    expect(state.source.thread()?.messages.slice(0, 3)).toEqual(
+      state.snapshot().messages
+    );
+    expect(state.source.thread()?.messages[3]).toMatchObject({
+      internal_date_ts: at(0),
+    });
+  } finally {
+    state.dispose();
+  }
+});

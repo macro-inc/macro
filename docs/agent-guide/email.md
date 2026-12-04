@@ -1580,7 +1580,9 @@ the held copy that is new since Send, from the send's inbox and replying to the
 same message, as the send's own until the answer arrives, when the card moves to
 the server's id in place. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
-thread display uses the existing REST delivery path.
+thread display uses the existing REST delivery path. A scheduled reply (Send
+later) never shows this way: the thread shows the server's copy, a draft until
+its time, even beside a reply sending to the same message.
 Until it is delivered, a sent message sorts at the time it goes out, the end of
 its undo window; before the server accepts it, it sorts after everything the
 thread shows. Send two replies a few seconds apart: they stay in send order
