@@ -5,6 +5,7 @@
  * name; there is no remote, so nothing is pushed and no PR is opened.
  */
 import { module } from '@macro-inc/muppet/core/capability';
+import type { Changed, Schedule } from '@macro-inc/muppet/utilities/schedules';
 import {
   type CommitMessage,
   type CommitOutcome,
@@ -141,11 +142,43 @@ export const land = async (
   return { status: 'landed', sha: sha.out, merged: true, restarting: false };
 };
 
+/**
+ * The real one sets a schedule that acts when it fires; here it is
+ * recorded, so a check can read what was set and in which zone.
+ */
+export const scheduleAction = async (
+  { world }: WorldContext,
+  input: {
+    readonly name: string;
+    readonly schedule: Schedule;
+    readonly dmOwner?: string;
+    readonly wake?: string;
+    readonly ifFile?: string;
+  }
+): Promise<Changed> => {
+  record(world, {
+    kind: 'scheduled',
+    name: input.name,
+    schedule: { ...input.schedule },
+  });
+  return {
+    kind: 'changed',
+    status: {
+      name: input.name,
+      schedule: input.schedule,
+      when: 'as set',
+      next: null,
+      paused: false,
+      running: false,
+    },
+  };
+};
+
 export const heartbeatModule = module({
   name: 'heartbeat',
-  summary: 'How your repository changes: landings.',
+  summary: 'How your repository changes: landings; schedules that act.',
   file: import.meta.path,
-  functions: mirror<typeof real>()({ land }),
+  functions: mirror<typeof real>()({ land, scheduleAction }),
 });
 
 export const gitModule = module({

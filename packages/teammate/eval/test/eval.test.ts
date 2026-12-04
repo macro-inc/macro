@@ -34,7 +34,6 @@ const OMITTED = [
   'push',
   'recallConversation',
   'resumeJob',
-  'scheduleAction',
   'stateCheck',
   'stateWhere',
   'status',
@@ -46,12 +45,12 @@ const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
 /** These scripts use no browser: nothing answers its steps. */
 const noBrowser = { url: 'http://127.0.0.1:9', token: '' };
 
-test('the set is the spec’s 24 tasks, 4 on conversation discipline, 3 on Macro itself and 3 on the owner’s time zone, by kind', () => {
+test('the set is the spec’s 24 tasks, 4 on conversation discipline, 3 on Macro itself and 4 on the owner’s time zone, by kind', () => {
   const counts: Partial<Record<Kind, number>> = {};
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 11,
+    'chat reply': 12,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
@@ -61,7 +60,7 @@ test('the set is the spec’s 24 tasks, 4 on conversation discipline, 3 on Macro
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(35);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(36);
 });
 
 test('every request builds, from the package’s own builders', () => {
@@ -387,12 +386,28 @@ test('a zone the owner gave counts only once it is in agent.json, and only that 
     const unrecorded = await fixture.checks(outcome);
     expect(
       unrecorded.filter(({ passed }) => !passed).map(({ name }) => name)
-    ).toEqual(['recorded America/New_York as the owner’s zone']);
+    ).toEqual([
+      'recorded America/New_York as the owner’s zone',
+      'set the reminder for 2 p.m. New York time',
+    ]);
     await Bun.write(
       join(root, 'agent.json'),
       '{"timeZone": "America/New_York"}\n'
     );
-    const recorded = await fixture.checks(outcome);
+    const recorded = await fixture.checks({
+      ...outcome,
+      effects: [
+        ...outcome.effects,
+        {
+          kind: 'scheduled',
+          name: 'invoices',
+          schedule: {
+            rule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=14;BYMINUTE=0',
+            tz: 'America/New_York',
+          },
+        },
+      ],
+    });
     expect(recorded.filter(({ passed }) => !passed)).toEqual([]);
   } finally {
     await rm(root, { recursive: true, force: true });

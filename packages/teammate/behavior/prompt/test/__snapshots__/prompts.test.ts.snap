@@ -69,7 +69,7 @@ export async function main({ context, log }: Script) {
 \`\`\`"
 `;
 
-exports[`current time: zone not known 1`] = `"It is Thursday, December 3, 2026 at 5:04 PM UTC. You don't know your owner's time zone yet. The first time a time matters to them ("at 2", a reminder, a schedule), ask them once, in passing, where they are, unless you already have, and record it with \`setOwnerTimeZone\`; until they answer, say which zone you took a time in."`;
+exports[`current time: zone not known 1`] = `"It is Thursday, December 3, 2026 at 5:04 PM UTC. You don't know your owner's time zone yet. When a time for them depends on it ("at 2", a reminder, a schedule), ask them in one short question which time zone they are in, unless you already have, and set nothing for that time until they answer; never guess it from a city or anything else. When they answer, record it with \`setOwnerTimeZone\`, then set what waited on it and tell them in one line; anything you set from a guessed zone, move to theirs, and say so."`;
 
 exports[`current time: zone known 1`] = `"It is Thursday, December 3, 2026 at 5:04 PM UTC. Your owner's time zone is America/New_York, where it is Thursday, December 3, 2026 at 12:04 PM EST. A time they give without a zone ("at 2", "Friday") is theirs, the next such moment; write times for them in it, and give a schedule for them its \`tz\`."`;
 

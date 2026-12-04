@@ -78,6 +78,12 @@ export type Effect =
       readonly on: boolean;
     }
   | { readonly kind: 'handed'; readonly handed: Handed }
+  | {
+      readonly kind: 'scheduled';
+      readonly name: string;
+      /** As `setSchedule` takes it: `at`, `every`, or `rule` with its `tz`. */
+      readonly schedule: Readonly<Record<string, unknown>>;
+    }
   | { readonly kind: 'joined'; readonly channelId: string }
   | { readonly kind: 'identity'; readonly markdown: string }
   | { readonly kind: 'forgot'; readonly person: string }
