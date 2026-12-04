@@ -50,8 +50,12 @@ Notification-only invocations use `AgentAction::notification`; public control mu
 reject caller-supplied notification metadata. Import settlements carry confirmed
 partial database rows, exact failure totals and a truncation flag for sampled
 details. Older events may omit these fields and the warning list.
-The fold reuses this tagged event enum for its generated TypeScript union;
-retain Specta derives on event payloads and preserve the producer wire shape.
+`NotificationEvent` holds each kind's typed subject (review id or app slug);
+its stored and logged form is `NotificationPayload` plus a `subjectId`
+string, which `Notification` and the producer API keep byte-identical, so
+never change that JSON shape. The fold reuses `NotificationPayload` for its
+generated TypeScript union, still named `NotificationEvent` there; retain Specta
+derives on event payloads.
 An `import.planned` notification appends `IMPORT_PLANNED_GUIDANCE`: tell the
 user the plan is ready, never approve it in that turn.
 Allow `<noop/>`, and nothing else, only before any tool call in a notification
