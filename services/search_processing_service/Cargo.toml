@@ -78,7 +78,6 @@ futures = { workspace = true }
 http-body-util = { workspace = true }
 kafka_util = { path = "../../crates/kafka_util", optional = true }
 lexical_client = { path = "../../crates/lexical_client" }
-macro_tower_layers = { path = "../../crates/macro_tower_layers", optional = true }
 macro_auth = { path = "../../crates/macro_auth" }
 macro_authorization = { path = "../../crates/macro_authorization", features = [
   "postgres",
@@ -96,6 +95,7 @@ macro_event_broker = { path = "../../crates/macro_event_broker", default-feature
 ], optional = true }
 macro_event_topics = { path = "../../crates/macro_event_topics", optional = true }
 macro_queues = { path = "../../crates/macro_queues" }
+macro_tower_layers = { path = "../../crates/macro_tower_layers", optional = true }
 macro_middleware = { path = "../../crates/macro_middleware", default-features = false }
 macro_user_id = { path = "../../crates/macro_user_id" }
 mention_utils = { path = "../../crates/mention_utils" }

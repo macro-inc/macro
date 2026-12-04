@@ -3,10 +3,8 @@
 
 use anyhow::Context;
 use documents::domain::word_blocks::LiveWordBlocks;
+use macro_auth::credential::INTERNAL_API_KEY_HEADER;
 use reqwest::StatusCode;
-
-/// The header internal callers present their key in.
-const INTERNAL_API_KEY_HEADER: &str = "x-internal-auth-key";
 
 /// Identifies the reads in DSS logs.
 const USER_AGENT: &str = "search_processing_service";
