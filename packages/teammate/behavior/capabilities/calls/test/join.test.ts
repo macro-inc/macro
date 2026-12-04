@@ -136,6 +136,7 @@ const harness = (
     readonly playout?: Promise<void>;
     readonly monotonic?: () => number;
     readonly agentsOnly?: boolean;
+    readonly preferences?: string;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -201,6 +202,7 @@ const harness = (
         hungUp.push(id);
       },
     },
+    preferences: async () => options.preferences,
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -509,6 +511,26 @@ test('hanging up tells another agent on the call that it is done', async () => {
   h.captured.brain?.onHangUp();
   await over;
   expect(h.counts.byes).toBe(1);
+});
+
+test('told not to greet, it joins a call it was rung for in silence; preferences it cannot read are logged and it greets', async () => {
+  const quiet = harness({ preferences: '{ "greetOnJoin": false }' });
+  const over = quiet.run({ callId: 'call-1' });
+  await quiet.settle();
+  await quiet.settle();
+  expect(quiet.said).toEqual([]);
+  expect(quiet.types()).toContain('call.greeting_off');
+  quiet.signals.get('SIGINT')?.();
+  await over;
+
+  const garbled = harness({ preferences: '{ "greetOnJoin": "no" }' });
+  const again = garbled.run({ callId: 'call-2' });
+  await garbled.settle();
+  await garbled.settle();
+  expect(garbled.said.map(({ line }) => line)).toEqual(["Hi, it's Agent."]);
+  expect(garbled.types()).toContain('call.preferences_invalid');
+  garbled.signals.get('SIGINT')?.();
+  await again;
 });
 
 test("every human's microphone reaches the session's listeners, by name, uninvited too; a leaver's listener goes", async () => {

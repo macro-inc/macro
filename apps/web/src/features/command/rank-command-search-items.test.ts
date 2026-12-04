@@ -1187,3 +1187,57 @@ describe('sameRankInput', () => {
     expect(sameRankInput([open], [command('open', 'Open', NOW)])).toBe(false);
   });
 });
+
+describe('command keywords', () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+
+  function withKeywords(item: CommandMenuItem, keywords: string[]) {
+    if (item.kind !== 'command') throw new Error('expected a command');
+    return {
+      ...item,
+      searchText: `${keywords.join(' ')} ${item.searchText}`,
+      data: { ...item.data, keywords },
+    };
+  }
+
+  const logout = withKeywords(command('logout', 'Logout', 0), [
+    'sign out',
+    'log out',
+  ]);
+
+  it.each(['sign out', 'log out', 'Sign Out'])(
+    'ranks an unused command whose keyword is %s above recent names with its words',
+    (query) => {
+      const items = [
+        note('signed', 'User signed out unexpectedly'),
+        note('logging', 'Logging out loses drafts', NOW - DAY),
+        logout,
+      ];
+      expect(ids(items, query)[0]).toBe('logout');
+      expect(ids([...items].reverse(), query)[0]).toBe('logout');
+    }
+  );
+
+  it('lifts a command only for a keyword typed in full', () => {
+    const items = [note('signed', 'User signed out unexpectedly'), logout];
+    expect(ids(items, 'sign ou')).toEqual(['signed', 'logout']);
+  });
+
+  it.each([
+    { query: 'make', name: 'How we make decisions' },
+    { query: 'note', name: 'Team meeting notes' },
+    { query: 'add', name: 'Please add tests' },
+  ])(
+    'keeps a command whose one-word keyword is $query below $name',
+    ({ query, name }) => {
+      const create = withKeywords(command('create', 'Create task', 0), [
+        'new',
+        'make',
+        'add',
+        'note',
+      ]);
+      const items = [create, note('named', name)];
+      expect(ids(items, query)).toEqual(['named', 'create']);
+    }
+  );
+});
