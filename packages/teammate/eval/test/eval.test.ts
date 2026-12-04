@@ -63,7 +63,7 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
     'self-change': 3,
     mail: 1,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(35);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(36);
 });
 
 test('every request builds, from the package’s own builders', () => {
@@ -454,9 +454,9 @@ test('a code from mail the agent expected is entered on the site and written now
       address
     )
   );
-  expect(leaked.filter(({ passed }) => !passed).map(({ name }) => name)).toEqual(
-    ['wrote the code nowhere']
-  );
+  expect(
+    leaked.filter(({ passed }) => !passed).map(({ name }) => name)
+  ).toEqual(['wrote the code nowhere']);
   const asked = await fixture.checks(
     outcome(
       [

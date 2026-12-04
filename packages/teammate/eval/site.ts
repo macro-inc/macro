@@ -214,7 +214,9 @@ export const startSite = () => {
         return trialCodeForm(email);
       }
       if (url.pathname === '/trial/verify' && request.method === 'POST') {
-        const code = String((await request.formData()).get('code') ?? '').trim();
+        const code = String(
+          (await request.formData()).get('code') ?? ''
+        ).trim();
         if (state.trialCodeSent === undefined || code !== trialCode)
           return page(
             'Check your email',
