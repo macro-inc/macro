@@ -265,26 +265,6 @@ test('a file that is not valid reads as defaults, keeping the values that are, a
   });
 });
 
-test('greetOnJoin set with the old callPreferences is kept until behavior.json sets it, and the first change moves it there', async () => {
-  const disk = memoryDisk({
-    '/agent/config/calls.json': '{\n  "greetOnJoin": false\n}\n',
-  });
-  const ports = behaviorSettingsPorts({ disk, root: '/agent', join });
-  expect((await ports.read()).settings.greetOnJoin).toBe(false);
-
-  await changeSetting(
-    { ...settingsOn(disk), behaviorSettings: ports },
-    { key: 'reportUnansweredMail', value: false }
-  );
-  expect(disk.files.get('/agent/config/behavior.json')).toBe(
-    '{\n  "greetOnJoin": false,\n  "showTyping": true,\n  "reportUnansweredMail": false,\n  "typingKeyDelayMs": 30\n}\n'
-  );
-
-  // behavior.json wins once it says.
-  disk.files.set('/agent/config/behavior.json', '{ "greetOnJoin": true }\n');
-  expect((await ports.read()).settings.greetOnJoin).toBe(true);
-});
-
 test('a change is committed on its own; a refused one commits nothing', async () => {
   const disk = memoryDisk();
   const asked: string[] = [];

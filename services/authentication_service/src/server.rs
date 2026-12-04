@@ -824,6 +824,14 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing::outbound::PgUsageReader::new(db.clone()),
         ),
     ));
+    let team_agent_own_costs = Arc::new(team_agents::domain::own_costs::AgentOwnCosts::new(
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+        agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+        feature_flags.clone(),
+        team_agents::outbound::billing_model_costs::BillingAgentModelCosts(
+            ai_billing::outbound::PgUsageReader::new(db.clone()),
+        ),
+    ));
     let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
         agent_mailbox::outbound::pg::PgAgentMailboxRepository::new(db.clone()),
     ));
@@ -1077,6 +1085,7 @@ async fn run_server() -> anyhow::Result<()> {
             computer_service,
             team_agents_service,
             team_agent_oversight,
+            team_agent_own_costs,
             shown_emails,
             domain_notice_service,
             channel_service: Arc::new(channel_service),

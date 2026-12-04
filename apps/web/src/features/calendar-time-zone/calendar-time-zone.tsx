@@ -1,4 +1,4 @@
-import { inEnglishWhen, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import {
@@ -26,12 +26,8 @@ export function createDeviceTimeZone() {
   return zone;
 }
 
-/**
- * The person's time zone settings, shared by Settings, the prompt and defaults.
- * `english` keeps a failed save's toast in English on a settings page that
- * isn't translated yet.
- */
-export function useCalendarTimeZone(options: { english?: boolean } = {}) {
+/** The person's time zone settings, shared by Settings, the prompt and defaults. */
+export function useCalendarTimeZone() {
   const flag = useCalendarTimeZoneSettingFlagState();
   const enabled = () => flag().enabled;
   const userId = useUserId();
@@ -47,10 +43,7 @@ export function useCalendarTimeZone(options: { english?: boolean } = {}) {
   };
   const settings = () =>
     enabled() && !query.isPending ? query.data : undefined;
-  const saveFailed = () =>
-    inEnglishWhen(options.english, () =>
-      t('calendarPrompt.timeZoneSaveFailed')
-    );
+  const saveFailed = () => t('calendarPrompt.timeZoneSaveFailed');
   return {
     enabled,
     /** The settings, once read; `undefined` while loading or after a failed read. */
