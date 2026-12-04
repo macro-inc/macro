@@ -89,38 +89,38 @@ function PresentationHost(props: {
   const [failure, setFailure] = createSignal<string>();
   const author = useAuthor();
   const flow = useFlow();
-  onMount(() => {
-    let disposed = false;
-    // Holds the view's flow until the editor is mounted, so its
-    // `pptx.first_slide` phase starts before this one releases the flow.
-    const open = () =>
-      flow.task('pptx.open', async (span) => {
-        span.setAttr('document.id', props.documentId);
-        span.setAttr('pptx.bytes', props.bytes.byteLength);
-        span.setAttr('pptx.collaborative', props.collaboration !== undefined);
-        // A copy is transferred, so a remount can open the original again.
-        const e = await (props.open?.(span) ??
-          openWorkerPresentation(props.bytes.slice(0), span));
-        if (disposed) {
-          e.close();
-          return;
-        }
-        setEngine(e);
-        props.onEngine(e);
-      });
-    const start = async () => {
-      try {
-        await open();
-      } catch (e) {
-        setFailure(e instanceof Error ? e.message : String(e));
+  let disposed = false;
+  // Started while the component is created, not in onMount: the hold must be
+  // claimed before the phase that mounted this host (`pptx.collab`,
+  // `block.publish`) releases the view's flow in its own effect. It lasts
+  // until the editor is mounted, so `pptx.first_slide` takes over the flow.
+  const open = () =>
+    flow.task('pptx.open', async (span) => {
+      span.setAttr('document.id', props.documentId);
+      span.setAttr('pptx.bytes', props.bytes.byteLength);
+      span.setAttr('pptx.collaborative', props.collaboration !== undefined);
+      // A copy is transferred, so a remount can open the original again.
+      const e = await (props.open?.(span) ??
+        openWorkerPresentation(props.bytes.slice(0), span));
+      if (disposed) {
+        e.close();
+        return;
       }
-    };
-    fireAndForget(start(), 'pptx-editor');
-    onCleanup(() => {
-      disposed = true;
-      engine()?.close();
-      props.onEngine(undefined);
+      setEngine(e);
+      props.onEngine(e);
     });
+  const start = async () => {
+    try {
+      await open();
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    }
+  };
+  fireAndForget(start(), 'pptx-editor');
+  onCleanup(() => {
+    disposed = true;
+    engine()?.close();
+    props.onEngine(undefined);
   });
 
   const context = (e: PresentationEngine): PptxEditorContext => ({

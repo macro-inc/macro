@@ -31,7 +31,11 @@ const TIMING: WorkerTiming = {
 class FakeWorker extends EventTarget {
   static answer: (request: PptxRequest) => PptxResponse;
 
+  static refuse = false;
+
   postMessage(request: PptxRequest) {
+    if (FakeWorker.refuse)
+      throw new DOMException('could not clone', 'DataCloneError');
     queueMicrotask(() =>
       this.dispatchEvent(
         new MessageEvent('message', {
@@ -154,6 +158,18 @@ it('marks the request and its worker part failed when the engine rejects it', as
     'pptx.open.source': 'bytes',
     'pptx.bytes': 16,
   });
+});
+
+it('ends the request span when the request cannot be posted', async () => {
+  FakeWorker.refuse = true;
+  try {
+    await expect(client.renderSlide('deck-3', 0, 100)).rejects.toThrow(
+      'could not clone'
+    );
+  } finally {
+    FakeWorker.refuse = false;
+  }
+  expect(byName('pptx.render').status.code).toBe(2);
 });
 
 it('leaves frequent lookups untraced', async () => {

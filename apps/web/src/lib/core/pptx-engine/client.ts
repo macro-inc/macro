@@ -124,7 +124,14 @@ function request<K extends Ok['kind']>(
         reject(error);
       },
     });
-    ensureWorker().postMessage({ ...body, id } as PptxRequest, transfer);
+    try {
+      ensureWorker().postMessage({ ...body, id } as PptxRequest, transfer);
+    } catch (error) {
+      pending
+        .get(id)
+        ?.reject(error instanceof Error ? error : new Error(String(error)));
+      pending.delete(id);
+    }
   });
 }
 
