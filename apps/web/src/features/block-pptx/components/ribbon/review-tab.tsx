@@ -69,7 +69,7 @@ export function ReviewTab() {
                 testId="pptx-review-delete"
               >
                 {(close) => (
-                  <div class="flex w-72 flex-col">
+                  <div class="flex min-w-72 flex-col">
                     <PopoverItem
                       label="Delete"
                       testId="pptx-review-delete-comment"
@@ -139,7 +139,7 @@ export function ReviewTab() {
                 placement="bottom-end"
               >
                 {(close) => (
-                  <div class="flex w-48 flex-col">
+                  <div class="flex min-w-48 flex-col">
                     <PopoverItem
                       label="Comments Pane"
                       icon={
