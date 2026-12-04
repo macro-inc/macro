@@ -21,7 +21,7 @@ fi
 
 # The newest generation's store path, whether or not it still exists.
 path=$(readlink -m "$generation")
-if nix-store --check-validity "$path" 2>/dev/null; then
+if nix-store --check-validity "$path" 2>/dev/null && [ -x "$path/activate" ]; then
   "$path/activate"
   echo active >"$status"
   echo "macro-home: activated $(basename "$(readlink "$generation")")"
