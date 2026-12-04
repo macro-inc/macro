@@ -202,3 +202,28 @@ export function FileSplitHeader(props: {
     </>
   );
 }
+
+/**
+ * A file's touch header beside a panel that says why it can't be shown: its
+ * icon and name. The menu and actions wait for the metadata and access its
+ * load would have brought.
+ */
+export function UnloadedFileSplitHeader(props: {
+  blockType: BlockName | BlockAlias;
+  documentId: string;
+  fallbackName?: string;
+}) {
+  const liveName = useItemRawName(() => ({
+    id: props.documentId,
+    type: 'document',
+  }));
+  return (
+    <SplitHeaderLeft>
+      <EntitySplitLabel
+        targetType={props.blockType}
+        name={liveName() ?? props.fallbackName ?? 'Untitled'}
+        lockRename
+      />
+    </SplitHeaderLeft>
+  );
+}
