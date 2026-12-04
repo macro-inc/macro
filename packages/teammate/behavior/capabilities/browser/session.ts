@@ -25,6 +25,7 @@ import {
   maskSeen,
   mostSnapshot,
   mostText,
+  nothingPasted,
   type Places,
   type Seen,
   type Step,
@@ -489,8 +490,27 @@ export const browserSession = ({
       }))
     );
 
+  /**
+   * Pastes the clipboard into the field, then checks the field grew: a
+   * clipboard that held nothing (its one paste used, or its 20 seconds up)
+   * pastes nothing, and Chromium doesn't say so. Only the field's length is
+   * read, never its value.
+   */
   const paste = async (page: Page, locator: Locator) => {
+    const length = () =>
+      locator.evaluate(
+        (field: {
+          readonly value?: unknown;
+          readonly textContent: string | null;
+        }) =>
+          typeof field.value === 'string'
+            ? field.value.length
+            : (field.textContent ?? '').length,
+        undefined,
+        { timeout: actionTimeoutMs }
+      );
     await locator.focus({ timeout: actionTimeoutMs });
+    const before = await length();
     const cdp = await page.context().newCDPSession(page);
     const key = { key: 'v', code: 'KeyV', modifiers: control };
     try {
@@ -503,6 +523,7 @@ export const browserSession = ({
     } finally {
       await cdp.detach().catch(() => undefined);
     }
+    if ((await length()) <= before) throw new Error(nothingPasted);
   };
 
   const upload = async (
