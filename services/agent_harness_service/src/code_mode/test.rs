@@ -657,6 +657,7 @@ fn the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog() {
         let refused_to_pages = SessionScope::permanent_deletes()
             .iter()
             .chain(SessionScope::team_membership_changes())
+            .chain(SessionScope::artifact_code_changes())
             .any(|(listed, template)| {
                 *listed == method && agent_correlation::scope::matches(&path, template)
             });

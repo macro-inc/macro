@@ -11,16 +11,17 @@ use super::*;
 
 const PERSON: &str = "macro|owner@example.com";
 
-/// Verifies four bearer tokens, all for the same person: `person` is their
-/// own session; `page` is signed for an artifact's page, `agent` for an
-/// agent run and `routine` for a routine run.
+/// Verifies bearer tokens, all for the same person: `person` is their own
+/// session; `page` is signed for an artifact's page, `agent` for an agent
+/// run and `routine` for a routine run; `key` is their API key and `sdk` an
+/// unattributed SDK or MCP token.
 #[derive(Clone)]
 struct FourCredentials;
 
 impl MacroAuthorizationService for FourCredentials {
     async fn authorize(&self, jwt: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
         match jwt {
-            "person" | "page" | "agent" | "routine" => Ok(UserContext {
+            "person" | "page" | "agent" | "routine" | "key" | "sdk" => Ok(UserContext {
                 user_id: PERSON.to_owned(),
                 fusion_user_id: "fusion-owner".to_owned(),
                 organization_id: None,
@@ -39,6 +40,11 @@ impl MacroAuthorizationService for FourCredentials {
             "page" => credential.identity.artifact_id = Some(Uuid::nil()),
             "agent" => credential.identity.agent_id = Some(bot_id::MACRO_AI_BOT_ID),
             "routine" => credential.identity.routine_id = Some(Uuid::nil()),
+            "key" => {
+                credential.origin = CredentialOrigin::UserApiKey;
+                return Ok(credential);
+            }
+            "sdk" => {}
             _ => return Ok(credential),
         }
         credential.origin = CredentialOrigin::MacroApiJwt;
@@ -76,12 +82,13 @@ async fn status_for(bearer: Option<&str>) -> StatusCode {
 }
 
 /// The owner in the app previews, approves, revokes and refreshes; the same
-/// owner's credential lent to a page, an agent or a routine does none of
-/// them, so a page the owner opens never reads a preview's rows.
+/// owner's credential lent to a page, an agent or a routine, or used by a
+/// script through an API key or SDK token, does none of them, so a page the
+/// owner opens never reads a preview's rows and no program approves a read.
 #[tokio::test]
 async fn only_a_person_reaches_the_owners_decisions() {
     assert_eq!(status_for(Some("person")).await, StatusCode::OK);
-    for program in ["page", "agent", "routine"] {
+    for program in ["page", "agent", "routine", "key", "sdk"] {
         assert_eq!(
             status_for(Some(program)).await,
             StatusCode::FORBIDDEN,

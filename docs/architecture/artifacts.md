@@ -407,8 +407,11 @@ until it lands, a "Can use" viewer's own-database ops get its 404.
 `artifact_viewer_consents (document_id, user_id, granted_at, revoked_at)`
 holds one live row per person and artifact (a partial unique index).
 Withdrawing sets `revoked_at` and keeps the row, and a new grant adds one, as
-`agent_session_tool_standing_approval` keeps approvals. A new version asks
-nothing.
+`agent_session_tool_standing_approval` keeps approvals. A consent covers the
+versions of whoever published the one the person agreed to, and their own: a
+version anyone else publishes or restores is code they never saw, so the live
+consent stops counting (`live_consent` in `pg_runtime.rs`) and the page asks
+again; the next grant closes the old row and adds one.
 
 The credential response carries the viewer's live consent. When a page first
 asks for workspace data without one, the artifact's own block opens Macro's
