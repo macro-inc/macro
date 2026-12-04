@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13621
 title: "fix(calls): keep the recording chip opaque and off tile controls, and finish recording changes on shutdown"
 date: 2026-12-03
 area: "calls"
@@ -25,7 +25,7 @@ source: written
 
 # fix(calls): keep the recording chip opaque and off tile controls, and finish recording changes on shutdown
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-03.
+[#13621](https://github.com/macro-inc/macro/pull/13621), merged 2026-12-03.
 
 ## Symptom
 
