@@ -6,6 +6,7 @@ area: "calls"
 crates:
   - "call"
   - "web"
+  - "sdk"
 paths:
   - "apps/web/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift"
   - "apps/web/tauri/callkit_plugin/ios/Sources/RingStatePoller.swift"
@@ -14,6 +15,7 @@ paths:
   - "crates/call/src/domain/service.rs"
   - "crates/call/src/domain/service/test.rs"
   - "docs/development/android.md"
+  - "packages/sdk/src/entities/calls/call-record.ts"
 severity: user-facing
 source: written
 ---

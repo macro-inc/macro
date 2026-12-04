@@ -628,7 +628,9 @@ impl<
 /// counted from when the call started. Matches the web ringer's
 /// `MAX_RING_DURATION_MS` (`CallStartedNotifier.tsx`): native clients stop
 /// ringing when the ring status turns `Ended`, so without a window a phone
-/// rang for the whole call.
+/// rang for the whole call. Android's answer check reads the same status, so
+/// an Android answer still in its first microphone-permission prompt when the
+/// window closes is refused like a call that ended.
 const RING_WINDOW: chrono::TimeDelta = chrono::TimeDelta::seconds(30);
 
 /// Decide the per-user ring status from the room's active call (if any),
