@@ -32,8 +32,17 @@ fn squash(sql: &str) -> String {
 }
 
 fn exists(entity_type: &str, definition: Uuid, value: &str) -> String {
+    let (value, fence) = match value.strip_suffix(" OFFSET 0") {
+        Some(value) => (value, " OFFSET 0"),
+        None => (value, ""),
+    };
+    let shape = if definition == STATUS {
+        " AND (ep_prop.entity_type <> 'TASK' OR CASE WHEN ep_prop.values->>'type' = 'SelectOption' AND jsonb_typeof(ep_prop.values->'value') = 'array' THEN jsonb_array_length(ep_prop.values->'value') = 1 AND jsonb_typeof(ep_prop.values->'value'->0) = 'string' ELSE false END)"
+    } else {
+        ""
+    };
     squash(&format!(
-        "EXISTS ( SELECT 1 FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' AND ep_prop.values->'value' {value} )"
+        "EXISTS ( SELECT 1 FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' AND ep_prop.values->'value' {value}{shape}{fence} )"
     ))
 }
 
@@ -145,4 +154,69 @@ fn per_candidate_probes_fence_every_exists() {
         fenced.replace(&format!("'{LOW}' OFFSET 0 )"), &format!("'{LOW}' )")),
         planned
     );
+}
+
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn task_status_membership_rejects_ambiguous_and_malformed_values(
+    pool: sqlx::PgPool,
+) -> anyhow::Result<()> {
+    let values = [
+        (
+            "single",
+            serde_json::json!({"type": "SelectOption", "value": [NOT_STARTED]}),
+        ),
+        (
+            "multiple",
+            serde_json::json!({"type": "SelectOption", "value": [NOT_STARTED, IN_PROGRESS]}),
+        ),
+        (
+            "duplicate",
+            serde_json::json!({"type": "SelectOption", "value": [NOT_STARTED, NOT_STARTED]}),
+        ),
+        (
+            "wrong-kind",
+            serde_json::json!({"type": "String", "value": NOT_STARTED}),
+        ),
+    ];
+    let mut ids = Vec::new();
+    for (name, value) in values {
+        let id = format!("status-membership-{name}");
+        sqlx::query!(
+            "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+             VALUES ($1, $2, 'TASK', $3, $4)",
+            Uuid::now_v7(), &id, STATUS, value,
+        ).execute(&pool).await?;
+        ids.push(id);
+    }
+    for expr in [
+        status(NOT_STARTED),
+        Expr::or(status(NOT_STARTED), status(IN_PROGRESS)),
+    ] {
+        let filter = predicate(&expr, "d.id", PropertyProbe::Planned);
+        let found: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT d.id FROM unnest($1::text[]) d(id) WHERE {filter} ORDER BY d.id"
+        ))
+        .bind(&ids)
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(found, ["status-membership-single"]);
+    }
+    sqlx::query!(
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+         VALUES ($1, 'ordinary-multiple', 'TASK', $2, $3)",
+        Uuid::now_v7(), PRIORITY,
+        serde_json::json!({"type": "SelectOption", "value": [LOW, "00000001-0000-0000-0003-000000000002"]}),
+    ).execute(&pool).await?;
+    let filter = predicate(
+        &option(PRIORITY, Some(PropertyEntityType::Task), LOW),
+        "d.id",
+        PropertyProbe::Planned,
+    );
+    let found: bool = sqlx::query_scalar(&format!(
+        "SELECT {filter} FROM (SELECT 'ordinary-multiple'::text AS id) d"
+    ))
+    .fetch_one(&pool)
+    .await?;
+    assert!(found);
+    Ok(())
 }
