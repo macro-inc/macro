@@ -1120,7 +1120,11 @@ fn outlines_bind_every_chart_type_with_workbook_cells() {
     // A combination: columns and a line, each its own plot.
     let (_, _, _, combo) = find_chart(&mut pres, |c| c.plots.len() == 2);
     assert_eq!(
-        combo.plots.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(),
+        combo
+            .plots
+            .iter()
+            .map(|p| p.kind.as_str())
+            .collect::<Vec<_>>(),
         ["column", "line"]
     );
     assert_eq!(
@@ -1164,8 +1168,14 @@ fn set_chart_cells_edits_scatter_bubble_and_combination_charts() {
             slide,
             shape,
             cells: vec![
-                cell(&first_cell(r.x.as_deref().unwrap()), ChartCellValue::Number { value: 0.5 }),
-                cell(&first_cell(&r.values), ChartCellValue::Number { value: 42.0 }),
+                cell(
+                    &first_cell(r.x.as_deref().unwrap()),
+                    ChartCellValue::Number { value: 0.5 },
+                ),
+                cell(
+                    &first_cell(&r.values),
+                    ChartCellValue::Number { value: 42.0 },
+                ),
             ],
             ranges: None,
         }],
@@ -1200,7 +1210,10 @@ fn set_chart_cells_edits_scatter_bubble_and_combination_charts() {
         vec![EditOp::SetChartCells {
             slide,
             shape,
-            cells: vec![cell(&first_cell(&r.values), ChartCellValue::Number { value: 0.25 })],
+            cells: vec![cell(
+                &first_cell(&r.values),
+                ChartCellValue::Number { value: 0.25 },
+            )],
             ranges: None,
         }],
     );
@@ -1218,12 +1231,29 @@ fn set_chart_cells_adds_a_scatter_series_with_its_x_values() {
     let mut ranges = scatter.data.unwrap().ranges;
     let first = ranges.series[0].clone();
     // A third series reusing the first one's x column, values in column H.
-    let rows = first.values.split(':').map(|c| c.trim_start_matches(char::is_alphabetic).to_owned()).collect::<Vec<_>>();
+    let rows = first
+        .values
+        .split(':')
+        .map(|c| c.trim_start_matches(char::is_alphabetic).to_owned())
+        .collect::<Vec<_>>();
     let values = format!("H{}:H{}", rows[0], rows[rows.len() - 1]);
-    let mut cells = vec![cell("H1", ChartCellValue::Text { text: "Third".into() })];
-    let (top, bottom): (u32, u32) = (rows[0].parse().unwrap(), rows[rows.len() - 1].parse().unwrap());
+    let mut cells = vec![cell(
+        "H1",
+        ChartCellValue::Text {
+            text: "Third".into(),
+        },
+    )];
+    let (top, bottom): (u32, u32) = (
+        rows[0].parse().unwrap(),
+        rows[rows.len() - 1].parse().unwrap(),
+    );
     for row in top..=bottom {
-        cells.push(cell(&format!("H{row}"), ChartCellValue::Number { value: f64::from(row) }));
+        cells.push(cell(
+            &format!("H{row}"),
+            ChartCellValue::Number {
+                value: f64::from(row),
+            },
+        ));
     }
     ranges.series.push(ChartSeriesRange {
         name: Some("H1".into()),
@@ -1243,7 +1273,10 @@ fn set_chart_cells_adds_a_scatter_series_with_its_x_values() {
     let c = chart(&mut pres, i, shape);
     let third = c.series.last().unwrap();
     assert_eq!(third.name, "Third");
-    assert_eq!(third.x, c.series[0].x, "it shares the first series' x values");
+    assert_eq!(
+        third.x, c.series[0].x,
+        "it shares the first series' x values"
+    );
     assert_eq!(third.values[0], Some(f64::from(top)));
     assert_integrity(&mut pres);
 }

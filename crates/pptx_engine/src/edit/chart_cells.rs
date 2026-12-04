@@ -183,7 +183,9 @@ fn role_line(
         return Ok(None);
     };
     let line = on_sheet(&f, sheet, what)?.line().ok_or_else(|| {
-        Error::InvalidEdit(format!("the chart's {what} (`{f}`) are not one row or one column"))
+        Error::InvalidEdit(format!(
+            "the chart's {what} (`{f}`) are not one row or one column"
+        ))
     })?;
     Ok(Some(line))
 }
@@ -200,9 +202,8 @@ fn bind_series(doc: &XmlDoc, ser: NodeId, index: usize, sheet: &str) -> Result<B
     let val = doc
         .child(ser, Ns::C, values_tag)
         .ok_or_else(|| Error::InvalidEdit(format!("series {index} has no values")))?;
-    let values = role_line(doc, ser, values_tag, sheet, "values")?.ok_or_else(|| {
-        Error::InvalidEdit(format!("series {index}'s values have no formula"))
-    })?;
+    let values = role_line(doc, ser, values_tag, sheet, "values")?
+        .ok_or_else(|| Error::InvalidEdit(format!("series {index}'s values have no formula")))?;
     let tx = doc.child(ser, Ns::C, "tx");
     let name_cell = match tx.and_then(|t| formula_of(doc, t)) {
         Some(f) => {
@@ -956,7 +957,10 @@ pub(crate) fn set_cells(
             for (i, sr) in r.series.iter().enumerate() {
                 let values = line_of(&sr.values, "a series' values")?;
                 let name_cell = sr.name.as_deref().map(cell_of).transpose()?;
-                let x = sr.x.as_deref().map(|a1| line_of(a1, "a series' x values")).transpose()?;
+                let x =
+                    sr.x.as_deref()
+                        .map(|a1| line_of(a1, "a series' x values"))
+                        .transpose()?;
                 let sizes = sr
                     .sizes
                     .as_deref()
@@ -1005,7 +1009,13 @@ pub(crate) fn set_cells(
             t.values.len()
         )));
     }
-    let lengths = |t: &Target| [t.x.as_ref(), t.sizes.as_ref()].into_iter().flatten().map(Vec::len).collect::<Vec<_>>();
+    let lengths = |t: &Target| {
+        [t.x.as_ref(), t.sizes.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(Vec::len)
+            .collect::<Vec<_>>()
+    };
     if let Some(len) = targets.iter().flat_map(lengths).find(|&len| len != count) {
         return Err(Error::InvalidEdit(format!(
             "a series' x values and bubble sizes need {count} cells, as many as its values; one has {len}"
