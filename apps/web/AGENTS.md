@@ -989,8 +989,8 @@ the mock form context, framed with no padding of its own as the app frames it;
 respondent's form whose host refuses every booking): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
-page. On a touch phone the booking step's times, fields, buttons and both Start
-overs are at least 44 px tall and, at 360 px, its days 44 px square. A refused booking on a live form's booking step returns the
+page. On a touch phone the booking step's times, fields and buttons, and both
+Start overs, are at least 44 px tall and, at 360 px, its days 44 px square. A refused booking on a live form's booking step returns the
 keyboard to the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
