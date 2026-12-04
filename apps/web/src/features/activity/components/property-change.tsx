@@ -27,6 +27,16 @@ export function severalOptionsChange(
   return several ? action : undefined;
 }
 
+/** The action when it is a property change with a value to list. */
+export function changeWithValues(
+  action: ActivityAction,
+  definition: PropertyDefinitionDomain | undefined
+): PropertyChangedAction | undefined {
+  if (action.kind !== 'property-changed') return undefined;
+  const sides = changeSides(action, definition);
+  return sides.from || sides.to ? action : undefined;
+}
+
 function changeSides(
   action: PropertyChangedAction,
   definition: PropertyDefinitionDomain | undefined,
@@ -250,8 +260,11 @@ function PropertyValueDisplay(props: {
 /** Labels this short never truncate; longer ones keep their first letters. */
 const SHORT_LABEL = 4;
 
-function keepsLetters(label: string | undefined) {
-  return (label?.length ?? 0) > SHORT_LABEL ? 'min-w-[6ch]' : 'shrink-0';
+export function keepsLetters(
+  label: string | undefined,
+  floor = 'min-w-[6ch]'
+) {
+  return (label?.length ?? 0) > SHORT_LABEL ? floor : 'shrink-0';
 }
 
 function FirstOptionPill(props: { entry: SelectOptionEntry }) {

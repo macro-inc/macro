@@ -13,7 +13,7 @@ import { ActionGlyph } from './action-glyph';
 import { ActionPhrase } from './action-phrase';
 import { ActorName } from './actor-name';
 import { EntityMention } from './entity-mention';
-import { PropertyChangeText } from './property-change';
+import { keepsLetters, PropertyChangeText } from './property-change';
 
 const NO_RAIL: RailEnds = { above: false, below: false };
 
@@ -130,10 +130,11 @@ export function ActivityTimelineRow(props: {
             <ActorName name={actorName()} />
           </span>
         </Show>
-        {/* The sentence gives way in order: the entity name truncates to its
-            icon, a property change's name and then its values to their first
-            letters, then the sentence clips at its right edge. The actor, the
-            count and the time outside this box always stay. */}
+        {/* The sentence gives way in order: a property change's name
+            truncates to its first letters, then its values and the entity
+            name share what is left down to their first letters (the entity
+            keeping its icon), then the sentence clips at its right edge. The
+            actor, the count and the time outside this box always stay. */}
         <span
           class={cn(
             'flex min-w-0 max-w-max flex-1 items-center overflow-hidden',
@@ -191,9 +192,13 @@ export function ActivityTimelineRow(props: {
                     <span class="shrink-0 text-ink-muted">{connector()}</span>
                   )}
                 </Show>
-                {/* Zero basis grown to its own content: the mention takes
-                    only the room left, so a long name gives way first. */}
-                <span class="min-w-[3ch] max-w-max flex-1 truncate">
+                {/* Keeps its icon and a value's floor of letters. */}
+                <span
+                  class={cn(
+                    'truncate',
+                    keepsLetters(display().name(), 'min-w-[calc(6ch+1.5em)]')
+                  )}
+                >
                   <EntityMention
                     entityId={head().entityId}
                     display={display()}
