@@ -507,9 +507,6 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'rules/**'
-              - 'checks/**'
-              - 'nix/tauri-desktop.nix'
-              - 'static_assets/schema.graphql'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
@@ -667,6 +664,11 @@ jobs:
     name: Infra
     uses: ./.github/workflows/code_check_infra.yml
     secrets: inherit
+  repository-checks:
+    needs:
+      - start
+    name: Repository checks
+    uses: ./.github/workflows/code_check_repository.yml
   conventions:
     needs:
       - start
@@ -772,6 +774,7 @@ jobs:
       - analytics-proxy
       - transcription
       - infra
+      - repository-checks
       - conventions
       - cargo-deny
       - workspace-dependencies
