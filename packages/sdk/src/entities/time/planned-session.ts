@@ -93,6 +93,8 @@ export interface LogSessionOptions {
  * A block of time you set aside to work on a task. It is private to you,
  * never counts as time logged and never changes the task's dates; `log` it
  * once it has started, or start a timer from it, to turn it into an entry.
+ * `remove()` undoes the plan; `task.plannedSessions()` and
+ * `macro.time.plannedSessions` find it again later.
  */
 export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
   /** A handle to one of your planned sessions by id. Details load on first access. */
@@ -167,7 +169,7 @@ export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
   }
 
   /**
-   * Remove the session. No logged time changes.
+   * Remove the session, undoing `task.planTime`. No logged time changes.
    *
    * @destructive
    * @idempotent
