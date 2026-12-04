@@ -92,6 +92,8 @@ type Scenario = {
   rootInOlderPage?: boolean;
   /** Every read of the newest page after the first one fails. */
   failsReread?: boolean;
+  /** Every read of the older page fails. */
+  failsOlderPage?: boolean;
   /** The channel opens first and the call's panel from it. */
   opensFromChannel?: boolean;
 };
@@ -110,6 +112,7 @@ async function open(
   const posted: unknown[] = [];
   let started = !scenario.startsLater;
   let newestReads = 0;
+  let olderReads = 0;
   const callEntry = () => ({
     type: 'call',
     message: listItem(root, replies),
@@ -144,6 +147,11 @@ async function open(
     if (url.pathname.endsWith('/timeline')) {
       const selection = JSON.parse(url.searchParams.get('selection') ?? '{}');
       if (scenario.olderPage && selection.cursor) {
+        olderReads += 1;
+        if (scenario.failsOlderPage) {
+          await route.fulfill({ status: 500, json: {} });
+          return;
+        }
         await route.fulfill({
           json: {
             entries: [
@@ -226,6 +234,7 @@ async function open(
     startCall: () => {
       started = true;
     },
+    reads: () => ({ newest: newestReads, older: olderReads }),
   };
 }
 
@@ -385,7 +394,7 @@ for (const olderPage of [false, true]) {
 test('a failed read of the newest page still pages older to a long call', async ({
   page,
 }) => {
-  await open(page, 'messages', {
+  const { reads } = await open(page, 'messages', {
     status: { state: 'live' },
     opensFromChannel: true,
     olderPage: true,
@@ -402,6 +411,30 @@ test('a failed read of the newest page still pages older to a long call', async 
   await expect(
     panel.locator(`[data-message-id="${CALL_ID}"]`).first()
   ).toContainText('started a call', { timeout: 30_000 });
+  // The reread and its one retry failed before the older page was read.
+  expect(reads()).toEqual({ newest: 3, older: 1 });
+});
+
+test('a failed older page is not asked for again and again', async ({
+  page,
+}) => {
+  const { reads } = await open(page, 'messages', {
+    status: { state: 'live' },
+    opensFromChannel: true,
+    olderPage: true,
+    rootInOlderPage: true,
+    failsOlderPage: true,
+  });
+  await expect(page.getByText('Earlier in the channel')).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByRole('button', { name: 'Open the call' }).click();
+
+  // The older page and its one retry fail; nothing asks for it after that.
+  await expect.poll(() => reads().older, { timeout: 15_000 }).toBe(2);
+  await page.waitForTimeout(4_000);
+  expect(reads().older).toBe(2);
 });
 
 test('a thread with messages opens at the newest, and a reply quotes in place', async ({

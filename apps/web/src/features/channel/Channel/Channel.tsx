@@ -460,9 +460,10 @@ export function Channel(props: ChannelProps) {
     }
   };
   const callRootSearch = (): 'reread' | 'older' | undefined => {
-    // A failed read keeps its data: search on through it.
+    // A failed read keeps its data: search on through a failed reread, but
+    // stop at a failed older page rather than ask for it again and again.
     if (!callPanel || !queryReadyGate(messagesQuery)) return;
-    if (messagesQuery.isFetching) return;
+    if (messagesQuery.isFetching || messagesQuery.isFetchNextPageError) return;
     if (messageById().has(callPanel.rootId)) return;
     // Paging older while the pages are read again would cancel that read.
     if (loadedPages() === 'reading') return;

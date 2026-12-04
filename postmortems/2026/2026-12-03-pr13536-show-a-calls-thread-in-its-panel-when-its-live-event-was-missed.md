@@ -28,7 +28,7 @@ In call-panel mode, `Channel` shows only timeline rows up to the call's row (`ro
 
 ## Fix
 
-When the panel opens on a timeline loaded before it and the call's row is missing, it reads the loaded pages again once. It pages older only after that read settles, also when the read fails. Each step is a phase of the panel's `channel.call-panel.view` flow and records `call.root_found`.
+When the panel opens on a timeline loaded before it and the call's row is missing, it reads the loaded pages again once. It pages older only after that read settles, also when the read fails, and stops at an older page that fails. Each step is a phase of the panel's `channel.call-panel.view` flow and records `call.root_found`.
 
 ## How it was found
 
@@ -36,7 +36,7 @@ A user report, then production web and service traces: the post was accepted, an
 
 ## Prevention
 
-Call-thread browser tests open the panel over a timeline read before the call started, with no live events: with and without an older page of history, and with a failing reread over a long call whose row is on an older page.
+Call-thread browser tests open the panel over a timeline read before the call started, with no live events: with and without an older page of history, with a failing reread over a long call whose row is on an older page, and with a failing older page, which is asked for only once (with its retry).
 
 ## Prior art
 
