@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { interfaceLanguageReady } from '@app/lib/i18n';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { FormProvider } from '../context/form-context';
@@ -163,6 +164,7 @@ function Fixture() {
   );
 }
 
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const root = document.getElementById('root');
 // Like the app's boot, paint once the browser language's messages are in.
 await interfaceLanguageReady(1000);

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/scheduling/browser-test/index.html';
 const screenshots = process.env.SCHEDULING_SCREENSHOT_DIR;
@@ -626,3 +626,65 @@ test.describe('a browser in a language Macro does not offer', () => {
     ).toBeVisible();
   });
 });
+
+/** A phone gets the app's 44 px touch targets; desktop keeps compact controls. */
+async function expectTapSize(controls: Locator[], touch: boolean) {
+  for (const control of controls) {
+    await expect(control.first()).toBeVisible();
+    for (const one of await control.all()) {
+      const height = (await one.boundingBox())?.height ?? 0;
+      if (touch) expect(height, `${control}`).toBeGreaterThanOrEqual(44);
+      else expect(height, `${control}`).toBeLessThan(44);
+    }
+  }
+}
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820, touch: false },
+  // The fixture's frame does not scroll, so the phone gets a tall window.
+  { name: 'phone', width: 390, height: 1600, touch: true },
+]) {
+  test.describe(viewport.name, () => {
+    test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
+
+    test(`a booking page's times, fields and buttons fit a finger only on a phone (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.clock.install();
+      await page.goto(fixture);
+      await page.getByRole('button', { name: 'Public booking page' }).click();
+      await page
+        .getByRole('button', { name: /30 minute meeting/ })
+        .first()
+        .click();
+      await page.getByRole('button', { name: 'Next month' }).click();
+      await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
+      const zone = page.getByRole('button', { name: 'Timezone' });
+      await expectTapSize(
+        [
+          zone,
+          page.getByRole('button', { name: 'Previous month' }),
+          page.getByRole('button', { name: 'Next month' }),
+          page.getByRole('button', { name: 'Refresh' }),
+          page.getByRole('button', { name: /^\d{1,2}:\d{2}\s[AP]M$/ }),
+        ],
+        viewport.touch
+      );
+      await capture(page, `tap-size-times-${viewport.name}`);
+
+      await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
+      await expectTapSize(
+        [
+          zone,
+          page.getByRole('button', { name: /Choose another time/ }),
+          page.getByLabel('Name'),
+          page.getByLabel('Email address'),
+          page.getByRole('button', { name: 'Confirm booking' }),
+        ],
+        viewport.touch
+      );
+      await capture(page, `tap-size-details-${viewport.name}`);
+    });
+  });
+}

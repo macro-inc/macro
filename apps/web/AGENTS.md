@@ -896,6 +896,10 @@ arrows, Home/End and Page Up/Down move through on desktop and phone; the
 keyboard never moves before today, a month too short for the focused date keeps
 its last day, a time zone already in tomorrow moves the Tab stop to its today,
 and the keyboard follows a chosen time to the details heading and back.
+In a touch phone context (`hasTouch`, `isMobile`; the fixture sets
+`data-touch-device` as the app's boot does, so `touch:` styles apply) the
+times, fields and buttons are at least 44 px tall, and on desktop they stay
+compact.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
@@ -911,7 +915,8 @@ A form's Preview has a backend-free browser regression
 the mock form context; `?form=plain` has no booking step): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
-page. `FORM_SCREENSHOT_DIR` saves its screenshots:
+page. On a touch phone the booking step's times, fields and buttons are at
+least 44 px tall. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long

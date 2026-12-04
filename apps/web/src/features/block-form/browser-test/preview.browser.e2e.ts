@@ -74,3 +74,47 @@ test('Preview complete offers Start over, which returns to an empty first page',
   await expect(page.getByLabel(/^Name/)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible();
 });
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("a booking step's times, fields and buttons fit a finger", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 1600 });
+    await page.goto(fixture);
+    await answerName(page);
+    await page.getByRole('button', { name: 'Continue to booking' }).click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByLabel(/\b15, \d{4}$/).click();
+    const times = page.getByRole('button', { name: /^\d{1,2}:\d{2}\s[AP]M$/ });
+    await expect(times.first()).toBeVisible();
+    const controls = [
+      page.getByRole('button', { name: 'Timezone' }),
+      page.getByRole('button', { name: 'Next month' }),
+      page.getByRole('button', { name: 'Refresh' }),
+      times,
+    ];
+    for (const control of controls)
+      for (const one of await control.all())
+        expect(
+          (await one.boundingBox())?.height,
+          `${control}`
+        ).toBeGreaterThanOrEqual(44);
+    await capture(page, 'booking-step-times-phone');
+
+    await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
+    for (const control of [
+      page.getByRole('button', { name: /Choose another time/ }),
+      page.getByLabel('Email address'),
+      page.getByRole('button', { name: 'Booking is off in preview' }),
+    ]) {
+      await expect(control).toBeVisible();
+      expect(
+        (await control.boundingBox())?.height,
+        `${control}`
+      ).toBeGreaterThanOrEqual(44);
+    }
+    await capture(page, 'booking-step-details-phone');
+  });
+});
