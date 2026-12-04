@@ -2722,11 +2722,14 @@ export const storageServiceClient = {
       { method: 'GET' }
     );
   },
-  async getCompanyByDomain({ domain }: GetCompanyByDomainParams) {
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
     const query = new URLSearchParams({ domain });
     return await dssFetch<GetCompanyByDomainResponse>(
       `/crm/companies/by-domain?${query.toString()}`,
-      { method: 'GET' }
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({

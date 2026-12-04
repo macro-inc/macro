@@ -27,6 +27,7 @@ import {
   refusalExits,
 } from './macro.ts';
 import { agentCallMs } from './peer.ts';
+import { defaultPreferences, parsePreferences } from './preferences.ts';
 import { type RetryOptions, retry, roomConnect, tokenRetry } from './retry.ts';
 import {
   agentVoice,
@@ -206,6 +207,10 @@ export type JoinPorts = {
   readonly hungUp: Pick<IdList, 'add'>;
   readonly makeShare?: MakeShare;
   readonly people: CallPeople;
+  /** Another agent called: a call from an agent never leads to a call to another (`chain` in the arbiter). */
+  readonly calledByAgent: () => Promise<void>;
+  /** The agent's call preferences file (`config/calls.json`), undefined when there is none. */
+  readonly preferences: () => Promise<string | undefined>;
   /** Macro's `ai.decide`, for whether a line on a group call is for the agent. Without it, only the rule: its name, or a follow-up. */
   readonly screen?: CallScreen;
   /** Hands a finished call to the people area, in a process that outlives this one. */
@@ -561,6 +566,16 @@ export const joinCall = async (
     );
   };
 
+  /** Whether its preferences have it say hello as it joins. */
+  const greets = async (): Promise<boolean> => {
+    const read = parsePreferences(
+      await ports.preferences().catch(() => undefined)
+    );
+    if (read.ok) return read.preferences.greetOnJoin;
+    emit('call.preferences_invalid', { why: read.why });
+    return defaultPreferences.greetOnJoin;
+  };
+
   /** Display names, for the transcript the screen reads. */
   const names = new Map<string, string>();
   const handlers: RoomHandlers = {
@@ -679,12 +694,14 @@ export const joinCall = async (
   started = true;
   if (finished) return over.promise;
   if (placed !== undefined) open();
+  else if (uninvited)
+    void voice.say(uninvitedGreeting(ports.name)).catch(ignore);
   // Called by another agent: it opens with why it called, so no greeting over it.
-  else if (!uninvited && voice.agentsOnly()) emit('call.greeting_skipped');
-  else
-    void voice
-      .say(uninvited ? uninvitedGreeting(ports.name) : greeting(ports.name))
-      .catch(ignore);
+  else if (voice.agentsOnly()) {
+    emit('call.greeting_skipped');
+    await ports.calledByAgent().catch(ignore);
+  } else if (await greets()) void voice.say(greeting(ports.name)).catch(ignore);
+  else emit('call.greeting_off');
   await warm;
   return over.promise;
 };

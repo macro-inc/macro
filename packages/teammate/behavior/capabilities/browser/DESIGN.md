@@ -100,7 +100,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
   `browser.save_to_vault` span has the field and the item's id, never the value.
-- **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
+- **Spans** carry the step's kind, the host, the network the browser runs on (`browser.exit`:
+  `residential` or `direct`, from the image's snapshot, `exit.ts`; absent off a computer), who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
   answered, `error`), whether a dialog is open and how many events came, as `computer.*` and
   `browser.*` attributes shared with the desktop server's `desktop.action` spans
@@ -160,8 +161,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   navigation's DOM and two frames (a combobox's suggestions up to 400 ms), not network quiet.
   Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
 - **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
-  `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
-  ms, outcome); the SDK's decision request carries the step's trace.
+  `browser.fast_step` per cycle (operation, target ref and role, probabilities and margins,
+  decide/text/act ms, outcome, and why a decision went unanswered); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".

@@ -731,3 +731,28 @@ fn team_invites_queued_before_reminders_read_as_first_sends() {
     let parsed: InviteToTeamMetadata = serde_json::from_value(wire).unwrap();
     assert!(!parsed.reminder);
 }
+
+#[test]
+fn invite_email_shows_a_message_as_plain_words() {
+    let quote = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","displayText":"Quoted words"}</m-reply-target>"#;
+    let link = r#"<m-link>{"text":"the plan","url":"https://example.com/plan"}</m-link>"#;
+    let message = |content: String| {
+        ChannelInviteMetadata {
+            is_direct_message: true,
+            message_content: Some(content),
+            ..make_channel_invite()
+        }
+        .format_email()
+        .body
+    };
+    // A message stored before invites dropped the quote, with a stray `<`.
+    let body = message(format!("{quote}\n\nIs x < y? See {link}"));
+    assert!(body.contains("Is x &#60; y? See the plan"));
+    assert!(!body.contains("m-link"));
+    assert!(!body.contains("m-reply-target"));
+    assert!(!body.contains("Quoted words"));
+    // A reply of only a quote has no words to show.
+    let body = message(quote.to_string());
+    assert!(body.contains("Sign up to read and reply."));
+    assert!(!body.contains("Quoted words"));
+}
