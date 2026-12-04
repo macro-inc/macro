@@ -12,7 +12,8 @@ masking of secrets known by value.
 
 `Masker::mask` runs three passes: known values (`…[redacted NAME]`), known
 shapes (hint kept, `xoxb-…[redacted 44 chars]`), then random-looking runs
-(`…[redacted 24 chars]`). Each scan is linear and anchored at the places a
+(`…[redacted 24 chars]`). `Masker::mask_known` runs only the first, for
+text whose structure must survive (serialized JSON parsed again). Each scan is linear and anchored at the places a
 token may start, so masking is idempotent and costs one pass per kind.
 
 ## Start here
@@ -27,7 +28,9 @@ token may start, so masking is idempotent and costs one pass per kind.
 
 - Depends on: `regex`, `serde_json`. No IO.
 - Used by: `packages/teammate` (copy of `shapes.json`, held equal by its
-  tests); `crates/folds/agent_fold/scripts/sanitize_recording.py` through
+  tests), `agent_session` (MCP header values in stored frames),
+  `code_execution` (the run's token in its output),
+  `crates/folds/agent_fold/scripts/sanitize_recording.py` through
   `find_shapes` (the `secret_shapes` binary).
 
 ## Recipes

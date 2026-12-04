@@ -910,7 +910,16 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. Its booking page cases: a page
+processing says the page updates by itself. The keyboard follows a booking:
+Enter in the details, or a tap on Confirm booking on a phone, lands on the
+receipt's heading; a refused booking (Refuse the booking) returns it to the
+field or button that sent it, under the alert; a lost answer holds it on the
+finishing status, then on Try again, and an answer that arrives after the
+visitor moved on leaves it where they took it. On the receipt, Keep booking
+returns the keyboard to Cancel booking and Keep current time to Reschedule; a
+cancel, a lost cancel and a new time land it on the heading, and a refused
+cancel or new time (Refuse cancels and new times) returns it to its button. A focused time shows the same
+keyboard ring as a focused day. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.
 A day whose times can't be read offers Try again where the times go, which the
@@ -940,11 +949,13 @@ its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh 
 
 A form's Preview has a backend-free browser regression
 (`/src/features/block-form/browser-test/index.html`: the real respond view over
-the mock form context; `?form=plain` has no booking step): when a day's times
+the mock form context; `?form=plain` has no booking step; `?form=live` is a
+respondent's form whose host refuses every booking): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
 page. On a touch phone the booking step's times, fields and buttons are at
-least 44 px tall. `FORM_SCREENSHOT_DIR` saves its screenshots:
+least 44 px tall. A refused booking on a live form's booking step returns the
+keyboard to the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
@@ -1914,6 +1925,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep mobile Search history lightweight: save query/category/mode, account-scoped item anchors, and at most 200 ordering IDs per mode; never save row objects or virtualizer caches. Restore from current sources with at most three additional pages, fall back when an anchor disappears, and stop restoration on user interaction or scope changes. Dock navigation starts a fresh search session; cached rows belong to the source, not history.
 - Release per-history-entry state when its router entry is replaced, pruned, or closed; retain only the latest per-view session snapshot and the latest split event outside reachable Back/Forward history.
 - Cmd+K, mobile name search, and the desktop Search page find routines by name from the Quick Access `routine` bucket (the scheduled-action list, which holds top-level routines only: sub-routines, which another routine's run created, are reached from their creator); keep them out of `entityPool`, which Home, Drive, and Tasks searches share, and use `routinePool` for workspace Search only.
+- A routine's sub-routine definitions (`task.sub_routines`) render under the first code step that names them (`core/sub-routines.ts`: `subRoutines.<id>` or `macro.routines.spawn('<id>')` outside strings and comments) through `RoutineSteps`' `after` slot; edit them only by id onto the current definition (`withSubRoutine`), send `sub_routines: []` when the last goes, and send a spawned routine's `inputs` back as stored. Inline `macro.routines.create({...})` calls are read best-effort and shown read-only (`InlineSubRoutineCard`); never write them back.
 - Keep Quick Access cache availability reactive to `getGraphqlSoupCacheHost()`; the host can appear, change or be disabled after the provider mounts, and email has no legacy source fallback.
 - Browser storage schema 12 enables covering-index search through a fresh versioned cache; native caches run registered storage upgrade steps in place, keeping queued writes; a native file still resets without a complete chain, when a step or the final schema check fails, or when another scope or an unmigratable format wrote it, and a browser build resets an older version it finds under its own name. Preserve the historical unversioned tuple and existing old-queue cleanup safeguards; see `../../crates/client/README.md#streaming-text-search`.
 - Browser storage schema 13 (`s4.v4.t13`) stores the cache's GraphQL schema: an open under another schema keeps every type it can still read and drops the rest ([schema changes](../../crates/client/README.md#schema-changes)), and `graphql_cache.schema_init` and the open span record the tier, counts and duration (`cache.schema.*`). A schema change no longer needs a fresh cache.
