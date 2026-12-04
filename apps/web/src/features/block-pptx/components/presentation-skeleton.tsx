@@ -102,14 +102,14 @@ export function PresentationSkeleton(props: {
           >
             <div
               data-part="slide"
-              class="flex shrink-0 flex-col items-center justify-center gap-[6%] bg-panel shadow-[0_1px_4px_rgba(0,0,0,0.25)]"
+              class="flex shrink-0 flex-col items-center justify-center gap-[5%] bg-panel shadow-[0_1px_4px_rgba(0,0,0,0.25)]"
               style={{
                 width: `max(0px, min(100cqw - ${2 * STAGE_MARGIN}px, (100cqh - ${2 * STAGE_MARGIN}px) * ${1 / aspect()}))`,
                 'aspect-ratio': `${1 / aspect()}`,
               }}
             >
-              <Bar class="h-[8%] w-1/2" />
-              <Bar class="h-[5%] w-1/3" />
+              <Bar class="h-[4.5%] w-1/2" />
+              <Bar class="h-[3%] w-1/3" />
             </div>
           </div>
           <div

@@ -80,8 +80,9 @@ for (const viewport of [
     await page.addInitScript(probeSkeleton);
     await page.goto(`/?deck=${encodeURIComponent(DECK)}`);
 
-    await expect(page.getByTestId('pptx-loading')).toHaveCount(0);
     await expect(page.getByTestId('pptx-editor')).toBeVisible();
+    await expect(page.getByTestId('pptx-slide-canvas')).toBeVisible();
+    await expect(page.getByTestId('pptx-loading')).toHaveCount(0);
     const probe = await page.evaluate(() => window.skeletonProbe);
     expect(probe.seen).toBe(true);
     // The slide was already drawn when the skeleton left.
@@ -115,12 +116,14 @@ for (const viewport of [
   });
 }
 
-test('a deck that fails to open replaces the skeleton with the reason', async ({
+test('a deck that fails to open leaves no skeleton behind', async ({
   page,
 }) => {
-  await page.route('**/*.pptx', (route) =>
+  await page.route(`**/corpus/${DECK}`, (route) =>
     route.fulfill({ status: 200, body: 'not a presentation' })
   );
   await page.goto(`/?deck=${encodeURIComponent(DECK)}`);
+  // The fixture shows why the deck could not be opened in its place.
+  await expect(page.locator('main .text-failure')).toBeVisible();
   await expect(page.getByTestId('pptx-loading')).toHaveCount(0);
 });
