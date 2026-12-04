@@ -1341,8 +1341,8 @@ pub(crate) async fn run_event_consumer<L: Lane>(
                 u64::try_from(waiting.elapsed().as_millis()).unwrap_or(u64::MAX),
             );
         }
-        // Closing commits the marks (a refused commit is logged in this span)
-        // and polls librdkafka until it has left the group; both lanes close
+        // Closing commits the marks (a refusal served before the client reports
+        // itself closed is logged in this span) and polls librdkafka until it has left the group; both lanes close
         // at once, so keep that off the runtime's worker threads.
         let closing = std::time::Instant::now();
         let close_span = span.clone();
