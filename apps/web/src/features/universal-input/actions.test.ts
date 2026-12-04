@@ -341,6 +341,7 @@ describe('destination adapters', () => {
       input('search', { query: 'quarterly budget' })
     );
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(result.takesKeyboard).toBe(true);
     result.open?.();
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({

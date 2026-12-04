@@ -300,9 +300,9 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   onCleanup(() => {
     disposed = true;
   });
-  const finish = () => {
+  const finish = (result?: { takesKeyboard?: boolean }) => {
     props.onHint?.();
-    CommandState.close();
+    CommandState.close({ returnFocus: !result?.takesKeyboard });
   };
   const searchMenu = () => (
     <CommandSearchMenu
@@ -333,7 +333,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
                 if (!text.trim()) setExpanded(false);
               }}
               onComplete={finish}
-              onNavigate={finish}
+              onNavigate={() => finish()}
             />
           </Suspense>
         </CommandComposerMenu>
