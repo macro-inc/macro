@@ -1,6 +1,6 @@
 ---
-pr: 0
-title: "fix(calendar): hide the calendar row on agent drafts with no calendar to choose"
+pr: 13589
+title: "fix(calendar): hide the calendar row on agent drafts with no calendar"
 date: 2026-12-04
 area: "calendar"
 crates:
@@ -23,9 +23,9 @@ severity: user-facing
 source: written
 ---
 
-# fix(calendar): hide the calendar row on agent drafts with no calendar to choose
+# fix(calendar): hide the calendar row on agent drafts with no calendar
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13589](https://github.com/macro-inc/macro/pull/13589), merged 2026-12-04.
 
 ## Symptom
 
