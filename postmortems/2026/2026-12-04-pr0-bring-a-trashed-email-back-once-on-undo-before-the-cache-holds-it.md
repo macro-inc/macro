@@ -8,8 +8,10 @@ crates:
 paths:
   - "apps/web/AGENTS.md"
   - "apps/web/src/features/next-soup/trash-emails.test.ts"
+  - "apps/web/src/lib/graphql-cache/session-generation.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.test.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.ts"
+  - "apps/web/src/lib/queries/email/trash-undo-queue.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/active-queries.ts"
   - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/items.ts"
@@ -71,10 +73,12 @@ intended.
 2. The restore point records which threads a list showed from the cache's
 evaluation (`listed`), and `showEmailUndo` shows only those.
 
-3. A restore predicts back only from a restore point read under the
-generation the page holds now (`predictableThreads`); from any other, its
-threads keep their Trash hold until the restore is answered, and Undo does
-not show them early.
+3. A restore predicts back only once the page knows the cache owner's
+generation (`confirmed` on the session generation), and only from a restore
+point read under it (`predictableThreads`); otherwise its threads keep their
+Trash hold until the restore is answered, and Undo does not show them early.
+Without that wait, a generation confirmed between Undo and the Trash being
+queued would leave a thread Undo had shown out of the lists again.
 
 ## How it was found
 
@@ -90,8 +94,9 @@ between reading the restore point and queueing the Trash.
 the cache keeps partly on server evidence, gives no restore fields, and that a
 row the cache's evaluation lists from its own records does.
 `mailbox-state.test.ts` checks that Undo keeps hidden a thread only a server
-page listed, and that a restore point read under an older generation predicts
-nothing back and shows nothing early. The browser test that caught it covers
+page listed, and that a restore point read under an older generation, or
+before the owner's generation is confirmed, predicts nothing back and shows
+nothing early. The browser test that caught it covers
 the whole path for Gmail and Outlook.
 
 ## Prior art

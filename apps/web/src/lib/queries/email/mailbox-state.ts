@@ -10,6 +10,7 @@ import {
   selectRecords,
 } from '@graphql-cache/exchange/record-selection';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects-exchange';
 import { leaveEmailTrashRereadsToRestore } from '@service-storage/email-restore-deletions';
@@ -111,7 +112,9 @@ export function emailTrashRestorePoint(): EmailTrashRestorePoint {
  * only from a server page, which the cache's evaluation overrules once the
  * Trash's prediction is queued, so it would show and drop out again. So
  * does one the restore cannot predict back (`predictableThreads`): the
- * Trash's prediction takes it out of the cache's lists once queued.
+ * Trash's prediction takes it out of the cache's lists once queued, and
+ * the restore cannot predict any before the cache owner's generation is
+ * confirmed, which can change the stamp the Trash is queued with.
  * Returns the hold's release, for once the restore holds the threads
  * itself. */
 export function showEmailUndo(
@@ -640,17 +643,22 @@ async function withinBudget<T>(
   }
 }
 
-/** The threads a restore can predict back: none from a restore point read
- * under a cache generation that is no longer current, as when the owner's
- * generation was confirmed after the Trash began. The cache's queue drops a
- * prediction stamped with an old generation, so the Trash's own would keep
- * the thread out of the cache's lists until the restore is answered. */
+/** The threads a restore can predict back: none before the cache owner's
+ * generation is confirmed here, nor from a restore point read under a
+ * generation that is no longer current, as when the owner's generation was
+ * confirmed after the Trash began. The cache's queue drops a prediction
+ * stamped with any generation but its own, so the Trash's prediction would
+ * keep the thread out of the cache's lists until the restore is answered.
+ * Once confirmed, the generation changes only in a session transition,
+ * which pauses the cache and retires the session's content. */
 function predictableThreads(
   restorePoint: EmailTrashRestorePoint
 ): RestorePredictions {
   const authority = crmSnapshotAuthorization();
   const current =
-    !authority.paused && restorePoint.authorizationEpoch === authority.epoch;
+    cacheSessionGeneration.confirmed() &&
+    !authority.paused &&
+    restorePoint.authorizationEpoch === authority.epoch;
   return current ? restorePoint.threads : NO_PREDICTIONS;
 }
 

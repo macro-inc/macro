@@ -1546,12 +1546,14 @@ stays cut off.
   and one the server refuses later still raises "Failed to restore from
   Trash" (`onRestoreRefused`). A thread with no prediction (the cache did
   not hold it yet, as in the first catch-up after opening Mail, the read
-  had not answered, or it was read under a cache generation the page no
-  longer holds, as when the owner's generation is confirmed after the Trash
-  began: the cache's queue drops a prediction stamped with an old one,
-  `predictableThreads`) keeps its Trash hold until the restore is answered,
-  refused, its queue reset, or a Trash hold's 30 seconds pass, so it comes
-  back once instead of showing from an older page and dropping out again;
+  had not answered, the page did not know the cache owner's generation yet,
+  or it was read under a generation the page no longer holds, as when the
+  owner's is confirmed after the Trash began: the cache's queue drops a
+  prediction stamped with any generation but its own, `predictableThreads`;
+  once confirmed, only a session transition changes it) keeps its Trash
+  hold until the restore is answered, refused, its queue reset, or a Trash
+  hold's 30 seconds pass, so it comes back once instead of showing from an
+  older page and dropping out again;
   only the holds that hid it at Undo let it go, so a newer Trash of it keeps
   hiding it. A Trash whose Undo restore is queued leaves its own re-read of
   Mail lists after it commits to the restore, which reads the same lists once
