@@ -932,9 +932,10 @@ second client.
 
 While a recorded call runs, its owner can stop the recording until they resume
 it: **Stop recording** in the recording pill's menu on desktop and tablet
-(below the After the call ends choices, or alone when they don't apply), a tap
-on the phone's **Recording** chip (for the owner a button, "Recording, stop
-recording"), or **Stop recording** in the desktop call **More** menu (phones
+(below the After the call ends choices, or alone when they don't apply), the
+phone's **Recording** chip (for the owner a button, "Recording, recording
+options", that opens a sheet with **Stop recording** and **Stop and delete
+recording…**), or **Stop recording** in the desktop call **More** menu (phones
 have no More menu, so the chip is their way), then confirm. Nobody else gets
 the action: their pill's menu has none, and a pill with nothing to choose
 is a plain status (join responses carry
@@ -972,8 +973,9 @@ stopped: Share with team**). The phone's chip sits on an opaque backing, so a
 tile's border or speaking ring never shows through the owner's see-through
 dark button face, and the phone stage starts below it while the call is
 recorded, so it never covers a tile's volume or pin control. The owner resumes
-from the pill's menu on desktop and tablet, or the phone chip, a button
-("Recording stopped, resume recording"), and the desktop More menu offers
+from the pill's menu on desktop and tablet, or the phone chip's sheet
+("Recording stopped, recording options": **Resume recording** and **Stop and
+delete recording…**), and the desktop More menu offers
 **Resume recording** (the play icon beside Stop recording's stop icon) instead
 of Stop recording; the owner joining a stopped call gets `canResumeRecording`.
 Everyone else's is a plain status, or a menu of the sharing choices for
@@ -1059,6 +1061,89 @@ later announces the rollback, as when the recorder won't start);
 the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
 `RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
 needs a local stack with Doppler (real LiveKit) and a recording bucket.
+
+### Deleting a call's recording
+
+At any point in a recorded call, recording or stopped, its owner can stop the
+recording and delete everything recorded so far, so nothing from before that
+moment is kept or shared. `POST /call/record/{call_id}/recording/discard`
+(owner only; programs get 403; 404 once the call ended; 409 for an unrecorded
+call, or when another stop, discard or resume still holds the recording after
+10 s; repeating it answers with the same `{callId, discardedAt, discardedBy}`
+and redoes its steps) stores the stop and, in the same transaction:
+
+- stamps `calls.recording_discarded_at` and `recording_discarded_by` (who
+  asked, a user id like `created_by`; the first discard's stand until a
+  resume), which archival copies onto `call_records`;
+- marks the live session's `call_recording_parts` discarded (an earlier
+  session of a resumed meeting keeps its recording, transcript, voices and
+  summary) and clears the call's own recording columns (part 0's);
+- deletes the call's `call_transcripts`;
+- deletes the `voice` rows transcript ingest made from this session's speech
+  (`voice.source_call_id` and `source_spoken_at`, stored when ingest inserts a
+  voice). Voices are deduplicated across calls with no centroid: another call
+  whose lines matched one keeps its lines without the voice (`ON DELETE SET
+  NULL`) and makes a new one from its own speech, and a user's link to it goes
+  (`macro_user_voice` cascades) until a call that keeps its transcript enrolls
+  them again. A segment said before the discard that arrives after it is
+  refused under the call's row lock, with the voice made for it.
+
+Like a stop, it runs under the recording hold on its own task: it announces the
+discard while the egress and transcription agent stop, answers once everyone
+was told, then deletes every discarded part's recording file and previews from
+S3. A file whose delete fails stays pending on its part
+(`call_recording_parts.files_deleted_at` unset) and the stale call sweeper
+deletes it within a minute; a recorder or preview that finishes after the
+discard is deleted the same way, never attached or announced. Nothing else
+holds the discarded audio: the summary, AI speaker names, voice enrollment and
+the search document are all made from `call_record_transcripts` when the
+session is archived, after the delete, and a live call is never indexed. The
+`call.recording_discarded` event on `macro.calls` (`call_id`, `channel_id`,
+`actor_user_id`, `discarded_at`) records who deleted it, as
+`call.record_deleted` does for a record; the `call.discard_recording` span
+carries the counts and `recording.discarded_by` (the user's opaque
+`macro_user.id`, never their address).
+
+Everyone learns it live: the room's metadata becomes
+`{"recordingStopped":true,"recordingDiscarded":true}` and Macro participants
+get the `call_recording_discarded` socket event (`call_id`, `channel_id`,
+`discarded_at`, `discarded_by`); a discard never sends the plain stop
+announcement. Later joiners get `recordingStopped: true` and
+`recordingDiscarded: true`, and read **Not recording**. The owner may start a
+new recording through the resume endpoint, recorded from then on.
+
+#### Stop and delete in the call
+
+The owner deletes it from where they stop it: **Stop and delete recording…**
+(danger color, trash icon) in the desktop recording pill's menu, under Stop or
+Resume recording, and in the phone chip's sheet (also on a native meeting's
+page). The desktop More menu keeps only Stop and Resume. It always asks first:
+**Stop and delete this recording?**, "Everything recorded in this call so far,
+including the transcript, is deleted for everyone. This can't be undone.",
+**Cancel** / **Stop and delete** (`createOwnerRecordingChanges` in
+`Call/primitives/create-call-recording.ts`, traced as the
+`call.recording.discard` interaction). Nobody else gets the action. As with a
+stop, the confirm closes at once and the owner's pill or chip reads
+**Recording deleted** with a spinner until the server answers; a refused
+delete goes back with "The recording couldn't be deleted. Try again.".
+
+Every pill and chip then reads **Recording deleted** for a moment and **Not
+recording** with a grey dot after (`createRecordingNotice`); someone who joins
+later reads Not recording. The owner's pill menu offers only **Start
+recording**, and the phone chip, with that one change to make, asks for it at
+once ("Not recording, start recording"); either confirms **Start recording?**,
+and every pill reads **Recording started** for a moment.
+
+The record page says who deleted it: a **Recording deleted** row with their
+name and time in Details, and, when nothing was recorded after, the transcript
+reads "Recording deleted by <name>. Everything recorded and transcribed before
+then is gone."
+
+The backend-free regression is the full call host:
+`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts delete-recording.browser.e2e.ts`
+(`recordingDiscard=fail` refuses the delete, `stopped=discarded` joins after
+one, the `fixture-recording-discarded` window event is the owner deleting it
+elsewhere, and `DELETE_RECORDING_SCREENSHOT_DIR` saves screenshots).
 
 ### Programs in calls
 
