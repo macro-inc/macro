@@ -84,6 +84,8 @@ immediately; mismatching or missing hints keep the workspace pending until the
 early server proof or normal owner baseline answers.
 Keep `crm-access-authority.ts` as the policy state machine and
 `crm-access-cache.ts` as detection and visible/persisted retirement glue.
+Preserve the known same-account authority when a failed cache transport falls
+back to the network; losing the host does not prove a team or permission change.
 The urql browser suite covers open row menus across fresh, upgrade and allowed
 startup baselines, plus clearing for denied and different-account owners.
 
