@@ -825,6 +825,7 @@ export function PptxEditor() {
   >();
   /** Abandons the stage's pointer gesture (a drag, marquee or guide). */
   const cancelStageGesture = () => {
+    draggedEnd = null;
     guides.cancel();
     tableGesture = null;
     setBorderGuide(null);
@@ -854,7 +855,9 @@ export function PptxEditor() {
       // The slide and the background around it, not the panels over it.
       ownsTarget: (target) =>
         target === stageHost ||
-        (target instanceof Element && !!target.closest('[data-stage-canvas]')),
+        (target instanceof Element &&
+          !!target.closest('[data-stage-canvas]') &&
+          !target.closest('[data-stage-panel]')),
       onContent: (e) => {
         // A handle (or its finger target) is the stage's.
         if (e.target instanceof SVGElement && e.target.closest('svg'))
@@ -870,10 +873,15 @@ export function PptxEditor() {
       fit: () => setZoom('fit'),
       holdText: (e) => {
         // A finger held in the text being edited selects the word there
-        // (the slide's menu is for a press outside it).
+        // (the slide's menu is for a press outside it). Handles and the
+        // selection's knobs are dragged, not held.
         const edit = editor.editing();
-        if (!edit?.layout) return false;
+        if (!edit?.layout || draggedEnd || e.target instanceof SVGElement)
+          return false;
+        const shape = editor.findShape(edit.shape);
+        const box = edit.bounds ?? (shape && boxOf(shape));
         const at = toSlide(e);
+        if (!box || !boxContains(box, at, 2)) return false;
         if (!positionAt(edit.layout, at)) return false;
         editor.pointerDown(at, { shift: false, clicks: 2 });
         fireAndForget(editor.pointerUp(), 'pptx-editor');
@@ -1173,7 +1181,12 @@ export function PptxEditor() {
     // selected, as in PowerPoint and Google Slides.
     if (hit.textEditable)
       fireAndForget(
-        startEditing(hit.id, at, 'word').then(() => pickEquationAt(at)),
+        (async () => {
+          await startEditing(hit.id, at, 'word');
+          pickEquationAt(at);
+          // Opened by a finger: a box small on screen is zoomed in on.
+          if (pan.touching()) zoomToText(boxOf(hit));
+        })(),
         'pptx-editor'
       );
   };
@@ -2035,18 +2048,20 @@ export function PptxEditor() {
   };
   /** Moves the dragged end of the selection; returns whether one is dragged. */
   const moveSelectionEnd = (e: PointerEvent) => {
+    if (!draggedEnd) return false;
     const layout = editor.editing()?.layout;
-    if (!draggedEnd || !layout) return false;
+    if (!layout) {
+      draggedEnd = null;
+      return false;
+    }
     const pos = positionAt(layout, toSlide(e));
     if (pos) editor.selectText(draggedEnd.fixed, pos);
     return true;
   };
   /** Zooms in on a text box opened by touch while it shows small on screen. */
-  const zoomToText = (shapeId: number) => {
-    const shape = editor.findShape(shapeId);
-    if (!shape || !stageHost) return;
+  const zoomToText = (box: Box) => {
+    if (!stageHost) return;
     const host = stageHost;
-    const box = boxOf(shape);
     const wanted = Math.min(
       (host.clientWidth * 0.9) / box.w,
       fitScale() * 3,
@@ -2059,14 +2074,6 @@ export function PptxEditor() {
       STAGE_MARGIN + (box.x + box.w / 2) * s - host.clientWidth / 2;
     host.scrollTop = STAGE_MARGIN + box.y * s - host.clientHeight * 0.25;
   };
-  createEffect(
-    on(
-      () => editor.editing()?.shape,
-      (shape) => {
-        if (shape !== undefined && pan.touching()) zoomToText(shape);
-      }
-    )
-  );
 
   // Keep the hidden input next to the caret so IME candidate windows appear there.
   const inputPosition = () => {
@@ -2938,10 +2945,12 @@ export function PptxEditor() {
                                 ),
                                 Math.max(130, slideW() * scale() - 130)
                               )}
-                              y={
+                              // Below the top edge, with room for the bar.
+                              y={Math.max(
                                 Math.min(ends().start[0].y, ends().end[0].y) *
-                                scale()
-                              }
+                                  scale(),
+                                56
+                              )}
                               readonly={readonly()}
                               onCut={cutCommand}
                               onCopy={copyCommand}

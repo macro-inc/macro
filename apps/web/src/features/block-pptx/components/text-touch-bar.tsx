@@ -23,6 +23,8 @@ export function TextTouchBar(props: {
       role="toolbar"
       aria-label="Text"
       data-testid="pptx-text-touch-bar"
+      // Its own taps: the stage's touch gestures leave it alone.
+      data-stage-panel
       class="menu-surface absolute z-20 flex -translate-x-1/2 -translate-y-full items-center gap-0.5 p-1"
       style={{ left: `${props.x}px`, top: `${props.y - 12}px` }}
       onPointerDown={(e) => {

@@ -252,7 +252,23 @@ test('text on touch: a double tap or a held finger selects a word, with knobs an
     .boundingBox())!;
   const from = { x: knob.x + knob.width / 2, y: knob.y + knob.height / 2 };
   const boxStart = await screen(page, t.x + 4, t.y + t.h / 2);
-  await touch(cdp, [[from, { x: boxStart.x, y: from.y }]]);
+  // Rested on the knob first: a held knob is dragged, not a word press.
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [from],
+  });
+  await page.waitForTimeout(600);
+  for (let i = 1; i <= 10; i++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        { x: from.x + ((boxStart.x - from.x) * i) / 10, y: from.y },
+      ],
+    });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
   await expect
     .poll(
       async () =>
