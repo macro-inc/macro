@@ -219,6 +219,12 @@ impl Builder<'_> {
                 }
                 self.outline_nodes(s, &geom, &world, &mut nodes);
             }
+            // Fallback shapes are positioned like the frame, not inside it.
+            ShapeKind::Frame(Graphic::Fallback(shapes)) => {
+                for c in shapes {
+                    self.shape(ctx, c, parent, None, &mut nodes);
+                }
+            }
             ShapeKind::Frame(g) => self.graphic(ctx, s, g, &world, &mut nodes),
         }
         wrap_effects(&s.effects, s.xfrm.rect(), parent, nodes, out);
@@ -437,7 +443,7 @@ impl Builder<'_> {
                     None => placeholder_box(&Path::rect(bbox).transform(world), out),
                 }
             }
-            Graphic::Unknown => {}
+            Graphic::Fallback(_) | Graphic::Unknown => {}
         }
     }
 

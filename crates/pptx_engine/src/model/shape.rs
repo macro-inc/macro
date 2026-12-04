@@ -180,6 +180,9 @@ pub enum Graphic {
         /// VML shape id used by older files to locate the preview image.
         spid: Option<String>,
     },
+    /// Content the engine can't draw (chartEx, slicers...), shown through
+    /// the shapes of its `mc:Fallback` (positioned like the frame's siblings).
+    Fallback(Vec<Shape>),
     /// Unsupported content.
     Unknown,
 }
@@ -544,7 +547,7 @@ pub fn resolve_shape(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Option<Sh
             let bf = doc.children(node).find(|&c| doc.local(c) == "blipFill");
             ShapeKind::Picture(bf.and_then(|b| parse_blip_fill(doc, b, &colors, &resolver)))
         }
-        "graphicFrame" => ShapeKind::Frame(graphic_of(ctx, part, node)),
+        "graphicFrame" => ShapeKind::Frame(graphic_of(w, part, node)),
         "cxnSp" => ShapeKind::Connector,
         _ => ShapeKind::Shape,
     };
@@ -580,7 +583,8 @@ pub fn resolve_shape(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Option<Sh
     })
 }
 
-fn graphic_of(ctx: &SlideContext, part: &PartRef, node: NodeId) -> Graphic {
+fn graphic_of(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Graphic {
+    let ctx = w.ctx;
     let doc = &part.doc;
     let Some(data) = doc.path(node, Ns::A, &["graphic", "graphicData"]) else {
         return Graphic::Unknown;
@@ -608,19 +612,27 @@ fn graphic_of(ctx: &SlideContext, part: &PartRef, node: NodeId) -> Graphic {
     if uri.ends_with("/ole") {
         return ole_graphic(ctx, part, data);
     }
-    // Other content (chartex, slicers...) usually carries an AlternateContent fallback.
-    if let Some(ac) = doc
+    // Other content (chartex, slicers...) usually carries an AlternateContent
+    // fallback: an OLE object, or shapes and pictures.
+    let Some(branch) = doc
         .children(data)
         .find(|&c| doc.local(c) == "AlternateContent")
-        && let Some(branch) = alternate_content_choice(doc, ac)
-        && let Some(ole) = doc.children(branch).find(|&c| doc.local(c) == "oleObj")
-    {
+        .and_then(|ac| alternate_content_choice(doc, ac))
+    else {
+        return Graphic::Unknown;
+    };
+    if let Some(ole) = doc.children(branch).find(|&c| doc.local(c) == "oleObj") {
         return Graphic::Ole {
             preview: ole_image(ctx, part, ole),
             spid: doc.attr(ole, "spid").map(str::to_owned),
         };
     }
-    Graphic::Unknown
+    let shapes = resolve_tree(w, part, branch);
+    if shapes.is_empty() {
+        Graphic::Unknown
+    } else {
+        Graphic::Fallback(shapes)
+    }
 }
 
 fn ole_graphic(ctx: &SlideContext, part: &PartRef, data: NodeId) -> Graphic {
