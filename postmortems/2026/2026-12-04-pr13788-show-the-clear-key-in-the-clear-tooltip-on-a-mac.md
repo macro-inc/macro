@@ -34,7 +34,7 @@ The × tooltip shows the label and the key registered for `TOKENS.soup.clearSear
 
 ## How it was found
 
-Seen while the MACRO-7749 Escape work was verified.
+Seen while verifying the search field's Escape fix.
 
 ## Prevention
 
