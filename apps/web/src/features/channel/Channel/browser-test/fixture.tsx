@@ -1,4 +1,13 @@
-import { createSignal, Show } from 'solid-js';
+import { createFindBarController } from '@core/component/createFindBarController';
+import { FindBar } from '@core/component/FindBar';
+import { registerPlainText } from '@lexical/plain-text';
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  createEditor,
+} from 'lexical';
+import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   ThreadList,
@@ -34,6 +43,8 @@ declare global {
     reopenChannel: (window?: { first: number; last: number }) => void;
     /** How many scroll states the list has published. */
     publishes: number;
+    /** The `?find` composer's text. */
+    composerText: () => string;
   }
 }
 
@@ -92,5 +103,67 @@ function Fixture() {
   );
 }
 
+/**
+ * `?find`: the find bar over a message list and an editor composer, opened
+ * with Cmd+F or from a menu item that leaves the page as the bar opens.
+ */
+function FindFixture() {
+  let messageList: HTMLDivElement | undefined;
+  const findBar = createFindBarController<string>(
+    () => ({ results: () => [], isFetching: () => false, navigate: () => {} }),
+    { fallbackFocus: () => messageList?.focus({ preventScroll: true }) }
+  );
+  const editor = createEditor({
+    namespace: 'composer',
+    onError: (error) => {
+      throw error;
+    },
+  });
+  onCleanup(registerPlainText(editor));
+  let composer: HTMLDivElement | undefined;
+  onMount(() => {
+    editor.setRootElement(composer ?? null);
+    editor.update(() => {
+      $getRoot().append(
+        $createParagraphNode().append($createTextNode('hello world'))
+      );
+    });
+  });
+  window.composerText = () =>
+    editor.getEditorState().read(() => $getRoot().getTextContent());
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key !== 'f') return;
+    event.preventDefault();
+    findBar.open();
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+  onCleanup(() => document.removeEventListener('keydown', onKeyDown, true));
+  const openFromMenu = () => {
+    const item = document.createElement('button');
+    document.body.append(item);
+    item.focus();
+    findBar.open();
+    item.remove();
+  };
+
+  return (
+    <main style={{ font: '16px/24px sans-serif' }}>
+      <div ref={messageList} data-message-list tabIndex={-1}>
+        messages
+      </div>
+      <Show when={findBar.isOpen()}>
+        <FindBar controller={findBar} />
+      </Show>
+      <div ref={composer} data-composer contentEditable />
+      <button type="button" onClick={openFromMenu}>
+        Find in channel
+      </button>
+    </main>
+  );
+}
+
 const root = document.getElementById('root');
-if (root) render(() => <Fixture />, root);
+if (root) {
+  const find = new URLSearchParams(location.search).has('find');
+  render(() => (find ? <FindFixture /> : <Fixture />), root);
+}

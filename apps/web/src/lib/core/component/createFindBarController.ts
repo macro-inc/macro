@@ -18,6 +18,11 @@ type FindBarSource<T> = {
   wrapNext?: Accessor<boolean>;
 };
 
+/** The find bar, whose own controls are never where the focus returns to. */
+const FIND_BAR_SELECTOR = '[data-find-bar]';
+
+type FocusOrigin = { element: HTMLElement; range?: Range };
+
 /** The find bar's text field: an input, or an editor that acts as one. */
 export type FindBarField = Pick<
   HTMLInputElement,
@@ -68,13 +73,40 @@ export function createFindBarController<T>(
   const [inputEl, setInputEl] = createSignal<FindBarField>();
 
   // The bar unmounts with the focus in it, so closing gives the focus back to
-  // where it was before the bar opened.
-  let focusBeforeOpen: HTMLElement | undefined;
+  // where it was before the bar opened, with an editor's caret where it was:
+  // focusing an editor alone puts the caret at its start.
+  let focusBeforeOpen: FocusOrigin | undefined;
+  const focusOutsideBar = (): FocusOrigin | undefined => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === document.body) return;
+    if (active.closest(FIND_BAR_SELECTOR)) return;
+    const selection = document.getSelection();
+    const range =
+      active.isContentEditable && selection?.rangeCount
+        ? selection.getRangeAt(0).cloneRange()
+        : undefined;
+    return range && active.contains(range.startContainer)
+      ? { element: active, range }
+      : { element: active };
+  };
   const returnFocus = () => {
-    const target = focusBeforeOpen;
+    const origin = focusBeforeOpen;
     focusBeforeOpen = undefined;
-    if (target?.isConnected) target.focus({ preventScroll: true });
-    else options.fallbackFocus?.();
+    if (origin?.element.isConnected) {
+      origin.element.focus({ preventScroll: true });
+      const { range } = origin;
+      if (
+        range &&
+        document.activeElement === origin.element &&
+        origin.element.contains(range.startContainer)
+      ) {
+        document.getSelection()?.removeAllRanges();
+        document.getSelection()?.addRange(range);
+      }
+    }
+    if (!origin || document.activeElement !== origin.element) {
+      options.fallbackFocus?.();
+    }
   };
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
@@ -124,11 +156,7 @@ export function createFindBarController<T>(
 
   const open = () => {
     if (!isOpen()) {
-      const active = document.activeElement;
-      focusBeforeOpen =
-        active instanceof HTMLElement && active !== document.body
-          ? active
-          : undefined;
+      focusBeforeOpen = focusOutsideBar();
       setIsOpen(true);
       return;
     }
@@ -138,6 +166,7 @@ export function createFindBarController<T>(
       returnFocus();
       return;
     }
+    focusBeforeOpen = focusOutsideBar() ?? focusBeforeOpen;
     el?.focus();
     el?.select();
   };
