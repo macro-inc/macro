@@ -31,7 +31,7 @@ import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import { passthrough, type Trace } from '../../trace.ts';
 import {
-  cancelledError,
+  cancelledWake,
   spannedWakes,
   type WakeStops,
   wakeStops,
@@ -890,6 +890,7 @@ test('a wake stops at its time limit, and the command it was running is killed',
   (await timeout.promise)();
   expect(await woke).toEqual({
     kind: 'failed',
+    reason: 'timed_out',
     error: 'timed out after 60000ms',
   });
   expect(() => process.kill(pid, 0)).toThrow();
@@ -911,7 +912,7 @@ test('a wake called off stops its session and the command it was running, and en
   const woke = agent.wake(wake());
   const pid = Number(await written(join(root, 'pid')));
   expect(stops.stop(wakeId)).toBe(true);
-  expect(await woke).toEqual({ kind: 'failed', error: cancelledError });
+  expect(await woke).toEqual(cancelledWake);
   expect(faux.state.callCount).toBe(1);
   expect(recorded.at(-1)).toMatchObject({ result: 'cancelled' });
   expect(() => process.kill(pid, 0)).toThrow();
@@ -932,10 +933,7 @@ test('a wake whose job was called off before its stop was registered never asks 
     },
   });
   faux.setResponses([fauxAssistantMessage('never')]);
-  expect(await agent.wake(wake())).toEqual({
-    kind: 'failed',
-    error: cancelledError,
-  });
+  expect(await agent.wake(wake())).toEqual(cancelledWake);
   expect(asked).toEqual(['say hello']);
   expect(faux.state.callCount).toBe(0);
 });
