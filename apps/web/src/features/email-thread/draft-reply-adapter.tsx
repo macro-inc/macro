@@ -16,6 +16,7 @@ import { type Accessor, createSignal, type JSX, onMount, Show } from 'solid-js';
 import { DraftOriginBar } from '../suggestions/components/draft-origin-bar';
 import { rewriteDraftReply } from '../suggestions/draft-origin';
 import type { EmailThreadDraftReply } from './context/email-thread-view-context';
+import { draftOpensItself } from './core/draft-reply-opens';
 
 /**
  * Draft reply for one thread view, over its queries. `owned` is whether the
@@ -88,18 +89,17 @@ export function createDraftReplyAdapter(options: {
     draft,
     saved,
     opensItself: (draftId) => {
-      const seen = seenAt(draftId);
-      if (flag().loading) return undefined;
-      if (!available() || origins.isError) return true;
-      if (origins.isPending) return undefined;
-      const found = origin(draftId);
-      if (found) return !(found.trigger === 'ahead' && !found.opened);
-      if (origins.isFetching) return undefined;
-      if (origins.dataUpdatedAt < seen) {
-        fireAndForget(origins.refetch(), 'email-draft-reply-origins');
-        return undefined;
-      }
-      return true;
+      const opens = draftOpensItself({
+        flagLoading: flag().loading,
+        available: available(),
+        origins,
+        origin: origin(draftId),
+        seenAt: seenAt(draftId),
+      });
+      if (opens !== 'stale') return opens;
+
+      fireAndForget(origins.refetch(), 'email-draft-reply-origins');
+      return undefined;
     },
   };
 
