@@ -520,14 +520,7 @@ export default {
     toastRestoredFromTrash: 'Đã khôi phục từ Thùng rác',
     toastRestoreFromTrashFailed: 'Không thể khôi phục từ Thùng rác',
     toastMoveToTrashFailed: 'Không thể chuyển vào Thùng rác',
-    toastDeleted: 'Đã xóa',
-    toastDeletedCount: {
-      other: 'Đã xóa {{count}} mục',
-    },
     toastDeleteFailed: 'Không thể xóa',
-    toastPropertySet: {
-      other: 'Đã đặt {{property}} cho {{count}} mục',
-    },
     toastAddedToFavorites: 'Đã thêm vào mục yêu thích',
     toastAddedCountToFavorites: {
       other: 'Đã thêm {{count}} mục vào mục yêu thích',
@@ -545,19 +538,11 @@ export default {
         'Đã xóa {{succeeded}}/{{count}} mục khỏi mục yêu thích; {{failed}} mục không thành công',
     },
     toastFavoritesUpdateFailed: 'Không thể cập nhật mục yêu thích',
-    toastMuted: 'Đã tắt thông báo',
-    toastMutedCount: {
-      other: 'Đã tắt thông báo cho {{count}} mục',
-    },
     toastMutedSome: {
       other:
         'Đã tắt thông báo cho {{succeeded}}/{{count}} mục; {{failed}} mục không thành công',
     },
     toastMuteFailed: 'Không thể tắt thông báo',
-    toastUnmuted: 'Đã bật thông báo',
-    toastUnmutedCount: {
-      other: 'Đã bật thông báo cho {{count}} mục',
-    },
     toastUnmutedSome: {
       other:
         'Đã bật thông báo cho {{succeeded}}/{{count}} mục; {{failed}} mục không thành công',
@@ -591,29 +576,14 @@ export default {
     },
     toastNotificationsNotRestored: 'Không thể khôi phục một số thông báo.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Đã đánh dấu là đã đọc',
-    toastMarkedReadCount: {
-      other: 'Đã đánh dấu {{count}} mục là đã đọc',
-    },
     toastMarkReadFailed: 'Không thể đánh dấu là đã đọc',
-    toastMarkedUnread: 'Đã đánh dấu là chưa đọc',
-    toastMarkedUnreadCount: {
-      other: 'Đã đánh dấu {{count}} mục là chưa đọc',
-    },
     toastMarkUnreadFailed: 'Không thể đánh dấu là chưa đọc',
     toastMovedToFolder: 'Đã di chuyển vào thư mục',
     toastMovedCount: {
       other: 'Đã di chuyển {{count}} mục',
     },
     toastMoveToFolderFailed: 'Không thể di chuyển vào thư mục',
-    toastRemovedFromFolder: 'Đã xóa khỏi thư mục',
-    toastRemovedCountFromFolder: {
-      other: 'Đã xóa {{count}} mục khỏi thư mục',
-    },
     toastRenamed: 'Đã đổi tên',
-    toastRenamedCount: {
-      other: 'Đã đổi tên {{count}} mục',
-    },
     toastRenameFailed: 'Không thể đổi tên',
     toastFolderUpdateFailed: 'Không thể cập nhật thư mục',
   },
@@ -1132,7 +1102,6 @@ export default {
     turnOffPending: 'Đang tắt lịch và xóa các sự kiện đã đồng bộ…',
     turnOffConfirm: 'Tắt',
     turnOffConfirming: 'Đang tắt…',
-    turnOffDone: 'Đã tắt lịch',
     turnOffFailed: 'Không tắt được lịch. Vui lòng thử lại.',
     promotionHeadline: 'Kết nối thêm lịch',
     promotionPitch:

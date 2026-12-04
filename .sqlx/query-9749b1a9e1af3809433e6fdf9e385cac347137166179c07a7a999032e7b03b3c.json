@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE password_agent_credential_request_events SET delivered_at=COALESCE(delivered_at,now()) WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9749b1a9e1af3809433e6fdf9e385cac347137166179c07a7a999032e7b03b3c"
+}

@@ -64,7 +64,10 @@ export function TeammateSidebarProvider(
   // Each pane opens on data: its owner-only reads start as the DM opens.
   createEffect(
     on(
-      () => (isTeamAdmin() ? props.teammate?.userId : undefined),
+      () =>
+        props.teammate && isTeamAdmin(props.teammate.teamId)
+          ? props.teammate.userId
+          : undefined,
       (agentUserId) => {
         if (agentUserId)
           prefetchTeammateOversight(agentUserId, currentCostMonth(new Date()));
