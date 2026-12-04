@@ -152,6 +152,9 @@ it('reads the times again, choosing none, when the new time was taken', async ()
   expect(submit).toHaveBeenCalledWith(first.startsAt);
   await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   expect(load.mock.calls[1]).toEqual(load.mock.calls[0]);
+  const time = await screen.findByRole('button', { name: /^Time/ });
+  expect(time.textContent?.trim()).toBe('');
+  expect(screen.getByRole('alert').textContent).toMatch(/no longer available/);
   expect(confirm.disabled).toBe(true);
   expect(screen.queryByText(/stays at its original time/)).toBeNull();
 });

@@ -171,10 +171,11 @@ for (const viewport of [
     await expect(alert).toHaveText(
       'That time is no longer available. Choose another time.'
     );
-    const heading = page.getByRole('heading', { name: 'Available times' });
-    await expect(heading).toBeFocused();
+    await expect(alert).toBeFocused();
     await expect(alert).toBeInViewport();
-    await expect(heading).toBeInViewport();
+    await expect(
+      page.getByRole('heading', { name: 'Available times' })
+    ).toBeInViewport();
     await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toHaveCount(
       0
     );
@@ -753,9 +754,8 @@ test('a new time taken first is read again for another to be chosen', async ({
   await expect(alert).toHaveText(
     'That time is no longer available. Choose another time.'
   );
-  await expect(
-    page.getByRole('heading', { name: 'Choose a new time' })
-  ).toBeFocused();
+  await expect(alert).toBeFocused();
+  await expect(time).toHaveText('');
   await expect(confirmTime).toBeDisabled();
   await capture(page, 'reschedule-time-taken');
   await time.press('Enter');

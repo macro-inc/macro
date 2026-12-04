@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, DatePicker } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { RescheduleRefusedError, TimeTakenError } from '../core/booking-error';
 import { formatGuestTime } from './booking-page-text';
@@ -13,6 +13,12 @@ import { keyboardAdrift, returnKeyboard } from './keyboard-adrift';
  * longer free, or no answer.
  */
 type RescheduleError = 'times-failed' | 'refused' | 'taken' | 'failed';
+
+function refusal(error: unknown): RescheduleError {
+  if (error instanceof TimeTakenError) return 'taken';
+  if (error instanceof RescheduleRefusedError) return 'refused';
+  return 'failed';
+}
 
 function rescheduleErrorMessage(error: RescheduleError) {
   return match(error)
@@ -69,6 +75,13 @@ export function RescheduleForm(props: {
     }
   };
   let heading: HTMLHeadingElement | undefined;
+  let errorAlert: HTMLParagraphElement | undefined;
+  // A refusal the receipt reads back as a booking changed elsewhere closes
+  // the form before its answer is handled.
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     if (!date() || !selected() || saving() || loading()) return;
@@ -78,21 +91,16 @@ export function RescheduleForm(props: {
     try {
       await props.submit(selected());
     } catch (error) {
-      setError(
-        error instanceof TimeTakenError
-          ? 'taken'
-          : error instanceof RescheduleRefusedError
-            ? 'refused'
-            : 'failed'
-      );
+      setError(refusal(error));
     } finally {
       setSaving(false);
     }
+    if (disposed) return;
     // A time no longer free is read again, for the guest to choose another;
-    // the keyboard goes to the form's heading, above the times.
+    // the keyboard goes to the alert that says so.
     if (error() === 'taken') {
       fireAndForget(load(date(), true), 'scheduling');
-      if (keyboardAdrift()) heading?.focus();
+      if (keyboardAdrift()) errorAlert?.focus();
       return;
     }
     // A refused new time keeps the form, with its alert.
@@ -167,7 +175,12 @@ export function RescheduleForm(props: {
       </Show>
       <Show when={error()}>
         {(message) => (
-          <p role="alert" class="text-sm text-failure">
+          <p
+            ref={errorAlert}
+            role="alert"
+            tabIndex={-1}
+            class="text-sm text-failure outline-none"
+          >
             {rescheduleErrorMessage(message())}
           </p>
         )}

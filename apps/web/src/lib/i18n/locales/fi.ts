@@ -980,7 +980,7 @@ export default {
     detailsShared: 'Tietosi jaetaan kokouksen järjestäjien kanssa.',
     requestRejected:
       'Pyyntöä ei hyväksytty. Tarkista tietosi ja päivitä vapaat ajat ennen kuin yrität uudelleen.',
-    timeTaken: 'Aika ei ole enää vapaana. Valitse toinen aika.',
+    timeTaken: 'Tämä aika ei ole enää vapaana. Valitse toinen aika.',
     finishingTitle: 'Varaustasi viimeistellään',
     finishingHint: 'Tämä kestää hetken. Pidä tämä sivu auki.',
     slowTitle: 'Varaustasi viimeistellään yhä',

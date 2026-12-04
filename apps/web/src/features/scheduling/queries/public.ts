@@ -54,8 +54,9 @@ function validateReceipt(receipt: BookingReceipt): BookingReceipt {
 }
 
 /**
- * The service answers 409 when the chosen time is no longer free: taken by
- * someone else, or its day full.
+ * The service answers a booking 409 when the chosen time is no longer free:
+ * taken by someone else, or its day full. A reschedule 409 can also mean the
+ * booking changed elsewhere, which the receipt read back after it shows.
  */
 function timeTaken(error: unknown) {
   return (

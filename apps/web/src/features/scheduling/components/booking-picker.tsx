@@ -169,7 +169,7 @@ export function BookingPicker(props: {
   let refreshButton: HTMLButtonElement | undefined;
   let detailsHeading: HTMLHeadingElement | undefined;
   let timesList: HTMLDivElement | undefined;
-  let timesHeading: HTMLHeadingElement | undefined;
+  let flowAlert: HTMLParagraphElement | undefined;
   let finishStatus: HTMLDivElement | undefined;
   let confirmButton: HTMLButtonElement | undefined;
   // Sending disables the focused field or button, which drops the keyboard to
@@ -219,10 +219,11 @@ export function BookingPicker(props: {
     if (receipt) props.onReceipt(receipt);
     if (!flow.finishing()) setHeld(undefined);
     if (receipt || flow.finishing()) return;
-    // A time no longer free goes back to the day's times, where the
-    // keyboard follows; another refusal keeps the details, under its alert.
+    // A time no longer free goes back to the day's times, and the keyboard to
+    // the alert above them, which a phone would otherwise scroll out of view;
+    // another refusal keeps the details, under its alert.
     if (flow.error() === 'taken') {
-      if (keyboardAdrift()) timesHeading?.focus();
+      if (keyboardAdrift()) flowAlert?.focus();
     } else returnKeyboard(sentFrom, detailsHeading, finishStatus);
   };
   return (
@@ -305,8 +306,10 @@ export function BookingPicker(props: {
             <Show when={flow.error()}>
               {(error) => (
                 <p
+                  ref={flowAlert}
                   role="alert"
-                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure"
+                  tabIndex={-1}
+                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure outline-none"
                 >
                   {flowErrorMessage(error())}
                 </p>
@@ -540,11 +543,7 @@ export function BookingPicker(props: {
                     }
                   >
                     <div class="mb-3 flex items-center justify-between gap-1">
-                      <h4
-                        ref={timesHeading}
-                        tabIndex={-1}
-                        class="text-sm font-medium outline-none"
-                      >
+                      <h4 class="text-sm font-medium">
                         {t('bookingPage.availableTimes')}
                       </h4>
                       <Button

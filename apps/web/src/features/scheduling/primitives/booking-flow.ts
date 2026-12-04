@@ -124,7 +124,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
       if (taken) {
         setSelected(undefined);
         requestId = crypto.randomUUID();
-        if (day) fireAndForget(load(day), 'scheduling');
+        if (day && !disposed) fireAndForget(load(day), 'scheduling');
       }
     }
     pending = undefined;

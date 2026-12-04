@@ -166,9 +166,7 @@ test("a time taken first on a form's booking step goes back to its times", async
   await expect(alert).toHaveText(
     'That time is no longer available. Choose another time.'
   );
-  await expect(
-    page.getByRole('heading', { name: 'Available times' })
-  ).toBeFocused();
+  await expect(alert).toBeFocused();
   await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toHaveCount(0);
   await capture(page, 'booking-step-time-taken-desktop');
   await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
