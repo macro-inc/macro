@@ -15,7 +15,8 @@ use hosted_runtimes_inbound::operator_router::{
 };
 use hosted_runtimes_outbound::pg::PgReleaseChannels;
 use hosted_runtimes_outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::MacroAuthorizationState;
 use sqlx::PgPool;
 
 use crate::computers::Operator;

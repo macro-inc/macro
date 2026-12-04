@@ -9,6 +9,9 @@ use team_agents_core::{
     oversight::{AgentModelCosts, DailyModelCost},
 };
 
+#[cfg(test)]
+mod test;
+
 /// [`AgentModelCosts`] over AI billing's [`DailyUsageCostReader`].
 pub struct BillingAgentModelCosts<Reader>(pub Reader);
 

@@ -36,7 +36,6 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-agent_credentials = { workspace = true, features = ["postgres"] }
 harness_id = { workspace = true, features = ["test-utils"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }

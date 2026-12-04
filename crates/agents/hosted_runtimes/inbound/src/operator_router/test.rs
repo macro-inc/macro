@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use axum::body::Body;
 use axum::http::{Request, header};
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError, ValidatedCredential};
+use macro_authorization_core::models::{
+    InternalIdentityClaims, MacroAuthorizationError, ValidatedCredential,
+};
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
@@ -84,7 +86,10 @@ fn internal(method: &str, uri: &str, body: Option<serde_json::Value>) -> Request
     let request = Request::builder()
         .method(method)
         .uri(uri)
-        .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .header(
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+            INTERNAL_KEY,
+        )
         .header(header::CONTENT_TYPE, "application/json");
     request
         .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
@@ -110,7 +115,10 @@ async fn only_an_internal_caller_reaches_the_channels() {
     let router = channels();
     for (name, value) in [
         (header::AUTHORIZATION.as_str(), "Bearer person"),
-        (macro_authorization::INTERNAL_API_KEY_HEADER, "wrong-key"),
+        (
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+            "wrong-key",
+        ),
     ] {
         let response = router
             .clone()

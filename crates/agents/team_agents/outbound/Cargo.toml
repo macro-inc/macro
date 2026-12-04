@@ -47,7 +47,10 @@ hosted_runtimes_core = {workspace = true, features = ["schema"], default-feature
 service_urls = {workspace = true}
 
 [dev-dependencies]
+agent_credentials = { workspace = true, features = ["postgres"] }
+ai_billing_outbound = { workspace = true }
 axum = { workspace = true }
+feature_flags_core = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 serde = { workspace = true }

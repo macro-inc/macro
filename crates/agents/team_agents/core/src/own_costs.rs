@@ -7,7 +7,7 @@ use std::future::Future;
 
 use chrono::{Days, NaiveDate, NaiveTime, Utc};
 use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use serde::{Deserialize, Serialize};
 
 use super::models::TeamAgentError;
@@ -22,8 +22,7 @@ mod test;
 pub const OWN_COST_DAYS: u64 = 30;
 
 /// Model spend over a run of UTC days ending today.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentSpend {
     /// The first UTC day counted; the last is today.
@@ -36,8 +35,7 @@ pub struct TeamAgentSpend {
 }
 
 /// What the agent cost lately, as it reads it of itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentOwnCosts {
     /// Always `usd`.

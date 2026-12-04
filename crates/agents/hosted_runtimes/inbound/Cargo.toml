@@ -13,6 +13,7 @@ axum = { workspace = true }
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
+semver = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }

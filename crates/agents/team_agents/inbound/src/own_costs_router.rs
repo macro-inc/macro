@@ -9,11 +9,10 @@ use axum::{
     extract::{FromRef, State},
     routing::get,
 };
-use entity_access::{
-    domain::{models::MemberTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::{models::MemberTeamRole, ports::EntityAccessService};
+use entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::MacroAuthorizationState;
 use model_error_response::ErrorResponse;
 
 use team_agents_core::models::TeamAgentError;

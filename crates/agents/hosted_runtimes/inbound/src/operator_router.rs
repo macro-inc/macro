@@ -40,8 +40,9 @@ use axum::{
     routing::{get, post, put},
 };
 use chrono::{DateTime, Utc};
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::{
+    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationState,
 };
 use model_error_response::ErrorResponse;
 use semver::Version;
