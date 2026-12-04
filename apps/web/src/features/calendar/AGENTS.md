@@ -34,8 +34,10 @@ owns the legacy host.
 - **Event identity & time:** Always carry event ID + occurrence key (series ID
   alone is not an occurrence). Provider ends are exclusive; all-day form ends
   are inclusive. Zero-duration imported events are points, not editable ranges.
-  Reject nonexistent DST times and preserve RRULE fields across time-zone edits.
-  Preserve unknown availability as unknown, never free.
+  Reject nonexistent DST times and preserve RRULE fields across time-zone edits;
+  read another zone's calendar day via `Intl.DateTimeFormat` parts (under
+  Playwright's `page.clock`, `TZDateMini.tz` reads the local day). Preserve
+  unknown availability as unknown, never free.
 - **FullCalendar traps:** Month weekday markers are UTC-based (format headers
   through FullCalendar's date environment). No FullCalendar locale is registered,
   so pass its UI strings via `t` options (changing function identity when

@@ -12,6 +12,7 @@ import {
 } from '@components/app/side-panel';
 import type { BlockName } from '@core/block';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
+import { FileDisplayFailedPanel } from '@core/component/FileDisplayFailedPanel';
 import { PreviewPendingPanel } from '@core/component/PreviewPendingPanel';
 import {
   getPermissions,
@@ -29,7 +30,6 @@ import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
-import { Button } from '@ui';
 import {
   createContext,
   createEffect,
@@ -40,6 +40,7 @@ import {
   onCleanup,
   type ParentProps,
   type ResourceFetcherInfo,
+  Show,
   Suspense,
   Switch,
   untrack,
@@ -106,33 +107,23 @@ export function FileDetailLayout(props: FileDetailLayoutProps) {
 function FileDetailBodyState(props: {
   label: string;
   error?: unknown;
-  actionLabel?: string;
-  onAction?: () => void;
+  onRetry?: () => void;
 }) {
   return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <Switch
-        fallback={
+    <Show
+      when={props.error !== undefined}
+      fallback={
+        <div class="grid size-full place-items-center text-ink-muted">
           <SpinnerIcon
             aria-hidden={false}
             aria-label={`Loading ${props.label}`}
             class="size-5 animate-spin"
           />
-        }
-      >
-        <Match when={props.error !== undefined}>
-          <div
-            class="flex max-w-xl flex-col items-center gap-3 px-6 text-center"
-            role="alert"
-          >
-            <span>This {props.label} couldn’t be displayed.</span>
-            <Button variant="secondary" size="sm" onClick={props.onAction}>
-              {props.actionLabel ?? 'Reset'}
-            </Button>
-          </div>
-        </Match>
-      </Switch>
-    </div>
+        </div>
+      }
+    >
+      <FileDisplayFailedPanel label={props.label} onRetry={props.onRetry} />
+    </Show>
   );
 }
 
@@ -316,8 +307,7 @@ export function FileDetailLoadGate<
               <FileDetailBodyState
                 label={props.label}
                 error={error()}
-                actionLabel="Try again"
-                onAction={() => fireAndForget(refetch(), 'drive-view')}
+                onRetry={() => fireAndForget(refetch(), 'drive-view')}
               />
             </>
           )}
@@ -354,8 +344,7 @@ export function FileDetailLoadGate<
                       <FileDetailBodyState
                         label={props.label}
                         error={error}
-                        actionLabel="Try again"
-                        onAction={reset}
+                        onRetry={reset}
                       />
                     </>
                   );
