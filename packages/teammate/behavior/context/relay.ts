@@ -189,6 +189,7 @@ export const brainRoutes = [
   geminiRoute,
   /^teammate\/wakes\/[0-9a-f-]{36}\/finish$/,
   /^teammate\/work-log$/,
+  /^teammate\/issue-reports$/,
 ] as const;
 
 const brainPrefix = 'brain';

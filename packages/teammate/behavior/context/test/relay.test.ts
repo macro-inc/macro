@@ -233,6 +233,17 @@ describe('relayHandler: brain routes', () => {
       '{"model":"accounts/fireworks/models/kimi-k3"}'
     );
     expect(sentSolve?.url).toBe('https://egress.example/brain/captcha/solve');
+    const report = await relay(
+      new Request('http://127.0.0.1:1/brain/teammate/issue-reports', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${capability}` },
+        body: '{}',
+      })
+    );
+    expect(report.status).toBe(201);
+    expect(macro.seen.at(-1)?.url).toBe(
+      'https://egress.example/brain/teammate/issue-reports'
+    );
   });
 
   test("the brain's OpenAI and Gemini calls go on with the agent's key and its main-loop mark", async () => {

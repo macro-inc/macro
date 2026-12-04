@@ -201,7 +201,8 @@ in `packages/sdk`:
   read, and a retry may repeat a line that already went out. A reason it
   doesn't know is malformed and logged, never guessed.
 - Issue reports (`capabilities/issues`): `reportIssue` sends a masked
-  report to `POST /brain/teammate/issue-reports` in the wake's trace, and
+  report to `POST /brain/teammate/issue-reports` (in the relay's
+  `brainRoutes`) in the wake's trace (`traceparent`), and
   the owner hears one line in their DM when it was posted (not for a repeat
   or a `recorded` one). The runtime files two on its own: a read of an
   inbound email whose body comes back empty (`mailbox/empty.ts`, wrapped

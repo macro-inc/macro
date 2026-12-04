@@ -109,7 +109,9 @@ export const fileIssue = (
     const masked = (text: string) => maskSecrets(text.trim()).value;
     const id = ports.id();
     span.set('report.id', id);
-    const traceId = issue.traceId ?? traceOf(span.traceparent());
+    // The harness's span joins this one's trace, which is the wake's.
+    const traceparent = span.traceparent();
+    const traceId = issue.traceId ?? traceOf(traceparent);
     const answer = await askHarness(ports, issueReportRoute, ReportAnswer, {
       body: {
         id,
@@ -124,6 +126,7 @@ export const fileIssue = (
         runtimeVersion: ports.runtimeVersion(),
       },
       wakeId: ports.wakeId(),
+      traceparent,
     });
     if (answer.outcome !== 'answered') {
       const failed = failure(answer);

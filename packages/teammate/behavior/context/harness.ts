@@ -93,7 +93,7 @@ const timedOut: Unanswered = {
 
 /**
  * POST `body` to `route` (under `brain/`), in the wake `wakeId` names when
- * given. The whole call, the relay and the body included (a refusal's too,
+ * given, and in the trace `traceparent` names when given. The whole call, the relay and the body included (a refusal's too,
  * for its reason), gives up after `timeoutMs`, whether or not the fetch
  * honours its abort signal.
  */
@@ -104,6 +104,7 @@ export const askHarness = <Value>(
   request: {
     readonly body: unknown;
     readonly wakeId?: string | undefined;
+    readonly traceparent?: string | undefined;
   }
 ): Promise<Answer<Value>> => {
   const controller = new AbortController();
@@ -127,9 +128,11 @@ const ask = async <Value>(
   {
     body,
     wakeId,
+    traceparent,
   }: {
     readonly body: unknown;
     readonly wakeId?: string | undefined;
+    readonly traceparent?: string | undefined;
   },
   signal: AbortSignal
 ): Promise<Answer<Value>> => {
@@ -143,6 +146,7 @@ const ask = async <Value>(
           authorization: `Bearer ${token}`,
           'content-type': 'application/json',
           ...(wakeId === undefined ? {} : { [wakeHeader]: wakeId }),
+          ...(traceparent === undefined ? {} : { traceparent }),
         },
         body: JSON.stringify(body),
         signal,

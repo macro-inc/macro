@@ -5,7 +5,11 @@ import type { IssuePorts } from '../wire.ts';
 
 /** Ports whose harness answers `answer` (a status and body), keeping what was sent, logged and told. */
 const rig = (answer: { readonly status: number; readonly body: object }) => {
-  const sent: { body: unknown; wake: string | null }[] = [];
+  const sent: {
+    body: unknown;
+    wake: string | null;
+    traceparent: string | null;
+  }[] = [];
   const logged: object[] = [];
   const told: string[] = [];
   const issues: IssuePorts = {
@@ -15,6 +19,7 @@ const rig = (answer: { readonly status: number; readonly body: object }) => {
       sent.push({
         body: await request.json(),
         wake: request.headers.get('x-macro-agent-session-id'),
+        traceparent: request.headers.get('traceparent'),
       });
       return Response.json(answer.body, { status: answer.status });
     },
@@ -62,6 +67,7 @@ test("a report goes to Macro's engineers masked, in the wake's trace, and the ow
   expect(sent).toEqual([
     {
       wake: '0193a000-0000-7000-8000-0000000000aa',
+      traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
       body: {
         id: '0193a000-0000-7000-8000-000000000003',
         category: 'macroServiceError',
