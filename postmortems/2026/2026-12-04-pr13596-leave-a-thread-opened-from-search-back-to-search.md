@@ -38,8 +38,9 @@ and Escape (#13521) looked at where the thread came from.
 ## Fix
 
 A thread is reached from Mail when Mail's list opened it (`openedFromList`,
-which survives the reading pane's cursor replacing Mail's history entry), or
-when Mail or nothing came before it: its split's previous entry, or in the
+read once as the thread mounts and kept on its history entry, since the reading
+pane's cursor replaces Mail's entry and the list also records threads it opens
+beside), or when Mail or nothing came before it: its split's previous entry, or in the
 native app, whose Back closes the front pane, the pane behind it (as
 `EmailBlockAdapter` reads it). Only such a thread gets Mail's list navigation
 and closes to the list. Any other thread steps back on those exits, or in the
@@ -56,8 +57,9 @@ Found while verifying #13500 on its preview, after trashing a mail opened from S
 `EmailDetailView.test.tsx` covers a thread from Search on desktop, phone and
 the native app (its exits step back, no list navigation); those fail without
 the change. Tests for a thread from Mail, in the native app too, and for a
-reading-pane thread whose Mail entry was replaced guard what must not change.
-The live `listNavigation` through `EmailThreadHostView` has no test of its own.
+reading-pane thread whose Mail entry was replaced (also after the list opens
+another thread beside it, and after Back restores it) guard what must not
+change. The live `listNavigation` through `EmailThreadHostView` has no test of its own.
 
 ## Prior art
 
