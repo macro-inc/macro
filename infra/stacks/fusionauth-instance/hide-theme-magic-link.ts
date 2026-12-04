@@ -56,7 +56,7 @@ if (
     `alternativeLogins in ${TEMPLATE} passes passwordlessEnabled some other way; edit the template by hand`
   );
 }
-const updated = source.replace(call, call.replace(SHOWN, HIDDEN));
+const updated = source.replace(call, () => call.replace(SHOWN, HIDDEN));
 
 const operations: JsonPatchOperation[] = [];
 if (messages !== theme.defaultMessages) {
