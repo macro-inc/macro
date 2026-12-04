@@ -664,6 +664,7 @@ export { GeneratedImage, StaticImage } from './entities/images/image';
 export type {
   GenerateImageAspectRatio,
   GenerateImageOptions,
+  UploadImageOptions,
 } from './entities/images/namespace';
 export {
   Initiative,

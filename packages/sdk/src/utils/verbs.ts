@@ -162,6 +162,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'generateImage',
     stopped: 'stopChatStream',
   },
+  'static-files': { uploaded: 'putPresignedUrl' },
   contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {
     read: `
