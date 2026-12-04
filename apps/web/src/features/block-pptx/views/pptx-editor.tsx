@@ -823,13 +823,9 @@ export function PptxEditor() {
     host: () => stageHost,
     canHoldSpace: () => {
       if (presenting() !== null || editor.editing()) return false;
+      // Only the stage itself: Space elsewhere keeps its page meaning.
       const active = document.activeElement;
-      return (
-        active === stage ||
-        active === stageHost ||
-        active === root ||
-        active === document.body
-      );
+      return active === stage || active === stageHost;
     },
   });
 

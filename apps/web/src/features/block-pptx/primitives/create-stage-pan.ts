@@ -100,8 +100,6 @@ export function createStagePan(options: {
   });
 
   return {
-    /** Whether a pan drag is under way. */
-    panning: () => grab() !== null,
     /** The cursor the stage shows: an open hand while armed, a closed one while dragging. */
     cursor: () => {
       if (grab()) return 'grabbing';
