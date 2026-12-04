@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13875
 title: "fix(hosted_runtimes): log a failed golden once, not on every pass"
 date: 2026-12-04
 area: "hosted_runtimes"
@@ -16,7 +16,7 @@ source: written
 
 # fix(hosted_runtimes): log a failed golden once, not on every pass
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13875](https://github.com/macro-inc/macro/pull/13875), merged 2026-12-04.
 
 ## Symptom
 
