@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13749
 title: "fix(pdf): keep the PDF's find bar below a phone's top bar and inside the screen"
 date: 2026-12-04
 area: "pdf"
@@ -12,14 +12,14 @@ paths:
   - "apps/web/src/features/block-pdf/component/Document.tsx"
   - "apps/web/src/features/block-pdf/component/SimpleSearch.tsx"
   - "docs/agent-guide/files.md"
-  - "postmortems/2026/2026-12-04-pr0-keep-the-pdfs-find-bar-below-a-phones-top-bar.md"
+  - "postmortems/2026/2026-12-04-pr13749-keep-the-pdfs-find-bar-below-a-phones-top-bar.md"
 severity: user-facing
 source: written
 ---
 
 # fix(pdf): keep the PDF's find bar below a phone's top bar and inside the screen
 
-PR number pending.
+[#13749](https://github.com/macro-inc/macro/pull/13749).
 
 ## Symptom
 
