@@ -1061,8 +1061,9 @@ test("every prompt's system prompt says the time, and a session under way is sen
   await agent.wake(wake());
   const first = expect.objectContaining({
     preamble: systemPrompt,
+    // Pi tags each section with its name, so the model reads <current_time>.
     current_time: expect.stringContaining(
-      "It is Thursday, December 3, 2026 at 5:04 PM UTC. You don't know your owner's time zone yet."
+      "<current_time>\nIt is Thursday, December 3, 2026 at 5:04 PM UTC. You don't know your owner's time zone yet."
     ),
   });
   expect(seen).toEqual([
@@ -1071,7 +1072,7 @@ test("every prompt's system prompt says the time, and a session under way is sen
       first,
       {
         current_time: expect.stringContaining(
-          "It is Thursday, December 3, 2026 at 6:30 PM UTC. Your owner's time zone is America/New_York, where it is Thursday, December 3, 2026 at 1:30 PM EST."
+          "<current_time>\nIt is Thursday, December 3, 2026 at 6:30 PM UTC. Your owner's time zone is America/New_York, where it is Thursday, December 3, 2026 at 1:30 PM EST."
         ),
       },
     ],
