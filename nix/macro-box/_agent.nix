@@ -953,6 +953,7 @@ in
         BUSY_POLL_SECONDS = "10";
         BUSY_STALE_SECONDS = "120";
         BUSY_LIMIT_SECONDS = "1800";
+        BUSY_DIRECT_LIMIT_SECONDS = "300";
         SWITCH_WAIT_SECONDS = "120";
       };
       unitConfig = {

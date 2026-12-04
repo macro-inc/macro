@@ -847,7 +847,13 @@ after a change, including when the server's `team_sharing_changed` push arrives.
 These are Macro read permissions. They do not change Google Calendar ACLs,
 invite teammates to meetings, or let teammates edit, RSVP, or manage reminders.
 The sharing choice covers every currently authorized calendar synced to Macro.
-Private/confidential events only expose generic time blocks.
+Private/confidential events only expose generic time blocks. `Busy blocks`
+gives teammates busy time (team availability: the agent tool and the phone
+composer's People busy marks) and untitled blocks in `Team out of office`.
+`Event details` adds out-of-office titles there and non-private event details
+through `GET /calendar-events/team` (the SDK's `calendar.teamPage`), which no
+screen reads. `Nothing` leaves the user out of all of them. The option
+descriptions say this; keep them true when a level's reach changes.
 
 Which calendars count toward the user's availability is the **Busy** switch on
 each Connected calendars row (above); the team settings have no list of their
@@ -1004,7 +1010,10 @@ requested calendar's account is gone) open it only to connect a new account,
 and go straight to the consent of the viewer's own inbox without working
 calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
 when its requested calendar's inbox lost access) goes straight to that inbox's
-consent. Every other
+consent. A draft whose viewer has no calendar to write to, no inbox holding
+the requested calendar and no inbox still discovering its first calendars
+reads `Connect a calendar to create this event.` beside `Connect calendar`
+rather than asking them to wait for a sync. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar

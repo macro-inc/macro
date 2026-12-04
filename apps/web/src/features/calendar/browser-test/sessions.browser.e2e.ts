@@ -121,11 +121,13 @@ test.describe('planned and logged time on the calendar grid', () => {
     const timed = await slot(page, '2030-01-03', '14:30:00');
     const rowBox = await row.boundingBox();
     if (!rowBox) throw new Error('no task row');
-    await page.mouse.move(rowBox.x + rowBox.width / 2, rowBox.y + 16);
+    const grab = {
+      x: rowBox.x + rowBox.width / 2,
+      y: rowBox.y + rowBox.height / 2,
+    };
+    await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
-    await page.mouse.move(rowBox.x + rowBox.width / 2 + 10, rowBox.y + 26, {
-      steps: 4,
-    });
+    await page.mouse.move(grab.x + 10, grab.y + 10, { steps: 4 });
     await page.mouse.move(timed.x, timed.y, { steps: 12 });
     await expect(preview).toHaveCount(1);
     await page.mouse.move(

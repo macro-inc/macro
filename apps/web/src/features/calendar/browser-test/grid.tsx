@@ -17,14 +17,22 @@ import type { CalendarGridPeriodView } from '../types';
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
 const params = new URLSearchParams(location.search);
+const VIEWS: Record<string, CalendarGridPeriodView> = {
+  month: 'dayGridMonth',
+  week: 'timeGridWeek',
+  day: 'timeGridDay',
+  threeDay: 'timeGridThreeDay',
+};
 const VIEW: CalendarGridPeriodView =
-  params.get('view') === 'month' ? 'dayGridMonth' : 'timeGridWeek';
+  VIEWS[params.get('view') ?? 'week'] ?? 'timeGridWeek';
+const WEEK_STARTS_ON = params.get('weekStartsOn') === '1' ? 1 : 0;
 const PAGE = params.get('surface') === 'page';
 
 /**
  * The calendar's grid over the calendar's own occurrence data: the range the
- * grid shows is the range read, as on the calendar page. `?view=month` shows
- * the month, otherwise the week, of 2 January 2030. `?surface=page` draws the
+ * grid shows is the range read, as on the calendar page. `?view=` (`month`,
+ * `week`, `day`, `threeDay`; the week by default) picks the view of 2 January
+ * 2030, and `?weekStartsOn=1` starts weeks on Monday. `?surface=page` draws the
  * grid as the calendar page does, outside an embed.
  */
 function Fixture() {
@@ -34,7 +42,7 @@ function Fixture() {
     initialView: VIEW,
     showDayHeaders: true,
     showWeekends: true,
-    weekStartsOn: 0,
+    weekStartsOn: WEEK_STARTS_ON,
     timeFormat: '12-hour',
   } as const;
   const onDatesSet = (info: { start: Date; end: Date }) =>

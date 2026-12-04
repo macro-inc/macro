@@ -187,9 +187,8 @@ and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
 like the Lists section's. A company's Properties pin Stage, Owner and Revenue
 before the team's custom properties; a contact's list only custom properties (a
-phone number, a LinkedIn link), since the built-in CRM properties are
-company-only. Both use the shared `EntityPropertiesSection` and the same edit
-rule.
+phone number), since the built-in CRM properties are company-only. Both use the
+shared `EntityPropertiesSection` and the same edit rule.
 
 Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email
@@ -207,6 +206,21 @@ always show. The header pill, an address or Add email opens the email editor,
 an add field above the same rows; adding keeps the field for the next address
 while the contact can take one. The single address in `companyDomainEmails`
 shows no Remove and nothing in its place.
+
+A person's LinkedIn profile is their own field, not a property:
+`ContactLinkedinField` draws a LinkedIn chip after the company pill in the
+header, only when one is set, and a LinkedIn row after Company in Record
+details. The row shows the link as `linkedin.com/in/<slug>` with Remove and
+Edit (the side panel's remove-then-pin order), or Add LinkedIn without one;
+both open one field with Save, which stays open until the server answers and
+keeps a refused link with the reason under it. The server stores the link as
+`https://www.linkedin.com/in/<slug>` and refuses anything else (400), so the
+page shows its answer, not the text typed. Links open through
+`openExternalUrl`, so the desktop and phone apps hand them to the browser. A
+server that predates the field omits `linkedinUrl` and the row stays hidden.
+The user card's Open LinkedIn (`createCrmUserCardActions`) follows Open
+contact, under the same rule: a contact the viewer can open, nothing without
+CRM access.
 
 The company is one split pill, like a task's Project: its name opens the
 company as an entity link does. It goes to the split already showing that
@@ -357,6 +371,13 @@ the shared editor with no record picker or stage requirements. CSV import needs
 a record to resolve, so it is hidden for generic pipelines; export includes Name.
 Retired routes keep old links working: middleware sends a record's `databases`
 section to the record, and a database opened under Customers to `/database/<id>`.
+A record link written before contacts had CRM ids names a person by email and a
+company by its `@domain`. After the legacy redirects, the app middleware looks
+it up with the contact chip's lookup (`findAddressedCrmRecord` in
+`record-adapter.ts`, injected by `app-router-view.tsx`, bounded by a timeout and
+abandoned with the navigation) and redirects to the record's id. When nothing
+matches, the chip's toast explains; a click opens nothing, and any other arrival
+(a first load, Back) shows the page at the address.
 A saved `databases` workspace tab opens Companies.
 
 CRM collection and record lists use full-height empty states, horizontally
