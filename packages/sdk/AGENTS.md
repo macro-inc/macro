@@ -389,7 +389,10 @@ the existing gateway prefixes.
 - Draft writes must select the draft's inbox with `X-Email-Link-Id`; callers
   supply plain HTML and the SDK encodes it for the draft wire contract. Label
   writes select it the same way: `createLabel` sends the inbox the caller
-  passes (none means the primary), and a label's delete sends its own `linkId`.
+  passes (none means the primary), and a label's delete sends its own `linkId`,
+  seeded on handles from `labels()` and `createLabel`. A label the listing no
+  longer shows (its delete is pending) is deleted without the header, so the
+  service reads it as the primary.
 - Read many task or initiative names with `tasks.summaries` (`/documents/preview`)
   or `initiatives.summaries` (the list response); `name()` per handle loads each
   entity. `initiatives.list(filters)` pages `/initiatives/page` and maps

@@ -41,7 +41,7 @@ export class Label extends MacroEntity<ApiLabel> {
       }),
     );
     if (!label.id) throw new MacroError('created label has no id');
-    return new Label(client, label.id);
+    return new Label(client, label.id).withListed({ linkId: label.link_id });
   }
 
   /**
@@ -52,10 +52,11 @@ export class Label extends MacroEntity<ApiLabel> {
    * @idempotent
    */
   async delete(): Promise<void> {
-    // The listing leaves out a label whose delete is still pending, while a
-    // repeated delete of it still succeeds. A label missing from the listing
-    // goes without an inbox, which the service reads as the primary, so a
-    // retried delete of a primary-inbox label stays a success.
+    // A handle from a listing or a create already knows its inbox; one made
+    // by id reads it from the listing. The listing leaves out a label whose
+    // delete is still pending, while a repeated delete of it still succeeds,
+    // so a label missing from it goes without an inbox, which the service
+    // reads as the primary, as every delete did before labels had inboxes.
     let inbox: string | undefined;
     try {
       inbox = await this.linkId();

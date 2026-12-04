@@ -205,11 +205,21 @@ describe('email labels', () => {
       body: { label_name: string };
       headers?: Record<string, string>;
     }> = [];
+    const deletes: Array<{ headers?: Record<string, string> }> = [];
     const client = {
       email: {
         createLabel: async (request: (typeof requests)[number]) => {
           requests.push(request);
-          return { data: { label: { id: `label-${requests.length}` } } };
+          const linkId = request.headers?.['X-Email-Link-Id'] ?? 'primary-link';
+          return {
+            data: {
+              label: { id: `label-${requests.length}`, link_id: linkId },
+            },
+          };
+        },
+        deleteLabel: async (request: (typeof deletes)[number]) => {
+          deletes.push(request);
+          return { data: {} };
         },
       },
     } as unknown as MacroClient;
@@ -220,6 +230,7 @@ describe('email labels', () => {
       Link.byId(client, 'work-link'),
     );
     const inPrimary = await email.createLabel('Receipts');
+    await inWork.delete();
 
     expect(requests).toEqual([
       {
@@ -230,6 +241,9 @@ describe('email labels', () => {
     ]);
     expect(inWork.id).toBe('label-1');
     expect(inPrimary.id).toBe('label-2');
+    expect(deletes.map((request) => request.headers)).toEqual([
+      { 'X-Email-Link-Id': 'work-link' },
+    ]);
   });
 
   test('deletes a label from its own inbox, and an unlisted one from the primary', async () => {
