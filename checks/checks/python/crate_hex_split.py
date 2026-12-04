@@ -77,6 +77,8 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/agents/suggestions_db_utils": "not_hexagonal",
     "crates/agents/system_skills": "not_hexagonal",
     "crates/agents/teammate_work_log": "no_inbound",
+    # Its only adapter is the no-I/O bridge from its RuntimeArea port to
+    # hosted_runtimes_core::runtime_admin::RuntimeAdmin, which must live in core.
     "crates/agents/teammates_control": "no_outbound",
     "crates/ai/agent_loop": "not_hexagonal",
     "crates/ai/agent_tools": "not_hexagonal",
