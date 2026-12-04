@@ -31,10 +31,16 @@ const WORDINGS = [
     color: 'Kalenderfarbe',
     colorOf: 'Farbe von Work',
     showOnly: 'Nur diesen Kalender anzeigen',
+    closeColorPicker: 'Farbauswahl schließen',
+    swatch: 'Rosenrot',
+    resetColor: 'Auf Standard zurücksetzen',
+    resetColorOf: 'Farbe von Work zurücksetzen',
     cancel: 'Abbrechen',
     done: 'Fertig',
     selectAll: 'Alle auswählen',
     reset: 'Zurücksetzen',
+    searchTeammates: 'Teammitglieder suchen',
+    noTeammates: 'Keine Teammitglieder gefunden',
   },
   {
     locale: 'ja-JP',
@@ -63,10 +69,16 @@ const WORDINGS = [
     color: 'カレンダーの色',
     colorOf: 'Workの色',
     showOnly: 'このカレンダーのみ表示',
+    closeColorPicker: 'カラーピッカーを閉じる',
+    swatch: 'ローズ',
+    resetColor: 'デフォルトに戻す',
+    resetColorOf: 'Workの色をリセット',
     cancel: 'キャンセル',
     done: '完了',
     selectAll: 'すべて選択',
     reset: 'リセット',
+    searchTeammates: 'チームメンバーを検索',
+    noTeammates: 'チームメンバーが見つかりません',
   },
 ];
 
@@ -168,6 +180,19 @@ test.describe('the phone calendar menu speaks the interface language', () => {
         await expect(options).toContainText(words.color);
         await expect(button(options, words.colorOf)).toBeVisible();
         await expect(button(options, words.showOnly)).toBeVisible();
+
+        await button(options, words.colorOf).tap();
+        const picker = page.getByRole('dialog', {
+          name: words.color,
+          exact: true,
+        });
+        await expect(picker).toContainText(words.colorOf);
+        await expect(button(picker, words.swatch)).toBeVisible();
+        await expect(button(picker, words.resetColorOf)).toHaveText(
+          words.resetColor
+        );
+        await button(picker, words.closeColorPicker).tap();
+        await expect(picker).toBeHidden();
         await button(options, words.back).tap();
 
         await configure.tap();
@@ -182,6 +207,10 @@ test.describe('the phone calendar menu speaks the interface language', () => {
           words.reset,
         ])
           await expect(button(sheet, name)).toBeVisible();
+        await sheet
+          .getByRole('textbox', { name: words.searchTeammates, exact: true })
+          .fill('zzz');
+        await expect(sheet.getByText(words.noTeammates)).toBeVisible();
         await button(sheet, words.cancel).tap();
         await expect(sheet).toBeHidden();
       });
