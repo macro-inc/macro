@@ -981,6 +981,7 @@ export default {
     detailsShared: 'Dine oplysninger deles med mødets værter.',
     requestRejected:
       'Anmodningen blev ikke accepteret. Tjek dine oplysninger, og opdater de ledige tider, før du prøver igen.',
+    timeTaken: 'Det tidspunkt er ikke længere ledigt. Vælg et andet tidspunkt.',
     finishingTitle: 'Afslutter din booking',
     finishingHint: 'Det tager et øjeblik. Hold siden åben.',
     slowTitle: 'Afslutter stadig din booking',
@@ -1064,6 +1065,32 @@ export default {
     subscriptionCalendar: 'Abonnementskalender',
     syncFailed: 'Synkronisering mislykkedes: {{error}}',
     connectAccount: 'Tilknyt en kalenderkonto',
+    setupConnectTitle: 'Tilknyt din kalender',
+    setupConnectDescription:
+      'Tilknyt en Google- eller Microsoft-konto for at vise dine kalenderbegivenheder.',
+    setupConnectAction: 'Tilknyt kalender',
+    setupPermissionTitle: 'Aktivér kalender',
+    setupPermissionDescription:
+      'Giv adgang til kalenderen for at vise dine begivenheder i Macro.',
+    setupPermissionAction: 'Giv adgang',
+    setupDisabledTitle: 'Kalenderen er slået fra',
+    setupDisabledDescription:
+      'Giv adgang til kalenderen igen for at vise dine begivenheder i Macro.',
+    setupDisabledAction: 'Slå til',
+    setupReauthTitle: 'Tilknyt kalenderen igen',
+    setupReauthDescription:
+      'Tilknyt din konto igen for at genoptage kalendersynkroniseringen.',
+    setupReconnect: 'Tilknyt igen',
+    setupStoppedTitle: 'Kalenderen er holdt op med at synkronisere',
+    setupStoppedTitleFor:
+      'Kalenderen for {{address}} er holdt op med at synkronisere',
+    setupStoppedDescription:
+      'Tilknyt igen for at vise dens begivenheder i Macro igen.',
+    syncingTitle: 'Synkroniserer din kalender…',
+    syncingDescription:
+      'Begivenhederne importeres. Det kan tage et stykke tid. Du kan bruge Macro som normalt imens.',
+    rangeUnavailable:
+      'Kalenderbegivenheder er ikke tilgængelige for dette datointerval.',
     team: 'Team',
     options: 'Kalendermuligheder',
     color: 'Kalenderfarve',

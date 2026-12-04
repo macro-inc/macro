@@ -413,6 +413,23 @@ export function guestEmail(option: SelectedEventEditorGuest) {
   return option.data.email;
 }
 
+const LINE_BREAK_RUN = /\s*[\n\v\f\r\u0085\u2028\u2029]\s*/g;
+
+/** Turns each run of spaces that holds a line break into one space. */
+export function lineBreaksToSpaces(text: string): string {
+  return text.replace(LINE_BREAK_RUN, ' ');
+}
+
+/**
+ * An event title is one line: a line break inside it becomes a space, and one
+ * at either end goes, with the spaces around it.
+ */
+export function singleLineTitle(title: string): string {
+  return title.replace(LINE_BREAK_RUN, (run, offset: number) =>
+    offset === 0 || offset + run.length === title.length ? '' : ' '
+  );
+}
+
 export function initialGuestOptions(
   value: string,
   options: EventEditorGuestOption[]

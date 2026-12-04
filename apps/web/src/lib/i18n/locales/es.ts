@@ -1017,6 +1017,7 @@ export default {
     detailsShared: 'Tus datos se comparten con los anfitriones de la reunión.',
     requestRejected:
       'No se aceptó la solicitud. Revisa tus datos y actualiza la disponibilidad antes de volver a intentarlo.',
+    timeTaken: 'Esa hora ya no está disponible. Elige otra hora.',
     finishingTitle: 'Completando tu reserva',
     finishingHint: 'Tardará un momento. Mantén esta página abierta.',
     slowTitle: 'Seguimos completando tu reserva',
@@ -1101,6 +1102,31 @@ export default {
     subscriptionCalendar: 'Calendario de suscripción',
     syncFailed: 'Error de sincronización: {{error}}',
     connectAccount: 'Conectar una cuenta de calendario',
+    setupConnectTitle: 'Conecta tu calendario',
+    setupConnectDescription:
+      'Conecta una cuenta de Google o Microsoft para ver los eventos de tu calendario.',
+    setupConnectAction: 'Conectar calendario',
+    setupPermissionTitle: 'Activar el calendario',
+    setupPermissionDescription:
+      'Concede acceso al calendario para ver tus eventos en Macro.',
+    setupPermissionAction: 'Conceder acceso',
+    setupDisabledTitle: 'El calendario está desactivado',
+    setupDisabledDescription:
+      'Vuelve a conceder acceso al calendario para ver tus eventos en Macro.',
+    setupDisabledAction: 'Activar',
+    setupReauthTitle: 'Volver a conectar el calendario',
+    setupReauthDescription:
+      'Vuelve a conectar tu cuenta para reanudar la sincronización del calendario.',
+    setupReconnect: 'Volver a conectar',
+    setupStoppedTitle: 'El calendario dejó de sincronizarse',
+    setupStoppedTitleFor: 'El calendario de {{address}} dejó de sincronizarse',
+    setupStoppedDescription:
+      'Vuelve a conectarlo para ver sus eventos en Macro de nuevo.',
+    syncingTitle: 'Sincronizando tu calendario…',
+    syncingDescription:
+      'Se están importando los eventos. Puede tardar un rato. Mientras tanto, puedes seguir usando Macro con normalidad.',
+    rangeUnavailable:
+      'Los eventos del calendario no están disponibles para este intervalo de fechas.',
     team: 'Equipo',
     options: 'Opciones del calendario',
     color: 'Color del calendario',

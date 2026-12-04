@@ -624,8 +624,9 @@ test.describe('the keyboard in the composer', () => {
   // Class web-cal-composer-focus: when this fails, Tab and Shift+Tab indent
   // inside an event's description instead of moving between fields, Escape
   // drops the keyboard on the page while the composer stays open, opening a
-  // folded group leaves the keyboard nowhere, or a popover composer starts
-  // on its dialog instead of its title.
+  // folded group leaves the keyboard nowhere, a popover composer starts
+  // on its dialog instead of its title, or a title takes a line break (Shift+
+  // Enter, a paste, or Return on a phone) and saves it.
   let pageErrors: string[] = [];
   test.beforeEach(({ page }) => {
     pageErrors = [];
@@ -715,6 +716,91 @@ test.describe('the keyboard in the composer', () => {
           )
       )
     ).toBe(true);
+  });
+
+  test('a title stays on one line, typed or pasted, and Enter saves it', async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, { events: [planning()] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Planning' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await title.click();
+    await page.keyboard.press('End');
+
+    await page.keyboard.press('Shift+Enter');
+    await expect(title).toHaveValue('Planning');
+    await page.keyboard.insertText('\nwith\r\nthe team');
+    await expect(title).toHaveValue('Planning with the team');
+    // Text with a line break goes in where the caret is, and the caret stays
+    // after it.
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText('Team\n');
+    await page.keyboard.type('Q1 ');
+    await expect(title).toHaveValue('Team Q1 Planning with the team');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Team Q1 Planning with the team',
+    ]);
+  });
+
+  test("a title imported with a line break keeps it until it's edited, then saves on one line", async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, {
+      events: [
+        organizedEvent({
+          id: 'event-board',
+          title: 'Board\nmeeting',
+          startsAt: '2030-01-03T15:00:00Z',
+          endsAt: '2030-01-03T16:00:00Z',
+        }),
+      ],
+    });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Board meeting' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await expect(title).toHaveValue('Board\nmeeting');
+
+    await title.focus();
+    await title.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(2, 2)
+    );
+    await page.keyboard.type('xy');
+    await expect(title).toHaveValue('Boxyard\nmeeting');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Boxyard meeting',
+    ]);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test('Return in the title puts the keyboard away and adds no line', async ({
+      page,
+    }) => {
+      const composer = await editPlanning(page);
+      const title = composer.getByLabel('Title');
+      await expect(title).toHaveAttribute('enterkeyhint', 'done');
+      await title.tap();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' review');
+
+      await page.keyboard.press('Enter');
+      await expect(title).not.toBeFocused();
+      await expect(title).toHaveValue('Planning review');
+    });
   });
 });
 

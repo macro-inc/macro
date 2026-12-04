@@ -126,6 +126,39 @@ describe('calendar account selection', () => {
   });
 });
 
+describe('title submission', () => {
+  it('saves a typed title on one line', () => {
+    const controller = controllerFor({
+      ...timedRange(24),
+      calendarId: 'calendar-1',
+    });
+    controller.setField('title', 'Lunch \n\n with Sam\r\nand Ana\u2028today');
+    expect(controller.submitValues()?.title).toBe(
+      'Lunch with Sam and Ana today'
+    );
+  });
+
+  it('saves the title a new event was given on one line', () => {
+    const controller = controllerFor({
+      title: '\nPlan the launch \n',
+      ...timedRange(24),
+      calendarId: 'calendar-1',
+    });
+    expect(controller.submitValues()?.title).toBe('Plan the launch');
+  });
+
+  it("keeps an edited event's untouched title as its calendar has it", () => {
+    const controller = controllerFor(
+      { title: 'Board\nmeeting', ...timedRange(24), calendarId: 'calendar-1' },
+      { isEdit: true }
+    );
+    controller.setField('location', 'Room 4');
+    expect(controller.submitValues()?.title).toBe('Board\nmeeting');
+    controller.setField('title', 'Board\nmeeting moved');
+    expect(controller.submitValues()?.title).toBe('Board meeting moved');
+  });
+});
+
 describe('recurrence submission', () => {
   const originalRule =
     'RRULE:FREQ=WEEKLY;WKST=SU;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR';

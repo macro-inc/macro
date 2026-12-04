@@ -956,6 +956,7 @@ export default {
     detailsShared: 'Detail Anda dibagikan kepada penyelenggara rapat.',
     requestRejected:
       'Permintaan tidak diterima. Periksa detail Anda dan muat ulang ketersediaan sebelum mencoba lagi.',
+    timeTaken: 'Waktu tersebut sudah tidak tersedia. Pilih waktu lain.',
     finishingTitle: 'Menyelesaikan pemesanan Anda',
     finishingHint:
       'Ini butuh waktu sebentar. Biarkan halaman ini tetap terbuka.',
@@ -1042,6 +1043,31 @@ export default {
     subscriptionCalendar: 'Kalender langganan',
     syncFailed: 'Sinkronisasi gagal: {{error}}',
     connectAccount: 'Hubungkan akun kalender',
+    setupConnectTitle: 'Hubungkan kalender Anda',
+    setupConnectDescription:
+      'Hubungkan akun Google atau Microsoft untuk menampilkan acara kalender Anda.',
+    setupConnectAction: 'Hubungkan kalender',
+    setupPermissionTitle: 'Aktifkan kalender',
+    setupPermissionDescription:
+      'Berikan akses kalender untuk menampilkan acara Anda di Macro.',
+    setupPermissionAction: 'Berikan akses',
+    setupDisabledTitle: 'Kalender nonaktif',
+    setupDisabledDescription:
+      'Berikan akses kalender lagi untuk menampilkan acara Anda di Macro.',
+    setupDisabledAction: 'Aktifkan',
+    setupReauthTitle: 'Hubungkan ulang kalender',
+    setupReauthDescription:
+      'Hubungkan ulang akun Anda untuk melanjutkan sinkronisasi kalender.',
+    setupReconnect: 'Hubungkan ulang',
+    setupStoppedTitle: 'Kalender berhenti menyinkronkan',
+    setupStoppedTitleFor: 'Kalender untuk {{address}} berhenti menyinkronkan',
+    setupStoppedDescription:
+      'Hubungkan ulang untuk menampilkan acaranya di Macro lagi.',
+    syncingTitle: 'Menyinkronkan kalender Anda…',
+    syncingDescription:
+      'Acara sedang diimpor. Proses ini mungkin memerlukan waktu. Sementara itu, Anda tetap dapat menggunakan Macro seperti biasa.',
+    rangeUnavailable:
+      'Acara kalender tidak tersedia untuk rentang tanggal ini.',
     team: 'Tim',
     options: 'Opsi kalender',
     color: 'Warna kalender',

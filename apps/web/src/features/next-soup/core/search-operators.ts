@@ -414,27 +414,33 @@ export function splitSearchTerms(text: string): string[] {
 }
 
 /**
- * The terms the operator reader reads: `splitSearchTerms`'s, except that an
- * `OR` typed in quotes keeps them (`"OR"`), so the reader takes it for the
- * word to find rather than the `OR` that joins, as the service's
- * `split_operator_terms` does.
+ * The terms the operator readers read: `splitSearchTerms`'s, except that a
+ * term typed in quotes keeps them, in straight quotes (`"from:me"`,
+ * `"-draft"`, `"OR"`), so no reader takes it for an operator, a word a minus
+ * leaves out or the `OR` that joins, as the service's `split_operator_terms`
+ * does. `asSearched` takes them off once every reader is done.
  */
 export function splitOperatorTerms(text: string): string[] {
   return typedTerms(text).map(({ token, term }) => readerTerm(token, term));
 }
 
 /**
- * What the operator reader reads for `term`, typed as `token`: an `OR` typed
- * in quotes keeps them, as `splitOperatorTerms` keeps them.
+ * What the operator readers read for `term`, typed as `token`: in quotes when
+ * it is text to find whatever it holds, typed in quotes from its start or the
+ * word `OR` in quotes. A quote after an operator's name (`tag:"team
+ * offsite"`) or a minus (`-"team lunch"`) holds its value or the phrase it
+ * leaves out instead.
  */
 export const readerTerm = (token: string, term: string) =>
-  isOr(term) && !isOr(token) ? `"${term}"` : term;
+  isPhraseQuote(token.charAt(0)) || (isOr(term) && !isOr(token))
+    ? `"${term}"`
+    : term;
 
-/** `term` as it is searched: an `OR` `splitOperatorTerms` kept in quotes without them. */
-const asSearched = (term: string) => {
-  const word = /^"(.*)"$/s.exec(term)?.[1];
-  return word !== undefined && isOr(word) ? word : term;
-};
+/**
+ * `term` as it is searched: without the quotes `splitOperatorTerms` kept,
+ * which are the only straight quotes a split term holds.
+ */
+export const asSearched = (term: string) => /^"(.*)"$/s.exec(term)?.[1] ?? term;
 
 /** The query's terms, each as typed and as split. */
 function typedTerms(text: string): { token: string; term: string }[] {
@@ -884,7 +890,10 @@ export type SearchOperators = {
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
  * No `OR` is left among the terms while an operator, Mail's among them, or
- * another word to find (not one a minus leaves out) is.
+ * another word to find (not one a minus leaves out) is. A term typed in
+ * quotes, as `splitOperatorTerms` keeps it, is text to find, an `OR` among
+ * them: it stays in quotes among the terms, for Mail's reader and the minus
+ * to pass over too, until `asSearched` takes them off.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -961,7 +970,6 @@ export function readSearchOperators(
   if (result.operators > 0 || result.terms.some(findsAWord)) {
     result.terms = result.terms.filter((term) => !isOr(term));
   }
-  result.terms = result.terms.map(asSearched);
   return result;
 }
 
@@ -970,7 +978,7 @@ export function readSearchOperators(
  * field draws exactly these.
  */
 export function readsAsSearchOperator(term: string): boolean {
-  return readSearchOperators(splitSearchTerms(term)).operators > 0;
+  return readSearchOperators(splitOperatorTerms(term)).operators > 0;
 }
 
 /**
@@ -1132,6 +1140,7 @@ export type SearchQueryParts = {
    * service refuses to join, so nothing is sent.
    */
   typesConflict: boolean;
+  /** The operators read, with the words left as they are searched. */
   read: SearchOperators;
   /** The operators holding a bound token, which the request carries by id. */
   bound: SearchOperators;
@@ -1273,15 +1282,16 @@ function finishedTokens(
     else if (start < 0) start = index;
   }
   close(text.length);
-  return tokens.filter(({ term }, index) => {
-    if (bound.has(term) || !isUnfinishedSearchOperator(term)) return true;
+  return tokens.filter(({ token, term }, index) => {
+    if (bound.has(term) || !isUnfinishedSearchOperator(readerTerm(token, term)))
+      return true;
     // A status the app shows in two words (`status:in progress`) starts
     // with what reads as one still being typed.
     const next = tokens[index + 1];
     return (
       next !== undefined &&
       isStatusStart(term) &&
-      operator(`${term} ${next.term}`) !== undefined
+      operator(`${term} ${readerTerm(next.token, next.term)}`) !== undefined
     );
   });
 }
@@ -1380,9 +1390,11 @@ const leavesOut = (term: string) =>
 export function searchedWords(text: string): string[] {
   const split = splitOperatorTerms(text);
   const terms = split.some(hasWord) ? split.filter(hasWord) : split;
-  return readSearchOperators(terms).terms.filter(
-    (term) => !leavesOut(term) && !readsAsEmailSearchOperator(term)
-  );
+  return readSearchOperators(terms)
+    .terms.filter(
+      (term) => !leavesOut(term) && !readsAsEmailSearchOperator(term)
+    )
+    .map(asSearched);
 }
 
 /**
@@ -1531,7 +1543,10 @@ export function searchQueryParts(
         : [],
     nameText:
       onlyTypes && words.length === read.terms.length
-        ? words.filter((word) => !leavesOut(word)).join(' ')
+        ? words
+            .filter((word) => !leavesOut(word))
+            .map(asSearched)
+            .join(' ')
         : '',
     leftOutWords: words.filter(leavesOut).map((word) => word.slice(1)),
     waitsForWord:
@@ -1541,7 +1556,7 @@ export function searchQueryParts(
       !reachesMail &&
       !listsSender &&
       !listsOrganizer,
-    read,
+    read: { ...read, terms: read.terms.map(asSearched) },
     bound: {
       terms: [],
       operators: boundGroups.reduce(
@@ -1594,10 +1609,11 @@ export function searchOperatorSpans(
   const words = new Map<string, number>();
   for (const term of read.terms) words.set(term, (words.get(term) ?? 0) + 1);
   const drawn = (token: string, term: string) => {
-    const left = words.get(term) ?? 0;
+    const word = readerTerm(token, term);
+    const left = words.get(word) ?? 0;
     // Read as an operator in its place; an `OR` joining two stays plain.
     if (left === 0) return !isOr(term);
-    words.set(term, left - 1);
+    words.set(word, left - 1);
     return searchesEmail && readsAsEmailSearchOperator(token);
   };
   const spans: SearchOperatorSpan[] = [];

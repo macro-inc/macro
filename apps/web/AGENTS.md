@@ -348,8 +348,15 @@ suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
-fixture's `extract-fail` stands in for the failure) are in the same suite's
-`command-drafts.browser.e2e.ts`.
+fixture's `extract-fail` stands in for the failure), and a draft closed with
+Escape coming back selected, an edited **Search for** included, until a result
+uses it (a replacing edit, paste or input method composition starting it over,
+and closing during that composition keeping none of the replaced text),
+are in the same suite's `command-drafts.browser.e2e.ts`; its input method tests
+set a Firefox user agent so Lexical composes the way Firefox and Safari do.
+`composer.browser.e2e.ts` drives a real Chromium composition over CDP
+(`Input.imeSetComposition`) to check that committing it asks for no extra
+prediction.
 Command K's list (the top hit selected only when its name holds the typed
 words, `#name` finding channels, reopening on All, typing going on in the
 field after a category is clicked, the selected one too, arrow keys on a
@@ -900,7 +907,10 @@ description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
 field it reveals, and `?popover` opens a new event in the real popover split,
 with the composer's chunk held until the test calls `loadComposer`, which must
-start on the title.
+start on the title. A title stays on one line: Shift+Enter adds no line, a
+pasted one goes in as a space with the caret after it, a title imported with
+one keeps it until edited, Enter saves, and on a phone Return puts the
+keyboard away.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
@@ -953,7 +963,12 @@ search. The Tasks list's rows and its empty and failed states are checked in
 translated yet (the header's view names, the desktop Booking links, the
 composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German.
+`colors.browser.e2e.ts` checks in German. The banners above the grid and in
+Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
+`SyncStatus` and `RangeUnavailableBanner` over the inbox and calendar
+queries): each setup state (connect, grant access, turned off, reconnect, a
+calendar that stopped syncing), the first sync, dates the calendar doesn't
+hold, and German messages that arrive after the banner draws.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -964,12 +979,17 @@ phone, and a receipt still
 processing says the page updates by itself. The keyboard follows a booking:
 Enter in the details, or a tap on Confirm booking on a phone, lands on the
 receipt's heading; a refused booking (Refuse the booking) returns it to the
-field or button that sent it, under the alert; a lost answer holds it on the
+field or button that sent it, under the alert; a time someone else booked
+first (Take the next chosen time, the service's 409) says so and returns to
+the day's times, read again without it, with the keyboard on that alert and
+the details kept; a lost answer holds it on the
 finishing status, then on Try again, and an answer that arrives after the
 visitor moved on leaves it where they took it. On the receipt, Keep booking
 returns the keyboard to Cancel booking and Keep current time to Reschedule; a
 cancel, a lost cancel and a new time land it on the heading, and a refused
-cancel or new time (Refuse cancels and new times) returns it to its button. A focused time shows the same
+cancel or new time (Refuse cancels and new times) returns it to its button,
+while a new time taken first reads the date's times again, choosing none,
+with the keyboard on its alert. A focused time shows the same
 keyboard ring as a focused day. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.
@@ -1025,7 +1045,8 @@ fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
 page. On a touch phone the booking step's times, fields and buttons, and both
 Start overs, are at least 44 px tall and, at 360 px, its days 44 px square. A refused booking on a live form's booking step returns the
-keyboard to the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
+keyboard to the details; on `?form=taken`, whose first time sent is taken
+first, the booking step goes back to its times, keeping the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long

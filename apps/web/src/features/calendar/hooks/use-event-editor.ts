@@ -552,6 +552,10 @@ export function useEventEditor(props: UseEventEditorProps) {
             ? { transparency: metadata.transparency }
             : {}),
           onAccepted: closeAccepted,
+          onRefused: (error) =>
+            toast.failure('Failed to create event', {
+              subtext: error.message,
+            }),
         });
         // A create still queued behind older writes has only a local id,
         // which names nothing to open yet.

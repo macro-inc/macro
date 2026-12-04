@@ -34,6 +34,7 @@ import {
   executeGraphqlRsvp,
   executeGraphqlUpdate,
   isCalendarEventCreating,
+  type QueuedCalendarAnswer,
   type QueuedCalendarDeleteAnswer,
 } from './graphql/mutations';
 import { activeCalendarSyncController } from './graphql/sync-controller';
@@ -46,6 +47,7 @@ import { invalidateCalendarEventPreviews } from './mention-preview';
 import {
   type CalendarOccurrencesData,
   holdOccurrencePatch,
+  holdShownEvent,
   invalidateCalendarOccurrences,
   patchOccurrenceViewports,
 } from './occurrences';
@@ -1032,6 +1034,11 @@ export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
    */
   onAccepted?: (event: CalendarEventEntity) => void;
   /**
+   * Runs when the server refuses a create the queue held after it was
+   * reported saved; the event has left the calendar by then.
+   */
+  onRefused?: (error: Error) => void;
+  /**
    * The calendar `calendarId` names, as the caller already holds it, so the
    * local copy is built without reading the calendar list. Never sent.
    */
@@ -1040,6 +1047,93 @@ export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
     'id' | 'emailLinkId' | 'emailAddress' | 'capabilities'
   >;
 };
+
+async function createCalendarEvent(
+  args: CreateCalendarEventArgs
+): Promise<CalendarEventEntity | undefined> {
+  return Telemetry.span('calendar.create_event', async (span) => {
+    const host = answeringGraphqlCalendarHost();
+    span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
+    let shown: ReturnType<typeof holdShownEvent> | undefined;
+    try {
+      if (host) {
+        const created = await executeGraphqlCreate(
+          {
+            ...args,
+            onAccepted: (event) => {
+              shown = holdShownEvent(queryClient, {
+                ids: () => {
+                  const landed = createdCalendarEventId(event.id);
+                  return landed ? [event.id, landed] : [event.id];
+                },
+                live: () =>
+                  isCalendarEventCreating(event.id) ||
+                  createdCalendarEventId(event.id) !== undefined,
+                sent: {
+                  title: event.title,
+                  calendarId: event.calendarId,
+                  time: event.time,
+                },
+              });
+              args.onAccepted?.(event);
+            },
+          },
+          undefined,
+          host
+        );
+        span.setAttr('calendar.create.disposition', created.outcome.kind);
+        if (created.answer)
+          fireAndForget(
+            followQueuedCreate(span, args, created.answer, shown),
+            'calendar.create_event'
+          );
+        else shown?.release();
+        return created.event;
+      }
+      const {
+        onAccepted: _accepted,
+        onRefused: _refused,
+        calendar: _calendar,
+        ...request
+      } = args;
+      return await throwOnErr(() => emailClient.createCalendarEvent(request));
+    } catch (error) {
+      shown?.drop();
+      // Provider messages can quote addresses; record only the category.
+      span.error('Calendar event create failed');
+      throw error;
+    }
+  });
+}
+
+/**
+ * A create the queue held was reported saved. The calendar keeps showing it
+ * until the server answers; one the server refuses then leaves the calendar,
+ * and whoever created it hears why.
+ */
+async function followQueuedCreate(
+  trace: Span,
+  args: CreateCalendarEventArgs,
+  answer: Promise<QueuedCalendarAnswer>,
+  shown: ReturnType<typeof holdShownEvent> | undefined
+): Promise<void> {
+  const queuedAt = Date.now();
+  const answered = await answer;
+  if (answered.kind === 'refused') shown?.drop();
+  else shown?.release();
+  // Opened on the answer, not held open while the device may be offline.
+  const span = trace.run(() =>
+    Telemetry.span('calendar.create_event.answer', { startTime: queuedAt })
+  );
+  span.setAttr('calendar.create.outcome', answered.kind);
+  if (answered.kind === 'refused') {
+    if (answered.error.code)
+      span.setAttr('calendar.error_code', answered.error.code);
+    span.error('Queued calendar event create refused');
+  }
+  span.end();
+  if (answered.kind === 'refused') args.onRefused?.(answered.error);
+}
 
 type CreateCallbacks = MutationCallbacks<
   CalendarEventEntity | undefined,
@@ -1057,12 +1151,7 @@ type CreateCallbacks = MutationCallbacks<
  */
 export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
   return useMutation(() => ({
-    mutationFn: async (args: CreateCalendarEventArgs) => {
-      if (answeringGraphqlCalendarHost())
-        return (await executeGraphqlCreate(args)).event;
-      const { onAccepted: _accepted, calendar: _calendar, ...request } = args;
-      return await throwOnErr(() => emailClient.createCalendarEvent(request));
-    },
+    mutationFn: createCalendarEvent,
     ...withCallbacks<
       CalendarEventEntity | undefined,
       Error,

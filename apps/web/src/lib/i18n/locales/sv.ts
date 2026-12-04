@@ -981,6 +981,7 @@ export default {
     detailsShared: 'Dina uppgifter delas med mötets värdar.',
     requestRejected:
       'Förfrågan godkändes inte. Kontrollera dina uppgifter och uppdatera tillgängligheten innan du försöker igen.',
+    timeTaken: 'Den tiden är inte längre ledig. Välj en annan tid.',
     finishingTitle: 'Din bokning slutförs',
     finishingHint: 'Det tar en liten stund. Låt sidan vara öppen.',
     slowTitle: 'Din bokning slutförs fortfarande',
@@ -1065,6 +1066,31 @@ export default {
     subscriptionCalendar: 'Prenumererad kalender',
     syncFailed: 'Synkroniseringen misslyckades: {{error}}',
     connectAccount: 'Anslut ett kalenderkonto',
+    setupConnectTitle: 'Anslut din kalender',
+    setupConnectDescription:
+      'Anslut ett Google- eller Microsoft-konto för att visa dina kalenderhändelser.',
+    setupConnectAction: 'Anslut kalender',
+    setupPermissionTitle: 'Aktivera kalendern',
+    setupPermissionDescription:
+      'Ge åtkomst till kalendern för att visa dina händelser i Macro.',
+    setupPermissionAction: 'Ge åtkomst',
+    setupDisabledTitle: 'Kalendern är avstängd',
+    setupDisabledDescription:
+      'Ge åtkomst till kalendern igen för att visa dina händelser i Macro.',
+    setupDisabledAction: 'Slå på',
+    setupReauthTitle: 'Anslut kalendern igen',
+    setupReauthDescription:
+      'Anslut ditt konto igen för att återuppta kalendersynkroniseringen.',
+    setupReconnect: 'Anslut igen',
+    setupStoppedTitle: 'Kalendern har slutat synkronisera',
+    setupStoppedTitleFor: 'Kalendern för {{address}} har slutat synkronisera',
+    setupStoppedDescription:
+      'Anslut igen för att visa dess händelser i Macro igen.',
+    syncingTitle: 'Synkroniserar din kalender…',
+    syncingDescription:
+      'Händelserna importeras. Det kan ta en stund. Du kan använda Macro som vanligt under tiden.',
+    rangeUnavailable:
+      'Kalenderhändelser är inte tillgängliga för det här datumintervallet.',
     team: 'Team',
     options: 'Kalenderalternativ',
     color: 'Kalenderfärg',

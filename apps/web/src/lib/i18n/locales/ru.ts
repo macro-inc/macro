@@ -1046,6 +1046,7 @@ export default {
     detailsShared: 'Ваши данные будут переданы организаторам встречи.',
     requestRejected:
       'Запрос не принят. Проверьте свои данные и обновите свободное время, прежде чем повторить попытку.',
+    timeTaken: 'Это время больше недоступно. Выберите другое время.',
     finishingTitle: 'Завершаем вашу запись',
     finishingHint: 'Это займёт немного времени. Не закрывайте эту страницу.',
     slowTitle: 'Всё ещё завершаем вашу запись',
@@ -1130,6 +1131,30 @@ export default {
     subscriptionCalendar: 'Календарь по подписке',
     syncFailed: 'Ошибка синхронизации: {{error}}',
     connectAccount: 'Подключить аккаунт календаря',
+    setupConnectTitle: 'Подключите календарь',
+    setupConnectDescription:
+      'Подключите аккаунт Google или Microsoft, чтобы видеть события календаря.',
+    setupConnectAction: 'Подключить календарь',
+    setupPermissionTitle: 'Включить календарь',
+    setupPermissionDescription:
+      'Предоставьте доступ к календарю, чтобы видеть свои события в Macro.',
+    setupPermissionAction: 'Предоставить доступ',
+    setupDisabledTitle: 'Календарь выключен',
+    setupDisabledDescription:
+      'Снова предоставьте доступ к календарю, чтобы видеть свои события в Macro.',
+    setupDisabledAction: 'Включить',
+    setupReauthTitle: 'Переподключить календарь',
+    setupReauthDescription:
+      'Переподключите аккаунт, чтобы возобновить синхронизацию календаря.',
+    setupReconnect: 'Переподключить',
+    setupStoppedTitle: 'Календарь перестал синхронизироваться',
+    setupStoppedTitleFor: 'Календарь {{address}} перестал синхронизироваться',
+    setupStoppedDescription:
+      'Переподключите его, чтобы снова видеть его события в Macro.',
+    syncingTitle: 'Синхронизация календаря…',
+    syncingDescription:
+      'Импортируем события. Это может занять некоторое время. Пока можно пользоваться Macro как обычно.',
+    rangeUnavailable: 'События календаря недоступны для этого диапазона дат.',
     team: 'Команда',
     options: 'Параметры календаря',
     color: 'Цвет календаря',

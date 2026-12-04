@@ -950,6 +950,7 @@ export default {
     detailsShared: '入力した情報は会議の主催者に共有されます。',
     requestRejected:
       'リクエストは受け付けられませんでした。入力内容を確認し、空き時間を更新してから再度お試しください。',
+    timeTaken: 'この時間は予約できなくなりました。別の時間を選択してください。',
     finishingTitle: '予約を完了しています',
     finishingHint:
       '少し時間がかかります。このページを開いたままにしてください。',
@@ -1035,6 +1036,30 @@ export default {
     subscriptionCalendar: '購読カレンダー',
     syncFailed: '同期に失敗しました: {{error}}',
     connectAccount: 'カレンダーアカウントを接続',
+    setupConnectTitle: 'カレンダーを接続しましょう',
+    setupConnectDescription:
+      'Google または Microsoft アカウントを接続すると、カレンダーの予定が表示されます。',
+    setupConnectAction: 'カレンダーを接続',
+    setupPermissionTitle: 'カレンダーを有効にする',
+    setupPermissionDescription:
+      'カレンダーへのアクセスを許可すると、Macro に予定が表示されます。',
+    setupPermissionAction: 'アクセスを許可',
+    setupDisabledTitle: 'カレンダーはオフです',
+    setupDisabledDescription:
+      'カレンダーへのアクセスをもう一度許可すると、Macro に予定が表示されます。',
+    setupDisabledAction: 'オンにする',
+    setupReauthTitle: 'カレンダーを再接続',
+    setupReauthDescription:
+      'アカウントを再接続すると、カレンダーの同期が再開されます。',
+    setupReconnect: '再接続',
+    setupStoppedTitle: 'カレンダーの同期が停止しました',
+    setupStoppedTitleFor: '{{address}} のカレンダーの同期が停止しました',
+    setupStoppedDescription:
+      '再接続すると、このカレンダーの予定が再び Macro に表示されます。',
+    syncingTitle: 'カレンダーを同期しています…',
+    syncingDescription:
+      '予定を読み込んでいます。しばらく時間がかかる場合がありますが、その間も Macro は通常どおり使えます。',
+    rangeUnavailable: 'この期間のカレンダーの予定は表示できません。',
     team: 'チーム',
     options: 'カレンダーのオプション',
     color: 'カレンダーの色',

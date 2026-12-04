@@ -970,6 +970,7 @@ export default {
     detailsShared: 'आपकी जानकारी मीटिंग के होस्ट के साथ शेयर की जाती है।',
     requestRejected:
       'अनुरोध स्वीकार नहीं हुआ। फिर से कोशिश करने से पहले अपनी जानकारी जांचें और उपलब्धता रीफ़्रेश करें।',
+    timeTaken: 'यह समय अब उपलब्ध नहीं है। दूसरा समय चुनें।',
     finishingTitle: 'आपकी बुकिंग पूरी हो रही है',
     finishingHint: 'इसमें थोड़ा समय लगता है। यह पेज खुला रखें।',
     slowTitle: 'आपकी बुकिंग अभी भी पूरी हो रही है',
@@ -1053,6 +1054,28 @@ export default {
     subscriptionCalendar: 'सब्सक्रिप्शन कैलेंडर',
     syncFailed: 'सिंक नहीं हो सका: {{error}}',
     connectAccount: 'कैलेंडर खाता कनेक्ट करें',
+    setupConnectTitle: 'अपना कैलेंडर कनेक्ट करें',
+    setupConnectDescription:
+      'अपने कैलेंडर इवेंट दिखाने के लिए Google या Microsoft खाता कनेक्ट करें।',
+    setupConnectAction: 'कैलेंडर कनेक्ट करें',
+    setupPermissionTitle: 'कैलेंडर चालू करें',
+    setupPermissionDescription: 'Macro में अपने इवेंट दिखाने के लिए कैलेंडर की पहुँच दें।',
+    setupPermissionAction: 'पहुँच दें',
+    setupDisabledTitle: 'कैलेंडर बंद है',
+    setupDisabledDescription:
+      'Macro में अपने इवेंट दिखाने के लिए कैलेंडर की पहुँच फिर से दें।',
+    setupDisabledAction: 'चालू करें',
+    setupReauthTitle: 'कैलेंडर फिर से कनेक्ट करें',
+    setupReauthDescription:
+      'कैलेंडर सिंक फिर से शुरू करने के लिए अपना खाता फिर से कनेक्ट करें।',
+    setupReconnect: 'फिर से कनेक्ट करें',
+    setupStoppedTitle: 'कैलेंडर का सिंक रुक गया',
+    setupStoppedTitleFor: '{{address}} के कैलेंडर का सिंक रुक गया',
+    setupStoppedDescription: 'Macro में इसके इवेंट फिर से दिखाने के लिए फिर से कनेक्ट करें।',
+    syncingTitle: 'आपका कैलेंडर सिंक हो रहा है…',
+    syncingDescription:
+      'इवेंट इंपोर्ट किए जा रहे हैं। इसमें कुछ समय लग सकता है। तब तक आप Macro को सामान्य रूप से इस्तेमाल कर सकते हैं।',
+    rangeUnavailable: 'इस तारीख सीमा के लिए कैलेंडर इवेंट उपलब्ध नहीं हैं।',
     team: 'टीम',
     options: 'कैलेंडर विकल्प',
     color: 'कैलेंडर का रंग',

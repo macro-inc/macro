@@ -63,8 +63,8 @@ describe('readChannelFindQuery', () => {
     });
     expect(read('type:channel "from:me" budget')).toEqual({
       kind: 'search',
-      words: 'budget',
-      senderIds: [VIEWER],
+      words: 'from:me budget',
+      senderIds: [],
     });
   });
 

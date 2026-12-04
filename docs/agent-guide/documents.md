@@ -2726,7 +2726,12 @@ project's icon and current name, like a channel mention. Clicking it or
 pressing Enter on it opens the project the way a task mention opens a task:
 in Tasks, under **Projects** › the project (on touch devices, as the project
 view on its own). A project you cannot read shows **No Access**. Pasting
-`/app/initiative/<id>` or a Tasks project link inserts the same mention.
+`/app/initiative/<id>` or a Tasks project link inserts the same mention. A
+link to a comment in the project's discussion keeps it as `comment_id`: the
+mention reads **Comment** and opens the project's Overview at that comment, as
+a notification does. Shift-click opens it in a new split, and a project already
+open in a split moves to the comment there. Its hover card opens the project at
+the comment too, and its Copy link copies the comment's own link.
 
 The mention is stored as
 `<m-document-mention>{"documentId":"<initiative id>","blockName":"initiative",…}</m-document-mention>`
@@ -3212,6 +3217,10 @@ updates live and shows each collaborator's caret with their name
   document.** Any other error answer, such as a 500, fails the open at once.
   The `docx.original.wait` span counts dropped attempts
   (`docx.export.dropped_count`) and `docx.sync.exists` its retries.
+- A Word document whose original is gone (the export answers 404, as for one
+  uploaded before originals were kept once the upload bucket has expired it)
+  says **The original file is no longer available. Upload it again.**, as its
+  **Download** does.
 - Once a DOCX's content is `failed` with a reason (a password-protected or
   damaged upload), the editor no longer opens it: the `write` block's load
   reads the location fresh, past its caches, beside its open context and

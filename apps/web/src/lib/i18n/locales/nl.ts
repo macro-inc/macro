@@ -983,6 +983,7 @@ export default {
       'Je gegevens worden gedeeld met de organisatoren van de afspraak.',
     requestRejected:
       'De aanvraag is niet geaccepteerd. Controleer je gegevens en vernieuw de beschikbaarheid voordat je het opnieuw probeert.',
+    timeTaken: 'Die tijd is niet meer beschikbaar. Kies een andere tijd.',
     finishingTitle: 'Je boeking wordt afgerond',
     finishingHint: 'Dit duurt even. Houd deze pagina open.',
     slowTitle: 'Je boeking wordt nog afgerond',
@@ -1067,6 +1068,31 @@ export default {
     subscriptionCalendar: 'Geabonneerde agenda',
     syncFailed: 'Synchronisatie mislukt: {{error}}',
     connectAccount: 'Een agenda-account koppelen',
+    setupConnectTitle: 'Koppel je agenda',
+    setupConnectDescription:
+      'Koppel een Google- of Microsoft-account om je agenda-afspraken te tonen.',
+    setupConnectAction: 'Agenda koppelen',
+    setupPermissionTitle: 'Agenda inschakelen',
+    setupPermissionDescription:
+      'Geef toegang tot je agenda om je afspraken in Macro te tonen.',
+    setupPermissionAction: 'Toegang geven',
+    setupDisabledTitle: 'Agenda staat uit',
+    setupDisabledDescription:
+      'Geef opnieuw toegang tot je agenda om je afspraken in Macro te tonen.',
+    setupDisabledAction: 'Inschakelen',
+    setupReauthTitle: 'Agenda opnieuw koppelen',
+    setupReauthDescription:
+      'Koppel je account opnieuw om de agendasynchronisatie te hervatten.',
+    setupReconnect: 'Opnieuw koppelen',
+    setupStoppedTitle: 'Agenda synchroniseert niet meer',
+    setupStoppedTitleFor: 'Agenda van {{address}} synchroniseert niet meer',
+    setupStoppedDescription:
+      'Koppel opnieuw om de afspraken weer in Macro te tonen.',
+    syncingTitle: 'Je agenda wordt gesynchroniseerd…',
+    syncingDescription:
+      'Je afspraken worden geïmporteerd. Dit kan even duren. Je kunt Macro intussen gewoon blijven gebruiken.',
+    rangeUnavailable:
+      'Agenda-afspraken zijn niet beschikbaar voor deze periode.',
     team: 'Team',
     options: 'Agenda-opties',
     color: 'Agendakleur',
