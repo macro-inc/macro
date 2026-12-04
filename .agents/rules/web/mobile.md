@@ -229,7 +229,9 @@ read their code, and follow that pattern rather than inventing a new one.
 ## Platform pitfalls
 
 - Construct Web Workers on first use, never at module load: eager module
-  workers deadlock iOS WKWebView. Open links with `openExternalUrl`.
+  workers deadlock iOS WKWebView (enforced by ast-grep
+  `ts-no-eager-web-worker` and `tsx-no-eager-web-worker`, CI error; see
+  `apps/web/docs/ios-webkit-gotchas.md`). Open links with `openExternalUrl`.
 - Virtual rows reserve media size up front (resizes during iOS momentum
   scroll jump the list; see `ThreadList`); virtual lists use
   `overscroll-none`.
@@ -239,7 +241,8 @@ read their code, and follow that pattern rather than inventing a new one.
 - Check at 390px with touch emulation (width alone doesn't set `touch:`) and
   a tablet (touch at desktop width). Check keyboard, safe areas, and native
   menus in the iOS Simulator and tap/focus bugs on a physical iPhone
-  (`apps/web/AGENTS.md`); Android per `docs/development/android.md`.
+  (`apps/web/docs/ios-webkit-gotchas.md`); Android per
+  `docs/development/android.md`.
 
 Check: no hover-only actions, the helpers above are used, a device check that
 changes what exists lives only in the view's entry, and the change was seen at

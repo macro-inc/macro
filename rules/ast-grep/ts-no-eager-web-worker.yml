@@ -1,0 +1,38 @@
+id: ts-no-eager-web-worker
+language: typescript
+# Twin of tsx-no-eager-web-worker — ast-grep rules are single-language, and
+# `tsx` only scans .tsx files.
+severity: error
+message: Construct Web Workers lazily inside a function or method, never at module top level. Eager module workers deadlock iOS WKWebView over `tauri://` (see apps/web/docs/ios-webkit-gotchas.md).
+note: |-
+  On iOS WKWebView, eagerly calling `new Worker(...)` (or instantiating a
+  `?worker` default import) at module load time deadlocks the WebContent
+  process in WebKit's sync module loader. Construct workers on first use
+  (e.g. inside `getInstance()` behind a lazy `Proxy`).
+files:
+  - apps/web/src/**
+ignores:
+  - '**/*.test.ts'
+  - '**/*.spec.ts'
+  - '**/*.e2e.ts'
+  - '**/*.d.ts'
+  - '**/__tests__/**'
+  - '**/browser-test/**'
+  - '**/fuzz/**'
+  - '**/tests/**'
+  - '**/test-utils/**'
+  - '**/scripts/**'
+rule:
+  any:
+    - pattern: new Worker($$$)
+    - pattern: new SharedWorker($$$)
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: function_declaration
+        - kind: function_expression
+        - kind: arrow_function
+        - kind: method_definition
+        - kind: generator_function_declaration
+        - kind: generator_function

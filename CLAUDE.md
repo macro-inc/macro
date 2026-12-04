@@ -116,7 +116,6 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never `git stash`; it's shared across sessions.
 - Memory is context, not authority; verify against code.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
-- Use the repository's normal Cargo target and shared kache/sccache caches; never create private Cargo targets or large caches under `~/.cache`, and remove large temporary artifacts you create.
 - Use `\cd` instead of `cd`.
 
 ## Before handing off
@@ -127,13 +126,14 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   findings; changed service SQL or migrations always get its database
   reviews, and changed on-device cache queries its cache query review.
 - Run the `audit` skill (via the `auditor` subagent) before saying work is done.
-- Update every doc your change makes stale, in the same change: the `AGENTS.md`
-  of each directory you touched, `docs/guides/`, `docs/architecture/`, the
-  agent guide, READMEs, rules, and skills. Search for the names you changed.
+- Update any doc your change makes wrong or stale, in the same change: touched
+  `AGENTS.md` files, `docs/guides/`, `docs/architecture/`, the agent guide,
+  READMEs, rules, and skills. Search for names you changed. Never append PR
+  summaries, bug-fix logs, pixel specs, or code narrations to `AGENTS.md`.
 - A new crate, service, or package gets an `AGENTS.md` from the
-  [template](.agents/templates/AGENTS.md); one you change keeps its `AGENTS.md`
-  current. Add the sibling symlink (`ln -s AGENTS.md CLAUDE.md`) so Claude Code
-  reads it too.
+  [template](.agents/templates/AGENTS.md) with a sibling symlink
+  (`ln -s AGENTS.md CLAUDE.md`). `checks/checks/python/agents_md_guardrails.py`
+  (`just check` / CI) enforces symlink parity, link integrity, and size budgets.
 - Open pull requests ready for review. If one is created as a draft, mark it
   ready for review before handing off.
 - Run CI deliberately with the `run-ci` label (`run-ci` skill): at a
@@ -178,7 +178,12 @@ How:
 
 - Edit the existing entry before adding a new one; delete what the change makes
   wrong. Never leave two versions of the same rule.
+- Prefer enforcing an invariant in code, types, tests, `rules/ast-grep/`, or
+  `checks/` over adding prose. Unstructured text goes stale and bloats every
+  session's context.
 - Write the rule as one imperative line, with the reason only when it isn't
   obvious. ID-bearing rules take the next free number.
-- Keep this file short: rules and links, no journals, command lists, or runbooks.
+- Keep `AGENTS.md` and this file short: pointers, local checks, and non-obvious
+  gotchas only — no journals, PR changelogs, test-case catalogs, or runbooks
+  (put deep runbooks in `docs/` or `README.md` and link them).
 - Tell the user which doc you changed and how, in one line.
