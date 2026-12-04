@@ -26,7 +26,8 @@ source: written
 ## Symptom
 
 In Mail, a mail opened from a search and moved to Trash, then restored with
-Undo, stayed missing from the search results until the search ran again.
+Undo, stayed missing from the search results until the search ran again. Search
+on a phone did the same.
 
 ## Root cause
 
@@ -34,9 +35,9 @@ Search results are cached per query outside the normalized cache. When the
 server pushes the Trash's `GraphqlCacheDeletion`, `dropDeletedSearchResults`
 drops the thread from every cached search, but the restore pushes only an
 upsert, which those caches ignore. `trashEmails` rolled back only the email
-queries. Mail's search turns local name matching off, so it shows nothing but
-those cached results; Search finds the mail again by name from the normalized
-cache, which follows Undo.
+queries. Mail's search turns local name matching off, and Search on a phone listed
+only those results too, so neither showed the mail again; Search on a computer
+found it by name from the normalized cache, which follows Undo.
 
 ## Fix
 
