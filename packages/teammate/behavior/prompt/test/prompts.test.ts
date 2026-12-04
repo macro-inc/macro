@@ -120,6 +120,11 @@ test('what you are', () => {
       team: 'Launch',
       computer: true,
       email: 'ada@example.net',
+      settings: {
+        greetOnJoin: false,
+        showTyping: true,
+        reportUnansweredMail: true,
+      },
     })
   ).toMatchSnapshot('everything known');
   expect(
@@ -129,6 +134,11 @@ test('what you are', () => {
       team: undefined,
       computer: false,
       email: undefined,
+      settings: {
+        greetOnJoin: true,
+        showTyping: true,
+        reportUnansweredMail: true,
+      },
     })
   ).toMatchSnapshot('nothing known');
 });

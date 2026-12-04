@@ -1,5 +1,6 @@
 /** The short "What you are" section every wake ends with. */
 import { fill } from '../../prompt/fill.ts';
+import { type BehaviorSettings, SettingKey } from '../settings/registry.ts';
 import { macroAreas } from './picture.ts';
 import sectionText from './section.md' with { type: 'text' };
 
@@ -11,9 +12,14 @@ export type Glimpse = {
   /** Whether its browser answers now. */
   readonly computer: boolean;
   readonly email: string | undefined;
+  /** Its behavior settings now. */
+  readonly settings: BehaviorSettings;
 };
 
-const abilities = ({ computer, email }: Glimpse): string =>
+const settingValues = (settings: BehaviorSettings): string =>
+  SettingKey.options.map((key) => `${key} ${settings[key]}`).join(', ');
+
+const abilities = ({ computer, email, settings }: Glimpse): string =>
   [
     computer
       ? '- Work on your own computer: a browser, a desktop and your files.'
@@ -25,6 +31,7 @@ const abilities = ({ computer, email }: Glimpse): string =>
     '- Hand yourself tasks to do later, and set schedules.',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
+    `- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: ${settingValues(settings)}.`,
   ]
     .filter((line) => line !== undefined)
     .join('\n');

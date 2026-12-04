@@ -136,7 +136,8 @@ const harness = (
     readonly playout?: Promise<void>;
     readonly monotonic?: () => number;
     readonly agentsOnly?: boolean;
-    readonly preferences?: string;
+    /** The agent's `config/behavior.json`. */
+    readonly behavior?: string;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -202,7 +203,11 @@ const harness = (
         hungUp.push(id);
       },
     },
-    preferences: async () => options.preferences,
+    behavior: {
+      read: async (path) =>
+        path === '/agent/config/behavior.json' ? options.behavior : undefined,
+      root: '/agent',
+    },
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -513,8 +518,8 @@ test('hanging up tells another agent on the call that it is done', async () => {
   expect(h.counts.byes).toBe(1);
 });
 
-test('told not to greet, it joins a call it was rung for in silence; preferences it cannot read are logged and it greets', async () => {
-  const quiet = harness({ preferences: '{ "greetOnJoin": false }' });
+test('told not to greet in config/behavior.json, it joins a call it was rung for in silence; settings it cannot read are logged and it greets', async () => {
+  const quiet = harness({ behavior: '{ "greetOnJoin": false }' });
   const over = quiet.run({ callId: 'call-1' });
   await quiet.settle();
   await quiet.settle();
@@ -523,12 +528,12 @@ test('told not to greet, it joins a call it was rung for in silence; preferences
   quiet.signals.get('SIGINT')?.();
   await over;
 
-  const garbled = harness({ preferences: '{ "greetOnJoin": "no" }' });
+  const garbled = harness({ behavior: '{ "greetOnJoin": "no" }' });
   const again = garbled.run({ callId: 'call-2' });
   await garbled.settle();
   await garbled.settle();
   expect(garbled.said.map(({ line }) => line)).toEqual(["Hi, it's Agent."]);
-  expect(garbled.types()).toContain('call.preferences_invalid');
+  expect(garbled.types()).toContain('call.settings_invalid');
   garbled.signals.get('SIGINT')?.();
   await again;
 });

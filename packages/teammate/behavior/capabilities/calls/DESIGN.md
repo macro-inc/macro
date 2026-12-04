@@ -26,12 +26,15 @@ it nor its brain's tools can read the enrollment's secrets.
   and bills the team's credits. The relay carries exactly those two sockets.
   LiveKit's inference classes are used as they are, with only `connectWs`
   replaced, so the socket opens on the relay.
-- **Preferences** are `config/calls.json` (`preferences.ts`), which the agent
-  changes with `callPreferences` when its owner asks: `greetOnJoin` (default
-  on) says "Hi, it's <name>." on joining a call it didn't place; off, it
-  joins and listens. A placed call's opening and the uninvited line are
-  always said. A file that isn't preferences is logged and read as the
-  defaults, so a bad edit never keeps it off a call.
+- **Settings**: the join reads the agent's behavior settings
+  (`config/behavior.json`, `readBehavior` in `../settings/registry.ts`),
+  which it changes with `setMySetting` when its owner asks: `greetOnJoin`
+  (default on) says "Hi, it's <name>." on joining a call it didn't place;
+  off, it joins and listens. A placed call's opening and the uninvited line
+  are always said. A value that isn't valid is logged
+  (`call.settings_invalid`) and read as its default, so a bad edit never
+  keeps it off a call. The older `config/calls.json` is read only for a
+  `greetOnJoin` that `behavior.json` doesn't set.
 - **The voice** is `config/voice.json` in the agent's repository,
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
@@ -87,7 +90,6 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `hangUp`                                       | `{ callIds? }`: leave a call, and never go back.                                                        |
 | `postCallChat`                                 | `{ text, callId? }`: post in a call's chat sidebar.                                                     |
 | `callsNow`, `callDecisions`, `alwaysJoinCalls` | What the watcher sees right now, what it decided and why, and the channels whose calls it always joins. |
-| `callPreferences`                              | `{ greetOnJoin? }`: how the agent behaves on calls, in `config/calls.json` (below).                     |
 | `callReport`                                   | `{ call, all? }`: a call's timeline, read from its event log.                                           |
 | `replayCall`                                   | `{ call, events? }`: a recording through the real session with a stub brain.                            |
 

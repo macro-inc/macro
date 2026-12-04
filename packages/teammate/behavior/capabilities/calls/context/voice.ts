@@ -23,6 +23,7 @@ import {
 } from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
 import { readPrinciples } from '../../identity/principles.ts';
+import type { BehaviorFiles } from '../../settings/registry.ts';
 import {
   type Brain,
   type BrainNeeds,
@@ -62,8 +63,8 @@ export type VoiceNeeds = {
   readonly hungUp: IdList;
   /** Placing a call: the arbiter decides, and allowed means queued. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
-  /** The agent's `config/calls.json`, undefined when there is none. */
-  readonly preferences: () => Promise<string | undefined>;
+  /** The agent's checkout, where its behavior settings are read. */
+  readonly behavior: BehaviorFiles;
   /** The share part's tools for one call. Without it, the brain has no screen. */
   readonly makeShare?: MakeShare;
   readonly work: Work;
@@ -231,7 +232,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       hungUp: needs.hungUp,
       makeShare: needs.makeShare,
       people: needs.people,
-      preferences: needs.preferences,
+      behavior: needs.behavior,
       screen: async (input) =>
         (
           await (

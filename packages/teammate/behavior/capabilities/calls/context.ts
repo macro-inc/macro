@@ -23,7 +23,6 @@ import { voicePorts } from './context/voice.ts';
 import { idList } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
-import { preferencesFile } from './preferences.ts';
 import { liveJoins, pollMs, pulse, type Watcher, watchState } from './watch.ts';
 
 /** What calls need from the rest of the agent: a way to post in Macro, somewhere to hand work, and what it knows of people. */
@@ -50,12 +49,6 @@ export const callsContext = (
     dm: chat.dm,
     side,
   });
-  const preferencesPath = join(config.root, preferencesFile);
-  /** The agent's call preferences file, in its repository. */
-  const preferences = {
-    read: () => disk.read(preferencesPath),
-    write: (text: string) => disk.write(preferencesPath, text),
-  };
   /** Channels whose calls the agent always joins. */
   const allowed = idList({ file: paths.channels, disk });
   const beat = pulse(clock);
@@ -127,13 +120,13 @@ export const callsContext = (
     hungUp: ledgers.hungUp,
     place: ledgers.place,
     makeShare: share.make,
-    preferences: preferences.read,
+    behavior: { read: disk.read, root: config.root },
     work,
     people,
     sessions,
   });
   return behavior<Base>().decorate({
-    calls: { api, paths, watcher, allowed, preferences },
+    calls: { api, paths, watcher, allowed },
     ledgers,
     share,
     voice,
