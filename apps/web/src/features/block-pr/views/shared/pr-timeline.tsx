@@ -17,7 +17,7 @@ import GitCommit from '@icon/system/regular/git-commit.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import type { FileDiffMetadata } from '@pierre/diffs';
 import { Key } from '@solid-primitives/keyed';
-import { Badge, Button, cn, Layer, ToggleSwitch } from '@ui';
+import { Badge, Button, cn, Layer, ToggleSwitch, Tooltip } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
   createMemo,
@@ -152,18 +152,22 @@ function PrTimelineReviewEvent(props: { review: PrPageComment }) {
   );
 }
 
+function PrOutdatedBadge() {
+  return (
+    <Badge variant="violet" size="xs" class="ring-1 ring-inset ring-violet/25">
+      {t('prPage.outdated')}
+    </Badge>
+  );
+}
 function PrCommentMetadata(props: {
   comment: PrPageComment;
   pending?: boolean;
-  anchor?: PrPageComment;
-  children?: JSX.Element;
 }) {
   return (
     <>
       <span class="text-sm font-medium text-ink">
         {props.comment.authorLogin}
       </span>
-      {props.children}
       <Show
         when={props.pending}
         fallback={
@@ -175,14 +179,8 @@ function PrCommentMetadata(props: {
         <span class="text-accent">{t('prPage.pendingReview')}</span>
       </Show>
       <PrOpenedDate value={props.comment.createdAt} />
-      <Show when={prCommentIsOutdated(props.anchor ?? props.comment)}>
-        <Badge
-          variant="violet"
-          size="xs"
-          class="ring-1 ring-inset ring-violet/25"
-        >
-          {t('prPage.outdated')}
-        </Badge>
+      <Show when={prCommentIsOutdated(props.comment)}>
+        <PrOutdatedBadge />
       </Show>
     </>
   );
@@ -227,6 +225,7 @@ export function PrTimelineComment(props: {
   const { actions, threadDisclosure } = usePrPage();
   const flow = useFlow();
   const headerId = createUniqueId();
+  let authorLabel: HTMLSpanElement | undefined;
   const anchor = () => props.threadRoot ?? props.comment;
   const threadOpen = () =>
     props.threadRoot ? threadDisclosure.isOpen(props.threadRoot) : true;
@@ -262,12 +261,12 @@ export function PrTimelineComment(props: {
   };
   const content = () => (
     <div class="flex min-w-0 flex-col gap-2">
-      {props.threadContext}
-      <Show when={!diffContext() && anchor().path}>
+      <Show when={anchor().path && (props.threadRoot || !diffContext())}>
         <div class="flex min-w-0">
           <PrCommentFileAnchor comment={anchor()} onFile={props.onFile} />
         </div>
       </Show>
+      {props.threadContext}
       <Show when={diffContext()}>
         {(context) => (
           <DiffExcerpt
@@ -395,11 +394,21 @@ export function PrTimelineComment(props: {
         class="py-3 [--sidebar-row-height:100%]"
       >
         <CollapsibleSection.Header class="relative h-auto min-h-11 gap-3 pr-0">
-          {/* A stretched native trigger keeps the file action outside the button. */}
-          <CollapsibleSection.Trigger
-            class="absolute inset-0"
-            aria-labelledby={headerId}
-          />
+          <Tooltip.Root measureTarget={() => authorLabel}>
+            <Tooltip.Trigger
+              as={CollapsibleSection.Trigger}
+              class="absolute inset-0"
+              aria-labelledby={headerId}
+              aria-describedby={
+                !threadOpen() && (props.replies?.length ?? 0) > 0
+                  ? `${headerId}-replies`
+                  : undefined
+              }
+            />
+            <Tooltip.Portal>
+              <Tooltip.Content>{props.comment.authorLogin}</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
           <Show when={props.comment.authorLogin}>
             {(login) => (
               <PrGithubAvatar
@@ -410,26 +419,34 @@ export function PrTimelineComment(props: {
           </Show>
           <div
             id={headerId}
-            class="pointer-events-none relative flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1 text-xs text-ink-muted"
+            class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 py-1 text-xs text-ink-muted"
           >
-            <PrCommentMetadata
-              comment={props.comment}
-              anchor={anchor()}
-              pending={props.pending}
-            >
-              <CollapsibleSection.Indicator class="opacity-100" />
-            </PrCommentMetadata>
-            <Show when={!threadOpen()}>
-              <PrCommentFileAnchor comment={anchor()} onFile={props.onFile} />
+            <div class="flex min-w-0 flex-col gap-1">
+              <span
+                ref={authorLabel}
+                class="truncate text-sm font-medium text-ink"
+              >
+                {props.comment.authorLogin}
+              </span>
+              <PrOpenedDate value={props.comment.createdAt} />
+            </div>
+            <CollapsibleSection.Indicator class="opacity-100" />
+            <Show when={prCommentIsOutdated(anchor())}>
+              <PrOutdatedBadge />
             </Show>
-            <span class="shrink-0">
-              {t('prPage.replyCount', { count: props.replies?.length ?? 0 })}
-            </span>
           </div>
         </CollapsibleSection.Header>
         <CollapsibleSection.Content class="pt-2 pl-11">
           {content()}
         </CollapsibleSection.Content>
+        <Show when={!threadOpen() && (props.replies?.length ?? 0) > 0}>
+          <div
+            id={`${headerId}-replies`}
+            class="pt-2 pl-11 text-xs text-ink-muted"
+          >
+            {t('prPage.replyCount', { count: props.replies?.length ?? 0 })}
+          </div>
+        </Show>
       </CollapsibleSection.Root>
     </Show>
   );

@@ -167,16 +167,20 @@ GitHub source-ID namespaces remain distinct. PR-specific anchor matching uses th
 then original line, and respects a known diff side. An unknown side with matches
 in different hunks is ambiguous and gets no excerpt. Shared captured-diff-excerpt
 crops and rebases one hunk; DiffExcerpt renders it without a new patch request.
-A missing captured anchor leaves a file pill. File pills and code windows appear
-below author headers and above comment bodies. Suggested-change fences render
-as display-only blocks.
+Missing captured context retains a file anchor without a code window. A thread's
+file:line link is a separate first line in the expanded body, after the header and
+before code windows or comment text. Other comment rows keep their reference
+pill below metadata. Suggested-change fences render as display-only blocks.
 Review comments with no current line but a retained originalLine show a small
 **Outdated** badge with violet ink and a same-hue inset ring, distinct from running
-checks' gold. Every timeline review thread has a full-header disclosure with the
-same adjacent caret as section headers, native keyboard activation and aria-expanded.
-Closed headers retain the author, file:line anchor, Outdated badge when applicable,
-and reply count; the file action remains independently operable. Outdated threads
-start closed and other threads start open. Choices stay with the page session
+checks' gold. Every timeline review thread has a full-header disclosure with
+native keyboard activation and aria-expanded. Its header is one row: the name
+stacked over its muted timestamp, then the section-style caret immediately to
+the stack's right, then the Outdated badge when applicable. File links and reply
+counts never appear in that row. When closed, only the header and an optional
+final line remain: **1 reply** or **n replies**, localized through the app's
+count-message plural rules; zero replies and expanded threads show no count.
+Outdated threads start closed and other threads start open. Choices stay with the page session
 across filtering, refreshes, Discussion collapse, tabs and responsive remounts;
 original-line anchors and reply grouping remain intact. Resolved status is not
 available yet; its future default belongs in the same centralized collapse condition.

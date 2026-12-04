@@ -29,6 +29,20 @@ const cases = [
     line: null,
     originalLine: 2,
   },
+  {
+    title: 'Outdated without replies',
+    diffs: new Map(),
+    line: null,
+    originalLine: 2,
+    replyCount: 0,
+  },
+  {
+    title: 'Outdated with multiple replies',
+    diffs: new Map(),
+    line: null,
+    originalLine: 2,
+    replyCount: 2,
+  },
 ];
 
 /** Shared timeline rows own the reference between the author and body. */
@@ -57,15 +71,16 @@ export function PrCommentContextPreview() {
                   <PrTimelineComment
                     threadRoot={comment}
                     comment={comment}
-                    replies={[
-                      {
+                    replies={Array.from(
+                      { length: item.replyCount ?? 1 },
+                      (_, replyIndex) => ({
                         ...comment,
-                        id: comment.id + 100,
+                        id: comment.id + 100 + replyIndex,
                         inReplyToId: comment.id,
                         authorLogin: 'example-user',
                         body: 'Follow-up on this review thread.',
-                      },
-                    ]}
+                      })
+                    )}
                     diffs={item.diffs}
                     onFile={() => undefined}
                   />
