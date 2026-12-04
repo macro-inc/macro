@@ -470,7 +470,8 @@ const landHeld = async (
           deps.mergedPollMs,
           deps.mergedTimeoutMs
         ));
-      if (merged) await git(['push', '-q', remote, '--delete', branch]);
+      if (merged)
+        await git(['push', '-q', remote, '--delete', branchRef(branch)]);
       else
         await repository.log(
           `land: PR #${pr.number} isn't marked merged yet; its branch stays on GitHub.`

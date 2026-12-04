@@ -66,6 +66,22 @@ function commandNameRank(label: string, term: string): number {
   return intoLastWord && term.length > SHORT_QUERY_LENGTH ? 2 : 1;
 }
 
+/**
+ * A command's keywords of several words are other names for its action
+ * ("sign out" for Logout). A query that is one of them in full ranks the
+ * command with names starting with the query, above names that only contain
+ * its words. A one-word keyword ("make", "note") only helps find the command.
+ */
+function commandKeywordRank(
+  keywords: readonly string[] | undefined,
+  term: string
+): number {
+  if (!term.includes(' ') || !keywords) return 0;
+  return keywords.some((keyword) => normalizeNameText(keyword) === term)
+    ? NAME_STARTS_WITH_QUERY_RANK
+    : 0;
+}
+
 function compareRecency(left: CommandMenuItem, right: CommandMenuItem) {
   return (
     right.sortTimestamp - left.sortTimestamp || left.id.localeCompare(right.id)
@@ -344,7 +360,8 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
         result.item.kind === 'command'
           ? Math.max(
               result.nameMatchRank,
-              commandNameRank(displayName(result.item), term)
+              commandNameRank(displayName(result.item), term),
+              commandKeywordRank(result.item.data.keywords, term)
             )
           : result.nameMatchRank;
       const stranger = isStranger(result.item);

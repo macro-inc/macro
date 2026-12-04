@@ -506,7 +506,11 @@ keep their own Space; backend-free, desktop only:
 `bunx playwright test --config src/features/block-email/browser-test/playwright.config.ts`.
 The same suite delivers new mail into an open thread under a reply being
 written and checks that it lands below without moving or folding a card, and
-the reply keeps its text and focus. Both pages mount `thread-fixture.tsx`.
+the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
+at desktop and 390px widths, that Escape in a reply hands the keyboard back to
+the message it answers (keeping a draft with text, closing an empty one, after
+an open emoji search takes the first Escape), and that `n` and `p` pass over an
+open reply. Every page mounts `thread-fixture.tsx`.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -563,18 +567,19 @@ On a machine with many network interfaces, run it under `bwrap --dev-bind / / --
 Chromium otherwise aborts module requests with `ERR_NETWORK_CHANGED`.
 Settings › Calls (recording on/off and asking for consent, the consent switch
 disabled while recording is off) and a participant joining over the real
-consent primitive, notice and Recording pill (Agree publishes, Stay muted asks
-again on unmute, no notice when the owner did not ask, no pill when the call
-isn't recorded) have a backend-free desktop/phone regression over a scripted
+consent primitive, notice and Recording pill (Join publishes, Disconnect
+leaves, no notice when the owner did not ask, no pill when the call isn't
+recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
 The owner stopping a call's recording (clicking or tapping the Recording pill,
 which is a button only for the owner, or the More menu's item on desktop; the
-confirm, a failed stop, and the pill saying Recording stopped, leaving for
-everyone else) and resuming it (the stopped pill or the More menu, then the confirm;
-everyone's pill saying Recording resumed, and the consent notice again for
-whoever never agreed; a resume that fails after the room heard of it leaving
-the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+confirm, a failed stop, and everyone's pill saying Recording stopped for as
+long as it is stopped, in the same box and frame as Recording) and resuming it
+(the stopped pill or the More menu, then the confirm; everyone's pill saying
+Recording resumed, back in its box from before the stop and on top of the
+stage, and the Join or Disconnect notice again for whoever never agreed; a
+resume that fails after the room heard of it leaving the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -827,6 +832,12 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+The grid's weekday headers name the days under them in Month, Week, Day and
+3-day, west and east of UTC (New York, Tokyo), with weeks starting on Sunday
+or Monday: a backend-free regression over the real grid, since Month's header
+dates are FullCalendar's UTC weekday markers rather than local dates:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
@@ -837,6 +848,13 @@ The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone.
+
+The phone calendar sidebar's Booking links follow the desktop section's
+states, over the real booking page, calendar list and inbox queries: a saved
+link stays listed (and copies) while no calendar can take bookings, Connect
+calendar shows only before a booking page is saved, and never while the page
+loads, and the first link is made once a calendar can take bookings:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -859,6 +877,14 @@ included, and reads a day whose times failed in German, and a browser in a langu
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
+
+A form's Preview has a backend-free browser regression
+(`/src/features/block-form/browser-test/index.html`: the real respond view over
+the mock form context; `?form=plain` has no booking step): when a day's times
+fail, the picker's Try again is the only one and reloads the day, and the
+preview's Start over, there and on Preview complete, returns to an empty first
+page. `FORM_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
 descriptions wrapping inside the card, collapsed and expanded, the guest row
@@ -1943,7 +1969,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   channel and Calendar. Leaving from a channel's Call tab stays in the channel. Preserve the session ID and send the server leave before media
   teardown; once the last participant drops, the server ends the call first.
 - Bind channel Join, recovery, and retry to one call ID; only explicit Start or Call again may use get-or-create. Preserve that intent and ID through channel navigation.
-- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which shows the notice instead; other calls publish as before. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers the notice, Stay muted, hold-to-talk, the notice's focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
+- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which keeps the notice up instead; other calls publish as before. The notice is answered only by Join (consent) or Disconnect (leave, through `useLeaveActiveCall`); never give it a dismissal that leaves someone in the call listen-only. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers Join, Disconnect, that nothing dismisses the notice, its focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
 - Keep active phone calls viewport-filling with visible header islands and idle
   controls below the video; Back dismisses without leaving, while setup and
   tablet/desktop chrome stay unchanged.
@@ -2783,6 +2809,21 @@ and bot personas share one renderer; keep surface sizing in the caller.
 
 - Advertise Mail v5 capsules only for the current browser engine or a verified supported installed native build; OTA bundle version alone cannot establish native capability.
 - Bound native Mail capability discovery to 1.5 seconds and cache the legacy profile on failure or timeout so stalled IPC cannot block GraphQL transport; record the selected profile and bounded outcome in HTTP and WebSocket setup spans without error text.
+
+### Assigning someone outside the team
+
+A task's Assignees pill (the real pill, `EntityEditor`, picker and Share over
+scripted service answers and an empty Quick Access) has a backend-free
+regression: a whole address with no account offers Invite, which opens the
+task's Share with that address, and closing Share hands the keyboard back to
+the pill, also when Share opens at once; inside a hover card Share opens on
+its own and the card closes; a task whose details can't load ends the invite
+with a toast. The same page checks the bulk editor (`EntityPropertyEditor`): a
+whole address assigns an outsider with an account, and one without an account
+says so, also above Clear all, which Enter leaves alone until it is chosen.
+Run it (under `tests/view-parity/isolated-network.sh ""` where interfaces
+change) with
+`bunx playwright test --config src/features/property/browser-test/playwright.config.ts outside-assignee.browser.e2e.ts`.
 
 ### Inline comment drafts
 

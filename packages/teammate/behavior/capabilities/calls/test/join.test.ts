@@ -135,6 +135,8 @@ const harness = (
     readonly files?: Readonly<Record<string, string>>;
     readonly playout?: Promise<void>;
     readonly monotonic?: () => number;
+    readonly agentsOnly?: boolean;
+    readonly preferences?: string;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -153,7 +155,7 @@ const harness = (
   const appraised: Appraisal[] = [];
   const cards: unknown[] = [];
   const humans: string[] = [];
-  const counts = { left: 0, closed: 0, interrupted: 0, disposed: 0 };
+  const counts = { left: 0, closed: 0, interrupted: 0, disposed: 0, byes: 0 };
   const spans: { name: string; fields: Record<string, unknown> }[] = [];
   const captured: {
     handlers?: RoomHandlers;
@@ -200,6 +202,7 @@ const harness = (
         hungUp.push(id);
       },
     },
+    preferences: async () => options.preferences,
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -262,6 +265,10 @@ const harness = (
             counts.interrupted++;
           },
           busy: () => false,
+          agentsOnly: () => options.agentsOnly === true,
+          bye: () => {
+            counts.byes++;
+          },
           hear: (who, name) => {
             heard.push(`hear:${who}:${name}`);
           },
@@ -348,7 +355,13 @@ test('a join: events from t=0, the pid, the call id on stdout, the greeting, and
     code: 0,
     why: 'SIGTERM',
   });
-  expect(h.counts).toEqual({ left: 1, closed: 1, interrupted: 0, disposed: 1 });
+  expect(h.counts).toEqual({
+    left: 1,
+    closed: 1,
+    interrupted: 0,
+    disposed: 1,
+    byes: 0,
+  });
   expect(h.types().slice(-2)).toEqual(['call.leave', 'call.end']);
   expect(h.spans).toEqual([
     {
@@ -475,6 +488,49 @@ test('the last human leaving takes the agent out within the reconnect grace, not
   const outcome = await over;
   expect(outcome.why).toBe('everyone left');
   expect(h.counts.left).toBe(1);
+});
+
+test('called by another agent: no greeting over its opening; when it says it is done, the agent leaves without a word', async () => {
+  const h = harness({ agentsOnly: true });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  expect(h.said).toEqual([]);
+  expect(h.types()).toContain('call.greeting_skipped');
+  h.captured.session?.peerDone();
+  const outcome = await over;
+  expect(outcome.why).toBe('the other agent hung up');
+  expect(h.said).toEqual([]);
+  expect(h.counts.byes).toBe(1);
+  expect(h.hungUp).toEqual(['call-1']);
+});
+
+test('hanging up tells another agent on the call that it is done', async () => {
+  const h = harness();
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.captured.brain?.onHangUp();
+  await over;
+  expect(h.counts.byes).toBe(1);
+});
+
+test('told not to greet, it joins a call it was rung for in silence; preferences it cannot read are logged and it greets', async () => {
+  const quiet = harness({ preferences: '{ "greetOnJoin": false }' });
+  const over = quiet.run({ callId: 'call-1' });
+  await quiet.settle();
+  await quiet.settle();
+  expect(quiet.said).toEqual([]);
+  expect(quiet.types()).toContain('call.greeting_off');
+  quiet.signals.get('SIGINT')?.();
+  await over;
+
+  const garbled = harness({ preferences: '{ "greetOnJoin": "no" }' });
+  const again = garbled.run({ callId: 'call-2' });
+  await garbled.settle();
+  await garbled.settle();
+  expect(garbled.said.map(({ line }) => line)).toEqual(["Hi, it's Agent."]);
+  expect(garbled.types()).toContain('call.preferences_invalid');
+  garbled.signals.get('SIGINT')?.();
+  await again;
 });
 
 test("every human's microphone reaches the session's listeners, by name, uninvited too; a leaver's listener goes", async () => {

@@ -93,7 +93,15 @@ the highlighted row, and Escape hides them until the next edit. As in Mail's
 field, every edit counts, the same text typed again included: the rows come
 back after Escape and open with none highlighted. Focus coming back to the
 field also opens them unhighlighted, but leaves rows hidden with Escape
-hidden. The rows offer no value the search
+hidden. In the Search view Escape closes one thing per press: open rows (or
+the @ people menu), then what is typed, keeping the cursor in the field, and
+in an empty field the field itself (`escapeClears`, a hotkey on a scope of
+the field's box with `TOKENS.soup.clearSearch`, which the clear button's
+**Clear search** tooltip shows and Command K lists). A key clears only while
+focus is in the field or on its clear button, since the scope stays active
+when focus drops to the page (Enter) or moves to the sidebar rail; Escape in
+the results never clears the query.
+Command K's **Search for** and find in a channel keep their own Escape. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
 its case or quotes (beside `from:me`, neither `from:me` nor the addresses of
@@ -291,7 +299,12 @@ answers: one-to-one DMs whose person matches first, then by how well the name
 matches (whole name, first word, start of a word, inside a word), with group
 chats after other kinds. The other matching chats fold behind an `N more chats`
 row under them, which lists them in place (Enter or a click) until the text
-changes; other name matches start `More Results`. A search narrowed to one type
+changes or `Show less` (the same row, now under the last chat, its caret turned
+up and `aria-expanded`) folds them again; ArrowLeft or H on one of the listed
+chats folds them too, leaving keyboard focus on the last best match. In Search
+H collapses whatever ArrowLeft would (a result's shown matches, the listed
+chats) before it means Remind me, which it still means where nothing is open;
+other list views keep H for tasks only. Other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be

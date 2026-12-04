@@ -83,6 +83,12 @@ export default {
   sharingBusy: 'Busy blocks',
   sharingDetails: 'Event details',
   sharingNothing: 'Nothing',
+  sharingBusyDescription:
+    "Teammates see when you're busy, and your time off without a title.",
+  sharingDetailsDescription:
+    'Teammates see your time off titles, and their agents can read your events, except private ones.',
+  sharingNothingDescription:
+    "Teammates don't see your availability or time off.",
   searchPageTitle: 'Calendar search',
   backToSearch: 'Back to search',
   searchOutsideRange: "Outside the calendar's navigable range",
@@ -258,4 +264,16 @@ export default {
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
+  tasks: 'Tasks',
+  tasksAssignedToMe: 'Assigned to me',
+  loadingTasks: 'Loading tasks',
+  noOpenTasks: 'No open tasks',
+  retryTasks: 'Couldn’t load tasks. Try again',
+  moreTasks: 'More tasks',
+  untitledTask: 'Untitled task',
+  completeTask: 'Complete {{title}}',
+  taskCompleted: '{{title}}, completed',
+  // The flag on a task's chip on its due day.
+  taskDue: 'Due',
+  taskOverdue: 'Overdue',
 };

@@ -327,8 +327,14 @@ old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
 when another split already shows that record, the split with the old id steps
-back (or closes) and that one comes up. Touch devices keep the standalone
-record pages; a Customers record URL redirects there unless it opens a linked
+back (or closes) and that one comes up. A link from before contacts had CRM
+ids names a person by email (`/app/contact/<email>`) and a company by its
+`@domain`; it opens the record under its id, on desktop and touch, so Copy link
+and Back use the id, and brings forward a split already showing it. When the
+team's CRM has no such record, or the reader has no CRM access, a toast says
+why, as for an old contact chip, and the link opens nothing (a page loaded from
+it shows the record's load error). Touch devices keep the standalone record
+pages; a Customers record URL redirects there unless it opens a linked
 item inside Customers.
 Each record opened from the details appends a breadcrumb and a history entry: a
 contact from a company's Team tab gives `Companies > <company> > <contact>`, and
@@ -351,6 +357,23 @@ or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
 covering it. Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
+
+A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
+chip follows the company pill in the header and opens the profile in a new
+tab; **Record details** has a **LinkedIn** row after **Company**, showing
+`linkedin.com/in/<name>` with **Remove LinkedIn** and **Edit LinkedIn** (on
+hover or focus on desktop, always on touch), or **Add LinkedIn** when unset.
+Edit and Add open one field with **Save**. The server stores a profile link in
+one form, `https://www.linkedin.com/in/<name>` (with or without `https://`,
+`www.` or a country subdomain), and refuses anything else, such as a company
+page or another site: the field stays open with *Enter a LinkedIn profile
+link, such as linkedin.com/in/name.* under it. Hovering a person's address
+or mention shows **Open LinkedIn** after **Open contact** when a profile is
+set, under the same rule as **Open contact**. A people merge keeps the profile
+of the person kept, else the first merged person's, and the review lists a
+differing one under **Different values**. The SDK (`contact.linkedinUrl`,
+`contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
+/crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
@@ -454,8 +477,8 @@ Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only: Stage, Owner and Revenue are
 company-only, so its **Add property** list leaves them out (a company's leaves
-out task-only properties). **Add property** attaches one, such as a Phone text
-or a LinkedIn link, and it saves, clears and survives a reload like a company
+out task-only properties). **Add property** attaches one, such as a Phone text,
+and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
 
