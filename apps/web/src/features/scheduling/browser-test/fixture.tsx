@@ -5,11 +5,14 @@ import { BookingPageFallback } from '../components/booking-page-fallback';
 import { BookingReceiptView } from '../views/booking-receipt-view';
 import { FixtureCalendars } from './calendars';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/roboto-mono';
+import '@fontsource-variable/playfair-display';
 import '../../../index.css';
 import { ViewShell } from '@app/components/view-shell';
 import { interfaceLanguageReady } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { render } from 'solid-js/web';
@@ -27,7 +30,11 @@ import {
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
 import type { ChangeStatus } from '../core/booking-change';
-import type { LinkFailure } from '../core/booking-error';
+import {
+  BookingRejectedError,
+  type LinkFailure,
+  RescheduleRefusedError,
+} from '../core/booking-error';
 import {
   type Booking,
   type BookingReceipt,
@@ -59,6 +66,7 @@ function Fixture() {
   const [lostAnswers, setLostAnswers] = createSignal(0);
   const [timesFailures, setTimesFailures] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
+  const [refuseBookings, setRefuseBookings] = createSignal(false);
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
   const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
   const receiptFailure = (): LinkFailure | undefined => {
@@ -74,6 +82,7 @@ function Fixture() {
     return undefined;
   };
   const [loseCancelAnswer, setLoseCancelAnswer] = createSignal(false);
+  const [refuseChanges, setRefuseChanges] = createSignal(false);
   const [change, setChange] = createSignal<ChangeStatus>();
   const receipts = new Map<string, BookingReceipt>();
   const [narrow, setNarrow] = createSignal(false);
@@ -130,7 +139,7 @@ function Fixture() {
     me: NO_CALENDAR
       ? {
           id: '00000000-0000-4000-8000-000000000001',
-          name: 'My calendar',
+          name: 'Alex Morgan',
           description: '',
           schedules: [],
           eventTypes: [],
@@ -456,6 +465,13 @@ function Fixture() {
         </button>
         <button
           type="button"
+          aria-pressed={refuseBookings()}
+          onClick={() => setRefuseBookings(!refuseBookings())}
+        >
+          Refuse the booking
+        </button>
+        <button
+          type="button"
           aria-pressed={pageUnavailable()}
           onClick={() => setPageUnavailable(!pageUnavailable())}
         >
@@ -488,6 +504,13 @@ function Fixture() {
           onClick={() => setLoseCancelAnswer(!loseCancelAnswer())}
         >
           Lose the cancel answer
+        </button>
+        <button
+          type="button"
+          aria-pressed={refuseChanges()}
+          onClick={() => setRefuseChanges(!refuseChanges())}
+        >
+          Refuse cancels and new times
         </button>
         <span role="status">{notice()}</span>
       </div>
@@ -571,6 +594,7 @@ function Fixture() {
                 }));
               },
               book: async (_p, eventId, r) => {
+                if (refuseBookings()) throw new BookingRejectedError();
                 const lose = () => {
                   if (!lostAnswers()) return;
                   setLostAnswers(lostAnswers() - 1);
@@ -636,6 +660,7 @@ function Fixture() {
             cancel={async () => {
               const r = receipt();
               if (!r) throw new Error('No booking to cancel');
+              if (refuseChanges()) throw new Error('Cancel refused');
               setChange(undefined);
               const booking = { ...r.booking, status: 'cancelled' as const };
               if (loseCancelAnswer()) {
@@ -653,6 +678,7 @@ function Fixture() {
             }}
             loadSlots={async (date) => sampleSlots(date)}
             reschedule={async (start) => {
+              if (refuseChanges()) throw new RescheduleRefusedError();
               const r = receipt();
               if (r) {
                 const duration =
@@ -676,6 +702,7 @@ function Fixture() {
     </div>
   );
 }
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const root = document.getElementById('root');
 // Like the app's boot, paint once the browser language's messages are in.
 await interfaceLanguageReady(1000);

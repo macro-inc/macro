@@ -164,7 +164,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/run/macrod/agent-traceparent` (root, 0644, at most 128 bytes; a failure
   never stops the environment's install), and `start-agent` exports it as
   `MACRO_SETUP_TRACEPARENT` for the first start only (it records the one used
-  in `~macro/agent/state/setup-traceparent`). It times its own steps and
+  in `~macro/agent/state/setup-traceparent`). It exports
+  `MACRO_COMPUTER_IMAGE` from `/run/macro/image` when that holds a valid
+  image name (the runtime tags its spans `computer.image`). It times its own steps and
   passes them as `MACRO_LAUNCH_TIMINGS`, which the runtime exports as
   `agent.launch.*` spans (the script has no exporter).
 - `macrod.service` loads `/var/lib/macrod/telemetry.env` (written by
@@ -243,9 +245,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (env, exit codes, last-good) is in `packages/muppet`'s docs; the unit sets
   `AGENT_WORKSPACE=/home/macro/agent/workspace`, `MUPPET_LAST_GOOD_FILE`,
   `MUPPET_RESTART_FILE`, `MUPPET_MCP_SERVERS_JSON` (computer-use-linux on the
-  agent's display), `MUPPET_BROWSER_CDP_URL`, `MUPPET_BROWSER_BUSY_DIRECTORY`, `DISPLAY`, the agent's bus,
+  agent's display), `MUPPET_BROWSER_CDP_URL`, `MUPPET_BROWSER_BUSY_DIRECTORY`,
+  `MUPPET_BROWSER_NETWORK_FILE` (root's snapshot of the browser's network,
+  read for the `browser.exit` span attribute), `DISPLAY`, the agent's bus,
   `PULSE_SERVER`, LiveKit's ffmpeg and the libstdc++ path. A call shares `:1`
-  (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`).
+  (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`); a
+  listening session (`capabilities/listening`) records the same monitor.
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),
   `MACRO_REPO_TOKEN`, `MACRO_AGENT_USER_ID` (`macro|email`) and
   `MACRO_AGENT_NAME` from the credential file (missing or invalid: exit 78),
@@ -292,7 +297,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
-  monitor a call records) and `macro-agent-browser` (Chromium with forced
+  monitor a call or a listening session records) and `macro-agent-browser` (Chromium with forced
   accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
   as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
   after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
@@ -524,7 +529,7 @@ and restores every computer from that snapshot. Contract with the host:
   The golden VM has MMDS but no `macro.identity` (404 → nothing happens; an
   unreachable MMDS fails `macro-restore`). Before resuming a restore, or
   starting a computer from its own disk, the host puts
-  `{"macro": {"identity": {"id", "time_unix_ms", "network": {"address",
+  `{"macro": {"identity": {"id", "role", "image", "time_unix_ms", "network": {"address",
   "gateway", "dns" (at least one resolver), "mac"?}}, "enrollment":
   <Enrollment>}}` and removes
   `macro.enrollment` once macrod connects.
@@ -533,7 +538,10 @@ and restores every computer from that snapshot. Contract with the host:
   host starts it after every restore and wake through its guest agent
   (`systemctl start macro-restore.service`; its exit status is the result,
   and it logs each step's milliseconds and writes them to
-  `/run/macro-restore/timings.json`). The guest cannot see a restore itself: the
+  `/run/macro-restore/timings.json`). Each run writes `identity.image` (the
+  image of the system disk the host boots, which the image's own files
+  can't know; an older host sends none) to `/run/macro/image` (0644), or
+  removes it when that is missing or malformed. The guest cannot see a restore itself: the
   6.18 vmgenid driver reseeds the kernel RNG and sends no uevent. It steps the
   clock forward to `time_unix_ms` when the guest is behind (never back).
   A wake (same `id` as last applied, `/home` mounted) stops there. Otherwise,

@@ -119,7 +119,8 @@ the same renderer code, but it skips AppKit's event timing.
   architecture, pinned under `assets.aarch64` and `assets.x86_64` in
   `cef-codecs.json` and laid out by `nix/tauri-desktop.nix`; Nix evaluation
   fails if the manifest's CEF version doesn't match the `cef` crate in
-  `Cargo.lock`. While an architecture's `sha256` is empty or missing, Nix warns
+  `Cargo.lock` (`checks/checks/python/cef_codecs_version.py` catches that on
+  the PR). While an architecture's `sha256` is empty or missing, Nix warns
   and builds it with the codec-less CDN CEF. To bump the `cef` crate, put the
   new CDN version (`cefVersion`, its `g<hash>` as `cefCommit`, the Chromium
   branch), a new `releaseTag` and each architecture's `asset` in the manifest

@@ -544,6 +544,18 @@ export const enableTimeTracking = defineFlag({
 });
 
 /**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
  * The Attio CRM import: its row in the CRM import dialog and its import
  * action. Off everywhere, dev included, until the REST reader is proved
  * against a real Attio workspace; PostHog decides. The rollout gates the

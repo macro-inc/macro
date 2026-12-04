@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
@@ -19,6 +20,7 @@ import {
 } from '@tanstack/solid-query';
 import { type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
+import { queryAccountSession } from '../auth/account-scope';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
   markCalendarCacheUnsupported,
@@ -26,6 +28,7 @@ import {
 } from './graphql/flag';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './graphql/map';
 import { fetchUncached } from './graphql/network';
+import { CALENDAR_CACHE_CHANGES } from './graphql/range';
 import {
   calendarCacheAnswered,
   recordCalendarDirectAnswer,
@@ -331,6 +334,22 @@ function cacheChangeCanShow(
   return calendarSyncSource(host).willBeCaughtUp();
 }
 
+/**
+ * The answer `queryKey` already holds when a read finds the same occurrences.
+ * Every cache commit reads each shown week again, and a poll reads it on a
+ * timer; solid-query shares no structure between answers, so a new but equal
+ * one would map every event, and rebuild every event chip, again.
+ */
+async function keepUnchangedOccurrences(
+  client: QueryClient,
+  queryKey: QueryKey,
+  read: Promise<CalendarOccurrencesData>
+): Promise<CalendarOccurrencesData> {
+  const answer = await read;
+  const held = client.getQueryData<CalendarOccurrencesData>(queryKey);
+  return held !== undefined && deepEqual(held, answer) ? held : answer;
+}
+
 // Cached callbacks close over the resolved host, range and flags only.
 function calendarOccurrencesQueryOptions(
   host: CacheHost | undefined,
@@ -366,7 +385,13 @@ function calendarOccurrencesQueryOptions(
         if (!range) {
           throw new Error('Calendar occurrence range is unavailable');
         }
-        return readOnHost(client, host, queryKey, range, signal);
+        return keepUnchangedOccurrences(
+          client,
+          queryKey,
+          withHeldPatches(() =>
+            readOnHost(client, host, queryKey, range, signal)
+          )
+        );
       },
       enabled,
       staleTime,
@@ -393,12 +418,16 @@ function calendarOccurrencesQueryOptions(
     CalendarOccurrencesQueryKey
   >({
     queryKey: keys.queryKey,
-    queryFn: ({ signal }) => {
+    queryFn: ({ client, signal, queryKey }) => {
       if (!range) {
         throw new Error('Calendar occurrence range is unavailable');
       }
 
-      return fetchDirectViewport(range, signal);
+      return keepUnchangedOccurrences(
+        client,
+        queryKey,
+        withHeldPatches(() => fetchDirectViewport(range, signal))
+      );
     },
     enabled,
     staleTime,
@@ -533,6 +562,87 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
   };
 }
 
+type OccurrencePatch = (
+  items: CalendarOccurrenceItem[]
+) => CalendarOccurrenceItem[];
+
+/**
+ * A write's optimistic patch, held over viewport answers. `releasedAt` is the
+ * read tick at which the write settled: a read that began after it reads a
+ * cache or server that holds the write.
+ */
+type HeldPatch = {
+  patch: OccurrencePatch;
+  /** A write whose answer a sign-in never hears holds nothing past it. */
+  session: number;
+  releasedAt?: number;
+};
+
+const heldPatches = new Set<HeldPatch>();
+/** The read ticks at which the viewport reads still out began. */
+const readsOut = new Set<{ startedAt: number }>();
+let readTick = 0;
+
+function pruneReleasedPatches() {
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const read of readsOut) oldest = Math.min(oldest, read.startedAt);
+  for (const held of heldPatches) {
+    if (
+      held.session !== queryAccountSession() ||
+      (held.releasedAt !== undefined && held.releasedAt <= oldest)
+    )
+      heldPatches.delete(held);
+  }
+}
+
+/**
+ * Keeps a write's optimistic patch on every viewport answer until the write
+ * settles, and on answers to reads that were out by then. A write reaches the
+ * cache only after its own lookups, which queue behind viewport reads, so a
+ * read a cache change starts meanwhile answers without it and would put back
+ * what the patch removed. `drop` takes the patch off every later answer, for
+ * a write that failed.
+ */
+export function holdOccurrencePatch(
+  patch: OccurrencePatch,
+  session = queryAccountSession()
+) {
+  const held: HeldPatch = { patch, session };
+  heldPatches.add(held);
+  return {
+    release: () => {
+      if (!heldPatches.has(held) || held.releasedAt !== undefined) return;
+      readTick += 1;
+      held.releasedAt = readTick;
+      pruneReleasedPatches();
+    },
+    drop: () => {
+      heldPatches.delete(held);
+    },
+  };
+}
+
+/** A viewport read's answer with the held patches it could not see applied. */
+async function withHeldPatches(
+  read: () => Promise<CalendarOccurrencesData>
+): Promise<CalendarOccurrencesData> {
+  const out = { startedAt: readTick };
+  readsOut.add(out);
+  try {
+    const data = await read();
+    let items = data.items;
+    for (const held of heldPatches) {
+      if (held.session !== queryAccountSession()) continue;
+      if (held.releasedAt === undefined || held.releasedAt > out.startedAt)
+        items = held.patch(items);
+    }
+    return items === data.items ? data : { ...data, items };
+  } finally {
+    readsOut.delete(out);
+    pruneReleasedPatches();
+  }
+}
+
 /**
  * Reads a seeded key a viewport already shows. Its options changed without
  * changing its key, so TanStack starts no read for the copy; the read waits a
@@ -626,8 +736,11 @@ export function useCalendarOccurrencesQuery(
     const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, (refreshAgain) =>
-        refreshViewport(activeQueryClient, host, queryKey, refreshAgain)
+      subscribeToVisibleCacheChanges(
+        host,
+        (refreshAgain) =>
+          refreshViewport(activeQueryClient, host, queryKey, refreshAgain),
+        CALENDAR_CACHE_CHANGES
       )
     );
   });
@@ -737,4 +850,14 @@ export async function syncCalendarOccurrences() {
       })
     );
   });
+}
+
+/** Whether a mounted view reads occurrences, so calendar events are on screen. */
+export function calendarOccurrencesObserved(): boolean {
+  return (
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: calendarKeys.occurrences._def, type: 'active' })
+      .length > 0
+  );
 }

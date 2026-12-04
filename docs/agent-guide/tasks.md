@@ -70,6 +70,11 @@ The Tasks dock button stays selected while browsing projects. The project list's
 floating **Project** action opens the initiative composer, not the Drive folder
 dialog. Search and filters sit on the right of the header, with navigation on the
 left; the Search projects hotkey focuses the same expandable field.
+On desktop, Enter on a focused button beside the project rows (the header's
+Sort, Group, Filter, layout and Search buttons, the selection toolbar's
+**Clear**) or on **Load more projects** does what a click does instead of
+opening the highlighted project, and the arrow keys bring the keyboard back
+into the list (the list controller's `element` option).
 The filter button
 opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.
@@ -483,10 +488,20 @@ start's day is held at the end of that day. Times follow the calendar's
 list cells, board cards and project rows write times compactly, as calendar
 events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → Nov
 28`); a range with one timed date reads the other as a day (`Nov 20 → Nov 30,
-3pm`). A due date with a time is overdue from that moment. A date without a time
-is read and written exactly as before. Agents set a time with `date_has_time` on
-SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
-true })` or `setProperty` with `has_time: true`.
+3pm`). A due date with a time is overdue from that moment. Agents set a time
+with `date_has_time` on SetEntityProperty; the SDK with `tasks.create({ dueDate,
+startDate, withTimes: true })` or `setProperty` with `has_time: true`.
+
+A date without a time held at 00:00 UTC names that date for every viewer.
+SetEntityProperty asks agents for midnight in the user's zone, and the SDK
+sends `tasks.create({ dueDate: '2026-12-05' })` as `2026-12-05T00:00:00Z`.
+With `enable-whole-day-dates` (on in dev and on a local stack), the server
+applies the rule for the acting user and the task's owner: SetEntityProperty
+stores a whole day at 00:00 UTC of the date as written, a Notion import stores
+a bare date that way, applying a project template writes the project's and its
+starter tasks' dates that way, and **Task is due** fires at 9:00 on that date. Without
+the flag, whole days are read and written as before. Verify across zones with
+`Emulation.setTimezoneOverride`.
 
 Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
@@ -559,7 +574,8 @@ switch away from one drops it without a toast; starting on another task stops
 and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
-timer is discarded so the entry stays the one record). A timer past eight
+timer is discarded so the entry stays the one record). Edit and Undo close
+their toast before they act, so it never covers the entry dialog or sheet. On a phone the Time sheet closes when its Start timer or Stop and log is pressed, as the title menu does, so the toast that follows takes the first tap. A timer past eight
 hours is refused on stop, and on a start that would stop it: the dialog sets
 when you stopped, logs all of it (up to 24 hours) or discards it, and a start
 then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
@@ -591,6 +607,37 @@ and a view-only teammate (a task shared with the team at view level, its edit
 link turned off): log each accepted form, a one-tap length and a custom entry
 on another day; edit and delete one's own; the teammate sees entries and no
 input; a log made offline lands once after reconnecting.
+
+### Planned time
+
+With `enable-calendar-tasks`, `enable-task-start-date` and `enable-time-tracking`
+(all read by `useCalendarSessionsFlag`, as the calendar's blocks are; the server
+refuses planning writes without time tracking), a person plans when they will work on a task: sessions of their own, each a start and an end
+(`features/time-tracking`, over the shared planned-session queries and writes in
+`queries/planned-sessions.ts` and `primitives/create-planned-sessions.ts`). **B**
+on one task focused in a list, an open task, or a row of the calendar's Tasks
+section opens **Plan time** (`openPlanTime`, `views/plan-time-dialog.tsx`), a
+one-line command menu like email's Remind me: `tue 2pm 1h`, `fri 10am 90m` or
+`tue 2-4pm` is read by the natural_time reader (`core/plan-phrase.ts`); a time
+without a length plans one hour (marked "default length"), a guessed AM/PM
+offers both readings, and a day alone (`tue`), a length alone (`30m`), a passed
+span, more than 24 hours or more than a year ahead each say why instead. B does
+nothing in a text field. The desktop Time popover's field reads **Log or plan
+time…**: a length logs as before, anything else is read the same way and offers
+**Plan …** rows (Enter takes the first). The viewer's planned sessions on the
+task list above the logged entries, by day and earliest first, each with a ⋯
+menu (**Log it** once it has started, for whoever can edit the task, and
+**Remove**). The pill reads `1h 40m · Fri
+10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
+with only plans, and stays exactly `Time` with neither. On touch the Time sheet
+adds a **Plan time…** row that opens a page in place (Back, the typed line and
+its readings, Day, Start and Length fields, which show what the line reads as
+until one is changed by hand, Cancel and Plan); planned rows have the same ⋯
+menu and swipe left to remove and right to log. A server that cannot answer the
+planned-session read leaves the pill and panel as they are without plans; a
+refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
+with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
+With the flag off nothing about plans shows and no planned-session query runs.
 
 ### Time on a project
 
@@ -731,9 +778,12 @@ a bar starts at the task's Start Date, or at Created at for a task without one,
 and a task whose dates have times draws at those times, with the hours zoom
 available. Bars without a due date fade to transparent at the right edge.
 The fade affects only the bar fill; labels remain visible.
-Their displayed tail is a visual placeholder, not a saved deadline. Invalid or
-missing start dates and due dates before creation are identified rather than
-silently displayed as valid intervals.
+Their displayed tail is a visual placeholder, not a saved deadline. A task or
+project without a Start Date that was due before it was created (before the day
+it was created, for a due date without a time) starts at its due date, as if
+created then: a one-day bar on that day, or, with start dates on, a short mark
+at a due date's time, with no hint. Invalid dates, and a Start Date after the
+due date, are identified rather than silently displayed as valid intervals.
 The calendar fills the available pane width and height, including empty space
 below loaded rows. Zooming, pane resizing, and loading earlier items preserve the
 visible calendar position. On first load, the chart centers on today after its
@@ -820,10 +870,11 @@ groups does not shift its dates. With the flag on, a bar with a due date can be
 dragged across to move both dates, or by either edge to move one; a drag that
 starts mostly up or down still moves it to another group. Only the ends that
 moved are saved, the due date first when the new start passes the saved one. A
-task without a Start Date gains one only when its start edge moves. Whole days
-move by days; a bar with times moves by the zoom's step (days at week and month
-zoom), keeping each end's time of day, and an end saved without a time stays a
-whole day.
+task or project without a Start Date gains one only when its start edge moves,
+or, for a bar drawn from its due date, when its due date moves, so its start
+stays where it was drawn. Whole days move by days; a bar with times moves by
+the zoom's step (days at week and month zoom), keeping each end's time of day,
+and an end saved without a time stays a whole day.
 
 When grouped by Status, Priority, Assignee, or Project, drag a task's list item or
 bar into another visible group to change that property. Projects support Status,
@@ -1476,7 +1527,8 @@ filters and search, not the selected built-in scope; scope-only empty views do n
 show a no-op Clear Filters action.
 
 On desktop, **Project layout** offers **List** and **Gantt**. Gantt shows one
-bar per visible project from Created at to Due date, using the same search,
+bar per visible project from Created at to Due date, or from its due date when
+that came first, as task Gantt does, using the same search,
 filters, sort, grouping, and pagination as the project list. Click a project
 label or bar to open its overview. Right-click either for its project list menu.
 The same timeline settings apply as in task Gantt, and with the start-date flag

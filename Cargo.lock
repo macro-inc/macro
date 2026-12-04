@@ -467,6 +467,7 @@ dependencies = [
  "macro_uuid",
  "mcp_toolset",
  "model_owner",
+ "nom 8.0.0",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rmcp",
@@ -754,6 +755,7 @@ dependencies = [
  "import_asana",
  "import_attio",
  "import_clickup",
+ "import_drive",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -963,6 +965,7 @@ dependencies = [
  "chrono",
  "clap",
  "computer_wake_client",
+ "email_utils",
  "email_validator",
  "feature_flags",
  "hex",
@@ -1134,6 +1137,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "schemars 1.2.1",
+ "secret_masking",
  "serde",
  "serde_json",
  "share_permission_db_utils",
@@ -1369,6 +1373,7 @@ dependencies = [
  "activity",
  "agent",
  "agent_code_mode",
+ "agent_correlation",
  "agent_session",
  "ai_billing",
  "ai_toolset",
@@ -1420,6 +1425,7 @@ dependencies = [
  "import_asana",
  "import_attio",
  "import_clickup",
+ "import_drive",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -4396,6 +4402,7 @@ dependencies = [
  "models_pagination",
  "models_permissions",
  "notification",
+ "opentelemetry",
  "pgvector",
  "rate_limit",
  "rootcause",
@@ -4409,6 +4416,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tracing",
  "urlencoding",
@@ -4969,6 +4977,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
+ "secret_masking",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7608,6 +7617,11 @@ dependencies = [
  "aws-sdk-lambda",
  "aws-sdk-sqs",
  "aws_lambda_events",
+ "bots",
+ "cfb",
+ "documents",
+ "entity_registry",
+ "entity_registry_db_utils",
  "futures",
  "lambda_client",
  "lambda_runtime",
@@ -11758,9 +11772,11 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "dateparser",
+ "documents",
  "feature_flags",
  "futures",
  "import_attio",
+ "import_drive",
  "import_hubspot",
  "import_notion",
  "import_tracker",
@@ -11769,10 +11785,12 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "model-entity",
+ "model_file_type",
  "model_user",
  "models_databases",
  "models_properties",
  "properties",
+ "pulldown-cmark",
  "regex",
  "rootcause",
  "schemars 1.2.1",
@@ -11787,6 +11805,7 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
+ "unicode-segmentation",
  "url",
  "utoipa",
  "uuid",
@@ -11848,6 +11867,26 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_drive"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 
@@ -11944,6 +11983,7 @@ dependencies = [
  "futures",
  "http 1.4.0",
  "macro_user_id",
+ "rand 0.9.4",
  "rootcause",
  "serde",
  "serde_json",
@@ -16217,6 +16257,7 @@ dependencies = [
  "agent_wake",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags",
  "futures",
@@ -17227,6 +17268,7 @@ dependencies = [
  "document_sub_type",
  "entity_access",
  "entity_access_db_utils",
+ "feature_flags",
  "futures",
  "macro_authorization",
  "macro_db_migrator",
@@ -17459,6 +17501,17 @@ name = "psl-types"
 version = "2.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.11.1",
+ "memchr",
+ "unicase",
+]
 
 [[package]]
 name = "pxfm"
@@ -18456,6 +18509,7 @@ name = "routine_program"
 version = "0.1.0"
 dependencies = [
  "bots",
+ "model-entity",
  "nom 8.0.0",
  "serde",
  "serde_json",
@@ -19338,6 +19392,21 @@ checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
 dependencies = [
  "serde",
  "zeroize",
+]
+
+[[package]]
+name = "secret_masking"
+version = "0.1.0"
+dependencies = [
+ "lazy-regex",
+ "proptest",
+ "regex",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -21854,6 +21923,7 @@ dependencies = [
  "chrono",
  "clap",
  "feature_flags",
+ "hosted_runtimes",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
@@ -21866,6 +21936,7 @@ dependencies = [
  "team_agents",
  "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]
@@ -22097,6 +22168,7 @@ dependencies = [
  "entity_access",
  "feature_flags",
  "http-body-util",
+ "kafka_util",
  "macro_authorization",
  "macro_db_migrator",
  "macro_event_broker",
@@ -22105,6 +22177,9 @@ dependencies = [
  "model-entity",
  "model-error-response",
  "model_user",
+ "models_properties",
+ "properties",
+ "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -25037,6 +25112,7 @@ dependencies = [
  "phf_shared 0.10.0",
  "phf_shared 0.11.3",
  "phf_shared 0.13.1",
+ "ppv-lite86",
  "prettyplease",
  "proc-macro2",
  "prost 0.12.6",

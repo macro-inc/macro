@@ -2838,9 +2838,11 @@ export type CallRecord = {
     recordingEnabled: boolean;
     /**
      * The recorded stretches of a call whose owner stopped and resumed its
-     * recording, in order, each with its own file; what was said between
-     * them was not recorded. Empty for a call never stopped: its one
-     * recording is `recording_url`, which is also part 0's file.
+     * recording, or of a scheduled meeting that emptied and was rejoined
+     * before its end (one or more per session), in order, each with its own
+     * file; what was said between them was not recorded. Empty for a call
+     * never stopped or resumed: its one recording is `recording_url`, which
+     * is also part 0's file.
      */
     recordingParts: Array<CallRecordingPart>;
     /**
@@ -3038,8 +3040,9 @@ export type CallRecordTranscriptSegment = {
 
 /**
  * One recorded stretch of a call whose owner stopped and resumed its
- * recording: from the call's start or a resume, until a stop or the call's
- * end. Each part has its own file.
+ * recording, or of a scheduled meeting rejoined before its end: from the
+ * call's start, a resume or a later session's start, until a stop or the
+ * session's end. Each part has its own file.
  */
 export type CallRecordingPart = {
     /**
@@ -6857,11 +6860,11 @@ export type CrmStageInput = {
 };
 
 /**
- * One stage of the team's custom pipeline.
+ * One of the team's default stages.
  */
 export type CrmStageResponse = {
     /**
-     * Property option id companies carry as their stage value.
+     * Stable id, kept through renames and moves.
      */
     id: string;
     /**
@@ -6871,13 +6874,13 @@ export type CrmStageResponse = {
 };
 
 /**
- * The team's custom stage set.
+ * The stages the team's new pipelines start with.
  */
 export type CrmStagesResponse = {
     /**
-     * Team-scoped stage definition id.
+     * Whether the team chose its own; otherwise these are Macro's.
      */
-    definition_id: string;
+    customized: boolean;
     /**
      * Stages in pipeline order.
      */
@@ -15595,6 +15598,12 @@ export type MergedRecord = {
      */
     id: string;
     /**
+     * What the review calls it when another record in the merge shares its
+     * name: the name and, in parentheses, what tells it apart. Absent when
+     * the name is enough.
+     */
+    label?: string | null;
+    /**
      * Display name, as listings show it.
      */
     name: string;
@@ -20208,7 +20217,7 @@ export type ReorderSavedViewDefinitionsRequest = {
 export type RepeatUntil = 'untilNextClick' | 'untilEndOfSlide';
 
 /**
- * Request body for `PUT /crm/stages`: the whole stage set in order.
+ * Request body for `PUT /crm/stages`: the whole list in order.
  */
 export type ReplaceCrmStagesRequest = {
     /**
@@ -20692,6 +20701,11 @@ export type RunningTimer = {
      * The timer's id, kept by the entry it becomes.
      */
     id: string;
+    /**
+     * The caller's planned session it was started from, while that session
+     * exists; stopping the timer replaces the session with the entry.
+     */
+    plannedSessionId?: string | null;
     /**
      * When it started, by the server's clock.
      */
@@ -24242,6 +24256,11 @@ export type StartTimerRequest = {
      */
     id?: string | null;
     /**
+     * The caller's planned session on the task to work from; the entry the
+     * timer saves replaces it.
+     */
+    plannedSessionId?: string | null;
+    /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
     startedAt?: string | null;
@@ -24260,6 +24279,11 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
+    /**
+     * The planned session that saved entry replaced, when the previous timer
+     * was started from one.
+     */
+    stoppedReplacedSessionId?: string | null;
     /**
      * The timer now running.
      */
@@ -24358,6 +24382,12 @@ export type StopTimerRequest = {
  */
 export type StoppedTimer = {
     logged?: null | LoggedTime;
+    /**
+     * The planned session the entry replaced, when the timer was started
+     * from one. A stop sent again after the first saved the entry leaves it
+     * out.
+     */
+    replacedSessionId?: string | null;
 };
 
 /**
@@ -25214,6 +25244,11 @@ export type TeamOutOfOfficeItem = {
      * Macro user id of the teammate who is out.
      */
     ownerId: string;
+    /**
+     * RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+     * series this occurrence belongs to, empty for a one-off absence.
+     */
+    recurrenceLines?: Array<string>;
     /**
      * Occurrence time span.
      */
@@ -29319,9 +29354,10 @@ export type GetCallRecordingData = {
     };
     query?: {
         /**
-         * The part of a recording its owner stopped and resumed
-         * (`recordingParts[].index`); the first part when left out, which is a
-         * call's only recording when it was never stopped.
+         * The part of a recording its owner stopped and resumed, or of a
+         * scheduled meeting rejoined before its end (`recordingParts[].index`);
+         * the first part when left out, which is a call's only recording when
+         * it was never stopped or resumed.
          */
         part?: number;
     };
@@ -32814,6 +32850,27 @@ export type ResetCrmTeamStagesResponses = {
 };
 
 export type ResetCrmTeamStagesResponse = ResetCrmTeamStagesResponses[keyof ResetCrmTeamStagesResponses];
+
+export type GetCrmTeamStagesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/stages';
+};
+
+export type GetCrmTeamStagesErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCrmTeamStagesError = GetCrmTeamStagesErrors[keyof GetCrmTeamStagesErrors];
+
+export type GetCrmTeamStagesResponses = {
+    200: CrmStagesResponse;
+};
+
+export type GetCrmTeamStagesResponse = GetCrmTeamStagesResponses[keyof GetCrmTeamStagesResponses];
 
 export type PutCrmTeamStagesData = {
     body: ReplaceCrmStagesRequest;

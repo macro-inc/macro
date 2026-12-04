@@ -5,6 +5,7 @@ import {
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { authKeys } from '@queries/auth/keys';
@@ -13,6 +14,7 @@ import {
   useCalendarOccurrencesQuery,
 } from '@queries/calendar/occurrences';
 import { handleRefreshCalendar } from '@queries/calendar/sync';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { queryReadyGate } from '@queries/gate';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -27,7 +29,10 @@ import {
 import { useCalendarSources } from '../hooks/use-calendar-sources';
 import { type CalendarEvent, mapCalendarOccurrence } from '../types';
 import { consumeSuppressedCalendarDateSelection } from '../utils/open-event-outside-press';
+import type { PlanTaskSlot } from '../views/composer/ComposerTaskTab';
 import { VIEWER_ID } from './stubs/user-context';
+
+type PlannedTask = { taskId: string; start: string; end: string };
 
 declare global {
   interface Window {
@@ -35,6 +40,8 @@ declare global {
       /** Hands the app a `refresh_calendar` frame, as its socket does. */
       refreshCalendar: (payload: unknown) => void;
     };
+    /** What a new event's Task tab planned. */
+    plannedTasks?: PlannedTask[];
   }
 }
 window.calendarFixture = { refreshCalendar: handleRefreshCalendar };
@@ -54,7 +61,37 @@ const WEEK = createCalendarOccurrenceQueryRange(
 // `?grid` puts that week beside the composer as a selectable grid: a
 // selection the dismissing press armed is dropped, and any other replaces the
 // open draft with a new event there, as a selection on the calendar page does.
-const showGrid = new URLSearchParams(location.search).has('grid');
+const params = new URLSearchParams(location.search);
+const showGrid = params.has('grid');
+
+// `?plan` gives a new event's popover its Task tab, recording what it plans;
+// `?plan=refuse` refuses every plan, as the server does without edit access,
+// `?plan=too-long` refuses every slot before it is sent, and `?plan=hold`
+// never answers.
+const planMode = params.get('plan');
+const planTask: PlanTaskSlot | undefined =
+  planMode === null
+    ? undefined
+    : {
+        plan: (taskId, slot) => {
+          if (planMode === 'hold') return new Promise(() => {});
+          if (planMode === 'refuse')
+            return Promise.resolve(
+              'You need edit access to plan time on this task'
+            );
+          window.plannedTasks = [
+            ...(window.plannedTasks ?? []),
+            {
+              taskId,
+              start: slot.start.toISOString(),
+              end: slot.end.toISOString(),
+            },
+          ];
+          return Promise.resolve(undefined);
+        },
+        refusal: () =>
+          planMode === 'too-long' ? 'A session is at most 24 hours' : undefined,
+      };
 
 type Draft = {
   event?: CalendarEvent;
@@ -81,6 +118,7 @@ function Fixture() {
   const [editing, setEditing] = createSignal<Draft>();
   const [created, setCreated] = createSignal<string[]>([]);
   const [saved, setSaved] = createSignal(0);
+  const [dirty, setDirty] = createSignal(false);
   // The split's panel, reduced to what a composer asks of it: closing, and
   // on touch the sheet's pinned chrome.
   const [drawerHeader, setDrawerHeader] = createSignal<HTMLElement>();
@@ -109,18 +147,25 @@ function Fixture() {
             Saved {saved()}
           </p>
         </Show>
+        <Show when={dirty()}>
+          <p role="status" aria-label="Draft" class="text-sm text-ink-muted">
+            Unsaved
+          </p>
+        </Show>
       </section>
       <Show when={editing()} keyed>
         {(draft) => (
           <section
             aria-label="Event composer"
-            class="portal-scope relative w-120 max-w-full rounded-xl bg-surface"
+            class="portal-scope relative flex w-120 max-w-full flex-col self-start rounded-xl bg-surface"
           >
             <div ref={setDrawerHeader} />
             <SplitPanelContext.Provider value={panel}>
               <EventComposerSplit
                 event={draft.event}
                 initialValues={draft.initialValues}
+                planTask={planTask}
+                onDirtyChange={setDirty}
                 onSaveSuccess={() => setSaved((count) => count + 1)}
               />
             </SplitPanelContext.Provider>
@@ -172,7 +217,10 @@ if (root)
   render(
     () => (
       <QueryClientProvider client={queryClient}>
-        <Fixture />
+        {/* The guest picker reads the app's channel directory. */}
+        <ChannelDirectoryProvider directory={staticChannelDirectory(() => [])}>
+          <Fixture />
+        </ChannelDirectoryProvider>
       </QueryClientProvider>
     ),
     root
