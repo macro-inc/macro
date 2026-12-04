@@ -1,0 +1,139 @@
+import type { RefreshesResponse } from '@service-storage/generated/schemas/refreshesResponse';
+import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
+import { render, screen } from '@solidjs/testing-library';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ArtifactAccessTab } from './access-tab';
+
+const mocks = vi.hoisted(() => ({
+  reads: undefined as SharedReadsResponse | undefined,
+  refreshes: undefined as RefreshesResponse | undefined,
+}));
+
+const settled = (data: () => unknown) => ({
+  get isSuccess() {
+    return data() !== undefined;
+  },
+  get data() {
+    return data();
+  },
+});
+
+vi.mock('../queries/shared-reads', () => ({
+  useSharedReads: () => settled(() => mocks.reads),
+  useSharedReadActions: () => ({
+    refresh: { isPending: false, mutateAsync: async () => undefined },
+    revoke: { isPending: false, mutateAsync: async () => undefined },
+  }),
+  sharesData: () => false,
+}));
+vi.mock('../queries/refresh', () => ({
+  useRefreshes: () => settled(() => mocks.refreshes),
+  useRefreshActions: () => ({
+    revoke: { isPending: false, mutateAsync: async () => undefined },
+  }),
+}));
+vi.mock('../queries/artifact', () => ({
+  useArtifact: () => ({ isSuccess: false }),
+}));
+vi.mock('../queries/consent', () => ({
+  useViewerConsent: () => ({
+    granted: () => true,
+    allow: async () => undefined,
+    withdraw: async () => undefined,
+  }),
+}));
+vi.mock('./approve-refresh-dialog', () => ({ openApproveRefresh: vi.fn() }));
+vi.mock('./approve-shared-read-dialog', () => ({
+  openApproveSharedRead: vi.fn(),
+}));
+
+const DOCUMENT = '0190f5a0-0000-7000-8000-000000000001';
+const OWNER = { userId: 'macro|owner@example.com', name: 'Ada' };
+
+function waiting(callerIsOwner: boolean) {
+  mocks.reads = {
+    audience: 3,
+    callerIsOwner,
+    owner: OWNER,
+    reads: [{ name: 'issues', status: 'waiting' }],
+  } satisfies SharedReadsResponse;
+  mocks.refreshes = {
+    callerIsOwner,
+    owner: OWNER,
+    refreshes: [
+      {
+        name: 'feed',
+        status: 'waiting',
+        declared: { routineId: 'routine-1', gapSeconds: 300 },
+      },
+    ],
+  } satisfies RefreshesResponse;
+}
+
+describe('ArtifactAccessTab', () => {
+  beforeEach(() => {
+    mocks.reads = undefined;
+    mocks.refreshes = undefined;
+  });
+
+  it('tells the owner what a waiting read and refresh would do', () => {
+    waiting(true);
+    render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
+
+    expect(screen.getByText('Data this page shares')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Not shared yet. The page asks to show rows from one of your databases.'
+      )
+    ).toBeTruthy();
+    expect(screen.getByText('Routines this page runs')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Not running yet. The page asks to run one of your routines, at most every 5 minutes.'
+      )
+    ).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Approve' })).toHaveLength(2);
+  });
+
+  it('names the owner for everyone else, who has nothing to approve', () => {
+    waiting(false);
+    render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
+
+    expect(
+      screen.getByText(
+        'Not shared yet. The page asks Ada to show rows from one of their databases.'
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Not running yet. The page asks to run one of Ada’s routines, at most every 5 minutes.'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+
+  it('says which routine an approved refresh runs and when', () => {
+    waiting(true);
+    mocks.refreshes = {
+      callerIsOwner: true,
+      owner: OWNER,
+      refreshes: [
+        {
+          name: 'feed',
+          status: 'approved',
+          routineName: 'Fetch issues',
+          approved: { routineId: 'routine-1', gapSeconds: 60 },
+          declared: { routineId: 'routine-1', gapSeconds: 60 },
+        },
+      ],
+    } satisfies RefreshesResponse;
+    render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
+
+    expect(
+      screen.getByText(
+        'Runs Fetch issues when the page opens · at most every minute'
+      )
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Revoke' })).toBeTruthy();
+  });
+});

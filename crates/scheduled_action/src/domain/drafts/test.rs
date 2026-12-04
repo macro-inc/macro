@@ -1022,10 +1022,10 @@ async fn with_no_app_connected_every_app_it_needs_is_missing() {
     assert!(prompt.contains("connected these:\n\nNone."), "{prompt}");
 }
 
-/// Apps reach only an Ask AI step: a routine of code steps alone holds
-/// none, whatever its check named.
+/// Code steps reach the apps a routine lists too: a routine of code steps
+/// alone keeps the connected app it requires, and names the one it needs.
 #[tokio::test]
-async fn a_routine_draft_of_code_steps_alone_holds_no_apps() {
+async fn a_routine_draft_of_code_steps_alone_holds_its_apps() {
     let rows = Arc::new(Rows::default());
     let mut sessions = Sessions::new(
         &rows,
@@ -1047,7 +1047,8 @@ async fn a_routine_draft_of_code_steps_alone_holds_no_apps() {
 
     let drafted = drafted_routine(draft(&drafts, routine(BUG_REPORTS)).await);
 
-    assert!(drafted.apps.is_empty() && drafted.missing_apps.is_empty());
+    assert_eq!(drafted.apps, vec![app("linear", "Linear")]);
+    assert_eq!(drafted.missing_apps, vec![app("github", "GitHub")]);
 }
 
 /// Connections that can't be read still draft, without apps in the prompt.

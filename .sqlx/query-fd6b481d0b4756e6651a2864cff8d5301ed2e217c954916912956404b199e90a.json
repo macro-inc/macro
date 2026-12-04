@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifact_grants\n            SET revoked_at = $2, revoked_reason = $3\n            WHERE id = $1 AND revoked_at IS NULL AND kind = 'routine'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fd6b481d0b4756e6651a2864cff8d5301ed2e217c954916912956404b199e90a"
+}

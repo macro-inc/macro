@@ -1,10 +1,12 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { queryClient } from '@queries/client';
 import { sharePermissionsQueryOptions } from '@queries/share/share-permissions';
 import { useQuery } from '@tanstack/solid-query';
 import {
   Button,
+  cn,
   Dialog,
   type ManagedDialogProps,
   openDialog,
@@ -62,6 +64,7 @@ function ApproveSharedReadDialog(
   const frozen = () => choice() ?? linkIsPublic();
   /** Why approving failed: the answer is too large, or anything else. */
   const [failed, setFailed] = createSignal<false | 'tooLarge' | 'other'>(false);
+  const [rowsOpen, setRowsOpen] = createSignal(false);
 
   const answer = (): Answer =>
     preview.isSuccess ? (preview.data.result as Answer) : {};
@@ -113,41 +116,70 @@ function ApproveSharedReadDialog(
                       count: data().rowCount,
                     })}
                   </p>
-                  <div class="overflow-x-auto rounded-md border border-edge-muted">
-                    <table class="w-full text-xs">
-                      <thead>
-                        <tr>
-                          <For each={answer().columns ?? []}>
-                            {(column) => (
-                              <th class="px-2 py-1 text-left font-medium text-ink-muted">
-                                {column.name}
-                              </th>
-                            )}
-                          </For>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For each={shownRows()}>
-                          {(row) => (
-                            <tr class="border-t border-edge-muted">
-                              <For each={row}>
-                                {(cell) => (
-                                  <td class="px-2 py-1">{cellText(cell)}</td>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="self-start"
+                    aria-expanded={rowsOpen()}
+                    aria-controls="shared-read-preview-rows"
+                    onClick={() => setRowsOpen((open) => !open)}
+                  >
+                    {t('artifactAccess.previewToggle')}
+                    <CaretDownIcon
+                      class={cn(
+                        'size-4 transition-transform',
+                        rowsOpen() && 'rotate-180'
+                      )}
+                    />
+                  </Button>
+                  <Show when={rowsOpen()}>
+                    <div
+                      id="shared-read-preview-rows"
+                      class="flex flex-col gap-2"
+                    >
+                      <div class="max-h-64 overflow-auto rounded-md border border-edge-muted">
+                        <table class="text-xs">
+                          <thead class="sticky top-0 bg-dialog">
+                            <tr>
+                              <For each={answer().columns ?? []}>
+                                {(column) => (
+                                  <th class="px-2 py-1 text-left font-medium text-ink-muted">
+                                    <div class="max-w-48 truncate">
+                                      {column.name}
+                                    </div>
+                                  </th>
                                 )}
                               </For>
                             </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
-                  <Show when={data().rowCount > PREVIEW_ROWS}>
-                    <p class="text-xs text-ink-muted">
-                      {t('artifactAccess.previewTruncated', {
-                        shown: PREVIEW_ROWS,
-                        count: data().rowCount,
-                      })}
-                    </p>
+                          </thead>
+                          <tbody>
+                            <For each={shownRows()}>
+                              {(row) => (
+                                <tr class="border-t border-edge-muted">
+                                  <For each={row}>
+                                    {(cell) => (
+                                      <td class="px-2 py-1">
+                                        <div class="max-w-48 truncate">
+                                          {cellText(cell)}
+                                        </div>
+                                      </td>
+                                    )}
+                                  </For>
+                                </tr>
+                              )}
+                            </For>
+                          </tbody>
+                        </table>
+                      </div>
+                      <Show when={data().rowCount > PREVIEW_ROWS}>
+                        <p class="text-xs text-ink-muted">
+                          {t('artifactAccess.previewTruncated', {
+                            shown: PREVIEW_ROWS,
+                            count: data().rowCount,
+                          })}
+                        </p>
+                      </Show>
+                    </div>
                   </Show>
                   <div
                     role="radiogroup"

@@ -86,6 +86,22 @@ async fn shutdown_interrupts_consumer_restart_backoff() {
     .unwrap();
 }
 
+/// No routines: shutdown never reads one.
+struct NoRoutines;
+
+#[async_trait::async_trait]
+impl agent_code_mode::domain::connected_apps::routine::RoutineRuns for NoRoutines {
+    async fn routine(
+        &self,
+        _: macro_uuid::Uuid,
+    ) -> Result<
+        Option<agent_code_mode::domain::connected_apps::routine::DeclaringRoutine>,
+        agent_code_mode::domain::CodeModeError,
+    > {
+        Ok(None)
+    }
+}
+
 #[tokio::test]
 async fn shutdown_drains_executions() {
     let lifecycle = ServiceLifecycle::default();
@@ -99,6 +115,7 @@ async fn shutdown_drains_executions() {
     let executions = lifecycle.executions.clone();
     SchedulingRuntime {
         router: Router::new(),
+        routine_runs: Arc::new(NoRoutines),
         lifecycle,
     }
     .shutdown()
@@ -117,6 +134,7 @@ async fn one_deadline_bounds_stalled_background_work() {
     let started = tokio::time::Instant::now();
     SchedulingRuntime {
         router: Router::new(),
+        routine_runs: Arc::new(NoRoutines),
         lifecycle,
     }
     .shutdown()

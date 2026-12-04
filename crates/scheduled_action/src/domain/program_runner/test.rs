@@ -26,6 +26,9 @@ pub(crate) struct Agents {
     pub contexts: Mutex<Vec<Option<TriggerContext>>>,
     pub cancelled: Mutex<usize>,
     pub fail_run: bool,
+    /// The apps each run starting with code checked, and whether they are connected.
+    pub required: Mutex<Vec<Vec<AgentMcpServer>>>,
+    pub apps_disconnected: bool,
 }
 
 impl RoutineAgents for Agents {
@@ -45,6 +48,20 @@ impl RoutineAgents for Agents {
             resource_type: ExecutionResourceType::Agent,
             id: handle.session_id.to_string(),
         });
+        Ok(())
+    }
+
+    async fn require_apps(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        apps: &[AgentMcpServer],
+    ) -> Result<()> {
+        self.required.lock().unwrap().push(apps.to_vec());
+        if self.apps_disconnected {
+            return Err(
+                agent_session::domain::routines::RoutineSessionError::AppNotConnected.into(),
+            );
+        }
         Ok(())
     }
 
@@ -828,6 +845,79 @@ async fn code_steps_act_as_the_agent_unless_the_routine_operates_as_its_owner() 
         assert_eq!(Some(runs[0].routine_id), action.id);
         assert_eq!(handle.run.unwrap().code_acts_as, Some(identity));
     }
+}
+
+/// A routine that starts with code checks before each run that its apps are
+/// still connected, as preparing an Ask AI step does, and a disconnected app
+/// fails the run with the same refusal.
+#[tokio::test]
+async fn a_run_starting_with_code_checks_its_apps_are_connected_before_it_starts() {
+    let stripe = AgentMcpServer {
+        app_slug: "stripe".into(),
+        server_name: "Stripe".into(),
+    };
+    let task = json!({
+        "steps": [code_step("feed", "Feed it")],
+        "mcp_servers": [{ "app_slug": "stripe", "server_name": "Stripe" }],
+    });
+
+    let fixture = Fixture::new(Agents::default());
+    fixture
+        .runner
+        .prepare(&action(task.clone()), &mut ExecutionHandle::default())
+        .await
+        .unwrap();
+    assert_eq!(*fixture.agents.required.lock().unwrap(), [vec![stripe]]);
+    assert!(fixture.agents.prepared.lock().unwrap().is_empty());
+
+    let disconnected = Fixture::new(Agents {
+        apps_disconnected: true,
+        ..Agents::default()
+    });
+    let refused = disconnected
+        .runner
+        .prepare(&action(task), &mut ExecutionHandle::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.downcast_ref::<agent_session::domain::routines::RoutineSessionError>(),
+        Some(&agent_session::domain::routines::RoutineSessionError::AppNotConnected)
+    );
+
+    // An Ask AI step after the code checks the apps only once it runs, so
+    // the code before it is checked up front too.
+    let code_then_agent = json!({
+        "steps": [
+            code_step("feed", "Feed it"),
+            { "type": "agent", "model": "m", "instructions": "Summarize" },
+        ],
+        "mcp_servers": [{ "app_slug": "stripe", "server_name": "Stripe" }],
+    });
+    let mixed = Fixture::new(Agents {
+        apps_disconnected: true,
+        ..Agents::default()
+    });
+    let refused = mixed
+        .runner
+        .prepare(&action(code_then_agent), &mut ExecutionHandle::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.downcast_ref::<agent_session::domain::routines::RoutineSessionError>(),
+        Some(&agent_session::domain::routines::RoutineSessionError::AppNotConnected)
+    );
+    assert!(mixed.agents.prepared.lock().unwrap().is_empty());
+
+    let no_apps = Fixture::new(Agents::default());
+    no_apps
+        .runner
+        .prepare(
+            &action(json!({ "steps": [code_step("post", "Post it")] })),
+            &mut ExecutionHandle::default(),
+        )
+        .await
+        .unwrap();
+    assert!(no_apps.agents.required.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

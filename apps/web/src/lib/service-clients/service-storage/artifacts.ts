@@ -2,6 +2,7 @@ import { type ResultError, ThrownResultError } from '@core/util/result';
 import { type BaseFetchErrorCode, statusError } from '@core/util/safeFetch';
 import type { dssFetch } from './client';
 import { errorBody } from './databases';
+import type { ApproveRefreshRequest } from './generated/schemas/approveRefreshRequest';
 import type { ApproveSharedReadRequest } from './generated/schemas/approveSharedReadRequest';
 import type { ArtifactConsentResponse } from './generated/schemas/artifactConsentResponse';
 import type { ArtifactConsentStateResponse } from './generated/schemas/artifactConsentStateResponse';
@@ -17,6 +18,9 @@ import type { ArtifactVersionsResponse } from './generated/schemas/artifactVersi
 import type { ArtifactViewResponse } from './generated/schemas/artifactViewResponse';
 import type { ArtifactVisitorViewResponse } from './generated/schemas/artifactVisitorViewResponse';
 import type { ExposingArtifactsResponse } from './generated/schemas/exposingArtifactsResponse';
+import type { RefreshesResponse } from './generated/schemas/refreshesResponse';
+import type { RefreshPreviewResponse } from './generated/schemas/refreshPreviewResponse';
+import type { RefreshResponse } from './generated/schemas/refreshResponse';
 import type { ReportArtifactRequest } from './generated/schemas/reportArtifactRequest';
 import type { RestoreArtifactVersionRequest } from './generated/schemas/restoreArtifactVersionRequest';
 import type { ReviewArtifactReportsRequest } from './generated/schemas/reviewArtifactReportsRequest';
@@ -103,6 +107,8 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
     `/artifacts/${encodeURIComponent(documentId)}`;
   const read = (documentId: string, name: string) =>
     `${base(documentId)}/shared/${encodeURIComponent(name)}`;
+  const refresh = (documentId: string, name: string) =>
+    `${base(documentId)}/refresh/${encodeURIComponent(name)}`;
   return {
     /** The artifact and the version it serves. */
     async get(documentId: string) {
@@ -259,6 +265,33 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
           errorResponseHandler: sharedReadError,
         }
       );
+    },
+    /** Every routine the artifact's pages may run, for its Access tab. */
+    async refreshes(documentId: string) {
+      return await fetch<RefreshesResponse>(`${base(documentId)}/refresh`);
+    },
+    /** What approving a refresh would let pages run. Owner only. */
+    async previewRefresh(documentId: string, name: string) {
+      return await fetch<RefreshPreviewResponse>(
+        `${refresh(documentId, name)}/preview`
+      );
+    },
+    /** Let pages run a declared refresh's routine. Owner only. */
+    async approveRefresh(
+      documentId: string,
+      name: string,
+      request: ApproveRefreshRequest
+    ) {
+      return await fetch<RefreshResponse>(
+        `${refresh(documentId, name)}/approve`,
+        { method: 'POST', body: JSON.stringify(request) }
+      );
+    },
+    /** Stop letting pages run a refresh's routine. Owner only. */
+    async revokeRefresh(documentId: string, name: string) {
+      return await fetch(`${refresh(documentId, name)}/revoke`, {
+        method: 'POST',
+      });
     },
     /** The artifacts sharing reads of a database, for its share dialog. */
     async exposingDatabase(databaseId: string) {

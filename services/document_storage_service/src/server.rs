@@ -2213,6 +2213,24 @@ async fn run_server() -> anyhow::Result<()> {
             artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
         ),
     );
+    // A page asks an approved routine to run now; routines are read and run
+    // through the scheduled-action service as their owner.
+    let refresh_service = Arc::new(artifacts::domain::refresh::service::RefreshService::new(
+        artifacts::outbound::pg_routine_grants::PgRoutineGrants::new(db.clone()),
+        artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+        artifact_documents.clone(),
+        crate::outbound::artifact_refresh::DssOwnerRoutines::new(
+            macro_service_urls::ScheduledActionServiceUrl::new()?.as_ref(),
+            config.internal_api_key.to_string(),
+        )?,
+        crate::outbound::artifact_shared_reads::DssSharedReadPeople {
+            pool: db.clone(),
+            access: entity_access_service.clone(),
+        },
+        crate::outbound::artifact_shared_reads::DssSharedReadNotices {
+            ingress: notification_ingress_service.clone(),
+        },
+    ));
     let artifact_content_tokens = artifacts::domain::token::ContentTokens::new(
         config.document_permission_jwt.as_ref().as_bytes(),
     );
@@ -2287,7 +2305,7 @@ async fn run_server() -> anyhow::Result<()> {
                 artifact_content_tokens.clone(),
                 crate::outbound::artifacts::content_origins(config.environment)?,
             )
-            .with_version_listener(shared_reads_service.clone()),
+            .with_version_listener((shared_reads_service.clone(), refresh_service.clone())),
         ),
         documents: Arc::new(artifact_documents.clone()),
         access_service: entity_access_service.clone(),
@@ -2301,6 +2319,14 @@ async fn run_server() -> anyhow::Result<()> {
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
         tokens: artifact_content_tokens.clone(),
+        limiter: Arc::new(call_public_rate_limiter.clone()),
+        audience: artifacts_state.service.clone(),
+    };
+    let refresh_state = artifacts::inbound::refresh_router::RefreshRouterState {
+        service: refresh_service.clone(),
+        documents: Arc::new(artifact_documents.clone()),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
         limiter: Arc::new(call_public_rate_limiter.clone()),
         audience: artifacts_state.service.clone(),
     };
@@ -3143,6 +3169,7 @@ async fn run_server() -> anyhow::Result<()> {
         artifacts_state,
         artifact_runtime_state,
         shared_reads_state,
+        refresh_state,
         database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(
                 databases::outbound::pg_starter::PgDatabaseStarterRepo::new(

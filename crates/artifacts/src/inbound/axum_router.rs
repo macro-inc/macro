@@ -44,6 +44,7 @@ use crate::domain::models::{
     Artifact, ArtifactVersion, ArtifactView, CreateArtifact, Declares, FileContent, FileSource,
     PageInput, RuntimeVersion, Scene, StoredFile, VersionNumber, VersionSummary,
 };
+use crate::domain::refresh::models::{RefreshStop, RunRefusal};
 
 /// The largest create or save body: inline base64 content for a page and its
 /// assets.
@@ -448,6 +449,41 @@ pub enum SharedReadErrorCode {
     AnswerTooLarge,
 }
 
+/// Why a page's refresh did not run, for the page to tell its viewer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RefreshErrorCode {
+    /// Declared, and waiting for the owner's approval.
+    WaitingForApproval,
+    /// Neither approved nor declared.
+    NotDeclared,
+    /// The routine is paused.
+    Paused,
+    /// The routine changed since the owner approved it.
+    RoutineChanged,
+    /// The routine is gone or no longer the approver's.
+    RoutineUnavailable,
+    /// The owner's AI allowance is spent.
+    AllowanceExhausted,
+    /// An app the routine uses is not connected for its owner.
+    AppsNotConnected,
+    /// Routines are unavailable right now.
+    Unavailable,
+}
+
+/// A refresh's refusal: the message, and a code a page can act on.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshErrorResponse {
+    /// What happened, in words.
+    pub message: String,
+    /// Which refusal.
+    pub code: RefreshErrorCode,
+    /// Who must approve it, by name, while it waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+}
+
 /// A shared read's refusal: the message, and a code a page can act on.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -513,6 +549,10 @@ impl IntoResponse for ArtifactError {
                 )
                     .into_response();
             }
+            Self::RefreshWaiting { .. }
+            | Self::RefreshNotDeclared(_)
+            | Self::RefreshStopped { .. }
+            | Self::RefreshRefused(_) => return refresh_refusal(&error),
             _ => {}
         }
         let status = match &error {
@@ -522,7 +562,8 @@ impl IntoResponse for ArtifactError {
             | Self::SceneNotFound(_)
             | Self::NoDatabase
             | Self::QueryUnavailable
-            | Self::SharedReadNotShared(_) => StatusCode::NOT_FOUND,
+            | Self::SharedReadNotShared(_)
+            | Self::RefreshNotDeclared(_) => StatusCode::NOT_FOUND,
             Self::InvalidPage(_)
             | Self::UnknownContent(_)
             | Self::NotYetSupported(_)
@@ -532,14 +573,20 @@ impl IntoResponse for ArtifactError {
             Self::StaleBase { .. }
             | Self::TooManyPins(_)
             | Self::DeclarationChanged(_)
-            | Self::SharedReadWaiting { .. } => StatusCode::CONFLICT,
+            | Self::SharedReadWaiting { .. }
+            | Self::RefreshWaiting { .. }
+            | Self::RefreshStopped { .. }
+            | Self::RefreshDeclarationChanged(_) => StatusCode::CONFLICT,
+            Self::RefreshRefused(RunRefusal::Unavailable) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::RefreshRefused(_) => StatusCode::CONFLICT,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::NoActingUser
             | Self::NotEnabled
             | Self::PersonOnly
             | Self::LinkOnly
             | Self::NotArtifactOwner
-            | Self::DatabaseNotOwned => StatusCode::FORBIDDEN,
+            | Self::DatabaseNotOwned
+            | Self::RoutineNotOwned => StatusCode::FORBIDDEN,
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
             Self::Internal(error) => {
                 tracing::error!(error = ?error, "artifact request failed");
@@ -568,6 +615,51 @@ impl IntoResponse for ArtifactError {
         }
         response
     }
+}
+
+/// A refresh's refusal, with the code a page acts on.
+fn refresh_refusal(error: &ArtifactError) -> Response {
+    let (status, code, owner) = match error {
+        ArtifactError::RefreshWaiting { owner, .. } => (
+            StatusCode::CONFLICT,
+            RefreshErrorCode::WaitingForApproval,
+            owner.clone(),
+        ),
+        ArtifactError::RefreshStopped { stop, .. } => (
+            StatusCode::CONFLICT,
+            match stop {
+                RefreshStop::Paused => RefreshErrorCode::Paused,
+                RefreshStop::RoutineChanged => RefreshErrorCode::RoutineChanged,
+                RefreshStop::RoutineUnavailable => RefreshErrorCode::RoutineUnavailable,
+            },
+            None,
+        ),
+        ArtifactError::RefreshRefused(RunRefusal::AllowanceExhausted) => (
+            StatusCode::CONFLICT,
+            RefreshErrorCode::AllowanceExhausted,
+            None,
+        ),
+        ArtifactError::RefreshRefused(RunRefusal::AppsNotConnected) => (
+            StatusCode::CONFLICT,
+            RefreshErrorCode::AppsNotConnected,
+            None,
+        ),
+        ArtifactError::RefreshRefused(RunRefusal::Unavailable) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            RefreshErrorCode::Unavailable,
+            None,
+        ),
+        _ => (StatusCode::NOT_FOUND, RefreshErrorCode::NotDeclared, None),
+    };
+    (
+        status,
+        Json(RefreshErrorResponse {
+            message: error.to_string(),
+            code,
+            owner,
+        }),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]
@@ -999,6 +1091,7 @@ impl<L: RateLimitService> PublicLimiter for L {
         Scene,
         Declares,
         crate::domain::models::PropDeclaration,
+        crate::domain::models::RefreshDeclaration,
         RuntimeVersion,
     )),
     tags((name = "artifacts", description = "Agent-written HTML pages kept as versioned Macro documents"))

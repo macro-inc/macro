@@ -1325,21 +1325,13 @@ fn agent_task_steps(task: &Value) -> Option<Vec<Value>> {
 /// that its owner hasn't connected: the apps its `check` requires or names
 /// as missing, each slug once, sorted by whether its owner `connected` them
 /// (as connected, by the name listed). Without that list, the ones it
-/// requires stay required. None without an Ask AI step, the only step apps
-/// reach.
+/// requires stay required. Code steps and the Ask AI step reach them alike.
 fn draft_apps(
-    steps: &[Value],
     check: &RoutineCheck,
     connected: Option<&[AgentMcpServer]>,
 ) -> (Vec<AgentMcpServer>, Vec<AgentMcpServer>) {
     let mut apps: Vec<AgentMcpServer> = Vec::new();
     let mut missing: Vec<AgentMcpServer> = Vec::new();
-    if !steps
-        .iter()
-        .any(|step| step.get("type").and_then(Value::as_str) == Some("agent"))
-    {
-        return (apps, missing);
-    }
     let required = RoutineProgram::from_task(&check.routine.task)
         .map(|program| program.mcp_servers)
         .unwrap_or_default();
@@ -1394,7 +1386,7 @@ fn drafted(
     match request {
         DraftRequest::Routine { .. } => {
             span.record("routine.draft.steps", steps.len());
-            let (apps, missing_apps) = draft_apps(&steps, &check, connected);
+            let (apps, missing_apps) = draft_apps(&check, connected);
             span.record("routine.draft.apps", apps.len());
             Draft::Routine(DraftedRoutine {
                 name: check.routine.name.trim().to_owned(),

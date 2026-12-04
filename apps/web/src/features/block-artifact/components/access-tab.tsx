@@ -1,17 +1,22 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { RefreshesResponse } from '@service-storage/generated/schemas/refreshesResponse';
+import type { RefreshResponse } from '@service-storage/generated/schemas/refreshResponse';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { Button } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
 import { useArtifact } from '../queries/artifact';
 import { useViewerConsent } from '../queries/consent';
+import { useRefreshActions, useRefreshes } from '../queries/refresh';
 import {
   sharesData,
   useSharedReadActions,
   useSharedReads,
 } from '../queries/shared-reads';
+import { openApproveRefresh } from './approve-refresh-dialog';
 import { openApproveSharedRead } from './approve-shared-read-dialog';
 
 function refreshedLabel(read: SharedReadResponse): string | undefined {
@@ -24,21 +29,36 @@ function refreshedLabel(read: SharedReadResponse): string | undefined {
   return t('artifactAccess.refreshedAt', { time });
 }
 
-/** One read as plain words: what it shows, or that it waits. */
-function readSummary(read: SharedReadResponse): string {
-  if (read.databaseName != null && read.rowCount != null) {
-    return t('artifactAccess.readSummary', {
-      database: read.databaseName,
-      count: read.rowCount,
-    });
+/**
+ * One read as plain words: that it isn't shared yet and what the page asks
+ * for, or what it shows, when it was updated and how many people see it.
+ */
+function readLine(read: SharedReadResponse, overview: SharedReadsResponse) {
+  if (read.status === 'waiting') {
+    return overview.callerIsOwner
+      ? t('artifactAccess.readPendingOwner')
+      : t('artifactAccess.readPending', { name: overview.owner?.name ?? '' });
   }
-  return t('artifactAccess.readPending', { name: read.name });
+  const parts: string[] = [];
+  if (read.databaseName != null && read.rowCount != null) {
+    parts.push(
+      t('artifactAccess.readSummary', {
+        database: read.databaseName,
+        count: read.rowCount,
+      })
+    );
+  }
+  const refreshed = refreshedLabel(read);
+  if (refreshed) parts.push(refreshed);
+  if (read.grantedQueryId) {
+    parts.push(t('artifactAccess.seenBy', { count: overview.audience }));
+  }
+  return parts.join(' · ');
 }
 
 /**
  * One shared read: what it shows, when it was updated and how many people
- * see it, with the owner's Approve, Refresh and Revoke and, for everyone
- * else, who it waits for.
+ * see it, with the owner's Approve, Refresh and Revoke.
  */
 function SharedReadRow(props: {
   documentId: string;
@@ -62,20 +82,9 @@ function SharedReadRow(props: {
     <div class="flex flex-wrap items-center gap-2 text-sm">
       <div class="min-w-0 flex-1">
         <div class="font-medium">{props.read.name}</div>
-        <div class="text-ink-muted">
-          {readSummary(props.read)}
-          <Show when={refreshedLabel(props.read)}>
-            {(label) => <span> · {label()}</span>}
-          </Show>
-          <Show when={props.read.grantedQueryId}>
-            <span>
-              {' · '}
-              {t('artifactAccess.seenBy', {
-                count: props.overview.audience,
-              })}
-            </span>
-          </Show>
-        </div>
+        <Show when={readLine(props.read, props.overview)}>
+          {(line) => <div class="text-ink-muted">{line()}</div>}
+        </Show>
         <Switch>
           <Match when={props.read.status === 'changed'}>
             <div class="text-xs text-ink-muted">
@@ -96,16 +105,7 @@ function SharedReadRow(props: {
           </Match>
         </Switch>
       </div>
-      <Show
-        when={props.overview.callerIsOwner}
-        fallback={
-          <Show when={props.read.status === 'waiting'}>
-            <span class="text-xs text-ink-muted">
-              {t('artifactAccess.waitingFor', { name: ownerName() })}
-            </span>
-          </Show>
-        }
-      >
+      <Show when={props.overview.callerIsOwner}>
         <Show when={pending()}>
           <Button
             size="sm"
@@ -147,6 +147,133 @@ function SharedReadRow(props: {
   );
 }
 
+function lastRunLabel(refresh: RefreshResponse): string | undefined {
+  if (!refresh.lastRunAt) return undefined;
+  const time = new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(refresh.lastRunAt));
+  return t('artifactAccess.refreshLastRun', { time });
+}
+
+/**
+ * One refresh as plain words: that it isn't running yet and what the page
+ * asks for, or which routine it runs, how often at most and when it last ran.
+ */
+function refreshLine(refresh: RefreshResponse, overview: RefreshesResponse) {
+  const terms = refresh.approved ?? refresh.declared;
+  const minutes = terms
+    ? Math.max(1, Math.round(terms.gapSeconds / 60))
+    : undefined;
+  if (refresh.status === 'waiting' && minutes !== undefined) {
+    return overview.callerIsOwner
+      ? t('artifactAccess.refreshPendingOwner', { count: minutes })
+      : t('artifactAccess.refreshPending', {
+          count: minutes,
+          name: overview.owner?.name ?? '',
+        });
+  }
+  const parts: string[] = [];
+  if (refresh.routineName) {
+    parts.push(
+      t('artifactAccess.refreshRoutine', { routine: refresh.routineName })
+    );
+  }
+  if (minutes !== undefined) {
+    parts.push(t('artifactAccess.refreshGap', { count: minutes }));
+  }
+  const lastRun = lastRunLabel(refresh);
+  if (lastRun) parts.push(lastRun);
+  return parts.join(' · ');
+}
+
+/** Why an approved refresh does not run, or what changed, in words. */
+function refreshNote(
+  refresh: RefreshResponse,
+  overview: RefreshesResponse
+): string | undefined {
+  const owner = overview.owner?.name ?? '';
+  return match(refresh.status)
+    .with('changed', () =>
+      overview.callerIsOwner
+        ? t('artifactAccess.refreshChangedReview')
+        : t('artifactAccess.refreshChangedWaiting', { name: owner })
+    )
+    .with('routine_changed', () => t('artifactAccess.refreshRoutineChanged'))
+    .with('paused', () => t('artifactAccess.refreshPaused'))
+    .with('routine_unavailable', () =>
+      t('artifactAccess.refreshRoutineUnavailable')
+    )
+    .with('undeclared', () => t('artifactAccess.refreshUndeclared'))
+    .with('approved', 'waiting', () => undefined)
+    .exhaustive(() => undefined);
+}
+
+/**
+ * One routine the page may run: which routine, how often at most and when it
+ * last ran, with the owner's Approve and Revoke.
+ */
+function RefreshRow(props: {
+  documentId: string;
+  refresh: RefreshResponse;
+  overview: RefreshesResponse;
+  onFailed: () => void;
+}) {
+  const actions = useRefreshActions(() => props.documentId);
+  const revoke = async () => {
+    try {
+      await actions.revoke.mutateAsync(props.refresh.name);
+    } catch {
+      props.onFailed();
+    }
+  };
+  const pending = () =>
+    props.refresh.status === 'waiting' ||
+    props.refresh.status === 'changed' ||
+    props.refresh.status === 'routine_changed';
+
+  return (
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <div class="min-w-0 flex-1">
+        <div class="font-medium">{props.refresh.name}</div>
+        <Show when={refreshLine(props.refresh, props.overview)}>
+          {(line) => <div class="text-ink-muted">{line()}</div>}
+        </Show>
+        <Show when={refreshNote(props.refresh, props.overview)}>
+          {(note) => <div class="text-xs text-ink-muted">{note()}</div>}
+        </Show>
+      </div>
+      <Show when={props.overview.callerIsOwner}>
+        <Show when={pending()}>
+          <Button
+            size="sm"
+            onClick={() =>
+              openApproveRefresh({
+                documentId: props.documentId,
+                name: props.refresh.name,
+              })
+            }
+          >
+            {props.refresh.status === 'waiting'
+              ? t('artifactAccess.approve')
+              : t('artifactAccess.review')}
+          </Button>
+        </Show>
+        <Show when={props.refresh.approved}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={actions.revoke.isPending}
+            onClick={() => fireAndForget(revoke(), 'artifact-refresh')}
+          >
+            {t('artifactAccess.revoke')}
+          </Button>
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
 /**
  * The share dialog's Access tab for an artifact: that the page uses each
  * viewer's own access, its own data, and the reads its owner shares through
@@ -154,6 +281,8 @@ function SharedReadRow(props: {
  */
 export function ArtifactAccessTab(props: { documentId: string }) {
   const overview = useSharedReads(() => props.documentId);
+  const refreshes = useRefreshes(() => props.documentId);
+  const refreshData = () => (refreshes.isSuccess ? refreshes.data : undefined);
   const artifact = useArtifact(() => props.documentId);
   const consent = useViewerConsent(() => props.documentId);
   const [failed, setFailed] = createSignal(false);
@@ -231,19 +360,31 @@ export function ArtifactAccessTab(props: { documentId: string }) {
         </Show>
       </section>
       <section
-        aria-label={t('artifactAccess.sharedByTeam')}
+        aria-label={t('artifactAccess.sharedDataHeading')}
         class="flex flex-col gap-2 border-t border-edge-muted pt-3"
       >
         <h3 class="text-xs text-ink-muted">
-          <Show
-            when={data()?.owner}
-            fallback={t('artifactAccess.sharedByTeam')}
-          >
-            {(owner) => t('artifactAccess.sharedBy', { name: owner().name })}
-          </Show>
+          {t('artifactAccess.sharedDataHeading')}
         </h3>
-        <Show when={data() && !data()?.owner}>
-          <p class="text-ink-muted">{t('artifactAccess.teamOwned')}</p>
+        <Show when={data()}>
+          {(current) => (
+            <Show
+              when={current().owner}
+              fallback={
+                <p class="text-ink-muted">{t('artifactAccess.teamOwned')}</p>
+              }
+            >
+              {(owner) => (
+                <p class="text-ink-muted">
+                  {current().callerIsOwner
+                    ? t('artifactAccess.sharedDataOwnerBody')
+                    : t('artifactAccess.sharedDataBody', {
+                        name: owner().name,
+                      })}
+                </p>
+              )}
+            </Show>
+          )}
         </Show>
         <Show when={failed()}>
           <p role="alert" class="text-xs text-failure-ink">
@@ -275,6 +416,41 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           </For>
         </Show>
       </section>
+      <Show when={(refreshData()?.refreshes.length ?? 0) > 0}>
+        <section
+          aria-label={t('artifactAccess.refreshesHeading')}
+          class="flex flex-col gap-2 border-t border-edge-muted pt-3"
+        >
+          <h3 class="text-xs text-ink-muted">
+            {t('artifactAccess.refreshesHeading')}
+          </h3>
+          <Show when={refreshData()}>
+            {(current) => (
+              <p class="text-ink-muted">
+                {current().callerIsOwner
+                  ? t('artifactAccess.refreshesOwnerBody')
+                  : t('artifactAccess.refreshesBody', {
+                      name: current().owner?.name ?? '',
+                    })}
+              </p>
+            )}
+          </Show>
+          <For each={refreshData()?.refreshes ?? []}>
+            {(refresh) => (
+              <Show when={refreshData()}>
+                {(current) => (
+                  <RefreshRow
+                    documentId={props.documentId}
+                    refresh={refresh}
+                    overview={current()}
+                    onFailed={() => setFailed(true)}
+                  />
+                )}
+              </Show>
+            )}
+          </For>
+        </section>
+      </Show>
     </div>
   );
 }

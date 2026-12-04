@@ -15,6 +15,7 @@ import { Database } from '../databases/database';
 import type { SavedQuery } from '../databases/saved-query';
 import { Document } from '../documents/document';
 import type { Project } from '../projects/project';
+import type { Routine } from '../routines/routine';
 import { User } from '../users/user';
 
 export type { ArtifactPropDeclaration, ArtifactScene, SharedReadStatus };
@@ -98,6 +99,20 @@ export interface ArtifactFile {
   text?: string;
 }
 
+/** The gap between runs a refresh declares when none is given, in seconds. */
+const DEFAULT_REFRESH_GAP_SECONDS = 300;
+
+/** A routine a page may ask to run now, and how often at most. */
+export interface ArtifactRefreshOption {
+  /** The routine, which the artifact's owner must own. */
+  routine: Routine;
+  /**
+   * The shortest time between runs, in seconds: 60 to 86,400, 300 when left
+   * out. Measured from the routine's latest run, whatever started it.
+   */
+  gapSeconds?: number;
+}
+
 /** What a new version holds. */
 export interface ArtifactPageOptions {
   /** Every file of the version; files not listed are not in it. */
@@ -119,6 +134,13 @@ export interface ArtifactPageOptions {
    * one shares nothing; it waits until the owner approves it in Macro.
    */
   shared?: Record<string, SavedQuery>;
+  /**
+   * Routines the page may ask to run now with `macro.refresh(name)`, by that
+   * name, so the data they write into the artifact's database is current
+   * when someone opens it. Declaring one runs nothing; it waits until the
+   * owner approves it in Macro. Names may not repeat a shared read's.
+   */
+  refresh?: Record<string, ArtifactRefreshOption>;
   /** What changed, shown in the version history. */
   message?: string;
 }
@@ -172,6 +194,15 @@ function pageBody(method: string, opts: ArtifactPageOptions) {
           { savedQuery: query.id },
         ]),
       ),
+      refresh: Object.fromEntries(
+        Object.entries(opts.refresh ?? {}).map(([name, refresh]) => [
+          name,
+          {
+            routine: refresh.routine.id,
+            gapSeconds: refresh.gapSeconds ?? DEFAULT_REFRESH_GAP_SECONDS,
+          },
+        ]),
+      ),
     },
     message: opts.message ?? null,
   };
@@ -195,6 +226,7 @@ const PAGE_OPTIONS = {
   props: true,
   database: true,
   shared: true,
+  refresh: true,
   message: true,
 } as const;
 

@@ -3,9 +3,9 @@
 use super::*;
 use crate::domain::approval::{InProcessCall, refusal};
 use crate::domain::model::{
-    AgentSessionId, McpCaller, SessionGrant, calls_connect_tool, connect_prompt_listing,
-    connected_since_listing_text, disconnected_text, not_connected_text, out_of_scope_text,
-    tool_error_result, tool_result_response,
+    AgentSessionId, McpCaller, RoutineAppGrant, SessionGrant, calls_connect_tool,
+    connect_prompt_listing, connected_since_listing_text, disconnected_text, not_connected_text,
+    out_of_scope_text, readable_slug, tool_error_result, tool_result_response,
 };
 use agent_session::domain::model::TurnPrompter;
 use ai_toolset::actor::{ToolActor, add_actor_schema};
@@ -291,6 +291,85 @@ where
     }
 }
 
+impl<Sessions, Credentials, Tokens, Forward, Approvals> RoutineMcpExchange
+    for EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals>
+where
+    Sessions: SessionAuthority,
+    Credentials: McpCredentials,
+    Tokens: GithubTokens,
+    Forward: Forwarder + 'static,
+    Approvals: OwnerApprovals,
+{
+    /// The rules a routine's Ask AI step works under, applied to its code
+    /// step: its prompter is the owner's own program, so nothing waits for
+    /// the owner except a write they confirm in their own turn too
+    /// ([`owner_confirms`](crate::domain::approval::owner_confirms)). A code
+    /// step has no session to hold that call in, so it is refused, never run
+    /// unconfirmed. Only the apps the routine declares are reached, through
+    /// the same credential resolution and not-connected answers.
+    #[tracing::instrument(skip_all, err, fields(routine.run_id = %grant.run, app.key = %app))]
+    async fn routine_exchange(
+        &self,
+        grant: &RoutineAppGrant,
+        app: &crate::domain::model::McpServerSlug,
+        request: Value,
+    ) -> Result<Value, EgressError> {
+        let destination = McpDestination::Connected(app.clone());
+        let listing = request["method"] == "tools/list";
+        let caller = McpCaller::RoutineRun { run: grant.run };
+        let selection = Selection::Apps(grant.apps.clone());
+        let name = || readable_slug(app);
+        let upstream = match self
+            .reach(
+                &grant.owner,
+                caller,
+                &selection,
+                &destination,
+                listing,
+                name,
+            )
+            .await?
+        {
+            Reach::Upstream(_) if calls_connect_tool(&request) => {
+                return Ok(tool_error_result(connected_since_listing_text(&name())));
+            }
+            Reach::Upstream(upstream) => upstream,
+            Reach::Listed(result) => return Ok(result),
+            Reach::Refused(text) => return Ok(tool_error_result(text)),
+        };
+        let tool = request["params"]["name"].as_str().unwrap_or_default();
+        if !listing && crate::domain::approval::owner_confirms(app.as_str(), tool) {
+            return Ok(tool_error_result(format!(
+                "{} asks its owner to confirm every change {tool} makes, and a routine's code step has nobody to ask. This call did not run: make this change from the routine's Ask AI step instead.",
+                name()
+            )));
+        }
+        let transport = self
+            .actor_mcp
+            .clone()
+            .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
+        match traced_exchange(
+            transport.as_ref(),
+            caller,
+            grant.owner.clone(),
+            upstream,
+            &destination,
+            request,
+        )
+        .await
+        {
+            Ok(result) => Ok(result),
+            // Refused before it ran: the caller paces and retries it.
+            Err(error @ EgressError::RateLimited { .. }) => Err(error),
+            Err(error) if !listing => {
+                tracing::warn!(?error, "routine MCP exchange failed");
+                Ok(tool_error_result(UNKNOWN_OUTCOME.into()))
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
 impl<Sessions, Credentials, Tokens, Forward, Approvals>
     EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals>
 where
@@ -376,6 +455,7 @@ pub(super) async fn traced_exchange(
         otel.kind = "client",
         otel.status_code = tracing::field::Empty,
         agent_session_id = tracing::field::Empty,
+        routine.run_id = tracing::field::Empty,
         mcp.caller = tracing::field::Empty,
         server.address = upstream.url().host_str().unwrap_or_default(),
         app.kind = app_kind,
@@ -392,6 +472,10 @@ pub(super) async fn traced_exchange(
         }
         McpCaller::Account => {
             span.record("mcp.caller", "account");
+        }
+        McpCaller::RoutineRun { run } => {
+            span.record("routine.run_id", tracing::field::display(run));
+            span.record("mcp.caller", "routine_run");
         }
     }
     // Sizing serializes the JSON again; skip it when nobody records the span.

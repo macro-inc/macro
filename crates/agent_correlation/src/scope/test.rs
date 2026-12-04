@@ -392,6 +392,7 @@ fn a_page_that_can_view_reads_as_a_dry_run_does() {
         POST_READS,
     ]
     .concat();
+    // Page-only requests are the one difference, checked on their own.
     requests.extend([
         ("GET", "/email/threads/{id}"),
         ("HEAD", "/documents/{id}"),
@@ -415,6 +416,41 @@ fn a_page_that_can_view_reads_as_a_dry_run_does() {
         }
     }
     assert!(!SessionScope::ArtifactView.allows_sharing());
+}
+
+/// Only a page, at either level, asks for what its owner approved for the
+/// artifact; every background scope is refused it, under any service prefix
+/// and API version.
+#[test]
+fn only_a_page_asks_for_a_refresh() {
+    for (method, template) in SessionScope::artifact_page_routes() {
+        let path = concrete(template);
+        for prefix in std::iter::once("").chain(SERVICE_PREFIXES.iter().copied()) {
+            for version in ["", "/v1"] {
+                let sent = format!("{prefix}{version}{path}");
+                assert!(
+                    SessionScope::ArtifactView.allows(method, &sent),
+                    "{method} {sent}"
+                );
+                assert!(
+                    SessionScope::ArtifactUse.allows(method, &sent),
+                    "{method} {sent}"
+                );
+                for background in [
+                    SessionScope::DryRun,
+                    SessionScope::NoSend,
+                    SessionScope::Generation,
+                ] {
+                    assert!(
+                        !background.allows(method, &sent),
+                        "{background:?} {method} {sent}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(SessionScope::ArtifactView.allows("GET", "/dss/artifacts/01a1/refresh/feed"));
+    assert!(!SessionScope::ArtifactView.allows("POST", "/dss/artifacts/01a1/refresh/feed/approve"));
 }
 
 /// A page at "Can use" changes what a run that sends nothing may, and may

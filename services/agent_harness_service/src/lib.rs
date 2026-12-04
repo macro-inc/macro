@@ -2390,6 +2390,22 @@ pub async fn run() -> anyhow::Result<()> {
                 MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
             ),
         );
+    // A routine's code step reaches the apps its routine declares, as its
+    // Ask AI step would, through the same egress.
+    let routine_apps = agent_code_mode::inbound::routine_apps::routine_app_router(
+        agent_code_mode::inbound::routine_apps::RoutineAppRouterState::new(
+            agent_code_mode::domain::connected_apps::routine::RoutineAppService::new(
+                Arc::clone(&scheduling_runtime.routine_runs),
+                Arc::new(routine_code::connected_apps::EgressRoutineApps {
+                    egress: Arc::clone(&egress),
+                    connections: routine_sessions::RoutineConnectedApps::new(Arc::clone(
+                        &connectors_service,
+                    )),
+                }),
+            ),
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        ),
+    );
     let code_executions = agent_code_mode::inbound::axum_router::code_execution_router(
         agent_code_mode::inbound::axum_router::CodeExecutionRouterState::new(
             code_mode,
@@ -2515,7 +2531,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_agent_correlation(correlation)
             .with_activity(agent_activity)
             .with_sharing(sharing)
-            .with_routine_sessions(routine_sessions)
+            .with_routine_sessions(routine_sessions.merge(routine_apps))
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
             .with_claude_access(match (&computer_operator, &agent_waker) {

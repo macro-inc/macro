@@ -15,6 +15,7 @@ import type { ArtifactSelection } from '../../primitives/create-artifact-selecti
 import { useArtifactShare } from '../../primitives/use-artifact-share';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
 import { useArtifactPins, useToggleArtifactPin } from '../../queries/pins';
+import { useRefreshes, waitingRefreshCount } from '../../queries/refresh';
 import { useSharedReads, waitingCount } from '../../queries/shared-reads';
 
 export type ArtifactHeaderProps = { selection: ArtifactSelection };
@@ -55,8 +56,10 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
 
   const openShare = useArtifactShare(blockId);
   const sharedReads = useSharedReads(() => blockId);
+  const refreshes = useRefreshes(() => blockId);
   const waiting = () =>
-    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined);
+    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined) +
+    waitingRefreshCount(refreshes.isSuccess ? refreshes.data : undefined);
 
   const current = () =>
     artifact.isSuccess ? artifact.data.current.number : undefined;

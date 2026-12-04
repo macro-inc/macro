@@ -274,6 +274,13 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         receipt: &EntityAccessReceipt<T>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
+    /// [`Self::get_action`] with the routine's latest finished run, read with
+    /// one index probe rather than its whole history.
+    fn get_listed_action(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<ListedAction>> + Send;
+
     /// Delete all of a user's actions before account deletion, including disabled
     /// and claimed actions. Repeating a completed cleanup succeeds.
     fn delete_user_actions(
@@ -948,6 +955,15 @@ pub trait RoutineAgents: Send + Sync + 'static {
         step: &routine_program::AgentStep,
         apps: &[AgentMcpServer],
         handle: &mut ExecutionHandle,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Check `owner` still has every one of `apps` connected, as preparing
+    /// an Ask AI step does, for a run that starts with code.
+    /// Refuses with `RoutineSessionError::AppNotConnected` otherwise.
+    fn require_apps(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        apps: &[AgentMcpServer],
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Deliver `prompt` once to the prepared session, with the structured

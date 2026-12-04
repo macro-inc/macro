@@ -8,7 +8,9 @@ import { Show } from 'solid-js';
 
 /**
  * The Share dialog's frame: a column of cards below the top of the window on
- * desktop, one drawer on phones.
+ * desktop, one drawer on phones. The column ends a little above the bottom of
+ * the window and scrolls, so a card below the fold stays reachable; its cards
+ * keep their height rather than shrinking to fit.
  */
 export function ShareDialogFrame(
   props: ParentProps<{ open: boolean; onOpenChange(open: boolean): void }>
@@ -28,7 +30,7 @@ export function ShareDialogFrame(
           <KobalteDialog.Overlay class="z-modal fixed inset-0 scrim-glass" />
           <div class="z-modal fixed inset-0">
             <KobalteDialog.Content
-              class="max-w-[calc(100vw-16px)] mt-20 sm:mt-40 mx-auto overflow-y-auto scrollbar-hidden portal-scope isolate flex flex-col gap-2 *:max-h-[75vh]"
+              class="max-w-[calc(100vw-16px)] mt-20 sm:mt-40 mx-auto max-h-[calc(100dvh-6rem)] sm:max-h-[calc(100dvh-11rem)] overflow-y-auto scrollbar-hidden portal-scope isolate flex flex-col gap-2 *:max-h-[75vh] *:shrink-0"
               style={{ width: '800px' }}
             >
               {props.children}

@@ -409,7 +409,7 @@ export function RoutineEditor(props: {
                 {(connections) => (
                   <RoutineSection
                     label="Connections"
-                    aside="Apps Ask AI steps can use, on top of the agent’s own"
+                    aside="Apps outside Macro its code and Ask AI steps use"
                   >
                     <RoutineSurface>
                       <fieldset

@@ -118,6 +118,24 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
         }
     }
 
+    /// Validated as Macro's agent, which code steps write as: the same
+    /// selection check an Ask AI step's preparation makes, opening nothing.
+    async fn require_apps(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        apps: &[AgentMcpServer],
+    ) -> Result<()> {
+        self.sessions
+            .validate(ValidateRoutineSession {
+                owner: owner.clone(),
+                bot_id: bot_id::MACRO_NEW_BOT_ID,
+                model: None,
+                mcp_servers: apps.to_vec(),
+            })
+            .await?;
+        Ok(())
+    }
+
     async fn run(
         &self,
         owner: &MacroUserIdStr<'static>,

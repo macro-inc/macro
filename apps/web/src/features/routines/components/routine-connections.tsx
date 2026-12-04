@@ -7,13 +7,12 @@ import { RoutineSettingRow } from './routine-editor';
 
 /**
  * The routine's required apps, one row each, and the button that adds them.
- * Only an Ask AI step uses them. An app the viewer hasn't connected has a
- * Connect button on its row: saving needs every one connected.
+ * Its code steps call them and its Ask AI step uses them as tools. An app
+ * the viewer hasn't connected has a Connect button on its row: saving needs
+ * every one connected.
  */
 export function ConnectionRows(props: {
   apps: RoutineApp[];
-  /** Whether the routine has an Ask AI step to give apps to. */
-  agent: boolean;
   connected: Accessor<ReadonlySet<string> | undefined>;
   onChange(apps: RoutineApp[]): void;
   Picker: RoutineEditorSlots['Apps'];
@@ -68,22 +67,15 @@ export function ConnectionRows(props: {
         <Show when={!props.apps.length}>
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="text-base text-ink">No connections added</span>
-            <Show when={!props.agent}>
-              <span class="text-sm text-ink-muted">
-                Add an Ask AI step to give it apps.
-              </span>
-            </Show>
           </div>
         </Show>
-        <Show when={props.agent || props.apps.length}>
-          <div class="ml-auto shrink-0">
-            <props.Picker
-              apps={props.apps}
-              onChange={props.onChange}
-              variant="button"
-            />
-          </div>
-        </Show>
+        <div class="ml-auto shrink-0">
+          <props.Picker
+            apps={props.apps}
+            onChange={props.onChange}
+            variant="button"
+          />
+        </div>
       </div>
     </>
   );

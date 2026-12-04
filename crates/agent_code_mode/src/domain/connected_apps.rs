@@ -21,6 +21,7 @@ use utoipa::ToSchema;
 
 use super::{CodeModeError, ExecutionId, ExecutionStatus, ExecutionStore, ExecutionTurns};
 
+pub mod routine;
 #[cfg(test)]
 mod test;
 

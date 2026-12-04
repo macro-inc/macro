@@ -52,17 +52,16 @@ fn structural_limits_are_enforced() {
     assert_eq!(validate(json!(many)), Err(ProgramError::TooManySteps));
 }
 
+/// Code steps reach the apps a routine lists as its Ask AI step does, so a
+/// routine of code steps alone may list apps.
 #[test]
-fn required_apps_need_an_agent_to_hand_them_to() {
+fn required_apps_serve_code_steps_and_agents_alike() {
     let apps = json!([{ "app_slug": "linear", "server_name": "Linear" }]);
     let program = |steps: serde_json::Value| {
         RoutineProgram::from_task(&json!({ "steps": steps, "mcp_servers": apps })).unwrap()
     };
     program(json!([agent()])).validate().unwrap();
-    assert_eq!(
-        program(json!([code(json!({}))])).validate(),
-        Err(ProgramError::AppsWithoutAgent)
-    );
+    program(json!([code(json!({}))])).validate().unwrap();
 }
 
 #[test]

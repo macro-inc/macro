@@ -9,6 +9,7 @@
 
 import {
   type RouteContext,
+  refreshPath,
   refusedEntity,
   routeRequest,
   type ServiceHosts,
@@ -28,6 +29,12 @@ export type RefusalCode =
   | 'sign_in_required'
   | 'waiting_for_approval'
   | 'not_shared'
+  | 'not_declared'
+  | 'paused'
+  | 'routine_changed'
+  | 'routine_unavailable'
+  | 'allowance_exhausted'
+  | 'apps_not_connected'
   | 'cancelled'
   | 'unavailable';
 
@@ -56,8 +63,16 @@ export type Answer = { type: 'macro:answer'; id: number } & (
     }
   | { refusal: Refusal }
   | { shared: unknown }
+  | { refresh: RefreshAnswer }
   | { done: true }
 );
+
+/** What a page's refresh did, once any run it waited for ended. */
+export type RefreshAnswer = {
+  outcome: 'fresh' | 'started' | 'running';
+  lastRunAt: string | null;
+  finished: boolean;
+};
 
 /** A request's outcome, for its span. */
 export type Outcome = {
@@ -95,7 +110,28 @@ export type BridgeDeps = {
   /** Ask, in Macro's dialog, whether to request access; `true` once sent. */
   requestAccess: (entity: RefusedEntity) => Promise<boolean>;
   fetch: typeof fetch;
+  /** Wait before asking again whether a run ended; a timer by default. */
+  sleep?: (ms: number) => Promise<void>;
 };
+
+/** How often, and how long, the frame asks whether a refresh's run ended. */
+const REFRESH_POLL_MS = 2_000;
+const REFRESH_WAIT_MS = 180_000;
+
+const REFRESH_REFUSALS = new Set<RefusalCode>([
+  'waiting_for_approval',
+  'not_declared',
+  'paused',
+  'routine_changed',
+  'routine_unavailable',
+  'allowance_exhausted',
+  'apps_not_connected',
+  'unavailable',
+]);
+
+function isRefreshRefusal(code: unknown): code is RefusalCode {
+  return typeof code === 'string' && REFRESH_REFUSALS.has(code as RefusalCode);
+}
 
 const REQUEST_HEADERS = new Set([
   'accept',
@@ -147,6 +183,12 @@ const REFUSAL_STATUS: Record<RefusalCode, number> = {
   sign_in_required: 401,
   waiting_for_approval: 409,
   not_shared: 404,
+  not_declared: 404,
+  paused: 409,
+  routine_changed: 409,
+  routine_unavailable: 409,
+  allowance_exhausted: 409,
+  apps_not_connected: 409,
   cancelled: 409,
   unavailable: 503,
 };
@@ -357,6 +399,101 @@ export function createBridge(deps: BridgeDeps) {
     return answer(refuse('unavailable'));
   };
 
+  const sleep =
+    deps.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  /**
+   * Ask for a refresh's routine to run now, then wait for the run to end. The
+   * page passes only the name; nothing runs for a visitor, and nothing acts
+   * as the viewer, so it needs neither consent nor a gesture.
+   */
+  const refresh = async (message: PageRequestMessage): Promise<Answer> => {
+    const { id } = message;
+    const answer = (refusal: Refusal): Answer => ({
+      type: 'macro:answer',
+      id,
+      refusal,
+    });
+    const name = message.name;
+    if (typeof name !== 'string' || name === '') {
+      return answer(refuse('not_declared'));
+    }
+    if (deps.level() === undefined) return answer(refuse('sign_in_required'));
+    if (!deps.admit(false)) return answer(refuse('rate_limited'));
+    const host = deps.hosts.storage;
+    if (!host) return answer(refuse('unavailable'));
+    const url = `${host}${refreshPath(deps.documentId, name)}`;
+    const refused = (response: Response, body: unknown): Answer => {
+      const code = isRecord(body) ? body.code : undefined;
+      if (isRefreshRefusal(code)) return answer(refuse(code));
+      if (response.status === 404) return answer(refuse('not_declared'));
+      if (response.status === 429) return answer(refuse('rate_limited'));
+      if (response.status === 401 || response.status === 403) {
+        return answer(refuse('no_access'));
+      }
+      return answer(refuse('unavailable'));
+    };
+
+    let response: Response;
+    try {
+      response = await send(
+        url,
+        { method: 'POST', headers: [['accept', 'application/json']] },
+        true
+      );
+    } catch {
+      return answer(refuse('unavailable'));
+    }
+    const body = await readJson(response);
+    if (!response.ok || !isRecord(body)) return refused(response, body);
+    const outcome = body.outcome;
+    if (outcome !== 'fresh' && outcome !== 'started' && outcome !== 'running') {
+      return answer(refuse('unavailable'));
+    }
+    const lastRunAt =
+      typeof body.lastRunAt === 'string' ? body.lastRunAt : null;
+    if (outcome === 'fresh') {
+      return {
+        type: 'macro:answer',
+        id,
+        refresh: { outcome, lastRunAt, finished: true },
+      };
+    }
+
+    // Wait for the run, asking where it stands; a run started here has no
+    // start time yet, so it ends once none is in progress.
+    let latest = lastRunAt;
+    for (let waited = 0; waited < REFRESH_WAIT_MS; waited += REFRESH_POLL_MS) {
+      await sleep(REFRESH_POLL_MS);
+      let status: Response;
+      try {
+        status = await send(
+          url,
+          { method: 'GET', headers: [['accept', 'application/json']] },
+          true
+        );
+      } catch {
+        continue;
+      }
+      const state = await readJson(status);
+      if (!status.ok || !isRecord(state)) return refused(status, state);
+      if (typeof state.lastRunAt === 'string') latest = state.lastRunAt;
+      if (state.running !== true) {
+        return {
+          type: 'macro:answer',
+          id,
+          refresh: { outcome, lastRunAt: latest, finished: true },
+        };
+      }
+    }
+    return {
+      type: 'macro:answer',
+      id,
+      refresh: { outcome, lastRunAt: latest, finished: false },
+    };
+  };
+
   const openUrl = async (message: PageRequestMessage): Promise<Answer> => {
     const { id } = message;
     let url: URL | undefined;
@@ -421,6 +558,15 @@ export function createBridge(deps: BridgeDeps) {
           return await request(typed, gesture, observe);
         case 'macro:shared':
           return await shared(typed);
+        case 'macro:refresh': {
+          const answer = await refresh(typed);
+          observe({
+            kind: 'refresh',
+            write: false,
+            status: 'refusal' in answer ? answer.refusal.code : 200,
+          });
+          return answer;
+        }
         case 'macro:openUrl':
           return await openUrl(typed);
         case 'macro:requestAccess':

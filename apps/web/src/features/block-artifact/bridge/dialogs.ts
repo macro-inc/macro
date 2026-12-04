@@ -54,6 +54,18 @@ export function describeRefusal(
       return t('artifacts.refusalWaitingForApproval');
     case 'not_shared':
       return t('artifacts.refusalNotShared');
+    case 'not_declared':
+      return t('artifacts.refusalNotDeclared');
+    case 'paused':
+      return t('artifacts.refusalPaused');
+    case 'routine_changed':
+      return t('artifacts.refusalRoutineChanged');
+    case 'routine_unavailable':
+      return t('artifacts.refusalRoutineUnavailable');
+    case 'allowance_exhausted':
+      return t('artifacts.refusalAllowanceExhausted');
+    case 'apps_not_connected':
+      return t('artifacts.refusalAppsNotConnected');
     case 'cancelled':
       return t('artifacts.refusalCancelled');
     case 'unavailable':

@@ -6,6 +6,7 @@
  */
 import type { ArtifactDeclaresDatabase } from './artifactDeclaresDatabase';
 import type { ArtifactDeclaresProps } from './artifactDeclaresProps';
+import type { ArtifactDeclaresRefresh } from './artifactDeclaresRefresh';
 import type { ArtifactDeclaresShared } from './artifactDeclaresShared';
 
 /**
@@ -19,6 +20,10 @@ export interface ArtifactDeclares {
   modelCalls?: boolean;
   /** Typed inputs set by whoever embeds the artifact. */
   props?: ArtifactDeclaresProps;
+  /** The owner's routines a page may ask to run now, by the name the page
+asks for. Declaring one runs nothing: it waits until the artifact's
+owner approves it. */
+  refresh?: ArtifactDeclaresRefresh;
   /** The reads the owner shares with everyone who can open it, by the name
 the page asks for. Declaring one shares nothing: it waits until the
 artifact's owner approves it. */

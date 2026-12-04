@@ -124,6 +124,19 @@ impl<Sessions: RoutineSessions> TaskTargetValidator for TargetValidation<Session
                 })
                 .await?;
         }
+        // Code steps reach the apps the routine lists as Macro's agent, so a
+        // routine with no Ask AI step checks them as that agent would: each
+        // one connected.
+        if program.agent_steps().is_empty() && !program.mcp_servers.is_empty() {
+            self.sessions
+                .validate(ValidateRoutineSession {
+                    owner: owner.clone(),
+                    bot_id: bot_id::MACRO_NEW_BOT_ID,
+                    model: None,
+                    mcp_servers: program.mcp_servers.clone(),
+                })
+                .await?;
+        }
         let steps = program.code_steps();
         if !steps.iter().any(|step| step.entities().next().is_some()) {
             return Ok(());

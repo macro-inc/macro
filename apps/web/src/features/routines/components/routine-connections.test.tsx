@@ -12,7 +12,6 @@ function renderRows(connected: ReadonlySet<string> | undefined) {
   render(() => (
     <ConnectionRows
       apps={apps()}
-      agent
       connected={() => connected}
       onChange={setApps}
       Picker={() => null}
@@ -32,6 +31,20 @@ describe('ConnectionRows', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Connect Notion' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Connect Linear' })).toBeNull();
+  });
+
+  it('lets a routine with no apps yet add one, whatever its steps', () => {
+    render(() => (
+      <ConnectionRows
+        apps={[]}
+        connected={() => new Set<string>()}
+        onChange={() => {}}
+        Picker={() => <button type="button">Add app</button>}
+        Connect={() => null}
+      />
+    ));
+    expect(screen.getByText('No connections added')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add app' })).toBeTruthy();
   });
 
   it('offers no connecting before the viewer’s connections load', () => {

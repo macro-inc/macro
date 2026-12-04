@@ -226,6 +226,19 @@ pub fn is_macro_staff(user: &MacroUserIdStr<'_>) -> bool {
     user.email_part().domain_part() == STAFF_EMAIL_DOMAIN
 }
 
+/// What a routine run's code step may reach: the apps its program declares,
+/// in its owner's accounts. There is no session and no person behind it; it
+/// runs as its owner's program, as the routine's Ask AI step does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoutineAppGrant {
+    /// The routine's owner, whose connections it spends.
+    pub owner: MacroUserIdStr<'static>,
+    /// The run in progress.
+    pub run: uuid::Uuid,
+    /// The apps the routine declares (its program's `mcp_servers`).
+    pub apps: Vec<ConnectorId>,
+}
+
 /// What a verified session token entitles its holder to.
 ///
 /// A session spends the credentials of the person who opened it, and nobody
@@ -294,7 +307,7 @@ impl SessionGrant {
 
 /// `google_sheets` → `Google Sheets`: the fallback name for an app nobody
 /// gave a display name.
-fn readable_slug(slug: &McpServerSlug) -> String {
+pub(crate) fn readable_slug(slug: &McpServerSlug) -> String {
     slug.as_str()
         .split(['_', '-'])
         .filter(|word| !word.is_empty())
@@ -353,7 +366,8 @@ pub struct CustomMcpServerListing {
 /// session of its own. An account acting for itself (an agent teammate, whose
 /// scripts call with its own key) reaches only its own connected apps and
 /// custom servers, and shares one upstream MCP session per app across its
-/// calls.
+/// calls. A routine run's code step reaches only the apps its routine
+/// declares, and keeps upstream MCP sessions of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum McpCaller {
     /// An agent session.
@@ -365,6 +379,11 @@ pub enum McpCaller {
     },
     /// An account acting for itself, outside any session.
     Account,
+    /// A routine run's code step, by the run's id.
+    RoutineRun {
+        /// The run in progress.
+        run: uuid::Uuid,
+    },
 }
 
 impl McpCaller {

@@ -119,7 +119,13 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * into `artifact.database()`, on a schedule, and have the page read that
  * database. A part of the page written in words comes from an agent step in
  * the same routine, writing its text into the database. Never bake what the
- * routine fetched into the page's files instead.
+ * routine fetched into the page's files instead. To keep that data current
+ * when someone opens the page, write the routine first, publish with
+ * `refresh: { feed: { routine } }`, and have the page call
+ * `await macro.refresh('feed')` on load, then read the database again: the
+ * routine runs, as its owner, at most once per `gapSeconds` (300 by
+ * default), only after the owner approves it, and the page passes it
+ * nothing.
  */
 export class ArtifactNamespace {
   constructor(private readonly client: MacroClient) {}

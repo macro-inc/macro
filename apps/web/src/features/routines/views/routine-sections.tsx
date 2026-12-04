@@ -125,7 +125,6 @@ export function routineSections(props: {
         {(draft) => (
           <ConnectionRows
             apps={draft().apps}
-            agent={Boolean(firstAgent(draftSteps(draft())))}
             connected={props.connected}
             onChange={(apps) =>
               props.onChange((current) => ({ ...current, apps }))

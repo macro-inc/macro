@@ -233,6 +233,9 @@ try {
     if (typeof main !== "function") throw new Error("Export an async main(context: StepContext) function.");
     // Never the credential, hosts or trace context: only the SDK and the step's inputs.
     const args = {...unattended.arguments, macro};
+    // A routine's step reaches the apps its routine lists through its own
+    // routine's handle; the server admits only that routine's credential.
+    if (args.routine?.id) args.apps = macro.routines.byId(args.routine.id).connectedApps();
     // A routine's entity knob arrives as its item marked `$entity`; code gets
     // the SDK's handle for it, never the id. One call per kind, as
     // routine_program's `EntityKind::factory` names it.

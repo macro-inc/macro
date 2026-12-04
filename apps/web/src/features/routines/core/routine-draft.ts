@@ -201,8 +201,6 @@ function validateProgramDraft(
   creating: boolean
 ): string | null {
   const triggers = draft.triggers ?? [];
-  if (draft.apps.length && !firstAgent(steps))
-    return 'Apps are for an Ask AI step. Add one, or remove the apps.';
   return validateSteps(steps) ?? validateTriggers(triggers, creating);
 }
 

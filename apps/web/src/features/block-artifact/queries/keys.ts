@@ -11,5 +11,7 @@ export const artifactKeys = createQueryKeys('artifact', {
   consent: (documentId: string) => [documentId],
   sharedReads: (documentId: string) => [documentId],
   sharedReadPreview: (documentId: string, name: string) => [documentId, name],
+  refreshes: (documentId: string) => [documentId],
+  refreshPreview: (documentId: string, name: string) => [documentId, name],
   exposing: (databaseId: string) => [databaseId],
 });

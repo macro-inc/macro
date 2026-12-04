@@ -96,7 +96,12 @@ enforced by the ordinary backend APIs.
   (`CreatedEntity`) and is kept with a routine draft for its review;
   `missingApps` names apps its Ask AI step needs that aren't connected, for
   the draft's review to ask for. A routine's `apps` (`RoutineApp`) are its
-  task's `mcp_servers`, sent only when given.
+  task's `mcp_servers`, sent only when given. A routine's code step reaches
+  them as `apps` (`Routine.connectedApps()`, `RoutineApps` in
+  `entities/connected-apps/routine-apps.ts`, over the harness's
+  `/routines/{id}/connected-apps` routes); `ConnectedApp` serves both a
+  session's execution and a routine, and `app.call(tool, args)` calls one
+  tool by name.
 - `src/entities/task-templates/`: personal/team template handles, replay-safe
   creation keys, optional default task titles and task-sharing defaults, selected
   fields with optional defaults, and revision-guarded writes. Team membership and

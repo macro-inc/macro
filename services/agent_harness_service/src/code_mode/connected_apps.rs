@@ -225,14 +225,7 @@ where
             .exchange_as(&settled.grant, &settled.user, &destination, request)
             .await
             .map_err(egress_error)?;
-        Ok(ConnectedToolResult {
-            is_error: result["isError"].as_bool().unwrap_or(false),
-            content: result["content"].as_array().cloned().unwrap_or_default(),
-            structured_content: result
-                .get("structuredContent")
-                .filter(|content| !content.is_null())
-                .cloned(),
-        })
+        Ok(tool_result(&result))
     }
 
     async fn discover(
@@ -274,8 +267,20 @@ fn connector_tool_error(error: ConnectorToolError) -> CodeModeError {
     }
 }
 
+/// A `tools/call` result, MCP's `CallToolResult`.
+pub(crate) fn tool_result(result: &Value) -> ConnectedToolResult {
+    ConnectedToolResult {
+        is_error: result["isError"].as_bool().unwrap_or(false),
+        content: result["content"].as_array().cloned().unwrap_or_default(),
+        structured_content: result
+            .get("structuredContent")
+            .filter(|content| !content.is_null())
+            .cloned(),
+    }
+}
+
 /// The tools a `tools/list` result names, skipping entries with no name.
-fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
+pub(crate) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
     let Some(tools) = result["tools"].as_array() else {
         return Vec::new();
     };
@@ -294,7 +299,7 @@ fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
         .collect()
 }
 
-fn egress_error(error: EgressError) -> CodeModeError {
+pub(crate) fn egress_error(error: EgressError) -> CodeModeError {
     match error {
         EgressError::Unauthenticated(_) | EgressError::SessionClosed => CodeModeError::Forbidden,
         EgressError::UnknownServer(_)

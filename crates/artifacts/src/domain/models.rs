@@ -158,6 +158,11 @@ pub struct Declares {
     /// artifact's owner approves it.
     #[serde(default)]
     pub shared: BTreeMap<String, SharedReadDeclaration>,
+    /// The owner's routines a page may ask to run now, by the name the page
+    /// asks for. Declaring one runs nothing: it waits until the artifact's
+    /// owner approves it.
+    #[serde(default)]
+    pub refresh: BTreeMap<String, RefreshDeclaration>,
     /// Whether the page asks for model calls billed to the owner.
     #[serde(default)]
     pub model_calls: bool,
@@ -174,6 +179,23 @@ pub struct Declares {
 pub struct SharedReadDeclaration {
     /// The saved query whose answer is shared.
     pub saved_query: uuid::Uuid,
+}
+
+/// One routine a version asks its owner to let pages run: the routine, and
+/// the shortest time between its runs a page may ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactRefreshDeclaration)
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshDeclaration {
+    /// The routine (scheduled action) a page may ask to run.
+    pub routine: uuid::Uuid,
+    /// The shortest time between runs, in seconds, measured from the
+    /// routine's latest run whatever started it.
+    pub gap_seconds: u32,
 }
 
 /// Who saved a version: the person, and the bot acting for them when a bot

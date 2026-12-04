@@ -1199,6 +1199,18 @@ where
         self.load_granted(receipt).await
     }
 
+    async fn get_listed_action(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<ListedAction> {
+        let action = self.load_granted(receipt).await?;
+        let last_run = match action.id {
+            Some(id) => self.repo.last_runs(&[id]).await?.remove(&id),
+            None => None,
+        };
+        Ok(ListedAction { action, last_run })
+    }
+
     async fn delete_user_actions(&self, user_id: MacroUserIdStr<'static>) -> Result<()> {
         // Use the repository list, not the legacy cron-only service list, so
         // event-triggered actions are also removed regardless of rollout gates.
