@@ -2,12 +2,20 @@ import type { GanttTimedEnd } from '@app/components/gantt/gantt-time';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { DateField } from '@property/utils/start-due';
+import { storedDateInstant } from '@property/utils/whole-day';
 
 function dateValue(task: TaskEntityWithProperties, definitionId: string) {
   const value = task.properties?.find(
     (property) => property.definition.id === definitionId
   )?.value;
   return value?.type === 'Date' ? value : undefined;
+}
+
+function storedDate(task: TaskEntityWithProperties, definitionId: string) {
+  const value = dateValue(task, definitionId);
+  return typeof value?.value === 'string'
+    ? storedDateInstant(value.value, value.has_time)
+    : value?.value;
 }
 
 /**
@@ -20,11 +28,11 @@ export function taskGanttDates(
   startDates = false
 ) {
   const start = startDates
-    ? dateValue(task, SYSTEM_PROPERTY_IDS.START_DATE)
+    ? storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE)
     : undefined;
   return {
-    start: start?.value ?? task.createdAt,
-    end: dateValue(task, SYSTEM_PROPERTY_IDS.DUE_DATE)?.value,
+    start: start ?? task.createdAt,
+    end: storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
   };
 }
 

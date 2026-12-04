@@ -4,6 +4,7 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { Property, PropertyOption, ValueType } from '@property/types';
+import { readStoredDate } from '@property/utils/whole-day';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { timeRangeFromInstants } from '../../database/core/cell-date-range';
 import {
@@ -224,13 +225,16 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
           dateVal &&
           (typeof dateVal === 'string' || typeof dateVal === 'number')
         ) {
+          const hasTime =
+            'has_time' in propertyValue && propertyValue.has_time === true;
           return {
             ...baseProperty,
             valueType: 'DATE',
-            value: new Date(dateVal),
-            ...('has_time' in propertyValue && propertyValue.has_time
-              ? { hasTime: true }
-              : {}),
+            value:
+              typeof dateVal === 'string'
+                ? readStoredDate(dateVal, hasTime)
+                : new Date(dateVal),
+            ...(hasTime ? { hasTime: true } : {}),
           };
         }
       }
