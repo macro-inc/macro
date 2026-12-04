@@ -1,0 +1,21 @@
+apps/web/src/features/dynamic-ui/core/message-row.test.ts
+  s_be4e901e2f5a43::t_5bf81945c4cd9a 93-98
+apps/web/src/features/dynamic-ui/browser-test/messages.browser.e2e.ts
+  s_be4e901e2f5a43::t_5bf81945c4cd9a 43-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7a5491f7d447118a647547d9cb78ca8b5a07d97b",
+  "prompts": {},
+  "sessions": {
+    "s_be4e901e2f5a43": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a839a74-6366-4cd2-875e-7bb75111da67",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
