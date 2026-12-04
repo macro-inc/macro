@@ -56,12 +56,19 @@ export type SettingLine = {
 };
 
 type VoiceRead =
-  | { readonly kind: 'read'; readonly model: string }
+  | {
+      readonly kind: 'read';
+      readonly model: string;
+      readonly problem?: string;
+    }
   | { readonly kind: 'invalid'; readonly why: string };
 
 const readVoice = (voiceSetting: VoiceSettingPorts): Promise<VoiceRead> =>
   voiceSetting.current().then(
-    (model): VoiceRead => ({ kind: 'read', model }),
+    ({ model, problem }): VoiceRead =>
+      problem === undefined
+        ? { kind: 'read', model }
+        : { kind: 'read', model, problem },
     (error): VoiceRead => ({ kind: 'invalid', why: String(error) })
   );
 
@@ -88,7 +95,9 @@ export const mySettings = ({
       ...(problem === undefined ? [] : [problem]),
       ...(voice.kind === 'invalid'
         ? [`${voiceFile}: ${voice.why}; calls fail until you set the voice`]
-        : []),
+        : voice.problem === undefined
+          ? []
+          : [voice.problem]),
     ];
     span.set('agent.settings.problem', problems.length > 0);
     const lines = SettingKey.options.map(
