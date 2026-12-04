@@ -1983,7 +1983,10 @@ fn names_keep_an_or_between_words_as_their_phrase() {
     let wordless = read_query(
         &mut filters,
         true,
-        drop_wordless_terms(split_operator_terms(&[query.to_string()]), MatchType::Partial),
+        drop_wordless_terms(
+            split_operator_terms(&[query.to_string()]),
+            MatchType::Partial,
+        ),
         MatchType::Partial,
         clock(),
         SEARCHER,
@@ -2068,7 +2071,11 @@ fn a_quoted_or_is_a_word_to_find_in_names_too() {
     let mut filters = every_kind_and_sessions();
     let alone = read(&mut filters, "type:doc \"OR\"").unwrap();
 
-    assert_eq!(alone.terms, ["OR"], "a quoted OR is the word an operator needs");
+    assert_eq!(
+        alone.terms,
+        ["OR"],
+        "a quoted OR is the word an operator needs"
+    );
 }
 
 #[test]

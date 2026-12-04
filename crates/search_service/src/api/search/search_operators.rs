@@ -763,11 +763,7 @@ pub(in crate::api::search) fn read_search_operators(
     if read.operators > 0 || read.terms.iter().any(finds_a_word) {
         read.terms.retain(|term| !is_or(term));
     }
-    read.terms = read
-        .terms
-        .into_iter()
-        .map(as_searched)
-        .collect();
+    read.terms = read.terms.into_iter().map(as_searched).collect();
     read
 }
 
@@ -1108,10 +1104,7 @@ pub(in crate::api::search) fn apply_search_operators(
     let mut conditions = TypedConditions::default();
     if !matches!(match_type, MatchType::Exact | MatchType::Partial) {
         let read = SearchOperators {
-            terms: terms
-                .into_iter()
-                .map(as_searched)
-                .collect(),
+            terms: terms.into_iter().map(as_searched).collect(),
             ..SearchOperators::default()
         };
         return Ok((read, conditions));

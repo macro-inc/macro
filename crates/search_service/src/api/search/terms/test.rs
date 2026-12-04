@@ -50,8 +50,14 @@ fn test_split_search_terms_quoted_mixed_with_unquoted() {
 #[test]
 fn an_or_typed_in_quotes_stays_quoted_for_the_operator_reader() {
     for (typed, read) in [
-        (r#"cloudflare "OR" webhook"#, vec!["cloudflare", r#""OR""#, "webhook"]),
-        ("cloudflare “or” webhook", vec!["cloudflare", r#""or""#, "webhook"]),
+        (
+            r#"cloudflare "OR" webhook"#,
+            vec!["cloudflare", r#""OR""#, "webhook"],
+        ),
+        (
+            "cloudflare “or” webhook",
+            vec!["cloudflare", r#""or""#, "webhook"],
+        ),
         ("tea OR coffee", vec!["tea", "OR", "coffee"]),
         (r#""tea or coffee""#, vec!["tea or coffee"]),
         (r#""orange""#, vec!["orange"]),
