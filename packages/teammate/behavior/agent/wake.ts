@@ -19,7 +19,7 @@ import {
   type ScreenDriver,
 } from './computer.ts';
 import { liftImages, type ToolContent } from './content.ts';
-import { type Guard, refusal } from './guard.ts';
+import { describeTool, type Guard, refusal, scriptTool } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 import { inWake } from './wakes.ts';
 
@@ -96,9 +96,6 @@ export const scriptMaskedAttribute = 'agent.script_secrets_masked';
 /** How many were masked out of its other tools' output (a shell, the desktop's accessibility tree). */
 export const toolMaskedAttribute = 'agent.tool_output_secrets_masked';
 
-/** The tool a wake runs capability scripts with, by the name the model calls it. */
-export const scriptTool = 'RunCapabilityScript';
-
 /**
  * What a wake tells the agent's status line (`capabilities/status`): that
  * it started, each tool call the guards let through, and that it ended.
@@ -161,7 +158,7 @@ export const capabilityTools = (
     },
   };
   const describe: WakeTool<{ names: z.ZodArray<z.ZodString> }> = {
-    name: 'DescribeCapabilities',
+    name: describeTool,
     description:
       'Read the full docs of capabilities in your catalog, or of single functions by name, several at once.',
     shape: { names: z.array(z.string()) },

@@ -611,8 +611,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   computer where it can't refuses the take-over): the guest's
   display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
   client of the agent goes through, drops their input while it exists, so
-  not even a Bash `xdotool` reaches the display. That gate is the
-  enforcement; nothing freezes the agent. A tell
+  not even a Bash `xdotool` reaches the display, and the browser's DevTools
+  gate (`macro-agent-cdpgate.py`) refuses DevTools input calls while it
+  exists. Those gates are the enforcement; nothing freezes the agent. A tell
   that fails or takes over 15 s refuses the take-over with
   `agentNotPausable`; a guest without the agent's state directory (not an
   agent's computer) has nothing to tell. A take-over whose access check fails
