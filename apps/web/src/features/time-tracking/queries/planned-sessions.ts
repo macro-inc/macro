@@ -255,16 +255,22 @@ export function planTimeUpdates(
   ];
 }
 
-/** Patches that move a session between the windows of its old and new spans. */
+/**
+ * Patches that move a session between the windows of its old and new spans,
+ * and onto or off its task's list when the move crosses the list's start.
+ */
 export function moveSessionUpdates(
-  session: { id: string; startsAt: string; endsAt: string },
-  next: { startsAt: string; endsAt: string }
+  session: { id: string; taskId: string; startsAt: string; endsAt: string },
+  next: { startsAt: string; endsAt: string },
+  now: Date
 ): OptimisticUpdate[] {
   const identity = sessionIdentity(session.id);
   const before = windowsOfSpan(session);
   const after = windowsOfSpan(next);
   const outside = (windows: SessionWindow[]) => (window: SessionWindow) =>
     !windows.some((other) => sameWindow(other, window));
+  const from = taskPlansFrom(now);
+  const listedAfter = listedFrom(next, from);
   return [
     ...before
       .filter(outside(after))
@@ -272,6 +278,14 @@ export function moveSessionUpdates(
     ...after
       .filter(outside(before))
       .map((window) => update(windowSessions(window), prependUnique(identity))),
+    ...(listedFrom(session, from) === listedAfter
+      ? []
+      : [
+          update(
+            taskSessions(session.taskId, now),
+            listedAfter ? prependUnique(identity) : remove(identity)
+          ),
+        ]),
   ];
 }
 
@@ -421,7 +435,8 @@ export async function movePlannedSession(
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
   const { session } = args;
-  const now = (dependencies.now?.() ?? new Date()).toISOString();
+  const clock = dependencies.now?.() ?? new Date();
+  const now = clock.toISOString();
   const startsAt = toMinute(args.startsAt);
   const endsAt = toMinute(args.endsAt);
   const next = {
@@ -446,7 +461,7 @@ export async function movePlannedSession(
     optimisticData,
     {
       uuid: plannedSessionMoveUuid(session.id),
-      updates: moveSessionUpdates(session, next),
+      updates: moveSessionUpdates(session, next, clock),
     }
   ).toPromise();
   return timeWriteResult(result);

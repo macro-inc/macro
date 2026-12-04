@@ -292,6 +292,44 @@ describe('movePlannedSession', () => {
     );
     expect(patches(operations)).toEqual([]);
   });
+
+  it("lists a block moved from before today in its task, which reads from today's start", async () => {
+    const { client, operations } = queuedClient();
+    await movePlannedSession(
+      {
+        session: session(at(12, 7, 14), at(12, 7, 15)),
+        startsAt: at(12, 9, 9),
+        endsAt: at(12, 9, 10),
+      },
+      { client, host: host(true), now: () => NOW }
+    );
+    expect(patches(operations)).toEqual([
+      {
+        list: TASK_LIST,
+        field: { field: 'sessions' },
+        change: `prependUnique GraphqlPlannedSession:${SESSION}`,
+      },
+    ]);
+  });
+
+  it('takes a block moved to before today out of its task', async () => {
+    const { client, operations } = queuedClient();
+    await movePlannedSession(
+      {
+        session: session(at(12, 8, 14), at(12, 8, 15)),
+        startsAt: at(12, 6, 9),
+        endsAt: at(12, 6, 10),
+      },
+      { client, host: host(true), now: () => NOW }
+    );
+    expect(patches(operations)).toEqual([
+      {
+        list: TASK_LIST,
+        field: { field: 'sessions' },
+        change: `remove GraphqlPlannedSession:${SESSION}`,
+      },
+    ]);
+  });
 });
 
 describe('removePlannedSession', () => {
