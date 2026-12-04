@@ -45,9 +45,12 @@ const isTouch = (page: Page) =>
 
 /** Touch hides a link's options button: holding the row opens its actions. */
 async function editByLongPress(page: Page) {
-  const row = await page
-    .getByRole('button', { name: '30 minute meeting', exact: true })
-    .boundingBox();
+  const link = page.getByRole('button', {
+    name: '30 minute meeting',
+    exact: true,
+  });
+  await link.scrollIntoViewIfNeeded();
+  const row = await link.boundingBox();
   if (!row) throw new Error('The existing link is not rendered');
   const point = { x: row.x + row.width / 2, y: row.y + row.height / 2 };
   const cdp = await page.context().newCDPSession(page);
@@ -63,6 +66,7 @@ async function editByLongPress(page: Page) {
     type: 'touchEnd',
     touchPoints: [],
   });
+  await cdp.detach();
   await edit.tap();
 }
 
@@ -161,6 +165,15 @@ test.describe('Escape on a slider', () => {
     const slider = page.getByRole('slider', { name: 'Earliest booking time' });
     await slider.focus();
     const value = page.getByRole('tooltip', { includeHidden: true });
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await expect(slider).toBeFocused();
+
+    // Hidden until the slider lets go of it, not for good.
+    await slider.blur();
+    await slider.focus();
     await expect(value).toBeVisible();
 
     await page.keyboard.press('Escape');

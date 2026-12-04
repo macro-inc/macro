@@ -34,17 +34,21 @@ thumb is focused, hovered or dragged. Kobalte's tooltip content is a
 dismissable layer: as the top layer it takes every Escape and asks the tooltip
 to close. `TooltipRoot` passed the owner's `open` straight through, so the
 request changed nothing, the tooltip stayed the top layer, and the dialog's
-own Escape handler, which only acts for the top layer, never ran.
+own Escape handler, which acts only for the top layer, returned without
+closing anything.
 
 ## Fix
 
 `TooltipRoot` now lets Escape hide a tooltip its owner holds open until the
 owner lets go of it (its `open` turns false) or Kobalte opens it again, as on
-hover. The first Escape hides the value, the way it hides any other tooltip,
-and the next reaches the dialog. It covers every tooltip held open with
-`open` whose owner ignores Kobalte's close request: besides the three sliders,
-a menu row's unavailable reason (`disabledReason`), a database cell's error, a
-reminder indicator and a call's share-audio reason.
+hover, and still reports the close through `onOpenChange`. The first Escape
+hides the value, the way it hides any other tooltip, and the next reaches the
+dialog. A slider's value then stays hidden while its thumb keeps focus, even
+as the arrows step it, until focus or the pointer comes back to the thumb. It
+covers every tooltip held open with `open` whose owner ignores Kobalte's close
+request: besides the three sliders, a menu row's unavailable reason
+(`disabledReason`, where Escape could never close the menu), a routine's name
+field, a reminder indicator and a call's share-audio reason.
 
 ## How it was found
 
@@ -54,8 +58,9 @@ Walking the duration box fix (#13620) on dev with the keyboard.
 
 `booking-link-editor.browser.e2e.ts` presses Escape on the duration slider
 after Next flags an invalid duration, and on the Booking rules step's Earliest
-booking time slider: the value hides, then the next Escape asks to discard or
-closes the editor. Both fail on the old `Tooltip` with the value still shown.
+booking time slider: the value hides, comes back when the slider is focused
+again, and the next Escape asks to discard or closes the editor. Both fail on
+the old `Tooltip` with the value still shown.
 The UI primitives rule says a held tooltip must still hide on Escape.
 
 ## Prior art
