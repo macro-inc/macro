@@ -58,8 +58,8 @@ A range names a day period both ends share once, where the language puts
 it. The calendar's time helpers pass `formatLocale()`. Callers on surfaces
 not translated yet, or whose text is sent elsewhere, keep the browser's
 clock: the schedule line's English variant, copied availability, task
-properties, and the composer's When summary, whose time fields are shared
-with Settings → Calendar. Command K's event draft, translated alongside,
+properties, and the composer's When summary, which keeps the clock of the
+time fields beside it until both move together. Command K's event draft, translated alongside,
 reads the calendar's helper and so writes the interface language's clock.
 
 Korean's 12-hour hour labels (`오전 10시`) then broke over two lines in the
