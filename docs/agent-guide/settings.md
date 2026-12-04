@@ -499,7 +499,7 @@ Settings card, and the page scrolls vertically.
 ### Navigation
 
 On phones, **More views → Settings** opens an inset glass sheet over the current
-page. The main page has a profile shortcut and the same grouped Team, Blocks, Personal, Workspace,
+page. The main page has a profile shortcut and the same grouped Personal, Team, Blocks, Workspace,
 and Developer sections as desktop, plus enabled admin settings. Search finds
 individual settings; selecting a result opens its page and reveals the section. Tap a row to open that settings
 page inside the sheet; **Back to settings** returns to the grouped list at its
