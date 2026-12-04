@@ -624,6 +624,34 @@ describe('routines with steps', () => {
     expect(draftToCreateBody(parsed).task).toMatchObject({
       sub_routines: [checkReplies],
     });
+    // Removing the last one says so, or the scheduler refuses the update.
+    expect(
+      draftToUpdateBody({ ...parsed, subRoutines: [] }, parent)!.task
+    ).toMatchObject({ sub_routines: [] });
+    // A lone Ask AI step with definitions stays a program.
+    const agentOnly = parsed.steps!.filter((step) => step.kind === 'agent');
+    expect(
+      draftToCreateBody({ ...parsed, steps: agentOnly.slice(0, 1) }).task
+    ).toMatchObject({ sub_routines: [checkReplies] });
+  });
+
+  it('sends back the inputs a spawned routine was started with', () => {
+    const inputs = [
+      { name: 'threadId', type: 'text' as const, value: 'thread-1' },
+    ];
+    const spawned: ScheduledAction = {
+      ...program,
+      task: { ...program.task, inputs },
+    };
+    const parsed = draftFromSchedule(spawned)!;
+    expect(
+      isUnchangedUpdate(draftToUpdateBody(parsed, spawned)!, spawned)
+    ).toBe(true);
+    const edited = draftToUpdateBody(
+      { ...parsed, steps: parsed.steps!.slice(0, 1) },
+      spawned
+    )!;
+    expect(edited.task).toMatchObject({ inputs });
   });
 
   it('creates programs with steps and single agents as before', () => {

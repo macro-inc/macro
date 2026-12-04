@@ -34,10 +34,10 @@ const USER_ID: &str = "macro|admin@example.com";
 const INTERNAL_KEY: &str = "internal-key";
 const TEAM_ID: uuid::Uuid = uuid::Uuid::from_u128(42);
 
-/// Counts every call and answers it with `NotFound`, so a request the route
-/// let through shows as 404.
+/// Counts every call, and separately an agent's edit of itself, and answers
+/// each with `NotFound`, so a request the route let through shows as 404.
 #[derive(Default)]
-struct Reached(AtomicUsize);
+struct Reached(AtomicUsize, AtomicUsize);
 
 impl Reached {
     fn reached<T>(&self) -> Result<T, TeamAgentError> {
@@ -95,6 +95,14 @@ impl TeamAgentService for Reached {
         _: &MacroUserIdStr<'_>,
         _: UpdateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
+        self.reached()
+    }
+    async fn update_own(
+        &self,
+        _: EntityAccessReceipt<MemberTeamRole>,
+        _: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
         self.reached()
     }
     async fn agent_online(
@@ -748,4 +756,58 @@ fn an_edit_reads_a_portrait_in_lowercase_and_a_null_one_as_none() {
         )
         .is_err()
     );
+}
+
+fn update_own(body: &str) -> Request<Body> {
+    Request::patch("/me")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+/// An agent edits itself with its own credential, as a member of its team:
+/// `/me` names no agent, so the service gets only the caller's receipt, and
+/// is never routed to the admin edit of an agent called "me".
+#[tokio::test]
+async fn a_team_member_reaches_only_its_own_edit() {
+    for role in [TeamRole::Member, TeamRole::Admin, TeamRole::Owner] {
+        let service = Arc::new(Reached::default());
+
+        let response = router_as(service.clone(), role)
+            .oneshot(update_own(
+                r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": {"colour": "teal", "background": "dunes"}}"#,
+            ))
+            .await
+            .unwrap();
+
+        // Reached answers every call with not found.
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{role:?}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 1, "{role:?}");
+        assert_eq!(service.1.load(Ordering::SeqCst), 1, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_own_edit_needs_a_team_and_refuses_unknown_fields() {
+    let service = Arc::new(Reached::default());
+    let no_team = team_agents_router(TeamAgentsRouterState {
+        service: service.clone(),
+        entity_access_service: Arc::new(FakeEntityAccessService::default()),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    });
+
+    let without_team = no_team
+        .oneshot(update_own(r#"{"name": "Ada"}"#))
+        .await
+        .unwrap();
+    assert!(without_team.status().is_client_error());
+
+    let unknown = router_as(service.clone(), TeamRole::Member)
+        .oneshot(update_own(r#"{"personality": "Dry"}"#))
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
 }

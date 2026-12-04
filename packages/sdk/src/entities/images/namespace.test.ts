@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { GenerateImageRequest } from '../../../generated/cognition/types.gen';
+import type { PutFileRequest } from '../../../generated/static-files/types.gen';
 import type { EntityMessageCreateData } from '../../../generated/storage/types.gen';
 import { MacroClient } from '../../utils/client';
 import { Channel } from '../channels/channel';
@@ -92,6 +93,71 @@ describe('images.download', () => {
       expect(seen).toEqual(['mak_test']);
     } finally {
       server.stop(true);
+    }
+  });
+});
+
+describe('images.upload', () => {
+  test('signs the exact size, puts the bytes, and returns a sized image', async () => {
+    const requests: PutFileRequest[] = [];
+    const client = {
+      hosts: { 'static-files': STATIC_FILES },
+      staticFiles: {
+        putPresignedUrl: async ({ body }: { body: PutFileRequest }) => {
+          requests.push(body);
+          return {
+            data: {
+              id: 'shot',
+              file_location: `${STATIC_FILES}/file/shot`,
+              upload_url: 'https://bucket.example/shot?signed',
+            },
+          };
+        },
+      },
+    } as unknown as MacroClient;
+    const puts: { url: string; type: string | null; size: number }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      puts.push({
+        url,
+        type: new Headers(init.headers).get('Content-Type'),
+        size: new Blob([init.body as Uint8Array<ArrayBuffer>]).size,
+      });
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+    try {
+      const image = await new ImagesNamespace(client).upload(
+        new Uint8Array([1, 2, 3, 4]),
+        {
+          fileName: 'shot.png',
+          contentType: 'image/png',
+          width: 640,
+          height: 480,
+        },
+      );
+
+      expect(requests).toEqual([
+        {
+          file_name: 'shot.png',
+          content_type: 'image/png',
+          content_length: 4,
+        },
+      ]);
+      expect(puts).toEqual([
+        {
+          url: 'https://bucket.example/shot?signed',
+          type: 'image/png',
+          size: 4,
+        },
+      ]);
+      expect(image.toJSON()).toMatchObject({
+        id: 'shot',
+        url: `${STATIC_FILES}/file/shot`,
+        width: 640,
+        height: 480,
+      });
+    } finally {
+      globalThis.fetch = realFetch;
     }
   });
 });

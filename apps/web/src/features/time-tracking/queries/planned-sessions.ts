@@ -1,6 +1,7 @@
 import { isTaskEntity, type TaskEntityWithProperties } from '@entity';
 import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import {
+  type CacheHost,
   executeOptimisticMutation,
   type OptimisticUpdate,
   prependUnique,
@@ -16,24 +17,33 @@ import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import {
   DeletePlannedSessionDocument,
   type DeletePlannedSessionMutation,
+  LoggedTimeCacheWriteDocument,
   LoggedTimeDocument,
   type LoggedTimeQuery,
   LogPlannedSessionDocument,
   type LogPlannedSessionMutation,
   type PlannedSessionFieldsFragment,
+  PlannedSessionFieldsFragmentDoc,
+  PlannedSessionsCacheWriteDocument,
   PlannedSessionsDocument,
   type PlannedSessionsQuery,
   PlanTimeDocument,
   type PlanTimeMutation,
   type SoupItemPreviewFieldsFragment,
   SoupItemPreviewFieldsFragmentDoc,
+  TaskPlannedSessionsCacheWriteDocument,
   TaskPlannedSessionsDocument,
   type TaskPlannedSessionsQuery,
   type TimeEntryFieldsFragment,
   UpdatePlannedSessionDocument,
   type UpdatePlannedSessionMutation,
 } from '@service-storage/graphql/generated/graphql';
-import type { Client } from '@urql/core';
+import {
+  type Client,
+  getOperationName,
+  stringifyDocument,
+  type TypedDocumentNode,
+} from '@urql/core';
 import type { Accessor } from 'solid-js';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import { localDay } from '../core/entry-days';
@@ -50,6 +60,7 @@ import {
   optimisticEntry,
   optimisticTask,
   readCachedTimeTask,
+  type TimeLoggedHost,
   type TimeWriteDependencies,
 } from './time-entries';
 import { type TimeWriteResult, timeWriteResult } from './write-result';
@@ -307,10 +318,9 @@ export function plannedSessionLogUuid(sessionId: string): string {
  * so a new session can link it instead of waiting for the reply's copy.
  */
 async function taskCachedForLists(
-  dependencies: TimeWriteDependencies,
+  host: TimeLoggedHost | undefined,
   taskId: string
 ): Promise<boolean> {
-  const { host } = dependencies;
   if (!host) return false;
   try {
     const { records } = await readRecordsByKeys<SoupItemPreviewFieldsFragment>(
@@ -352,7 +362,7 @@ export async function planTime(
     startsAt: startsAt.toISOString(),
     endsAt: endsAt.toISOString(),
   };
-  const taskCached = await taskCachedForLists(dependencies, args.taskId);
+  const taskCached = await taskCachedForLists(dependencies.host, args.taskId);
   const optimisticData: OptimisticResponse<PlanTimeMutation> = {
     planTime: {
       session: {
@@ -451,7 +461,7 @@ export async function logPlannedSession(
   const date = localDay(new Date(session.startsAt));
   const [cached, taskCached] = await Promise.all([
     readCachedTimeTask(host, session.taskId),
-    taskCachedForLists(dependencies, session.taskId),
+    taskCachedForLists(host, session.taskId),
   ]);
   const optimisticData: OptimisticResponse<LogPlannedSessionMutation> = {
     logPlannedSession: {
@@ -490,4 +500,169 @@ export async function logPlannedSession(
 
 function withTask(task: ReturnType<typeof optimisticTask>) {
   return task ? { task } : {};
+}
+
+/** The cache whose lists a timer write's reply edits. */
+export type TimerListsHost = Pick<
+  CacheHost,
+  'readQuery' | 'readRecordsByKeys' | 'writeQuery'
+>;
+
+/** What a timer write's reply says it saved: an entry, and the session it replaced. */
+export type StoppedTimerReply = {
+  entry: { id: string; taskId: string; date: string } | null;
+  replacedSessionId: string | null;
+};
+
+/**
+ * Edit one cached read through its identity-only document. A read the cache
+ * does not hold is left to read the server when it mounts, and an edit that
+ * changes nothing writes nothing.
+ */
+async function editCachedList<
+  TData,
+  TVariables extends Record<string, unknown>,
+>(
+  host: TimerListsHost,
+  generation: string,
+  document: TypedDocumentNode<TData, TVariables>,
+  variables: TVariables,
+  edit: (data: TData) => TData | undefined
+): Promise<void> {
+  const query = stringifyDocument(document);
+  const operationName = getOperationName(document);
+  const read = await host.readQuery({
+    query,
+    operationName,
+    variables,
+    priority: 'user-visible',
+  });
+  if (read.kind !== 'hit') return;
+  // The generated document defines the normalized cache result's shape.
+  const data = edit(read.data as TData);
+  if (!data) return;
+  await host.writeQuery({ generation, query, operationName, variables, data });
+}
+
+function withoutSession<T extends { sessions: { id: string }[] }>(
+  list: T,
+  id: string
+): T | undefined {
+  if (!list.sessions.some((session) => session.id === id)) return undefined;
+  return {
+    ...list,
+    sessions: list.sessions.filter((session) => session.id !== id),
+  };
+}
+
+async function listLoggedEntry(
+  host: TimerListsHost,
+  generation: string,
+  entry: NonNullable<StoppedTimerReply['entry']>
+): Promise<void> {
+  const taskCached = await taskCachedForLists(host, entry.taskId);
+  await editCachedList(
+    host,
+    generation,
+    LoggedTimeCacheWriteDocument,
+    { input: loggedTimeInput(windowOfDay(entry.date)) },
+    (data) => {
+      const logged = data.user.loggedTime;
+      const entryListed = logged.entries.some(({ id }) => id === entry.id);
+      const taskListed =
+        !taskCached || logged.tasks.some(({ id }) => id === entry.taskId);
+      if (entryListed && taskListed) return undefined;
+      return {
+        user: {
+          ...data.user,
+          loggedTime: {
+            ...logged,
+            entries: entryListed
+              ? logged.entries
+              : [
+                  { __typename: ENTRY_TYPENAME, id: entry.id } as const,
+                  ...logged.entries,
+                ],
+            tasks: taskListed
+              ? logged.tasks
+              : [
+                  { __typename: TASK_TYPENAME, id: entry.taskId } as const,
+                  ...logged.tasks,
+                ],
+          },
+        },
+      };
+    }
+  );
+}
+
+async function unlistSession(
+  host: TimerListsHost,
+  generation: string,
+  id: string
+): Promise<void> {
+  const { records } = await readRecordsByKeys<PlannedSession>(
+    host,
+    selectRecords(PlannedSessionFieldsFragmentDoc),
+    [`${SESSION_TYPENAME}:${id}`]
+  );
+  const session = records[0]?.record;
+  // A session the cache does not hold is on no cached list.
+  if (!session) return;
+  await Promise.all([
+    ...windowsOfSpan(session).map((window) =>
+      editCachedList(
+        host,
+        generation,
+        PlannedSessionsCacheWriteDocument,
+        { input: plannedSessionsInput(window) },
+        (data) => {
+          const plannedSessions = withoutSession(data.user.plannedSessions, id);
+          return plannedSessions && { user: { ...data.user, plannedSessions } };
+        }
+      )
+    ),
+    editCachedList(
+      host,
+      generation,
+      TaskPlannedSessionsCacheWriteDocument,
+      { taskId: session.taskId },
+      (data) => {
+        const taskPlannedSessions = withoutSession(
+          data.user.taskPlannedSessions,
+          id
+        );
+        return (
+          taskPlannedSessions && { user: { ...data.user, taskPlannedSessions } }
+        );
+      }
+    ),
+  ]);
+}
+
+/**
+ * Show a stopped timer's entry as logged time on its day and take the session
+ * it replaced off every cached read, as logging that session does. A timer
+ * write is not queued, so it has no optimistic updates to carry this: the
+ * reply names the session only once the server has answered. `generation` is
+ * the cache session the reply was written into. A failure leaves the lists to
+ * the push that reads them again.
+ */
+export async function cacheStoppedTimer(
+  host: TimerListsHost,
+  stopped: StoppedTimerReply,
+  generation: unknown
+): Promise<void> {
+  if (typeof generation !== 'string') return;
+  const { entry, replacedSessionId } = stopped;
+  try {
+    await Promise.all([
+      entry ? listLoggedEntry(host, generation, entry) : undefined,
+      replacedSessionId
+        ? unlistSession(host, generation, replacedSessionId)
+        : undefined,
+    ]);
+  } catch (error) {
+    console.warn('Stopped timer cache update failed', error);
+  }
 }

@@ -658,7 +658,7 @@ pub type ToolPipelineService = crm::domain::pipelines::PipelineServiceImpl<
     >,
     ToolDatabasesService,
     ToolEntityAccessService,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<ToolPropertiesService>,
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
 >;
 
 /// Pipeline workflows: entries by record and fields by name, for agents.
@@ -672,8 +672,8 @@ pub type ToolPipelineWorkflows = crm::domain::pipeline_workflows::PipelineWorkfl
 pub type ToolPipelineToolContext =
     crm::inbound::toolset::pipelines::PipelineToolContext<ToolPipelineWorkflows>;
 
-/// Build the pipeline tools over the database tools' service and access and
-/// the CRM tools' records and stage template.
+/// Build the pipeline tools over the database tools' service and access, the
+/// CRM tools' records, and the team's default stages.
 pub fn build_pipeline_tool_context(
     pool: sqlx::PgPool,
     databases: &ToolDatabasesToolContext,
@@ -684,14 +684,12 @@ pub fn build_pipeline_tool_context(
             pool.clone(),
             databases::outbound::pg_cell_store::PgCellStore::new(
                 pool.clone(),
-                properties::PropertiesPgRepo::new(pool),
+                properties::PropertiesPgRepo::new(pool.clone()),
             ),
         ),
         databases.service.clone(),
         databases.entity_access_service.clone(),
-        crm::outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-            crm.properties.clone(),
-        ),
+        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(pool),
     );
     crm::inbound::toolset::pipelines::PipelineToolContext {
         service: Arc::new(

@@ -30,7 +30,11 @@ import {
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
 import type { ChangeStatus } from '../core/booking-change';
-import type { LinkFailure } from '../core/booking-error';
+import {
+  BookingRejectedError,
+  type LinkFailure,
+  RescheduleRefusedError,
+} from '../core/booking-error';
 import {
   type Booking,
   type BookingReceipt,
@@ -62,6 +66,7 @@ function Fixture() {
   const [lostAnswers, setLostAnswers] = createSignal(0);
   const [timesFailures, setTimesFailures] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
+  const [refuseBookings, setRefuseBookings] = createSignal(false);
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
   const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
   const receiptFailure = (): LinkFailure | undefined => {
@@ -77,6 +82,7 @@ function Fixture() {
     return undefined;
   };
   const [loseCancelAnswer, setLoseCancelAnswer] = createSignal(false);
+  const [refuseChanges, setRefuseChanges] = createSignal(false);
   const [change, setChange] = createSignal<ChangeStatus>();
   const receipts = new Map<string, BookingReceipt>();
   const [narrow, setNarrow] = createSignal(false);
@@ -459,6 +465,13 @@ function Fixture() {
         </button>
         <button
           type="button"
+          aria-pressed={refuseBookings()}
+          onClick={() => setRefuseBookings(!refuseBookings())}
+        >
+          Refuse the booking
+        </button>
+        <button
+          type="button"
           aria-pressed={pageUnavailable()}
           onClick={() => setPageUnavailable(!pageUnavailable())}
         >
@@ -491,6 +504,13 @@ function Fixture() {
           onClick={() => setLoseCancelAnswer(!loseCancelAnswer())}
         >
           Lose the cancel answer
+        </button>
+        <button
+          type="button"
+          aria-pressed={refuseChanges()}
+          onClick={() => setRefuseChanges(!refuseChanges())}
+        >
+          Refuse cancels and new times
         </button>
         <span role="status">{notice()}</span>
       </div>
@@ -574,6 +594,7 @@ function Fixture() {
                 }));
               },
               book: async (_p, eventId, r) => {
+                if (refuseBookings()) throw new BookingRejectedError();
                 const lose = () => {
                   if (!lostAnswers()) return;
                   setLostAnswers(lostAnswers() - 1);
@@ -639,6 +660,7 @@ function Fixture() {
             cancel={async () => {
               const r = receipt();
               if (!r) throw new Error('No booking to cancel');
+              if (refuseChanges()) throw new Error('Cancel refused');
               setChange(undefined);
               const booking = { ...r.booking, status: 'cancelled' as const };
               if (loseCancelAnswer()) {
@@ -656,6 +678,7 @@ function Fixture() {
             }}
             loadSlots={async (date) => sampleSlots(date)}
             reschedule={async (start) => {
+              if (refuseChanges()) throw new RescheduleRefusedError();
               const r = receipt();
               if (r) {
                 const duration =
