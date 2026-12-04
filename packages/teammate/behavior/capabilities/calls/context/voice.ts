@@ -233,6 +233,8 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       makeShare: needs.makeShare,
       people: needs.people,
       behavior: needs.behavior,
+      calledByAgent: () =>
+        disk.write(paths.calledByAgent, clock.now().toString()),
       screen: async (input) =>
         (
           await (

@@ -43,6 +43,7 @@ axum = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 clap = { workspace = true, optional = true, features = ["derive", "env"] }
 computer_wake_client = { path = "../computer_wake_client", optional = true }
+email_utils = { path = "../email_utils" }
 email_validator = { path = "../email_validator" }
 feature_flags = { path = "../feature_flags", optional = true }
 hex = { workspace = true, optional = true }

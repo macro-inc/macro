@@ -509,8 +509,11 @@ written and checks that it lands below without moving or folding a card, and
 the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
 at desktop and 390px widths, that Escape in a reply hands the keyboard back to
 the message it answers (keeping a draft with text, closing an empty one, after
-an open emoji search takes the first Escape), and that `n` and `p` pass over an
-open reply. Every page mounts `thread-fixture.tsx`.
+an open emoji search takes the first Escape), that `n` and `p` pass over an
+open reply, and that Up in an empty reply selects the last message. Every
+page mounts `thread-fixture.tsx`, which attaches the global hotkey scope to
+the body as `Layout` does: without it, focus moving into the reply never
+makes the reply's own keys active.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -579,7 +582,12 @@ long as it is stopped, in the same box and frame as Recording) and resuming it
 (the stopped pill or the More menu, then the confirm; everyone's pill saying
 Recording resumed, back in its box from before the stop and on top of the
 stage, and the Join or Disconnect notice again for whoever never agreed; a
-resume that fails after the room heard of it leaving the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+resume that fails after the room heard of it leaving the owner on Resume) runs
+in the full call host. The confirm closes at once and the owner's pill flips
+with a spinner until the server answers (`createCallRecording`'s `pending`),
+going back with a toast when it refuses or when the room later says a resume
+failed (`resumeFailed`); `recordingLatency=<ms>` sets the fixture server's
+answer time: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -2191,6 +2199,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   another item in the bulk deletion fails.
 
 - Pass persistent touch row controls through `ListEntity.touchActions`; hover actions are hidden on touch, and the narrow inbox layout must retain the touch controls.
+
+- Show or copy a user's email with `getShownEmail`/`getShownEmailFor`
+  (`@core/user`), never `macroIdToEmail`/`idToEmail`: an agent teammate's id
+  carries a `.invalid` placeholder, and its address is the mailbox address the
+  name read serves, or none. Hide the email row and Copy email when it is none.
 
 Conventions for this app live in `.agents/rules/web/` and load when you touch
 matching files: data fetching, Solid reactivity, architecture, UI, UI primitives,

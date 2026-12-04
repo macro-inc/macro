@@ -29,6 +29,7 @@ const abilities = ({ computer, email, settings }: Glimpse): string =>
       : `- Send and read email from your own address, ${email}.`,
     `- Work in Macro: ${macroAreas.join(', ')}.`,
     '- Hand yourself tasks to do later, and set schedules.',
+    '- Patch a bug in a library you run on: patchLibrary, recordPatch, then land.',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
     `- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: ${settingValues(settings)}.`,

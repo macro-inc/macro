@@ -92,7 +92,7 @@ pub(crate) fn parse_date(value: &str, field: &str) -> async_graphql::Result<Naiv
         .map_err(|_| bad_input(format!("{field} must be a date written YYYY-MM-DD")))
 }
 
-fn parse_instant(value: &str, field: &str) -> async_graphql::Result<DateTime<Utc>> {
+pub(crate) fn parse_instant(value: &str, field: &str) -> async_graphql::Result<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(value)
         .map(|instant| instant.with_timezone(&Utc))
         .map_err(|_| bad_input(format!("{field} must be an RFC 3339 timestamp")))

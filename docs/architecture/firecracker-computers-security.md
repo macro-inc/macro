@@ -157,7 +157,7 @@ address leaves the VMM and the guest never reaches the cloud's metadata
 server; the host drops link-local destinations anyway. The guest cannot write
 MMDS.
 
-MMDS holds `macro.identity` (computer id, host time, network, role) and, until
+MMDS holds `macro.identity` (computer id, host time, network, role, image) and, until
 macrod claims it, `macro.enrollment`: the enrollment JSON with the one-time
 device secret. The agent deletes the enrollment once the control plane sees
 macrod connect, and the pairing is single-use, so a secret read after the claim
