@@ -19,7 +19,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
-import CloudCheck from '@icon/system/regular/cloud-check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CopySimple from '@icon/system/regular/copy-simple.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
@@ -36,7 +35,6 @@ import Scissors from '@icon/system/regular/scissors.svg';
 import SelectionAll from '@icon/system/regular/selection-all.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import WarningIcon from '@icon/system/regular/warning.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Telemetry } from '@macro-inc/observability';
 import { Button } from '@ui/components/Button';
@@ -2196,14 +2194,6 @@ export function PptxEditor() {
     ];
   });
 
-  const saveLabel = () =>
-    ({
-      saved: 'Saved',
-      dirty: 'Unsaved changes',
-      saving: 'Saving…',
-      error: 'Save failed',
-    })[session.saveState()];
-
   // ---- slide rail menu -----------------------------------------------------
 
   /** The slide rail, or with `grid` the slide sorter. */
@@ -2488,25 +2478,6 @@ export function PptxEditor() {
         }
         end={
           <div class="flex items-center gap-1">
-            <Show when={!readonly()}>
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
-                data-testid="pptx-save-state"
-                title="Save (⌘S)"
-                onClick={() => {
-                  session.save().catch(() => {});
-                }}
-              >
-                <Show
-                  when={session.saveState() === 'error'}
-                  fallback={<CloudCheck class="size-3.5" />}
-                >
-                  <WarningIcon class="size-3.5 text-failure" />
-                </Show>
-                {saveLabel()}
-              </button>
-            </Show>
             <RibbonButton
               aria-label="Print"
               tooltip="Print or save as PDF (⌘P)"
