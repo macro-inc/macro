@@ -74,9 +74,10 @@ calendar text.
 `new-event-preview.browser.e2e.ts` drags out an event in English, German and
 Japanese and checks the preview's label, and `team-ooo.browser.e2e.ts` opens
 and closes a twelve-row time-off list in the same three languages by mouse
-and keyboard; both fail on the code before this fix. The i18n rule already
-asks for `t` on all new UI text; these two strings predate the interface
-language.
+and keyboard; both fail on the code before this fix. The drag preview
+predates interface languages (#8288). The toggle came three days after them,
+into a list whose other text was English, where the i18n rule says to match
+the surface; that list's dates, empty state and error text are still English.
 
 ## Prior art
 
