@@ -182,9 +182,10 @@ export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
   }
 
   /**
-   * Log the session as time spent once it has started: an entry with its
-   * span and length, dated by its start in `timeZone`, replaces it. Needs
-   * edit access to the task. Logging it again returns the same entry.
+   * Log the session as time spent once it has started, passing the user's
+   * `timeZone` so the entry takes their calendar day (UTC's otherwise): an
+   * entry with its span and length replaces it. Needs edit access to the
+   * task. Logging it again returns the same entry.
    *
    * @write
    * @idempotent

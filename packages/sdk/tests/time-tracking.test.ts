@@ -736,6 +736,10 @@ describe('planned sessions', () => {
         >[0]),
       () => session.move({ start: end, end: start }),
       () => session.log({ minutes: 30 } as Parameters<typeof session.log>[0]),
+      () =>
+        session.startTimer({ note: 'Draft' } as Parameters<
+          typeof session.startTimer
+        >[0]),
       () => macro().time.plannedSessions({ from: end, to: start }),
     ])
       await expect(call()).rejects.toBeInstanceOf(MacroError);
@@ -815,7 +819,9 @@ describe('planned sessions', () => {
       endsAt: '2026-12-04T20:30:00Z',
       minutes: 30,
     });
-    const requests = serve(() => Response.json(moved));
+    const requests = serve(({ method }) =>
+      Response.json(method === 'PATCH' ? moved : plannedSession()),
+    );
     const session = PlannedSession.from(macro()._client, plannedSession());
 
     await session.move({
@@ -823,6 +829,7 @@ describe('planned sessions', () => {
       end: new Date('2026-12-04T20:30:00Z'),
     });
 
+    expect(await session.minutes()).toBe(30);
     expect(requests).toEqual([
       {
         method: 'PATCH',
@@ -834,7 +841,6 @@ describe('planned sessions', () => {
         },
       },
     ]);
-    expect(await session.minutes()).toBe(30);
   });
 
   test('log returns the entry that replaced the session; remove deletes it', async () => {

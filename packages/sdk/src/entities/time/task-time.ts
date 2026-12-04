@@ -147,11 +147,12 @@ export async function startTimer(
   opts: StartTimerOptions = {},
   plannedSessionId?: string,
 ): Promise<TimerStart> {
+  const method = plannedSessionId
+    ? 'plannedSession.startTimer'
+    : 'task.startTimer';
   if (typeof opts !== 'object' || opts === null)
-    throw new MacroError(
-      'task.startTimer takes an options object, { timeZone }.',
-    );
-  rejectUnknownOptions('task.startTimer', opts, {
+    throw new MacroError(`${method} takes an options object, { timeZone }.`);
+  rejectUnknownOptions(method, opts, {
     timeZone: true,
     idempotencyKey: true,
   });

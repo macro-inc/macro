@@ -36,8 +36,9 @@ import { Timer } from './timer';
  * and saves any timer already running, even on the same task, so read
  * `macro.time.timer()` before starting one. The task's Time logged property
  * is the sum of its entries and cannot be set directly. A 404 "time tracking
- * not found" when logging, starting or stopping means time tracking is not
- * turned on for this user yet: the task exists, so tell them and don't retry.
+ * not found" when logging, planning, starting or stopping means time
+ * tracking is not turned on for this user yet: the task exists, so tell them
+ * and don't retry.
  * Totals and exports count only tasks the user can see, out of the Trash, so
  * a teammate's time on a task the user cannot see is left out; say so when
  * the user asks about someone's whole week. Days are the loggers' own
@@ -51,8 +52,9 @@ import { Timer } from './timer';
  * changes the task's Start or Due date, and may overlap anything. A time of
  * day the user gives is in their time zone unless they name another: build
  * the `Date` with that zone's UTC offset on that date. When the user did the
- * planned work, `session.log()` turns a started session into an entry of the
- * same span; when they worked a different length, log what they say with
+ * planned work, `session.log({ timeZone })` with their IANA zone turns a
+ * started session into an entry of the same span, dated by their calendar
+ * day (UTC's when the zone is left out); when they worked a different length, log what they say with
  * `task.logTime` and `remove()` the session. A timer started from a session
  * (`session.startTimer()`) replaces it with the entry once stopped after
  * half a minute or more. Completing or cancelling a task removes everyone's
