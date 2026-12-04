@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "checks" / "pyth
 import postmortem_for_fix  # noqa: E402
 
 POSTMORTEM = "postmortems/2026/2026-12-02-pr123-keep-team-inputs.md"
+
+
+def files(*paths: str) -> str:
+    """PR_FILES as the workflow sets it: one JSON string per line."""
+    return "\n".join(json.dumps(path) for path in paths)
 
 
 class PostmortemForFix(unittest.TestCase):
@@ -35,14 +41,14 @@ class PostmortemForFix(unittest.TestCase):
             self.run_check(
                 PR_TITLE="fix(teams): keep team inputs",
                 PR_NUMBER="123",
-                PR_FILES=f"apps/web/src/team.ts\n{POSTMORTEM}",
+                PR_FILES=files("apps/web/src/team.ts", POSTMORTEM),
             ),
             (0, ""),
         )
 
     def test_a_fix_without_a_postmortem_fails(self) -> None:
         code, out = self.run_check(
-            PR_TITLE="fix(teams): keep team inputs", PR_NUMBER="123", PR_FILES="apps/web/src/team.ts"
+            PR_TITLE="fix(teams): keep team inputs", PR_NUMBER="123", PR_FILES=files("apps/web/src/team.ts")
         )
         self.assertEqual(code, 1)
         self.assertIn("pr123", out)
@@ -51,7 +57,15 @@ class PostmortemForFix(unittest.TestCase):
         code, _ = self.run_check(
             PR_TITLE="fix(teams): keep team inputs",
             PR_NUMBER="124",
-            PR_FILES=POSTMORTEM,
+            PR_FILES=files(POSTMORTEM),
+        )
+        self.assertEqual(code, 1)
+
+    def test_a_path_with_a_space_ending_in_a_postmortem_name_fails(self) -> None:
+        code, _ = self.run_check(
+            PR_TITLE="fix(teams): keep team inputs",
+            PR_NUMBER="123",
+            PR_FILES=files(f"archive {POSTMORTEM}"),
         )
         self.assertEqual(code, 1)
 

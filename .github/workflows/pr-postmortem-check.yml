@@ -35,7 +35,7 @@ jobs:
       - name: Check for the postmortem
         run: |
           PR_FILES=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER/files" --paginate \
-            --jq '.[] | select(.status != "removed") | .filename')
+            --jq '.[] | select(.status != "removed") | .filename | @json')
           export PR_FILES
           python3 checks/checks/python/postmortem_for_fix.py
         shell: bash
