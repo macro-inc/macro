@@ -1414,8 +1414,10 @@ pub trait CallService: Send + Sync + 'static {
 pub trait CallRecordQueryService: Send + Sync + 'static {
     /// Fetch the most recent call records visible to the user, ordered by
     /// `started_at` descending. Transcript data is excluded, and status is
-    /// computed relative to the requesting user. Calls without a channel require
-    /// an individual user grant; group grants do not make them discoverable.
+    /// computed relative to the requesting user. Standalone Macro calls (no
+    /// channel, not imported) require an individual user grant; group grants do
+    /// not make them discoverable. Imported calls, like channel calls, are
+    /// listed through any grant.
     fn get_user_call_records(
         &self,
         req: GetCallRecordsRequest,

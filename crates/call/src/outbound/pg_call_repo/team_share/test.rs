@@ -120,6 +120,9 @@ async fn stored_team_share(pool: &Pool<Postgres>, call_id: Uuid) -> StoredTeamSh
             SELECT share_permission_id FROM calls WHERE id = $1
             UNION ALL
             SELECT share_permission_id FROM call_records WHERE id = $1
+            UNION ALL
+            SELECT share_permission_id FROM call_entities
+            WHERE id = $1 AND created_via <> 'native'
             LIMIT 1
         )
         "#,
@@ -856,6 +859,103 @@ async fn patch_team_share_link_share_and_name_in_one_call_persist_together(
     assert_eq!(
         stored_custom_name(&pool, CALL_ARCHIVED).await.as_deref(),
         Some("Q4 sync")
+    );
+    Ok(())
+}
+
+// -- imported calls -------------------------------------------------------------
+
+/// A call imported by USER_A (Granola and others): only a `call_entities` row,
+/// with no channel, and the importer's owner grant.
+async fn insert_imported_call(pool: &Pool<Postgres>) -> anyhow::Result<Uuid> {
+    let id = Uuid::now_v7();
+    let share_permission_id = Uuid::now_v7().to_string();
+    sqlx::query!(
+        r#"INSERT INTO "SharePermission" (id) VALUES ($1)"#,
+        share_permission_id
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO call_entities (id, user_id, title, created_via, share_permission_id)
+        VALUES ($1, $2, 'Imported review', 'import', $3)
+        "#,
+        id,
+        USER_A.as_ref(),
+        share_permission_id,
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES ($1, 'call', $2, 'user', 'owner')
+        "#,
+        id,
+        USER_A.as_ref(),
+    )
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn creator_shares_an_imported_call_with_the_team_and_a_link(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    give_user_a_team(&pool, USER_A.as_ref(), &TEAM_ID).await?;
+    let id = insert_imported_call(&pool).await?;
+
+    // The share dialog's patch: a team level beside a link share, which used
+    // to fail to find the import's permission row.
+    let facts = repo.get_team_share_facts(&id).await?;
+    repo.patch_call_record(
+        &id,
+        &args(
+            Some(UpdateSharePermissionRequestV2 {
+                link_share: Some(Some(LinkShare::Public)),
+                link_share_access_level: None,
+                team_share_access_level: Some(Some(AccessLevel::View)),
+                channel_share_permissions: None,
+            }),
+            Some(command(&facts, Some(AccessLevel::View))),
+        ),
+    )
+    .await?;
+
+    assert_eq!(stored_team_share(&pool, id).await, shared_view(1));
+    assert_eq!(team_row_level(&pool, id).await, Some(AccessLevel::View));
+    let link_share = sqlx::query_scalar!(
+        r#"
+        SELECT sp."linkShare" AS "link_share?"
+        FROM "SharePermission" sp
+        JOIN call_entities ce ON ce.share_permission_id = sp.id
+        WHERE ce.id = $1
+        "#,
+        id,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(link_share.as_deref(), Some("PUBLIC"));
+    let record = repo.get_call_record_by_call_id(&id).await?.unwrap();
+    assert!(record.imported);
+    assert!(record.team_shareable());
+    assert!(record.share_with_team);
+    assert_eq!(record.team_share_access_level, Some(AccessLevel::View));
+
+    set_team_share(&repo, id, None).await?;
+    assert_eq!(team_row_level(&pool, id).await, None);
+    assert!(
+        !repo
+            .get_call_record_by_call_id(&id)
+            .await?
+            .unwrap()
+            .share_with_team
     );
     Ok(())
 }
