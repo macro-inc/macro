@@ -80,19 +80,8 @@ export function SelectedEventDetails(props: SelectedEventDetailsProps) {
           (calendar) => calendar.id === reminderCalendarIdOf(event)
         )?.defaultReminders
       : undefined;
-  const popoverSelection = createMemo(
-    () => {
-      const event = props.event();
-      const anchor = props.anchor();
-
-      return event && anchor ? { anchor, eventId: event.id } : undefined;
-    },
-    undefined,
-    {
-      equals: (previous, next) =>
-        previous?.anchor === next?.anchor &&
-        previous?.eventId === next?.eventId,
-    }
+  const popoverSelection = createMemo(() =>
+    props.anchor() ? props.event()?.id : undefined
   );
   const drawerSelection = createMemo(() => props.event()?.id, undefined, {
     equals: (previous, next) => previous === next,
@@ -103,19 +92,23 @@ export function SelectedEventDetails(props: SelectedEventDetailsProps) {
       when={isMobile()}
       fallback={
         <Show keyed when={popoverSelection()}>
-          {(selected) => (
+          {(_eventId) => (
             <Show when={props.event()}>
               {(currentEvent) => (
-                <EventDetailsPopover
-                  boundary={props.boundary}
-                  anchor={selected.anchor}
-                  event={currentEvent()}
-                  timeFormat={props.timeFormat()}
-                  defaultReminders={defaultReminders(currentEvent())}
-                  onOpenChange={(open) => {
-                    if (!open) props.onClose();
-                  }}
-                />
+                <Show when={props.anchor()}>
+                  {(anchor) => (
+                    <EventDetailsPopover
+                      boundary={props.boundary}
+                      anchor={anchor()}
+                      event={currentEvent()}
+                      timeFormat={props.timeFormat()}
+                      defaultReminders={defaultReminders(currentEvent())}
+                      onOpenChange={(open) => {
+                        if (!open) props.onClose();
+                      }}
+                    />
+                  )}
+                </Show>
               )}
             </Show>
           )}
