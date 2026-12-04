@@ -969,14 +969,13 @@ teammate's card opened from a row. Forwarded invitations, an email sent
 elsewhere, say how a series repeats in English
 (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
-real components), while the composer, not translated yet, keeps its All day toggle
-in English beside its other labels (`composer.browser.e2e.ts`). Event
+real components). Event
 details speak it whole on desktop and phone, with their delete confirmation
 and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
 in `just test-calendar-details-browser`), and so does the Outlook Replace
 dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`).
-Parts they share with the composer or the email invitation card take an
-`english` option there (`inEnglishWhen`) until those are translated. The phone
+Parts they share with the email invitation card take an `english` option
+there (`inEnglishWhen`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's
@@ -984,8 +983,8 @@ options page and color picker, and the Configure sheet's buttons, a long
 German title wrapping between Cancel and Done (`PickerSheet`'s header), and
 its empty search. The Tasks list's rows and its empty and failed states are checked in
 `tasks-list.browser.e2e.ts`. The menu reads its own `calendar.menu*` keys,
-from before the header and the desktop Booking links were translated; a message
-it shares with the composer still needs one. Show sidebar and the sheet it
+from before the header and the desktop Booking links were translated. Show
+sidebar and the sheet it
 opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
 Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
