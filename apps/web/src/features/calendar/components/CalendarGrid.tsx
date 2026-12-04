@@ -9,10 +9,15 @@ import type {
   DateSelectArg,
   DatesSetArg,
   EventClickArg,
+  EventContentArg,
+  EventDropArg,
   EventInput,
 } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
-import type { DateClickArg } from '@fullcalendar/interaction';
+import type {
+  DateClickArg,
+  EventResizeDoneArg,
+} from '@fullcalendar/interaction';
 import interactionPlugin from '@fullcalendar/interaction';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import {
@@ -21,8 +26,10 @@ import {
   createMemo,
   createSignal,
   type JSX,
+  Match,
   onCleanup,
   Show,
+  Switch,
   untrack,
 } from 'solid-js';
 import {
@@ -32,6 +39,12 @@ import {
   ALL_DAY_ROW_MIN_HEIGHT,
 } from '../core/all-day-row';
 import { calendarEventColorStyle } from '../core/calendar-color';
+import {
+  type CalendarSessionBlock,
+  draggedTaskOf,
+  isSessionBlockId,
+  sessionClassNames,
+} from '../core/calendar-session';
 import {
   type CalendarTask,
   taskDueDay,
@@ -68,6 +81,10 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
+import {
+  SessionBlockContent,
+  SessionDragPreview,
+} from './sessions/SessionBlockContent';
 import { TaskDueChip, TaskDueFlag } from './tasks/TaskDueChip';
 import '../calendar.css';
 
@@ -122,6 +139,113 @@ function CurrentTimeAxisIndicator(props: {
   );
 }
 
+interface CalendarChipContentProps {
+  renderProps: EventContentArg;
+  eventByRenderId: (id: string) => CalendarEvent | undefined;
+  tasksById: Accessor<ReadonlyMap<string, CalendarTask>>;
+  taskDues?: CalendarGridTaskDues;
+  sessionsById: Accessor<ReadonlyMap<string, CalendarSessionBlock>>;
+  taskSessions?: CalendarGridTaskSessions;
+  selectedEventId?: string;
+  timeFormat: CalendarTimeFormat;
+  isNarrow: boolean;
+}
+
+/**
+ * A chip's content. It stays mounted while FullCalendar redraws the week for
+ * a change to any event, so everything it shows is read reactively and an
+ * unchanged event keeps its DOM.
+ */
+function CalendarChipContent(props: CalendarChipContentProps) {
+  const taskId = createMemo(() => taskIdOfDueFlag(props.renderProps.event.id));
+  const taskDue = createMemo(() => {
+    const id = taskId();
+    const task = id === undefined ? undefined : props.tasksById().get(id);
+    const dues = props.taskDues;
+    return id !== undefined && task && dues ? { id, task, dues } : undefined;
+  });
+  const session = createMemo(() => {
+    const block = props.sessionsById().get(props.renderProps.event.id);
+    const sessions = props.taskSessions;
+    return block && sessions ? { block, sessions } : undefined;
+  });
+  const event = createMemo(() =>
+    props.eventByRenderId(calendarEventRenderId(props.renderProps.event))
+  );
+  const isSelectionPreview = () =>
+    isMultiDaySelectionPreview(props.renderProps.event) ||
+    (props.renderProps.isMirror &&
+      !props.renderProps.isDragging &&
+      !props.renderProps.isResizing);
+
+  return (
+    <Switch>
+      <Match when={taskId() !== undefined}>
+        <Show when={taskDue()}>
+          {(due) => (
+            <TaskDueChip
+              task={due().task}
+              overdue={due().dues.isOverdue(due().id)}
+              canComplete={due().dues.canComplete(due().id)}
+              onComplete={() => due().dues.complete(due().id)}
+            />
+          )}
+        </Show>
+      </Match>
+      <Match when={session()}>
+        {(session) => (
+          <SessionBlockContent
+            block={session().block}
+            canComplete={session().sessions.canComplete(
+              session().block.blockId
+            )}
+            onComplete={() =>
+              session().sessions.complete(session().block.blockId)
+            }
+            timerSeconds={session().sessions.timerSeconds(
+              session().block.blockId
+            )}
+          />
+        )}
+      </Match>
+      <Match
+        when={
+          draggedTaskOf(props.renderProps.event.extendedProps) !== undefined
+        }
+      >
+        <SessionDragPreview title={props.renderProps.event.title} />
+      </Match>
+      <Match when={props.renderProps.event.id === DAY_DRAFT_ID}>
+        <DayDraftContent renderProps={props.renderProps} />
+      </Match>
+      <Match when={!event() && isSelectionPreview()}>
+        <div class="calendar-event-selection-preview flex h-full min-w-0 flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight">
+          <span class="truncate font-semibold">{t('calendar.newEvent')}</span>
+          <Show when={props.renderProps.timeText}>
+            <span class="truncate">{props.renderProps.timeText}</span>
+          </Show>
+        </div>
+      </Match>
+      <Match when={event()}>
+        {(event) => (
+          <EventContent
+            event={event()}
+            renderProps={props.renderProps}
+            isSelected={
+              props.selectedEventId !== undefined &&
+              calendarEventRenderIds(props.renderProps.event).includes(
+                props.selectedEventId
+              )
+            }
+            timeFormat={props.timeFormat}
+            isNarrow={props.isNarrow}
+          />
+        )}
+      </Match>
+    </Switch>
+  );
+}
+
 export interface CalendarGridHandle extends FullCalendarContextValue {
   element: Accessor<HTMLDivElement | undefined>;
   eventElements: Map<string, HTMLElement>;
@@ -162,6 +286,32 @@ export interface CalendarGridTaskDues {
   open: (taskId: string) => void;
 }
 
+/** A planned block moved or resized; a copy plans a new one beside it. */
+export interface CalendarGridSessionChange {
+  start: Date;
+  end: Date;
+  copy: boolean;
+  /** Puts the block back where it was, for a change that did not land. */
+  revert: () => void;
+}
+
+/** A task's planned, missed and logged time on the grid, and what it does. */
+export interface CalendarGridTaskSessions {
+  blocks: readonly CalendarSessionBlock[];
+  /** Whether a task dropped from the Tasks list can be planned here. */
+  canPlan: boolean;
+  canComplete: (blockId: string) => boolean;
+  complete: (blockId: string) => void;
+  /** The running timer's count, in seconds, on the block it is timing. */
+  timerSeconds: (blockId: string) => number | undefined;
+  select: (blockId: string, element: HTMLElement) => void;
+  /** A block's chip mounted, replacing the element it had. */
+  mounted: (blockId: string, element: HTMLElement) => void;
+  change: (blockId: string, change: CalendarGridSessionChange) => void;
+  /** A task from the Tasks list dropped on a time slot. */
+  plan: (taskId: string, start: Date) => void;
+}
+
 export interface CalendarGridProps {
   initialDate: Date;
   initialScrollTop?: number;
@@ -174,6 +324,7 @@ export interface CalendarGridProps {
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
   taskDues?: CalendarGridTaskDues;
+  taskSessions?: CalendarGridTaskSessions;
   eventTimeChangePending?: boolean;
   onDatesSet?: (info: DatesSetArg) => void;
   onEventInteractionChange?: (active: boolean) => void;
@@ -358,9 +509,37 @@ export function CalendarGrid(props: CalendarGridProps) {
       ];
     });
   });
+  const sessionsById = createMemo(
+    () =>
+      new Map(
+        (props.taskSessions?.blocks ?? []).map((block) => [
+          block.blockId,
+          block,
+        ])
+      )
+  );
+  // Planned blocks drag and resize like events; logged time and a closed
+  // task's time stay put.
+  const sessionEvents = createMemo<EventInput[]>(() =>
+    (props.taskSessions?.blocks ?? []).map((block) => ({
+      id: block.blockId,
+      title: block.task?.title ?? '',
+      start: block.start,
+      end: block.end,
+      allDay: false,
+      startEditable: block.movable,
+      durationEditable: block.movable,
+      classNames: sessionClassNames(block.kind),
+    }))
+  );
+  const renderedSessionEvents = createMemo<EventInput[]>(
+    (current) => (eventInteractionActive() ? current : sessionEvents()),
+    sessionEvents()
+  );
   const events = createMemo(() => [
     ...renderedEvents(),
     ...taskEvents(),
+    ...renderedSessionEvents(),
     ...(props.dayDraft?.range()
       ? [
           {
@@ -376,6 +555,10 @@ export function CalendarGrid(props: CalendarGridProps) {
   ]);
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
+    if (isSessionBlockId(event.id)) {
+      props.taskSessions?.select(event.id, el);
+      return;
+    }
     const taskId = taskIdOfDueFlag(event.id);
     if (taskId !== undefined) {
       props.taskDues?.open(taskId);
@@ -383,6 +566,25 @@ export function CalendarGrid(props: CalendarGridProps) {
     }
     const selectedEvent = eventByRenderId(calendarEventRenderId(event));
     if (selectedEvent) props.selection.onEventSelect?.(selectedEvent, el);
+  };
+  // A copy (Option-drag) leaves the block where it was and plans another.
+  const handleSessionChange = (
+    change: EventDropArg | EventResizeDoneArg,
+    copy: boolean
+  ) => {
+    const { start, end } = change.event;
+    const sessions = props.taskSessions;
+    if (!start || !end || !sessions) {
+      change.revert();
+      return;
+    }
+    if (copy) change.revert();
+    sessions.change(change.event.id, {
+      start,
+      end,
+      copy,
+      revert: copy ? () => undefined : change.revert,
+    });
   };
 
   return (
@@ -425,22 +627,40 @@ export function CalendarGrid(props: CalendarGridProps) {
       slotLabelFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
       eventTimeFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
       events={events()}
-      eventAllow={(_drop, moving) =>
-        moving?.id === DAY_DRAFT_ID
+      eventAllow={(drop, moving) => {
+        if (moving && isSessionBlockId(moving.id)) return !drop.allDay;
+        return moving?.id === DAY_DRAFT_ID
           ? props.dayDraft?.canResize() === true
           : props.onEventTimeChange !== undefined &&
-            props.eventTimeChangePending !== true
+              props.eventTimeChangePending !== true;
+      }}
+      dropAccept={(element) =>
+        props.taskSessions?.canPlan === true &&
+        element.matches('[data-calendar-task]')
       }
+      selectAllow={(span, dragged) =>
+        !(
+          span.allDay &&
+          dragged &&
+          draggedTaskOf(dragged.extendedProps) !== undefined
+        )
+      }
+      drop={(info) => {
+        const taskId = info.draggedEl.dataset.calendarTask;
+        if (taskId && !info.allDay) props.taskSessions?.plan(taskId, info.date);
+      }}
       eventResizableFromStart
       eventDragStart={handleEventInteractionStart}
       eventDragStop={handleEventInteractionStop}
       eventDrop={(change) =>
-        dispatchDayDraftTimeChange(change, 'drag', props.dayDraft, () =>
-          props.onEventTimeChange?.(
-            change,
-            eventByRenderId(calendarEventRenderId(change.event))
-          )
-        )
+        isSessionBlockId(change.event.id)
+          ? handleSessionChange(change, change.jsEvent.altKey)
+          : dispatchDayDraftTimeChange(change, 'drag', props.dayDraft, () =>
+              props.onEventTimeChange?.(
+                change,
+                eventByRenderId(calendarEventRenderId(change.event))
+              )
+            )
       }
       eventResizeStart={(info) => {
         handleEventInteractionStart();
@@ -452,12 +672,14 @@ export function CalendarGrid(props: CalendarGridProps) {
           queueMicrotask(() => props.dayDraft?.stopInteraction());
       }}
       eventResize={(change) =>
-        dispatchDayDraftTimeChange(change, 'resize', props.dayDraft, () =>
-          props.onEventTimeChange?.(
-            change,
-            eventByRenderId(calendarEventRenderId(change.event))
-          )
-        )
+        isSessionBlockId(change.event.id)
+          ? handleSessionChange(change, false)
+          : dispatchDayDraftTimeChange(change, 'resize', props.dayDraft, () =>
+              props.onEventTimeChange?.(
+                change,
+                eventByRenderId(calendarEventRenderId(change.event))
+              )
+            )
       }
       selectable={props.selection.onDateSelect !== undefined}
       unselectAuto={false}
@@ -469,12 +691,20 @@ export function CalendarGrid(props: CalendarGridProps) {
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={
-        props.selection.onEventSelect || props.taskDues
+        props.selection.onEventSelect || props.taskDues || props.taskSessions
           ? handleEventClick
           : undefined
       }
       eventDidMount={({ el, event, isMirror }) => {
-        if (taskIdOfDueFlag(event.id) !== undefined) return;
+        if (isSessionBlockId(event.id)) {
+          if (!isMirror) props.taskSessions?.mounted(event.id, el);
+          return;
+        }
+        if (
+          taskIdOfDueFlag(event.id) !== undefined ||
+          draggedTaskOf(event.extendedProps) !== undefined
+        )
+          return;
         const eventId = calendarEventRenderId(event);
         const calendarEvent = eventByRenderId(eventId);
         if (calendarEvent) setCalendarEventColor(el, calendarEvent);
@@ -498,6 +728,8 @@ export function CalendarGrid(props: CalendarGridProps) {
       eventWillUnmount={({ el, event, isMirror }) => {
         if (
           taskIdOfDueFlag(event.id) !== undefined ||
+          isSessionBlockId(event.id) ||
+          draggedTaskOf(event.extendedProps) !== undefined ||
           isMirror ||
           isMultiDaySelectionPreview(event) ||
           event.id === DAY_DRAFT_ID
@@ -556,58 +788,19 @@ export function CalendarGrid(props: CalendarGridProps) {
       </FullCalendar.SlotLabelContent>
 
       <FullCalendar.EventContent>
-        {(renderProps) => {
-          const taskId = taskIdOfDueFlag(renderProps.event.id);
-          if (taskId !== undefined) {
-            const task = tasksById().get(taskId);
-            const dues = props.taskDues;
-            if (!task || !dues) return null;
-            return (
-              <TaskDueChip
-                task={task}
-                overdue={dues.isOverdue(taskId)}
-                canComplete={dues.canComplete(taskId)}
-                onComplete={() => dues.complete(taskId)}
-              />
-            );
-          }
-          const event = eventByRenderId(
-            calendarEventRenderId(renderProps.event)
-          );
-          if (renderProps.event.id === DAY_DRAFT_ID)
-            return <DayDraftContent renderProps={renderProps} />;
-          if (
-            !event &&
-            (isMultiDaySelectionPreview(renderProps.event) ||
-              (renderProps.isMirror &&
-                !renderProps.isDragging &&
-                !renderProps.isResizing))
-          ) {
-            return (
-              <div class="calendar-event-selection-preview flex h-full min-w-0 flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight">
-                <span class="truncate font-semibold">New event</span>
-                <Show when={renderProps.timeText}>
-                  <span class="truncate">{renderProps.timeText}</span>
-                </Show>
-              </div>
-            );
-          }
-          if (!event) return null;
-
-          const selectedId = props.selection.eventId;
-          return (
-            <EventContent
-              event={event}
-              renderProps={renderProps}
-              isSelected={
-                selectedId !== undefined &&
-                calendarEventRenderIds(renderProps.event).includes(selectedId)
-              }
-              timeFormat={props.settings.timeFormat}
-              isNarrow={props.settings.useNarrowEventContent}
-            />
-          );
-        }}
+        {(renderProps) => (
+          <CalendarChipContent
+            renderProps={renderProps}
+            eventByRenderId={eventByRenderId}
+            tasksById={tasksById}
+            taskDues={props.taskDues}
+            sessionsById={sessionsById}
+            taskSessions={props.taskSessions}
+            selectedEventId={props.selection.eventId}
+            timeFormat={props.settings.timeFormat}
+            isNarrow={props.settings.useNarrowEventContent}
+          />
+        )}
       </FullCalendar.EventContent>
 
       <FullCalendar.MoreLinkContent>

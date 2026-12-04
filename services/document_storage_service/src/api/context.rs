@@ -1086,6 +1086,8 @@ pub(crate) struct ApiContext {
     /// Shared ledger and bounded, separate guard pool for template application.
     pub project_template_applications:
         Arc<project_templates::outbound::application::PgProjectApplications>,
+    /// The `enable-whole-day-dates` rollout for whole days a template writes.
+    pub whole_day_dates: Arc<dyn properties::domain::ports::WholeDayDates>,
     pub initiative_activity_state: DssInitiativeActivityState,
     pub graphql_crm_context: graphql_crm::CrmGraphqlContext,
     pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,

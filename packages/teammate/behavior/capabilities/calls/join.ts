@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { Trace } from '../../agent/trace.ts';
 import type { Disk } from '../../context/disk.ts';
 import type { Digest } from '../jobs/digest.ts';
+import { type BehaviorFiles, readBehavior } from '../settings/registry.ts';
 import { ringMs } from './arbiter.ts';
 import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';
 import { type CallsPaths, placePrefix } from './config.ts';
@@ -36,7 +37,6 @@ import {
   refusalExits,
 } from './macro.ts';
 import { agentCallMs } from './peer.ts';
-import { defaultPreferences, parsePreferences } from './preferences.ts';
 import { type RetryOptions, retry, roomConnect, tokenRetry } from './retry.ts';
 import {
   agentVoice,
@@ -219,14 +219,14 @@ export type JoinPorts = {
   readonly hungUp: Pick<IdList, 'add'>;
   readonly makeShare?: MakeShare;
   readonly people: CallPeople;
+  /** The agent's checkout, where its behavior settings are read (`config/behavior.json`). */
+  readonly behavior: BehaviorFiles;
   /** A job's record, for the jobs a call starts and watches. */
   readonly jobDigest: (id: string) => Promise<Digest | undefined>;
   /** How often the call reads its jobs; `foregroundPollMs` unless a test says. */
   readonly jobPollMs?: number;
   /** Another agent called: a call from an agent never leads to a call to another (`chain` in the arbiter). */
   readonly calledByAgent: () => Promise<void>;
-  /** The agent's call preferences file (`config/calls.json`), undefined when there is none. */
-  readonly preferences: () => Promise<string | undefined>;
   /** Macro's `ai.decide`, for whether a line on a group call is for the agent. Without it, only the rule: its name, or a follow-up. */
   readonly screen?: CallScreen;
   /** Hands a finished call to the people area, in a process that outlives this one. */
@@ -681,14 +681,11 @@ export const joinCall = async (
     );
   };
 
-  /** Whether its preferences have it say hello as it joins. */
+  /** Whether its behavior settings have it say hello as it joins. */
   const greets = async (): Promise<boolean> => {
-    const read = parsePreferences(
-      await ports.preferences().catch(() => undefined)
-    );
-    if (read.ok) return read.preferences.greetOnJoin;
-    emit('call.preferences_invalid', { why: read.why });
-    return defaultPreferences.greetOnJoin;
+    const { settings, problem } = await readBehavior(ports.behavior);
+    if (problem !== undefined) emit('call.settings_invalid', { why: problem });
+    return settings.greetOnJoin;
   };
 
   /** Display names, for the transcript the screen reads. */

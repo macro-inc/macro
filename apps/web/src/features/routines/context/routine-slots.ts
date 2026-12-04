@@ -1,4 +1,5 @@
 import type { Accessor, Component } from 'solid-js';
+import type { EntityAppearance } from '../../entity-appearance/core/appearance';
 import type { RoutineApp } from '../core/draft';
 import type {
   AddedStep,
@@ -38,6 +39,22 @@ export type RoutineEditorSlots = {
   createConnectedApps(): Accessor<ReadonlySet<string> | undefined>;
   /** AI that adds and changes steps; without it, steps are added by hand. */
   createStepAuthor?(routine: Accessor<RoutineSoFar>): StepAuthor;
+  /**
+   * Opens the icon picker for a sub-routine, returning what closes it;
+   * without it its icon stays.
+   */
+  changeSubRoutineIcon?(request: SubRoutineIconRequest): SubRoutineIconPicker;
+};
+
+/** An open sub-routine icon picker. */
+export type SubRoutineIconPicker = { close(): void };
+
+/** A sub-routine's icon to change, and where its picker opens. */
+export type SubRoutineIconRequest = {
+  appearance: EntityAppearance | null;
+  name: string;
+  anchor?: HTMLElement;
+  onChange(appearance: EntityAppearance): void;
 };
 
 /** AI that writes one step at a time for a routine being edited. */

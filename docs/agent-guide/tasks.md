@@ -488,10 +488,20 @@ start's day is held at the end of that day. Times follow the calendar's
 list cells, board cards and project rows write times compactly, as calendar
 events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → Nov
 28`); a range with one timed date reads the other as a day (`Nov 20 → Nov 30,
-3pm`). A due date with a time is overdue from that moment. A date without a time
-is read and written exactly as before. Agents set a time with `date_has_time` on
-SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
-true })` or `setProperty` with `has_time: true`.
+3pm`). A due date with a time is overdue from that moment. Agents set a time
+with `date_has_time` on SetEntityProperty; the SDK with `tasks.create({ dueDate,
+startDate, withTimes: true })` or `setProperty` with `has_time: true`.
+
+A date without a time held at 00:00 UTC names that date for every viewer.
+SetEntityProperty asks agents for midnight in the user's zone, and the SDK
+sends `tasks.create({ dueDate: '2026-12-05' })` as `2026-12-05T00:00:00Z`.
+With `enable-whole-day-dates` (on in dev and on a local stack), the server
+applies the rule for the acting user and the task's owner: SetEntityProperty
+stores a whole day at 00:00 UTC of the date as written, a Notion import stores
+a bare date that way, applying a project template writes the project's and its
+starter tasks' dates that way, and **Task is due** fires at 9:00 on that date. Without
+the flag, whole days are read and written as before. Verify across zones with
+`Emulation.setTimezoneOverride`.
 
 Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
@@ -564,7 +574,8 @@ switch away from one drops it without a toast; starting on another task stops
 and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
-timer is discarded so the entry stays the one record). A timer past eight
+timer is discarded so the entry stays the one record). Edit and Undo close
+their toast before they act, so it never covers the entry dialog or sheet. On a phone the Time sheet closes when its Start timer or Stop and log is pressed, as the title menu does, so the toast that follows takes the first tap. A timer past eight
 hours is refused on stop, and on a start that would stop it: the dialog sets
 when you stopped, logs all of it (up to 24 hours) or discards it, and a start
 then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the

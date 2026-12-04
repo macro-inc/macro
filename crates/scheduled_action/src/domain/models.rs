@@ -228,7 +228,12 @@ pub struct CreatedItem {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckedStepProblems {
-    /// Its place among the routine's steps, from zero.
+    /// The sub-routine whose step it is, by id; absent for the routine's
+    /// own steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub sub_routine: Option<String>,
+    /// Its place among the steps of its routine or sub-routine, from zero.
     pub index: usize,
     /// Its title.
     pub title: String,
@@ -295,6 +300,12 @@ pub enum ActionPolicyError {
     EmailLabelsDisabled,
     #[error("task due and start triggers are not enabled")]
     TaskDatesDisabled,
+    /// Saving a program that defines sub-routines, or a spawned routine's
+    /// inputs, before their rollout reaches the owner.
+    #[error(
+        "sub-routines are not enabled for this routine's owner yet: start follow-up routines with `macro.routines.create` in a code step instead"
+    )]
+    SubRoutinesDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]
@@ -335,6 +346,20 @@ pub enum ActionPolicyError {
          change one to"
     )]
     OwnerIdentityNeedsPerson,
+    #[error(
+        "only a routine's run can spawn its sub-routines; create a routine with \
+         `macro.routines.create` here"
+    )]
+    SpawnOutsideRun,
+    #[error("{0}")]
+    Spawn(#[from] routine_program::SpawnError),
+    #[error("sub-routine `{id}`: {reason}")]
+    InvalidSubRoutine {
+        /// The definition.
+        id: String,
+        /// What is wrong.
+        reason: String,
+    },
     /// A NUL character in the routine, which the store can't hold
     /// (`nul_characters`). The place, for its author, is told to the caller
     /// alone ([`ActionPolicyError::for_caller`]): it can name a knob or key
@@ -387,6 +412,40 @@ impl SubRoutineKey {
     }
 }
 
+/// A routine's run spawning one of the sub-routines its routine defines
+/// (`routine_program::SubRoutineDefinition`): the answer to
+/// `POST /scheduled-actions/spawn`. Which run and routine come from the
+/// credential, as for a create.
+#[derive(Deserialize, Debug, Clone, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SpawnSubRoutine {
+    /// The definition's id, as the routine's `sub_routines` names it.
+    pub sub_routine: String,
+    /// A value for each of its inputs, by name; one with a default may be
+    /// left out.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub inputs: serde_json::Map<String, Value>,
+    /// When a `once` definition runs; without it, `after_minutes` after now,
+    /// or now. Kept to whole seconds.
+    #[serde(default)]
+    pub at: Option<DateTime<Utc>>,
+    /// Names it among the parent's sub-routines: spawning with the same key
+    /// again updates that one instead of adding another.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// A trigger to run on instead of the definition's.
+    #[serde(default)]
+    pub trigger: Option<ActionTrigger>,
+    /// A name instead of the definition's.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Whether it starts on; on unless false. A parent that is off keeps it
+    /// off.
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
 /// How a routine created by a routine's run belongs to that routine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SubRoutine {
@@ -395,8 +454,9 @@ pub struct SubRoutine {
     /// creates follows the same top-level routine.
     #[schema(value_type = String, format = Uuid)]
     pub parent_id: Uuid,
-    /// The run that created it: the id of that run's history record, which
-    /// exists once the run ends.
+    /// The run that created it, or that last spawned it from a definition
+    /// under its key: the id of that run's history record, which exists once
+    /// the run ends.
     #[schema(value_type = String, format = Uuid)]
     pub created_by_run_id: Uuid,
     /// The name its creating code gave it, when it gave one.

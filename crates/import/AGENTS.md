@@ -193,6 +193,11 @@ from this import's other databases into it are not linked.
 
 ## Gotchas
 
+- An imported date property that is a bare `YYYY-MM-DD` is stored at 00:00
+  UTC of that day for an importer with `enable-whole-day-dates`
+  (`DocumentPropertiesApplicator::with_whole_day_dates`). Any other text, or
+  without the flag, is read by `dateparser`, which gives a bare date the time
+  of the import.
 - Workspace imports write through the host's `WorkspaceWriter` (the
   `ai_tools` entity creator), which also implements `EntityCreator`; the
   import service's `N` type parameter is the Notion connection factory, and
@@ -212,7 +217,9 @@ from this import's other databases into it are not linked.
   (`with_job_shutdown`) and survive their process (`workspace/run.rs`):
   the running process holds a lease on the run row (`lease_owner`,
   `lease_expires_at`, renewed by the heartbeat, recording the job: `scope` or
-  `review_id`). A cancel from any process dismisses the run and settles its
+  `review_id`). Every take and adoption also sets a new `attempt_id`, carried
+  on the job's `RunLease` (`take_run`, `AdoptedRun::lease`); an admitted
+  retry clears it. A cancel from any process dismisses the run and settles its
   write in the same transaction (below); on
   shutdown the job stops at its next checkpoint and releases the lease. A run
   whose lease lapsed is adopted (`FOR UPDATE SKIP LOCKED`) by the next report
@@ -741,3 +748,255 @@ yet imported. Finding no copy there while the user is no longer in that
 team is `CrmTeamChanged`, not a missing pipeline.
 `ImportedTarget` stays without CRM kinds, so `claim_team_object` never
 renews a teammate's CRM copy.
+
+## Google Drive imports
+
+`ImportFromGoogleDrive` uses the same reviewed lifecycle with no decision
+model (`domain/service/drive_workspace.rs`, with `plan.rs`, `write.rs` and
+`report.rs` beside it). The host registers an
+`import_drive::domain::DriveConnections` reader and a `DriveImportWriter`
+(`ai_tools::DriveDocumentWriter`) with `with_drive`; hosts without them answer
+"not available". The import waits on its rollout flag
+(`ImportSource::rollout_flag`, `enable-google-drive-import`), read through the
+`ImportRollout` port the host sets with `with_import_rollout`
+(`outbound::import_rollout::FlaggedImports`; `ImportsOff`, the default, keeps
+every flagged import off). Planning and starting a write refuse with
+`ImportError::NotRolledOut` before anything is read, and `plan_drive` and
+`write_drive` check again, so a run adopted after the flag went off reads
+nothing; the tool tells the agent it is not available yet. A plan needs a Google Drive connection with API access that downloads file
+contents (`ApiHandle::downloads_bytes`; Macro Connect's does not, and the
+connectors listing declares Drive `ImportSurface::DownloadApi`); anything
+else is `DriveError::NotConnected`, which the tool turns into a connect
+prompt, checked before the run starts. Imports are personal (`NotionSharing::Personal`,
+`ImportVisibility::Personal`, no team claim and no team copies, so no team
+object index); the card offers no sharing choice. A plan or write stopped by
+Google's `dailyLimitExceeded` fails as `project_quota` (try tomorrow), apart
+from `rate_limited`.
+
+Rows are keyed by the Drive file id. The plan stages one synthetic root folder
+row ("Google Drive", keyed by My Drive's root id), then the tree breadth first:
+folders are `drive_folder`, Docs `drive_document` (exported to markdown,
+embedded `data:` images dropped with a Markdown parser, so code and hosted
+images stay; a non-UTF-8 export is a typed failure), Sheets and Slides
+`drive_file` exported to xlsx/pptx, uploads `drive_file` byte for byte.
+Names are cut to the destination's limit, `DriveImportWriter::name_limit`
+(folders 100 graphemes, documents 200; Drive's name kept as `sourceTitle`).
+Exports read up to `EXPORT_LIMIT` (10 MB, Google's export cap; longer is
+`ExportTooLarge`), downloads up to `FILE_LIMIT`; an item trashed in Drive
+after planning is a failed row ("moved to the trash in Google Drive") before
+any byte is read. Files over `FILE_LIMIT` (50 MB) or without a listed size,
+items whose owner turned off downloads (`canDownload`), shortcuts, other
+Google types and file types `DriveImportWriter::file_type` refuses are `skip`
+with a typed `DriveLoss`, counted into the report's `drive` section. Every
+staged row carries the inventory's notices. The report's `bytes` sums uploads only;
+`exports` counts the Sheets and Slides sized only when exported.
+
+Writes walk the ledger's parent links (`parent_first`), folders, then
+documents, then files: an item goes into its folder when that folder is in
+Macro, at the top when the owner left it out, and waits for the next run
+(failed, "Its folder could not be imported") when it failed in this write.
+Filing is owner-only. A destination is shared when it or a folder above it
+has a grant to anyone but the owner or a public or team link
+(`DriveImportWriter::folder_is_shared`): a link viewer can post the folder
+into a channel, and new contents inherit that channel's grant. A shared
+destination is replaced by a private twin of the same name, kept on the
+folder's row as the latest `private_twin:<generation>` written object and
+reused while it is live and private (one per folder per write, checked
+again before each reuse; a deleted twin, or one the owner shared or whose
+link they turned on, gets a new generation, and a twin the guard refuses to
+file goes in its parent's new twin). The
+writer files under a scope that may not share (`NoSend`) and in
+`agent_correlation::context::filing_privately`, so the filing guard
+(`entity_access_db_utils::project_grants::refuse_filing`) refuses, in the
+filing transaction, a destination granted or link-shared by then; it reads the
+folder chain's share settings `FOR SHARE`, so a link turned on meanwhile waits
+for the filing (`PrivateFilingRefused`; the item is then filed in a new twin).
+Only Drive enters `filing_privately`; every other caller of the guard is
+unchanged. Accepted window: inheriting grants runs in a second transaction
+after the filing one, so a grant added to the destination between the two
+still reaches the item. On a destination with no grants and no link (the
+owner's folder or private twin) only the owner can see it, so only the owner
+can add one: user grants come from access requests the owner reviews
+(`access_requests::reviewers`), team shares need the owner
+(`authorize_team_share`), posting a folder into a channel needs access to it
+(`channels` reference sharing grants only with the sharer's access), and
+moving the folder needs its owner too. That equals the owner sharing the
+folder a moment after the import, which shares its contents by design.
+Documents and files record a
+`WrittenKind::Document` intent before they are created, which keeps their row
+(and id) through the next plan, so a copy made whose row could not be marked
+imported is settled later; a failure to mark it is
+`ImportError::CopyNotRecorded`, whose row says the copy is in Macro. The
+next run settles, without reading Drive, a Doc whose content is stored (in
+place, while its folder still reaches only the owner) and a file the upload
+finalizer made Ready (as it is). A Doc whose folder was shared since, a
+file still Pending (its upload unconfirmed), or a copy whose content failed
+for good (`failed`) is copied again as the next generation; only once that copy is published is the earlier one resolved as
+a stale copy (a file trashed while it still matches its recorded
+fingerprint, a Doc kept). Losing
+the connection mid-write (401, missing scope, the connection removed or
+needing reauthorization) stops it and fails the run as AccessLost
+(reconnect), and Macro's daily quota running out stops it as `project_quota`
+(try tomorrow), keeping that reason even when the row cannot be marked; item
+permissions and export limits stay row-level. A trashed earlier copy waits
+for the owner (restore or empty the trash). The plan's totals (outside My
+Drive, already imported) are kept with the run (`import_run.plan_summary`),
+written once the plan is staged and cleared when the next plan starts, so a
+plan still listing, or one that failed before staging, shows none of an
+earlier plan's. A Doc or file row's copy has generations: the first is
+`Uuid::new_v5(ledger row, "drive-document")`, later ones
+`Uuid::new_v5(ledger row, "drive-document:N")`, each recorded as a
+`WrittenKind::Document` marker (object `generation:N`) before it is created.
+That marker is the generation's reservation (`reserve_drive_copy`, fenced on
+the attempt like a publish, run then ledger row): a generation reserved
+before belongs to an earlier attempt that may still create it, so the write
+takes the next generation and resolves the earlier one only after its own
+publish (see the stale copies below). An adopter therefore never creates under an id a superseded writer
+can still create; a superseded writer that already reserved may still
+create its copy (see the stale copies below).
+`DriveImportWriter::prepare_target` reads the latest generation, never
+removes: a live, ready document the user owns is settled without reading
+Drive; a markdown copy whose snapshot is stored but never published is
+published in place while its folder reaches no one but the owner (one
+shared since gets a new generation, filed owner-only, and the stored copy
+stays unpublished; a share between that check and the publish is the same
+accepted window as inheriting grants); a trashed copy is refused; nothing at all there is
+written under that id; anything else (a pending copy, a pending file, a
+copy whose content failed for good, a snapshot whose document was removed)
+is written again as the next generation. Publishing
+(`import_copies::publish_pending`) takes only a Pending (or legacy
+Unknown) copy and clears its failure reason, so a copy that failed after
+it was inspected is refused, keeps its reason, and is looked at again.
+
+Copies are fenced on the write's attempt. The writer creates documents and
+files Pending (`DocumentCreator::create_markdown_text_pending` /
+`create_file_pending`: content stored, never marked Ready, and never cleaned
+up on failure, so a failed create leaves its row for recovery). The write
+runs as the attempt that took or adopted its run: `import_run.attempt_id`,
+a new id set by `take_run`, `adopt_stalled_runs` and cleared by an admitted
+retry (`fence_reviewed_write`), returned by the statement that sets it and
+handed to the job (`write_plan`, `JobControl::attempt`), never re-read. And
+`publish_drive_copy` makes the copy Ready and settles its row in one
+transaction, locking the run row, then the ledger row, then the
+`"Document"` row (the same order in every fenced statement; the document
+statements are `documents::import_copies`, run in the import's
+transaction), and only while
+the run is still `importing` under that attempt, the row `importing`, and the
+copy its latest `WrittenKind::Document` generation. Adoption takes runs
+`FOR UPDATE SKIP LOCKED`, so it never takes a run under an in-flight publish,
+and a publish after an adoption changes nothing. A binary copy's bytes go
+under the document's ordinary versioned key, so the storage upload
+finalizer may make it Ready before the import publishes it; the publish
+accepts a copy that is already Ready (the fence is on the run and the
+ledger row, not the document's state). A failed row is
+marked by `fail_drive_row` in one transaction with the same run lock and
+attempt check (`DriveRowFailure`); a failed check is an error, never a
+fall-through to the update. A write that finds itself superseded (a publish
+or failure mark that changed nothing because another attempt holds the run)
+stops as handed over and changes no row. Only after its
+own acknowledged publish are earlier generations resolved
+(`remove_superseded_drive_copy`, under the same fence and the stale-copy
+rules below). The import never deletes a document or anything stored
+under a copy's id (no sync-service or storage call): a snapshot whose
+document is gone is simply never reused, since no generation reuses an
+earlier id. Stale copies: a writer superseded after reserving
+can still create its copy, which is a document like any other, listed in
+its folder, and Ready once the upload finalizer handles a binary. Each
+generation's reservation records a fingerprint of what the copy is
+created as (`CopyFingerprint`: its exact name, `DriveImportWriter::copy_name`,
+folder and, for a file, the digest of the bytes it is created from,
+`documents::import_copies::content_sha`; column
+`import_entity_written.fingerprint`). A stale copy is
+resolved (`StaleCopyOutcome`) only once its row is `imported` on a
+different copy, a committed replacement (a successor that only reserved
+is not one: the copy may be the only durable one), no row links it, and it
+is an earlier generation of the row or a copy a renewal carried over. It
+is never deleted: at most it is moved to its owner's trash
+(`documents::import_copies::trash_copy`, the same writes as the owner's own
+delete: `"deletedAt"`, the registry's deleted mark, pins and history), whole,
+with its versions, annotations, comments and stored content, so the owner
+can restore it and the trash's 30-day expiry (`deleted_item_poller` -> the
+document delete worker) purges it, its storage objects and any sync
+snapshot like any trashed document. No event is published for it (an
+accepted follow-up: a system-trash notification): a view or list already
+open shows it until it is reloaded, and no `document.deleted` webhook or
+suggestion transition follows; fresh reads apply the trash rules. Only a file is trashed,
+and only while `trash_copy` proves it as the import made it: under the
+document's row lock (the lock `save_document` takes before adding a
+version), same name and folder, not trashed, and its one version is the
+recorded bytes (a binary may be Ready: the upload finalizer makes it so).
+Edits that add no version (a PDF highlight, a comment, a Canvas session)
+are not looked for: trashing keeps them and the owner can restore it. A
+Doc is never trashed, Pending or not: its body lives in sync-service,
+which can be edited while the row is Pending; an earlier generation's Doc
+(a crash or an adoption mid-create) stays as a Pending duplicate. One the
+owner renamed, moved, trashed or saved again, and every Doc, is theirs:
+marked `stale_copy_kept` and never looked at again. A copy with no
+fingerprint, or a file without a recorded digest, is never trashed.
+Discovery does not depend on the review: `stale_drive_copies` reads the
+owner's unresolved candidates, and a renewal
+(`renew_deleted_target`, Drive only) carries the old generation's
+unresolved copies over to the renewed row as `stale_copy` markers. They are
+resolved by the writer's own check right after creating, the adopter's
+cleanup after its publish, a sweep when every Drive write starts and when
+it ends normally, and the stalled-import reaper (`sweep_round` ->
+`sweep_stale_drive_copies`, every minute, for owners with no Drive write
+running whose run is flagged `stale_sweep`: set when a copy is reserved or
+carried over, cleared by `finish_stale_sweep` once no marker keeps a
+fingerprint; a published copy's marker drops its fingerprint, and a
+reserved copy never created stops being a candidate after an hour). A
+write that stops on a fatal error skips its end sweep; the reaper resolves
+what it left. Discovery returns only candidates a resolution decides, at
+most `SWEEP_LIMIT` (200) per round: those reserved over an hour ago
+first, then recent ones whose copy exists, scanning at most `STALE_PAGES`
+pages of 200 (2,000) recent reservations. A late copy whose replacement is
+settled is usually resolved in the next reaper round; it waits for a
+later round when 200 earlier candidates fill the round, and for earlier
+reservations to expire (an hour) when 2,000 recent never-created ones
+precede it.
+Bounded residual: a writer stalled for more than an hour
+after reserving (its candidate expired meanwhile) that then creates its
+copy and dies before its own check leaves that copy for good. Never a
+loss: the linked copy and any copy not proven untouched stay visible, and
+a trashed one stays restorable until the trash expires. Rollout: `stale_copy` / `stale_copy_kept` markers are new written
+kinds; deploy readers before writers, as for `TaskNotice`. Markdown is created with an awaited snapshot write
+(`DocumentToolContext::awaited_creator`), so a document is Ready only once
+sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
+lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
+crash between creating a folder and recording its marker still duplicates
+that one folder. Approval goes through the shared tracker path
+(`start_tracker_write` → `approve_reviewed_write`): the fence, the
+exclusions and the claimed rows commit in one transaction, so a resumed
+write always finds the rows its approval claimed. With the rollout flag off, every
+`ImportFromGoogleDrive` answer says `available: false`: plan (and approval)
+refuse before reading Drive and point the agent at the connector-based
+import; status and cancel still answer for a run already there (cancel only
+reduces work) and tell the agent not to plan or approve again. The tool is
+still listed (per-user tool listing is a shared follow-up). Left open (shared with
+every reviewed importer): folder rows and other importers' rows are not
+fenced on the attempt, so a stale worker can still mark a folder row before
+its write ends; Drive's Docs and files are fenced as above, and a folder can
+be made twice.
+A write's end is fenced on its `RunLease` for every importer (see the CRM
+section), and an `importing` run's also on the lease's attempt, so a
+superseded writer whose owner, epoch and review still match (a retry by the
+same process after the adoption count was reset) leaves the run unchanged; a
+`dismissed` one settles as the lease allows.
+A Drive plan is fenced on the attempt of the lease it runs under
+(`RunLease::attempt`): its start (`begin_plan_summary`), scan progress
+(`record_scan`), renewals of deleted copies (`renew_deleted_copy`, which for
+Drive locks the run row before the ledger row, the order staging takes),
+staging (`replace_drive_plan`, also on its plan marker, under the run's row
+lock) and totals (`set_inventory_summary`); a superseded plan changes none of
+them and returns as handed over. Every plan's end (`end_plan`) is fenced on
+its lease, as a write's is, so a planner another attempt took over never
+moves the run or produces its event.
+Resolved by the shared approval fix: claims are taken in the approval
+transaction (`fence_reviewed_write`). Shared follow-ups: fence every
+importer's row settlement on the attempt, and fence other importers' plans
+by a plan-attempt id (stage writes and Ready/Failed settlement, as Drive's
+staging and totals are: `begin_plan_summary` marks the run with the plan
+attempt, and `replace_drive_plan` and `set_inventory_summary` write only
+while the run is `running` and still marked by it). Failed rows record
+Macro's own reason per failure kind, never Drive's text or a name. Drive runs
+are swept with the other workspace sources when the host registered Drive.

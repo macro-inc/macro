@@ -384,6 +384,10 @@ pub async fn build(
             std::time::Duration::from_secs(10),
         ),
     };
+    let whole_days = properties::outbound::whole_day_dates::whole_day_dates(
+        matches!(config.environment, macro_env::Environment::Local),
+        side_effect_clients.feature_flags.clone(),
+    );
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(
         document_service,
@@ -453,7 +457,8 @@ pub async fn build(
     let properties_tool_context = ai_tools::build_properties_tool_context(
         properties_service.clone(),
         entity_access_service.clone(),
-    );
+    )
+    .with_whole_day_dates(whole_days.clone());
 
     tracing::info!("initialized properties tool context");
 
@@ -724,7 +729,7 @@ pub async fn build(
         entity_access_service: entity_access_service.clone(),
         channel_service: channel_tool_context.service.clone(),
         task_properties: task_properties_for_import,
-        document_properties: document_properties_for_import,
+        document_properties: document_properties_for_import.with_whole_day_dates(whole_days),
         team_repository: ai_tools::build_team_repository(db.clone()),
         initiative_service: initiative_tool_context.service.clone(),
         project_service: project_tool_context.service.clone(),
@@ -770,8 +775,18 @@ pub async fn build(
         .with_crm_writer(Arc::new(ai_tools::CrmRecordWriter::new(
             &crm_tool_context,
             &pipeline_tool_context,
-            entity_creator,
+            entity_creator.clone(),
         )))
+        .with_drive(
+            Arc::new(import_drive::outbound::client::DriveApi::new(Arc::clone(
+                &connections,
+            ))),
+            Arc::new(ai_tools::DriveDocumentWriter::new(
+                entity_creator,
+                document_tool_context.awaited_creator(),
+                document_tool_context.sync_service_client.as_ref().clone(),
+            )),
+        )
         .with_admission(admission.clone())
         .with_notifier(import_notify)
         .with_job_shutdown(import_jobs.shutdown.clone(), import_jobs.tracker.clone()),
@@ -959,7 +974,13 @@ pub async fn build(
         composed.catalog.clone(),
         authorization_state.clone(),
     )
-    .with_importable(importable_apps()?)
+    .with_importable(importable_apps()?);
+    // Imports still being rolled out show as importable only where their
+    // flag is on (`Importable::with_flagged`).
+    let connectors_state = match side_effect_clients.feature_flags.clone() {
+        Some(flags) => connectors_state.with_import_flags(Arc::new(flags)),
+        None => connectors_state,
+    }
     .with_connected_hook(connectors::inbound::each_of(
         std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
             .chain(
@@ -1052,6 +1073,9 @@ pub async fn build(
 /// the agent-led imports (the web's connector-import catalog) through the
 /// app's MCP tools. Asana is a Pipedream connection, which offers both, so it
 /// stays importable as an agent-led import while its rollout flag is off.
+/// Google Drive's reviewed import reads its REST API, through a connection
+/// that downloads file contents, where its rollout flag is on; elsewhere it
+/// stays an agent-led import.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
     use connectors::inbound::dto::{ImportSurface, Importable};
@@ -1083,5 +1107,10 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
             surface,
         );
     }
-    Ok(importable)
+    let drive = import::domain::models::ImportSource::GoogleDrive;
+    let app = drive.connector()?;
+    Ok(match drive.rollout_flag() {
+        Some(flag) => importable.with_flagged(app, ImportSurface::DownloadApi, flag),
+        None => importable.with(app, ImportSurface::DownloadApi),
+    })
 }

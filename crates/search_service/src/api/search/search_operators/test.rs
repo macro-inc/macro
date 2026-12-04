@@ -122,10 +122,19 @@ fn typed_queries_read_exactly_the_operators_listed() {
 }
 
 #[test]
-fn a_plain_or_between_words_stays_a_word() {
-    let read = read_search_operators(terms("tea OR coffee"), Kinds::ALL);
+fn an_or_is_no_word_unless_it_is_all_there_is() {
+    let read = read_search_operators(terms("tea OR coffee or"), Kinds::ALL);
+    assert_eq!(read.terms, ["tea", "coffee"]);
 
-    assert_eq!(read.terms, ["tea", "OR", "coffee"]);
+    let read = read_search_operators(terms("type:task from:me OR from:ana"), Kinds::ALL);
+    assert_eq!(
+        read.terms,
+        ["from:me", "from:ana"],
+        "senders a task can't have stay words, without their OR"
+    );
+
+    let read = read_search_operators(terms("OR"), Kinds::ALL);
+    assert_eq!(read.terms, ["OR"]);
 }
 
 #[test]
@@ -397,6 +406,45 @@ fn author_means_a_task_creator_unless_type_names_documents() {
 }
 
 #[test]
+fn an_author_beside_a_sender_without_a_type_names_the_events_organizer() {
+    for query in [
+        "from:me author:me",
+        "author:me from:me",
+        "-from:me -author:me",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert_eq!(kinds(&filters), ["calendar"], "{query}");
+        assert_eq!(read.operators, 2, "{query}");
+        assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+    }
+
+    let query = "from:ana@example.com author:ana@example.com standup";
+    let (filters, read, _) = apply(query);
+    let (typed, _, _) = apply(&format!("type:calendar {query}"));
+    assert_eq!(kinds(&filters), ["calendar"]);
+    assert_eq!(read.terms, ["standup"]);
+    assert_eq!(
+        filters.calendar_event_filters, typed.calendar_event_filters,
+        "the organizer type:calendar names"
+    );
+}
+
+#[test]
+fn operators_that_share_no_kind_without_a_type_match_nothing() {
+    for query in [
+        "from:me assignee:me",
+        "-from:me -assignee:me",
+        "status:open from:ana@example.com",
+        "assignee:me in:#launch",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert!(kinds(&filters).is_empty(), "{query}: {:?}", kinds(&filters));
+        assert_eq!(read.operators, 2, "{query}: both are read");
+        assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+    }
+}
+
+#[test]
 fn an_author_the_request_leaves_out_matches_nothing() {
     let mut filters = every_kind();
     filters.document_filters.owners = vec!["macro|bo@example.com".to_string()];
@@ -610,11 +658,7 @@ fn a_minus_from_me_beside_me_or_an_address_keeps_the_mail() {
 fn a_minus_from_joined_by_or_beside_a_search_of_email_leaves_out_each_sender() {
     let (filters, read, conditions) = apply("type:email -from:ana@example.com OR -from:me launch");
     assert_eq!(kinds(&filters), ["emails"]);
-    assert_eq!(
-        read.terms,
-        ["launch"],
-        "Mail's operators would keep OR as a word"
-    );
+    assert_eq!(read.terms, ["launch"], "no OR is a word to find");
     assert_eq!(
         filters.email_filters.text_matches,
         [email_from("ana@example.com", true)]
@@ -646,7 +690,7 @@ fn a_name_among_senders_joined_by_or_still_leaves_email_out() {
     assert_eq!(kinds(&filters), ["emails"]);
     assert_eq!(
         read.terms,
-        ["from:ana", "OR", "from:me", "launch"],
+        ["from:ana", "from:me", "launch"],
         "Mail's operators read them, one sender each"
     );
     assert!(conditions.mail_from.is_empty());
