@@ -42,17 +42,17 @@ and the task went back to waiting on the old post with nothing said.
 
 `report` in `later/index.ts` and `reported`/`endingOf` in `jobs/digest.ts`
 compared a new blocker with every earlier report, so the same words after a
-real answer were coalesced as a repeat. The charter also gave two meanings to
-"can't be undone" and to routing around checks.
+real answer were coalesced as a repeat. The charter also left routing
+around a site's checks open.
 
 ## Fix
 
 A run keeps a blocker back only by passing `stillWaiting`, only for the
 blocker the task was resumed from (now kept on the job as `answeredBlocker`),
 and only before it reports anything else; any other blocker is posted. The
-charter gives one meaning to "can't be undone and isn't yours alone", keeps
-profiles private and passwords in the vault, and the sign-up skill takes
-profile facts.
+charter limits other routes past a block to ones the site itself offers,
+keeps profiles private and passwords in the vault, and the sign-up skill
+takes profile facts.
 
 ## How it was found
 
