@@ -10,6 +10,9 @@ paths:
   - "apps/web/src/features/soup/search/create-search-state.ts"
   - "apps/web/src/features/soup/search/create-search-state.test.ts"
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx"
+  - "apps/web/src/features/entity/extractors/entity-title.tsx"
+  - "apps/web/src/features/entity/composed/list-entity/channel.tsx"
+  - "apps/web/src/features/entity/types/search.ts"
   - "apps/docs/product/search.mdx"
   - "docs/agent-guide/search.md"
   - "postmortems/2026/2026-12-04-pr13616-show-a-member-s-address-beside-a-channel-s-name.md"
@@ -33,9 +36,11 @@ Searching an email address in Search listed the channels that person is in, but 
 
 `createSearchState` adds the address to both lists it returns, and `data` merges those, so every surface reads the same rows. The helper keeps each list's row type and returns the same objects for searches without `@`.
 
+Once the address reached the rows, a wide channel row with a latest message still cut it off: its name column is 10rem, so the address after the name was truncated away. That row now draws the address in its own slot after the name column, before the message.
+
 ## How it was found
 
-The dev check after #13494's deploy: the DOM of the Search row for a channel found by a member's address had no address in it.
+The dev check after #13494's deploy: the DOM of the Search row for a channel found by a member's address had no address in it. The truncated address showed up on this PR's preview.
 
 ## Prevention
 
