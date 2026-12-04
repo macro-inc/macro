@@ -29,7 +29,6 @@ import { Key } from '@solid-primitives/keyed';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, ComposerSurface, cn, Dropdown, Tooltip } from '@ui';
 import {
-  createEffect,
   createMemo,
   createSignal,
   For,
@@ -59,6 +58,7 @@ import {
 import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import { gridNextIndex } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
+import { createDriveBrowseState } from '../../primitives/drive-browse-state';
 import {
   type DriveDisplayRow,
   useDriveDisplayItems,
@@ -544,13 +544,8 @@ function FileGridCard(props: {
 
 export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const {
-    inlineEdit,
-    host,
-    shareProvenance,
-    setSelectedEntities,
-    registerClearSelection,
-  } = useDriveRedesign();
+  const { inlineEdit, host, shareProvenance, registerSelection } =
+    useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
@@ -562,29 +557,18 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   createScrollTopFade(viewportRef);
   const containerSize = createElementSize(containerRef);
 
-  const [focusedId, setFocusedId] = createSignal<string | undefined>();
-  const [keyboardNavActive, setKeyboardNavActive] = createSignal(false);
-  const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
-  const [collapsedGroups, setCollapsedGroups] = createSignal<Set<string>>(
-    new Set()
-  );
-
-  const toggleGroupCollapsed = (key: string) => {
-    setCollapsedGroups((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-  const isGroupExpanded = (key: string) => !collapsedGroups().has(key);
-
-  createEffect(() => {
-    state.value().location;
-    setSelectedIds(new Set<string>());
-    setCollapsedGroups(new Set<string>());
-    setKeyboardNavActive(false);
+  // Selection and collapsed groups start over with every change of Drive
+  // state (navigation, search, filters, sort): state.value() builds a new
+  // object each time, which the memo keeps until the next change. Rows are in
+  // visual order, which hides collapsed groups.
+  const browse = createDriveBrowseState({
+    scope: createMemo(() => state.value()),
+    rows: () => visualRows(),
   });
+  const isGroupExpanded = browse.isGroupExpanded;
+  const focusedId = browse.focusedId;
+  const selectedRowEntities = browse.selectedEntities;
+  const clearSelection = browse.clearSelection;
 
   const rows = display.items;
   // In card/grid view, always separate compact horizontal folder cards into
@@ -634,52 +618,17 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     return Math.max(1, Math.floor((width - 32) / 224));
   };
 
-  const selectedRowEntities = createMemo(() => {
-    const ids = selectedIds();
-    if (ids.size === 0) return [];
-    return visualRows()
-      .filter((row) => ids.has(row.id))
-      .map((row) => row.entity);
-  });
-
-  createEffect(() => {
-    setSelectedEntities(selectedRowEntities());
-  });
-
-  createEffect(() => {
-    const list = visualRows();
-    if (list.length === 0) {
-      setFocusedId(undefined);
-      return;
-    }
-    const existing = list.find((row) => row.id === focusedId());
-    if (!existing) {
-      setFocusedId(list[0].id);
-    }
-  });
-
-  const clearSelection = () => setSelectedIds(new Set<string>());
-  onCleanup(() => {
-    setSelectedEntities([]);
-  });
-  onCleanup(registerClearSelection(clearSelection));
+  onCleanup(
+    registerSelection({
+      entities: selectedRowEntities,
+      clear: clearSelection,
+    })
+  );
 
   const toggleSelect = (id: string, shiftKey: boolean) => {
-    const next = new Set(selectedIds());
-    if (shiftKey && focusedId()) {
-      const list = visualRows();
-      const a = list.findIndex((row) => row.id === focusedId());
-      const b = list.findIndex((row) => row.id === id);
-      if (a >= 0 && b >= 0) {
-        const [start, end] = a < b ? [a, b] : [b, a];
-        for (let i = start; i <= end; i += 1) next.add(list[i].id);
-        setSelectedIds(next);
-        return;
-      }
-    }
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectedIds(next);
+    const from = focusedId();
+    if (shiftKey && from && browse.selectRange(from, id)) return;
+    browse.toggleSelected(id);
   };
 
   const navigateUpOneLevel = () => {
@@ -693,10 +642,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     return true;
   };
 
-  const handleGlobalGridShortcut = (
-    event: KeyboardEvent,
-    list: readonly DriveDisplayRow[]
-  ): boolean => {
+  const handleGlobalGridShortcut = (event: KeyboardEvent): boolean => {
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     if (mod && key === 'z' && !event.shiftKey) {
@@ -706,7 +652,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     }
     if (mod && key === 'a') {
       event.preventDefault();
-      setSelectedIds(new Set(list.map((row) => row.id)));
+      browse.selectAll();
       return true;
     }
     if (mod && event.shiftKey && key === 'n') {
@@ -719,7 +665,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       return true;
     }
     if (event.key === 'Escape') {
-      if (selectedIds().size > 0) {
+      if (browse.hasSelection()) {
         event.preventDefault();
         clearSelection();
       }
@@ -791,13 +737,13 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       return;
     }
     const list = visualRows();
-    if (handleGlobalGridShortcut(event, list) || list.length === 0) return;
+    if (handleGlobalGridShortcut(event) || list.length === 0) return;
 
     const idx = list.findIndex((row) => row.id === focusedId());
     const moveDir = GRID_DIR_MAP[event.key];
     if (moveDir) {
       event.preventDefault();
-      setKeyboardNavActive(true);
+      browse.setKeyboardNav(true);
       const nextIndex = gridNextIndex(
         idx,
         list.length,
@@ -806,7 +752,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       );
       const target = list[nextIndex];
       if (target) {
-        setFocusedId(target.id);
+        browse.focus(target.id);
         containerRef()
           ?.querySelector(`[data-drive-card-id="${CSS.escape(target.id)}"]`)
           ?.scrollIntoView({ block: 'nearest' });
@@ -852,7 +798,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
         aria-multiselectable="true"
         tabIndex={0}
         class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
-        onPointerDown={() => setKeyboardNavActive(false)}
+        onPointerDown={() => browse.setKeyboardNav(false)}
         onKeyDown={handleKeyDown}
       >
         <Switch>
@@ -963,17 +909,17 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                               <FolderGridCard
                                 row={row()}
                                 focused={
-                                  keyboardNavActive() &&
+                                  browse.keyboardNav() &&
                                   focusedId() === row().id
                                 }
-                                selected={selectedIds().has(row().id)}
-                                hasAnySelection={selectedIds().size > 0}
+                                selected={browse.isSelected(row().id)}
+                                hasAnySelection={browse.hasSelection()}
                                 selectedEntities={selectedRowEntities}
                                 onClearSelection={clearSelection}
                                 splitId={panel.handle.id}
                                 createDropTarget={createDropTarget}
                                 onFocus={() => {
-                                  setFocusedId(row().id);
+                                  browse.focus(row().id);
                                 }}
                                 onToggleSelect={(shift) =>
                                   toggleSelect(row().id, shift)
@@ -1010,15 +956,15 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                   <FileGridCard
                                     row={row()}
                                     focused={
-                                      keyboardNavActive() &&
+                                      browse.keyboardNav() &&
                                       focusedId() === row().id
                                     }
-                                    selected={selectedIds().has(row().id)}
+                                    selected={browse.isSelected(row().id)}
                                     selectedEntities={selectedRowEntities}
                                     onClearSelection={clearSelection}
                                     splitId={panel.handle.id}
                                     onFocus={() => {
-                                      setFocusedId(row().id);
+                                      browse.focus(row().id);
                                     }}
                                     onToggleSelect={(shift) =>
                                       toggleSelect(row().id, shift)
@@ -1032,17 +978,17 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                 <FolderGridCard
                                   row={row()}
                                   focused={
-                                    keyboardNavActive() &&
+                                    browse.keyboardNav() &&
                                     focusedId() === row().id
                                   }
-                                  selected={selectedIds().has(row().id)}
-                                  hasAnySelection={selectedIds().size > 0}
+                                  selected={browse.isSelected(row().id)}
+                                  hasAnySelection={browse.hasSelection()}
                                   selectedEntities={selectedRowEntities}
                                   onClearSelection={clearSelection}
                                   splitId={panel.handle.id}
                                   createDropTarget={createDropTarget}
                                   onFocus={() => {
-                                    setFocusedId(row().id);
+                                    browse.focus(row().id);
                                   }}
                                   onToggleSelect={(shift) =>
                                     toggleSelect(row().id, shift)
@@ -1098,7 +1044,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             )
                           }
                           expanded={isGroupExpanded(groupKey)}
-                          onToggle={() => toggleGroupCollapsed(groupKey)}
+                          onToggle={() => browse.toggleGroup(groupKey)}
                           flush
                           class="mb-3"
                         />
@@ -1110,17 +1056,17 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                   <FolderGridCard
                                     row={row()}
                                     focused={
-                                      keyboardNavActive() &&
+                                      browse.keyboardNav() &&
                                       focusedId() === row().id
                                     }
-                                    selected={selectedIds().has(row().id)}
-                                    hasAnySelection={selectedIds().size > 0}
+                                    selected={browse.isSelected(row().id)}
+                                    hasAnySelection={browse.hasSelection()}
                                     selectedEntities={selectedRowEntities}
                                     onClearSelection={clearSelection}
                                     splitId={panel.handle.id}
                                     createDropTarget={createDropTarget}
                                     onFocus={() => {
-                                      setFocusedId(row().id);
+                                      browse.focus(row().id);
                                     }}
                                     onToggleSelect={(shift) =>
                                       toggleSelect(row().id, shift)
@@ -1140,15 +1086,15 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                   <FileGridCard
                                     row={row()}
                                     focused={
-                                      keyboardNavActive() &&
+                                      browse.keyboardNav() &&
                                       focusedId() === row().id
                                     }
-                                    selected={selectedIds().has(row().id)}
+                                    selected={browse.isSelected(row().id)}
                                     selectedEntities={selectedRowEntities}
                                     onClearSelection={clearSelection}
                                     splitId={panel.handle.id}
                                     onFocus={() => {
-                                      setFocusedId(row().id);
+                                      browse.focus(row().id);
                                     }}
                                     onToggleSelect={(shift) =>
                                       toggleSelect(row().id, shift)

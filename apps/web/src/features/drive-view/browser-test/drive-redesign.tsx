@@ -76,6 +76,7 @@ import {
 import type { DriveTrashItem } from '../core/drive-trash';
 import { driveLocationKey } from '../core/location-label';
 import type { DriveState } from '../core/types';
+import { createDriveActiveSelection } from '../primitives/drive-browse-state';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
 import { createDriveList } from '../primitives/drive-list';
 import { createDriveState } from '../primitives/drive-state';
@@ -101,8 +102,23 @@ declare global {
      */
     failNextDriveInlineCommit?: boolean | 'held';
     releaseDriveInlineCommit?: () => void;
+    /**
+     * Holds every rename, saved or not, until its release in
+     * `driveRenameReleases` (in the order the renames started) is called.
+     */
+    holdDriveRenames?: boolean;
+    driveRenameReleases?: Array<() => void>;
   }
 }
+const holdRename = async () => {
+  if (!window.holdDriveRenames) return;
+  await new Promise<void>((resolve) => {
+    window.driveRenameReleases = [
+      ...(window.driveRenameReleases ?? []),
+      resolve,
+    ];
+  });
+};
 const shouldFailInlineCommit = async () => {
   const fail = window.failNextDriveInlineCommit;
   if (fail === undefined || fail === false) return false;
@@ -570,10 +586,7 @@ function DriveRedesignFixture() {
   const inlineEdit = createDriveInlineEdit({
     visit: createMemo(on(locationKey, () => ({}))),
   });
-  const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
-    []
-  );
-  let clearSelectionHandler: (() => void) | undefined;
+  const activeSelection = createDriveActiveSelection();
   let focusSearchHandler: (() => void) | undefined;
 
   const undo = createDriveUndoManager({
@@ -723,6 +736,7 @@ function DriveRedesignFixture() {
     },
     openCreateFolderWithFiles: () => {},
     renameEntityInline: async (entity, nextName) => {
+      await holdRename();
       if (await shouldFailInlineCommit()) return false;
       const previousName = entity.name;
       if (entity.type === 'project') {
@@ -1070,18 +1084,7 @@ function DriveRedesignFixture() {
                               };
                             })(),
                             createFolderContents,
-                            selectedEntities,
-                            setSelectedEntities,
-                            clearActiveSelection: () =>
-                              clearSelectionHandler?.(),
-                            registerClearSelection: (handler) => {
-                              clearSelectionHandler = handler;
-                              return () => {
-                                if (clearSelectionHandler === handler) {
-                                  clearSelectionHandler = undefined;
-                                }
-                              };
-                            },
+                            ...activeSelection,
                             focusSearch: () => focusSearchHandler?.(),
                             registerFocusSearch: (handler) => {
                               focusSearchHandler = handler;
