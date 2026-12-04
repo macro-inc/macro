@@ -7,7 +7,7 @@
 
 use super::presentation::Presentation;
 use crate::font::embedding::{self, Embedding, UnwrapError};
-use crate::font::{DocumentFace, FontDb};
+use crate::font::{DocumentFace, FontDb, Resolution};
 use crate::opc::Relationships;
 use crate::xml::{Ns, XmlDoc};
 use serde::Serialize;
@@ -89,6 +89,17 @@ pub struct EmbeddedFont {
     /// The OpenType bytes, when it is drawn.
     #[serde(skip)]
     pub(crate) data: Option<Arc<Vec<u8>>>,
+}
+
+/// How one requested family is drawn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontResolution {
+    /// The family asked about.
+    pub family: String,
+    /// How it is drawn.
+    #[serde(flatten)]
+    pub resolution: Resolution,
 }
 
 /// The document's embedded fonts and the database built with them.
@@ -180,6 +191,20 @@ impl Presentation {
         }
         self.document_fonts.overlay = Some((revision, Arc::clone(&db)));
         Some(db)
+    }
+
+    /// How each of `families` is drawn in this presentation with `base`
+    /// (its embedded fonts included), in order.
+    pub fn resolve_fonts(&mut self, base: &FontDb, families: &[String]) -> Vec<FontResolution> {
+        let document = self.document_font_db(base);
+        let db = document.as_deref().unwrap_or(base);
+        families
+            .iter()
+            .map(|family| FontResolution {
+                family: family.clone(),
+                resolution: db.resolve(family),
+            })
+            .collect()
     }
 
     /// Families this presentation asked for that resolved to a substitute or

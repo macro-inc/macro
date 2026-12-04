@@ -25,6 +25,8 @@ and to WebAssembly for the browser presentation editor.
 
 ## Boundaries
 
+- Depends on: `font_db` (font containers; the shared font crate, which the
+  font database here is meant to move into).
 - Used by: `docx_engine` (shared containers/fonts/rasterizer), `documents`
   (AI tools), `services/convert_service`.
 
