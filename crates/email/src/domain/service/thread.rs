@@ -2,27 +2,78 @@ use crate::domain::{
     assembler::{message_from_row, split_recipients, thread_from_row},
     models::{
         ContactInfo, EmailErr, EmailThreadMailProjection, EmailThreadMetadata, Message,
-        MessageLabel, MessageRow, ParsedLabel, ParsedMessage, ParsedThread, Thread, ThreadRow,
+        MessageLabel, MessageRow, ParsedLabel, ParsedMessage, ParsedThread, ReplyParent, Thread,
+        ThreadMessagePage, ThreadRow,
     },
-    ports::{EmailRepo, RecipientsByMessageId},
+    ports::{EmailRepo, MessagePageRequest, RecipientsByMessageId},
 };
 use entity_access::domain::models::{
     AccessLevel, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
 };
 use frecency::domain::ports::FrecencyQueryService;
+use futures::{StreamExt, TryStreamExt};
 use macro_user_id::user_id::MacroUserIdStr;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 use uuid::Uuid;
 
 use super::EmailServiceImpl;
 
-/// The thread page and its sub-resources, scoped to the viewer.
-struct ThreadFetchResult {
-    thread_row: ThreadRow,
-    message_rows: Vec<MessageRow>,
+/// Most pages one message query reads. A page sorts all of its thread's
+/// messages, so a batch's pages are split: one huge or cold thread then slows
+/// and can time out only its own chunk, and the chunks' reads overlap.
+const PAGES_PER_QUERY: usize = 25;
+
+/// Most message ids one sub-resource query (senders, recipients, labels)
+/// reads, for the same reason: each id is a few random index reads.
+const MESSAGES_PER_QUERY: usize = 1_000;
+
+/// Most chunk queries of one resource in flight at once, per batch.
+const CHUNK_CONCURRENCY: usize = 4;
+
+/// Run repository queries, at most [`CHUNK_CONCURRENCY`] at a time.
+/// Results are in completion order.
+async fn in_chunks<R, E>(
+    queries: Vec<impl Future<Output = Result<R, E>>>,
+) -> Result<Vec<R>, EmailErr>
+where
+    anyhow::Error: From<E>,
+{
+    futures::stream::iter(queries)
+        .buffer_unordered(CHUNK_CONCURRENCY)
+        .try_collect()
+        .await
+        .map_err(repo_err)
+}
+
+/// A repository error as the service reports it.
+fn repo_err<E>(error: E) -> EmailErr
+where
+    anyhow::Error: From<E>,
+{
+    EmailErr::RepoErr(anyhow::Error::from(error))
+}
+
+/// Pages of threads one actor asked for, and the sub-resources of every
+/// message on them.
+struct ThreadPages {
+    /// One entry per request, in request order: the thread and its page's
+    /// rows, or `None` when the thread does not exist.
+    pages: Vec<Option<(ThreadRow, Vec<MessageRow>)>>,
     senders: HashMap<Uuid, ContactInfo>,
     recipients: RecipientsByMessageId,
     labels: HashMap<Uuid, Vec<MessageLabel>>,
+}
+
+/// One actor's pages, with every distinct message row on them once.
+struct PageBatch {
+    /// The index in the caller's requests of each page.
+    requests: Vec<usize>,
+    /// Each page's message ids in order, or `None` when its thread does not exist.
+    page_ids: Vec<Option<Vec<Uuid>>>,
+    /// Every distinct row on the pages.
+    rows: Vec<MessageRow>,
+    /// The rows' sub-resources; its own `pages` are moved out into the fields above.
+    pages: ThreadPages,
 }
 
 impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B>
@@ -40,130 +91,321 @@ where
         macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         thread_id: Uuid,
     ) -> Result<Uuid, EmailErr> {
-        let inboxes = self
-            .email_repo
-            .inboxes_for_macro_id(macro_id)
-            .await
-            .map_err(anyhow::Error::from)?;
-        let link_ids: Vec<_> = inboxes.iter().map(|link| link.id).collect();
+        let link_ids = self.inbox_ids_for(macro_id).await?;
         Ok(self
-            .email_repo
-            .redirected_thread_id(thread_id, &link_ids)
-            .await
-            .map_err(anyhow::Error::from)?
+            .redirected_thread_ids(&[thread_id], &link_ids)
+            .await?
+            .remove(&thread_id)
             .unwrap_or(thread_id))
     }
 
-    /// Fetch thread row, paginated messages, and their core sub-resources
-    /// (senders, recipients, labels). Returns `None` if the thread doesn't exist.
-    async fn fetch_thread_core(
+    /// The ids of every inbox `macro_id` reaches.
+    async fn inbox_ids_for(&self, macro_id: MacroUserIdStr<'_>) -> Result<Vec<Uuid>, EmailErr> {
+        Ok(self
+            .email_repo
+            .inboxes_for_macro_id(macro_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .iter()
+            .map(|link| link.id)
+            .collect())
+    }
+
+    /// The canonical thread of each of `thread_ids` that redirects within
+    /// `link_ids`; see [`EmailRepo::redirected_thread_ids`].
+    async fn redirected_thread_ids(
         &self,
-        receipt: &EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
-    ) -> Result<Option<ThreadFetchResult>, EmailErr> {
-        let requested_id = Uuid::parse_str(&receipt.entity().entity_id)
-            .map_err(|e| EmailErr::RepoErr(anyhow::anyhow!("invalid thread id: {}", e)))?;
-        let thread_id = match receipt.get_authenticated_user() {
-            Ok(actor) => {
-                self.resolve_thread_read_id_impl(actor.clone(), requested_id)
-                    .await?
-            }
-            Err(_) => requested_id,
-        };
-
-        let thread_row = self
+        thread_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Uuid>, EmailErr> {
+        if thread_ids.is_empty() || link_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        Ok(self
             .email_repo
-            .thread_by_id(thread_id)
+            .redirected_thread_ids(thread_ids, link_ids)
             .await
-            .map_err(anyhow::Error::from)?;
+            .map_err(anyhow::Error::from)?)
+    }
 
-        let Some(thread_row) = thread_row else {
-            return Ok(None);
+    /// Fetch each requested thread's row and page of messages, and the core
+    /// sub-resources (senders, recipients, labels) of every message on them,
+    /// in one query per resource for all the pages. `actor` is who holds every
+    /// receipt: their inboxes decide redirects and cross-inbox reply drafts,
+    /// and their labels are the ones read.
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(pages = requests.len(), messages = tracing::field::Empty)
+    )]
+    async fn fetch_thread_pages(
+        &self,
+        actor: Option<&MacroUserIdStr<'static>>,
+        requests: &[&MessagePageRequest],
+    ) -> Result<ThreadPages, EmailErr> {
+        let requested_ids = requests
+            .iter()
+            .map(|request| receipt_thread_id(&request.receipt))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let link_ids = match actor {
+            Some(actor) => self.inbox_ids_for(actor.clone()).await?,
+            None => Vec::new(),
         };
+        let redirects = self
+            .redirected_thread_ids(&distinct(requested_ids.iter().copied()), &link_ids)
+            .await?;
+        let thread_ids: Vec<Uuid> = requested_ids
+            .iter()
+            .map(|id| redirects.get(id).copied().unwrap_or(*id))
+            .collect();
 
-        let mut message_rows = self
+        let threads: HashMap<Uuid, ThreadRow> = self
             .email_repo
-            .messages_by_thread_id_paginated(thread_id, offset, limit)
+            .threads_by_ids(&distinct(thread_ids.iter().copied()))
             .await
-            .map_err(anyhow::Error::from)?;
+            .map_err(anyhow::Error::from)?
+            .into_iter()
+            .map(|thread| (thread.db_id, thread))
+            .collect();
 
-        let is_owner = thread_id != requested_id
-            || matches!(
-                receipt.entity_permission(),
-                EntityPermission::AccessLevel {
-                    access_level: AccessLevel::Owner
+        // A thread may appear once per page query, so a thread asked for twice
+        // (two pages of it, or two ids that redirect to it) is read in a later
+        // round. Most calls take one.
+        let mut rows: Vec<Vec<MessageRow>> = vec![Vec::new(); requests.len()];
+        let mut pending: Vec<usize> = (0..requests.len())
+            .filter(|&index| threads.contains_key(&thread_ids[index]))
+            .collect();
+        while !pending.is_empty() {
+            let mut seen = HashSet::new();
+            let (round, later): (Vec<usize>, Vec<usize>) = pending
+                .into_iter()
+                .partition(|&index| seen.insert(thread_ids[index]));
+            let pages: Vec<ThreadMessagePage> = round
+                .iter()
+                .map(|&index| ThreadMessagePage {
+                    thread_id: thread_ids[index],
+                    offset: requests[index].offset,
+                    limit: requests[index].limit,
+                })
+                .collect();
+            let request_of: HashMap<Uuid, usize> = round
+                .iter()
+                .map(|&index| (thread_ids[index], index))
+                .collect();
+            let chunks = in_chunks(
+                pages
+                    .chunks(PAGES_PER_QUERY)
+                    .map(|chunk| self.email_repo.messages_by_thread_pages(chunk))
+                    .collect(),
+            )
+            .await?;
+            for row in chunks.into_iter().flatten() {
+                if let Some(&index) = request_of.get(&row.thread_db_id) {
+                    rows[index].push(row);
                 }
-            );
-        if !is_owner {
-            message_rows.retain(|row| !row.is_draft);
+            }
+            pending = later;
         }
 
-        let mut message_ids: Vec<Uuid> = message_rows.iter().map(|m| m.db_id).collect();
+        let mut parents = Vec::new();
+        let mut parent_requests: HashMap<Uuid, Vec<usize>> = HashMap::new();
+        for (index, request) in requests.iter().enumerate() {
+            let permission = request.receipt.entity_permission();
+            let is_owner = thread_ids[index] != requested_ids[index]
+                || matches!(
+                    permission,
+                    EntityPermission::AccessLevel {
+                        access_level: AccessLevel::Owner
+                    }
+                );
+            if !is_owner {
+                rows[index].retain(|row| !row.is_draft);
+            }
 
-        if message_ids.is_empty() {
-            return Ok(Some(ThreadFetchResult {
-                thread_row,
-                message_rows: vec![],
-                senders: HashMap::new(),
-                recipients: HashMap::new(),
-                labels: HashMap::new(),
-            }));
+            // A reply in another inbox can reopen here when the viewer can edit
+            // the conversation and the reply belongs to an inbox in their Drafts.
+            if actor.is_none() || !(is_owner || permission.allows_access_level(AccessLevel::Edit)) {
+                continue;
+            }
+            for row in &rows[index] {
+                match parent_requests.entry(row.db_id) {
+                    Entry::Occupied(mut entry) => entry.get_mut().push(index),
+                    Entry::Vacant(entry) => {
+                        entry.insert(vec![index]);
+                        parents.push(ReplyParent {
+                            message_id: row.db_id,
+                            thread_id: thread_ids[index],
+                        });
+                    }
+                }
+            }
         }
-
-        // A reply in another inbox can reopen here when the viewer can edit
-        // the conversation and the reply belongs to an inbox in their Drafts.
-        if (is_owner
-            || receipt
-                .entity_permission()
-                .allows_access_level(AccessLevel::Edit))
-            && let Ok(macro_id) = receipt.get_authenticated_user()
-        {
-            let accessible = self
+        if !parents.is_empty() && !link_ids.is_empty() {
+            for draft in self
                 .email_repo
-                .inboxes_for_macro_id(macro_id.clone())
+                .cross_inbox_reply_drafts(&parents, &link_ids)
                 .await
-                .map_err(anyhow::Error::from)?;
-            let link_ids: Vec<Uuid> = accessible.iter().map(|l| l.id).collect();
-            let reply_drafts = self
-                .email_repo
-                .cross_inbox_reply_drafts(&message_ids, &link_ids, thread_id)
-                .await
-                .map_err(anyhow::Error::from)?;
-            for draft in reply_drafts {
-                message_ids.push(draft.db_id);
-                message_rows.push(draft);
+                .map_err(anyhow::Error::from)?
+            {
+                let Some((&last, rest)) = draft
+                    .replying_to_id
+                    .and_then(|parent| parent_requests.get(&parent))
+                    .and_then(|requests| requests.split_last())
+                else {
+                    continue;
+                };
+                for &index in rest {
+                    rows[index].push(draft.clone());
+                }
+                rows[last].push(draft);
             }
         }
 
-        let (senders, recipients, labels) = tokio::try_join!(
-            async {
-                self.email_repo
-                    .senders_by_message_ids(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .recipients_by_message_ids(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .labels_by_message_ids(&message_ids, label_reader(receipt))
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-        )?;
+        let message_ids = distinct(rows.iter().flatten().map(|row| row.db_id));
+        tracing::Span::current().record("messages", message_ids.len() as i64);
+        let (senders, recipients, labels) = if message_ids.is_empty() {
+            Default::default()
+        } else {
+            let (senders, recipients, labels) = tokio::try_join!(
+                in_chunks(
+                    message_ids
+                        .chunks(MESSAGES_PER_QUERY)
+                        .map(|chunk| self.email_repo.senders_by_message_ids(chunk))
+                        .collect(),
+                ),
+                in_chunks(
+                    message_ids
+                        .chunks(MESSAGES_PER_QUERY)
+                        .map(|chunk| self.email_repo.recipients_by_message_ids(chunk))
+                        .collect(),
+                ),
+                in_chunks(
+                    message_ids
+                        .chunks(MESSAGES_PER_QUERY)
+                        .map(|chunk| self.email_repo.labels_by_message_ids(chunk, actor))
+                        .collect(),
+                ),
+            )?;
+            // Chunks hold disjoint ids, so their maps merge without collisions.
+            (
+                senders.into_iter().flatten().collect(),
+                recipients.into_iter().flatten().collect(),
+                labels.into_iter().flatten().collect(),
+            )
+        };
 
-        Ok(Some(ThreadFetchResult {
-            thread_row,
-            message_rows,
+        let pages = thread_ids
+            .iter()
+            .zip(rows)
+            .map(|(thread_id, rows)| threads.get(thread_id).cloned().map(|thread| (thread, rows)))
+            .collect();
+        Ok(ThreadPages {
+            pages,
             senders,
             recipients,
             labels,
-        }))
+        })
+    }
+
+    /// Fetch every request's page, one batch per actor (normally one).
+    async fn message_page_batches(
+        &self,
+        requests: &[MessagePageRequest],
+    ) -> Result<Vec<PageBatch>, EmailErr> {
+        let mut actors: Vec<(Option<&MacroUserIdStr<'static>>, Vec<usize>)> = Vec::new();
+        for (index, request) in requests.iter().enumerate() {
+            let actor = request.receipt.get_authenticated_user().ok();
+            match actors.iter_mut().find(|(known, _)| *known == actor) {
+                Some((_, indices)) => indices.push(index),
+                None => actors.push((actor, vec![index])),
+            }
+        }
+
+        let mut batches = Vec::with_capacity(actors.len());
+        for (actor, requests_in_batch) in actors {
+            let batch: Vec<&MessagePageRequest> = requests_in_batch
+                .iter()
+                .map(|&index| &requests[index])
+                .collect();
+            let mut pages = self.fetch_thread_pages(actor, &batch).await?;
+
+            // Pages can share a message (two overlapping pages of one thread):
+            // keep its row once, and copy the built message into each page.
+            let mut page_ids = Vec::with_capacity(batch.len());
+            let mut rows = Vec::new();
+            let mut seen = HashSet::new();
+            for page in std::mem::take(&mut pages.pages) {
+                page_ids.push(page.map(|(_, page_rows)| {
+                    page_rows
+                        .into_iter()
+                        .map(|row| {
+                            let id = row.db_id;
+                            if seen.insert(id) {
+                                rows.push(row);
+                            }
+                            id
+                        })
+                        .collect()
+                }));
+            }
+            batches.push(PageBatch {
+                requests: requests_in_batch,
+                page_ids,
+                rows,
+                pages,
+            });
+        }
+        Ok(batches)
+    }
+
+    /// Fetch a page of parsed messages for each request; see
+    /// [`crate::domain::ports::EmailContentService::get_message_pages_parsed`].
+    pub(crate) async fn get_message_pages_parsed_impl(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<ParsedMessage>>>, EmailErr> {
+        let mut results = (0..requests.len()).map(|_| None).collect::<Vec<_>>();
+        for batch in self.message_page_batches(&requests).await? {
+            let messages = parse_messages(batch.rows, batch.pages);
+            place(
+                &mut results,
+                batch.requests,
+                batch.page_ids,
+                messages,
+                |message| message.db_id,
+            );
+        }
+        Ok(results)
+    }
+
+    /// Fetch a page of fully hydrated messages for each request; see
+    /// [`crate::domain::ports::EmailContentService::get_message_pages_full`].
+    pub(crate) async fn get_message_pages_full_impl(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<Message>>>, EmailErr> {
+        let mut results = (0..requests.len()).map(|_| None).collect::<Vec<_>>();
+        for batch in self.message_page_batches(&requests).await? {
+            let ThreadPages {
+                senders,
+                recipients,
+                labels,
+                ..
+            } = batch.pages;
+            // Draft visibility was decided before collecting the pages' rows.
+            let messages = self
+                .hydrate_full_messages(batch.rows, senders, recipients, labels, true)
+                .await?;
+            place(
+                &mut results,
+                batch.requests,
+                batch.page_ids,
+                messages,
+                |message| message.db_id,
+            );
+        }
+        Ok(results)
     }
 
     pub(super) async fn hydrate_full_messages(
@@ -286,20 +528,20 @@ where
         offset: i64,
         limit: i64,
     ) -> Result<Option<Thread>, EmailErr> {
-        let Some(ThreadFetchResult {
-            thread_row,
-            message_rows,
-            senders,
-            recipients,
-            labels,
-        }) = self.fetch_thread_core(&receipt, offset, limit).await?
-        else {
+        let request = MessagePageRequest {
+            receipt,
+            offset,
+            limit,
+        };
+        let actor = request.receipt.get_authenticated_user().ok();
+        let mut pages = self.fetch_thread_pages(actor, &[&request]).await?;
+        let Some((thread_row, rows)) = pages.pages.pop().flatten() else {
             return Ok(None);
         };
 
         // Draft visibility was decided before collecting the page's rows.
         let messages = self
-            .hydrate_full_messages(message_rows, senders, recipients, labels, true)
+            .hydrate_full_messages(rows, pages.senders, pages.recipients, pages.labels, true)
             .await?;
 
         Ok(Some(thread_from_row(thread_row, messages)))
@@ -312,35 +554,23 @@ where
         offset: i64,
         limit: i64,
     ) -> Result<Option<ParsedThread>, EmailErr> {
-        let Some(ThreadFetchResult {
-            thread_row,
-            message_rows,
-            mut senders,
-            mut recipients,
-            mut labels,
-        }) = self.fetch_thread_core(&receipt, offset, limit).await?
-        else {
+        let request = MessagePageRequest {
+            receipt,
+            offset,
+            limit,
+        };
+        let actor = request.receipt.get_authenticated_user().ok();
+        let mut pages = self.fetch_thread_pages(actor, &[&request]).await?;
+        let Some((thread_row, rows)) = pages.pages.pop().flatten() else {
             return Ok(None);
         };
-
-        let messages: Vec<ParsedMessage> = message_rows
-            .into_iter()
-            .map(|row| {
-                let message_id = row.db_id;
-                parsed_message_from_row(
-                    row,
-                    senders.remove(&message_id),
-                    recipients.remove(&message_id).unwrap_or_default(),
-                    labels.remove(&message_id).unwrap_or_default(),
-                )
-            })
-            .collect();
+        let messages = parse_messages(rows, pages);
 
         // Thread labels are the distinct set across ALL the thread's messages,
         // independent of the fetched message page (unlike per-message labels).
         let labels = self
             .email_repo
-            .labels_by_thread_ids(&[thread_row.db_id], label_reader(&receipt))
+            .labels_by_thread_ids(&[thread_row.db_id], label_reader(&request.receipt))
             .await
             .map_err(anyhow::Error::from)?
             .into_iter()
@@ -538,6 +768,68 @@ pub(super) fn email_thread_ids_from_receipts(
                 .map_err(|err| EmailErr::RepoErr(anyhow::anyhow!("invalid thread id: {err}")))
         })
         .collect()
+}
+
+/// The thread a receipt names.
+fn receipt_thread_id(receipt: &EntityAccessReceipt<ViewAccessLevel>) -> Result<Uuid, EmailErr> {
+    Uuid::parse_str(&receipt.entity().entity_id)
+        .map_err(|e| EmailErr::RepoErr(anyhow::anyhow!("invalid thread id: {}", e)))
+}
+
+/// `ids` without repeats, in first-seen order.
+fn distinct(ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
+    let mut seen = HashSet::new();
+    ids.into_iter().filter(|id| seen.insert(*id)).collect()
+}
+
+/// Parse distinct rows with the sub-resources fetched for them.
+fn parse_messages(rows: Vec<MessageRow>, mut pages: ThreadPages) -> Vec<ParsedMessage> {
+    rows.into_iter()
+        .map(|row| {
+            let message_id = row.db_id;
+            parsed_message_from_row(
+                row,
+                pages.senders.remove(&message_id),
+                pages.recipients.remove(&message_id).unwrap_or_default(),
+                pages.labels.remove(&message_id).unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Put messages built once per distinct row back into the pages that listed
+/// them, in each page's order, at their requests' places in `results`. A
+/// message is copied only when another page still needs it.
+fn place<M: Clone>(
+    results: &mut [Option<Vec<M>>],
+    requests: Vec<usize>,
+    page_ids: Vec<Option<Vec<Uuid>>>,
+    messages: Vec<M>,
+    id_of: impl Fn(&M) -> Uuid,
+) {
+    let mut built: HashMap<Uuid, M> = messages
+        .into_iter()
+        .map(|message| (id_of(&message), message))
+        .collect();
+    let mut uses: HashMap<Uuid, usize> = HashMap::new();
+    for id in page_ids.iter().flatten().flatten() {
+        *uses.entry(*id).or_default() += 1;
+    }
+    for (request, ids) in requests.into_iter().zip(page_ids) {
+        results[request] = ids.map(|ids| {
+            ids.into_iter()
+                .filter_map(|id| {
+                    let left = uses.get_mut(&id)?;
+                    *left -= 1;
+                    if *left == 0 {
+                        built.remove(&id)
+                    } else {
+                        built.get(&id).cloned()
+                    }
+                })
+                .collect()
+        });
+    }
 }
 
 fn parsed_message_from_row(

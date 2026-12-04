@@ -48,8 +48,12 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 ## Gotchas
 
 - The content loader's cost cap is per batch (`EmailContentLimits`): one
-  operation gets 20 threads and 100 messages, a streamed sync page 500 and
-  10,000.
+  operation gets 20 threads and 100 messages, a streamed `email-content` page
+  200 and 4,000 (`PageBudget` in `soup_sync_stream`'s catalog).
+- Load a batch's message pages with one `get_message_pages_parsed` or
+  `get_message_pages_full` call, never a call per thread: a call per thread
+  runs every sub-resource query once per thread, all at once, and a streamed
+  page's batch then holds the pool.
 - The metadata and Mail projection loaders are `HashMapCache` loaders with the
   cache off (`DataLoader::new` would have no cache at all). Only query-only
   requests turn it on, so `graphql_soup` can prefetch a page's threads in one

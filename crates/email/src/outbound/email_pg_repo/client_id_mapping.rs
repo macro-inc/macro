@@ -11,22 +11,33 @@ use uuid::Uuid;
 
 /// Retained source threads redirect only while globally empty. Pagination can
 /// return an empty page for a live thread and must never trigger a redirect.
-pub(super) async fn redirected_thread_id(
+/// Returns `(source, target)` pairs for the asked threads that redirect; the
+/// alias key (`link_id`, `client_id`) gives each source at most one target.
+#[tracing::instrument(err, skip_all, fields(threads = thread_ids.len()))]
+pub(super) async fn redirected_thread_ids(
     pool: &PgPool,
-    thread_id: Uuid,
+    thread_ids: &[Uuid],
     link_ids: &[Uuid],
-) -> Result<Option<Uuid>, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"SELECT target.id FROM email_thread_client_ids alias
-           JOIN email_threads source ON source.id = alias.client_id AND source.link_id = alias.link_id
+) -> Result<Vec<(Uuid, Uuid)>, sqlx::Error> {
+    if thread_ids.is_empty() || link_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT source.id AS "source_id!", target.id AS "target_id!"
+           FROM email_threads source
+           JOIN email_thread_client_ids alias ON alias.link_id = source.link_id AND alias.client_id = source.id
            JOIN email_threads target ON target.id = alias.thread_id AND target.link_id = source.link_id
-           WHERE source.id = $1 AND source.link_id = ANY($2) AND target.id <> source.id
+           WHERE source.id = ANY($1) AND source.link_id = ANY($2) AND target.id <> source.id
              AND NOT EXISTS(SELECT 1 FROM email_messages WHERE thread_id = source.id)"#,
-        thread_id,
+        thread_ids,
         link_ids,
     )
-    .fetch_optional(pool)
-    .await
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.source_id, row.target_id))
+        .collect())
 }
 
 /// Resolve a client draft handle to its message ID within the given inboxes.

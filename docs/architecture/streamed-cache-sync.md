@@ -204,6 +204,13 @@ Pages run like this:
     (`PageBudget` on the lane spec). Every other lane gets one operation's
     (20 and 100), so a document sent for any other lane loads no more email
     content than it could on `/soup/graphql`.
+  - A batch's message pages load together: one query per resource (threads,
+    messages, reply drafts, senders, recipients, labels, attachments) for
+    every thread in the batch, not a set per thread
+    (`EmailContentService::get_message_pages_full`). Pages and message ids
+    go in chunks, at most four statements of a resource at a time, so a
+    200-thread page runs about 30 statements, where loading each thread on
+    its own ran about 3,000 at once on the primary pool.
   - A Soup page loads its per-entity data in one batch per page instead of as
     each entity's fields ask: its entities' viewer permissions and properties,
     and its email threads' Mail projections and metadata

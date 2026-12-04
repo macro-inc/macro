@@ -488,6 +488,12 @@ tools — hexagonal, heavily feature-gated.
 - Include a reader’s cross-inbox reply draft on a shared thread at Edit only
   when it belongs to an inbox in the reader’s Drafts scope. Apply the same
   rule to full and parsed thread reads.
+- Thread pages are read through `fetch_thread_pages` (`domain/service/thread.rs`)
+  for one thread or many: the reader's inboxes once, then one query per
+  resource for all the pages, in chunks (25 pages, 1,000 message ids, 4 at a
+  time) so one huge or cold thread fails only its chunk. `messages_by_thread_pages`
+  takes a thread at most once per call, so two pages of one thread go in
+  separate rounds.
 
 - Labels people make are theirs: a thread opened through a share, a folder, a
   channel or a CRM Team view shows its reader the made labels of an inbox
