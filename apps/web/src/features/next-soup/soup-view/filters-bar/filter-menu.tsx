@@ -278,9 +278,7 @@ function FilterCategoryLabel(props: { label: string; active: boolean }) {
   );
 }
 
-export function FilterSubmenu<TId extends string>(props: {
-  label: string;
-  active?: boolean;
+type FilterOptionListProps<TId extends string> = {
   options: {
     id: TId;
     label: string;
@@ -292,9 +290,88 @@ export function FilterSubmenu<TId extends string>(props: {
   onSelect: (id: TId) => void;
   closeOnSelect?: SelectionDismissal;
   onOnly?: (id: TId) => void;
-  contentClass?: string;
   selectionMode?: 'single' | 'multiple';
-}) {
+};
+
+/**
+ * One filter's options: check rows (with Only) for a multiple filter, radio
+ * rows for a single one. `FilterSubmenu` draws it in a submenu; a toolbar
+ * button can draw it as its own menu.
+ */
+export function FilterOptionList<TId extends string>(
+  props: FilterOptionListProps<TId>
+) {
+  return (
+    <Dropdown.Group>
+      <Show
+        when={props.selectionMode === 'single'}
+        fallback={
+          // Keyed by option id, not by reference: callers rebuild their
+          // option arrays whenever an upstream query or flag settles, and
+          // disposing a row mid-press would swallow the selection.
+          <Key each={props.options} by="id">
+            {(option) => (
+              <FilterOptionItem
+                label={option().label}
+                icon={option().icon}
+                content={option().content}
+                disabled={option().disabled}
+                active={props.isSelected(option().id)}
+                onSelect={() => props.onSelect(option().id)}
+                onOnly={props.onOnly && (() => props.onOnly?.(option().id))}
+                closeOnSelect={props.closeOnSelect}
+              />
+            )}
+          </Key>
+        }
+      >
+        <Dropdown.RadioGroup
+          value={
+            props.options.find((option) => props.isSelected(option.id))?.id
+          }
+          onChange={(id) => {
+            const option = props.options.find((option) => option.id === id);
+            if (option) props.onSelect(option.id);
+          }}
+        >
+          <Key each={props.options} by="id">
+            {(option) => (
+              <Dropdown.RadioItem
+                value={option().id}
+                disabled={option().disabled}
+                closeOnSelect={
+                  props.closeOnSelect === 'unless-shift'
+                    ? true
+                    : props.closeOnSelect
+                }
+              >
+                <Show when={option().icon}>
+                  <span class="size-4 flex items-center justify-center shrink-0">
+                    {option().icon?.()}
+                  </span>
+                </Show>
+                <span class="flex-1">
+                  {option().content?.() ?? option().label}
+                </span>
+                <Dropdown.ItemIndicator>
+                  <CheckIcon class="size-3.5 text-accent" />
+                </Dropdown.ItemIndicator>
+              </Dropdown.RadioItem>
+            )}
+          </Key>
+        </Dropdown.RadioGroup>
+      </Show>
+    </Dropdown.Group>
+  );
+}
+
+export function FilterSubmenu<TId extends string>(
+  props: FilterOptionListProps<TId> & {
+    label: string;
+    active?: boolean;
+    contentClass?: string;
+  }
+) {
   const submenu = createFilterSubmenuHover();
   return (
     <Dropdown.Sub open={submenu.open()} onOpenChange={submenu.setOpen}>
@@ -308,66 +385,14 @@ export function FilterSubmenu<TId extends string>(props: {
         />
       </Dropdown.SubTrigger>
       <Dropdown.SubContent {...submenu.contentProps} class={props.contentClass}>
-        <Dropdown.Group>
-          <Show
-            when={props.selectionMode === 'single'}
-            fallback={
-              // Keyed by option id, not by reference: callers rebuild their
-              // option arrays whenever an upstream query or flag settles, and
-              // disposing a row mid-press would swallow the selection.
-              <Key each={props.options} by="id">
-                {(option) => (
-                  <FilterOptionItem
-                    label={option().label}
-                    icon={option().icon}
-                    content={option().content}
-                    disabled={option().disabled}
-                    active={props.isSelected(option().id)}
-                    onSelect={() => props.onSelect(option().id)}
-                    onOnly={props.onOnly && (() => props.onOnly?.(option().id))}
-                    closeOnSelect={props.closeOnSelect}
-                  />
-                )}
-              </Key>
-            }
-          >
-            <Dropdown.RadioGroup
-              value={
-                props.options.find((option) => props.isSelected(option.id))?.id
-              }
-              onChange={(id) => {
-                const option = props.options.find((option) => option.id === id);
-                if (option) props.onSelect(option.id);
-              }}
-            >
-              <Key each={props.options} by="id">
-                {(option) => (
-                  <Dropdown.RadioItem
-                    value={option().id}
-                    disabled={option().disabled}
-                    closeOnSelect={
-                      props.closeOnSelect === 'unless-shift'
-                        ? true
-                        : props.closeOnSelect
-                    }
-                  >
-                    <Show when={option().icon}>
-                      <span class="size-4 flex items-center justify-center shrink-0">
-                        {option().icon?.()}
-                      </span>
-                    </Show>
-                    <span class="flex-1">
-                      {option().content?.() ?? option().label}
-                    </span>
-                    <Dropdown.ItemIndicator>
-                      <CheckIcon class="size-3.5 text-accent" />
-                    </Dropdown.ItemIndicator>
-                  </Dropdown.RadioItem>
-                )}
-              </Key>
-            </Dropdown.RadioGroup>
-          </Show>
-        </Dropdown.Group>
+        <FilterOptionList
+          options={props.options}
+          isSelected={props.isSelected}
+          onSelect={props.onSelect}
+          closeOnSelect={props.closeOnSelect}
+          onOnly={props.onOnly}
+          selectionMode={props.selectionMode}
+        />
       </Dropdown.SubContent>
     </Dropdown.Sub>
   );

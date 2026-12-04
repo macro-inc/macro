@@ -870,7 +870,7 @@ export const SearchableMultiSelectInline = (
           fallback={
             <div class="py-3 px-2 text-center text-xs text-ink-muted">
               <Show when={!props.source}>
-                No options match "{searchQuery()}"
+                {t('viewMenus.noOptionsMatch', { query: searchQuery() })}
               </Show>
             </div>
           }
