@@ -122,6 +122,8 @@ impl NotionApi for FakeNotion {
             cancel.stop();
         }
         Ok(RowsPage {
+            unread: 0,
+            cut: Vec::new(),
             rows: self.rows.clone(),
             next: if self.paginated && cursor.is_none() {
                 RowsNext::More {
@@ -203,6 +205,7 @@ impl WorkspaceWriter for FakeWriter {
         _: &str,
         _: &str,
         _: &ImportedTaskProperties,
+        _dates: Option<crate::domain::ports::SourceDates>,
         _visibility: crate::domain::ports::ImportVisibility,
     ) -> anyhow::Result<crate::domain::ports::CreatedImportTask> {
         unreachable!("Notion-only test writer")

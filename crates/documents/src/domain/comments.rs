@@ -12,7 +12,7 @@ use futures::{StreamExt, stream};
 use messages::domain::{
     api::MessageReader,
     discussions::{live_roots, with_replies},
-    models::{Message, MessageThread, ThreadAnchor},
+    models::{Message, MessageThread, ThreadAnchor, VideoRegion},
     ports::MessageError,
     service::MessageView,
 };
@@ -97,6 +97,18 @@ pub enum CommentAnchor {
         x: f64,
         /// Vertical offset, measured like `x`.
         y: f64,
+    },
+    /// A comment on a moment in a video, and optionally on a region of the
+    /// frame shown then. It marks a time and a place, not text.
+    #[serde(rename_all = "camelCase")]
+    Video {
+        /// Playback position, in milliseconds from the start.
+        time_ms: u32,
+        /// The part of the frame the comment is about, as fractions of its
+        /// width and height from the top-left corner; absent for the whole
+        /// frame.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        region: Option<VideoRegion>,
     },
 }
 
@@ -306,6 +318,7 @@ fn comment_anchor(
             x,
             y,
         },
+        Some(ThreadAnchor::Video { time_ms, region }) => CommentAnchor::Video { time_ms, region },
     }
 }
 

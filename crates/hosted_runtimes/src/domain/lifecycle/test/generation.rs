@@ -9,14 +9,13 @@ fn recreation_reserves_the_next_generation() {
     ] {
         let state = ComputerState {
             phase,
-            ..billed(Phase::Stopped)
+            ..running_on(Phase::Stopped)
         };
         let (_, effects) = transition(
             &state,
             &event,
             Context {
                 host: HOST,
-                policy: policy(),
                 now: now(),
                 host_has_room: true,
                 enrollment_generation: EnrollmentGeneration::new(previous),

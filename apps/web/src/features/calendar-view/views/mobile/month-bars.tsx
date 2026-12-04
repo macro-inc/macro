@@ -1,12 +1,18 @@
 import { calendarSelectionToEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import {
+  isTaskDayItem,
+  taskDayItem,
+} from '@app/features/calendar/core/calendar-task';
 import type { CalendarPageDateInfo } from '@app/features/calendar/core/page-range';
+import type { CalendarTaskFlags } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
 import type {
   CalendarEvent,
   CalendarTimeFormat,
 } from '@app/features/calendar/types';
 import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
+import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { beginInteraction } from '@app/observability/flow';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { addDays } from 'date-fns';
@@ -17,7 +23,10 @@ import {
   calendarFocusTargetId,
 } from '../../calendar-focus-target';
 import { CalendarLoadingSkeleton } from '../../components/CalendarLoadingSkeleton';
-import { MonthDaySheet } from '../../components/month/MonthDaySheet';
+import {
+  MonthDaySheet,
+  type PhoneMonthItem,
+} from '../../components/month/MonthDaySheet';
 import { MonthGrid } from '../../components/month/MonthGrid';
 import { useOpenEventComposer } from '../../components/use-open-event-composer';
 import {
@@ -31,7 +40,9 @@ export function PhoneMonthBars(props: {
   range: CalendarPageDateInfo | undefined;
   initialDate: Date;
   events: CalendarEvent[];
+  tasks: CalendarTaskFlags;
   showWeekends: boolean;
+  weekStartsOn: 0 | 1;
   timeFormat: CalendarTimeFormat;
   loading: boolean;
   focusTarget?: CalendarFocusTarget;
@@ -52,13 +63,21 @@ export function PhoneMonthBars(props: {
   const today = createLocalToday();
   const currentMonth = () =>
     props.range?.view.currentStart ?? props.initialDate;
-  const range = createMemo(() => phoneMonthRange(currentMonth()));
+  const range = createMemo(() =>
+    phoneMonthRange(currentMonth(), props.weekStartsOn)
+  );
   const month = createPhoneMonth({
     start: () => range().start,
     month: currentMonth,
     initialDate: props.initialDate,
     dayCount: () => range().dayCount,
-    events: () => props.events,
+    events: (): PhoneMonthItem[] => [
+      ...props.events,
+      ...props.tasks.tasks().flatMap((task) => {
+        const item = taskDayItem(task);
+        return item ? [item] : [];
+      }),
+    ],
     showWeekends: () => props.showWeekends,
     focusDate: () => {
       const target = props.focusTarget;
@@ -97,6 +116,13 @@ export function PhoneMonthBars(props: {
       props.onSelect(event, element);
     });
   };
+  const openTask = (task: CalendarTaskItem) => {
+    batch(() => {
+      cancelPendingFocus();
+      setOpen(false);
+    });
+    props.tasks.open(task);
+  };
   const openDaySheet = (date: Date) => {
     month.pick(date);
     setOpen(true);
@@ -130,7 +156,10 @@ export function PhoneMonthBars(props: {
     const root = sheet();
     const event = month
       .events()
-      .find((event) => event.id === calendarFocusTargetId(target));
+      .find(
+        (item): item is CalendarEvent =>
+          !isTaskDayItem(item) && item.id === calendarFocusTargetId(target)
+      );
     const row = Array.from(
       root?.querySelectorAll<HTMLElement>('[data-calendar-month-event]') ?? []
     ).find((element) => element.dataset.calendarMonthEvent === event?.id);
@@ -179,9 +208,11 @@ export function PhoneMonthBars(props: {
         date={month.selected()}
         events={month.events()}
         timeFormat={props.timeFormat}
+        tasks={props.tasks}
         onOpenChange={changeSheetOpen}
         onCreate={createOnDay}
         onSelect={selectEvent}
+        onOpenTask={openTask}
         ref={setSheet}
       />
     </div>

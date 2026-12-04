@@ -1,4 +1,8 @@
 import {
+  agentDraft,
+  isAgentDraftId,
+} from '@app/features/agent-creator/primitives/agent-drafts';
+import {
   DmScreenButton,
   useDmScreenHarnessId,
 } from '@app/features/agent-screen/dm-screen-button';
@@ -12,6 +16,13 @@ import {
   useBlockEntityCommands,
 } from '@app/features/next-soup/actions';
 import { AgentDmRuntimeStatus } from '@app/features/runtime-sharing/views/AgentDmRuntimeStatus';
+import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import {
+  TeammateSidebarFrame,
+  TeammateSidebarProvider,
+  TeammateSidebarToggle,
+  useDmTeammate,
+} from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
@@ -33,6 +44,7 @@ import {
   ChannelSurface,
   type ChannelSurfaceApi,
   type ChannelTargetRequest,
+  useChannelFind,
 } from '@channel/Channel/ChannelSurface';
 import {
   ChannelTabProvider,
@@ -48,6 +60,10 @@ import {
   type ChannelTabId,
   DEFAULT_CHANNEL_TAB,
 } from '@channel/Channel/channel-tabs';
+import {
+  historyRestoreSnapshot,
+  isHistoryNavigation,
+} from '@channel/Channel/history-restore';
 import {
   URL_PARAMS as CHANNEL_URL_PARAMS,
   isOpenCallTabRequested,
@@ -90,7 +106,6 @@ import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
   useChannel,
   useChannelCanCall,
-  useChannelName,
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
@@ -100,9 +115,11 @@ import { createMethodRegistration } from '@core/orchestrator';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { blockHandleSignal } from '@core/signal/load';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { buildEntityData, canEditChannelIdentity } from '@entity';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import PictureIcon from '@icon/system/regular/image.svg';
+import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import RenameIcon from '@icon/system/regular/pencil-line.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { useChannelParticipantsQuery } from '@queries/channel/channel-participants';
@@ -122,6 +139,7 @@ import {
   useContext,
 } from 'solid-js';
 import { ActiveCallHeader } from '../../channel/Call/views/ActiveCallHeader';
+import { useChannelBlockName } from './channel-block-name';
 import { ChannelTopLeft } from './Top';
 
 const CHANNEL_STATE_ENTRY_KEY = 'channel.state';
@@ -139,6 +157,8 @@ type ChannelEntryStateSnapshot = {
   activeTab?: ChannelTabId;
   prejoinCallId?: string;
   messages?: MessageTimelineStateSnapshot;
+  /** The route's message target when the reader left (`routeTargetKey`). */
+  routeTarget?: string;
 };
 
 const initialChannelTab = (options: {
@@ -158,10 +178,14 @@ const initialChannelTab = (options: {
 function NewTop(props: { channelId: string }) {
   const { activeTab, setActiveTab } = useChannelTab();
   const panel = useSplitPanelOrThrow();
-  const channelName = useChannelName(props.channelId);
+  const channelName = useChannelBlockName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
-  const screenHarnessId = useDmScreenHarnessId(props.channelId);
+  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
+  const teammateSidebar = useTeammateSidebar();
+  // An agent teammate's computer is its sidebar's Computer pane instead.
+  const screenHarnessId = () =>
+    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
   const userId = useUserId();
   const renameAction = makeRenameAction({ userId });
   const participantsQuery = useChannelParticipantsQuery(() => props.channelId);
@@ -171,6 +195,7 @@ function NewTop(props: { channelId: string }) {
   const participants = () =>
     participantsQuery.isLoading ? [] : participantsQuery.data;
   const tabs = useChannelTabItems(props.channelId);
+  const find = useChannelFind();
 
   const channelEntity = () => {
     const ch = channel();
@@ -251,6 +276,13 @@ function NewTop(props: { channelId: string }) {
           entity={channelEntity()}
           mobileViews={isMobile() ? mobileViews() : undefined}
           tools={[
+            {
+              label: () => t('entityActions.findInChannel'),
+              icon: MagnifyingGlassIcon,
+              hotkeyToken: TOKENS.channel.findInChannel,
+              action: () => find?.(),
+              condition: () => !!find,
+            },
             {
               label: () => t('entityActions.askMacro'),
               icon: ChatWithAgentIcon,
@@ -339,6 +371,14 @@ function NewTop(props: { channelId: string }) {
           </HeaderIsland>
         </SplitHeaderRight>
       </Show>
+      {/* An agent teammate's DM: its side panel, its own button right of Call. */}
+      <Show when={!isActivePhoneCall() && teammateSidebar?.teammate()}>
+        <SplitHeaderRight>
+          <HeaderIsland class="px-1">
+            <TeammateSidebarToggle />
+          </HeaderIsland>
+        </SplitHeaderRight>
+      </Show>
       <Show when={call.isInThisChannel() && !isActivePhoneCall()}>
         <SplitHeaderRight>
           <HeaderIsland>
@@ -383,8 +423,47 @@ function PendingDirectMessageBlock(props: { pendingId: string }) {
   );
 }
 
+// Loaded once an agent is invited, not with every channel.
+const AgentCreatorView = lazy(async () => ({
+  default: (await import('@app/features/agent-creator/agent-creator-view'))
+    .AgentCreatorView,
+}));
+
+/** An agent being invited, opened as a block: the agent creator as its DM. */
+function AgentDraftBlock(props: { draftId: string }) {
+  const panel = useSplitPanelOrThrow();
+  // A temporary id this tab didn't open (a reload, a restored layout) has no
+  // creator behind it.
+  if (!agentDraft(props.draftId)) {
+    onMount(() => panel.handle.close());
+    return null;
+  }
+
+  return (
+    <AgentCreatorView
+      draftId={props.draftId}
+      host={(parts) => (
+        <>
+          <SplitHeaderLeft>
+            <HeaderIsland class="shrink">{parts.title}</HeaderIsland>
+          </SplitHeaderLeft>
+          <Show when={parts.actions}>
+            <SplitHeaderRight>
+              <HeaderIsland class="px-1">{parts.actions}</HeaderIsland>
+            </SplitHeaderRight>
+          </Show>
+          <TeammateSidebarFrame>{parts.body}</TeammateSidebarFrame>
+        </>
+      )}
+    />
+  );
+}
+
 export function NewChannelBlockAdapter(props: BlockChannelProps) {
   const blockId = useBlockId();
+  if (isAgentDraftId(blockId)) {
+    return <AgentDraftBlock draftId={blockId} />;
+  }
   if (isPendingDirectMessageId(blockId)) {
     return <PendingDirectMessageBlock pendingId={blockId} />;
   }
@@ -428,6 +507,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   const blockHandle = blockHandleSignal.get;
   const [searchParams, setSearchParams] = useSearchParams();
   const [routeSearch] = createSearchParams(channelsSearch);
+  const routeTargetKey = () =>
+    `${routeSearch.messageId}:${routeSearch.threadId}:${routeSearch.seek}`;
 
   const initialTargetMessageParams = (): ChannelTargetMessageParams => {
     if (routeSearch.messageId)
@@ -488,12 +569,22 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     );
   };
 
+  const opensCall =
+    wantsJoinCall ||
+    hasActiveCallHere ||
+    isOpenCallTabRequested(props[CHANNEL_URL_PARAMS.openCallTab]) ||
+    isOpenCallTabRequested(searchParams[CHANNEL_URL_PARAMS.openCallTab]);
+  // Back and Forward return to where the reader left this entry. The entry
+  // keeps the props it was first opened with, so its original target must
+  // not win over the position captured when the reader left it.
+  const returnsToCapturedPosition =
+    !opensCall &&
+    historyRestoreSnapshot(
+      splitPanel.handle.lastNavigationCause(),
+      persistedChannelState?.messages
+    ) !== undefined;
   const shouldHydratePersistedChannelState =
-    !wantsJoinCall &&
-    !hasActiveCallHere &&
-    !isOpenCallTabRequested(props[CHANNEL_URL_PARAMS.openCallTab]) &&
-    !isOpenCallTabRequested(searchParams[CHANNEL_URL_PARAMS.openCallTab]) &&
-    !hasInitialTargetRequest();
+    !opensCall && (returnsToCapturedPosition || !hasInitialTargetRequest());
 
   const [prejoinCallId, setPrejoinCallId] = createSignal(
     shouldHydratePersistedChannelState
@@ -523,7 +614,11 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   // whenever a fresh request lands, whether or not it was mounted at the time.
   const [targetRequest, setTargetRequest] = createSignal<
     ChannelTargetRequest | undefined
-  >(toChannelTargetRequest(initialTargetMessageParams()));
+  >(
+    returnsToCapturedPosition
+      ? undefined
+      : toChannelTargetRequest(initialTargetMessageParams())
+  );
   let routeOwnsTarget = Boolean(routeSearch.messageId);
   let surfaceApi: ChannelSurfaceApi | undefined;
 
@@ -548,6 +643,19 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           return;
         }
         routeOwnsTarget = true;
+        // Back or Forward between two entries of this channel keeps the
+        // reader where they are, not on the entry's original target. The
+        // cause alone can't tell: a search carried into this pane after a
+        // Back keeps it. A return lands on an entry left at this same route
+        // target; a new request has a new entry or `seek`.
+        const returned = splitPanel.handle.currentEntryState()?.[
+          CHANNEL_STATE_ENTRY_KEY
+        ] as ChannelEntryStateSnapshot | undefined;
+        if (
+          isHistoryNavigation(splitPanel.handle.lastNavigationCause()) &&
+          returned?.routeTarget === routeTargetKey()
+        )
+          return;
         setActiveTab(DEFAULT_CHANNEL_TAB);
         setTargetRequest({
           kind: 'message',
@@ -637,6 +745,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
       activeTab: activeTab(),
       prejoinCallId: prejoinCallId(),
       messages: surfaceApi?.getMessagesStateSnapshot(),
+      routeTarget: routeTargetKey(),
     })
   );
   onCleanup(disposeChannelStateCaptor);
@@ -645,6 +754,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     shouldHydratePersistedChannelState
       ? persistedChannelState?.messages
       : undefined;
+
+  const teammate = useDmTeammate(() => channelId);
 
   return (
     <ChannelSurface
@@ -663,70 +774,77 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           pendingJoinCall={pendingJoinCall}
           onHandled={() => setPendingJoinCall(undefined)}
         />
-        <div
-          class={cn(
-            'h-full flex flex-col px-2 touch:px-0',
-            // The channel block is full-frame on mobile (messages scroll
-            // behind the chrome); the other tabs still need to start below
-            // the status bar + floating header.
-            activeTab() !== 'messages' &&
-              'touch:pt-(--mobile-content-inset-top)'
-          )}
-        >
-          <div class="flex min-h-0 flex-1 flex-col" data-channel-tab-content>
-            <Switch>
-              <Match when={activeTab() === 'messages'}>
-                <Suspense fallback={<ChannelLoading />}>
-                  <TraceFlow name="channel.messages.view">
-                    <ChannelMessages
-                      autofocus={
-                        (canAutofocusSplitContent && !navigatedFromJK()) ||
-                        (preview?.focusRequest() ?? 0) > 0
-                      }
-                      composerFocusRequest={preview?.focusRequest()}
-                      onEscapeToList={preview?.onEscapeToList}
-                    />
-                  </TraceFlow>
-                </Suspense>
-              </Match>
-              <Match when={activeTab() === 'attachments'}>
-                <TraceFlow name="channel.attachments.view">
-                  <ChannelAttachmentsTab channelId={channelId} />
-                </TraceFlow>
-              </Match>
-              <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
-                <TraceFlow name="channel.calls.view">
-                  <ChannelCallsTab channelId={channelId} />
-                </TraceFlow>
-              </Match>
-              <Match when={activeTab() === 'participants'}>
-                <TraceFlow name="channel.participants.view">
-                  <ChannelParticipantsTab
-                    channelId={channelId}
-                    onCreateBot={botManagement.openCreateBot}
-                    inviteBotFocusRequest={botManagement.inviteFocusRequest()}
-                    onOpenBot={botManagement.openBot}
-                  />
-                </TraceFlow>
-              </Match>
-              <Match
-                when={
-                  activeTab() === 'call' &&
-                  canUseInlineCallTab(!!prejoinCallId())
-                }
+        <TeammateSidebarProvider channelId={channelId} teammate={teammate()}>
+          <TeammateSidebarFrame>
+            <div
+              class={cn(
+                'h-full flex flex-col px-2 touch:px-0',
+                // The channel block is full-frame on mobile (messages scroll
+                // behind the chrome); the other tabs still need to start below
+                // the status bar + floating header.
+                activeTab() !== 'messages' &&
+                  'touch:pt-(--mobile-content-inset-top)'
+              )}
+            >
+              <div
+                class="flex min-h-0 flex-1 flex-col"
+                data-channel-tab-content
               >
-                <TraceFlow name="channel.call.view">
-                  <ChannelCallTab
-                    channelId={channelId}
-                    callId={prejoinCallId()}
-                    pendingJoin={() => !!pendingJoinCall()}
-                  />
-                </TraceFlow>
-              </Match>
-            </Switch>
-          </div>
-          <NewTop channelId={channelId} />
-        </div>
+                <Switch>
+                  <Match when={activeTab() === 'messages'}>
+                    <Suspense fallback={<ChannelLoading />}>
+                      <TraceFlow name="channel.messages.view">
+                        <ChannelMessages
+                          autofocus={
+                            (canAutofocusSplitContent && !navigatedFromJK()) ||
+                            (preview?.focusRequest() ?? 0) > 0
+                          }
+                          composerFocusRequest={preview?.focusRequest()}
+                          onEscapeToList={preview?.onEscapeToList}
+                        />
+                      </TraceFlow>
+                    </Suspense>
+                  </Match>
+                  <Match when={activeTab() === 'attachments'}>
+                    <TraceFlow name="channel.attachments.view">
+                      <ChannelAttachmentsTab channelId={channelId} />
+                    </TraceFlow>
+                  </Match>
+                  <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
+                    <TraceFlow name="channel.calls.view">
+                      <ChannelCallsTab channelId={channelId} />
+                    </TraceFlow>
+                  </Match>
+                  <Match when={activeTab() === 'participants'}>
+                    <TraceFlow name="channel.participants.view">
+                      <ChannelParticipantsTab
+                        channelId={channelId}
+                        onCreateBot={botManagement.openCreateBot}
+                        inviteBotFocusRequest={botManagement.inviteFocusRequest()}
+                        onOpenBot={botManagement.openBot}
+                      />
+                    </TraceFlow>
+                  </Match>
+                  <Match
+                    when={
+                      activeTab() === 'call' &&
+                      canUseInlineCallTab(!!prejoinCallId())
+                    }
+                  >
+                    <TraceFlow name="channel.call.view">
+                      <ChannelCallTab
+                        channelId={channelId}
+                        callId={prejoinCallId()}
+                        pendingJoin={() => !!pendingJoinCall()}
+                      />
+                    </TraceFlow>
+                  </Match>
+                </Switch>
+              </div>
+              <NewTop channelId={channelId} />
+            </div>
+          </TeammateSidebarFrame>
+        </TeammateSidebarProvider>
       </ChannelTabProvider>
     </ChannelSurface>
   );

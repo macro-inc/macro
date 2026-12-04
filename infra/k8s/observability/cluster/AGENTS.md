@@ -61,7 +61,8 @@ The [README](README.md) has the application list, bootstrap and contract with
   (recipe in `infra/stacks/observability/AGENTS.md`); render writes its
   `MAPPING.md` too.
 - Change an SLO: the host stack's `grafana-provisioning/slo/objectives.nix`;
-  render writes `slo/SLO.md` too.
+  render writes `slo/SLO.md` too. A new service, target group or latency bound
+  then needs `nix run .#backfill-alb` once deployed (README, "CloudWatch metrics").
 - Port or change a Datadog dashboard: the host stack's
   `grafana-provisioning/datadog-dashboards/`; render writes its `MAPPING.md`
   and a dashboard ConfigMap each.

@@ -73,15 +73,20 @@ each run.
   (`RoutineDrafts::cancelled`). The session is then given instructions
   (`finding/instructions.md`, built by `FindingPrompts`): drafting's rules,
   how to use found and left items (`finding/items.md`: a trigger filter by
-  id, a code step's text knob by exact name, Ask AI instructions or a
-  condition by name and id; a new item the request asks for is created
-  once and used by id), the code-step guide, the catalog's code
+  id, a code step's entity knob by a handle made from the id (a label, tag
+  or agent in a text knob by exact name), Ask AI instructions or a
+  condition by name and id; a left item is an entity knob with no pick,
+  which the check reports for the owner to pick and the session leaves; a
+  new item the request asks for is created once and used by its handle),
+  the code-step guide, the catalog's code
   routines marked `example`, and the reference of the routines and `ai` areas.
   They are the same for every draft on one model with the same mix of
   code and conditions, so the agent puts them in its cached prompt prefix
   (`PrepareRoutineSession::instructions`). A code step never messages or
-  emails the routine's owner (Macro refuses a message to oneself): telling
-  the owner something is an Ask AI step's job. The prompt carries only the
+  emails the routine's owner (Macro refuses a message to oneself): a ping or
+  reminder about an item is a code step's `macro.notifications.send` on it
+  (a `once` trigger for a later time), and telling the owner anything else
+  is an Ask AI step's job. The prompt carries only the
   request, the owner and time, the found and left items, and the reference
   of the areas named, or of the commonest ones when the SDK has none of
   them, then of up to three areas that find the names not looked up (a
@@ -154,7 +159,7 @@ each run.
   the answer's size and `routine.draft.lookup` what it found;
   `routine.check` records whether a check passed and kept a draft's
   answer, and the missing apps it named. `DraftContext` still accepts and ignores the `workspace` older
-  web clients send. `bench/` is the drafting eval: 20 requests on a seeded
+  web clients send. `bench/` is the drafting eval: 22 requests on a seeded
   workspace, drafted by Draft it and by a bare agent session on a local
   stack against the live model, timed phase by phase and checked three ways
   (the draft's shape, one run of the routine, a blind judge); `compare`
@@ -389,6 +394,15 @@ each run.
   suggestion's card; a schedule it can't word reads as its cron.
 - `src/inbound/axum_router.rs`, `src/inbound/kafka_consumer.rs`,
   `src/inbound/event_run_worker.rs`: the three inbound adapters.
+- `src/inbound/task_dates.rs`: `RoutineTaskDates`, the handler the task date
+  timer (`crates/task_date_firings`) hands each arriving due or start date to.
+  It admits a `task.due` or `task.starting` event (`EventPayload::TaskDate`)
+  whose id is the firing's (`TaskDateFiring::id`, a UUIDv7 stamped with the
+  moment), so a firing handed over twice runs each routine once, and only
+  routines turned on by its moment take it. Normalizing it checks no actor:
+  the clock starts it, so a date a routine or agent set still fires, paced by
+  the date itself. The run's event is `RoutineEvent::TaskDue` /
+  `TaskStarting` with the task as it reads then.
 - `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
@@ -438,7 +452,12 @@ each run.
   cancelled `NotEnabled`, and one a receipt filter took too runs as plain
   received mail, under the receipt filter's condition); the host treats
   it as on in dev and local while that key doesn't exist
-  (`FlaggedEventRoutines::with_email_labels_without_flag`).
+  (`FlaggedEventRoutines::with_email_labels_without_flag`). `task.due` and
+  `task.starting` follow `enable-task-date-triggers` the same way
+  (`TaskDatesDisabled`, 400, on save; `NotEnabled` at dispatch;
+  `with_task_dates_without_flag`). Code from before them can't read their
+  runs (see the `EventReference` note below), so turn that flag on only once
+  every replica runs code that knows them.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 
@@ -637,7 +656,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   publisher's own. Code without inbox filters can't decode a routine that
   picks some, and skips it at intake.
 - `EventReference` rejects unknown keys, so a replica still on older code can't
-  read a run row with a new key: write a new optional key only when it is set.
+  read a run row with a new key, or a new event name such as `task.due`: write
+  a new optional key only when it is set.
   Its dispatcher fails a whole page of pending runs on one such row, stopping
   every routine's event runs, so don't store what only admission needs, as
   the received inbox.

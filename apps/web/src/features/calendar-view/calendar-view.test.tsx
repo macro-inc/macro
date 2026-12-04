@@ -5,10 +5,17 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { Calendar } from '@fullcalendar/core';
-import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { createEffect, createSignal, type JSX, onCleanup } from 'solid-js';
+import { createSnapPager, SnapPager } from '@ui/components/SnapPager/SnapPager';
+import {
+  createEffect,
+  createRoot,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+} from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CalendarGrid,
@@ -22,10 +29,8 @@ import {
   CalendarPagerContextProvider,
   useCalendarPager,
 } from '../calendar/components/CalendarPagerContext';
-import {
-  calendarPageDateInfo,
-  calendarPageRange,
-} from '../calendar/core/page-range';
+import { calendarPageDateInfo } from '../calendar/core/page-range';
+import { createCalendarPanelPlacement } from '../calendar/primitives/create-calendar-panel-placement';
 import { type CalendarEvent, DEFAULT_CALENDAR_SOURCE } from '../calendar/types';
 import { MonthDaySheet } from './components/month/MonthDaySheet';
 import { MonthGrid } from './components/month/MonthGrid';
@@ -65,6 +70,10 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
 }));
 vi.mock('@app/features/calendar/utils/calendar-supported-range', () => ({
   isCalendarRangeSupported: () => true,
+  getCalendarSupportedRange: () => ({
+    start: new Date(2025, 0, 1),
+    end: new Date(2028, 0, 1),
+  }),
 }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ pageView: vi.fn(), track: vi.fn() }),
@@ -147,6 +156,42 @@ import { CalendarView } from './calendar-view';
 function openCalendar() {
   render(() => <CalendarView route={{ id: 'view-calendar' }} />);
 }
+
+describe('floating composer pane placement', () => {
+  it('fits a narrow pane and keeps a bottom-edge anchor inside its visible bounds', () => {
+    const boundary = document.createElement('div');
+    boundary.getBoundingClientRect = () => new DOMRect(120, 80, 320, 300);
+    const surface = document.createElement('div');
+    surface.getBoundingClientRect = () => new DOMRect(0, 0, 476, 400);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    createRoot((dispose) => {
+      const placement = createCalendarPanelPlacement({
+        kind: 'composer',
+        boundary: () => boundary,
+        dock: () => undefined,
+        surface: () => surface,
+        anchor: () => new DOMRect(425, 360, 10, 10),
+        pinned: () => false,
+        disabled: () => false,
+        onPin: () => {},
+        onUnpin: () => {},
+      });
+
+      expect(placement.maxWidth()).toBe(288);
+      expect(placement.maxHeight()).toBe(268);
+      expect(placement.anchorRect().y).toBe(96);
+      dispose();
+    });
+  });
+});
 
 beforeEach(() => {
   mocks.markRead.mockClear();
@@ -264,37 +309,38 @@ it('matches the phone width compensation against the grid hierarchy', () => {
   }
 });
 
-describe('phone Month presentation', () => {
-  const event: CalendarEvent = {
-    id: 'month-event',
-    eventId: 'month-event',
-    occurrenceKey: '2026-11-02T09:00:00Z',
-    isCancelled: false,
-    isReadOnly: false,
-    attendees: [],
-    guestPolicy: {
-      canModify: false,
-      canInviteOthers: false,
-      canSeeOtherGuests: false,
-    },
-    viewerCan: {
-      editDetails: false,
-      inviteGuests: false,
-      organize: false,
-      removeGuests: false,
-      rsvp: false,
-      setGuestPolicy: false,
-    },
-    sourceCalendarIds: [],
-    recurrenceLines: [],
-    title: 'Planning',
-    start: '2026-11-02T09:00:00Z',
-    end: '2026-11-02T10:00:00Z',
-    allDay: false,
-    calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
-    visibleCalendars: [],
-  };
+const cachedEvent: CalendarEvent = {
+  id: 'month-event',
+  eventId: 'month-event',
+  occurrenceKey: '2026-11-02T09:00:00Z',
+  isCancelled: false,
+  isReadOnly: false,
+  attendees: [],
+  guestPolicy: {
+    canModify: false,
+    canInviteOthers: false,
+    canSeeOtherGuests: false,
+  },
+  viewerCan: {
+    editDetails: false,
+    inviteGuests: false,
+    organize: false,
+    removeGuests: false,
+    rsvp: false,
+    setGuestPolicy: false,
+  },
+  sourceCalendarIds: [],
+  recurrenceLines: [],
+  title: 'Planning',
+  start: '2026-11-02T09:00:00Z',
+  end: '2026-11-02T10:00:00Z',
+  allDay: false,
+  calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
+  visibleCalendars: [],
+};
 
+describe('phone Month presentation', () => {
+  const event = cachedEvent;
   it('keeps timed titles without time labels in the fixed weekday columns', () => {
     const days = Array.from({ length: 7 }, (_, index) => ({
       date: new Date(2026, 10, 2 + index),
@@ -373,9 +419,16 @@ describe('phone Month presentation', () => {
           },
         ]}
         timeFormat="24-hour"
+        tasks={{
+          isOverdue: () => false,
+          canComplete: () => false,
+          complete: () => {},
+          open: () => {},
+        }}
         onOpenChange={() => {}}
         onCreate={create}
         onSelect={select}
+        onOpenTask={() => {}}
         ref={() => {}}
       />
     ));
@@ -589,8 +642,7 @@ describe('stationary phone time axis', () => {
     const line = mountedAxis.container.querySelector(
       '[data-calendar-current-time-line]'
     );
-    expect(line).not.toBeNull();
-    expect(line?.closest('.snap-pager-page')).toBeNull();
+    expect(line).toBeNull();
     setPaused(true);
     label.textContent = '10am';
     scroller.scrollTop = 300;
@@ -607,15 +659,26 @@ describe('stationary phone time axis', () => {
 });
 
 describe('bounded calendar preload window', () => {
-  it('keeps the phone month prefetch on its complete Sunday-first grid', () => {
-    const range = calendarPageRange(new Date(2026, 1, 1), 'dayGridMonth', {
-      showWeekends: false,
-      weekStartsOn: 1,
-      phone: true,
-    });
-    expect(range.start).toEqual(new Date(2026, 1, 1));
-    expect(range.end).toEqual(new Date(2026, 2, 8));
+  it('keeps every mounted safety-edge frame laid out before a fast swipe reaches it', () => {
+    const pager = createSnapPager();
+    const { container } = render(() => (
+      <SnapPager.Root controller={pager}>
+        <For each={pager.pages()}>
+          {(page) => (
+            <SnapPager.Page page={page}>
+              <div data-calendar-frame={page.position()} />
+            </SnapPager.Page>
+          )}
+        </For>
+      </SnapPager.Root>
+    ));
+    const frames = container.querySelectorAll('[data-calendar-frame]');
+    expect(frames).toHaveLength(7);
+    frames.forEach((frame) =>
+      expect(frame.parentElement?.style.contentVisibility).not.toBe('hidden')
+    );
   });
+
   it.each([-1, 1])(
     'keeps three data-only ranges ahead across thirty moving pages (%s)',
     async (direction) => {
@@ -652,60 +715,20 @@ describe('bounded calendar preload window', () => {
           expect(mocks.liveRanges.size).toBeLessThanOrEqual(10);
           expect(pager.pager.pages()).toHaveLength(7);
         }
+        viewport.dispatchEvent(new Event('touchstart'));
+        const edge = pager.pager.position() + direction * 3;
+        viewport.scrollLeft =
+          base + (pager.pager.position() + direction * 12) * 100;
+        viewport.dispatchEvent(new Event('scroll'));
+        await vi.advanceTimersByTimeAsync(16);
+        expect(pager.pager.position()).toBe(edge);
+        expect(pager.pager.phase()).toBe('scrolling');
+        const ahead = new Date(2026, 10, 15 + edge + direction * 6);
+        expect(mocks.liveRanges.has(ahead.toISOString())).toBe(true);
         const old = new Date(2026, 10, 15 - direction * 5);
         expect(mocks.liveRanges.has(old.toISOString())).toBe(false);
       } finally {
         detach();
-      }
-    }
-  );
-
-  it.each([
-    ['timeGridDay', new Date(2026, 2, 7), false, 0],
-    ['timeGridThreeDay', new Date(2026, 2, 6), false, 0],
-    ['timeGridThreeDay', new Date(2026, 2, 7), false, 0],
-    ['timeGridThreeDay', new Date(2026, 2, 7), true, 1],
-    ['timeGridWeek', new Date(2026, 2, 8), false, 0],
-    ['dayGridMonth', new Date(2024, 1, 1), false, 1],
-    ['dayGridMonth', new Date(2026, 8, 1), true, 0],
-  ] as const)(
-    'preloads the exact %s range before the grid renders',
-    (view, date, showWeekends, weekStartsOn) => {
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          observe() {}
-          disconnect() {}
-        }
-      );
-      const element = document.createElement('div');
-      const grid = new Calendar(element, {
-        plugins: [dayGridPlugin, timeGridPlugin],
-        initialView: view,
-        initialDate: date,
-        weekends: showWeekends,
-        firstDay: weekStartsOn,
-        fixedWeekCount: false,
-        views: {
-          timeGridThreeDay: {
-            type: 'timeGrid',
-            duration: { days: 3 },
-            dateIncrement: { days: 3 },
-            dateAlignment: 'day',
-          },
-        },
-      });
-      try {
-        grid.render();
-        const planned = calendarPageRange(date, view, {
-          showWeekends,
-          weekStartsOn,
-          phone: false,
-        });
-        expect(planned.start.getTime()).toBe(grid.view.activeStart.getTime());
-        expect(planned.end.getTime()).toBe(grid.view.activeEnd.getTime());
-      } finally {
-        grid.destroy();
       }
     }
   );
@@ -764,7 +787,7 @@ describe('the URL of details that followed a moved event', () => {
   });
 });
 
-describe('lightweight calendar page lifecycle', () => {
+describe('real calendar page lifecycle', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal(
@@ -777,7 +800,81 @@ describe('lightweight calendar page lifecycle', () => {
     );
   });
 
-  it('keeps moving pages query-free and cancels a transient promotion', async () => {
+  it.each(['timeGridDay', 'timeGridWeek', 'dayGridMonth'] as const)(
+    'keeps the %s grid mounted and vertically scrollable through noisy trackpad momentum',
+    async (view) => {
+      const pager = createSnapPager();
+      let viewport!: HTMLDivElement;
+      const { container } = render(() => (
+        <div ref={viewport}>
+          <CalendarPageRenderer
+            date={new Date(2026, 10, 1)}
+            dateInfo={calendarPageDateInfo(new Date(2026, 10, 1), view, {
+              weekStartsOn: 0,
+              showWeekends: true,
+              phone: false,
+            })}
+            interactive={pager.phase() === 'idle'}
+            initialScrollTop={240}
+            events={[]}
+            eventsById={new Map()}
+            settings={{
+              initialView: view,
+              showWeekends: true,
+              weekStartsOn: 0,
+              timeFormat: '24-hour',
+              useNarrowDayHeaders: false,
+              useNarrowEventContent: false,
+            }}
+            selection={{ color: 'blue' }}
+          />
+        </div>
+      ));
+      Object.defineProperty(viewport, 'clientWidth', { value: 1000 });
+      viewport.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 800);
+      const detach = pager.attachViewport(viewport);
+      try {
+        await vi.advanceTimersByTimeAsync(100);
+        const scroller = container.querySelector<HTMLElement>(
+          '.fc-scroller-liquid-absolute'
+        );
+        if (!scroller) throw new Error('Interactive grid scroller missing');
+        scroller.scrollTop = 240;
+        for (const [deltaX, deltaY] of [
+          [0.6, 0.2],
+          [0.3, 3],
+          [-0.2, 5],
+          [0.5, 4],
+          [0.1, 2],
+          [0.25, 0.1],
+        ]) {
+          const event = new WheelEvent('wheel', {
+            deltaX,
+            deltaY,
+            deltaMode: 0,
+            bubbles: true,
+            cancelable: true,
+          });
+          scroller.dispatchEvent(event);
+          // jsdom has no native wheel scrolling. Apply the default action only
+          // while the actual FullCalendar scroll owner survives dispatch.
+          if (!event.defaultPrevented && scroller.isConnected)
+            scroller.scrollTop += deltaY;
+          expect(event.defaultPrevented).toBe(false);
+          expect(scroller.isConnected).toBe(true);
+          await vi.advanceTimersByTimeAsync(16);
+        }
+        await vi.advanceTimersByTimeAsync(500);
+        expect(scroller.scrollTop).toBeCloseTo(254.3);
+        expect(pager.position()).toBe(0);
+        expect(pager.fractionalPosition()).toBe(0);
+        expect(pager.phase()).toBe('idle');
+      } finally {
+        detach();
+      }
+    }
+  );
+  it('retargets a moving page without rebuilding its real grid', async () => {
     const rendered = vi.spyOn(Calendar.prototype, 'render');
     const [interactive, setInteractive] = createSignal(false);
     const [date, setDate] = createSignal(new Date(2026, 10, 1));
@@ -785,7 +882,6 @@ describe('lightweight calendar page lifecycle', () => {
     const { container } = render(() => (
       <CalendarPageRenderer
         date={date()}
-        now={new Date()}
         dateInfo={calendarPageDateInfo(date(), 'timeGridDay', {
           weekStartsOn: 0,
           showWeekends: true,
@@ -818,20 +914,19 @@ describe('lightweight calendar page lifecycle', () => {
     setInteractive(true);
     setInteractive(false);
     await vi.advanceTimersByTimeAsync(100);
-    expect(rendered).not.toHaveBeenCalled();
-    expect(handle?.api()).toBeUndefined();
-    expect(container.querySelectorAll('.calendar-light-grid')).toHaveLength(1);
+    expect(rendered).toHaveBeenCalledTimes(1);
+    expect(handle?.api()?.getDate()).toEqual(new Date(2026, 10, 30));
+    expect(container.querySelectorAll('.fc')).toHaveLength(1);
     rendered.mockRestore();
   });
 
-  it('promotes only the settled current date and preserves scroll through demotion', async () => {
+  it('preserves the same grid and scroll position through gesture ownership changes', async () => {
     const [interactive, setInteractive] = createSignal(true);
     const [date, setDate] = createSignal(new Date(2026, 10, 1));
     let handle: CalendarPageRenderHandle | undefined;
     const { container } = render(() => (
       <CalendarPageRenderer
         date={date()}
-        now={new Date()}
         dateInfo={calendarPageDateInfo(date(), 'timeGridDay', {
           weekStartsOn: 0,
           showWeekends: true,
@@ -859,21 +954,16 @@ describe('lightweight calendar page lifecycle', () => {
     ));
     await vi.advanceTimersByTimeAsync(100);
     expect(handle?.api()?.getDate()).toEqual(new Date(2026, 10, 1));
-    expect(container.querySelectorAll('.calendar-light-grid')).toHaveLength(0);
+    expect(container.querySelectorAll('.fc')).toHaveLength(1);
     const interactiveRoot = handle?.element();
     expect(interactiveRoot?.classList.contains('calendar-view-host')).toBe(
       true
     );
     setInteractive(false);
-    expect(handle?.element()).not.toBe(interactiveRoot);
-    expect(handle?.element()?.classList.contains('calendar-light-grid')).toBe(
-      true
-    );
+    expect(handle?.element()).toBe(interactiveRoot);
     setDate(new Date(2026, 11, 5));
-    expect(handle?.api()).toBeUndefined();
-    expect(container.querySelector('.calendar-light-scroller')?.scrollTop).toBe(
-      240
-    );
+    expect(handle?.api()?.getDate()).toEqual(new Date(2026, 11, 5));
+    expect(container.querySelectorAll('.fc-timegrid-slots')).toHaveLength(1);
     setInteractive(true);
     await vi.advanceTimersByTimeAsync(100);
     expect(handle?.api()?.getDate()).toEqual(new Date(2026, 11, 5));

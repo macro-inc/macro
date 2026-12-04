@@ -461,6 +461,14 @@ Rules:
 - A run stops on the host's `sync.stop` (the worker's `sync-stop`, the native `graphql_cache_sync_stop`), when the browser engine parks or is disposed, or
   when the native app is suspended. Progress up to the last written page is
   kept; the next run resumes from `resume`.
+- The host's `sync.lanes` (the worker's `sync-lanes`, the native
+  `graphql_cache_sync_lanes`) returns every lane's saved state
+  (`Engine::sync_lane_states`, the same read `sync_begin` builds the request
+  from) for the debug view. It only reads and never touches the run: the
+  browser worker queues it at the run's own hydration priority, so it runs
+  between frames and behind foreground requests; the native plugin takes the
+  engine as a read, without a turn, so it waits for at most the frame being
+  applied and the next frame waits for at most this read.
 - A failed lane fails alone. The server sends `laneError` instead of a page
   it could not run or read. A page the cache cannot write (GraphQL errors, no
   data, `data.user.id` or paging fields, an item without an id, a bad
@@ -509,16 +517,23 @@ every item.
 The server's catalog (`crates/soup_sync_stream/src/catalog.rs`) holds each
 pass's lanes in this order; the app runs the passes and paces their streams.
 
-First pass (one stream, no `maxPages`): `channels`, `tasks`,
-`task-projects`, `email-recent` (60 days, no bodies), `email-shared`,
-`documents-recent` (1,000 most recently viewed or updated), `calendar-near-*`
-(2 months each way), then the membership lanes `tasks-ids`,
-`task-projects-ids`, `channels-ids`, `documents-ids` and `email-shared-ids`.
+A pass's lanes write in order within its stream, so the order decides what
+the app holds first. The first pass runs the small lanes the whole app
+reads, then the inbox, the calendar and recent documents, and every task
+last; the second pass starts with the rest of the core entities and
+documents.
+
+First pass (one stream, no `maxPages`): `channels`, `task-projects`,
+`email-shared`, `email-recent` (60 days, no bodies), `calendar-near-*`
+(2 months each way), `documents-recent` (1,000 most recently viewed or
+updated), `tasks` (every task, minimal rows), then the membership lanes
+`tasks-ids`, `task-projects-ids`, `channels-ids`, `documents-ids` and
+`email-shared-ids`, which list complete scopes.
 
 Second pass (repeated streams, each resuming from saved state, 2 s apart):
-`crm-contacts`, `core-rest`, `documents-rest`, `calendar-far-*` (12 months
-each way), `email-older` (back to 1 year, at most 10,000 threads), then full
-details for tasks and documents and email message pages
+`core-rest`, `documents-rest`, `calendar-far-*` (12 months each way),
+`email-older` (back to 1 year, at most 10,000 threads), `crm-contacts`, then
+full details for tasks and documents and email message pages
 (`email-content`). The first stream asks for 20 pages; each later one for as
 many as the previous stream's rate says fit 15 s and 32 MiB (10 to 2,000
 pages), and a stream still running after 30 s is stopped, keeping its written
@@ -672,10 +687,46 @@ plugin may have received the start after the stop.
 
 ### Debug view
 
-Settings → Debug (staff only) shows the leader tab's sync as it runs:
-streamed or paged and why, each pass's lanes (done, failed, skipped) with
-their pages, items and write time, the stream or wait in progress, the last
-50 streams, the session id, and when all data synced. `sync/sync-debug.ts`
-folds events the run loop and `runCacheSync` record; lanes move once per
-stream, since a host reports a stream's lanes when it ends. Another tab shows
-that it is not running the sync.
+Settings → Debug (staff only) shows the sync
+(`features/settings/components/cache-sync-debug.tsx`):
+
+- Every lane of each pass from the start, in load order, from one client list
+  (`SYNC_LANE_ORDER` in `sync/lane-order.ts`, mirrored from the catalog;
+  `lane-order.test.ts` fails when it differs from the catalog's
+  `expected_lanes.json`, so a reorder edits the catalog, the fixture and that
+  list). A pass's calendar windows (`calendar-near-*`, `calendar-far-*`) are
+  one row counting the windows done; window ids are numbered per stream, so
+  the row counts windows, not months, and the row cannot tell how many
+  windows remain: it is in progress once a window ran in the pass, and done
+  only once the pass completed. "N of M lanes done" counts that list (the
+  calendar row only while calendars sync).
+- Each lane's status comes from its saved state (`sync/lane-status.ts`),
+  which the open view reads through the host's `sync.lanes` about once a
+  second, skipping ticks while the tab is hidden: in progress (`resume`, or
+  pages of a pass other than its last completed one, with the pages and
+  items written so far), done this pass (`completedAt` at or after the
+  pass's start), done earlier, or not started. "This pass" is the pass's
+  start its streams send as `completedSince`: the current session's, once
+  it began the pass, else the latest stored session that began it, so a
+  reloaded page measures from the session before the reload until its own
+  sync starts the pass again (lanes done before then show as done earlier,
+  since the new pass catches them up). The run loop's events add failures,
+  skipped lanes, errors and write time. A native build without
+  `graphql_cache_sync_lanes` says it cannot report lane state, and the rows
+  fall back to what this tab's streams reported.
+- The leader tab's session: streamed or paged and why, the stream or wait in
+  progress, resumes, the session id, and when all data synced.
+  `sync/sync-debug.ts` folds events the run loop and `runCacheSync` record.
+- Each run of the sync is a session (`S<n>`), numbered per user across
+  reloads. Its summary and the last 50 streams, each labelled by its
+  session, are kept in `localStorage` (`sync/sync-debug-history.ts`, the last
+  20 sessions) for the signed-in user, removed on sign-out and replaced when
+  another user's sync records; a tab that does not run the sync (or
+  stopped it when another tab took the lead) reads them each second. Only
+  the tab whose session is the latest stored one writes (each session names
+  its tab), so a tab that lost the lead never overwrites the new leader's,
+  and a run's events carry a key unique in its tab, so a run that settles
+  after a user switch changes nothing. Nothing is recorded without the
+  login marker, which a sign-out clears before it clears the history, so
+  a sync the sign-out's cache wipe restarts stores nothing. Storage failures
+  only lose the history.

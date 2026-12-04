@@ -5,6 +5,8 @@
 mod commercial;
 #[path = "pipelines/entries.rs"]
 mod entries;
+#[path = "pipelines/references.rs"]
+mod references;
 
 use crm::domain::{auth::CrmTeamReceipt, model::CrmError, pipelines::*, stages::*};
 use crm::outbound::pipelines::PgPipelineRepo;

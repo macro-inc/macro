@@ -26,15 +26,114 @@ tools/HTTP/GraphQL surfaces over them.
   pipeline workflows and `CrmService`; CSV files reach documents through the
   `CsvFiles` port, implemented in `ai_tools::crm_csv_files`.
 - `src/domain/record_import.rs`: `CrmRecordImports`, the companies, contacts
-  and deal pipelines another CRM's import (HubSpot) writes, with the viewer's
+  and deal pipelines another CRM's import (HubSpot, Attio) writes, with the viewer's
   receipts: companies by domain (personal providers never key one), contacts
   with every free address, and company pipelines whose entries carry `Deal`,
   `Close date` and `Source link` beside the standard Stage, Outcome, Owner
-  and Revenue. Every stage is checked against the select-option rules before
-  the pipeline is created, since its stages are set only after it exists. An
-  existing deal entry is found from its company's entries
+  and Revenue. An existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
+- Import requests (`src/domain/import_requests.rs`, table
+  `crm_import_requests`, SQL in `src/outbound/import_requests.rs`): every
+  import create names a request `{team, id}`, whose team is the one the
+  import captured when its write started. In order: the caller's current
+  team must be that team (else `CrmError::ImportTeamChanged`, nothing read
+  or written) and have CRM access. A company, contact or pipeline write checks the
+  member again inside its transaction, after its lock waits and just before
+  the stamp, with a share lock on the member's `team_user` row held through
+  the commit, so a removal or CRM-access change waits for the write (a
+  shared member lock may follow a domain lock; never an exclusive one). A
+  pipeline's create reports a refusal as `PipelineCreated::Refused`. A
+  viewer in no team any more is a team change.
+  Lock order and timeouts, per write:
+  - Company and contact creates: an optional domain advisory lock, the team
+    row `FOR KEY SHARE` (`team_exists`), the record-id advisory lock and the
+    CRM writes, then the member share lock and the stamp. The five-second
+    `lock_timeout` starts at the member lock.
+  - Pipeline provisioning: the global team-share guard (which team deletion
+    also takes, so it needs no team-row lock for that order), a team-row
+    check, the storage and CRM inserts, then the member and the stamp; the
+    timeout starts at the member lock.
+  - Deal write (`lock_import_write`): the timeout for the whole
+    transaction, the team row `FOR KEY SHARE`, the pipeline row, the
+    receipt, the storage batch, then the member and the stamp.
+  - Contact completion (`complete_request`): the timeout for the whole
+    transaction, the team row, the receipt, then the member. Its further
+    addresses are separate transactions before it.
+  Team deletion locks the team row before it cascades into members,
+  pipelines and receipts, so it waits for an import that holds the row,
+  never a lock cycle. Every outcome of that race is typed: an import that
+  loses to the deletion (its team row, reservation foreign key or receipt
+  gone, or a further address's team) is `ImportTeamChanged`; one that
+  commits first stands. An imported deal reports its reserved row without
+  reading the pipeline back; an imported pipeline is read back, and a miss
+  there is `ImportTeamChanged` once its team is gone, else `NotFound` (or
+  `Unavailable` for the workflow's view, by the receipt). Contact
+  completion reads its receipt, and a contact update the contact, only
+  after the team row. A lock timeout or deadlock (55P03,
+  40P01) on the import statements wrapped for it (the member locks, the
+  company, contact and pipeline stamps, the deal's team, pipeline and
+  receipt locks, completion's locks and update, and the pipeline read lock
+  of an import's resume, `lock_live_for_import`) is `Contended`; other
+  import statements, the deal's stamp among them, fail as storage errors.
+  A made receipt is resolved as a
+  replay before this call's input is validated; otherwise the request is
+  reserved with a fresh UUIDv7 record id and the record's own transaction
+  stamps it made, only if still unmade for that id. A company or contact
+  write rereads the receipt under the record's id lock before any check it
+  could refuse on, and any refused create (except a classified membership
+  refusal, which stands) rereads it again: a writer whose
+  record another write made meanwhile resolves the replay (never a refusal
+  or another record holding the domain). A deal entry is authorized on its
+  pipeline and its record before it is reserved, and again at its write; a
+  contact on its explicit company. Each of those checks reads the caller's
+  membership in the same statement as the grant or record (`entity_access`'s
+  import checks) and classifies it first with `auth::import_access`: a team
+  change or lost CRM access stands as that, even beside a direct or channel
+  pipeline grant that outlived the team; an authorized caller who cannot see
+  the entity gets the entity refusal (and its receipt-only replay). A contact is
+  completed separately (checked: made, unfinished, its reserved id).
+  Receipts never expire; they go with the team. Per kind, a replay returns:
+  - company or contact (`CrmService::import_company` / `import_contact`,
+    `CrmRecordImports::create_*` / `requested`): the record, or its merge
+    survivor (`crm_*_aliases`), wherever it is filed now; `Unavailable` once
+    deleted or no longer visible to the viewer (hidden, or under a hidden
+    company). An unfinished contact is finished by its receipt's id with
+    this call's further addresses, without resolving its company again.
+  - pipeline (`PipelineWorkflowService::import_pipeline` /
+    `imported_pipeline`): made with its stages and import fields in the one
+    provisioning transaction (the blueprint's `import` mark); a replay
+    returns it untouched, whatever was edited since and whatever the
+    source's stages are now; `Unavailable` once trashed, deleted or not
+    visible.
+  - deal entry (`import_entry` / `imported_entry`): authorized on the
+    pipeline and the record it tracks (a retired id resolved to its merge
+    survivor) before reserving; under the pipeline guard the receipt is
+    locked before the create-only defaults and stage rules, and a refusal
+    before the guard rereads the receipt, so a stale writer replays; the row (with its reserved id) and the stamp
+    commit in one transaction (`PipelineService::apply_import_entry`, the
+    pipeline write lock's transaction through
+    `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
+    locked). `Unavailable` once the row is deleted or its pipeline trashed.
+  `CrmRecordImports::resolve` reads a record an import recorded without a
+  request (a stopped write's marker, a teammate's link) the same way, for
+  the team the import is written for (`ImportTeamChanged` otherwise): a
+  company or contact by its merge survivor in that team
+  (`CrmService::imported_record_now`) and the viewer's visibility of it, a
+  pipeline or its entry by `PipelineWorkflowService::imported_live`.
+  `CrmRecordImports::company_by_domain` and `contact_by_email` take the
+  import's team too and look only in it, refusing with `ImportTeamChanged`
+  once it is no longer the viewer's, so a lookup after a team move never
+  matches another team's record.
+  Import spans (`crm.import.*`) record `request_id` and `outcome` (or
+  `error.kind`); a failure emits an error event with only its kind
+  (`import_error_kind`), never the message, which can quote a record's
+  name, address or stage, so these spans omit `err` (CS-22).
+  The interactive `create_*_with_request_id` creates keep their own id space
+  (`manual_create_id`) and are unchanged, as is `PipelineWorkflowService::create`.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
+- `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
+  creates, company rename, domain edits, and merge commits use these domain
+  services and return Soup effects. The SDK also uses the HTTP write routes.
 - `src/inbound/pipeline_workflows.rs`: HTTP routes over the pipeline workflows
   and CSV transfers (entries by record, fields by name, options by label),
   merged into `/crm` beside `src/inbound/pipelines.rs`; the SDK's pipeline
@@ -120,6 +219,8 @@ tools/HTTP/GraphQL surfaces over them.
   policy mutation compares the legacy observation under locks, initializes
   identity and transfers history atomically. `Existing` never creates a row.
   `email_policy_api.rs` owns opaque CAS, direct activation and trusted actor audit.
+  The Settings Stop (`SetConsent { enabled: false }`) writes the same `withdrawn`
+  entry when it changes the policy version, with the actor its route derives.
   Use empty struct variants for payload-free policy commands so serde rejects unknown fields.
   Fingerprint explicit authority fields, never whole mailbox/member row versions
   or sync/billing fields. A cleared same-grant reauth may preserve intent; an
@@ -157,8 +258,14 @@ tools/HTTP/GraphQL surfaces over them.
   writer order, recomputes the review and refuses a changed one
   (`merge_preview_stale`). Every owner moves its own rows through a function
   that runs on the merge's connection (properties, the databases ops path for
-  pipeline cells, messages, favorites, saved_views, activity), and every
-  changed row goes to `crm_merge_changes` with its value before. Rules naming
+  pipeline cells, messages, favorites, notifications, saved_views, activity),
+  and every changed row goes to `crm_merge_changes` with its value before.
+  Notifications filed under a merged record go to the one that stays: the
+  notifications inbox admits only records that exist, so left on the old id
+  they would never be listed. One delivered later, or while the merge commits,
+  is filed there on insert by a trigger that locks the record `FOR KEY SHARE`,
+  so keep the merge's `FOR UPDATE` on its records ahead of the notifications'
+  move. Rules naming
   a merged company never point at the survivor: keep turns them into its
   domains, stop removes them, each as a new revision with a `records_merged`
   entry in the owner's sharing history. Delete the merged rows last, after
@@ -166,6 +273,21 @@ tools/HTTP/GraphQL surfaces over them.
   one step for every record type (`move_owned_rows`); each type brings its
   own records' locks, state and fold (`companies_repo/merge.rs`,
   `companies_repo/contact_merge.rs`).
+- People under different companies of a company merge who share an address
+  (`plan::same_address_groups`: people linked by shared addresses) are merged
+  in the same commit when it names one people merge per group (`people`;
+  `keepPeople` on the preview chooses whom each keeps). The preview keeps
+  `blocked: same_address_people` beside `people_merges` for older clients, and
+  a commit naming no people is refused as before. `lock_company_merge` locks
+  the domains of every grouped person's addresses with the companies' before
+  any row. Each group is its own people merge (`fold_people`) with its own
+  `crm_merges` row, keyed by a v5 of the commit's request key. Its contacts
+  stay locked from the review; its owned rows and the sharing rules are read
+  again before its fold (and the company's before the company fold), since
+  an earlier group's merge can rewrite a cell naming people of both or a
+  teammate's rules. The teammate gets one notice per commit, about companies
+  when a company rule of theirs changed. At most `MAX_PEOPLE_MERGES` groups;
+  an archived person or more than 11 people blocks a group.
 - A contact merge locks every address's domain, keeps the survivor's name,
   company and primary address (one without a primary takes its oldest after
   the merged contacts are deleted), adds the others' addresses after its own
@@ -178,8 +300,9 @@ tools/HTTP/GraphQL surfaces over them.
 - A company merged away keeps answering to its old id through
   `crm_company_aliases`: the `/crm/companies/{company_id}` routes, the company and
   pipeline tools, a contact's company, record associations and `/crm/previews`.
-  The company extractor and `company_receipt` mint the receipt for the company
-  the id names now, so act on the receipt's id, never on the path or argument.
+  The company extractor and GraphQL contact create share
+  `CrmCompanyReceipt::for_user`. It mints the receipt for the company the id
+  names now, so act on the receipt's id. The tools use `company_receipt`.
   A contact merged away does the same through `crm_contact_aliases`: the
   `/crm/contacts/{contact_id}` routes (the contact extractor), pipeline entries,
   record associations, `/crm/previews`, and a contact's discussion and
@@ -192,6 +315,13 @@ tools/HTTP/GraphQL surfaces over them.
   locks, resolve authorized IDs first, then lock that set in ID order; a locking
   lateral can lock foreign rows before its outer filter and sort. Larger company
   ID sets keep their set-based join; the output page limit does not cap input IDs.
+  Such a list reads the viewer's views of its IDs once, in one `MATERIALIZED`
+  read that returns uuids (`listed_views`): under 30 ms for 500 IDs on Postgres
+  14 whatever the viewer's history. A view-time seek per company was planned as
+  a sort of the viewer's whole history for every company (about 2 s for 2,000
+  company views), and a text join cast each company's id once per view.
+  `test/list_companies_for_soup_plan.rs` holds both plan modes, on fresh and
+  stale statistics, to that one read.
 
 - A generic pipeline has `record_type: None` and an unprotected primary column,
   which can change type or be deleted, leaving `primary_column_id` naming no
@@ -207,6 +337,12 @@ tools/HTTP/GraphQL surfaces over them.
   covers every pipeline while `storage_tables_rows` reads their columns and
   cells. Never start it from the viewer's pipelines or lock them one at a time:
   that cost grew with every pipeline the viewer can see.
+- A project's Referenced by (`PipelineService::rows_referencing`) reads the
+  rows of live pipelines, tracked or generic, whose cell in any column names
+  the project, through the same partial GIN index and guarded uuid cast as
+  `referencing_rows`, then keeps the pipelines the viewer has grants on
+  (`pipelines_access`, which follows CRM access). A tracked row carries its
+  primary record, a generic one its primary text.
 - Pipeline board-position reads require a pipeline View receipt, hold its live
   lifecycle guard, and scope the view to its backing table/database through
   `DatabaseStorage::storage_view_positions`.
@@ -273,6 +409,13 @@ tools/HTTP/GraphQL surfaces over them.
   same-team duplicates without disclosing restricted matches. A new address
   must be free across the team; a link, switch or unlink re-checks every
   address the contact holds. Preserve ID, archive and sources.
+- A person's LinkedIn profile is `crm_contacts.linkedin_url`, set and cleared
+  by `PUT`/`DELETE /crm/contacts/{id}/linkedin` (`CrmService::set_contact_linkedin`,
+  the receipt and visibility rules of a rename). `domain/contact_linkedin.rs`
+  stores only `https://www.linkedin.com/in/<slug>` and refuses anything else
+  (`CrmError::InvalidRequest`, 400) before any write. A people merge folds it with
+  `plan::plan_linkedin`: the survivor's, else the first source's by id; the
+  review shows the others as `linkedinConflict` and binds them in its revision.
 - Company domain setters (`domain/company_domains.rs`, `PUT`/`DELETE
   /crm/companies/{id}/domains`, the `AddCompanyDomain` and
   `RemoveCompanyDomain` tools) add or remove one of a company's
@@ -335,7 +478,11 @@ tools/HTTP/GraphQL surfaces over them.
   take the exclusive privacy lock before domain/entity locks. Keep locks through
   commit; never wait on a domain or privacy lock after acquiring CRM entity
   rows. Only shared team, mailbox and member row locks may precede a domain lock,
-  and no domain-lock holder may lock those rows exclusively.
+  and no domain-lock holder may lock those rows exclusively. The one shared
+  member lock taken after a domain lock is an import create's `team_user`
+  `FOR SHARE` (with a five-second `lock_timeout`, returning `Contended`): it
+  is the last lock of the transaction, followed only by the receipt stamp,
+  so nothing may be acquired after it.
   A population scans the address history once, inside that transaction:
   `may_contribute_contact` is admission only, `populate_changes_nothing`
   skips a company-domain job before any scan, and a personal-provider address
@@ -364,8 +511,7 @@ tools/HTTP/GraphQL surfaces over them.
   Keep these contribution controls available to members denied CRM viewing,
   like mailbox consent; use membership authority without `check_access`.
   Require `enable-crm-thread-exclusions` in the domain before set/clear, failing
-  closed when unavailable; keep rollout off until ingestion and Team email readers
-  understand exceptions. Keep `crm_email_thread_excluded`, the Team reader's
+  closed when unavailable. Keep `crm_email_thread_excluded`, the Team reader's
   `ALLOWED` rule and the set-based interaction scan in parity.
   Another contributor's copy remains eligible. Restore queues backfill; exclusion
   preserves records and prior interaction dates, like personal blocked domains.
@@ -390,6 +536,17 @@ tools/HTTP/GraphQL surfaces over them.
   `companies_repo/test/previews.rs` compares them for every role and caller,
   including revocation and regrant on the same session and contact-page route.
 
+- `POST /crm/pipelines/{id}/previews` (`PipelineService::record_previews`)
+  and the workflows' `row_records` name the records a pipeline's rows
+  reference for anyone with View on it, a member denied CRM access included:
+  `PipelineRepo::record_names` applies the `/crm/previews` visibility without
+  the CRM access flag (current membership of the record's team, no hidden
+  record for a member), so change it with `companies_repo/previews.rs`. The
+  route checks each id against the pipeline's primary cells
+  (`referencing_rows`, at most 100 ids); `row_records` takes rows already read
+  through the receipt and skips that probe, which reads about 60 buffers per
+  id. The grant never opens a record.
+
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the
   `crm_companies_id_text_idx` lookup with a team scan for every viewed record.
@@ -405,6 +562,20 @@ tools/HTTP/GraphQL surfaces over them.
   1` (joined plainly, a later page hash-joined a scan of the whole directory)
   and the page's view times one `MATERIALIZED` read (a per-company seek sorted
   the viewer's whole history for every company under a custom plan).
+- A company search (`CrmCompanyLiteral::Search`, the listings' `search`
+  parameter) keeps the companies whose name (their own, else a domain's
+  directory name) or any domain contains the text, case-insensitively, in every
+  branch of `list_companies_for_soup.sql` and `list_companies_by_name.sql`, so
+  it pages in the list's sort like People's `crmContactSearch`. A rare match
+  reads the team in index order with a domain probe per company, under the same
+  15-second timeout as the name page: on Postgres 14, 108-180 ms for no match on
+  a 20k-company team, 15-22 ms for a common term, 5-23 ms on a 1k team, and the
+  unsearched list unchanged. Keep the predicate text identical in both files.
+  Before the repository, the service narrows a website address to its host
+  (`domain/company_search.rs`): it drops a scheme and a leading `www.`, and a
+  path or query from text that reads as an address, so web, SDK and agent
+  searches all match a pasted URL. The `ListCompanies` tool filters its own
+  fetched page with the same function (`retain_search`).
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public
@@ -454,6 +625,52 @@ tools/HTTP/GraphQL surfaces over them.
 - The pipeline `edit` route refuses `sharing` from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field
   joins that check.
+- Mailbox removal (`domain/mailbox_removal`, `inbound/mailbox_removal.rs`,
+  `companies_repo/mailbox_removal.rs`) removes what one mailbox alone added:
+  preview (`POST /crm/mailbox-removals/preview`, read-only) and remove with
+  its revision and a request key (`POST /crm/mailbox-removals`), the Trash
+  under `/crm/trash`. `mailbox_removal/qualify.sql` is the one rule both use:
+  a person whose only source is the mailbox and whom nobody worked on, a
+  company whose people all qualify and nobody worked on (a visible company
+  with `email_sync` off is the team's opt-out and stays, as teardown keeps
+  it; an archived one is the same opt-out, which only an admin or owner can
+  lift, so it qualifies only when `remove` reads an admin under its lock and
+  the preview's caller is one). A new way to work on
+  a record (a new owner of rows that name it) adds a probe there, or a
+  removal deletes work: an `AND NOT EXISTS` on an index, never an `OR`, which
+  turned a 20,000-person mailbox's qualification from under a second into
+  53 s. Mailbox teardown (`depopulate_link_in_team`, on mailbox deletion and
+  when a member leaves the team) deletes the same set, archived companies kept,
+  then drops the link's remaining sources, so worked-on records stay without
+  them; never give teardown an orphan rule of its own. Like a removal, it
+  locks the set's people after the companies and qualifies again before
+  deleting: a rename locks only the person, and a deleted company takes its
+  people with it. One correspondent's teardown (`depopulate_contact`, from the
+  nightly cleanup and the `DepopulateCrmContact` job) passes the person as
+  `$4` and deletes what that returns, after locking their company and then
+  them. A member removes for
+  their own mailbox, an admin for any;
+  an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
+  in its sharing history, and a notice to its owner sent after the removal,
+  with only the counts it moved to the Trash, or none if it failed). The
+  stop, removal and notice run in a task the request awaits, so a dropped
+  request still finishes them. A counted notice's id comes from the stop's
+  history entry: an admin's later removal of a mailbox whose consent version
+  still stands at that stop, give or take the merges recorded since (the
+  retry after the counts changed), sends the stop's counts, once while the
+  notification is kept (30 days). A removal that took
+  every person a mailbox found leaves it out of `shared_mailbox`, so `remove`
+  answers a retry for an unlisted mailbox from its request key
+  (`replayed_removal`, for the owner or an admin). Removed rows are deleted
+  with a JSON copy in `crm_removed_records`; a restore re-inserts them under
+  their own ids and skips any whose domain or address CRM has again; skipped
+  ones leave the Trash with the rest. A removal's detail lists archived
+  records only to admins, as other CRM reads do. A restore matches rows against arrays
+  as large as the removal, so its transaction forces custom plans (a generic
+  plan searched each array once per row: minutes for 100,000 people). Nothing
+  touches `crm_blocked_domains`. `crm_trash::purge_expired_removals` (the
+  `trash_purge` feature, sqlx only) is what `deleted_item_poller` runs after
+  30 days.
 
 ## Related
 

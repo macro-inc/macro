@@ -1200,3 +1200,43 @@ it('picks the highlighted mention on Enter at once, even while typing continues'
   await vi.advanceTimersByTimeAsync(200);
   expect(onPick).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['on a desktop', false],
+  ['on a phone', true],
+])(
+  'says only participants can be mentioned when none has the typed name, %s',
+  async (_, phone) => {
+    vi.useFakeTimers();
+    mocks.mobile = phone;
+    Element.prototype.scrollIntoView = vi.fn();
+    const member: IUser = {
+      id: 'macro|ana@macro.com',
+      name: 'Ana Ruiz',
+      email: 'ana@macro.com',
+    };
+    const menu = createMenuOperations();
+    menu.setSearchTerm('eve');
+    menu.openMenu();
+    render(() => (
+      <MentionsMenu
+        menu={menu}
+        entities={() => []}
+        users={() => ({ kind: 'conversation', members: [member] })}
+        sources={['users', 'channels']}
+        anchor={document.createElement('div')}
+        onPick={vi.fn()}
+      />
+    ));
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(screen.getByRole('note').textContent).toBe(
+      'Only participants can be mentioned here'
+    );
+
+    menu.setSearchTerm('ana');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByTitle('Ana Ruiz ana@macro.com')).toBeTruthy();
+  }
+);

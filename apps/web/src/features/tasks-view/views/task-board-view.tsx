@@ -147,8 +147,8 @@ export function TaskBoardView(props: {
     iconOnly: boolean,
     includeEmpty = true
   ) => {
-    // With start dates a card's due date reads as the range and edits both
-    // ends; it shows once either end is set.
+    // With start dates a card's due date reads as the range and opens the Due
+    // date's own picker; it shows once either date is set.
     const isDue = id === SYSTEM_PROPERTY_IDS.DUE_DATE;
     const timedDue = (due: Property) =>
       startDateEnabled() && isDateProperty(due) && due.hasTime === true;

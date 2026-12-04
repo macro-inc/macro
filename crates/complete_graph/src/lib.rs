@@ -9,6 +9,8 @@
 
 /// Cross-domain fields composed onto Soup entities.
 mod edges;
+/// Property mutations whose normalized reply spans the Soup and properties adapters.
+mod entity_property_effects;
 mod mail_cache_profile;
 mod realtime;
 mod saved_view;
@@ -79,7 +81,6 @@ pub use graphql_properties::{
     PropertiesEntityPropertyReader, PropertiesEntityPropertyWriter, PropertiesMutationRoot,
     entity_properties_loader,
 };
-pub use graphql_registered_work::{RegisteredWorkGraphqlContext, RegisteredWorkGraphqlService};
 pub use graphql_work_feed::{WorkFeedGraphqlContext, WorkFeedGraphqlService};
 pub use mail_cache_profile::{MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
 pub use realtime::{

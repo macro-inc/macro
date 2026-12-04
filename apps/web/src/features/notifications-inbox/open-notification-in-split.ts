@@ -6,7 +6,7 @@ import { openNotification } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from './context/notifications-inbox-context';
 import { agentTurnParams } from './primitives/notification-location';
-import { rowEntity } from './primitives/row-entity';
+import { rowChannelName, rowEntity } from './primitives/row-entity';
 
 type PasswordsVisibility = {
   enabled: () => boolean;
@@ -154,6 +154,7 @@ export function openNotificationInSplit(
       : openEntityInSplitFromUnifiedList(rowEntity(row), {
           openInNewSplit: options.newSplit,
           splitHandle: options.splitHandle,
+          channelFallbackName: rowChannelName(row),
         }),
     'notifications-inbox'
   );

@@ -1,6 +1,16 @@
 import { AgendaDayHeader } from '@app/features/calendar/components/agenda/AgendaDayHeader';
+import { AgendaSkeletonRows } from '@app/features/calendar/components/agenda/AgendaSkeleton';
+import { AgendaTaskRow } from '@app/features/calendar/components/agenda/AgendaTaskRow';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
+import {
+  isTaskDayItem,
+  taskDayItem,
+} from '@app/features/calendar/core/calendar-task';
 import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
+import {
+  type CalendarTaskFlags,
+  useCalendarTaskFlags,
+} from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useTeamOooEvents } from '@app/features/calendar/hooks/use-team-ooo';
 import {
   agendaEventsByDay,
@@ -8,6 +18,7 @@ import {
   clipAgendaWindow,
   groupAgendaDays,
 } from '@app/features/calendar/primitives/agenda-window';
+import type { CalendarWeekStart } from '@app/features/calendar/types';
 import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
 import { mergeCalendarOverlays } from '@app/features/calendar-team/core/merge';
 import { formatLocale, t } from '@app/lib/i18n';
@@ -16,13 +27,17 @@ import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrence
 import { Key } from '@solid-primitives/keyed';
 import { addDays, eachDayOfInterval } from 'date-fns';
 import { createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js';
-import type { AgendaGrouping } from '../../primitives/create-agenda-grouping';
+import type {
+  AgendaGrouping,
+  AgendaItem,
+} from '../../primitives/create-agenda-grouping';
 import { AgendaOccurrence } from './AgendaOccurrence';
 
 /** One bounded source window; stable day containers keep late data from resetting the list. */
 export function AgendaWindow(props: {
   anchor: Date;
   index: number;
+  weekStartsOn: CalendarWeekStart;
   active: boolean;
   grouping: AgendaGrouping;
 }) {
@@ -37,10 +52,13 @@ function AgendaWindowBody(props: {
   anchor: Date;
   index: number;
   active: boolean;
+  weekStartsOn: CalendarWeekStart;
   grouping: AgendaGrouping;
 }) {
   const view = useCalendarView();
-  const window = createMemo(() => agendaWindow(props.anchor, props.index));
+  const window = createMemo(() =>
+    agendaWindow(props.anchor, props.index, props.weekStartsOn)
+  );
   const supported = getCalendarSupportedRange();
   const queryWindow = createMemo(() => clipAgendaWindow(window(), supported));
   const range = createMemo(() => {
@@ -65,14 +83,24 @@ function AgendaWindowBody(props: {
     isSourceVisible: view.isSourceVisible,
     refetchOnWindowFocus: () => props.active,
   });
-  const failed = () => data.occurrencesQuery.isError || team.isError();
   usePending(
     'calendar.agenda.overlay',
     () => queryWindow() !== undefined && team.isPending()
   );
-  const visibleEvents = createMemo(() =>
-    mergeCalendarOverlays(data.visibleEvents(), team.events())
-  );
+  const tasks = useCalendarTaskFlags({
+    range: queryWindow,
+    surface: () => 'agenda',
+    isActive: () => true,
+  });
+  const failed = () =>
+    data.occurrencesQuery.isError || team.isError() || tasks.failed();
+  const visibleEvents = createMemo((): AgendaItem[] => [
+    ...mergeCalendarOverlays(data.visibleEvents(), team.events()),
+    ...tasks.tasks().flatMap((task) => {
+      const item = taskDayItem(task);
+      return item ? [item] : [];
+    }),
+  ]);
   const days = createMemo(() =>
     eachDayOfInterval({ start: window().start, end: addDays(window().end, -1) })
   );
@@ -92,6 +120,7 @@ function AgendaWindowBody(props: {
       complete:
         !data.isLoading() &&
         !team.isPending() &&
+        !tasks.pending() &&
         !failed() &&
         queryWindow()?.start.getTime() === window().start.getTime() &&
         queryWindow()?.end.getTime() === window().end.getTime(),
@@ -139,21 +168,18 @@ function AgendaWindowBody(props: {
                       <Match
                         when={
                           data.isLoading() ||
-                          (team.isPending() &&
+                          ((team.isPending() || tasks.pending()) &&
                             !entry().events.length &&
                             !failed())
                         }
                       >
-                        <p
-                          role="status"
-                          class="min-h-12 px-5 py-3 text-sm text-ink-muted"
-                        >
-                          {t('calendar.agendaLoading')}
-                        </p>
+                        <AgendaSkeletonRows />
                       </Match>
                       <Match when={entry().events.length > 0 || failed()}>
                         <Key each={entry().events} by="id">
-                          {(event) => <AgendaOccurrence event={event()} />}
+                          {(item) => (
+                            <AgendaItemRow item={item()} tasks={tasks} />
+                          )}
                         </Key>
                         <Show when={failed()}>
                           <p
@@ -173,5 +199,30 @@ function AgendaWindowBody(props: {
         }}
       </For>
     </section>
+  );
+}
+
+function AgendaItemRow(props: { item: AgendaItem; tasks: CalendarTaskFlags }) {
+  const task = () => (isTaskDayItem(props.item) ? props.item.task : undefined);
+  const event = () => (isTaskDayItem(props.item) ? undefined : props.item);
+  return (
+    <Show
+      when={task()}
+      fallback={
+        <Show when={event()}>
+          {(occurrence) => <AgendaOccurrence event={occurrence()} />}
+        </Show>
+      }
+    >
+      {(due) => (
+        <AgendaTaskRow
+          task={due()}
+          overdue={props.tasks.isOverdue(due())}
+          canComplete={props.tasks.canComplete(due())}
+          onComplete={() => props.tasks.complete(due())}
+          onOpen={() => props.tasks.open(due())}
+        />
+      )}
+    </Show>
   );
 }

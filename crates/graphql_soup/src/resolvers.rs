@@ -68,7 +68,16 @@ where
                 let loader = loader.as_ref();
                 async move {
                     match patch {
-                        Patch::Updated(entity) => SoupPatch::hydrate_updated(user_id, entity, loader).await,
+                        Patch::Updated(entity) => {
+                            // A share edit also reaches prior call viewers. A successful
+                            // primary read without a visible row retires their cached copy.
+                            let missing_call = (entity.entity_type == EntityType::Call).then(|| entity.clone());
+                            let updated = SoupPatch::hydrate_updated(user_id, entity, loader).await?;
+                            match (updated, missing_call) {
+                                (None, Some(call)) => SoupPatch::deleted(call).map(Some),
+                                (updated, _) => Ok(updated),
+                            }
+                        }
                         Patch::Deleted(entity) => SoupPatch::deleted(entity).map(Some),
                     }
                 }
@@ -447,9 +456,9 @@ where
         SoupPage::new_from_enriched_with_projection(page.type_erase())
     } else {
         let page = service
-            .get_user_soup_with_projection(request, team_receipt)
+            .get_user_soup_with_stamps_and_projection(request, team_receipt)
             .await?;
-        SoupPage::new_with_projection(page.type_erase())
+        SoupPage::new_from_enriched_with_projection(page.type_erase())
     };
     if ctx.data_opt::<SoupPagePrefetch>().is_some() {
         Edges::prefetch_page(ctx, page.edges(), page.email_thread_ids()).await;

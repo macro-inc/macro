@@ -26,22 +26,39 @@ calendar account metadata and other conferencing providers keep their original U
 - Open `/app/calendar/day`, `/3days`, `/week`, `/month`, or `/agenda`.
   Without a period, Calendar restores the last choice; new sessions default to
   Day on phones and Week on desktop. Event links preserve occurrence identity.
-- Desktop navigation and view tabs sit above the month heading, Booking links,
-  and New. Search remains available when the header narrows.
+- Desktop has one navigation-first row: previous/next, Today, and the title on
+  the left; view tabs/menu and New on the right. Booking links live in the sidebar.
+  Search occupies no lane while its feature flag is off.
 - Phone header islands open navigation, month selection, Today, and Search.
   The drawer lists views, account calendars, booking links, and Settings.
-- Account/calendar checkboxes control visibility, not availability. Swatches
-  change local colors. Settings and Busy calendars use separate pages.
+- Account/calendar checkboxes control visibility, not availability. A
+  calendar's swatch sets its color for the person's account. Settings and Busy
+  calendars use separate pages.
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
-  Seven stable slots recycle during movement, and the month/year heading follows
-  the page under the viewport centre each frame. Phone snap stops are one page.
-- The first button or keyboard period command scrolls smoothly; rapid presses finish
-  the preceding target and advance immediately. After 300ms without presses, a
-  single press animates again. Event drag/resize locks horizontal paging.
+  Seven stable, fully laid-out frames recycle during movement, and the month/year
+  heading follows the viewport centre. Phone snap stops are one page. If a fast
+  touch fling outruns those frames, it stops at the last complete frame while the
+  window and lookahead extend, never waiting for settlement or event data.
+  Desktop wheel and mouse gestures that stop between pages align to the nearest
+  page only after motion is quiet; phone swipes retain native mandatory snapping.
+  Day, Week, and Month leave vertical wheel/trackpad input on the live grid,
+  including small horizontal noise and momentum. Horizontal wheel paging waits
+  for a direction-lock threshold rather than claiming the first noisy event.
+- Button and keyboard commands switch immediately, with a 140ms small slide/fade
+  instead of a full-page transition. Rapid presses replace the previous animation;
+  reduced motion skips it. Each recycled slot owns exactly one real grid; date
+  changes retarget its existing FullCalendar instance, and changing view type
+  replaces that engine once. There is no projected grid or separate live layer.
+  Cold event loads keep the real grid and dates visible, with placeholders inside
+  its cells. Adjacent periods stay prefetched. Event drag/resize locks horizontal paging.
+  `j`/`n` and Right page forward; `k`/`p` and Left page backward. Focused
+  date grids, text fields, menus, and other arrow-key widgets keep their keys.
 - Resizing preserves the period and last visible hour. One fixed phone time column
   sits beside the pager; hour labels retain their geometry during horizontal motion.
   The current-time marker starts at the boundary between that column and the days.
-  Midnight and the current-time label remain readable.
+  Midnight and the current-time label remain readable: an hour label the
+  current-time label would overlap (10am just before and after 10) is hidden
+  until the time moves clear of it, in Day, 3-day and Week.
 - Phone Week reserves two all-day rows even when empty; extra events use the existing
   `+N` overflow. Phone 3-day uses 64px hours (32px half-hour slots); Day and Week
   retain their existing hour spacing, and desktop is unchanged.
@@ -89,6 +106,13 @@ cache serves again; then it moves to the server's id.
 
 ## Month and Agenda
 
+Week starts on Sunday or Monday consistently in the mini calendar, main grids,
+and Agenda ranges. Weekday headers use the calendar's date formatter so local
+time zones do not shift the labels relative to the dates and event columns.
+
+Desktop Month budgets event rows per day, so a busy neighbor cannot force a
+more-link into a day whose events fit. Resizing the calendar pane and changing
+between five- and six-week months recompute capacity, including during paging.
 Phone Month uses equal-height week rows above the bottom controls. All-day and
 multi-day spans precede stacked timed entries. Every pill is one fixed-height line
 with a truncated title and no time. Weekday headings use the next type-scale step
@@ -100,11 +124,16 @@ drawer to switch views. Event times remain visible in muted semantic text on the
 sheet's opaque menu surface, with primary-ink titles and full-strength calendar dots.
 Dots use the same effective event/calendar colour as grid pills and desktop popups,
 without a muted outline or opacity reduction.
+Phone Month uses compact 20px chips at a 21px row pitch and the smallest
+existing text token; the same measurements determine per-day overflow. Phone
+Week uses smaller event titles and inner padding without changing its hit areas.
 
 Agenda lists events chronologically with sticky headings and all-day events first.
 Arrows move one week; scrolling loads older/newer windows within supported dates.
-Loading, errors, empty days, and unavailable dates are distinct. Confirmed empty
-neighbors share a range heading, except Today. Date navigation anchors that heading.
+Loading shows shared date-heading and event-row skeletons with the same time
+gutter and row heights on desktop and phone. Errors, empty days, and unavailable
+dates remain distinct. Confirmed empty neighbors share a range heading, except
+Today. Date navigation anchors that heading.
 Late data and prepends preserve the visible day; equal-height event moves remain
 an anchoring limit. Rows open details; RSVP lives in details.
 Back from Search or Settings restores date and scroll position, including midnight.
@@ -124,8 +153,17 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   or closes directly from Go to date and restores trigger focus.
 - Phone month/year wheels apply without dismissing. Months loop independently.
   Today navigates and closes. Back, scrim, or downward swipe dismisses.
-  Week navigation preserves the visible week's position.
+  The phone month island and its wheels name the desktop title's month: the
+  month of the date the calendar is on, not a week's first day. With weekends
+  hidden, a Day, 3 days or Week page on a weekend takes the nearest day it
+  shows instead. A month chosen on desktop or the wheels whose day is a hidden
+  weekend in a week showing only the next or previous month moves to that
+  month's nearest weekday.
+  Week navigation preserves that date's week of the month.
 - The app's Settings shortcut remains available from desktop composer text fields.
+- Pointer and touch focus do not add calendar, composer, or sheet focus rings.
+  Keyboard focus remains visible through the component's standard `focus-visible`
+  treatment; selected events and dates keep their selection state.
 
 ## Create, edit, and pin
 
@@ -133,6 +171,9 @@ Desktop creation/editing uses one floating composer. Pinning moves the same draf
 into the left sidebar. The agent tool shares desktop fields and footer, while its
 review/apply actions and phone composition remain separate.
 The legacy split route opens the active composer; old forms remain unwired references.
+The floating composer flips and shifts within the visible calendar pane with
+16px collision padding. Narrow splits cap its width and height to that pane;
+content scrolls inside the editor rather than clipping beyond either edge.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
@@ -140,6 +181,9 @@ cancelled pointers, and lost focus cancel dragging. Floating cards move up to fi
 only oversized content scrolls. Narrow containers hide pin actions and float a
 requested pin without losing the draft; widening restores the dock. Closing,
 navigation, and replacement confirm dirty-draft discard.
+Pinned event identity is captured with the split history entry and restored
+when its matching occurrence loads. Loading, filtering, and ordinary navigation
+do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
@@ -175,6 +219,9 @@ creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields
 and guest permissions. The compact title overlays scrolling without shifting
 content. Adding an optional field opens it in place; blur leaves it open and its
 remove action restores the add row.
+Drawer input focus leaves already visible fields and pinned chrome in place.
+When the keyboard covers a field, only the drawer's scroll body moves enough to
+reveal that field; switching fields during keyboard opening targets the latest one.
 
 Dates and short fixed menus expand inline. Longer/searchable menus use pages in
 the same sheet, never stacked drawers. Custom repeat stages edits: Done applies,
@@ -223,10 +270,10 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-Noninteractive pages use query-free date/event projections; FullCalendar mounts
-only for the active settled page. Phone Month always uses MonthGrid without a
-hidden FullCalendar. Promotion preserves event geometry and vertical scroll while
-the lightweight page stays visible until the interactive grid is ready.
+Every slot renders its real dated grid throughout gestures and loading. FullCalendar
+instances survive recycled date assignments and are replaced only when the view type
+changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
+stays shared. No projected page or separate shared live grid sits behind the real grid.
 Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
@@ -236,7 +283,7 @@ apps, recently seen periods and the calendar
 list remain on the device for a week; fresh reads replace those restored results.
 
 Period headings follow the live viewport position. Each recycled slot updates
-its lightweight grid immediately, independently of occurrence readiness. Page
+its real grid immediately, independently of occurrence readiness. Page
 owners remain mounted and undimmed while occurrences load. An uncached range never shows events
 from the previous range. The existing representative event skeletons appear immediately,
 without synthetic FullCalendar events. Week/Day use sparse blocks with varied start times
@@ -248,11 +295,11 @@ with the existing short fade. Changing period carries feedback into the new cell
 Check Day, Week and three-day views after a partial swipe and after settling:
 all-day lanes, event columns, time labels and scroll position must not jump.
 Dragging, range selection and event editing belong only to the settled active
-grid. Long touch/trackpad sequences must keep adjacent projections visible;
+grid. Long touch/trackpad sequences must keep adjacent real grids visible;
 recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
-appear in their configured colors. A REST/GraphQL handoff for the same user and
+appear in their configured colors. A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.
@@ -270,7 +317,8 @@ The banner stays visible as partial results arrive and disappears when sync fini
 A routine sync of an already imported account never shows it.
 With the GraphQL calendar cache, months already in the cache fetch nothing, so
 the client reads the status itself: when the cache starts, whenever it catches
-up with the server (reconnect, coming online, becoming visible, a cache reset),
+up with the server (a Soup or gateway reconnect, coming online, becoming
+visible after five minutes hidden, a cache reset),
 and every minute while the server says syncing. Verify a reload during an
 import: load the calendar while the server reports syncing, let the background
 backfill settle, reload the same tab, and confirm the banner is back.
@@ -299,8 +347,14 @@ An existing Macro call can keep its schedule during point metadata edits; adding
 a new Macro call requires giving the event a duration first.
 
 Calendar reads come from the local GraphQL cache when `enable-graphql-calendar`
-is on (PostHog in production, on by default in dev; set `VITE_ENABLE_GRAPHQL_CALENDAR=false` to test the REST
-path). A range the cache has covered renders with no occurrence request, and a far
+is on (PostHog in production, on by default in dev; set `VITE_ENABLE_GRAPHQL_CALENDAR=false` to test reads
+without the cache). A viewport read without the cache (the flag off, no cache host,
+an older native engine, or a direct read past the deadline) asks the server's
+GraphQL `CalendarOccurrences` through the fetch-only client, which writes nothing
+to the cache (`fetchUncached` in `calendar/graphql/network.ts`). The web app
+no longer reads the REST occurrences route (`GET /calendar-events`): the first-sync
+check asks the same GraphQL query for one occurrence. The server route stays for
+clients that still call it. A range the cache has covered renders with no occurrence request, and a far
 jump fetches only the uncovered weeks. Cached records survive deploys, so an
 occurrence cached by an older build can lack a field the current one selects;
 a covered range with such occurrences refetches once instead of rendering
@@ -318,54 +372,132 @@ server's watermark only. Span `calendar.delta_sync` records
 `calendar.delta.pages`. RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
-apps whose engine lacks the calendar cache commands keep the REST path. Until the
-cache answers its first calendar read, concurrent viewports share a single one-second
-startup wait. Each then reads its own range from the ready cache; after that shared
-wait expires, unanswered viewports read REST immediately. Writes use REST, so a
+apps whose engine lacks the calendar cache commands read without the cache. Until the
+cache answers its first calendar read, concurrent viewports share a single startup
+read, bounded by the one-second read deadline (visible time). Each then reads its own range
+from the ready cache; after that shared read expires, unanswered viewports read the server
+immediately (fallback `not-ready`), and one whose server read fails still takes its own
+range from the cache if the cache answers within the ten seconds below. A first read the cache refuses fails every
+viewport waiting on it with its error (`cache-error`), and an engine without
+calendar ranges answers all of them `unsupported`. Writes use REST, so a
 cache that is slow to start or fails ("Local cache unavailable") never leaves the
 calendar on skeletons. Writes in
-that window behave as on the REST path: offline, they roll back with an error
-instead of replaying. After the cache has answered, a viewport still reads from
-REST whenever the cache cannot answer it: a refused or timed-out cache request
-(another tab handing over the database) reads REST at once, and a cache path
-still running after three seconds (a read, coverage commit or write
-acknowledgement waiting on an owner change) races a REST read that keeps
-whichever answers first. The cache path keeps running, so the week is cached
-once it finishes; while it is overdue, other viewports give the cache only the
-one-second head start before racing REST. If REST fails, the cache gets one
-more deadline to answer before the viewport errors. Retry takes the same path.
-Span `calendar.occurrences.read` records which path answered
-(`calendar.read.source`) and why it fell back (`calendar.read.fallback_reason`,
-`calendar.read.cache_error`); deadline and cache-error fallbacks also log
+that window behave as without the cache: offline, they roll back with an error
+instead of replaying. After the cache has answered, a viewport follows the read
+policy every cache read follows (`queries/cache-read-policy.ts`): a refused or
+timed-out cache request (another tab handing over the database) reads the
+server at once, and a cache path still running after one second of visible time (a read,
+coverage commit or write acknowledgement waiting on an owner change) starts a
+direct read beside it. Whichever answers first decides, and a cache answer
+cancels the direct read. The cache path keeps running, so the week is cached
+once it finishes; every viewport gets the same second, however many others are
+overdue. A direct read that has not answered after 30 seconds of visible time
+fails (`cache_read.direct.timed-out`), and so does one while calendars do not read
+the cache (flag off, no host). If the direct read fails, the viewport
+waits up to ten more seconds of visible time for the cache path (the host bounds
+each cache request at ten seconds, but not a coverage commit or a write
+acknowledgement) and then errors. A query cancelled before its read starts
+reads nothing. A viewport whose query is cancelled (it closed, or the account
+changed) stops waiting at once, even on the shared startup read, and records no
+outcome; the cache path follows that cancellation until the viewport read
+returns, also through a starting host's late answer, and the read leaves no
+listener on the query after it returns; once either wait ends, the cache path,
+whether the host was ready or still starting, starts no delta, no fetch of an
+uncovered week, no refetch of unreadable occurrences and no further read of the
+week from the cache, whichever step it has reached (a page already answered
+still commits its coverage). When another cache host replaces the one a
+viewport reads, a read still out on the old host, or a retry waiting for the
+network, reads again on the replacement. The viewport's own read already
+running there stays, such as one a refresh started while the old read was
+cancelled; another query client reading the same week there does not count. When a
+viewport's transport changes (a host arrives, returns or leaves, also while the
+viewport is closed), its key takes the other transport's events and reads once
+if it holds nothing or an answer fetched before the other key's, at once when
+a viewport already shows that key; a key holding the newer answer keeps it and
+reads nothing. Only a fetch counts as an answer: a copy counts as the answer it
+copied, an optimistic patch changes nothing, and a failed write's rollback puts
+each viewport's answer back with when that answer was fetched. It restores
+only a query still in the cache as it was when the write went out: one removed
+while the write was out (its viewport closed and the query was collected)
+stays removed, and one created again under the same key keeps what it
+fetched, since neither held the write. Two failed
+writes whose times overlap restore in the order they fail, so the second can
+put back the first one's patch until the settle refresh reads again (a known
+limit). Retry takes the same path. Span `calendar.occurrences.read` records which
+path answered (`calendar.read.source`) and why it fell back
+(`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
+`cache_read.*` attributes and `cache_read.direct.*` events; a failed read sets
+`error.type` (a refusal code, `http-<status>`, `graphql`, `network`,
+`timed-out` or the cache failure kind), never the error message. Every outcome counts
+in the tab's `graphql_cache.read.summary` under surface `calendar`, including
+reads with no cache (an answer as `no_cache`, a failure as `direct.failed` or
+`direct.timed_out`), which have no span. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered
-week also reads REST, as `fetch-error`, without that log.
-A week the cache covered is only as current as its last delta, while a REST
+week also reads the server directly, as `fetch-error`, without that log.
+A week the cache covered is only as current as its last delta, while a direct
 answer shows the server as it is, and a change notice (a `refresh_calendar`
 poke, a write settling) says the server holds something the cache may not. So
-once REST has answered a viewport, or a notice has arrived, the cache answers
-only after a delta that read the server since: the read waits
+once the server has answered a viewport directly, or a notice has arrived, the cache answers
+only after a delta that read the server since, also when that happens while a
+read waits for its range, on a ready host or a starting one: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
-one whose backoff has passed; `waiting` when REST answered at the deadline
+one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
 waits for the next poke; one can fail while another tab hands over the
-database. A cache that cannot be brought forward (`behind`) reads REST
+database. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
-from its older copy of a covered week only if REST fails too
-(`calendar.read.older_cache`). While a failed delta backs off or has used its
-retries, a change in the cache does not refetch the viewports, since they
-would only read REST again. A cache that neither a REST read nor a notice has
-overtaken reads no REST and runs no extra delta, even after a failed one.
-Without this, an event REST had shown, such as one just created, would drop
+from its older copy of a covered week only if the server read fails too
+(`calendar.read.older_cache`); a viewport that stops waiting selects no
+further page of that copy. A read asks the sync controller mounted for the
+host it reads, when it needs one: a returning host's first read can start
+before that controller is installed, or while the retiring host's still is,
+and still waits for its own host's delta. With no controller for its host, a
+cache counts as `behind` once the server has answered a viewport directly on
+this page. A change in the cache rereads a week the server answered directly
+only once the cache holds what that answer showed: the last complete delta, or
+the one running, read the server after it. Until then a reread would run a
+delta first, and that delta's commit would be the next change; such a week
+therefore misses another tab's pending write to it until a delta that read the
+server since commits. A week the cache answered rereads on every change, and
+when it cannot catch up reads the server. A failed write's rollback puts back
+which path answered each viewport with its answer. A reread a change in the
+cache starts waits for the cache, for up to ten seconds of visible time,
+instead of racing the server after one second
+(`calendar.read.waits_for_cache`): the change is in the cache, and a direct
+answer would leave the cache behind the week again, so a cache range slower
+than the deadline would otherwise read the server, catch up and commit on every
+change it was told of. The query's retry of such a read waits too. One the
+cache gives no answer in that time, or fails, reads the server alone and ends
+the cache read.
+A cache that neither a direct read nor a notice has overtaken reads nothing
+directly and runs no extra delta, even after a failed one.
+Without this, an event a direct read had shown, such as one just created, would drop
 off the grid until a later delta. A notice refetches the viewports once its
-delta finishes, or after three seconds while it is still running, and those
-reads wait for it or read REST; viewports not on screen refetch when they
+delta finishes, or after one second of visible time while it is still running
+(so in a hidden tab a write's awaited refresh settles once the tab is visible
+again), and those
+reads wait for it or read the server; viewports not on screen refetch when they
 mount. Without this, an event deleted elsewhere (a booking its guest
 cancelled) stayed in the grid and in Upcoming events, which reads the same
 occurrence viewports, until a reload whenever the poke's delta failed or was
-held behind another tab's database handoff. A week a pending write shaped
-(an edit, RSVP or create still in flight or queued) answers from the cache
-without catching up (`calendar.read.pending_write`), since REST cannot show the
-write; the write's settle refreshes it. Span `calendar.occurrences_refresh`
+held behind another tab's database handoff. A notice that arrives while a
+viewport's read is out joins that read, which may predate the change, so the
+viewport refreshes once more after it settles, as refreshes are spaced: once
+for every change during that read, and only once the tab is visible. A
+viewport nothing shows (its query disabled) has no read to join, so the
+refresh waits for that read to end instead; its next refresh finds it idle and
+marks it stale, and it reads again when shown, as a first read on the
+one-second race. While the
+cache is behind,
+a week a pending write shaped (an edit, RSVP or create still in flight or
+queued) answers from the cache without catching up
+(`calendar.read.pending_write`), since the server cannot show the write; the
+write's settle refreshes it. It first reads the week a second time, because
+the cache can move on while the first read is out (a failed write rolls back,
+another viewport fetches more of the week). A second read that fails answers
+with the first (`calendar.read.pending_write_reread` `failed`); one the write
+no longer shapes, because it settled or rolled back, catches up as any other
+read does (`settled`). Span `calendar.occurrences_refresh`
 records how the refresh's delta went (`calendar.delta.outcome`: `synced`,
 `failed`, `deadline`, `cache_starting`).
 
@@ -445,9 +577,19 @@ mixed. Individual calendars can also be shown/hidden. The account color is the
 default for its calendars; a child color overrides it. Click a color dot to open
 the theme-matched picker: drag the color field and hue slider, choose a named
 swatch, or enter a three- or six-digit hex value. Arrow keys adjust the focused
-color field (Shift makes larger steps). **Reset to default** clears the override.
-Visibility and colors share the calendar sidebar's browser-local preferences,
-survive reload, and do not change the Google calendar or booking conflict checks.
+color field (Shift makes larger steps). A drag or key press saves once, on
+release. **Reset to default** clears the override. Events fill with a color
+the person picked (the calendar's own or the account default) exactly, with
+white text where it contrasts more than dark; a provider's color is evened out to a bounded
+lightness and stronger chroma under dark text. A calendar's own color is
+saved for the person's account (`calendar_color_preferences`, `PUT
+/calendar/calendars/{id}/color`, GraphQL `setCalendarColor`), so it follows them
+to every device, and each viewer of a delegated inbox picks their own; the calendar
+list returns it as `customColor` beside the provider's `color`, which sync keeps
+updating underneath. Colors this browser saved before are uploaded once and
+dropped locally only after the server confirms them. The account default color
+and visibility stay in the calendar's browser-local preferences. None of it
+changes the Google or Outlook calendar or booking conflict checks.
 
 Each calendar row also has a **Busy** switch (`<name> counts as busy`), right of
 its color dot: the saved, per-user `calendar_availability_preferences` choice
@@ -475,19 +617,63 @@ the same browser-local preferences) controls the app rail's Calendar badge:
 hides the badge and stops its upcoming-events fetch. The row previews the
 Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
-The calendar header has a `Booking links` dropdown. Select an active link to
-copy it. The `Manage booking links` footer opens the Scheduling workspace, even
-while links load or when none are active. At narrow desktop pane widths, the
-dropdown moves from the header into the calendar sidebar above `Upcoming events`
-and its menu matches the trigger's width. Phones retain the header dropdown
-because they do not expose that sidebar. The calendar automatically sets up a
-default personal link for a new profile. Public
+With `enable-calendar-tasks` (read with `enable-task-start-date` by
+`useCalendarTasksFlag`), a persisted collapsible `Tasks` section sits directly below
+the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
+My tasks, default statuses), soonest due first and undated last, five rows and then
+`More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
+label, not a menu. A row's circle completes the task (as the Tasks list does) and
+the row opens it in a new split beside the calendar, or focuses the split already
+showing it; on touch it opens in place. Each task with a due date, completed ones
+included and canceled ones not, also shows on its local due day as an all-day item
+with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
+dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
+row in Agenda. Due days are read through `startDueOf`, as the task's pill reads
+them. Pages read fixed 91-day windows of due dates (`taskDueWindows`), so adjacent
+pages share a read; a page shows no flags until every window covering it answers.
+With the flag off nothing mounts and no task query runs.
+
+Desktop `Booking links` is a persisted collapsible section below the Tasks section,
+or the mini calendar without it.
+Up to five active links appear with leading link icons and separate hover copy/edit
+actions. `+n more` shows all active links, with search above ten or while a filter is
+active. An open overflow stays available when refreshed links fit in the sidebar.
+Rows open the existing booking details dialog; edit and Create open the existing
+editor over Calendar, without changing its date, view, or overflow popover. Empty
+sections show one compact `No booking links` row with Create. Manage all opens
+Scheduling from the overflow footer, or from
+the section when there is no overflow. Phone booking links stay in the navigation drawer.
+The first sidebar, drawer, or Scheduling mount after a
+primary writable calendar connects sets up the default personal booking link
+(`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
+`Connect calendar` instead of links, the workspace's personal Booking links,
+Availability and Booking page tabs show `Connect your calendar`
+(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
+service refuses to save a first personal profile. A profile saved earlier keeps
+its links and keeps saving. Each of those `Connect calendar` actions
+(`useConnectCalendar`) first asks the viewer's own inbox that lacks working
+calendar access for it, primary first, at its provider with its address
+preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
+a calendar the viewer turned off comes last, and only with no such inbox does
+it connect a new account. It waits for the inbox list when it hasn't loaded,
+and connects a new account if the list can't be read. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
 link back to the profile chooser.
+A booking page whose profile read fails on the network or with a 5xx reads it
+again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
+page…`, then says `We could not load this booking page.` with **Try again**. A link
+the server refuses (no such page, or not an id) says `This booking page is
+unavailable.` at once, without Try again; a rate limit offers Try again without
+retrying by itself. The private receipt reads the same way. A day's times read
+the same way while showing `Checking calendars…`, except a 503 (a host's
+calendar needs reconnecting or is behind on sync), then say `Availability could
+not be loaded. Please retry or contact the host.` with **Try again** where the
+times go. Try again reads that day again and leaves the keyboard on Refresh; a
+503 or a refused read says so at once.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
@@ -498,8 +684,27 @@ The website can frame the booking page and receipt without duplicate Macro
 branding. A completed booking notifies the same-origin parent page; other sites
 cannot frame these routes.
 Uncertain calendar writes retain the booking and show its private receipt while automatic recovery runs.
-After a network response cannot be verified, `Check booking status` retries the original request;
-do not create a replacement booking. Receipt pages poll while the calendar update is pending. The private
+When a booking gets no answer (the connection dropped, or the server failed), the details step
+shows `Finishing your booking` and resends the original request by itself (after 1, 2, 4, 8, 15
+and 15 seconds); after four unanswered resends it says `Still finishing your booking`, and after
+six it stops and offers `Try again`, which resends the same request. Each resend that reaches the
+server before a booking exists spends the link's public booking budget, hence the cap. A refusal
+of an automatic resend also stops there with the request held, since the first send may still be
+reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
+pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. A receipt
+read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
+and a receipt that still can't be read offers `Try again`. A link the server refuses outright (404,
+403, 401, 410, or 400 for an id that is not one) says the booking link isn't valid, without
+`Try again`. A cancel or reschedule from the receipt
+that gets no answer is not a refusal: the server finishes it anyway, so the receipt reads the booking
+back and shows `Cancelling your booking` or `Moving your booking`, reading every 2 seconds until the
+booking shows the change made, and says the change failed only when a read at least 10 seconds after
+the lost answer still shows the booking unchanged (the server checks the booking, and for a move the
+new time, before it writes anything). The `scheduling.receipt.unanswered_change` span covers that
+wait, with `scheduling.change.kind` and `scheduling.change.outcome` (`applied`, `not-applied`,
+`superseded` or `left`). Any other `processing` booking reads `Updating your booking`: a
+booking is `processing` while it is made, moved or cancelled. A cancelled receipt drops the line
+about keeping the private link. The private
 `/app/booking/:id#token` receipt supports cancellation and rescheduling; preserve
 that private link. Rescheduling defaults to the browser's time zone; `Your time
 zone` controls both the selected calendar date and the displayed times. Changing
@@ -521,8 +726,10 @@ failing`, under the `scheduling.busy_time` span, carry `calendar_id`,
 The standalone Calendar view has a left navigation sidebar. The `New` menu
 above the mini calendar offers `Event`, feature-gated `Call`, and `Booking link`.
 An icon-only shortcut in the `Upcoming events` header opens the
-availability dialog. Start/end time selectors and a weekend switch sit above
-copy ranges that wrap on narrow screens. The dialog checks all ranges using one
+availability dialog. Start/end times reuse the event composer's time selectors:
+editable clock options on desktop and inline clock wheels on phone. The weekend
+switch sits above copy ranges that wrap on narrow screens. The dialog checks
+all ranges using one
 calendar-occurrence query; ranges without free time are disabled, show an X
 instead of the copy icon, and retain a reason tooltip that can receive keyboard
 focus.
@@ -531,21 +738,25 @@ not enter the copied text. The option keeps its width while a left spinner and
 `Copying…` crossfade to `Copied` with a green check icon; the button keeps its
 neutral styling. Reduced-motion preferences skip the crossfade and spin.
 The main `Upcoming events` list and the `Calendars` section follow. Connected accounts
-start expanded, with trailing disclosure buttons and animated collapse. Calendar
-rows align with their account controls and use 16px visibility checkboxes before
-the swatch and label. Account and individual-calendar visibility remain separate;
-a single connected calendar is still listed. `Team out of office`
-is feature-gated and lists teammates with 24px avatars; its header has the same
-14px checkbox before the title, which shows or hides the grid overlay and is saved
-with the calendar visibility preferences. The teammate rows have no checkboxes and
-stay listed while the overlay is hidden. Clicking a teammate's row navigates to that
-date, opens read-only event details, and marks the row active. With the overlay shown,
-the details wait for the event's chip and open on it, scrolled into view, the way a
-search result or notification opens; if the chip has not rendered after two seconds
-they open beside the row instead. With the overlay hidden they open beside the row.
-A card opened beside a row stays there when the event's chip mounts later. The left-aligned
+start expanded, with trailing disclosure buttons and animated collapse. Their
+calendar rows nest beneath them using the shared sidebar branch and rail, with
+visibility checkboxes before the swatch and label. Account and individual-calendar
+visibility remain separate; a single connected calendar is still listed.
+`Team out of office` is a feature-gated main row inside Calendars, not a separate
+section. It starts collapsed, with member-calendar visibility controls nested
+beneath it. Its parent checkbox toggles the chosen overlays without resetting member
+choices. At most five chosen members appear inline, prioritizing the selected event's
+member. Configure reuses the assignee people picker, with full-width search,
+selected-first ordering when opened, stable row positions while toggling, and the
+same keyboard and phone-sheet behavior. Choices persist per viewer/team; a new
+team defaults to five alphabetical teammates, or all for a smaller team. Folding
+does not change visibility. Account, Calendars, and team disclosures persist per
+user. With no chosen teammates, only the Team row and Configure remain; upcoming
+content appears only for a nonempty selection. Hiding a member closes its selected
+grid card without clearing saved pin intent.
+The left-aligned
 `Settings` control with a gear icon fills the sidebar footer; booking management
-lives in the `Booking links` dropdown rather than a separate footer shortcut.
+lives in the sidebar's `Booking links` section.
 On a tablet the footer adds `--mobile-content-inset-bottom` to its padding, so
 `Settings` sits above the floating dock instead of under it.
 An account checkbox toggles its calendars together in one update. The checkbox
@@ -564,17 +775,42 @@ opens the same shell `NavigationSheet` used by Email, with Calendar in the fixed
 header and Agenda, Day, 3 days, Week, and Month below; Agenda is text-only, not a
 second hamburger. A choice closes the drawer. Calendars are grouped by account, with
 standard visibility checkboxes beside color swatches; hold a calendar for its color and **Show only this
-calendar**. Booking links lists enabled links, copy actions, New, Copy availability,
-and Manage booking links. Mini-month, New event, upcoming events, routines,
+calendar**. With `enable-calendar-tasks`, `Tasks` (the same rows as the desktop
+section) follows the views, above Calendars. Booking links lists enabled links, copy
+actions, New, Copy availability, and Manage booking links. Mini-month, New event, upcoming events, routines,
 tutorials, and connection promotions remain desktop-only sidebar content.
 Settings stays in a fixed rounded group below the scrolling drawer list. Both
 scroll edges use the shared fades. Settings opens `/app/calendar/settings`, with
 Back and title islands and Display, Accounts, Availability, and Preferences groups.
-It reuses the existing preference stores and mutations; desktop settings remain
-unchanged. Busy calendars is a page within Settings and Back returns to the main
-Settings page. Back from Settings returns to the previous Calendar period. Its
+It reuses the existing preference stores and mutations. Week start, time format,
+and teammate-sharing choices expand inline below their field, not in popovers
+or separate sheets. Availability times use the same inline clock wheels as the
+new-event drawer. Busy calendars remains a page within Settings; Back returns to
+the main Settings page. Back from Settings returns to the previous Calendar period. Its
 native `view-calendar-settings` route also supports direct links without treating
 settings as a calendar period. On desktop, inline previews retain their host's chrome.
+
+With `enable-calendar-time-zone-setting` enabled (on in dev), **Settings →
+Calendar** has a **Time zone** section after the connected calendars: **Your
+time zone** (the shared `TimezoneSelect` on desktop, a `PickerSheet` zone list on
+touch) and the switch **Ask when this device is in another time zone**. The
+calendar view's phone Settings page has the same two rows in a **Time zone**
+group after Display. The value is the server's answer (`GET /time-zone` on the
+calendar service): the zone the person picked, else their primary calendar's.
+It is Macro's own and never changes a Google or Outlook calendar's zone. While
+the server knows no zone at all, the app stores the device's zone once without
+asking. Otherwise, while the device's zone (`Intl` `resolvedOptions().timeZone`,
+compared by IANA name, never by offset) differs and the switch is on, a
+persistent prompt (`CalendarTimeZonePrompt`, globe icon) offers **Use
+<place> time** or **Not now**; Not now hides it on that device until its zone
+changes. The grid keeps the device's zone. A new event's composer starts in the
+person's zone: a slot picked on the grid keeps its moment and its clock times
+are rewritten in that zone, and the zone control names the place beside the
+abbreviation (`New York (EST)`) whenever it is not the device's zone. New
+routine schedules and routine drafts default to the same zone. With the flag
+off nothing here shows and every default stays the device's. To see the
+prompt, emulate another device zone (CDP `Emulation.setTimezoneOverride`) in
+your own browser context and reload.
 
 With `enable-calendar-team-sharing` enabled, **Settings → Calendar** also has
 **Team sharing**: one `Share with teammates` row whose select offers
@@ -586,7 +822,13 @@ after a change, including when the server's `team_sharing_changed` push arrives.
 These are Macro read permissions. They do not change Google Calendar ACLs,
 invite teammates to meetings, or let teammates edit, RSVP, or manage reminders.
 The sharing choice covers every currently authorized calendar synced to Macro.
-Private/confidential events only expose generic time blocks.
+Private/confidential events only expose generic time blocks. `Busy blocks`
+gives teammates busy time (team availability: the agent tool and the phone
+composer's People busy marks) and untitled blocks in `Team out of office`.
+`Event details` adds out-of-office titles there and non-private event details
+through `GET /calendar-events/team` (the SDK's `calendar.teamPage`), which no
+screen reads. `Nothing` leaves the user out of all of them. The option
+descriptions say this; keep them true when a level's reach changes.
 
 Which calendars count toward the user's availability is the **Busy** switch on
 each Connected calendars row (above); the team settings have no list of their
@@ -604,21 +846,23 @@ complete availability coverage. Hidden, disconnected, stale, or incomplete
 calendars are reported as unknown, never free. Busy blocks contain no event
 titles or private event metadata.
 
-The in-view desktop Calendar header uses one responsive top bar. The viewed
-month and year stay on the left in a heading that scales from 16px in narrow
-splits to a maximum of 24px, with a compact `New` menu at the right end of the controls.
-In a pane 1040px or wider a `Search events` field sits after the period
-controls; narrower, it collapses to an outlined `Search events` icon button. All
-desktop controls are 32px tall and use the shared button surface: Today and the
-previous/next arrows share a navigation group, the period selector has its own
-view group, and Booking links and New have separate outlined buttons. Adjacent
-controls and groups have a uniform 8px gap, with matching text-button padding.
-In a header 600px or narrower New shows only its icon, as in other headers; when
-the controls still don't fit their row, Today shows its icon, and then Search
-wraps onto its own row below the other controls; in a still narrower pane the
-other controls wrap too, so no control leaves the pane. Collapsed Search never
-sits on another control; opened on its own row, it leaves the controls above it
-in view.
+The desktop Calendar header uses one navigation-first row with existing 32px
+controls. Previous/next and Today precede the month title on the left; view tabs
+and New stay on the right. The hidden sidebar's toggle leads the same row.
+The header measures its own controls in both the full calendar and Home preview,
+restoring labels whenever they fit. It collapses Search to its expanding icon,
+view tabs to a menu, and New to + before shortening the month title, then
+tightens the spacing between controls before dropping the year. Today keeps its
+label until the narrowest fallback, where it shows the date number. These
+decisions follow content fit, not fixed pane breakpoints, so a label a pane drops
+stays dropped in every narrower pane.
+The title keeps the width of the year's longest month at each length, so paging
+between months never changes which labels fit or moves the grid. When even the
+shortest labels don't fit, the view menu, New and Search wrap to a second row
+that ends at the right edge. The loading header collapses the same labels,
+Search included, so it shows the same title and rows.
+Booking links remain in the sidebar. Search adds no lane while its feature flag
+is off. When its inline field fits, Search stays expanded in the same row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
 The field slides out with a short width transition and focuses immediately.
 The results popup stays hidden, letting clicks through to the controls under
@@ -644,9 +888,9 @@ search. Typing keeps focus in the input as async rows arrive, and ArrowDown move
 into the checkbox rows. Desktop/phone coverage uses the production filters and
 query/lookup state over stand-in services in
 `src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
-mark the filter button, not Exact mode. Search opens a calendar-search hint
-until at least three characters are entered; searches show skeleton rows while
-loading. Empty results show an illustrated empty state. Result titles show a calendar-color
+mark the filter button, not Exact mode. The calendar search page shows a
+hint while its field is empty; both it and the header search search from the
+first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
 swatch when the event is loaded in the visible range, falling back to the
 default calendar color otherwise. A result shows its location after the
 date/time when available. Each result offers at most one rounded Join action:
@@ -660,18 +904,14 @@ occurrence details before showing Join. Selecting a result preserves the search
 text. Availability lives in the desktop sidebar's Upcoming events header and
 in the mobile header.
 
-Desktop date navigation, Day/Week/Month/Agenda tabs, and search occupy the first
-header row. The collapsed sidebar control lives inside that row at the same 32px
-height and inset, rather than beside the whole two-row header. The scale-sized month
-title sits below them, beside Booking links and New.
+Desktop navigation, title, view selection, and New occupy one row. The sidebar
+toggle leads it when hidden, and Booking links live below the sidebar mini calendar.
 The month title opens a 296px picker with 36px month/year choices and the shared
 selected fill. Y focuses Go to date, and Escape restores the title's focus.
-The desktop search field stays visible without taking focus when the view opens.
-Below 760px of calendar-pane width, the view tabs become the existing dropdown
-and search expands over the first row. The title and New remain available below
-it. Resizing preserves the mounted search field and query. Today keeps its label
-while room allows, then becomes an icon. The loading skeleton uses the same
-two-row desktop geometry.
+The same pane-width collapse order applies to inline previews and the workspace.
+When search is enabled, resizing retains its mounted field and query. With search
+disabled, no placeholder lane takes space. The loading skeleton matches this
+single-row desktop geometry.
 Touch devices use separate shell menu, month selector, Today, and Search islands.
 Search opens `/app/calendar/search` as a full page, with Back and an initially
 focused, full-width search field below its header island and safe area, padded
@@ -684,9 +924,8 @@ fall back to the preferred Calendar view; desktop links return to Calendar,
 whose header retains its popover search. The right island has no separate
 create or call buttons.
 The desktop sidebar has no search of its own; event search is the header's
-`Search events`. Its mini calendar shows one calendar-colored dot per event up
-to three, then a short multicolor bar. Markers use visible, non-cancelled
-occurrences across the displayed six-week grid, with exclusive event ends.
+`Search events`. Its mini calendar has no event dots or occurrence reads;
+today, selection, and the visible range remain marked on desktop and phone.
 Its mini calendar browses months independently of the main grid:
 month arrows, the month picker, and keyboard focus changes do not move the main
 calendar. Selecting a day navigates the main calendar without closing the narrow
@@ -712,12 +951,15 @@ stays local until `Start call` creates the Quick Call, connects the creator, and
 rings selected teammates. Microphone and camera are not shared before starting.
 If invitations fail after connecting, `Retry invites` sends them again without
 creating another call. Shared-link join screens do not show the teammate picker.
-Incoming invitations appear in a bottom-left notification with the call name,
-caller initials/name, and `Decline` and `Join` buttons. This stays visible across
-app pages, including call setup, hidden sidebars, narrow splits, and mobile (above
-the bottom dock). The card uses the app's menu surface, with semantic success
-color for `Join` and danger color for `Decline`. A top bar and seconds counter
-show the time remaining before the 30-second dismissal deadline.
+On desktop, incoming invitations appear in the incoming call stack at the top of
+the window (the same stack as ringing channel calls; see
+[Calls](calls.md#incoming-call-banners)) with the caller's profile picture and
+name, `Calling you`, and `Decline` and `Join` buttons, and a bar along the
+card's top edge showing the time remaining before the 30-second dismissal
+deadline. On touch devices they appear in a card at the bottom left with the
+meeting name, the caller, a seconds counter and the same buttons. Both stay
+visible across app pages, including call setup, hidden sidebars and narrow
+splits.
 `Join` opens call setup; `Decline` stops ringing across the
 recipient's tabs. Unanswered invitations disappear and stop ringing after 30 seconds.
 Declining or timing out does not remove an invited live call from Channels `Live`.
@@ -732,8 +974,23 @@ section listing each connected account with a per-account `Enable` (grant calend
 `Reconnect` (expired Google authorization, with or without calendar access, as
 the calendar view says), or `Turn off` action, plus
 `Connect another account` to connect a new Google account
-(email + calendar; the item and the `Connect email` dialog both say the email
-and calendar connect together). A Google consent that leaves the email
+(email + calendar; the item and the account chooser both say the email
+and calendar connect together). Calendar's entry points (this item, the setup
+banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
+sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
+card and an agent's event draft) title the chooser `Connect calendar` when
+they open it. Booking links, an invitation card's `Connect calendar` (shown
+when the viewer has no calendar) and an agent draft's (shown when its
+requested calendar's account is gone) open it only to connect a new account,
+and go straight to the consent of the viewer's own inbox without working
+calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
+when its requested calendar's inbox lost access) goes straight to that inbox's
+consent. A draft whose viewer has no calendar to write to, no inbox holding
+the requested calendar and no inbox still discovering its first calendars
+reads `Connect a calendar to create this event.` beside `Connect calendar`
+rather than asking them to wait for a sync. Every other
+entry point, the universal composer's Connect Google included, titles it
+`Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
 with a persistent `Email access required` prompt whose `Try again` reopens
 `Connect email` asking for the same permissions. The auth service also tries
@@ -790,13 +1047,13 @@ send `macroCall` on the update route, which writes the join link and removes the
 Google Meet in one update. An event already holding a Macro call keeps it, and an
 Outlook event's Teams meeting cannot be removed this way.
 
-Drag the Upcoming events, Calendars, or Team out of office heading to reorder
-sidebar sections locally. Their order survives reloads per account; the mini
-calendar and footer controls stay fixed. Nested calendar accounts remain grouped.
-The sidebar's `Calendars` section folds each connected account into a collapsible
-group: a caret plus the account address header with a checkbox that shows or hides all of
-that account's calendars at once, and the account's calendars listed beneath it (color dot,
-name, per-calendar checkbox). Accounts start expanded.
+Drag the Upcoming events or Calendars heading to reorder sidebar sections
+locally. Their order survives reloads per account; the mini calendar and footer
+controls stay fixed. The Team out of office row remains inside Calendars.
+Connected accounts use a trailing caret plus an account-address checkbox that
+toggles all calendars together. Their children use the shared nested branch,
+with a color dot, name, and individual checkbox. Accounts start expanded;
+account and team disclosure choices survive reloads.
 Subscription calendars (Google holidays and birthdays, calendars added by URL, Outlook
 web subscriptions) carry a small RSS icon named `Subscription calendar` after their name:
 here, in Settings → Calendar, and on the phone navigation drawer's calendar rows and
@@ -807,9 +1064,17 @@ touch has no hover, so its calendar rows show the same warning icon with
 `Sync failed: <provider error>` written under the name (the row grows to fit). The
 account keeps syncing its other calendars and the badge clears on its own once that
 calendar syncs again.
+A calendar's color dot is its own button beside the checkbox and opens the same
+color picker as Settings → Calendar (`Color for <name> (<address>)`); the checkbox
+and the name still show or hide the calendar. The choice recolors the calendar's
+events on the grid, in Month, Agenda and Upcoming, in event details and search, in
+the event composer's calendar swatch and the agent's draft preview, all read through
+`useCalendarSources`.
 The phone navigation drawer uses plain account captions and calendar rows rather
-than the old header-gear settings sheet. Visibility and color still write the same
-browser-local calendar preferences. The separate Settings page contains display
+than the old header-gear settings sheet. Visibility still writes the same
+browser-local calendar preferences. A long press on a calendar row opens its
+options, whose Color row is the same picker and saves the same account color as
+the sidebar's dot (Reset is offered once the account holds a color for it). The separate Settings page contains display
 preferences, account consent actions, availability hours and busy calendars, next
 meeting countdown, and flag-gated team sharing. The Settings page places its cards
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
@@ -819,8 +1084,14 @@ connection actions and the Busy calendars drill-in.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and
-does not start a new event; the next press creates one. Clicking another event
-switches the open details.
+does not start a new event; the next press creates one. The same holds for an
+open menu or popover beside the grid (Booking links, New, the month picker,
+the view switcher, settings, search), and for Add guests or Forward invitation
+open inside event details: that press closes the editor, the next closes the
+details. With a picker open in the event composer (date, start or end time,
+time zone, guests), it closes only the picker and leaves the draft's dates
+alone. Clicking another
+event switches the open details.
 Desktop event details stay inside the visible calendar grid, including Home
 previews and narrow splits. They overlap wide Day-view events when needed and
 shrink to fit the pane; long details scroll while the RSVP row stays visible.
@@ -841,9 +1112,20 @@ tall and a short window (`?guests=add` or `?guests=forward`, with
 `?contacts=late` delivering the picker's contacts on
 `window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
 checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. CI runs it (`just test-calendar-details-browser`
+wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
+event, and a click on empty time with either editor open closes only the editor, the next only
+the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
+
+The same command runs the desktop header's case (`browser-test/header/`, its own
+Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
+sidebar open or closed, the whole month and year sit on one row; paging through a
+year at narrow pane widths never changes the header's rows or height or moves the
+grid; the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either; a narrower pane never
+shows a label or longer title that a wider one dropped; and an open Search in a
+one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,
@@ -1080,32 +1362,31 @@ by email`, `Edit event`, `Delete event`, `Close event details`) and in the guest
 name as a tooltip on hover, as does the close button of the recurring RSVP dialog. Touch
 devices show no tooltips; the phone drawer's buttons keep the same accessible names.
 
-With the `enable-calendar-team-ooo` flag on, teammates' Google Calendar out-of-office events
-overlay the grid as read-only chips titled `<name>: <event title>`. The sidebar's
-`Team out of office` section (shown only when the user belongs to a team with other members)
-is a collapsible list of the next 90 days of teammate absences. The checkbox in its header
-shows or hides the overlay (the list itself always shows); clicking a row navigates the grid
-to that date. The list shows ten rows and a `+N more` button that expands it to every row,
-scrolling inside a bounded height, with `Show less` to collapse it again. The choice survives
-the poll and count changes; when ten or fewer rows remain, the button hides. Reopening the
-narrow-pane overlay sidebar starts collapsed, as its section toggles do. Coverage depends on
-each teammate having connected their own calendar and using Google's out-of-office event type.
+With the `enable-calendar-team-ooo` flag on, teammates' Google Calendar out-of-office
+events overlay the grid as read-only chips titled `<name>: <event title>`.
+`Team out of office` appears as a collapsed-by-default main row inside Calendars
+when the team has other members. Expand it for up to five chosen member rows and
+Configure for the full searchable people picker. The parent checkbox toggles chosen
+overlays; disclosures and viewer/team member choices persist separately. With
+chosen members, the group shows their next 90 days of absences, ten rows plus
+More/Show less and date-navigation actions. No upcoming area appears for zero choices.
+Coverage depends on each teammate connecting their calendar and
+using Google's out-of-office event type.
 
-The grid's pages and the list read the overlay from shared fixed 91-day windows,
-each fetched once and refreshed by one 30-second poll while the tab is focused, so
-an open calendar typically makes two out-of-office requests per poll. Routine sync
-notifications that explicitly exclude OOO changes refresh this list
-in the background without returning to its skeleton. OOO changes, sharing changes,
-and notifications without that guarantee still clear cached rows and close open
-OOO details immediately before refetching.
+Grid pages share fixed 91-day windows, each fetched once and refreshed by one
+30-second poll while focused. Member visibility filters those cached windows
+without another fetch. Routine sync notifications that explicitly exclude OOO
+changes refresh in the background without returning to the skeleton. OOO changes,
+sharing changes, and notifications without that guarantee clear cached rows and
+close open OOO details immediately before refetching.
 A failed ordinary refresh keeps each window's last loaded absences and selected
 details visible until the existing 60-second privacy lease expires, while reporting
 the error. Uncached windows and placeholder data never borrow absences from another
 account or range; identity failures and explicit permission-change invalidation
 still clear affected selections.
 
-To mention an event, press `Copy event` in its details and paste, or type `@` and at least
-three characters of its title in a composer that offers event mentions (message, comment and
+To mention an event, press `Copy event` in its details and paste, or type `@` and part of
+its title, from the first character, in a composer that offers event mentions (message, comment and
 document composers; spreadsheet and database cells and typed reference fields do not): where calendar search is on
 (`enable-calendar-search-ui`), the menu lists matches under `Calendar events` (all of them in
 one list on phones), one row per event with when it starts, and picking one inserts the same
@@ -1256,6 +1537,13 @@ booking link** in the dialog footer or Edit in either row menu. Closing details
 restores focus to the row; editing opens the unchanged five-step flow, including
 Review. Viewing details does not save changes or fetch another copy of the profile.
 Narrow panes wrap properties below the link text.
+An open Bookings list reads its bookings again whenever the host's calendar
+refreshes (`refresh_calendar` `synced`, which a guest's booking, move or cancel
+sends, since each writes the host's event) and when the connection websocket
+reconnects. While a booking is still `processing` it reads them every 2 seconds
+for half a minute, then once a minute: the calendar hears of the change before
+the booking's status is saved. A failed refresh keeps the bookings on screen
+without an error; the error shows only when there are none to show.
 Booking date filters remain below the topbar. Tab content aligns with the left
 content gutter instead of using automatic horizontal margins. The selected tab and
 owner survive reload through route search state (`tab` and `owner` in the

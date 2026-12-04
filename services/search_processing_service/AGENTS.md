@@ -99,13 +99,21 @@ OpenSearch, and exposes backfill HTTP routes for each.
   replica: a version promises every change committed before the grant. A
   write the index refuses is `refused_stale`, not a failure. The fence relies
   on `gc_deletes` 15m on the emails index; an email index created another way
-  needs it too.
+  needs it too. A one-thread reindex pages newest first by each message's
+  date and id (`get_parsed_search_messages_page_by_thread_id`), never by
+  offset: a message deleted or moved between two pages shifts every later
+  row, and an offset page then skips one. A later attempt of the same event
+  goes on after the last page written in full (`ThreadResume`, one per
+  event); a new event, a replay and a queue batch start from the newest
+  message, since a new change can concern pages already passed.
 - A channel message also writes its web links (`parsers::message_links`):
   every `<m-link>` URL, which its text replaces with the label, and every
   `http(s)://` or `www.` URL in its text and pastes, each once, up to its
   query, without a fragment that is not an app route (`#/board`), and at
   most 2 KB (the `pattern` analyzer would fail the
-  document on a token over Lucene's term limit). A message
+  document on a token over Lucene's term limit). A URL ends at fullwidth
+  punctuation; keep it so, since the index holds `_` as U+FF3F and a snippet
+  turns every U+FF3F back into `_`. A message
   indexed before the `links` mapping gains them only when it is reindexed
   (`POST /internal/backfill/channels`) or edited.
 - A thread reindex deletes, and a message upsert skips, every message its

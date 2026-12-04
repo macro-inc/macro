@@ -27,6 +27,9 @@ const STUBS: Record<string, string> = {
   [source('lib/core/component/UserIcon.tsx')]: stub('user-icon.tsx'),
   [source('lib/analytics/posthog.tsx')]: stub('posthog.tsx'),
   [source('components/view-shell/index.ts')]: stub('view-shell.tsx'),
+  [source('components/view-shell/ViewCreateButton.tsx')]: stub(
+    'view-create-button.tsx'
+  ),
   [source('features/calendar/components/CalendarPagerContext.tsx')]: stub(
     'calendar-contexts.ts'
   ),
@@ -41,7 +44,8 @@ const STUBS: Record<string, string> = {
   ),
 };
 
-// Sidebar sections these pages never mount: each export renders nothing.
+// Sidebar sections these pages never mount: each listed export renders
+// nothing, and the module's other exports are inert placeholders.
 const EMPTY_COMPONENTS: Record<string, string[]> = {
   // The composer's rich description editor and its people search.
   [source(
@@ -56,14 +60,8 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
     'CalendarSettingsDropdown',
   ],
-  [source('features/calendar/components/SourceControls.tsx')]: [
-    'SourceControls',
-  ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
-  ],
-  [source('features/scheduling/calendar-actions.tsx')]: [
-    'CalendarSchedulingActions',
   ],
   [source('features/video-tutorials/index.ts')]: ['TutorialSidebarItem'],
   [source('features/calendar-view/calendar-call-sidebar.tsx')]: [
@@ -73,9 +71,6 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
     'CalendarCreateBookingLinkItem',
     'CalendarCreateCallItem',
     'CalendarCreateEventItem',
-  ],
-  [source('features/calendar-view/components/CalendarCreateMenu.tsx')]: [
-    'CalendarCreateMenu',
   ],
   [source('features/calendar-view/components/CalendarSearch.tsx')]: [
     'CalendarSearch',
@@ -114,6 +109,9 @@ export default defineConfig({
       'composer.html',
       'grid.html',
       'tool-preview.html',
+      'colors.html',
+      'menus.html',
+      'booking-links.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

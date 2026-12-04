@@ -76,19 +76,43 @@ fn tagged(mut response: Response, route: Route, mailbox: Option<String>) -> Resp
     response
 }
 
+/// How long a fault keeps a request's answer back.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Wait {
+    delay: Option<Duration>,
+    /// The releases made before the answer was held, when it is.
+    held_after: Option<u64>,
+}
+
+impl Wait {
+    fn is_some(self) -> bool {
+        self.delay.is_some() || self.held_after.is_some()
+    }
+
+    async fn run(self, emulator: &GmailEmulator) {
+        if let Some(delay) = self.delay {
+            tokio::time::sleep(delay).await;
+        }
+        if let Some(released) = self.held_after {
+            emulator.wait_for_release(released).await;
+        }
+    }
+}
+
 /// Applies the first matching fault: its error, and how long to wait.
 pub(crate) fn fault(
     state: &mut State,
     mailbox: Option<&str>,
     route: Route,
-) -> (Option<ApiError>, Option<Duration>) {
+) -> (Option<ApiError>, Wait) {
     let Some(fault) = state.take_fault(mailbox, route) else {
-        return (None, None);
+        return (None, Wait::default());
     };
-    (
-        State::fault_error(&fault),
-        fault.delay_ms.map(Duration::from_millis),
-    )
+    let wait = Wait {
+        delay: fault.delay_ms.map(Duration::from_millis),
+        held_after: fault.held.then_some(state.answers_released),
+    };
+    (State::fault_error(&fault), wait)
 }
 
 /// Serves one mailbox request: resolves the access token to its mailbox,
@@ -105,21 +129,21 @@ pub(crate) async fn mailbox_request<T: IntoResponse>(
         return tagged(ApiError::unauthenticated().into_response(), route, None);
     };
 
-    let (mailbox, delay, result) = emulator.with_state(|state| {
+    let (mailbox, wait, result) = emulator.with_state(|state| {
         let Some(email) = state
             .token_owner(token)
             .map(|(mailbox, _)| mailbox.email.clone())
         else {
-            return (None, None, Err(ApiError::unauthenticated()));
+            return (None, Wait::default(), Err(ApiError::unauthenticated()));
         };
         if user_id.is_some_and(|user| user != "me" && !user.eq_ignore_ascii_case(&email)) {
             let denied = ApiError::permission_denied(&format!("Delegation denied for {email}"));
-            return (Some(email), None, Err(denied));
+            return (Some(email), Wait::default(), Err(denied));
         }
 
-        let (error, delay) = fault(state, Some(&email), route);
+        let (error, wait) = fault(state, Some(&email), route);
         if let Some(error) = error {
-            return (Some(email), delay, Err(error));
+            return (Some(email), wait, Err(error));
         }
 
         let now_ms = state.now_ms();
@@ -131,16 +155,14 @@ pub(crate) async fn mailbox_request<T: IntoResponse>(
                 "User-rate limit exceeded.  Retry later.",
                 Some(retry_after_seconds),
             );
-            return (Some(email), delay, Err(limited));
+            return (Some(email), wait, Err(limited));
         }
 
         let result = handler(state, &email);
-        (Some(email), delay, result)
+        (Some(email), wait, result)
     });
 
-    if let Some(delay) = delay {
-        tokio::time::sleep(delay).await;
-    }
+    wait.run(emulator).await;
     let response = match result {
         Ok(body) => body.into_response(),
         Err(error) => error.into_response(),
@@ -159,25 +181,23 @@ pub(crate) async fn open_request(
     route: Route,
     handler: impl FnOnce(&mut State) -> (Option<String>, Response),
 ) -> Response {
-    let (mailbox, delay, response) = emulator.with_state(|state| {
-        let (error, delay) = fault(state, None, route);
+    let (mailbox, wait, response) = emulator.with_state(|state| {
+        let (error, wait) = fault(state, None, route);
         if let Some(error) = error {
-            return (None, delay, error.into_response());
+            return (None, wait, error.into_response());
         }
         let (mailbox, response) = handler(state);
-        if delay.is_some() || mailbox.is_none() {
-            return (mailbox, delay, response);
+        if wait.is_some() || mailbox.is_none() {
+            return (mailbox, wait, response);
         }
-        let (error, delay) = fault(state, mailbox.as_deref(), route);
+        let (error, wait) = fault(state, mailbox.as_deref(), route);
         match error {
-            Some(error) => (mailbox, delay, error.into_response()),
-            None => (mailbox, delay, response),
+            Some(error) => (mailbox, wait, error.into_response()),
+            None => (mailbox, wait, response),
         }
     });
 
-    if let Some(delay) = delay {
-        tokio::time::sleep(delay).await;
-    }
+    wait.run(emulator).await;
     tagged(response, route, mailbox)
 }
 

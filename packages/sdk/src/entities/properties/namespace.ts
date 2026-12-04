@@ -12,7 +12,7 @@ import type {
 } from '../../../generated/properties/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
-import type { PropertiedEntity, PropertyOptionDelta } from '../entity';
+import type { Propertied, PropertyOptionDelta } from '../entity';
 import { PropertyDefinition } from './property-definition';
 import { PropertyOption } from './property-option';
 
@@ -32,8 +32,8 @@ export { PropertyDefinition, PropertyOption };
 
 /**
  * Property definitions and tag sets. Entity-level reads and writes live on
- * the entity handles ({@link PropertiedEntity.properties}, `setProperty`,
- * `deleteProperty`).
+ * the entity handles, initiatives included ({@link Propertied.properties},
+ * `setProperty`, `deleteProperty`).
  *
  * @routing Use when the request is about an item's custom properties or tags themselves, such as defining a property, creating or editing a tag, or bulk-setting options; not creating or updating a task, deal, event or row, whose own methods set their fields.
  */
@@ -111,7 +111,7 @@ export class PropertiesNamespace {
    * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
    */
   async updateEntityPropertyOptions(
-    entities: PropertiedEntity<unknown>[],
+    entities: Propertied[],
     change: PropertyOptionDelta,
   ): Promise<BulkEntityOptionUpdateResult[]> {
     const response = unwrap(
@@ -139,7 +139,7 @@ export class PropertiesNamespace {
    * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
    */
   async addEntityPropertyOption(opts: {
-    entity: PropertiedEntity<unknown>;
+    entity: Propertied;
     property: PropertyDefinition;
     option: PropertyOption;
   }): Promise<void> {
@@ -162,7 +162,7 @@ export class PropertiesNamespace {
    * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
    */
   async removeEntityPropertyOption(opts: {
-    entity: PropertiedEntity<unknown>;
+    entity: Propertied;
     property: PropertyDefinition;
     option: PropertyOption;
   }): Promise<void> {

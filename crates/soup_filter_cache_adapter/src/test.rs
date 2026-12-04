@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 
+mod feed_insert_scope;
 mod file_type;
 #[cfg(not(target_arch = "wasm32"))]
 mod schema_cost;

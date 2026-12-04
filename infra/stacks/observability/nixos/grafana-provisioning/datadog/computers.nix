@@ -39,27 +39,6 @@ in
   source = "monitors/computers.ts";
   interval = "1m";
   monitors = [
-    (computer "computer-billing-removal-abandoned-prod"
-      "[PROD] Computers: billing item removal abandoned for {{computer_id.name}}"
-      "authentication-service"
-      "computer billing item removal abandoned"
-      "1h"
-      3600
-    )
-    (computer "computer-purchase-refund-abandoned-prod"
-      "[PROD] Computers: purchase refund abandoned for {{computer_id.name}}"
-      "authentication-service"
-      "computer purchase refund abandoned"
-      "1h"
-      3600
-    )
-    (computer "computer-purchase-refund-unmatched-prod"
-      "[PROD] Computers: no purchase found to refund for {{computer_id.name}}"
-      "authentication-service"
-      "computer purchase refund found no paid purchase"
-      "1h"
-      3600
-    )
     (computer "computer-needs-operator-prod" "[PROD] Computers: {{computer_id.name}} needs an operator"
       "agent-harness-service"
       "computer needs an operator"
@@ -70,27 +49,6 @@ in
       "[PROD] Computers: agent not taken back for {{computer_id.name}}"
       "authentication-service"
       "agent invite undo abandoned"
-      "1h"
-      3600
-    )
-    (dev "computer-billing-removal-abandoned-dev"
-      "[DEV] Computers: billing item removal abandoned for {{computer_id.name}}"
-      "authentication-service"
-      "computer billing item removal abandoned"
-      "1h"
-      3600
-    )
-    (dev "computer-purchase-refund-abandoned-dev"
-      "[DEV] Computers: purchase refund abandoned for {{computer_id.name}}"
-      "authentication-service"
-      "computer purchase refund abandoned"
-      "1h"
-      3600
-    )
-    (dev "computer-purchase-refund-unmatched-dev"
-      "[DEV] Computers: no purchase found to refund for {{computer_id.name}}"
-      "authentication-service"
-      "computer purchase refund found no paid purchase"
       "1h"
       3600
     )

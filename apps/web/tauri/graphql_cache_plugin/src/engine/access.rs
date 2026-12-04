@@ -90,6 +90,7 @@ impl<T> EngineAccess<T> {
         // release. Idle work never waits for that wake, so it cannot spin on it.
         let turn = self.held(self.turn.try_lock().ok()?);
         let guard = AccessGuard {
+            _count: ReleaseCount(None),
             value: self.value.try_lock().ok()?,
             _turn: Some(turn),
             _lane: None,
@@ -108,6 +109,16 @@ impl<T> EngineAccess<T> {
             return None;
         }
         Some(guard)
+    }
+
+    /// Arms the idle task again while it holds the engine through
+    /// [`Self::try_idle`], unless a release since that call already started
+    /// the next one, and returns whether it did. Armed, the task can let the
+    /// engine go between two steps of its work: a command that takes it
+    /// meanwhile starts no other task, and the task sees that command in
+    /// [`Self::quiet_releases`] and waits for quiet again.
+    pub(super) fn keep_armed(&self) -> bool {
+        !self.quiet.armed.swap(true, Ordering::SeqCst)
     }
 
     /// Stops idle work for good, before the engine is closed.
@@ -135,6 +146,10 @@ impl<T> EngineAccess<T> {
         }
     }
 
+    fn release_count(&self) -> ReleaseCount<'_> {
+        ReleaseCount(Some(&self.quiet))
+    }
+
     pub(super) fn into_inner(self) -> T {
         self.value.into_inner()
     }
@@ -156,6 +171,7 @@ impl<T> EngineAccess<T> {
         let value = self.value.lock().await;
         cancelled.0 = None;
         AccessGuard {
+            _count: self.release_count(),
             value,
             _turn: Some(turn),
             _lane: None,
@@ -173,8 +189,12 @@ impl<T> EngineAccess<T> {
             return self.lock().await;
         }
         let wait = AcquisitionWait::new();
+        // Taken before the count, so a read dropped while it waits counts
+        // no release.
+        let value = wake_if_dropped(&self.available, self.value.lock()).await;
         AccessGuard {
-            value: wake_if_dropped(&self.available, self.value.lock()).await,
+            _count: self.release_count(),
+            value,
             _turn: None,
             _lane: None,
             _release: self.release_notice(),
@@ -248,6 +268,7 @@ impl<T> EngineAccess<T> {
                 gave_up.0 = None;
                 overtaken(false);
                 return AccessGuard {
+                    _count: self.release_count(),
                     value,
                     _turn: Some(self.held(turn)),
                     _lane: Some(lane),
@@ -322,6 +343,7 @@ impl<T> EngineAccess<T> {
                 // release wakes it.
                 if let Ok(value) = self.value.try_lock() {
                     let guard = AccessGuard {
+                        _count: self.release_count(),
                         value,
                         _turn: Some(self.held(turn)),
                         _lane: None,
@@ -423,9 +445,12 @@ impl Drop for AcquisitionWait {
     }
 }
 
-// Fields drop in declaration order: the engine, then the turn, then the
-// release notice, so a woken waiter finds both free.
+// Fields drop in declaration order: the release count, then the engine, then
+// the turn, then the release notice. Idle work that takes the engine the
+// moment it is free sees the release counted, and a woken waiter finds both
+// free.
 pub(super) struct AccessGuard<'a, T> {
+    _count: ReleaseCount<'a>,
     value: MutexGuard<'a, T>,
     _turn: Option<Turn<'a>>,
     /// A background command's place, kept until it finishes.
@@ -487,6 +512,7 @@ impl<'a, T> AccessGuard<'a, T> {
         access: &'a EngineAccess<T>,
     ) -> Result<HeldTurn<'a, T>, Self> {
         let AccessGuard {
+            _count,
             value,
             _turn: turn,
             _lane,
@@ -495,6 +521,7 @@ impl<'a, T> AccessGuard<'a, T> {
         } = self;
         let Some(turn) = turn else {
             return Err(AccessGuard {
+                _count,
                 value,
                 _turn: None,
                 _lane,
@@ -504,6 +531,7 @@ impl<'a, T> AccessGuard<'a, T> {
         };
         drop(value);
         Ok(HeldTurn {
+            _count,
             access,
             turn,
             _lane,
@@ -520,6 +548,7 @@ impl<'a, T> AccessGuard<'a, T> {
         access: &'a EngineAccess<T>,
     ) -> Result<SteppedAside<'a, T>, Self> {
         let AccessGuard {
+            _count,
             value,
             _turn,
             _lane,
@@ -528,6 +557,7 @@ impl<'a, T> AccessGuard<'a, T> {
         } = self;
         let Some(lane) = _lane else {
             return Err(AccessGuard {
+                _count,
                 value,
                 _turn,
                 _lane: None,
@@ -538,7 +568,7 @@ impl<'a, T> AccessGuard<'a, T> {
         // Counted before the release, so idle work never takes the engine
         // from a command that stepped aside.
         let waiting = BackgroundWaiting::new(access);
-        drop((value, _turn, _release, held));
+        drop((_count, value, _turn, _release, held));
         Ok(SteppedAside {
             access,
             lane,
@@ -580,6 +610,7 @@ impl<'a, T> SteppedAside<'a, T> {
 
 /// A command's turn, kept while reads use the engine.
 pub(super) struct HeldTurn<'a, T> {
+    _count: ReleaseCount<'a>,
     access: &'a EngineAccess<T>,
     turn: Turn<'a>,
     _lane: Option<MutexGuard<'a, ()>>,
@@ -591,6 +622,7 @@ impl<'a, T> HeldTurn<'a, T> {
     /// Takes the engine back, after the reads already waiting for it.
     pub(super) async fn resume(self) -> AccessGuard<'a, T> {
         let HeldTurn {
+            _count,
             access,
             turn,
             _lane,
@@ -598,6 +630,7 @@ impl<'a, T> HeldTurn<'a, T> {
             held,
         } = self;
         AccessGuard {
+            _count,
             value: access.value.lock().await,
             _turn: Some(turn),
             _lane,
@@ -646,6 +679,18 @@ async fn wake_if_dropped<G>(available: &Notify, lock: impl std::future::Future<O
     guard
 }
 
+/// Counts a release while the guard still holds the engine, so idle work
+/// that takes it next sees the release in [`EngineAccess::quiet_releases`].
+/// Absent on an idle task's own guard.
+struct ReleaseCount<'a>(Option<&'a Quiet>);
+impl Drop for ReleaseCount<'_> {
+    fn drop(&mut self) {
+        if let Some(quiet) = self.0 {
+            quiet.releases.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
 // Struct fields drop in declaration order: unlock before waking waiters.
 struct ReleaseNotice<'a> {
     available: &'a Notify,
@@ -675,15 +720,19 @@ struct Quiet {
     start: OnceLock<Box<StartIdle>>,
 }
 impl Quiet {
+    /// Starts an idle task when none is armed, with the release count then;
+    /// [`ReleaseCount`] counted this release before the engine was free.
     fn released(&self) {
-        let releases = self.releases.fetch_add(1, Ordering::SeqCst) + 1;
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
         if let Some(start) = self.start.get()
             && !self.armed.swap(true, Ordering::SeqCst)
         {
-            start(Arc::clone(&self.holds), releases);
+            start(
+                Arc::clone(&self.holds),
+                self.releases.load(Ordering::SeqCst),
+            );
         }
     }
 }
@@ -888,6 +937,93 @@ mod test {
                 2,
                 "nothing starts after close"
             );
+        });
+    }
+
+    /// Idle work that lets the engine go between two steps stays armed, so
+    /// a command in between starts no second task and shows in the release
+    /// count the task checks before its next step.
+    #[test]
+    fn idle_work_kept_armed_between_steps_starts_no_second_task() {
+        pollster::block_on(async {
+            let access = EngineAccess::new(0);
+            let starts = Arc::new(AtomicU64::new(0));
+            let counted = Arc::clone(&starts);
+            access.on_quiet(move |_, _| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            });
+            drop(access.lock().await);
+            let seen = access.quiet_releases();
+
+            let idle = access.try_idle().expect("quiet engine");
+            assert!(access.keep_armed(), "no release while idle work held it");
+            drop(idle);
+            drop(access.lock().await);
+            assert_eq!(starts.load(Ordering::SeqCst), 1, "no second task");
+            let idle = access.try_idle().expect("quiet engine");
+            assert_eq!(access.quiet_releases(), seen + 1, "the next step sees it");
+            assert!(access.keep_armed());
+            drop(idle);
+
+            // Disarmed by a refused try, the task's place goes to the task
+            // the holder's release starts.
+            let held = access.lock().await;
+            assert!(access.try_idle().is_none());
+            drop(held);
+            assert_eq!(starts.load(Ordering::SeqCst), 2);
+            assert!(!access.keep_armed(), "the next task is already armed");
+        });
+    }
+
+    /// A command's release is counted before it lets the engine go, so idle
+    /// work that takes the engine the moment it is free sees that command
+    /// and waits for quiet again instead of starting at once.
+    #[test]
+    fn a_release_is_counted_before_the_engine_is_free() {
+        let access = EngineAccess::new(0);
+        for round in 0..2_000 {
+            let held = pollster::block_on(access.lock());
+            let before = access.quiet_releases();
+            let ready = std::sync::Barrier::new(2);
+            let seen = std::thread::scope(|scope| {
+                let idle = scope.spawn(|| {
+                    ready.wait();
+                    loop {
+                        if let Some(idle) = access.try_idle() {
+                            let seen = access.quiet_releases();
+                            drop(idle);
+                            return seen;
+                        }
+                        std::hint::spin_loop();
+                    }
+                });
+                ready.wait();
+                drop(held);
+                idle.join().expect("idle thread")
+            });
+            assert_eq!(seen, before + 1, "round {round}");
+        }
+    }
+
+    /// A read dropped while it waits for the engine never held it, so it
+    /// counts no release: idle work keeps the quiet it has waited for.
+    #[test]
+    fn a_cancelled_read_counts_no_release() {
+        pollster::block_on(async {
+            let access = EngineAccess::new(0);
+            let held = access.lock().await;
+            let before = access.quiet_releases();
+            {
+                let mut read = std::pin::pin!(access.read());
+                poll_fn(|cx| {
+                    assert!(read.as_mut().poll(cx).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+            }
+            assert_eq!(access.quiet_releases(), before);
+            drop(held);
+            assert_eq!(access.quiet_releases(), before + 1);
         });
     }
 

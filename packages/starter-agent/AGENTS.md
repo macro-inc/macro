@@ -1,23 +1,33 @@
 # starter-agent
 
-A template for a new agent on the muppet library: Claude, woken by events,
-running from this repository. Each copy is one particular agent, with an
-owner (`agent.json`).
+A template for a new agent on the muppet library: a model in a Pi session,
+woken by events, running from this repository. Each copy is one particular
+agent, with an owner (`agent.json`).
 
-In one of the agent's own runs, `AGENT.md` is already your system prompt. In
-any other session here, you are working on the agent: read `AGENT.md` before
-changing what it does.
+Everything the agent does is the teammate package (`@macro-inc/teammate`,
+`../teammate`, in `node_modules` on a computer): its capabilities, prompts,
+charter and guards. This repository is who it is.
 
-1. `AGENT.md` is its charter: how it works. Each wake uses the identity in
-   `state/memory/identity/identity.md` when present. Until then it uses the
-   configured name in `agent.json` if present and asks its owner about the
-   rest. Never write a personality into the charter or the code.
-2. `ARCHITECTURE.md` is how the code is laid out and the rules it keeps. Read
-   it before changing anything under `behavior/`.
-3. `ENGINEERING.md` is how a change or a fix is made.
+In one of the agent's own runs, its charter is already your system prompt. In
+any other session here, you are working on the agent: read the teammate
+package's `AGENTS.md` and `PROMPTS.md` before changing what it does.
+
+1. `AGENT.md` is the owner's standing instructions, part of the charter.
+   Each wake uses the identity in `state/memory/identity/identity.md` when
+   present. Until then it uses the configured name in `agent.json` if present
+   and asks its owner about the rest. Never write a personality into the
+   charter or the code.
+2. `config/screen.json` is the relevance screen the agent tunes;
+   `config/persona.json`, when present, is what its owner said about it at
+   invite (data the teammate package words until it writes its identity);
+   `config/mcp.json`, when present, lists remote MCP servers it added itself.
+3. `capabilities/` holds the capabilities it wrote for itself (see its
+   README): they join the package's in its catalog.
 4. Its memory is `state/memory/`: `shared/notes.md` first.
-5. Chat's `DESIGN.md` describes the outgoing internal-wording advisory and its
-   limits; keep the charter and reply prompt aligned when changing how it talks.
+5. `package.json`'s `teammate` is the package version this repository was
+   made for.
+6. `.migrations/` holds the record of each brain migration the agent
+   answered (its runtime carries the migrations themselves); `MIGRATIONS.md` says how to answer one.
 
 ## Capabilities
 
@@ -37,15 +47,15 @@ runs: input a function doesn't take is refused with the compiler's error.
 - This checkout is live once the agent is running. Change code in a worktree
   (`.worktrees/`), never here, and bring it in with `bin/agent land`. Memory
   and `AGENT.md` are edited in place.
-- Never edit `node_modules/@macro-inc/muppet`: the library is a dependency.
-- Never change `muppetApi` in `package.json`: it is the muppet API the
-  template was written for, and your computer's image decides which muppet
-  you run on. Code can only use what that muppet has (`land` type-checks
-  against it). Template authors raise it, after muppet's `apiLevel`.
+- Never edit `node_modules/@macro-inc/muppet` or `node_modules/@macro-inc/teammate`:
+  both are dependencies, and your computer's image decides which you run on.
 - A service-only runtime update waits for `markHealthy` and the Muppet
   dispatcher to drain. Register detached work with the dispatcher and opt
   sources in only when queued input can be replayed after restart.
 - Never start a second `bin/agent run`: two would answer the same messages.
 - Nothing in this repository names a particular agent, owner or product,
   outside `agent.json` and `state/`. Keep it that way: it is a template.
+- A key added to `agent.example.json` is a setting of the teammate package's
+  `Settings` first (its settings test checks), and reaches computers whose
+  runtime may be older: see the README's "How one is made".
 - Check before committing: `bun run check`.

@@ -170,6 +170,49 @@ it('opens the newest or chosen request and never falls back to a Team entity pag
   expect(mocks.entity).not.toHaveBeenCalled();
 });
 
+it('names a channel row it opens as its newest notification names the channel', () => {
+  const { splitHandle } = layout();
+  const mention: UnifiedNotification = {
+    id: 'mention',
+    entity_type: 'channel',
+    entity_id: 'channel-1',
+    notification_event_type: 'channel_mention',
+    notification_metadata: {
+      tag: 'channel_mention',
+      content: {
+        channelName: 'customer-feedback',
+        channelType: 'team',
+        messageId: 'message-1',
+        messageContent: 'Synthetic message',
+      },
+    },
+    created_at: '2026-11-13T00:00:00Z',
+    updated_at: '2026-11-13T00:00:00Z',
+    sent: true,
+    state: 'unseen',
+  };
+  const row: NotificationInboxRow = {
+    ...teamRow([mention]),
+    id: 'channel:channel-1',
+    type: 'channel_mention',
+    content: {
+      entity: {
+        type: 'channel',
+        id: 'channel-1',
+        name: 'customer-feedback',
+        ownerId: 'owner',
+        channelType: 'team',
+      },
+      notifications: [mention],
+    },
+  };
+  openNotificationInSplit(row, { splitHandle, newSplit: false });
+  expect(mocks.entity).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'channel', id: 'channel-1' }),
+    expect.objectContaining({ channelFallbackName: 'customer-feedback' })
+  );
+});
+
 it('rechecks current scope before opening a retained Team row', () => {
   const { splitHandle } = layout();
   const [team, setTeam] = createSignal('team-1');

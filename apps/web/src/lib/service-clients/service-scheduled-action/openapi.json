@@ -4668,6 +4668,8 @@
           "task.status_changed",
           "task.priority_changed",
           "task.property_changed",
+          "task.due",
+          "task.starting",
           "email.message_received",
           "email.labeled",
           "channel.created",

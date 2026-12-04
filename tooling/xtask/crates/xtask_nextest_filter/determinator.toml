@@ -3,6 +3,7 @@ use-default-rules = false
 [[path-rule]]
 globs = ["static_assets/**"]
 mark-changed = [
+  "cache-core",
   "cache-diff-fuzz",
   "cache-schema",
   "cache-wasm",
@@ -11,6 +12,7 @@ mark-changed = [
   "documents",
   "graphql_calendar",
   "seed_cli",
+  "soup_sync_stream",
   "xtask_email_coverage",
   "xtask_graphql_schema_compat",
   "xtask_local",

@@ -179,6 +179,18 @@ pub struct EmailPolicyActor {
     pub may_share: bool,
 }
 
+impl EmailPolicyActor {
+    /// A member acting in their own session, with no agent.
+    pub fn member() -> Self {
+        Self {
+            kind: EmailPolicyActorKind::Member,
+            agent_id: None,
+            session_id: None,
+            may_share: true,
+        }
+    }
+}
+
 /// Recorded outcome. A replay describes the original commit, not current state.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct EmailPolicyOutcome {

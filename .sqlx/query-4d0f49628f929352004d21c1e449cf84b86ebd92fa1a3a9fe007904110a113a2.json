@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, expires_at <= now() AS \"expired!\", ended_at IS NOT NULL AS \"ended!\",\n                  model_calls_used, solves_used, recognitions_used\n           FROM agent_captcha_runs WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "expired!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "ended!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "model_calls_used",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "solves_used",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "recognitions_used",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4d0f49628f929352004d21c1e449cf84b86ebd92fa1a3a9fe007904110a113a2"
+}

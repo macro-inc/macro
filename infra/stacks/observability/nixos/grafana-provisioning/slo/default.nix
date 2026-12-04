@@ -169,6 +169,46 @@ let
     );
   };
 
+  # ---- Load balancer (Mimir) ------------------------------------------------
+
+  # The same counts as albCounts, copied into Mimir by the cluster's
+  # cloudwatch-metrics Alloy (infra/k8s/observability/cluster/modules/
+  # cloudwatch-metrics), which reads this. One sample per target group and
+  # `bucket` seconds, at the bucket's start, holding that bucket's count: sum
+  # them with sum_over_time, never rate or increase. Labels: `service`,
+  # `target_group`, `load_balancer`, `job` (the same from the Alloy and
+  # the backfill, so both write one series), and `le` (the bound, as written
+  # in objectives.nix) on `within`. Mimir keeps 30 days.
+  albMetrics = {
+    bucket = 300;
+    job = "cloudwatch-alb";
+    series = {
+      requests = {
+        name = "alb_target_requests";
+        metricName = "RequestCount";
+        statistic = "Sum";
+      };
+      errors = {
+        name = "alb_target_5xx";
+        metricName = "HTTPCode_Target_5XX_Count";
+        statistic = "Sum";
+      };
+      responses = {
+        name = "alb_target_responses";
+        metricName = "TargetResponseTime";
+        statistic = "SampleCount";
+      };
+      # Responses within `le` seconds: `TC(:<le>)`, one statistic per bound.
+      within = {
+        name = "alb_target_responses_within";
+        metricName = "TargetResponseTime";
+      };
+    };
+    withinStatistic = seconds: "TC(:${secondsText seconds})";
+    # Every bound some service's latency objective uses.
+    bounds = lib.unique (map (service: service.latency.seconds) objectives.services);
+  };
+
   # ---- Spans (Mimir) ----------------------------------------------------------
 
   # Server spans of HTTP requests: those with a status code.
@@ -490,6 +530,7 @@ in
     sourceOf
     albCounts
     albPeriod
+    albMetrics
     spanCounts
     spanLatency
     groups

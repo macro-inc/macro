@@ -497,6 +497,73 @@ where
         Ok(())
     }
 
+    async fn can_admin_delete_channel(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        channel_id: Uuid,
+        participants: &[ChannelParticipant],
+    ) -> Result<bool, ChannelMutationErr> {
+        let info = self
+            .repo
+            .get_channel_info(channel_id)
+            .await
+            .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
+
+        match info.channel_type {
+            ChannelType::DirectMessage => Ok(false),
+            ChannelType::Team => {
+                let Some(team_id) = info.team_id else {
+                    return Ok(false);
+                };
+                self.repo
+                    .user_is_team_admin(actor, team_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))
+            }
+            ChannelType::Private | ChannelType::Public => {
+                let is_participant = participants
+                    .iter()
+                    .any(|participant| participant.user_id == actor.as_ref());
+                if !is_participant {
+                    return Ok(false);
+                }
+
+                let direct_agent = self
+                    .repo
+                    .is_direct_agent_conversation(channel_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
+                if direct_agent {
+                    return Ok(false);
+                }
+
+                let Some(owner_id) = participants
+                    .iter()
+                    .find(|participant| participant.role == ParticipantRole::Owner)
+                    .and_then(|participant| {
+                        MacroUserIdStr::try_from(participant.user_id.as_str()).ok()
+                    })
+                else {
+                    return Ok(false);
+                };
+
+                let Some(owner_team_id) = self
+                    .repo
+                    .get_user_team_id(&owner_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))?
+                else {
+                    return Ok(false);
+                };
+
+                self.repo
+                    .user_is_team_admin(actor, owner_team_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))
+            }
+        }
+    }
+
     #[tracing::instrument(err, skip(self, actor))]
     async fn delete_channel(
         &self,
@@ -512,27 +579,15 @@ where
         let is_owner = participants.iter().any(|participant| {
             participant.user_id == actor.as_ref() && participant.role == ParticipantRole::Owner
         });
-        if !is_owner {
-            let info = self
-                .repo
-                .get_channel_info(channel_id)
-                .await
-                .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
-            let is_team_admin =
-                if let (ChannelType::Team, Some(team_id)) = (info.channel_type, info.team_id) {
-                    self.repo
-                        .user_is_team_admin(&actor, team_id)
-                        .await
-                        .map_err(|e| ChannelMutationErr::Repo(e.into()))?
-                } else {
-                    false
-                };
-            if !is_team_admin {
-                return Err(ChannelMutationErr::Forbidden(
-                    "only the channel owner or an admin of the channel's team can delete it"
-                        .to_string(),
-                ));
-            }
+        if !is_owner
+            && !self
+                .can_admin_delete_channel(&actor, channel_id, &participants)
+                .await?
+        {
+            return Err(ChannelMutationErr::Forbidden(
+                "only the channel owner, an admin of its team, or a participating workspace admin of its owner's team can delete this channel"
+                    .to_string(),
+            ));
         }
         // Read before the delete: the memberships go with the channel.
         let participant_user_ids = participant_ids(&participants);

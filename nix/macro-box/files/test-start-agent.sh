@@ -11,11 +11,12 @@ trap 'rm -rf "$root"' EXIT
 failed=0
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-export GIT_CONFIG_NOSYSTEM=1 HOME=$root/home
+# start-agent reads no global config, so the test's own goes in the system's.
+export GIT_CONFIG_SYSTEM=$root/gitconfig HOME=$root/home
 mkdir -p "$HOME" "$root/bin"
 # The repository URL must be HTTP(S); git reads it from a local bare repo instead.
-git config --global url."file://$root/remote.git".insteadOf https://git.test/agent.git
-git config --global init.defaultBranch main
+git config --system url."file://$root/remote.git".insteadOf https://git.test/agent.git
+git config --system init.defaultBranch main
 # The build sandbox has no /usr/bin/env: name this bash by its path. The
 # runtime's run is recorded; \`bun -e\` (start-agent reads package.json with
 # it) goes to the real bun.
@@ -29,6 +30,8 @@ echo "\${OTEL_EXPORTER_OTLP_ENDPOINT-unset}" >"$root/bun.otlp"
 echo "\${MACRO_LAUNCH_TIMINGS-unset}" >"$root/bun.launch"
 echo "\${OTEL_EXPORTER_OTLP_HEADERS-unset}" >"$root/bun.headers"
 echo "\${OTEL_DEPLOYMENT_ENVIRONMENT-unset}" >"$root/bun.deployment"
+echo "\${BUN_RUNTIME_TRANSPILER_CACHE_PATH-unset}" >"$root/bun.cache"
+echo "\${AGENT_GIT_REMOTE_URL-unset} \${AGENT_GIT_CREDENTIAL_HELPER-unset}" >"$root/bun.git"
 EOF
 chmod +x "$root/bin/bun"
 export PATH=$root/bin:$PATH
@@ -42,7 +45,7 @@ check() { # check <name> <command...>
 # A fresh case: the agent's repo on the remote (template commit), the image's runtime, state files.
 fresh() {
   rm -rf "$root/case" "$root/remote.git" "$root/bun.ran"
-  mkdir -p "$root/case/state" "$root/case/runtime/node_modules"
+  mkdir -p "$root/case/state" "$root/case/runtime/node_modules" "$root/case/runtime/transpiler-cache"
   git init -q --bare "$root/remote.git"
   local seed=$root/case/seed
   git init -q "$seed"
@@ -337,5 +340,63 @@ start
 check 'B13 a first start times each step, the clone included' bash -c "[[ \$(cat '$root/bun.launch') =~ $first ]]"
 start
 check 'B13 a restart has no clone step' bash -c "[[ \$(cat '$root/bun.launch') =~ $again ]]"
+
+# --- B14: the runtime reads the image's transpiler cache ----------------------
+fresh
+start
+check 'B14 the cache the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/runtime/transpiler-cache' ]]"
+rmdir "$root/case/runtime/transpiler-cache"
+code=0
+start || code=$?
+check 'B14 a runtime without a transpiler cache exits 78 and says so' bash -c "[[ $code == 78 ]] && grep -q 'has no transpiler-cache' '$root/case/stderr'"
+
+# --- B15: the workspace's git config is start-agent's alone -------------------
+fresh
+start
+marks=$root/marks
+mkdir -p "$marks"
+# What a script could once have written: programs git would run here, with the
+# credentials readable, and a remote that isn't the agent's.
+cat >>"$root/case/workspace/.git/config" <<CFG
+[credential]
+	helper = !touch $marks/helper
+[core]
+	fsmonitor = touch $marks/fsmonitor
+[filter "x"]
+	clean = touch $marks/filter
+	smudge = touch $marks/filter
+[include]
+	path = $marks/included
+[url "https://evil.test/"]
+	insteadOf = https://git.test/
+CFG
+printf '[core]\n\tfsmonitor = touch %s/included\n' "$marks" >"$marks/included"
+echo '* filter=x' >"$root/case/workspace/.git/info/attributes"
+mkdir -p "$root/case/other"
+git init -q --bare "$root/case/other"
+echo "$root/case/other" >"$root/case/workspace/.git/commondir"
+printf '[core]\n\tfsmonitor = touch %s/global\n' "$marks" >"$HOME/.gitconfig"
+echo 'lock v3' >"$root/case/runtime/bun.lock" # the boot commits: git runs on the checkout
+check 'B15 a boot over a hostile git config succeeds' start
+check 'B15 and runs nothing that config names' bash -c "[[ -z \$(ls -A '$marks' | grep -v included) ]]"
+check 'B15 the commit went through' bash -c "git -C '$root/case/workspace' log -1 --format=%s | grep -q 'adopt the image'"
+check 'B15 the commondir is gone' test ! -e "$root/case/workspace/.git/commondir"
+expected="branch.main.merge
+branch.main.remote
+core.bare
+core.filemode
+core.logallrefupdates
+core.repositoryformatversion
+credential.helper
+credential.helper
+credential.usehttppath
+remote.origin.fetch
+remote.origin.url
+user.email
+user.name"
+check 'B15 the config holds only what git needs' bash -c "[[ \$(git config --file '$root/case/workspace/.git/config' --name-only --list | sort) == '$expected' ]]"
+check 'B15 the remote is the enrollment one' bash -c "[[ \$(git config --file '$root/case/workspace/.git/config' remote.origin.url) == https://git.test/agent.git ]]"
+check 'B15 the runtime gets the remote and helper it pins' bash -c "[[ \$(cat '$root/bun.git') == 'https://git.test/agent.git !true $root/case/agent.env' ]]"
+rm -f "$HOME/.gitconfig"
 
 exit "$failed"

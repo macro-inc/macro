@@ -21,7 +21,7 @@
 	--fc-now-indicator-color: var(--color-accent);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-popover {
+.calendar-view .fc .fc-popover {
 	@apply menu-surface;
 	position: absolute;
 	width: max-content;
@@ -29,10 +29,10 @@
 }
 
 /* Month overflow sits one surface step above the normal menu, not a new list. */
-html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-grid) .fc-more-popover:has(.calendar-month-event) {
+html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.calendar-month-event) {
   --color-menu: var(--color-surface-3);
 }
-.calendar-view :is(.fc, .calendar-light-grid) .fc-more-popover:has(.calendar-month-event) .fc-popover-header {
+.calendar-view .fc .fc-more-popover:has(.calendar-month-event) .fc-popover-header {
   padding: 0.75rem;
 }
 
@@ -41,7 +41,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	padding: 0.5rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-daygrid-day:has([data-calendar-loading-skeleton]) {
+.calendar-view .fc .fc-daygrid-day:has([data-calendar-loading-skeleton]) {
 	position: relative;
 }
 
@@ -84,14 +84,14 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	}
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) {
+.calendar-view .fc {
 	color: var(--color-ink);
 	font-family: inherit;
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-view-harness {
+.calendar-view .fc .fc-view-harness {
 	overflow: hidden;
 }
 
@@ -99,34 +99,34 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	border-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-scrollgrid-section-header > * {
+.calendar-view .fc .fc-scrollgrid-section-header > * {
 	border-left-width: 0;
 	border-right-width: 0;
 	border-top-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-scrollgrid tr > :first-child {
+.calendar-view .fc .fc-scrollgrid tr > :first-child {
 	border-left-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-scrollgrid tr > :last-child {
+.calendar-view .fc .fc-scrollgrid tr > :last-child {
 	border-right-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-scrollgrid thead > tr:first-child > * {
+.calendar-view .fc .fc-scrollgrid thead > tr:first-child > * {
 	border-top-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-scrollgrid tbody > tr:last-child > * {
+.calendar-view .fc .fc-scrollgrid tbody > tr:last-child > * {
 	border-bottom-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-col-header-cell {
+.calendar-view .fc .fc-col-header-cell {
 	background: transparent;
 	border-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-col-header-cell-cushion {
+.calendar-view .fc .fc-col-header-cell-cushion {
 	color: var(--color-ink-extra-muted);
 	font-size: var(--text-sm);
 	line-height: var(--text-sm--line-height);
@@ -134,11 +134,11 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	padding: 0.375rem 0.25rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-col-header-cell {
+.calendar-view .fc .fc-timegrid .fc-col-header-cell {
 	text-align: center;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-col-header-cell-cushion {
+.calendar-view .fc .fc-timegrid .fc-col-header-cell-cushion {
 	display: inline-flex;
 	flex-direction: column;
 	align-items: center;
@@ -146,13 +146,13 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	padding: 0.375rem 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .calendar-day-header-weekday {
+.calendar-view .fc .fc-timegrid .calendar-day-header-weekday {
 	font-size: var(--text-sm);
 	line-height: var(--text-sm--line-height);
 	font-weight: 400;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .calendar-day-header-date {
+.calendar-view .fc .fc-timegrid .calendar-day-header-date {
 	display: inline-flex;
 	width: clamp(1.5rem, 6cqi, 2.25rem);
 	min-width: max-content;
@@ -165,14 +165,14 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	line-height: var(--text-2xl--line-height);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-daygrid-day-number {
+.calendar-view .fc .fc-daygrid-day-number {
 	color: var(--color-ink-muted);
 	padding: 0.5rem 0.625rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-day-today .fc-daygrid-day-number,
+.calendar-view .fc .fc-dayGridMonth-view .fc-day-today .fc-daygrid-day-number,
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-dayGridMonth-view
 	.calendar-day-selected
 	.fc-daygrid-day-number {
@@ -186,12 +186,12 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-dayGridMonth-view
 	.fc-day-today
 	.fc-daygrid-day-number::before,
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-dayGridMonth-view
 	.calendar-day-selected
 	.fc-daygrid-day-number::before {
@@ -210,7 +210,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-col-header-cell.fc-day-today
 	.calendar-day-header-weekday {
@@ -218,7 +218,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-col-header-cell.fc-day-today
 	.calendar-day-header-date {
@@ -229,7 +229,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	font-weight: 600;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .calendar-day-header-date-selected {
+.calendar-view .fc .fc-timegrid .calendar-day-header-date-selected {
 	border: 1px solid var(--color-accent);
 	border-radius: 9999px;
 	background: var(--color-accent);
@@ -238,23 +238,23 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-col-header-cell.fc-day-today
 	.calendar-day-header-date-selected {
 	border-color: var(--color-accent);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-day-other .fc-daygrid-day-number {
+.calendar-view .fc .fc-day-other .fc-daygrid-day-number {
 	color: var(--color-ink-disabled);
 }
 
 /* Mute the number, not the entire header or its selected/today accent. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-day-other .fc-daygrid-day-top {
+.calendar-view .fc .fc-dayGridMonth-view .fc-day-other .fc-daygrid-day-top {
 	opacity: 1;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-daygrid-event {
+.calendar-view .fc .fc-daygrid-event {
 	margin-right: 1px;
 	margin-left: 1px;
 }
@@ -271,17 +271,18 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	border-bottom-left-radius: 0.375rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-col-events {
+.calendar-view .fc .fc-timegrid-col-events {
 	margin-right: 0.375rem;
 	margin-left: 0.375rem;
 }
 
 /* Rich, opaque blocks keep busy schedules readable. Bound lightness for
    dark-text contrast and boost chroma without turning neutral calendars colorful. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event,
+.calendar-view .fc .fc-event,
 .calendar-agenda-event,
 .phone-month-bar {
-	--calendar-event-fill: oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h);
+	--calendar-event-provider-fill: oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h);
+	--calendar-event-fill: var(--calendar-event-provider-fill);
 	--calendar-event-ink: oklch(0.2 0 0);
 	--fc-event-bg-color: var(--calendar-event-fill);
 	--fc-event-border-color: var(--color-panel);
@@ -295,22 +296,38 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	transition: filter 120ms ease-out, opacity 120ms ease-out;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event.fc-event-draggable {
+/* A color the person picked fills the event as picked, so it matches their
+   swatch. The ink then follows the final fill of each response state: white
+   below a relative luminance of 0.1968, where white and the dark ink (0.008)
+   have equal contrast with it, (0.1968 + 0.05)² = 1.05 × 0.058. The ink is
+   built in xyz-d65 to read that luminance, scaled to the D65 white point so
+   it stays neutral. A browser without math on color channels keeps the
+   evened-out fill and dark ink. */
+@supports (color: oklch(from color(from red xyz-d65 x clamp(0, (0.2 - y) * 2, 1) z) l 0 0)) {
+	.calendar-view .fc .fc-event,
+	.calendar-agenda-event,
+	.phone-month-bar {
+		--calendar-event-fill: var(--event-calendar-picked-color, var(--calendar-event-provider-fill));
+		--calendar-event-ink: oklch(from color(from var(--fc-event-bg-color) xyz-d65 calc(0.95047 * clamp(0.008, (0.1968 - y) * 100000, 1)) clamp(0.008, (0.1968 - y) * 100000, 1) calc(1.08883 * clamp(0.008, (0.1968 - y) * 100000, 1))) l 0 0);
+	}
+}
+
+.calendar-view .fc .fc-event.fc-event-draggable {
 	cursor: grab;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event.fc-event-dragging {
+.calendar-view .fc .fc-event.fc-event-dragging {
 	cursor: grabbing;
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-event:has(.calendar-event-content-selected)
 	.fc-event-resizer {
 	display: block;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-resizer::after {
+.calendar-view .fc .fc-event-resizer::after {
 	position: absolute;
 	top: 50%;
 	left: 50%;
@@ -321,18 +338,18 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	transform: translate(-50%, -50%);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-h-event .fc-event-resizer::after {
+.calendar-view .fc .fc-h-event .fc-event-resizer::after {
 	width: 2px;
 	height: 0.625rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-v-event .fc-event-resizer::after {
+.calendar-view .fc .fc-v-event .fc-event-resizer::after {
 	width: 1rem;
 	height: 2px;
 }
 
 /* The phone Day draft is a distinct, unsaved event with native resize ends. */
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-day-draft {
+.calendar-view .fc .calendar-day-draft {
 	--fc-event-border-color: var(--calendar-selection-color, var(--color-accent));
 	border: 1px dashed var(--fc-event-border-color);
 	border-radius: 0.375rem;
@@ -340,11 +357,11 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	color: var(--calendar-selection-color, var(--color-accent));
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-day-draft .fc-event-main {
+.calendar-view .fc .calendar-day-draft .fc-event-main {
 	color: inherit;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-day-draft .fc-event-resizer {
+.calendar-view .fc .calendar-day-draft .fc-event-resizer {
 	display: block;
 	opacity: 1;
 	min-height: 0.75rem;
@@ -352,152 +369,154 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	touch-action: none;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror,
-.calendar-view :is(.fc, .calendar-light-grid) .fc-highlight,
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-multi-day-selection-preview-event {
+.calendar-view .fc .fc-event-mirror,
+.calendar-view .fc .fc-highlight,
+.calendar-view .fc .calendar-multi-day-selection-preview-event {
 	border: 1px solid var(--calendar-selection-color, var(--color-accent));
 	border-radius: 0.375rem;
 	background: var(--calendar-selection-color, var(--color-accent));
 	box-shadow: none;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror:has(.calendar-event-selection-preview),
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-multi-day-selection-preview-event {
+.calendar-view .fc .fc-event-mirror:has(.calendar-event-selection-preview),
+.calendar-view .fc .calendar-multi-day-selection-preview-event {
 	border-style: dashed;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-multi-day-selection-preview-event {
+.calendar-view .fc .calendar-multi-day-selection-preview-event {
 	color: var(--calendar-selection-color, var(--color-accent));
 	pointer-events: none;
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-col-events
 	.calendar-multi-day-selection-preview-event,
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-bg
 	.calendar-multi-day-selection-preview-event,
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-col-bg
 	.calendar-multi-day-selection-preview-event {
 	display: none;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-highlight {
+.calendar-view .fc .fc-highlight {
 	inset: 2px;
 }
 
 /* All-day and month selections render as a stacked preview chip. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-daygrid-body .fc-highlight {
+.calendar-view .fc .fc-daygrid-body .fc-highlight {
 	display: none;
 }
 
 /* Timed selections already render an event mirror; hide its backing fill. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-col-bg .fc-highlight {
+.calendar-view .fc .fc-timegrid-col-bg .fc-highlight {
 	inset: 0;
 	border: 0;
 	background: transparent;
 	box-shadow: none;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror {
+.calendar-view .fc .fc-event-mirror {
 	color: var(--calendar-selection-color, var(--color-accent));
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror .fc-event-main,
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-multi-day-selection-preview-event .fc-event-main {
+.calendar-view .fc .fc-event-mirror .fc-event-main,
+.calendar-view .fc .calendar-multi-day-selection-preview-event .fc-event-main {
 	color: inherit;
 }
 
 /* Drag and resize mirrors use a filled accent background. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror .calendar-event-content {
+.calendar-view .fc .fc-event-mirror .calendar-event-content {
 	color: var(--color-surface);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror .calendar-event-selection-preview,
+.calendar-view .fc .fc-event-mirror .calendar-event-selection-preview,
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-multi-day-selection-preview-event
 	.calendar-event-selection-preview {
 	filter: invert(1) grayscale(1) contrast(100);
 }
 
 /* Keep the resize mirror legible over the same dashed draft treatment. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event-mirror.calendar-day-draft {
+.calendar-view .fc .fc-event-mirror.calendar-day-draft {
 	background: var(--color-panel);
 	color: var(--calendar-selection-color, var(--color-accent));
 	border-style: dashed;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-event .fc-event-main {
+.calendar-view .fc .fc-timegrid-event .fc-event-main {
 	padding: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event .calendar-event-content {
+.calendar-view .fc .fc-event .calendar-event-content {
 	position: relative;
 	container-type: inline-size;
 	border-radius: inherit;
 	transition: background-color 120ms ease-out;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-event .calendar-event-content {
+.calendar-view .fc .fc-timegrid-event .calendar-event-content {
 	container-type: size;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-content-compact {
+.calendar-view .fc .calendar-event-content-compact {
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-title {
+.calendar-view .fc .calendar-event-title {
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-everyone-declined-indicator {
+.calendar-view .fc .calendar-event-everyone-declined-indicator {
 	background-color: currentColor;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-everyone-declined-indicator svg {
-	color: var(--color-surface);
+/* On a filled chip the badge's glyph takes the fill, which contrasts with the
+   ink that draws the badge; a month dot chip has no fill and keeps the surface. */
+.calendar-view .fc .calendar-event-everyone-declined-indicator svg {
+	color: var(--calendar-event-declined-glyph, var(--fc-event-bg-color));
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content-selected
 	.calendar-event-everyone-declined-indicator {
 	background-color: var(--color-surface);
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content-selected
 	.calendar-event-everyone-declined-indicator
 	svg {
 	color: var(--color-accent);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-content-compact .calendar-event-title {
+.calendar-view .fc .calendar-event-content-compact .calendar-event-title {
 	font-size: inherit;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-metadata {
+.calendar-view .fc .calendar-event-metadata {
 	font-size: var(--text-xxs);
 	line-height: var(--leading-normal);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-time {
+.calendar-view .fc .calendar-event-time {
 	font-size: var(--text-xxs);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-content-layout {
+.calendar-view .fc .calendar-event-content-layout {
 	padding: 2px 6px;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-content-layout-single-line {
+.calendar-view .fc .calendar-event-content-layout-single-line {
 	flex-direction: row;
 	align-items: center;
 	gap: 0.25rem;
@@ -505,35 +524,36 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content-layout-single-line
 	.calendar-event-time {
 	margin-top: 0;
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content-layout-single-line
 	.calendar-event-location {
 	display: none;
 }
 
 /* The same compact Month treatment applies inside the native more popover. */
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event:has(.calendar-event-response-dot):not(.calendar-event-out-of-office):not(:has(.calendar-event-content-selected)) {
+.calendar-view .fc .calendar-month-event:has(.calendar-event-response-dot):not(.calendar-event-out-of-office):not(:has(.calendar-event-content-selected)) {
+	--calendar-event-declined-glyph: var(--color-surface);
 	border: 0;
 	background-color: transparent;
 	color: var(--color-ink-muted);
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-month-event
 	.calendar-event-title {
 	min-width: 0;
 	flex-shrink: 1;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-response-dot,
+.calendar-view .fc .calendar-event-response-dot,
 .phone-month-bar .calendar-event-response-dot {
 	width: 0.375rem;
 	height: 0.375rem;
@@ -544,7 +564,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content[data-response-status="tentative"]
 	.calendar-event-response-dot,
 .phone-month-bar[data-response-status="tentative"] .calendar-event-response-dot {
@@ -553,7 +573,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content[data-response-status="needs_action"]
 	.calendar-event-response-dot,
 .phone-month-bar[data-response-status="needs_action"] .calendar-event-response-dot {
@@ -561,14 +581,14 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 /* Unanswered and tentative invitations stay filled, with a softer tint. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event:not(.fc-event-mirror):not(:has(.calendar-event-content-selected)):has(.calendar-event-content:is([data-response-status="tentative"], [data-response-status="needs_action"])),
+.calendar-view .fc .fc-event:not(.fc-event-mirror):not(:has(.calendar-event-content-selected)):has(.calendar-event-content:is([data-response-status="tentative"], [data-response-status="needs_action"])),
 .calendar-agenda-event:not([data-selected="true"]):is([data-response-status="tentative"], [data-response-status="needs_action"]),
 .phone-month-bar:is([data-response-status="tentative"], [data-response-status="needs_action"]) {
 	--fc-event-bg-color: color-mix(in oklch, var(--calendar-event-fill) 85%, white);
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-event:not(.fc-event-mirror):not(:has(.calendar-event-content-selected)):has(.calendar-event-content[data-response-status="declined"]),
 .calendar-agenda-event:not([data-selected="true"])[data-response-status="declined"],
 .phone-month-bar[data-response-status="declined"] {
@@ -576,7 +596,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content[data-response-status="declined"]
 	.calendar-event-title,
 .phone-month-bar[data-response-status="declined"] .calendar-event-title {
@@ -587,7 +607,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
    through the event variables, so the solid fill must too. A selected chip
    keeps its usual accent rendering. */
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-dayGridMonth-view
 	.fc-daygrid-dot-event.calendar-event-out-of-office:not(
 		:has(.calendar-event-content-selected)
@@ -596,32 +616,32 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	color: var(--fc-event-text-color);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-out-of-office .calendar-event-response-dot {
+.calendar-view .fc .calendar-event-out-of-office .calendar-event-response-dot {
 	display: none;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event:hover {
+.calendar-view .fc .fc-event:hover {
 	z-index: 4;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event:focus-visible,
-.calendar-agenda-event:focus-within {
+.calendar-view .fc .fc-event:focus-visible,
+.calendar-agenda-event:has(:focus-visible) {
 	z-index: 4;
 	outline: none;
-	--calendar-event-ring: 0 0 0 1px var(--color-ink-muted);
+	--calendar-event-ring: 0 0 0 2px var(--color-edge-focus);
 }
 
 @media (hover: hover) {
-	.calendar-view :is(.fc, .calendar-light-grid) .fc-event:hover:not(.fc-event-mirror):not(.calendar-multi-day-selection-preview-event):not(:has(.calendar-event-content-selected)) {
+	.calendar-view .fc .fc-event:hover:not(.fc-event-mirror):not(.calendar-multi-day-selection-preview-event):not(:has(.calendar-event-content-selected)) {
 		filter: brightness(0.94);
 	}
 
-	.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event:has(.calendar-event-response-dot):hover:not(.calendar-event-out-of-office):not(:has(.calendar-event-content-selected)) {
+	.calendar-view .fc .calendar-month-event:has(.calendar-event-response-dot):hover:not(.calendar-event-out-of-office):not(:has(.calendar-event-content-selected)) {
 		background-color: var(--color-hover);
 	}
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-event:has(.calendar-event-content-selected),
+.calendar-view .fc .fc-event:has(.calendar-event-content-selected),
 .calendar-agenda-event[data-selected="true"] {
 	z-index: 3;
 	--fc-event-border-color: var(--color-accent);
@@ -631,36 +651,36 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-event:has(.calendar-event-content-selected)
 	.calendar-event-content-selected {
 	background-color: var(--color-accent);
 	color: var(--button-accent-ink);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-event-content-selected .calendar-event-time {
+.calendar-view .fc .calendar-event-content-selected .calendar-event-time {
 	color: var(--button-accent-ink);
 	opacity: 1;
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.calendar-event-content.calendar-event-content-selected
 	.calendar-event-response-dot {
 	border-color: currentColor;
 	background: currentColor;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-daygrid-day-frame {
+.calendar-view .fc .fc-dayGridMonth-view .fc-daygrid-day-frame {
 	min-height: 4rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-daygrid-day-top {
+.calendar-view .fc .fc-dayGridMonth-view .fc-daygrid-day-top {
 	flex-direction: row;
 	justify-content: flex-start;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-daygrid-day-number {
+.calendar-view .fc .fc-dayGridMonth-view .fc-daygrid-day-number {
 	display: inline-flex;
 	width: 1.75rem;
 	height: 1.75rem;
@@ -671,16 +691,16 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	line-height: 1;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-daygrid-day-top:has(.fc-daygrid-day-number) {
+.calendar-view .fc .fc-dayGridMonth-view .fc-daygrid-day-top:has(.fc-daygrid-day-number) {
 	min-height: 2rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-daygrid-day-events {
+.calendar-view .fc .fc-dayGridMonth-view .fc-daygrid-day-events {
 	margin-inline: 0;
 	margin-top: 6px;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event {
+.calendar-view .fc .calendar-month-event {
 	padding-inline: 0.375rem;
 	display: flex;
 	align-items: center;
@@ -689,7 +709,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	padding-block: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event .calendar-event-content-layout {
+.calendar-view .fc .calendar-month-event .calendar-event-content-layout {
 	flex-direction: row;
 	align-items: center;
 	gap: 0.25rem;
@@ -697,47 +717,47 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	padding-inline: clamp(calc(var(--spacing) / 2), 6.25cqi, calc(var(--spacing) * 1.5));
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-dayGridMonth-view .fc-daygrid-more-link {
+.calendar-view .fc .fc-dayGridMonth-view .fc-daygrid-more-link {
 	margin-left: 0.375rem;
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
 	font-weight: 600;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event:has(.calendar-event-time) {
+.calendar-view .fc .calendar-month-event:has(.calendar-event-time) {
 	height: 24px;
 	min-height: 24px;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event > .fc-event-main {
+.calendar-view .fc .calendar-month-event > .fc-event-main {
 	width: 100%;
 	min-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-month-event .calendar-event-title {
+.calendar-view .fc .calendar-month-event .calendar-event-title {
 	font-size: inherit;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-day-frame,
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-day-events {
+.calendar-view .fc .fc-timegrid .fc-daygrid-day-frame,
+.calendar-view .fc .fc-timegrid .fc-daygrid-day-events {
 	min-height: var(--calendar-all-day-min-height);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-day-events {
+.calendar-view .fc .fc-timegrid .fc-daygrid-day-events {
 	margin-bottom: 0;
 }
 
 /* FullCalendar allocates up to the shared cap, without an empty creation strip. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-event {
+.calendar-view .fc .fc-timegrid .fc-daygrid-event {
 	height: var(--calendar-all-day-event-height);
 	min-height: var(--calendar-all-day-event-height);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-day-bottom {
+.calendar-view .fc .fc-timegrid .fc-daygrid-day-bottom {
 	min-height: 0;
 }
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-scrollgrid-section-body:not(.fc-scrollgrid-section-liquid):has(
 		.fc-daygrid-body
@@ -753,7 +773,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-scrollgrid-section-body:not(.fc-scrollgrid-section-liquid):has(
 		.fc-daygrid-body
@@ -768,14 +788,14 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-scrollgrid-section-body:not(.fc-scrollgrid-section-liquid):has(
 		.fc-daygrid-body
 	)
 	.fc-daygrid-body,
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid
 	.fc-scrollgrid-section-body:not(.fc-scrollgrid-section-liquid):has(
 		.fc-daygrid-body
@@ -786,85 +806,85 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 /* The all-day lane ends before the timed card; only the timed grid has lines. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-day,
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-daygrid-body {
+.calendar-view .fc .fc-timegrid .fc-daygrid-day,
+.calendar-view .fc .fc-timegrid .fc-daygrid-body {
 	border-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .fc-scrollgrid-section-liquid > td {
+.calendar-view .fc .fc-timegrid .fc-scrollgrid-section-liquid > td {
 	border-top-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-divider {
+.calendar-view .fc .fc-timegrid-divider {
 	height: 0;
 	padding: 0;
 	border-width: 0;
 	background: transparent;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timeGridWeek-view .fc-timegrid-slot,
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timeGridDay-view .fc-timegrid-slot {
+.calendar-view .fc .fc-timeGridWeek-view .fc-timegrid-slot,
+.calendar-view .fc .fc-timeGridDay-view .fc-timegrid-slot {
 	height: 2rem;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slot-minor {
+.calendar-view .fc .fc-timegrid-slot-minor {
 	border-top-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-axis-cushion,
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slot-label-cushion {
+.calendar-view .fc .fc-timegrid-axis-cushion,
+.calendar-view .fc .fc-timegrid-slot-label-cushion {
 	color: var(--color-ink-extra-muted);
 	font-size: var(--text-xxs);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-axis-cushion {
+.calendar-view .fc .fc-timegrid-axis-cushion {
 	opacity: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-axis,
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slot-label {
+.calendar-view .fc .fc-timegrid-axis,
+.calendar-view .fc .fc-timegrid-slot-label {
 	border-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slot-label {
+.calendar-view .fc .fc-timegrid-slot-label {
 	vertical-align: top;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slot-label-cushion {
+.calendar-view .fc .fc-timegrid-slot-label-cushion {
 	padding-right: 0.5rem;
 	transform: translateY(-50%);
 }
 
-.calendar-view :is(.fc, .calendar-light-grid).fc-direction-ltr .fc-timegrid-slot-lane,
-.calendar-view :is(.fc, .calendar-light-grid).fc-direction-ltr .fc-timegrid-axis + .fc-timegrid-col {
+.calendar-view .fc.fc-direction-ltr .fc-timegrid-slot-lane,
+.calendar-view .fc.fc-direction-ltr .fc-timegrid-axis + .fc-timegrid-col {
 	border-left-width: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid).fc-direction-rtl .fc-timegrid-slot-lane,
-.calendar-view :is(.fc, .calendar-light-grid).fc-direction-rtl .fc-timegrid-axis + .fc-timegrid-col {
+.calendar-view .fc.fc-direction-rtl .fc-timegrid-slot-lane,
+.calendar-view .fc.fc-direction-rtl .fc-timegrid-axis + .fc-timegrid-col {
 	border-right-width: 0;
 }
 
 .calendar-embed
 	.calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-slot-label:not(.fc-timegrid-slot-minor) {
 	border-top: 1px solid var(--fc-border-color);
 }
 
-.calendar-embed .calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slot-label-cushion {
+.calendar-embed .calendar-view .fc .fc-timegrid-slot-label-cushion {
 	padding-top: 0.25rem;
 	transform: none;
 }
 
 /* The midnight label starts on the first line, rather than straddling the scroller edge. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-slots tbody tr:first-child .fc-timegrid-slot-label-cushion {
+.calendar-view .fc .fc-timegrid-slots tbody tr:first-child .fc-timegrid-slot-label-cushion {
 	transform: none;
 }
 
 .calendar-embed
 	.calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-slots
 	tbody
 	tr:first-child
@@ -874,7 +894,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 
 .calendar-embed
 	.calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-slots
 	tbody
 	tr:first-child
@@ -882,7 +902,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	visibility: visible;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-now-indicator-line {
+.calendar-view .fc .fc-timegrid-now-indicator-line {
 	--calendar-now-arrow-bottom: 50%;
 	--calendar-now-arrow-top: 50%;
 	--calendar-now-axis-height: 0.75rem;
@@ -895,7 +915,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	pointer-events: auto;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-now-indicator-line:hover {
+.calendar-view .fc .fc-timegrid-now-indicator-line:hover {
 	--calendar-now-arrow-bottom: 100%;
 	--calendar-now-arrow-top: 0%;
 	--calendar-now-axis-height: 1.375rem;
@@ -904,7 +924,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	--calendar-now-expanded: 1;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-now-indicator-line::before {
+.calendar-view .fc .fc-timegrid-now-indicator-line::before {
 	position: absolute;
 	top: 0;
 	right: 0;
@@ -916,7 +936,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	content: "";
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-now-indicator-line::after {
+.calendar-view .fc .fc-timegrid-now-indicator-line::after {
 	position: absolute;
 	top: -0.25rem;
 	right: 0;
@@ -927,19 +947,15 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 /* FullCalendar clips the indicator and its accent stroke at this container's edge. */
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-col .fc-timegrid-now-indicator-container {
+.calendar-view .fc .fc-timegrid-col .fc-timegrid-now-indicator-container {
 	overflow: visible;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-now-indicator-arrow {
+.calendar-view .fc .fc-timegrid-now-indicator-arrow {
 	display: none;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timeGridWeek-view .fc-timegrid-axis {
-	width: 4.5rem;
-}
-
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-now-axis-indicator {
+.calendar-view .fc .calendar-now-axis-indicator {
 	z-index: 7;
 	display: inline-flex;
 	width: var(--calendar-now-axis-width, 0.625rem);
@@ -964,7 +980,7 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view
-	:is(.fc, .calendar-light-grid)
+	.fc
 	.fc-timegrid-now-indicator-line
 	> .calendar-now-axis-indicator {
 	position: absolute;
@@ -973,16 +989,18 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 	transform: translateY(calc(-50% + 0.5px));
 }
 
+/* The hour gutter is narrower than the expanded time, so today's first column, the Day view's only one, opens it inside the column. */
 .calendar-view
-	:is(.fc, .calendar-light-grid)
-	.fc-timeGridDay-view
+	.fc
+	.fc-timegrid-axis
+	+ .fc-timegrid-col
 	.fc-timegrid-now-indicator-line
 	> .calendar-now-axis-indicator {
 	right: auto;
 	left: 0;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .calendar-now-time {
+.calendar-view .fc .calendar-now-time {
 	display: inline-flex;
 	height: 100%;
 	align-items: center;
@@ -999,12 +1017,12 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 		visibility 0s linear 300ms;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-now-indicator-line:hover .calendar-now-time {
+.calendar-view .fc .fc-timegrid-now-indicator-line:hover .calendar-now-time {
 	visibility: visible;
 	transition-delay: 0s;
 }
 
-.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid-col-frame[data-time-grid-hover]::after {
+.calendar-view .fc .fc-timegrid-col-frame[data-time-grid-hover]::after {
 	position: absolute;
 	top: var(--calendar-time-grid-hover-top);
 	right: 0;
@@ -1018,14 +1036,14 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 /* The wide 24px face needs more than the narrow header's 24px date box.
    Keep both digits inside that box when a split reduces the calendar width. */
 @container calendar-view (max-width: 520px) {
-	.calendar-view :is(.fc, .calendar-light-grid) .fc-timegrid .calendar-day-header-date {
+	.calendar-view .fc .fc-timegrid .calendar-day-header-date {
 		font-size: var(--text-base);
 		line-height: var(--text-base--line-height);
 	}
 }
 
 @container calendar-view (max-width: 700px) {
-	.calendar-view :is(.fc, .calendar-light-grid) .fc-daygrid-day-number {
+	.calendar-view .fc .fc-daygrid-day-number {
 		padding: 0.375rem;
 	}
 }
@@ -1065,4 +1083,32 @@ html[data-touch-device="true"] .calendar-view-content {
 		bottom: -5px;
 		left: 18px;
 	}
+}
+
+/* A task's due flag reads as a task, not an event: the surface with a
+   hairline, whatever calendar colors the events around it. */
+.calendar-view .fc .fc-event.calendar-task-due,
+.phone-month-bar.calendar-task-due,
+.calendar-task-due-chip {
+	--fc-event-bg-color: var(--color-surface);
+	--fc-event-border-color: var(--color-edge-button);
+	--fc-event-text-color: var(--color-ink);
+}
+
+.calendar-view .fc .fc-event.calendar-task-due {
+	font-size: var(--text-xs);
+	line-height: var(--text-xs--line-height);
+}
+
+@media (hover: hover) {
+	.calendar-view .fc .fc-event.calendar-task-due:hover {
+		filter: none;
+		background-image: linear-gradient(var(--color-hover), var(--color-hover));
+	}
+}
+
+.calendar-view .fc .fc-event.calendar-task-due > .fc-event-main {
+	width: 100%;
+	min-width: 0;
+	color: var(--fc-event-text-color);
 }

@@ -4,6 +4,7 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { Property, PropertyOption, ValueType } from '@property/types';
+import { readStoredDate } from '@property/utils/whole-day';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { timeRangeFromInstants } from '../../database/core/cell-date-range';
 import {
@@ -224,13 +225,16 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
           dateVal &&
           (typeof dateVal === 'string' || typeof dateVal === 'number')
         ) {
+          const hasTime =
+            'has_time' in propertyValue && propertyValue.has_time === true;
           return {
             ...baseProperty,
             valueType: 'DATE',
-            value: new Date(dateVal),
-            ...('has_time' in propertyValue && propertyValue.has_time
-              ? { hasTime: true }
-              : {}),
+            value:
+              typeof dateVal === 'string'
+                ? readStoredDate(dateVal, hasTime)
+                : new Date(dateVal),
+            ...(hasTime ? { hasTime: true } : {}),
           };
         }
       }
@@ -377,8 +381,8 @@ export function buildTaskProjectDefaultProperty(): Property {
 
 /**
  * Placeholder for a task's or project's Start Date, which only exists once
- * someone sets one. Lets the dates picker and the details row show and set
- * it; setting a value upserts the real row.
+ * someone sets one. Lets its pill, its picker and the details row show and
+ * set it; setting a value upserts the real row.
  */
 export function buildStartDateDefaultProperty(): Property {
   return soupPropertyToProperty({
@@ -396,6 +400,45 @@ export function buildStartDateDefaultProperty(): Property {
       updated_at: EPOCH_ZERO.toISOString(),
     },
   });
+}
+
+/** Definition stubs for the CRM records a task or project links to. */
+const CRM_RECORD_DEFAULT_PROPERTY_DEFS = [
+  {
+    id: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    specificEntityType: 'COMPANY',
+  },
+  {
+    id: SYSTEM_PROPERTY_IDS.CONTACTS,
+    displayName: 'Contacts',
+    specificEntityType: 'CONTACT',
+  },
+] as const;
+
+/**
+ * Placeholders for the Companies and Contacts of a task or project, which it
+ * only carries once it is linked to a CRM record. Lets the standard rows and
+ * pickers show and set them; setting a value upserts the real row.
+ */
+export function buildCrmRecordDefaultProperties(): Property[] {
+  return CRM_RECORD_DEFAULT_PROPERTY_DEFS.map((def) =>
+    soupPropertyToProperty({
+      id: `pending:${def.id}`,
+      definition: {
+        id: def.id,
+        display_name: def.displayName,
+        data_type: 'ENTITY',
+        is_metadata: false,
+        is_multi_select: true,
+        is_system: true,
+        owner: { scope: 'system' },
+        specific_entity_type: def.specificEntityType,
+        created_at: EPOCH_ZERO.toISOString(),
+        updated_at: EPOCH_ZERO.toISOString(),
+      },
+    })
+  );
 }
 
 /**

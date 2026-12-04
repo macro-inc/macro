@@ -18,6 +18,8 @@ mod cell_triggers;
 #[cfg(feature = "gateway")]
 mod changes;
 #[cfg(feature = "gateway")]
+mod deadlock_retry;
+#[cfg(feature = "gateway")]
 mod derived_cells;
 #[cfg(feature = "gateway")]
 mod duplicate;
@@ -25,6 +27,8 @@ mod entity_split;
 mod folders;
 #[cfg(feature = "gateway")]
 mod journal;
+#[cfg(feature = "gateway")]
+mod references;
 #[cfg(feature = "gateway")]
 mod rename_column;
 #[cfg(feature = "gateway")]

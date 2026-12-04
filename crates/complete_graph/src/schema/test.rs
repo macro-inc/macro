@@ -5,12 +5,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use axum::http::{Request as HttpRequest, header};
 use email::domain::models::{
     AttachmentDraft, AttachmentForwarded, CreateDraftInput, CreatedDraft, EmailErr, EmailFilter,
-    EmailSyncStatus, EmailThreadMailCacheFacts, EmailThreadMailPreviews, EmailThreadMailProjection,
-    EmailThreadMetadata, EnrichedEmailThreadPreview, GetEmailsRequest, LabelListVisibility,
-    LabelType, Link, LinkLabel, Message, MessageAttachment, MessageListVisibility, ParsedMessage,
-    ParsedThread, ResolvedSendingInbox, SenderPolicy, SendingInboxRequest,
-    SetThreadsArchivedResult, Thread, UpdateThreadLabelsResult, UpsertEmailFilterInput,
-    UserEmailLink, UserEmailLinkSettings, UserProvider,
+    EmailFilterWrite, EmailSyncStatus, EmailThreadMailCacheFacts, EmailThreadMailPreviews,
+    EmailThreadMailProjection, EmailThreadMetadata, EnrichedEmailThreadPreview, GetEmailsRequest,
+    LabelListVisibility, LabelType, Link, LinkLabel, Message, MessageAttachment,
+    MessageListVisibility, ParsedMessage, ParsedThread, ResolvedSendingInbox, SenderPolicy,
+    SendingInboxRequest, SetThreadsArchivedResult, Thread, UpdateThreadLabelsResult,
+    UpsertEmailFilterInput, UserEmailLink, UserEmailLinkSettings, UserProvider,
 };
 use entity_access::domain::models::{
     AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EditAccessLevel,
@@ -47,6 +47,7 @@ use uuid::Uuid;
 use super::*;
 
 mod active_notification_ids;
+mod appearance_effects;
 mod calendar;
 mod channel;
 mod contacts;
@@ -55,12 +56,14 @@ mod crm_record;
 mod database_activity;
 mod database_row;
 mod database_view_rows;
+mod drive;
 mod email_archive;
+mod entity_property_effects;
 mod form_activity;
 mod initiative;
 mod notification_inbox;
-mod registered_work;
 mod scheduled_actions;
+mod share_provenance;
 mod soup_patches;
 mod stale_client;
 mod team_activity;
@@ -133,6 +136,7 @@ fn soup_agent_session(id: Uuid) -> SoupItem<()> {
         extra: (),
         source: models_soup::agent_session::AgentSessionSource::User,
         visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+        owner_follows: false,
     })
 }
 
@@ -303,6 +307,46 @@ impl SoupService for CountingSoupService {
                 }
             })
         })
+    }
+
+    /// Stamps every item the way Soup stamps a touched or notified page, so
+    /// the schema can be checked end to end; other sorts stay unstamped.
+    async fn get_user_soup_with_stamps_and_projection<T>(
+        &self,
+        req: soup::domain::models::SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+    ) -> Result<
+        soup::domain::ports::SoupOutput<
+            T,
+            soup::domain::models::SoupProjectionHydration<soup::domain::models::EnrichedSoupItem>,
+        >,
+        soup::domain::models::SoupErr,
+    >
+    where
+        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        T: Clone + serde::Serialize + Send,
+    {
+        use soup::domain::models::SoupQuery;
+        let (touched, notified) = match &req.cursor {
+            SoupQuery::Touched(_) => (Some(stamp_time()), None),
+            SoupQuery::Notified(_) => (None, Some(stamp_time())),
+            SoupQuery::Simple(_) | SoupQuery::Frecency(_) | SoupQuery::Property(_) => (None, None),
+        };
+        self.get_user_soup_with_projection(req, team_receipt)
+            .await
+            .map(|output| {
+                output.map(|hydration| {
+                    hydration.map(|item| {
+                        let mut item =
+                            soup::domain::models::EnrichedSoupItem::from(item.map_extra(|()| {
+                                soup::domain::models::SoupPropertiesField::default()
+                            }));
+                        item.touched_at = touched;
+                        item.notified_at = notified;
+                        item
+                    })
+                })
+            })
     }
 
     async fn get_user_soup_with_properties<T>(
@@ -828,7 +872,7 @@ impl EmailService for CountingEmailService {
         &self,
         _link: &Link,
         _input: UpsertEmailFilterInput,
-    ) -> Result<EmailFilter, EmailErr> {
+    ) -> Result<EmailFilterWrite<EmailFilter>, EmailErr> {
         Err(test_email_err())
     }
 
@@ -842,7 +886,11 @@ impl EmailService for CountingEmailService {
         Err(test_email_err())
     }
 
-    async fn delete_email_filter(&self, _link: &Link, _filter_id: Uuid) -> Result<bool, EmailErr> {
+    async fn delete_email_filter(
+        &self,
+        _link: &Link,
+        _filter_id: Uuid,
+    ) -> Result<EmailFilterWrite<bool>, EmailErr> {
         Err(test_email_err())
     }
 
@@ -1544,6 +1592,7 @@ struct TestHarness {
     email_content_reader: RecordingEmailContentReader,
     thread_reader: RecordingThreadReader,
     activity_reader: RecordingActivityReader,
+    share_provenance: share_provenance::RecordingShareProvenance,
     authorization_calls: Arc<AtomicUsize>,
     inbox_calls: Arc<AtomicUsize>,
     thread_reads: Arc<AtomicUsize>,
@@ -1591,6 +1640,7 @@ fn harness() -> TestHarness {
         email_content_reader,
         thread_reader,
         activity_reader,
+        share_provenance: share_provenance::RecordingShareProvenance::default(),
         authorization_calls,
         inbox_calls,
         thread_reads,
@@ -1675,6 +1725,10 @@ impl TestHarness {
             .data(graphql_properties::entity_properties_loader(
                 user_id.clone(),
                 NoOpEntityPropertyReader,
+            ))
+            .data(graphql_soup::share_provenance_loader(
+                user_id.clone(),
+                Arc::new(self.share_provenance.clone()),
             ))
             .data(graphql_email::email_content_loader(
                 user_id.clone(),
@@ -2549,6 +2603,7 @@ fn property_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
             sort_type: DynamicSort::Property {
                 property_definition_id: Uuid::from_u128(7),
                 direction: SoupSortDirection::Desc,
+                whole_days_in: None,
             },
             last_val: DynamicSortValue::Property {
                 key: None,
@@ -3949,4 +4004,74 @@ async fn initiatives_are_returned_by_soup_with_shared_edges() {
     assert_eq!(item["metadata"]["ownerId"], VALID_USER_ID);
     assert!(item["properties"].is_array());
     assert_eq!(harness.raw_soup_calls.load(Ordering::SeqCst), 1);
+}
+
+/// The time the counting Soup service stamps touched and notified pages with.
+fn stamp_time() -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(1_700_000_000, 0).unwrap()
+}
+
+/// `soup` stamps on a page sorted by `sort_method`.
+async fn soup_stamps(sort_method: &str) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    let harness = harness();
+    harness.soup_service.set_raw_response(vec![
+        soup_document(Uuid::from_u128(70)),
+        soup_chat(Uuid::from_u128(71)),
+    ]);
+    let response = harness
+        .execute(&format!(
+            "{{ user {{ soup(input: {{initial: {{{sort_method}}}}}) {{ items {{ __typename id }} \
+             stamps {{ entityTypename entityId touchedAt notifiedAt }} }} }} }}"
+        ))
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().unwrap();
+    let soup = &data["user"]["soup"];
+    (
+        soup["items"].as_array().unwrap().clone(),
+        soup["stamps"].as_array().unwrap().clone(),
+    )
+}
+
+#[tokio::test]
+async fn touched_by_me_pages_stamp_each_item_with_its_touched_time() {
+    let (items, stamps) = soup_stamps("sortMethod: TOUCHED_BY_ME").await;
+    let expected: Vec<_> = items
+        .iter()
+        .map(|item| {
+            serde_json::json!({
+                "entityTypename": item["__typename"],
+                "entityId": item["id"],
+                "touchedAt": stamp_time().to_rfc3339(),
+                "notifiedAt": null,
+            })
+        })
+        .collect();
+    assert_eq!(items.len(), 2);
+    assert_eq!(stamps, expected);
+}
+
+#[tokio::test]
+async fn notified_at_pages_stamp_each_item_with_its_notified_time() {
+    let (items, stamps) = soup_stamps("sortMethod: NOTIFIED_AT").await;
+    let expected: Vec<_> = items
+        .iter()
+        .map(|item| {
+            serde_json::json!({
+                "entityTypename": item["__typename"],
+                "entityId": item["id"],
+                "touchedAt": null,
+                "notifiedAt": stamp_time().to_rfc3339(),
+            })
+        })
+        .collect();
+    assert_eq!(items.len(), 2);
+    assert_eq!(stamps, expected);
+}
+
+#[tokio::test]
+async fn timestamp_pages_carry_no_stamps() {
+    let (items, stamps) = soup_stamps("sortMethod: UPDATED_AT").await;
+    assert_eq!(items.len(), 2);
+    assert!(stamps.is_empty());
 }

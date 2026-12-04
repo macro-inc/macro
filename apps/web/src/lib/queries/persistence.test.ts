@@ -58,6 +58,7 @@ function createMockStore(): ClearablePerQueryPersistence & {
     clear: vi.fn(async () => {
       entries.clear();
     }),
+    dispose: vi.fn(),
   };
 }
 
@@ -1110,4 +1111,27 @@ it('quarantines disk snapshots after a failed retirement until a later prune suc
   });
   persistence.dispose();
   queryClient.clear();
+});
+
+describe('disposed query persistence', () => {
+  it('disposes every store and makes a later clear a no-op', async () => {
+    const queryClient = new QueryClient();
+    const stores = [createMockStore(), createMockStore()];
+    const persistence = setupQueryPersistence({
+      queryClient,
+      scopes: stores.map((store, index) =>
+        createScope([`scope-${index}`], store)
+      ),
+    });
+
+    persistence.dispose();
+    persistence.dispose();
+
+    // Overlapping logouts: the second must not reopen closed stores.
+    await expect(persistence.clear()).resolves.toBe(0);
+    for (const store of stores) {
+      expect(store.dispose).toHaveBeenCalledTimes(1);
+      expect(store.clear).not.toHaveBeenCalled();
+    }
+  });
 });

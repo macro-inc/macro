@@ -2298,3 +2298,35 @@ async fn email_label_triggers_need_their_own_rollout() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn task_date_triggers_need_their_own_rollout() {
+    let enabled = service(true);
+    let mut config = configuration(true);
+    config.trigger = serde_json::from_value(json!({
+        "type": "events",
+        "filters": [{ "events": ["task.due", "task.starting"] }],
+    }))
+    .unwrap();
+    let task_dates_off = ScheduledActionServiceImpl::new(
+        enabled.repo.clone(),
+        enabled.executor.clone(),
+        enabled.dispatcher_tx.clone(),
+        grants(&enabled.repo),
+    )
+    .with_event_routines(crate::domain::event_runs::test_support::TaskDatesOff);
+    assert_policy(
+        task_dates_off
+            .create_action(&user_principal(), config.clone())
+            .await,
+        ActionPolicyError::TaskDatesDisabled,
+    );
+    task_dates_off
+        .create_action(&user_principal(), configuration(true))
+        .await
+        .unwrap();
+    enabled
+        .create_action(&user_principal(), config)
+        .await
+        .unwrap();
+}

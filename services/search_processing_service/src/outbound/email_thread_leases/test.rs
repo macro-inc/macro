@@ -164,13 +164,15 @@ async fn a_lease_from_a_database_that_stops_answering_fails_in_time(pool: PgPool
         options.host(&relayed.ip().to_string()).port(relayed.port()),
         2,
     );
-    leases.grant_timeout = Duration::from_millis(200);
     let thread = Uuid::now_v7();
     let first = leases
         .lease(&[thread], LeasePool::Live, EmailWriter::Live)
         .await
         .unwrap();
     leases.release(first.lease).await;
+    // Only the lease that meets the frozen database gets the short bound: a
+    // loaded machine can take longer than it to grant a healthy one.
+    leases.grant_timeout = Duration::from_millis(200);
 
     freeze.send_replace(true);
     let second = tokio::time::timeout(

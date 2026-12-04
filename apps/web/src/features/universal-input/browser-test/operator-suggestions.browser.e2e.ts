@@ -58,6 +58,37 @@ test('ArrowDown moves through rows that are on screen, and Enter picks one', asy
   await expect(page.getByTestId('opened-results')).toHaveText('0');
 });
 
+/** How many characters of the field come before its cursor, or -1. */
+function cursorOffset(field: Locator) {
+  return field.evaluate((root) => {
+    const selection = window.getSelection();
+    const node = selection?.focusNode;
+    if (!selection || !node || !root.contains(node)) return -1;
+    const before = document.createRange();
+    before.setStart(root, 0);
+    before.setEnd(node, selection.focusOffset);
+    return before.toString().length;
+  });
+}
+
+test('the arrows move the highlighted row and leave the cursor where it was', async ({
+  page,
+}) => {
+  const field = await openField(page);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => cursorOffset(field)).toBe(4);
+
+  await page.keyboard.press('ArrowDown');
+  const active = page.getByRole('option', { selected: true });
+  await expect(active).toHaveText('type:task');
+  expect(await cursorOffset(field)).toBe(4);
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(active).toHaveText('type:task');
+  expect(await cursorOffset(field)).toBe(4);
+});
+
 test('a word typed right after a picked value starts a new term', async ({
   page,
 }) => {

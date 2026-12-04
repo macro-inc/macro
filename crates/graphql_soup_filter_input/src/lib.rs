@@ -35,17 +35,20 @@ use item_filters::{
         crm_association::CrmAssociation,
         crm_company::CrmCompanyLiteral,
         crm_contact::CrmContactLiteral,
+        database::DatabaseLiteral,
         database_row::DatabaseRowLiteral,
         date::DateLiteral,
         document::DocumentLiteral,
         email::{AttachmentKind, Email, EmailLiteral, SubjectQuery},
         foreign_entity::ForeignEntityLiteral,
+        form::FormLiteral,
         github_pull_request::{
             GithubPullRequestLiteral, GithubPullRequestReviewStatus, GithubPullRequestState,
         },
         initiative::InitiativeLiteral,
         project::ProjectLiteral,
         properties::{EntityRefId, PropertiesLiteral, PropertyEntityType, PropertyMatchValue},
+        share_source::ShareSource,
     },
 };
 use macro_user_id::{cowlike::CowLike, email::EmailStr, user_id::MacroUserIdStr};
@@ -364,6 +367,7 @@ impl GraphqlFilterPropertyMatchValue {
                         .transpose()
                         .map_err(|err| InputError::new(format!("invalid dateRange.end: {err}")))?
                         .map(|value| value.with_timezone(&Utc)),
+                    whole_days_in: None,
                 })
             }
         })
@@ -447,6 +451,12 @@ pub enum GraphqlEmailView {
     Important,
     /// The other option.
     Other,
+    /// Threads with a message in the spam folder. Date sorts use their newest
+    /// spam message.
+    Spam,
+    /// Threads with a message in the trash folder. Date sorts use their newest
+    /// trashed message.
+    Trash,
 }
 
 /// GraphQL representation of Soup timestamp, notification, and selected-property sorts.
@@ -465,6 +475,11 @@ pub enum GraphqlSimpleSortMethod {
     /// Only entities the caller holds a live notification for, most recently
     /// notified first. Descending `soup` only; not supported by `groupSoup`.
     NotifiedAt,
+    /// Only entities the caller has changed, most recently changed first, from
+    /// the caller's own activity log. Descending `soup` only; not supported by
+    /// `groupSoup`. Email and channel filters are rejected: the touched
+    /// candidate query cannot apply them.
+    TouchedByMe,
     /// Sort by the selected property key, missing last, then newest update and ID.
     /// Missing definitions and unsupported types use update-time ordering.
     /// Email, channels, calls, companies, and agent sessions never appear.
@@ -525,6 +540,12 @@ pub struct GraphqlEntityFilterAst {
     pub initiative_filter: Option<GraphqlInitiativeExpr>,
     /// The database row filter to apply. Rows are opt-in: name a table.
     pub database_row_filter: Option<GraphqlDatabaseRowExpr>,
+    /// The database filter to apply. Databases are opt-in. Grouped requests
+    /// list them only when this filter names them by id or folder.
+    pub database_filter: Option<GraphqlDatabaseExpr>,
+    /// The form filter to apply. Forms are opt-in. Grouped requests list
+    /// them only when this filter names them by id or folder.
+    pub form_filter: Option<GraphqlFormExpr>,
     /// The properties filter to apply.
     pub properties_filter: Option<GraphqlFilterPropertiesExpr>,
 }
@@ -567,6 +588,8 @@ impl GraphqlEntityFilterAst {
             properties_filter: optional_tree(self.properties_filter)?,
             initiative_filter: optional_tree(self.initiative_filter)?,
             database_row_filter: optional_tree(self.database_row_filter)?,
+            database_filter: optional_tree(self.database_filter)?,
+            form_filter: optional_tree(self.form_filter)?,
         })
     }
 }
@@ -737,18 +760,23 @@ pub enum GraphqlCrmScope {
 }
 
 impl GraphqlCrmScope {
-    /// Convert this value into the ast representation.
+    /// Convert this value into the ast representation, validated and
+    /// lowercased as the typed REST filters do.
     fn into_ast(self) -> InputResult<CrmScope> {
-        match self {
+        let (domains, addresses) = match self {
             Self::Domains(domains) if domains.is_empty() => {
-                Err(InputError::new("CrmScope.domains cannot be empty"))
+                return Err(InputError::new("CrmScope.domains cannot be empty"));
             }
-            Self::Domains(domains) => Ok(CrmScope::Domains(domains)),
             Self::Addresses(addresses) if addresses.is_empty() => {
-                Err(InputError::new("CrmScope.addresses cannot be empty"))
+                return Err(InputError::new("CrmScope.addresses cannot be empty"));
             }
-            Self::Addresses(addresses) => Ok(CrmScope::Addresses(addresses)),
-        }
+            Self::Domains(domains) => (domains, Vec::new()),
+            Self::Addresses(addresses) => (Vec::new(), addresses),
+        };
+        item_filters::ast::email::expand_crm_scope(domains, addresses)
+            .map_err(|error| InputError::new(format!("CrmScope: {error}")))?
+            .map(|(_, scope)| scope)
+            .ok_or_else(|| InputError::new("CrmScope cannot be empty"))
     }
 }
 
@@ -827,6 +855,29 @@ pub enum GraphqlDocumentLiteral {
     CrmAssociated(GraphqlCrmAssociation),
     /// Case-insensitive substring of the document name.
     NameContains(String),
+    /// Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+    ShareSource(GraphqlShareSource),
+}
+
+/// GraphQL input representing viewer-relative share provenance filtering.
+#[cfg_attr(feature = "server", derive(async_graphql::Enum))]
+#[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GraphqlShareSource {
+    /// Shared directly with the viewer (direct person share, `@mention`, or DM).
+    Direct,
+    /// Shared through a team or non-DM channel, and not also shared directly.
+    TeamOrChannel,
+}
+
+impl GraphqlShareSource {
+    /// Convert this GraphQL share source into the domain filter value.
+    fn into_model(self) -> ShareSource {
+        match self {
+            Self::Direct => ShareSource::Direct,
+            Self::TeamOrChannel => ShareSource::TeamOrChannel,
+        }
+    }
 }
 
 /// GraphQL input naming the CRM record an association filter restricts to.
@@ -886,6 +937,7 @@ impl IntoFilterExpr<DocumentLiteral> for GraphqlDocumentLiteral {
             }
             Self::CrmAssociated(record) => DocumentLiteral::CrmAssociated(record.into_ast()?),
             Self::NameContains(name) => DocumentLiteral::NameContains(name),
+            Self::ShareSource(source) => DocumentLiteral::ShareSource(source.into_model()),
         };
         Ok(Expr::val(literal))
     }
@@ -938,6 +990,8 @@ pub enum GraphqlProjectLiteral {
     CreatedAt(GraphqlDateLiteral),
     /// The updated at option.
     UpdatedAt(GraphqlDateLiteral),
+    /// Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+    ShareSource(GraphqlShareSource),
 }
 
 impl IntoFilterExpr<ProjectLiteral> for GraphqlProjectLiteral {
@@ -953,6 +1007,7 @@ impl IntoFilterExpr<ProjectLiteral> for GraphqlProjectLiteral {
             Self::NotificationState(state) => ProjectLiteral::NotificationState(state.into()),
             Self::CreatedAt(date) => ProjectLiteral::CreatedAt(date.into_ast()?),
             Self::UpdatedAt(date) => ProjectLiteral::UpdatedAt(date.into_ast()?),
+            Self::ShareSource(source) => ProjectLiteral::ShareSource(source.into_model()),
         };
         Ok(Expr::val(literal))
     }
@@ -1477,6 +1532,9 @@ pub enum GraphqlCrmCompanyLiteral {
     Id(ID),
     /// The hidden option.
     Hidden(bool),
+    /// Text the company's name or a domain contains, case-insensitively. A
+    /// website address matches by its host.
+    Search(String),
 }
 
 impl IntoFilterExpr<CrmCompanyLiteral> for GraphqlCrmCompanyLiteral {
@@ -1485,6 +1543,7 @@ impl IntoFilterExpr<CrmCompanyLiteral> for GraphqlCrmCompanyLiteral {
         let literal = match self {
             Self::Id(id) => CrmCompanyLiteral::Id(parse_id(id, "id")?),
             Self::Hidden(hidden) => CrmCompanyLiteral::Hidden(hidden),
+            Self::Search(text) => CrmCompanyLiteral::Search(text),
         };
         Ok(Expr::val(literal))
     }
@@ -1621,8 +1680,12 @@ impl IntoFilterExpr<InitiativeLiteral> for GraphqlInitiativeLiteral {
             Self::Id(id) => InitiativeLiteral::Id(parse_id(id, "id")?),
             Self::Owner(owner) => InitiativeLiteral::Owner(parse_owner(owner, "owner")?),
             Self::NameContains(name) => InitiativeLiteral::NameContains(name),
-            Self::DueBefore(date) => InitiativeLiteral::DueBefore(GraphqlDateLiteral::parse(date)?),
-            Self::DueAfter(date) => InitiativeLiteral::DueAfter(GraphqlDateLiteral::parse(date)?),
+            Self::DueBefore(date) => {
+                InitiativeLiteral::DueBefore(GraphqlDateLiteral::parse(date)?.into())
+            }
+            Self::DueAfter(date) => {
+                InitiativeLiteral::DueAfter(GraphqlDateLiteral::parse(date)?.into())
+            }
             Self::NotificationState(state) => InitiativeLiteral::NotificationState(state.into()),
         };
         Ok(Expr::val(literal))
@@ -1748,6 +1811,114 @@ impl IntoFilterExpr<CrmContactLiteral> for GraphqlCrmContactLiteral {
             Self::Email(email) => CrmContactLiteral::Email(email.trim().to_lowercase()),
             Self::Search(query) => CrmContactLiteral::Search(query.trim().to_owned()),
             Self::Hidden(hidden) => CrmContactLiteral::Hidden(hidden),
+        }))
+    }
+}
+
+filter_expr_input!(
+    GraphqlDatabaseExpr,
+    GraphqlDatabaseBinaryExpr,
+    GraphqlDatabaseLiteral,
+    DatabaseLiteral,
+    "DatabaseFilterExpr"
+);
+
+/// GraphQL input for selecting Macro databases through Soup. Trashed
+/// databases, and those behind a form kept out of Drive, are left out
+/// unless the filter names `trashed` or `hiddenInDrive`.
+#[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphqlDatabaseLiteral {
+    /// Opt this query into every database the viewer can open. Must be
+    /// `true`; omitting the filter excludes databases.
+    Include(bool),
+    /// Match one database.
+    Id(ID),
+    /// Match databases owned by this principal.
+    Owner(String),
+    /// Match databases filed in this folder.
+    ProjectId(ID),
+    /// Match databases in the trash (`true`) or out of it (`false`).
+    Trashed(bool),
+    /// Match databases behind a form kept out of Drive (`true`) or not
+    /// (`false`).
+    HiddenInDrive(bool),
+    /// Match databases by how the viewer holds a grant on them: by name or
+    /// in a direct message, or only through a team or channel. A database
+    /// reached only through a form over it matches neither.
+    ShareSource(GraphqlShareSource),
+}
+
+impl IntoFilterExpr<DatabaseLiteral> for GraphqlDatabaseLiteral {
+    fn into_expr(self) -> InputResult<Expr<DatabaseLiteral>> {
+        Ok(Expr::val(match self {
+            // `include: false` is the default, not a literal: accepting it
+            // would opt the query in, the opposite of what was asked.
+            Self::Include(false) => {
+                return Err(InputError::new(
+                    "database `include` must be true; omit the filter to exclude databases",
+                ));
+            }
+            Self::Include(true) => DatabaseLiteral::Include,
+            Self::Id(id) => DatabaseLiteral::Id(parse_id(id, "id")?),
+            Self::Owner(owner) => DatabaseLiteral::Owner(parse_owner(owner, "owner")?),
+            Self::ProjectId(id) => DatabaseLiteral::ProjectId(parse_id(id, "projectId")?),
+            Self::Trashed(trashed) => DatabaseLiteral::Trashed(trashed),
+            Self::HiddenInDrive(hidden) => DatabaseLiteral::HiddenInDrive(hidden),
+            Self::ShareSource(source) => DatabaseLiteral::ShareSource(source.into_model()),
+        }))
+    }
+}
+
+filter_expr_input!(
+    GraphqlFormExpr,
+    GraphqlFormBinaryExpr,
+    GraphqlFormLiteral,
+    FormLiteral,
+    "FormFilterExpr"
+);
+
+/// GraphQL input for selecting Macro forms through Soup. Trashed forms, and
+/// forms kept out of Drive, are left out unless the filter names `trashed`
+/// or `hiddenInDrive`.
+#[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphqlFormLiteral {
+    /// Opt this query into every form the viewer can open. Must be `true`;
+    /// omitting the filter excludes forms.
+    Include(bool),
+    /// Match one form.
+    Id(ID),
+    /// Match forms owned by this principal.
+    Owner(String),
+    /// Match forms filed in this folder.
+    ProjectId(ID),
+    /// Match forms in the trash (`true`) or out of it (`false`).
+    Trashed(bool),
+    /// Match forms kept out of Drive (`true`) or not (`false`).
+    HiddenInDrive(bool),
+    /// Match forms by how the viewer holds a grant on them: by name or in a
+    /// direct message, or only through a team or channel.
+    ShareSource(GraphqlShareSource),
+}
+
+impl IntoFilterExpr<FormLiteral> for GraphqlFormLiteral {
+    fn into_expr(self) -> InputResult<Expr<FormLiteral>> {
+        Ok(Expr::val(match self {
+            Self::Include(false) => {
+                return Err(InputError::new(
+                    "form `include` must be true; omit the filter to exclude forms",
+                ));
+            }
+            Self::Include(true) => FormLiteral::Include,
+            Self::Id(id) => FormLiteral::Id(parse_id(id, "id")?),
+            Self::Owner(owner) => FormLiteral::Owner(parse_owner(owner, "owner")?),
+            Self::ProjectId(id) => FormLiteral::ProjectId(parse_id(id, "projectId")?),
+            Self::Trashed(trashed) => FormLiteral::Trashed(trashed),
+            Self::HiddenInDrive(hidden) => FormLiteral::HiddenInDrive(hidden),
+            Self::ShareSource(source) => FormLiteral::ShareSource(source.into_model()),
         }))
     }
 }

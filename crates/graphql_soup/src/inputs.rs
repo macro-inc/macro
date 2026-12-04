@@ -1,4 +1,5 @@
 use async_graphql::ID;
+use chrono_tz::Tz;
 use graphql_common::{GraphqlPropertyEntityType, parse_id};
 use graphql_soup_filter_input::{
     GraphqlEmailView, GraphqlEntityFilterAst, GraphqlSimpleSortMethod,
@@ -10,7 +11,9 @@ use models_grouping::{GroupByField, GroupingConfig};
 /// Caller-defined property date-range inputs.
 mod date_ranges;
 use date_ranges::GraphqlPropertyBucketing;
-use models_pagination::{Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod};
+use models_pagination::{
+    Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod, TouchedByMe,
+};
 use soup::domain::models::{
     DynamicSort, GroupedSortRequest, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
 };
@@ -46,6 +49,12 @@ pub struct SoupInitialInput {
     sort_direction: Option<GraphqlSortDirection>,
     /// Where the page reads its channels. Defaults to REPLICA.
     channel_reads: Option<SoupChannelReads>,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant.
+    time_zone: Option<String>,
 }
 
 /// Input for continuing a Soup query.
@@ -65,6 +74,13 @@ pub struct SoupContinuationInput {
     /// Where the page reads its channels. Defaults to REPLICA. The cursor
     /// does not carry it, so re-send whatever the initial query used.
     channel_reads: Option<SoupChannelReads>,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant. The cursor does not
+    /// carry it, so re-send whatever the initial query used.
+    time_zone: Option<String>,
 }
 
 /// Where a Soup page reads its channels.
@@ -135,6 +151,12 @@ pub struct GroupedSoupInitialInput {
     sort_direction: Option<GraphqlSortDirection>,
     /// AST-shaped filters applied to each Soup entity type.
     filters: Option<GraphqlEntityFilterAst>,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant.
+    time_zone: Option<String>,
 }
 
 /// Input for continuing a single grouped Soup bin.
@@ -146,6 +168,13 @@ pub struct GroupedSoupContinuationInput {
     group_key: String,
     /// Opaque cursor returned for the bin by a previous grouped query.
     cursor: String,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant. The cursor does not
+    /// carry it, so re-send whatever the initial query used.
+    time_zone: Option<String>,
 }
 
 impl GroupedSoupInput {
@@ -179,6 +208,7 @@ impl GroupedSoupInitialInput {
             self.sort_direction,
         )?;
         let limit = self.limit.unwrap_or(20).clamp(1, 500);
+        let zone = whole_days_in(self.time_zone)?;
         Ok(GroupedSortRequest::initial(
             macro_user_id,
             limit,
@@ -189,7 +219,8 @@ impl GroupedSoupInitialInput {
                 group_key: None,
                 per_group_limit: Some(u32::from(limit)),
             },
-        ))
+        )
+        .read_whole_days_in(zone))
     }
 }
 
@@ -199,6 +230,7 @@ impl GroupedSoupContinuationInput {
         self,
         macro_user_id: MacroUserIdStr<'static>,
     ) -> async_graphql::Result<GroupedSortRequest<'static>> {
+        let zone = whole_days_in(self.time_zone)?;
         Ok(GroupedSortRequest::continue_from(
             macro_user_id,
             self.cursor,
@@ -208,7 +240,8 @@ impl GroupedSoupContinuationInput {
                 per_group_limit: None,
             },
             None,
-        )?)
+        )?
+        .read_whole_days_in(zone))
     }
 }
 
@@ -357,7 +390,8 @@ impl SoupInitialInput {
                 ));
             }
             sort_query(method, filter)?
-        };
+        }
+        .read_whole_days_in(whole_days_in(self.time_zone)?);
 
         Ok(SoupRequest {
             soup_type: soup_type(self.expand),
@@ -392,8 +426,12 @@ impl SoupContinuationInput {
             SoupContinuationCursor::Notified(cursor) => {
                 (cursor.limit, SoupQuery::new_cursor_notified(cursor))
             }
+            SoupContinuationCursor::Touched(cursor) => {
+                (cursor.limit, SoupQuery::new_cursor_touched(cursor))
+            }
         };
         let limit = u16::try_from(limit).unwrap_or(500).min(500);
+        let cursor = cursor.read_whole_days_in(whole_days_in(self.time_zone)?);
 
         Ok(SoupRequest {
             soup_type: soup_type(self.expand),
@@ -407,6 +445,16 @@ impl SoupContinuationInput {
     }
 }
 
+/// The viewer's zone, named as the tz database names it.
+fn whole_days_in(time_zone: Option<String>) -> async_graphql::Result<Option<Tz>> {
+    time_zone
+        .map(|name| {
+            name.parse::<Tz>()
+                .map_err(|_| async_graphql::Error::new("timeZone is not an IANA time zone"))
+        })
+        .transpose()
+}
+
 /// Decode an opaque timestamp-sort Soup cursor.
 pub(crate) fn decode_simple_cursor(
     cursor: String,
@@ -418,7 +466,10 @@ pub(crate) fn decode_simple_cursor(
     .map_err(|err| async_graphql::Error::new(format!("invalid cursor: {err}")))
 }
 
-/// Decode ordinary timestamp, notification, and property position cursors.
+/// Decode ordinary timestamp, notification, touched, and property position cursors.
+/// Simple must stay before Property: a timestamp property position would also
+/// decode as a simple cursor. Notified (`"notified_at"`) and touched (`null`)
+/// sort markers decode only as their own kind.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum SoupContinuationCursor {
@@ -426,13 +477,16 @@ enum SoupContinuationCursor {
     Simple(CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>),
     /// A notification continuation, including channel-thread string identifiers.
     Notified(CursorWithValAndFilter<String, NotifiedAt, EntityFilterAst>),
+    /// A touched-by-me continuation; entity ids stay raw strings, as the keyset
+    /// compares them byte-for-byte.
+    Touched(CursorWithValAndFilter<String, TouchedByMe, EntityFilterAst>),
     /// Selected-property position through the ordinary query.
     Property(CursorWithValAndFilter<Uuid, DynamicSort, EntityFilterAst>),
 }
 
 /// Convert the optional GraphQL sort direction into the domain representation.
-/// Notified pages are keyset-ordered newest first, so ascending is rejected
-/// rather than silently ignored.
+/// Notified and touched pages are keyset-ordered newest first, so ascending is
+/// rejected rather than silently ignored.
 fn sort_direction(
     cursor: &SoupQuery<EntityFilterAst>,
     direction: Option<GraphqlSortDirection>,
@@ -440,10 +494,20 @@ fn sort_direction(
     let direction = direction
         .map(GraphqlSortDirection::into_model)
         .unwrap_or_default();
-    if direction == SoupSortDirection::Asc && matches!(cursor, SoupQuery::Notified(_)) {
-        return Err(async_graphql::Error::new(
-            "sortDirection ASC is not supported with NOTIFIED_AT",
-        ));
+    if direction == SoupSortDirection::Asc {
+        match cursor {
+            SoupQuery::Notified(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with NOTIFIED_AT",
+                ));
+            }
+            SoupQuery::Touched(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with TOUCHED_BY_ME",
+                ));
+            }
+            SoupQuery::Simple(_) | SoupQuery::Frecency(_) | SoupQuery::Property(_) => {}
+        }
     }
     Ok(direction)
 }
@@ -466,6 +530,8 @@ fn preview_view_str(view: GraphqlEmailView) -> &'static str {
         GraphqlEmailView::Starred => "starred",
         GraphqlEmailView::Important => "important",
         GraphqlEmailView::Other => "other",
+        GraphqlEmailView::Spam => "spam",
+        GraphqlEmailView::Trash => "trash",
     }
 }
 
@@ -505,16 +571,23 @@ pub(crate) fn simple_sort_model(
                 "NOTIFIED_AT is only supported by soup",
             ));
         }
+        GraphqlSimpleSortMethod::TouchedByMe => {
+            return Err(async_graphql::Error::new(
+                "TOUCHED_BY_ME is only supported by soup",
+            ));
+        }
     })
 }
 
-/// Build an ordinary timestamp or notification query.
+/// Build an ordinary timestamp, notification, or touched query.
 fn sort_query<T>(
     method: GraphqlSimpleSortMethod,
     filters: T,
 ) -> async_graphql::Result<SoupQuery<T>> {
-    if matches!(method, GraphqlSimpleSortMethod::NotifiedAt) {
-        return Ok(SoupQuery::new_sort_notified(filters));
+    match method {
+        GraphqlSimpleSortMethod::NotifiedAt => return Ok(SoupQuery::new_sort_notified(filters)),
+        GraphqlSimpleSortMethod::TouchedByMe => return Ok(SoupQuery::new_sort_touched(filters)),
+        _ => {}
     }
     Ok(SoupQuery::new_sort_simple(
         simple_sort_model(method)?,
@@ -554,6 +627,7 @@ fn selected_sort(
             direction: direction
                 .map(GraphqlSortDirection::into_model)
                 .unwrap_or_default(),
+            whole_days_in: None,
         });
     }
     if property.is_some() {

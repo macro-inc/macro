@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Write packages/starter-agent/bun.lock as a standalone lockfile: an agent's
-# repo is rendered from that directory outside the monorepo, and its image
-# installs node_modules from exactly this lock. `--check` fails instead of
+# Write packages/teammate/bun.lock as a standalone lockfile: the teammate
+# package's third-party packages, which an agent's image installs from exactly
+# this lock (an agent's repo, rendered from packages/starter-agent, has none
+# of its own). `--check` fails instead of
 # writing when the committed lock is stale.
 # Run it inside `nix develop`: the image installs with the devshell's Bun,
 # which reads only lockfile version 1.
@@ -13,7 +14,7 @@ case "$(bun --version)" in
 esac
 
 repo_root=$(git rev-parse --show-toplevel)
-package="$repo_root/packages/starter-agent"
+package="$repo_root/packages/teammate"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -21,9 +22,9 @@ cp "$package/package.json" "$scratch/package.json"
 if [ "${1:-}" = "--check" ]; then
   cp "$package/bun.lock" "$scratch/bun.lock"
   (cd "$scratch" && bun install --lockfile-only --frozen-lockfile --no-progress >/dev/null) \
-    || { echo "packages/starter-agent/bun.lock is stale: run tooling/scripts/starter-agent-lock.sh" >&2; exit 1; }
+    || { echo "packages/teammate/bun.lock is stale: run tooling/scripts/starter-agent-lock.sh" >&2; exit 1; }
   exit 0
 fi
 (cd "$scratch" && bun install --lockfile-only --no-progress >/dev/null)
 cp "$scratch/bun.lock" "$package/bun.lock"
-echo "wrote packages/starter-agent/bun.lock"
+echo "wrote packages/teammate/bun.lock"
