@@ -668,11 +668,27 @@ impl CacheState {
 
     /// Forgets the salvaged queue of the account before this one, as a write
     /// that resets the cache for another account does just before it writes.
-    async fn forget_salvage_before_reset(&mut self, forgets: bool) -> Result<(), JsValue> {
-        if forgets {
-            salvage::forget(&self.sidecar).await?;
+    /// A hydrate whose scope the engine will reject resets nothing, so it
+    /// forgets nothing either.
+    async fn forget_salvage_before_reset(
+        &mut self,
+        forgets: bool,
+        request: &NetworkRequest,
+    ) -> Result<(), JsValue> {
+        if !forgets {
+            return Ok(());
         }
-        Ok(())
+        if let Some(scope) = &request.scope {
+            let identity = request.identity.as_deref();
+            let admits = self
+                .engine_mut()?
+                .admits_hydration_scope(identity, scope)
+                .await;
+            if !self.engine_result(admits)? {
+                return Ok(());
+            }
+        }
+        salvage::forget(&self.sidecar).await
     }
 
     /// Storage may have changed in a way this connection's WAL position
@@ -728,7 +744,8 @@ impl CacheState {
         normalized: Option<&NormalizedResponse>,
     ) -> Result<Vec<ProjectionMutation>, JsValue> {
         let (mut passes, forgets_salvage) = self.write_passes_for(request).await?;
-        self.forget_salvage_before_reset(forgets_salvage).await?;
+        self.forget_salvage_before_reset(forgets_salvage, request)
+            .await?;
         let schema = self.engine_mut()?.schema_snapshot();
         // The passes share one normalization of the response.
         let response = write_response(&schema, request, normalized);
@@ -951,7 +968,7 @@ impl CacheState {
             return Err(err_js("the prepared write is not a hydrate"));
         }
         let (projections_reread, staged) = self.finish_passes(&mut prepared).await?;
-        self.forget_salvage_before_reset(prepared.forgets_salvage)
+        self.forget_salvage_before_reset(prepared.forgets_salvage, &prepared.request)
             .await?;
         if let Some(Staged::Hydrate(staged)) = staged {
             let result = self
@@ -1022,7 +1039,7 @@ impl CacheState {
             return Err(err_js("the prepared write is not a query write"));
         };
         let (projections_reread, staged) = self.finish_passes(&mut prepared).await?;
-        self.forget_salvage_before_reset(prepared.forgets_salvage)
+        self.forget_salvage_before_reset(prepared.forgets_salvage, &prepared.request)
             .await?;
         let result = if let Some(Staged::Query(staged)) = staged {
             let result = self

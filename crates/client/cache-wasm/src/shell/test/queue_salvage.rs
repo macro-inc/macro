@@ -1621,6 +1621,44 @@ async fn a_write_in_slices_for_another_account_forgets_the_copy_at_its_commit() 
     close_and_destroy(&engine, SCOPE).await;
 }
 
+/// A scoped hydrate for another account is rejected at its commit, and so
+/// resets nothing: the account keeps its copy.
+#[wasm_bindgen_test(async)]
+async fn a_scoped_hydrate_for_another_account_keeps_the_copy() {
+    const SCOPE: &str = "cache-wasm-salvage-account-scoped";
+    closed_with_queue(SCOPE).await;
+    wipe_and_die(SCOPE).await;
+    let copy = read_side_file(SCOPE).await;
+
+    closed_with_queue(SCOPE).await;
+    let (engine, _, _) = open(SCOPE, false).await;
+    leave_side_file(SCOPE, &copy).await;
+    let generation = resolved(engine.current_storage_generation())
+        .await
+        .as_string()
+        .expect("generation is text");
+    resolved(engine.prepare_hydrate(
+        PROPERTY_QUERY.into(),
+        Some("Soup".into()),
+        js(variables()),
+        js(property_base()),
+        Some("user-2".into()),
+        js(serde_json::json!({"storageGeneration": generation, "identity": "user-2"})),
+    ))
+    .await;
+    while from_js::<bool>(resolved(engine.step_write()).await) {}
+    let rejected = wasm_bindgen_futures::JsFuture::from(engine.commit_hydrate())
+        .await
+        .expect_err("the stored account is another");
+    let message = js_sys::Reflect::get(&rejected, &"message".into())
+        .expect("message")
+        .as_string();
+    assert_eq!(message.as_deref(), Some("cache hydration scope changed"));
+    resolved(engine.close()).await;
+    assert_eq!(read_side_file(SCOPE).await, copy);
+    destroy_cache(SCOPE.into()).await.expect("destroy cache");
+}
+
 #[wasm_bindgen_test(async)]
 async fn a_clear_that_leaves_the_copy_behind_fails() {
     const SCOPE: &str = "cache-wasm-salvage-clear-fails";
