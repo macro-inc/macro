@@ -148,7 +148,7 @@ async fn enqueue(
         Uuid::now_v7(),
         request,
         kind,
-        crate::trace_context::current()
+        passwords_core::trace_context::current()
     )
     .execute(connection)
     .await

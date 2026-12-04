@@ -84,6 +84,7 @@
     "account_manager_outbound": [
       "crates/accounts/account_manager/core",
       "crates/accounts/account_manager/outbound",
+      "crates/accounts/password_events",
       "crates/accounts/user_api_key/core",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
@@ -227,6 +228,7 @@
       "crates/workspace_hack"
     ],
     "agent_changes_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_changes/core",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
@@ -302,6 +304,7 @@
       "crates/workspace_hack"
     ],
     "agent_changes_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_changes/core",
       "crates/agents/agent_changes/inbound",
       "crates/agents/agent_fold/core",
@@ -384,6 +387,7 @@
       "crates/workspace_hack"
     ],
     "agent_changes_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_changes/core",
       "crates/agents/agent_changes/outbound",
       "crates/agents/agent_fold/core",
@@ -460,6 +464,7 @@
       "crates/workspace_hack"
     ],
     "agent_code_mode_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_code_mode/core",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_prompts",
@@ -571,6 +576,7 @@
       "crates/workspace_hack"
     ],
     "agent_code_mode_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_code_mode/core",
       "crates/agents/agent_code_mode/inbound",
       "crates/agents/agent_fold/core",
@@ -689,6 +695,7 @@
       "crates/workspace_hack"
     ],
     "agent_code_mode_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_code_mode/core",
       "crates/agents/agent_code_mode/outbound",
       "crates/agents/agent_fold/core",
@@ -857,6 +864,7 @@
       "crates/workspace_hack"
     ],
     "agent_egress_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_egress/core",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
@@ -932,6 +940,7 @@
       "crates/workspace_hack"
     ],
     "agent_egress_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_egress/core",
       "crates/agents/agent_egress/inbound",
       "crates/agents/agent_fold/core",
@@ -1008,6 +1017,7 @@
       "crates/workspace_hack"
     ],
     "agent_egress_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_egress/core",
       "crates/agents/agent_egress/outbound",
       "crates/agents/agent_fold/core",
@@ -1297,6 +1307,7 @@
       "crates/workspace_hack"
     ],
     "agent_harness_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_api_keys/core",
       "crates/agents/agent_egress/core",
       "crates/agents/agent_fold/core",
@@ -1390,6 +1401,7 @@
       "crates/workspace_hack"
     ],
     "agent_harness_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_api_keys/core",
       "crates/agents/agent_egress/core",
       "crates/agents/agent_fold/core",
@@ -1493,6 +1505,7 @@
       "crates/workspace_hack"
     ],
     "agent_harness_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_api_keys/core",
       "crates/agents/agent_egress/core",
       "crates/agents/agent_fold/core",
@@ -1639,6 +1652,7 @@
       "crates/accounts/onboarding/core",
       "crates/accounts/onboarding/inbound",
       "crates/accounts/onboarding/outbound",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -2051,6 +2065,7 @@
     ],
     "agent_inmem_core": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -2361,6 +2376,7 @@
     ],
     "agent_inmem_inbound": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -2673,6 +2689,7 @@
     ],
     "agent_inmem_outbound": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -3222,6 +3239,7 @@
       "crates/workspace_hack"
     ],
     "agent_session_cli": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/cli",
@@ -3324,6 +3342,7 @@
       "crates/workspace_hack"
     ],
     "agent_session_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -3399,6 +3418,7 @@
       "crates/types/macro_uuid"
     ],
     "agent_session_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_fold/inbound",
       "crates/agents/agent_runtime_protocol/core",
@@ -3484,6 +3504,7 @@
       "crates/workspace_hack"
     ],
     "agent_session_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -3585,6 +3606,7 @@
       "crates/workspace_hack"
     ],
     "agent_session_realtime_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -3657,6 +3679,7 @@
       "crates/workspace_hack"
     ],
     "agent_session_realtime_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -3731,6 +3754,7 @@
     ],
     "agent_tools": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -4038,6 +4062,7 @@
       "crates/workspace_hack"
     ],
     "agent_trigger_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -4116,6 +4141,7 @@
       "crates/workspace_hack"
     ],
     "agent_trigger_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -4211,6 +4237,7 @@
     ],
     "agent_trigger_service": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/outbound",
       "crates/agents/agent_fold/core",
@@ -4796,6 +4823,7 @@
       "crates/workspace_hack"
     ],
     "attention_feed_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/harnessd_protocol",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
@@ -4890,6 +4918,7 @@
       "crates/accounts/native_app_service/outbound",
       "crates/accounts/onboarding/core",
       "crates/accounts/onboarding/outbound",
+      "crates/accounts/password_events",
       "crates/accounts/password_import",
       "crates/accounts/passwords/core",
       "crates/accounts/passwords/outbound",
@@ -5180,6 +5209,7 @@
       "crates/types/cowlike"
     ],
     "bots_core": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
       "crates/agents/harnesses/core",
@@ -5237,6 +5267,7 @@
       "crates/workspace_hack"
     ],
     "bots_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/bots/inbound",
       "crates/agents/harnessd_protocol",
@@ -5307,6 +5338,7 @@
       "crates/workspace_hack"
     ],
     "bots_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/bots/outbound",
       "crates/agents/harnessd_protocol",
@@ -5445,6 +5477,7 @@
       "crates/workspace_hack"
     ],
     "cache-bench": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/clients/cache_bench",
@@ -5561,6 +5594,7 @@
       "crates/types/subsequence_match"
     ],
     "cache-diff-fuzz": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/clients/cache_core",
@@ -5684,6 +5718,7 @@
       "crates/types/subsequence_match"
     ],
     "cache-wasm": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/clients/cache_core",
@@ -6179,6 +6214,7 @@
       "crates/workspace_hack"
     ],
     "call_outbound": [
+      "crates/accounts/password_events",
       "crates/ai/agent_loop",
       "crates/ai/ai_toolset",
       "crates/ai/attachment",
@@ -6345,6 +6381,7 @@
     ],
     "channel_bots_outbound": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -6732,6 +6769,7 @@
       "crates/workspace_hack"
     ],
     "channels_core": [
+      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
@@ -6782,6 +6820,7 @@
       "crates/workspace_hack"
     ],
     "channels_inbound": [
+      "crates/accounts/password_events",
       "crates/ai/ai_toolset",
       "crates/ai/attachment",
       "crates/comms/channels/core",
@@ -6847,6 +6886,7 @@
       "crates/workspace_hack"
     ],
     "channels_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/harnessd_protocol",
       "crates/aws/macro_aws_config",
       "crates/clients/connection_gateway_client",
@@ -7146,6 +7186,7 @@
       "crates/workspace_hack"
     ],
     "comms_db_client": [
+      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/comms_db_client",
       "crates/comms/mention_utils",
@@ -8062,6 +8103,7 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_cli": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -8141,6 +8183,7 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -8213,6 +8256,7 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -8286,6 +8330,7 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -8405,6 +8450,7 @@
       "crates/types/notification_state"
     ],
     "database_sql_runner_core": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -8487,6 +8533,7 @@
       "crates/workspace_hack"
     ],
     "database_sql_runner_inbound": [
+      "crates/accounts/password_events",
       "crates/ai/ai_toolset",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
@@ -9706,6 +9753,7 @@
       "services/document_text_extractor_service"
     ],
     "document_upload_finalizer_handler": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/bots/core",
@@ -9821,6 +9869,7 @@
       "services/document_upload_finalizer_service"
     ],
     "documents_cli": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -9984,6 +10033,7 @@
       "crates/workspace_hack"
     ],
     "documents_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_prompts",
       "crates/agents/agent_runtime_protocol/core",
@@ -10093,6 +10143,7 @@
       "crates/workspace_hack"
     ],
     "documents_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -10203,6 +10254,7 @@
       "crates/engines/pptx_engine"
     ],
     "docx_unzip_handler": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/bots/core",
@@ -11085,6 +11137,7 @@
     ],
     "email_service": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/accounts/user_api_key/core",
       "crates/agents/agent_credentials",
       "crates/agents/agent_fold/core",
@@ -12911,6 +12964,7 @@
       "crates/workspace_hack"
     ],
     "graphql_channel": [
+      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
@@ -13008,6 +13062,7 @@
       "crates/workspace_hack"
     ],
     "graphql_crm": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13117,6 +13172,7 @@
       "crates/workspace_hack"
     ],
     "graphql_databases": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13305,6 +13361,7 @@
       "crates/workspace_hack"
     ],
     "graphql_entity_mutation": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13411,6 +13468,7 @@
       "crates/workspace_hack"
     ],
     "graphql_favorite": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13518,6 +13576,7 @@
       "crates/workspace_hack"
     ],
     "graphql_initiative": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13666,6 +13725,7 @@
       "crates/workspace_hack"
     ],
     "graphql_notification_inbox": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13865,6 +13925,7 @@
       "crates/workspace_hack"
     ],
     "graphql_registered_work": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -13971,6 +14032,7 @@
       "crates/workspace_hack"
     ],
     "graphql_scheduled_action": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -14087,6 +14149,7 @@
       "crates/workspace_hack"
     ],
     "graphql_soup": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -14264,6 +14327,7 @@
       "crates/workspace_hack"
     ],
     "graphql_time_tracking": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -14371,6 +14435,7 @@
       "crates/workspace_hack"
     ],
     "graphql_work_feed": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -15000,6 +15065,7 @@
       "crates/workspace_hack"
     ],
     "import_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -15186,6 +15252,7 @@
       "crates/workspace_hack"
     ],
     "import_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -15412,6 +15479,7 @@
       "crates/workspace_hack"
     ],
     "import_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -16538,6 +16606,7 @@
       "crates/workspace_hack"
     ],
     "name_search": [
+      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
@@ -16843,6 +16912,7 @@
     "notification_service": [
       "crates/accounts/last_online_tracker/core",
       "crates/accounts/last_online_tracker/outbound",
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/bots/outbound",
       "crates/agents/harnessd_protocol",
@@ -17991,6 +18061,7 @@
       "crates/workspace_hack"
     ],
     "routine_program": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
       "crates/agents/harnesses/core",
@@ -18049,6 +18120,7 @@
       "crates/workspace_hack"
     ],
     "routines_core": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
       "crates/agents/harnesses/core",
@@ -18108,6 +18180,7 @@
       "crates/workspace_hack"
     ],
     "routines_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
       "crates/agents/harnesses/core",
@@ -18172,6 +18245,7 @@
       "crates/workspace_hack"
     ],
     "routines_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
       "crates/agents/harnesses/core",
@@ -18264,6 +18338,7 @@
       "crates/workspace_hack"
     ],
     "scheduled_action_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -18379,6 +18454,7 @@
       "crates/workspace_hack"
     ],
     "scheduled_action_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -18506,6 +18582,7 @@
     ],
     "scheduled_action_outbound": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -18664,6 +18741,7 @@
       "crates/workspace_hack"
     ],
     "search_freshness_probe": [
+      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
@@ -18726,6 +18804,7 @@
       "services/search_freshness_probe_service"
     ],
     "search_processing_service": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -18911,6 +18990,7 @@
       "crates/workspace_hack"
     ],
     "search_service_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -18997,6 +19077,7 @@
       "crates/workspace_hack"
     ],
     "search_service_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -19107,6 +19188,7 @@
       "crates/workspace_hack"
     ],
     "search_service_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -19283,6 +19365,7 @@
     ],
     "seed_cli": [
       "crates/accounts/last_online_tracker/core",
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -19519,6 +19602,7 @@
       "crates/workspace_hack"
     ],
     "skills_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_prompts",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
@@ -19584,6 +19668,7 @@
       "crates/workspace_hack"
     ],
     "skills_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_prompts",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
@@ -19659,6 +19744,7 @@
       "crates/workspace_hack"
     ],
     "skills_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_prompts",
       "crates/agents/agent_runtime_protocol/core",
@@ -19775,6 +19861,7 @@
       "crates/workspace_hack"
     ],
     "slack_import_worker": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -19983,6 +20070,7 @@
       "crates/workspace_hack"
     ],
     "slack_integration_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -20127,6 +20215,7 @@
       "crates/workspace_hack"
     ],
     "soup-filter-cache-adapter": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/clients/cache_core",
@@ -20219,6 +20308,7 @@
       "crates/workspace_hack"
     ],
     "soup-filter-projection": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/clients/predicate_index",
@@ -20300,6 +20390,7 @@
       "crates/workspace_hack"
     ],
     "soup_core": [
+      "crates/accounts/password_events",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -20378,6 +20469,7 @@
       "crates/workspace_hack"
     ],
     "soup_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -20475,6 +20567,7 @@
       "crates/workspace_hack"
     ],
     "soup_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/harnessd_protocol",
       "crates/ai/attachment",
       "crates/calendar/calendar_events/core",
@@ -20579,6 +20672,7 @@
       "crates/workspace_hack"
     ],
     "soup_realtime_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -20697,6 +20791,7 @@
       "crates/workspace_hack"
     ],
     "soup_realtime_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -20989,6 +21084,7 @@
       "crates/types/subsequence_match"
     ],
     "suggestion_generation_core": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -21105,6 +21201,7 @@
       "crates/workspace_hack"
     ],
     "suggestion_generation_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -21226,6 +21323,7 @@
       "crates/workspace_hack"
     ],
     "suggestion_generation_outbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -21360,6 +21458,7 @@
       "crates/workspace_hack"
     ],
     "suggestions_inbound": [
+      "crates/accounts/password_events",
       "crates/agents/agent_fold/core",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/agent_session/core",
@@ -21641,6 +21740,7 @@
       "crates/workspace_hack"
     ],
     "system_skills": [
+      "crates/accounts/password_events",
       "crates/agents/agent_prompts",
       "crates/agents/bots/core",
       "crates/agents/harnessd_protocol",
@@ -22086,6 +22186,7 @@
       "crates/workspace_hack"
     ],
     "teammate_dm_backfill": [
+      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/outbound",
       "crates/agents/harnessd_protocol",

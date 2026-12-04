@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_usage::financial::RunId;
+use ai_usage_core::financial::RunId;
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
