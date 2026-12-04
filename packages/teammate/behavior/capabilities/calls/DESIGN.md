@@ -53,8 +53,15 @@ it nor its brain's tools can read the enrollment's secrets.
   of hello, and reopens the same Pi session, so the brain keeps the
   conversation. Only the join that ends the call records it: the join that
   leaves writes what was said so far to the call's `carried.json`
-  (`CallsPaths.carried`), and the rejoin starts from it, so the saved
-  transcript has the whole call when Macro has none. A call it
+  (`CallsPaths.carried`), and the rejoin (or any later join of the call,
+  a retry of the rejoin included) starts from it and removes it, so the
+  saved transcript has the whole call when Macro has none. A rejoin that
+  never comes back is the watcher's: once no join of the call runs and the
+  call is over, or `carriedMostMs` (60 s) has passed, it hands the carried
+  lines on as the call's record and appraisal (`finishedCalls`), as the last
+  join would have, and removes the file. The watcher keeps which calls it is
+  waiting on in memory, so after its own restart a stray file waits for the
+  call's next join. A call it
   placed (rejoining would ring again) or one with only agents on it (the
   other agent, alone, would leave) keeps its voice; the new one is for the
   next call.

@@ -15,7 +15,7 @@ export function AgendaTaskRow(props: {
   onComplete: () => void;
   onOpen: () => void;
 }) {
-  const title = () => props.task.title || t('calendar.untitledTask');
+  const title = () => props.task.title || t('calendar.agendaUntitledTask');
   return (
     <div
       class="flex w-full max-w-2xl items-start gap-3 px-5 py-1"

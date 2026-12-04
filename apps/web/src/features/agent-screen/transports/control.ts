@@ -51,6 +51,7 @@ const serverMessageSchema = z.discriminatedUnion('type', [
           line: z.string(),
           kind: z.enum(['working', 'idle']),
           at: z.string(),
+          listeningUntil: z.string().nullable().optional(),
         })
         .nullable()
         .optional(),

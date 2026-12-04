@@ -2622,6 +2622,12 @@ export type TeamAgentActivity = {
      * What the agent is doing, in at most eight words.
      */
     line: string;
+    /**
+     * Until when the agent listens to its computer's sound, while a
+     * listening session runs: every viewer shows it listening until then.
+     * An agent that stops reporting stops showing as listening on its own.
+     */
+    listeningUntil?: string | null;
 };
 
 /**

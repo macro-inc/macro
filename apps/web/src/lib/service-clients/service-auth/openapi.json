@@ -12170,6 +12170,11 @@
           "line": {
             "type": "string",
             "description": "What the agent is doing, in at most eight words."
+          },
+          "listeningUntil": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Until when the agent listens to its computer's sound, while a\nlistening session runs: every viewer shows it listening until then.\nAn agent that stops reporting stops showing as listening on its own."
           }
         }
       },

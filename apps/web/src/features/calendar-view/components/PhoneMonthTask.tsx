@@ -13,7 +13,7 @@ export function PhoneMonthTask(props: {
   actions: CalendarTaskRowActions;
   onOpen: (task: CalendarTaskItem) => void;
 }) {
-  const title = () => props.task.title || t('calendar.untitledTask');
+  const title = () => props.task.title || t('calendar.agendaUntitledTask');
   return (
     <div
       data-calendar-task={props.task.id}

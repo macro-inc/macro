@@ -462,7 +462,8 @@ export class Task extends Document {
    * Set aside time to work on this task later, as yourself: a planned session
    * from `start` to `end` (1 minute to 24 hours), private to you. It is not
    * logged time and never changes the task's Start or Due date. Needs edit
-   * access.
+   * access. `remove()` on the session it returns undoes the plan, and
+   * `plannedSessions()` finds it later.
    *
    * @example
    * // 2-4 pm on December 4 for a user in New York (UTC-5 that day).
