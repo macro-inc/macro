@@ -1,65 +1,46 @@
 # suggestions
 
-## What it is
-
-The desktop-only **For you** page (`/app/for-you`) over the user's suggestion
-feed (`crates/suggestions`), gated behind `enable-suggestions`. Home stays the
-composer alone.
+The desktop-only For you page (`/app/for-you`) over the suggestion feed
+(`crates/suggestions`). Gate every entry point with `useSuggestionsFlag`
+(always false on touch). Not here: routine suggestion wording and saving
+(`features/routine-suggestions`), onboarding generation (`features/onboarding`).
 
 ## Start here
 
-- `core/suggestion.ts` + `core/lists.ts` + `core/topics.ts` + `core/hold.ts`:
-  feed model, list/section grouping (`area:*` topics), and visit-scoped settled
-  row holding.
-- `primitives/feed.ts`: row lists, actions, optimistic dismiss/undo, and focus
-  handoff.
+- `core/`: feed model, list and section grouping, visit-scoped row holds.
+- `primitives/feed.ts`: rows, actions, optimistic dismiss and undo, focus.
 - `queries/suggestions-source.ts` + `queries/generation.ts`: feed reads,
   write-followed reads, and bounded polling.
-- `route-views.tsx` + `views/for-you-view.tsx`: production composition and
-  sidebar/list layout.
-- `suggestion-actions.ts`: sole bridge to splits, composer, and routine
-  suggestions.
-- `draft-origin.tsx`: email-thread footer linking a drafted reply back to its
-  suggestion (Rewrite calls `onRewrite` so the reply re-reads its draft after the agent turn).
-
-## Scope & boundaries
-
-- Owns: `/app/for-you` route, sidebar entry, and email draft-origin footer.
-- Not here: routine suggestion wording/saving → `features/routine-suggestions`;
-  initial onboarding generation → `features/onboarding`.
-- Gate every entry point with `useSuggestionsFlag` (always false on touch).
+- `suggestion-actions.ts`: the only bridge to splits, composer, and routines.
+- `draft-origin.tsx`: the email footer linking a drafted reply to its
+  suggestion.
 
 ## Gotchas
 
-- **Run is the approval:** Background suggestions have no separate approval
-  step; any run with external side effects must lead its line and dialog card
-  with `sends` so truncation never hides it. Taking up a suggestion goes
-  through `suggestion-dialog.tsx`, never an inline button on a waiting row.
-- **Server is authoritative:** Never derive `status`, feed order, `isNew`,
-  `result`, `waitingSince`, or routine wording client-side. Leaving the page
-  calls `POST /suggestions/viewed` (also `keepalive` on `pagehide`).
-- **Stale-version protection:** Accept and Mark done must pass the `suggestion`
-  snapshot shown when pressed (sending its `updatedAt`), not the live row after
-  dialog close — a 409 returns fresh text so users never act on unseen changes.
-  Compare signed-in account before applying accept/regenerate answers.
-- **Dismissal, undo & read ordering:** Dismiss drops the row optimistically and
-  keeps it held during the visit (`core/hold.ts`); Undo calls `/restore`
-  (routine suggestions have no Undo). Never cancel feed reads on restore
-  (`followReplacingReads` serializes concurrent write reads). Wait for dialog/menu
-  `onCloseAutoFocus` before running actions so closing does not steal focus back
-  from Undo.
-- **Bounded polling:** `queries/generation.ts` polls every 3 s only while
-  generating, and feed polls every 10 s only while a run/generation is active
-  (`queries/polling.test.tsx` pins these bounds). `queries/draft-origin.ts`
-  never polls.
-- **Solid keying:** Key rows by suggestion ID (`<Key>`), never by rebuilt
-  objects, and keep menu items keyed by `<Index>` so refreshes preserve focus.
-- **Drafted by Macro split focus:** When another split already shows For you
-  (`paneShowing`), open without `preferNewSplit` and call `focusShownPane` so
-  the existing split receives keyboard focus instead of updating in the background.
-  A linked suggestion row also takes keyboard focus (`data-suggestion-press`)
-  once the For you split is active and shown, unless the user focused inside
-  the split meanwhile (the split wrapper itself holding focus doesn't count).
+- Running is the approval: a run with external side effects leads its line and
+  dialog card with `sends`, so truncation never hides it. Taking one up goes
+  through `suggestion-dialog.tsx`, never an inline button.
+- Never derive `status`, order, `isNew`, `result`, `waitingSince`, or routine
+  wording client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`
+  on `pagehide`).
+- Accept and Mark done send the snapshot shown when pressed (its `updatedAt`),
+  not the live row: a 409 returns fresh text. Check the signed-in account
+  before applying accept or regenerate answers.
+- Dismiss holds the row for the visit (`core/hold.ts`); Undo calls `/restore`.
+  Never cancel feed reads on restore (`followReplacingReads`). Run actions
+  after `onCloseAutoFocus`, so closing never steals focus from Undo.
+- The feed is read when For you opens (`refetchOnMount: 'always'`), after each
+  write, every 10 s while a run or generation is under way, and once when one
+  ends; `queries/generation.ts` polls every 3 s only while generating.
+- Mail draft changes (`@queries/email/draft-lifecycle-events`) reach it: a
+  linked draft deleted or sent leaves its card at once, then the feed is read
+  (not for a delete still queued behind a write). A card still open after that
+  is read again 10 s later, and an Undo of a send reads again.
+  `draftChangeEffect` decides; nothing else polls (`queries/polling.test.tsx`).
+- Key rows by suggestion ID (`<Key>`) and menu items by `<Index>`, so refreshes
+  keep focus.
+- When another split shows For you (`paneShowing`), open without
+  `preferNewSplit` and call `focusShownPane`.
 
 ## Checks
 
@@ -67,8 +48,3 @@ From `apps/web`:
 
 - `bun run test src/features/suggestions`
 - `bunx playwright test --config src/features/suggestions/browser-test/playwright.config.ts`
-
-## Related
-
-- Backend: `crates/suggestions/AGENTS.md` · Routine suggestions:
-  `docs/runbooks/routine-suggestions.md`
