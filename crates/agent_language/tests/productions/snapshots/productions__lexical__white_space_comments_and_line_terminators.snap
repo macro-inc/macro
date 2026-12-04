@@ -1,0 +1,51 @@
+---
+source: crates/agent_language/tests/productions/lexical.rs
+expression: "reject_bodies(&[\"n = 1; /* never closed\", \"n\\u{00A0}= 1;\", \"n =\\u{000B}1;\",\n\"n = 1;\\u{200B}\", \"n = 1;\\u{FEFF}\", \"n = 1;\\u{0007}\",])"
+---
+=== n = 1; /* never closed
+error[E-SYNTAX] 7:8
+    n = 1; /* never closed
+           ^^
+found: a `/*` comment that is never closed
+why:   a block comment ends with `*/`
+write: close the comment with `*/`
+
+=== n = 1;
+error[E-CHAR] 7:2
+    n = 1;
+     ^
+found: U+00A0 (a no-break space), a character a reader cannot see
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== n =1;
+error[E-CHAR] 7:4
+    n =1;
+       ^
+found: U+000B, an invisible control character
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== n = 1;​
+error[E-CHAR] 7:7
+    n = 1;​
+          ^
+found: U+200B, a zero-width character a reader cannot see
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== n = 1;﻿
+error[E-CHAR] 7:7
+    n = 1;﻿
+          ^
+found: U+FEFF, a zero-width character a reader cannot see
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== n = 1;
+error[E-CHAR] 7:7
+    n = 1;
+          ^
+found: U+0007, an invisible control character
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments

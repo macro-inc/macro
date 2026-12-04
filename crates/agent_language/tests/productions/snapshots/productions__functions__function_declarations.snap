@@ -1,0 +1,74 @@
+---
+source: crates/agent_language/tests/productions/functions.rs
+expression: "reject_programs(&[\"function* gen() {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"async function* gen() {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function id<T>(x: T) { return x; }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function over(x: string): string;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function () {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function f(this: Task) {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function f(public x: number) {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function f(x, x) {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"function f(x: number) { const x = 1; }\\nexport async function main({ macro }: CodeContext) {}\\n\",])"
+---
+=== function* gen() {}⏎export async function main({ macro }: CodeContext) {}
+error[E-GENERATOR] 1:1
+    function* gen() {}
+    ^^^^^^^^^
+found: a generator function `function*`
+why:   it is not part of this language
+write: a loop
+
+=== async function* gen() {}⏎export async function main({ macro }: CodeContext) {}
+error[E-GENERATOR] 1:1
+    async function* gen() {}
+    ^^^^^^^^^^^^^^^
+found: a generator function `function*`
+why:   it is not part of this language
+write: a loop
+
+=== function id<T>(x: T) { return x; }⏎export async function main({ macro }: CodeContext) {}
+error[E-TYPEARGS] 1:12
+    function id<T>(x: T) { return x; }
+               ^
+found: type parameters `<T>` on a function
+why:   it is not part of this language
+write: drop `<…>` and name the types
+
+=== function over(x: string): string;⏎export async function main({ macro }: CodeContext) {}
+error[E-SYNTAX] 1:1
+    function over(x: string): string;
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+found: a function declaration without a body
+why:   a function is declared once, with its body (no overloads)
+write: function over(x: string): string { … }
+
+=== function () {}⏎export async function main({ macro }: CodeContext) {}
+error[E-SYNTAX] 1:10
+    function () {}
+             ^
+found: `(`
+why:   expected the function's name here
+
+=== function f(this: Task) {}⏎export async function main({ macro }: CodeContext) {}
+error[E-RESERVED] 1:12
+    function f(this: Task) {}
+               ^^^^
+found: `this` as a name
+why:   `this` is a reserved word in a module
+write: choose another name
+
+=== function f(public x: number) {}⏎export async function main({ macro }: CodeContext) {}
+error[E-RESERVED] 1:12
+    function f(public x: number) {}
+               ^^^^^^
+found: `public` as a name
+why:   `public` is a reserved word in a module
+write: choose another name
+
+=== function f(x, x) {}⏎export async function main({ macro }: CodeContext) {}
+error[E-REDECLARE] 1:15
+    function f(x, x) {}
+                  ^
+found: `x` declared again (already a parameter declared at 1:12)
+why:   a name is declared once in a scope
+write: choose another name, or assign to the existing `let`
+
+=== function f(x: number) { const x = 1; }⏎export async function main({ macro }: CodeContext) {}
+error[E-REDECLARE] 1:31
+    function f(x: number) { const x = 1; }
+                                  ^
+found: `x` declared again (already a parameter declared at 1:12)
+why:   a name is declared once in a scope
+write: choose another name, or use the parameter

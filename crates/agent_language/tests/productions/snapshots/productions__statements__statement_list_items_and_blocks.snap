@@ -1,0 +1,98 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_bodies(&[\"{ n = 1;\", \"if (a) const x = 1;\", \"if (a) function f() {}\",\n\"while (a) let x = 1;\", \"switch (a) { case 1: break; }\",\n\"do { n++; } while (n < 3);\", \"with (a) {}\", \"debugger;\",\n\"outer: while (a) {}\", \"class Inner {}\", \"export const x = 1;\",\n\"@dec n = 1;\",])"
+---
+=== { n = 1;
+error[E-SYNTAX] 11:1
+    
+    ^
+found: the end of the program
+why:   expected `}` here
+
+=== if (a) const x = 1;
+error[E-SYNTAX] 7:8
+    if (a) const x = 1;
+           ^^^^^
+found: a `const` declaration as the body of `if`, `else` or a loop
+why:   a declaration is not a statement on its own
+write: wrap it in braces: `{ … }`
+
+=== if (a) function f() {}
+error[E-SYNTAX] 7:8
+    if (a) function f() {}
+           ^^^^^^^^
+found: a `function` declaration as the body of `if`, `else` or a loop
+why:   a declaration is not a statement on its own
+write: wrap it in braces: `{ … }`
+
+=== while (a) let x = 1;
+error[E-SYNTAX] 7:11
+    while (a) let x = 1;
+              ^^^
+found: a `let` declaration as the body of `if`, `else` or a loop
+why:   a declaration is not a statement on its own
+write: wrap it in braces: `{ … }`
+
+=== switch (a) { case 1: break; }
+error[E-SWITCH] 7:1
+    switch (a) { case 1: break; }
+    ^^^^^^
+found: a `switch` statement
+why:   it is not part of this language
+write: if (x === 'a') { … } else if (x === 'b') { … } else { … }
+
+=== do { n++; } while (n < 3);
+error[E-DO] 7:1
+    do { n++; } while (n < 3);
+    ^^
+found: a `do`-`while` loop
+why:   it is not part of this language
+write: `while`
+
+=== with (a) {}
+error[E-SYNTAX] 7:1
+    with (a) {}
+    ^^^^
+found: a `with` statement
+why:   it is not part of this language
+write: remove it
+
+=== debugger;
+error[E-SYNTAX] 7:1
+    debugger;
+    ^^^^^^^^
+found: a `debugger` statement
+why:   it is not part of this language
+write: remove it
+
+=== outer: while (a) {}
+error[E-LABEL] 7:1
+    outer: while (a) {}
+    ^^^^^^
+found: the label `outer:`
+why:   it is not part of this language
+write: `if` and `break`
+
+=== class Inner {}
+error[E-CLASS] 7:1
+    class Inner {}
+    ^^^^^
+found: a class
+why:   classes bring `this`, prototypes and constructors, which the checker cannot follow
+write: use plain objects and functions
+
+=== export const x = 1;
+error[E-EXPORT] 7:1
+    export const x = 1;
+    ^^^^^^
+found: `export` inside a function
+why:   only the top-level `main` is exported
+write: declare it without `export`
+
+=== @dec n = 1;
+error[E-DECORATOR] 7:1
+    @dec n = 1;
+    ^
+found: a decorator `@`
+why:   it is not part of this language
+write: call the function directly

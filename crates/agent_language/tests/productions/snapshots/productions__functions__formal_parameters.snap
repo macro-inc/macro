@@ -1,0 +1,51 @@
+---
+source: crates/agent_language/tests/productions/functions.rs
+expression: "reject_bodies(&[\"const f = (...rest) => rest;\",\n\"const f = (x, ...rest: number[]) => x;\",\n\"const f = ({ k } = { k: 1 }) => k;\", \"const f = (x, x) => x;\",\n\"const f = (x = y, y = 1) => x;\", \"const f = (x = x) => x;\",])"
+---
+=== const f = (...rest) => rest;
+error[E-REST] 7:12
+    const f = (...rest) => rest;
+               ^^^
+found: a rest parameter `...`
+why:   it is not part of this language
+write: take an array parameter: `(items: string[]) => …`
+
+=== const f = (x, ...rest: number[]) => x;
+error[E-REST] 7:15
+    const f = (x, ...rest: number[]) => x;
+                  ^^^
+found: a rest parameter `...`
+why:   it is not part of this language
+write: take an array parameter: `(items: string[]) => …`
+
+=== const f = ({ k } = { k: 1 }) => k;
+error[E-SYNTAX] 7:18
+    const f = ({ k } = { k: 1 }) => k;
+                     ^
+found: a default value for a destructured parameter
+why:   a pattern parameter cannot have a default
+write: take the object as a parameter and destructure it in the body
+
+=== const f = (x, x) => x;
+error[E-REDECLARE] 7:15
+    const f = (x, x) => x;
+                  ^
+found: `x` declared again (already a parameter declared at 7:12)
+why:   a name is declared once in a scope
+write: choose another name, or assign to the existing `let`
+
+=== const f = (x = y, y = 1) => x;
+error[E-NAME] 7:16
+    const f = (x = y, y = 1) => x;
+                   ^
+found: `y` used before its declaration at 7:19
+why:   a `const` or `let` is declared earlier in the text than every use of it, closures included
+write: move the declaration of `y` above this use
+
+=== const f = (x = x) => x;
+error[E-NAME] 7:16
+    const f = (x = x) => x;
+                   ^
+found: `x` used in its own initializer
+why:   the value does not exist until its initializer has finished
+write: compute the value from other names first

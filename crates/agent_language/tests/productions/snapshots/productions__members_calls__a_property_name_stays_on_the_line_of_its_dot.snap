@@ -1,0 +1,19 @@
+---
+source: crates/agent_language/tests/productions/members_calls.rs
+expression: "reject_bodies(&[\"const t = macro.\\n  tasks;\", \"const t = macro?.\\n  tasks;\"])"
+---
+=== const t = macro.⏎  tasks;
+error[E-LINEBREAK] 7:16
+    const t = macro.
+                   ^
+found: a line break between `.` and the property name
+why:   a property name stays on the line of its `.` (put a line break before the `.` instead)
+write: write `macro .tasks` rather than `macro. tasks`
+
+=== const t = macro?.⏎  tasks;
+error[E-LINEBREAK] 7:17
+    const t = macro?.
+                    ^
+found: a line break between `.` and the property name
+why:   a property name stays on the line of its `.` (put a line break before the `.` instead)
+write: write `macro .tasks` rather than `macro. tasks`

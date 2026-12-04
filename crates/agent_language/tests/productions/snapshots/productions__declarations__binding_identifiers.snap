@@ -1,0 +1,67 @@
+---
+source: crates/agent_language/tests/productions/declarations.rs
+expression: "reject_bodies(&[\"const let = 1;\", \"const await = 1;\", \"const yield = 1;\",\n\"const static = 1;\", \"const arguments = 1;\", \"const eval = 1;\",\n\"const this = 1;\", \"let interface = 1;\",])"
+---
+=== const let = 1;
+error[E-RESERVED] 7:7
+    const let = 1;
+          ^^^
+found: `let` as a name
+why:   `let` is a reserved word in a module
+write: choose another name
+
+=== const await = 1;
+error[E-RESERVED] 7:7
+    const await = 1;
+          ^^^^^
+found: `await` as a name
+why:   `await` is a reserved word in a module
+write: choose another name
+
+=== const yield = 1;
+error[E-RESERVED] 7:7
+    const yield = 1;
+          ^^^^^
+found: `yield` as a name
+why:   `yield` is a reserved word in a module
+write: choose another name
+
+=== const static = 1;
+error[E-RESERVED] 7:7
+    const static = 1;
+          ^^^^^^
+found: `static` as a name
+why:   `static` is a reserved word in a module
+write: choose another name
+
+=== const arguments = 1;
+error[E-RESERVED] 7:7
+    const arguments = 1;
+          ^^^^^^^^^
+found: `arguments` as a name
+why:   `arguments` cannot be declared in strict code
+write: choose another name
+
+=== const eval = 1;
+error[E-RESERVED] 7:7
+    const eval = 1;
+          ^^^^
+found: `eval` as a name
+why:   `eval` cannot be declared in strict code
+write: choose another name
+
+=== const this = 1;
+error[E-RESERVED] 7:7
+    const this = 1;
+          ^^^^
+found: `this` as a name
+why:   `this` is a reserved word in a module
+write: choose another name
+
+=== let interface = 1;
+error[E-RESERVED] 7:5
+    let interface = 1;
+        ^^^^^^^^^
+found: `interface` as a name
+why:   `interface` is a reserved word in a module
+write: choose another name

@@ -7,11 +7,13 @@ description = "Parser and permission analyzer for the SDK program language (GRAM
 
 [dependencies]
 nom = { workspace = true }
+regress = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+clap = { workspace = true }
 insta = { workspace = true }
 proptest = { workspace = true }

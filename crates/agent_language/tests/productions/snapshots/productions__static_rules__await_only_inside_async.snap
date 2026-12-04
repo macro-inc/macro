@@ -1,0 +1,35 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_bodies(&[\"const f = () => { await a; };\",\n\"const f = () => { for await (const x of xs) {} };\",\n\"function g() { return await a; }\",\n\"const f = async () => [1].map((x) => await x);\",])"
+---
+=== const f = () => { await a; };
+error[E-AWAIT] 7:19
+    const f = () => { await a; };
+                      ^^^^^^^
+found: `await`
+why:   `await` appears only directly inside an `async` function; a nested function that is not `async` does not inherit it
+write: mark the enclosing function `async`: `async (x) => …` or `async function f(…)`
+
+=== const f = () => { for await (const x of xs) {} };
+error[E-AWAIT] 7:19
+    const f = () => { for await (const x of xs) {} };
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+found: `for await`
+why:   `await` appears only directly inside an `async` function; a nested function that is not `async` does not inherit it
+write: mark the enclosing function `async`: `async (x) => …` or `async function f(…)`
+
+=== function g() { return await a; }
+error[E-AWAIT] 7:23
+    function g() { return await a; }
+                          ^^^^^^^
+found: `await`
+why:   `await` appears only directly inside an `async` function; a nested function that is not `async` does not inherit it
+write: mark the enclosing function `async`: `async (x) => …` or `async function f(…)`
+
+=== const f = async () => [1].map((x) => await x);
+error[E-AWAIT] 7:38
+    const f = async () => [1].map((x) => await x);
+                                         ^^^^^^^
+found: `await`
+why:   `await` appears only directly inside an `async` function; a nested function that is not `async` does not inherit it
+write: mark the enclosing function `async`: `async (x) => …` or `async function f(…)`
