@@ -295,9 +295,6 @@ export function MessageList(props: MessageListProps) {
                     >
                       <div class="shrink-0 w-full flex justify-center">
                         <div class="macro-message-width macro-message-padding w-full">
-                          {/* Reached by the keyboard, the row takes a
-                            selected card's wash, so the selection stays
-                            visible. */}
                           <div
                             class={cn(
                               'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-[28px]',

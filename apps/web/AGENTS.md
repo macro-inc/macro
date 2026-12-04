@@ -521,8 +521,9 @@ Escape from a reply, the arrows and `n`/`p` move the selected card
 (`data-selected`) and return the keyboard to the thread, and that Escape
 unselecting a message leaves no card focused. `hidden-messages.browser.e2e.ts`
 checks that Down or `n` from the first message selects the
-`Show N hidden messages` row with a selected card's wash, and that Enter there
-opens the hidden messages and selects the first. Every page mounts
+`Show N hidden messages` row with a selected card's wash, that Enter there
+opens the hidden messages and selects the first, and that a reply opened from
+it leaves the row unselected. Every page mounts
 `thread-fixture.tsx`, which attaches the global hotkey scope to the body as
 `Layout` does (without it, focus moving into the reply never makes the
 reply's own keys active) and registers the thread's Enter and Escape as

@@ -43,3 +43,17 @@ for (const key of ['ArrowDown', 'n']) {
     );
   });
 }
+
+// When this fails, a reply opened from the hidden-messages row leaves the row
+// marked selected while the reply is written.
+test('a reply opened from the hidden-messages row leaves it unselected', async ({
+  page,
+}) => {
+  await card(page, 'first').click({ position: { x: 40, y: 6 } });
+  await page.keyboard.press('ArrowDown');
+  await expect(hiddenRow(page)).toHaveAttribute('data-selected', '');
+
+  await page.keyboard.press('r');
+  await expect(page.locator('[data-lexical-editor="true"]')).toBeFocused();
+  await expect(hiddenRow(page)).not.toHaveAttribute('data-selected');
+});
