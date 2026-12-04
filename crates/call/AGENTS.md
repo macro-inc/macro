@@ -143,6 +143,10 @@ in-call chat.
   (`CallRecord::imported`): its owner may share an import with the team, and
   team and channel grants list it like a channel call's (`team_shareable`,
   `list_reach`).
+  Imports are not in `call_records`, so call search does not see them:
+  `get_accessible_call_ids` and the search backfill read only `call_records`,
+  and keep their own channel-or-own-grant rule for native calls. Making
+  imports searchable means changing both, not only `list_reach`.
 - A view grant alone does not admit a user to a live call. Channel membership,
   standalone ownership, attendance, or an explicit invite is required.
 - Every authenticated token-producing HTTP route refuses a program
