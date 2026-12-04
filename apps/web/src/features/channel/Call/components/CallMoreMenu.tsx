@@ -6,8 +6,10 @@ import CornersOut from '@icon/system/regular/corners-out.svg';
 import DotsThree from '@icon/system/regular/dots-three-vertical.svg';
 import Keyboard from '@icon/system/regular/keyboard.svg';
 import Play from '@icon/system/regular/play.svg';
+import Record from '@icon/system/regular/record.svg';
 import LayoutIcon from '@icon/system/regular/sidebar-simple.svg';
 import Stop from '@icon/system/regular/stop.svg';
+import Trash from '@icon/system/regular/trash-simple.svg';
 import UsersSlash from '@icon/system/regular/users-slash.svg';
 import { Popover } from '@kobalte/core/popover';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -402,6 +404,34 @@ function ResumeRecording(props: { canResume: boolean; onSelect: () => void }) {
     </Show>
   );
 }
+/**
+ * The call owner's Stop and delete recording, shown only while they may: it
+ * asks before it deletes everything recorded so far.
+ */
+function DeleteRecording(props: { canDelete: boolean; onSelect: () => void }) {
+  return (
+    <Show when={props.canDelete}>
+      <Dropdown.Item class="text-failure-ink" onSelect={props.onSelect}>
+        <Trash class="size-4" />
+        <span class="flex-1">{t('calls.deleteRecording')}</span>
+      </Dropdown.Item>
+    </Show>
+  );
+}
+/**
+ * The call owner's Start recording, after they deleted the recording: a new
+ * recording from now on.
+ */
+function StartRecording(props: { canStart: boolean; onSelect: () => void }) {
+  return (
+    <Show when={props.canStart}>
+      <Dropdown.Item onSelect={props.onSelect}>
+        <Record class="size-4" />
+        <span class="flex-1">{t('calls.startRecording')}</span>
+      </Dropdown.Item>
+    </Show>
+  );
+}
 export const CallMoreMenu = {
   Root,
   Layout,
@@ -411,4 +441,6 @@ export const CallMoreMenu = {
   Reactions,
   StopRecording,
   ResumeRecording,
+  DeleteRecording,
+  StartRecording,
 };

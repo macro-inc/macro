@@ -227,15 +227,18 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, name('sharing-sheet'));
       await page.mouse.click(195, 80);
       await page
-        .getByRole('button', { name: 'Recording, stop recording' })
+        .getByRole('button', { name: 'Recording, recording options' })
         .tap();
+      await shot(page, name('recording-sheet'));
+      await page.locator('[data-call-recording-action="stop"]').tap();
       await shot(page, name('stop-confirm'));
       await confirm(page, 'Stop recording');
       await expect(topChip(page)).toHaveText('Recording stopped');
       await shot(page, name('stopped'));
       await page
-        .getByRole('button', { name: 'Recording stopped, resume recording' })
+        .getByRole('button', { name: 'Recording stopped, recording options' })
         .tap();
+      await page.locator('[data-call-recording-action="resume"]').tap();
       await confirm(page, 'Resume');
       await expect(topChip(page)).toHaveText('Recording resumed');
       await shot(page, name('resumed'));

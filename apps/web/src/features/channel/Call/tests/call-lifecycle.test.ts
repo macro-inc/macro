@@ -32,6 +32,7 @@ const token: CallTokenResponse = {
   canStopRecording: false,
   recordingStopped: false,
   canResumeRecording: false,
+  recordingDiscarded: false,
 } satisfies CallTokenResponse;
 const cleanups: (() => void)[] = [];
 

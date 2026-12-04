@@ -70,6 +70,20 @@ export async function resumeCallRecording(callId: string) {
 }
 
 /**
+ * The call's owner stops a live call's recording and deletes everything it
+ * recorded, transcript included; its record then lists no recorded parts.
+ */
+export async function discardCallRecording(callId: string) {
+  const result = await callServiceClient.discardCallRecording(callId);
+  if (result.isOk()) {
+    queryClient.invalidateQueries({
+      queryKey: callKeys.record(callId).queryKey,
+    });
+  }
+  return result;
+}
+
+/**
  * Declines this ringing call for the user so their other devices stop ringing.
  * Bound to `callId` so a stale incoming-call UI cannot decline a replacement
  * call. Nothing to cache: the call stays active for other members, and the

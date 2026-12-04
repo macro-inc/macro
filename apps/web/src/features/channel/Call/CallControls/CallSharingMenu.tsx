@@ -7,23 +7,23 @@ import Users from '@icon/system/regular/users-three.svg';
 import { Button, Dropdown, SingleSelectCheck, Tooltip } from '@ui';
 import {
   type Component,
-  createEffect,
   createSignal,
   createUniqueId,
   For,
   type JSX,
   Match,
-  on,
-  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { CallMoreMenu } from '../components/CallMoreMenu';
-import { RECORDING_RESUMED_MS } from '../components/RecordingIndicator';
-import { RecordingStatusDot } from '../components/RecordingStatus';
+import {
+  RecordingStatusDot,
+  recordingStatusText,
+} from '../components/RecordingStatus';
 import type { CallRecordingStatus } from '../primitives/create-call-recording';
+import { createRecordingNotice } from '../primitives/create-recording-notice';
 import { CallSettingsMenu } from './CallSettingsMenu';
 
 /** Where the call's recording, transcript and summary go once it ends. */
@@ -245,9 +245,11 @@ export function CallSharingMenu(
  * everyone while the call is (or was) recorded. A steady red dot, then where
  * the recording goes (Share with team, Share with channel or Keep private) for
  * whoever may change it, or Recording for everyone else; once stopped, a grey
- * dot and Recording stopped for as long as it is stopped. For anyone who may
- * change something its caret opens a menu: the After the call ends choices,
- * and the owner's Stop recording or Resume recording. `iconOnly` leaves the
+ * dot and Recording stopped for as long as it is stopped; once its owner
+ * deleted it, Recording deleted for a moment and then Not recording. For
+ * anyone who may change something its caret opens a menu: the After the call
+ * ends choices, and the owner's Stop recording or Resume recording beside
+ * Stop and delete recording, or Start recording after a delete. `iconOnly` leaves the
  * name to the tooltip and accessible name where the row has no room for it;
  * a compact bar keeps only the dot, as its other menus drop their carets.
  */
@@ -257,8 +259,10 @@ export function CallRecordingPill(props: {
   sharing?: CallSharing;
   /** Given only to someone who may stop the recording. */
   onStop?: () => void;
-  /** Given only to someone who may resume it. */
+  /** Given only to someone who may resume it, or start it after a delete. */
   onResume?: () => void;
+  /** Given only to someone who may stop it and delete what it recorded. */
+  onDiscard?: () => void;
   /**
    * The owner's own stop or resume shows before the server said it
    * happened: the pill already says what it will be, and waits.
@@ -274,42 +278,34 @@ export function CallRecordingPill(props: {
     setOpen(open);
     props.onOpenChange(open);
   };
-  // Recording resumed shows for a moment, as on the phone's chip.
-  const [resumed, setResumed] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
-  createEffect(
-    on(
-      () => [props.status, props.pending === true] as const,
-      ([status, pending], previous) => {
-        // Only the wait ended: the change it showed stands.
-        if (previous && previous[0] === status) return;
-        clearTimeout(timer);
-        // A change the server refused goes back without a word.
-        const refused = previous?.[1] === true && !pending;
-        const justResumed =
-          !refused && status === 'recording' && previous?.[0] === 'stopped';
-        setResumed(justResumed);
-        if (!justResumed) return;
-        timer = setTimeout(() => setResumed(false), RECORDING_RESUMED_MS);
-      }
-    )
+  // A change says so for a moment, as on the phone's chip.
+  const notice = createRecordingNotice(
+    () => props.status,
+    () => props.pending === true
   );
   // While the owner's change waits, its menu offers no other.
   const canStop = () =>
     props.status === 'recording' && !!props.onStop && !props.pending;
   const canResume = () =>
     props.status === 'stopped' && !!props.onResume && !props.pending;
-  const owner = () => !!props.onStop || !!props.onResume;
+  const canStart = () =>
+    props.status === 'discarded' && !!props.onResume && !props.pending;
+  const canDelete = () =>
+    (props.status === 'recording' || props.status === 'stopped') &&
+    !!props.onDiscard &&
+    !props.pending;
+  const canChange = () => canStop() || canResume() || canStart() || canDelete();
+  const owner = () => !!props.onStop || !!props.onResume || !!props.onDiscard;
   const hasMenu = () => !!props.sharing || owner();
   /** Nothing to choose right now: the owner's change is still on its way. */
-  const menuEmpty = () => !props.sharing && !canStop() && !canResume();
+  const menuEmpty = () => !props.sharing && !canChange();
   const destination = () =>
     props.sharing ? destinationLabel(sharingMode(props.sharing)) : undefined;
   const label = () => {
-    if (props.status === 'stopped') return t('calls.recordingStopped');
-    if (resumed()) return t('calls.recordingResumed');
-    return destination() ?? t('calls.recording');
+    const status = props.status;
+    if (status === 'off' || (status === 'recording' && !notice()))
+      return destination() ?? t('calls.recording');
+    return recordingStatusText(status, notice());
   };
   const name = () => {
     const mode = destination();
@@ -323,6 +319,11 @@ export function CallRecordingPill(props: {
         mode
           ? t('calls.recordingStoppedSharingLabel', { mode })
           : t('calls.recordingStoppedDescription')
+      )
+      .with('discarded', () =>
+        mode
+          ? t('calls.notRecordingSharingLabel', { mode })
+          : t('calls.notRecordingDescription')
       )
       .with('off', () => t('calls.sharingLabel', { mode: mode ?? '' }))
       .exhaustive();
@@ -373,8 +374,7 @@ export function CallRecordingPill(props: {
                 disabled={
                   !props.pending &&
                   (!props.sharing || props.sharing.disabled) &&
-                  !canStop() &&
-                  !canResume()
+                  !canChange()
                 }
                 aria-busy={props.pending}
                 // Not `disabled` while the owner's change waits: the pill
@@ -407,7 +407,7 @@ export function CallRecordingPill(props: {
             <Show when={props.sharing}>
               <choices.MenuGroup />
             </Show>
-            <Show when={canStop() || canResume()}>
+            <Show when={canChange()}>
               <Dropdown.Group>
                 <CallMoreMenu.StopRecording
                   canStop={canStop()}
@@ -416,6 +416,14 @@ export function CallRecordingPill(props: {
                 <CallMoreMenu.ResumeRecording
                   canResume={canResume()}
                   onSelect={() => props.onResume?.()}
+                />
+                <CallMoreMenu.StartRecording
+                  canStart={canStart()}
+                  onSelect={() => props.onResume?.()}
+                />
+                <CallMoreMenu.DeleteRecording
+                  canDelete={canDelete()}
+                  onSelect={() => props.onDiscard?.()}
                 />
               </Dropdown.Group>
             </Show>

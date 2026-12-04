@@ -218,7 +218,10 @@ async function captureMedia(
 // does.
 const recordingConsent = createRecordingConsent();
 const recorded = params.get('recording') !== 'off';
-const joinsStopped = params.get('stopped') === 'true';
+const joinsStopped = ['true', 'discarded'].includes(
+  params.get('stopped') ?? ''
+);
+const joinsDiscarded = params.get('stopped') === 'discarded';
 recordingConsent.connecting({
   callId,
   recordingEnabled: recorded && !joinsStopped,
@@ -239,6 +242,9 @@ if (!recordingConsent.hasConsent(callId))
 // `fixture-recording-resumed` event (its detail: whether the owner asks
 // consent) is the owner resuming it from elsewhere. As CallContext does, a
 // resume takes down what someone who never agreed publishes and asks again.
+// `recordingDiscard=fail` refuses a stop and delete, `stopped=discarded`
+// joins after the owner deleted it, and the `fixture-recording-discarded`
+// event is the owner deleting it from elsewhere.
 function askConsentAgainOnResume(id: string, consentRequired: boolean) {
   const media = { microphone: !audioMuted(), camera: !videoMuted() };
   if (!recordingConsent.resumed(id, consentRequired, media)) return;
@@ -288,6 +294,16 @@ const recording = createRoot(() =>
         ]);
       return ok({ callId: id, resumedAt: new Date().toISOString() });
     },
+    discardCallRecording: async (id) => {
+      await answerAfter(recordingLatency);
+      return params.get('recordingDiscard') === 'fail'
+        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'discard failed' }])
+        : ok({
+            callId: id,
+            discardedAt: new Date().toISOString(),
+            discardedBy: 'macro|owner@example.com',
+          });
+    },
     onStopped: recordingConsent.stopped,
     onResumed: askConsentAgainOnResume,
     onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
@@ -313,6 +329,7 @@ async function joinFixtureCall() {
     recordingStopped: recorded && joinsStopped,
     canResumeRecording:
       recorded && joinsStopped && params.get('recording') === 'owner',
+    recordingDiscarded: recorded && joinsDiscarded,
   });
   if (params.get('recording') === 'stopped') recording.markStopped(callId);
 }
@@ -320,6 +337,9 @@ fireAndForget(joinFixtureCall(), 'call-fixture-recording');
 // Its detail: whether a resume that failed stopped it.
 window.addEventListener('fixture-recording-stopped', (event) =>
   recording.markStopped(callId, (event as CustomEvent<boolean>).detail === true)
+);
+window.addEventListener('fixture-recording-discarded', () =>
+  recording.markDiscarded(callId)
 );
 window.addEventListener('fixture-recording-resumed', (event) =>
   recording.markResumed(
@@ -442,6 +462,9 @@ const call = {
     canResume: recording.canResume,
     resume: recording.resume,
     markResumed: recording.markResumed,
+    canDiscard: recording.canDiscard,
+    discard: recording.discard,
+    markDiscarded: recording.markDiscarded,
   },
 };
 export const CallProvider = (props: ParentProps) => props.children;

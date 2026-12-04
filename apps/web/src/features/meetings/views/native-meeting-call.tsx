@@ -4,7 +4,7 @@ import { createCallEventsEffect } from '@channel/Call/call-events';
 import { RecordingChangeDialog } from '@channel/Call/components/RecordingChangeDialog';
 import { RecordingIndicator } from '@channel/Call/components/RecordingIndicator';
 import type { CallPanelState } from '@channel/Call/discussion/CallDiscussionContent';
-import { createRecordingChangeConfirm } from '@channel/Call/primitives/create-call-recording';
+import { createOwnerRecordingChanges } from '@channel/Call/primitives/create-call-recording';
 import { setNativeCallKitVideoOverlayMode } from '@channel/Call/use-callkit';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -17,8 +17,8 @@ import { type JSX, onMount } from 'solid-js';
  * A meeting whose media runs on the native call screen, as channel calls do
  * in the iOS app. Opening the page shows that screen; behind it the page
  * keeps the meeting's chat, a way back to the call, and Leave. The native
- * screen doesn't show the recording, so the page does, and its owner stops
- * and resumes it here as from the browser call's pill.
+ * screen doesn't show the recording, so the page does, and its owner stops,
+ * resumes or deletes it here as from the phone call's recording chip.
  */
 export function NativeMeetingCall(props: {
   onLeave: () => void;
@@ -34,16 +34,13 @@ export function NativeMeetingCall(props: {
       recording.markStopped(callId, resumeFailed),
     onRecordingResumed: ({ callId, consentRequired }) =>
       recording.markResumed(callId, consentRequired),
+    onRecordingDiscarded: ({ callId }) => recording.markDiscarded(callId),
   });
-  const stopRecording = createRecordingChangeConfirm({
-    allowed: recording.canStop,
-    change: recording.stop,
-    onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
-  });
-  const resumeRecording = createRecordingChangeConfirm({
-    allowed: recording.canResume,
-    change: recording.resume,
-    onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
+  const changes = createOwnerRecordingChanges({
+    recording,
+    onStopFailed: () => toast.failure(t('calls.stopRecordingFailed')),
+    onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
+    onDiscardFailed: () => toast.failure(t('calls.deleteRecordingFailed')),
   });
   const openCall = () =>
     fireAndForget(setNativeCallKitVideoOverlayMode('expanded'), 'meetings');
@@ -54,16 +51,9 @@ export function NativeMeetingCall(props: {
       {props.children}
       <RecordingIndicator
         status={recording.status()}
-        onStop={
-          recording.canStop() || recording.pending() === 'resume'
-            ? stopRecording.request
-            : undefined
-        }
-        onResume={
-          recording.canResume() || recording.pending() === 'stop'
-            ? resumeRecording.request
-            : undefined
-        }
+        onStop={changes.stopAction()}
+        onResume={changes.resumeAction()}
+        onDiscard={changes.discardAction()}
         pending={recording.pending() !== null}
         class="px-(--mobile-chrome-gutter)"
       />
@@ -96,18 +86,26 @@ export function NativeMeetingCall(props: {
       </div>
       <RecordingChangeDialog
         change="stop"
-        open={stopRecording.open()}
-        onOpenChange={stopRecording.setOpen}
+        open={changes.stop.open()}
+        onOpenChange={changes.stop.setOpen}
         onConfirm={() =>
-          fireAndForget(stopRecording.confirm(), 'call-stop-recording')
+          fireAndForget(changes.stop.confirm(), 'call-stop-recording')
         }
       />
       <RecordingChangeDialog
-        change="resume"
-        open={resumeRecording.open()}
-        onOpenChange={resumeRecording.setOpen}
+        change={changes.resumeKind()}
+        open={changes.resume.open()}
+        onOpenChange={changes.resume.setOpen}
         onConfirm={() =>
-          fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
+          fireAndForget(changes.resume.confirm(), 'call-resume-recording')
+        }
+      />
+      <RecordingChangeDialog
+        change="discard"
+        open={changes.discard.open()}
+        onOpenChange={changes.discard.setOpen}
+        onConfirm={() =>
+          fireAndForget(changes.discard.confirm(), 'call-discard-recording')
         }
       />
     </div>

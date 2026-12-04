@@ -13,6 +13,7 @@ import type { KrispNoiseFilter } from '@livekit/krisp-noise-filter';
 import type { BackgroundProcessorWrapper } from '@livekit/track-processors';
 import type { Span } from '@macro-inc/observability';
 import {
+  discardCallRecording,
   fetchActiveCall,
   invalidateActiveCallQueries,
   requestCallToken,
@@ -508,7 +509,7 @@ export type CallState = {
   isSharedWithTeam: () => boolean;
   /** Update the locally-cached team-sharing flag (after a record load, an edit, or a sync event) */
   setSharedWithTeam: (value: boolean) => void;
-  /** The active call's recording, and its owner's stop and resume. */
+  /** The active call's recording, and its owner's stop, resume and delete. */
   recording: CallRecordingState;
 };
 
@@ -522,6 +523,9 @@ type CallRecordingState = Pick<
   | 'canResume'
   | 'resume'
   | 'markResumed'
+  | 'canDiscard'
+  | 'discard'
+  | 'markDiscarded'
 >;
 
 const CallContext = createContext<CallState>();
@@ -1923,6 +1927,7 @@ function createCallState() {
     room,
     stopCallRecording,
     resumeCallRecording,
+    discardCallRecording,
     onStopped: recordingConsent.stopped,
     onResumed: askConsentAgainOnResume,
     onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
@@ -2150,6 +2155,9 @@ function createCallState() {
       canResume: callRecording.canResume,
       resume: callRecording.resume,
       markResumed: callRecording.markResumed,
+      canDiscard: callRecording.canDiscard,
+      discard: callRecording.discard,
+      markDiscarded: callRecording.markDiscarded,
     },
   };
 
