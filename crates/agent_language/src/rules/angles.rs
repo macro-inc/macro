@@ -1,7 +1,12 @@
 //! G4: within one bracket level of an expression, a binary `<` may not be
 //! followed by a binary `>` unless an `&&`, `||` or `??` at that same level
-//! lies between them (E-ANGLE). Operators are met in text order by walking
-//! each binary node left operand, operator, right operand.
+//! lies between them (E-ANGLE). A pending `<` also reaches into brackets
+//! opened after it (`(`, `[`, `{`, `${`, an arrow's body) until its own level
+//! closes: there a `>` pairs with it when TypeScript could close type
+//! arguments with it, i.e. when `(`, a template or a line break follows the
+//! `>`. Each template substitution is its own level. Operators are met in
+//! text order by walking each binary node left operand, operator, right
+//! operand.
 
 use crate::ast::{
     Argument, ArrayElement, ArrowBody, BinaryOperator, BindingElement, BindingProperty, BindingTarget, Block,
@@ -11,10 +16,11 @@ use crate::ast::{
 use crate::diagnostic::{Diagnostic, ErrorCode, LineIndex};
 
 /// One bracket level: where an unclosed `<` is, if any.
-#[derive(Default)]
 struct Level {
-    /// Offset of the pending `<`.
+    /// Offset of the pending `<` of this level.
     less: Option<usize>,
+    /// Offset of a pending `<` of an enclosing level.
+    inherited: Option<usize>,
 }
 
 /// The walk over every expression.
@@ -23,6 +29,8 @@ struct Angles<'s> {
     src: &'s str,
     /// For spans.
     lines: LineIndex,
+    /// The pending `<` that new levels inherit.
+    inherited: std::cell::Cell<Option<usize>>,
 }
 
 /// Checks G4 over the module.
@@ -30,6 +38,7 @@ pub(crate) fn check(module: &Module, src: &str) -> Result<(), Diagnostic> {
     let walk = Angles {
         src,
         lines: LineIndex::new(src),
+        inherited: std::cell::Cell::new(None),
     };
     for item in &module.items {
         match item {
@@ -71,15 +80,42 @@ impl Angles<'_> {
         )
     }
 
-    /// A function's parameters and body.
+    /// A new level, inheriting the pending `<` of the brackets around it.
+    fn level(&self) -> Level {
+        Level {
+            less: None,
+            inherited: self.inherited.get(),
+        }
+    }
+
+    /// Walks a bracket opened inside `level`: its levels inherit `level`'s
+    /// pending `<`.
+    fn inside(&self, level: &Level, walk: impl FnOnce() -> Result<(), Diagnostic>) -> Result<(), Diagnostic> {
+        let saved = self.inherited.replace(level.less.or(level.inherited));
+        let result = walk();
+        self.inherited.set(saved);
+        result
+    }
+
+    /// Whether TypeScript could take the `>` at `greater` as the end of type
+    /// arguments: `(`, a template or a line break follows it.
+    fn closes_type_arguments(&self, greater: usize, right: &Expression) -> bool {
+        let gap = self.src.get(greater + 1..right.span.start).unwrap_or("");
+        let next = self.src.get(right.span.start..).and_then(|rest| rest.chars().next());
+        matches!(next, Some('(' | '`')) || gap.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+    }
+
+    /// A function declaration's parameters and body: nothing pending reaches in.
     fn function(&self, function: &FunctionDeclaration) -> Result<(), Diagnostic> {
-        self.parameters(&function.params)?;
-        self.block(&function.body)
+        let saved = self.inherited.replace(None);
+        let result = self.parameters(&function.params).and_then(|()| self.block(&function.body));
+        self.inherited.set(saved);
+        result
     }
 
     /// A parameter list: one bracket level.
     fn parameters(&self, params: &[FormalParameter]) -> Result<(), Diagnostic> {
-        let mut level = Level::default();
+        let mut level = self.level();
         for param in params {
             self.target(&param.target)?;
             if let Some(init) = &param.init {
@@ -120,7 +156,7 @@ impl Angles<'_> {
     /// An expression that starts a fresh level.
     fn root(&self, expression: Option<&Expression>) -> Result<(), Diagnostic> {
         match expression {
-            Some(expression) => self.expression(expression, &mut Level::default()),
+            Some(expression) => self.expression(expression, &mut self.level()),
             None => Ok(()),
         }
     }
@@ -201,7 +237,7 @@ impl Angles<'_> {
 
     /// Call or `new` arguments: one fresh level for the whole list.
     fn arguments(&self, arguments: &[Argument]) -> Result<(), Diagnostic> {
-        let mut level = Level::default();
+        let mut level = self.level();
         for argument in arguments {
             match argument {
                 Argument::Expression(expression) | Argument::Spread { argument: expression, .. } => {
@@ -221,29 +257,26 @@ impl Angles<'_> {
             | ExpressionKind::Number(_)
             | ExpressionKind::String(_)
             | ExpressionKind::Regex { .. } => Ok(()),
-            ExpressionKind::Template(template) => {
-                for substitution in &template.expressions {
-                    self.root(Some(substitution))?;
-                }
-                Ok(())
-            }
-            ExpressionKind::Array(elements) => {
-                let mut inner = Level::default();
+            ExpressionKind::Template(template) => self.inside(level, || {
+                template.expressions.iter().try_for_each(|substitution| self.root(Some(substitution)))
+            }),
+            ExpressionKind::Array(elements) => self.inside(level, || {
+                let mut inner = self.level();
                 for element in elements {
                     match element {
                         ArrayElement::Expression(e) | ArrayElement::Spread { argument: e, .. } => self.expression(e, &mut inner)?,
                     }
                 }
                 Ok(())
-            }
-            ExpressionKind::Object(properties) => {
-                let mut inner = Level::default();
+            }),
+            ExpressionKind::Object(properties) => self.inside(level, || {
+                let mut inner = self.level();
                 for property in properties {
                     match property {
                         PropertyDefinition::Shorthand(_) => {}
                         PropertyDefinition::Property { key, value, .. } => {
                             if let PropertyName::Computed { expression, .. } = key {
-                                self.root(Some(expression))?;
+                                self.inside(&inner, || self.root(Some(expression)))?;
                             }
                             self.expression(value, &mut inner)?;
                         }
@@ -251,25 +284,25 @@ impl Angles<'_> {
                     }
                 }
                 Ok(())
-            }
-            ExpressionKind::Paren(inner) => self.root(Some(inner)),
+            }),
+            ExpressionKind::Paren(inner) => self.inside(level, || self.root(Some(inner))),
             ExpressionKind::Arrow(arrow) => {
-                self.parameters(&arrow.params)?;
+                self.inside(level, || self.parameters(&arrow.params))?;
                 match &arrow.body {
                     ArrowBody::Expression(body) => self.expression(body, level),
-                    ArrowBody::Block(body) => self.block(body),
+                    ArrowBody::Block(body) => self.inside(level, || self.block(body)),
                 }
             }
             ExpressionKind::Member { object, .. } => self.expression(object, level),
             ExpressionKind::Index { object, index, .. } => {
                 self.expression(object, level)?;
-                self.root(Some(index))
+                self.inside(level, || self.root(Some(index)))
             }
             ExpressionKind::Call { callee, arguments } => {
                 self.expression(callee, level)?;
-                self.arguments(arguments)
+                self.inside(level, || self.arguments(arguments))
             }
-            ExpressionKind::New { arguments, .. } => self.arguments(arguments),
+            ExpressionKind::New { arguments, .. } => self.inside(level, || self.arguments(arguments)),
             ExpressionKind::NonNull(inner)
             | ExpressionKind::Unary { argument: inner, .. }
             | ExpressionKind::Await(inner)
@@ -285,8 +318,13 @@ impl Angles<'_> {
                         }
                     }
                     BinaryOperator::Greater => {
+                        let greater = self.operator_offset(left.span.end, right.span.start, ">");
                         if let Some(less) = level.less {
-                            let greater = self.operator_offset(left.span.end, right.span.start, ">");
+                            return Err(self.refuse(less, greater));
+                        }
+                        if let Some(less) = level.inherited
+                            && self.closes_type_arguments(greater, right)
+                        {
                             return Err(self.refuse(less, greater));
                         }
                     }

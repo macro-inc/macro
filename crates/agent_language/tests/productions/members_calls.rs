@@ -112,3 +112,35 @@ fn angle_brackets_and_type_arguments() {
         "const f = (x: number) => x; n = f<number>`x`;",
     ]));
 }
+
+#[test]
+fn a_pending_angle_reaches_into_brackets() {
+    // G4 extended: a `<` stays pending inside brackets opened after it,
+    // where a `>` followed by `(`, a template or a line break pairs with it.
+    accept_bodies(&[
+        "n = a < (b > c) ? 1 : 0;",
+        "n = a < (b > -c) ? 1 : 0;",
+        "n = `${a < b}${c > (a)}` === s ? 1 : 0;",
+        "n = a < b ? 1 : 0; n = [b > (c)][0] ? 1 : 0;",
+        "n = Math.max(a < b ? 1 : 0) + Math.max((b > c) ? 1 : 0);",
+        "n = (a < b) && [c > (a)][0] ? 1 : 0;",
+    ]);
+    insta::assert_snapshot!(reject_bodies(&[
+        "n = a < (b > (c)) ? 1 : 0;",
+        "n = [a < b, (c > (a))][0] ? 1 : 0;",
+        "n = a < [b > (c)][0] ? 1 : 0;",
+        "n = a < { x: b > (c) }.x ? 1 : 0;",
+        "n = a < (b && c > (a)) ? 1 : 0;",
+        "n = a < (b >\n c) ? 1 : 0;",
+        "n = a < `${b > (c)}`.length ? 1 : 0;",
+        "n = a < xs.map((x) => x > (b))[0] ? 1 : 0;",
+        "n = a < { [b > (c) ? 's' : 't']: 1 }.s ? 1 : 0;",
+    ]));
+}
+
+#[test]
+fn a_property_name_stays_on_the_line_of_its_dot() {
+    // No line terminator between `.` or `?.` and the name.
+    accept_bodies(&["const t = macro\n  .tasks\n  ?.byId('x');"]);
+    insta::assert_snapshot!(reject_bodies(&["const t = macro.\n  tasks;", "const t = macro?.\n  tasks;"]));
+}
