@@ -8,6 +8,7 @@ import {
   type SearchOperatorBinding,
   type SearchOperatorType,
   searchOperatorIndexes,
+  searchOperatorsApart,
   searchQueryParts,
   splitSearchTerms,
 } from '../../next-soup/core/search-operators';
@@ -232,6 +233,8 @@ export function unresolvedSearchPeople(text: string): string[] {
  * Whether the text names a sender or speaker that nothing searches for: the
  * feed can't check who sent a message or spoke on a call, and the service is
  * asked about a sender only where it can list their messages or calls.
+ * Operators that share no kind of item find nothing whatever word joins
+ * them, and Search says why.
  */
 export function searchNeedsWord(
   text: string,
@@ -240,7 +243,8 @@ export function searchNeedsWord(
   const parts = searchQueryParts(text, bindings);
   return (
     !parts.serviceText.trim() &&
-    parts.read.groups.some((group) => group.name === 'from')
+    parts.read.groups.some((group) => group.name === 'from') &&
+    !searchOperatorsApart(parts.read)
   );
 }
 

@@ -3,6 +3,7 @@ export default {
   backToMacro: 'Back to Macro',
   brandLabel: 'Macro Scheduling',
   brandProduct: 'Scheduling',
+  language: 'Language',
   schedulingByMacro: 'Scheduling by Macro',
   pageLoading: 'Loading booking page…',
   pageUnavailable: 'This booking page is unavailable.',

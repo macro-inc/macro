@@ -231,12 +231,13 @@ buttons) is centered on the traffic lights, 22px down; move it with
 `trafficLightPosition` in the Tauri macOS configs.
 The same suite's `list-search.browser.e2e.ts` drives the list header's search
 field, and the sidebar's (`?surface=sidebar`), over the real hotkey engine and
-list controller: ArrowDown and Enter move to the first result, and Escape keeps
-the search in the field and clears it from the list after a selection. In a real
-`ListHeader` (`?surface=header&width=<px>`) the open field narrows, down to its
-96px minimum, before the header's other actions would push its end out of view,
-and keeps its full width when there is room. Inside an `@container/split-header`
-600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
+list controller: ArrowDown and Enter move to the first result, ArrowUp over
+listed suggestions (`?wide`) highlights the last one and leaves the cursor, and
+Escape keeps the search in the field and clears it from the list after a
+selection. In a real `ListHeader` (`?surface=header&width=<px>`) the open
+field narrows, down to its 96px minimum, before the header's other actions
+would push its end out of view, and keeps its full width when there is room.
+Inside an `@container/split-header` 600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
 its icon, its caret when it opens a menu, its name and its tooltip, as header
 actions do. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
 as a second split across 720px: the list docks beside the empty preview above it
@@ -390,10 +391,14 @@ Directional split focus (`Shift+H/J/K/L`, `Shift+Arrow`) has a backend-free
 browser regression over the real split manager, `SplitLayout`, and hotkey
 engine, with stand-in panes: moving through two stacked splits beside three,
 returning to the split you came from, a list keeping `Shift+Up/Down` for its
-selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, and a
-click in another split on a row that opens in place, replacing the row,
-making that split active (the fixture mounts the app's focus listener, which
-the split focus tracker follows):
+selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, a
+press on a row whose item another split shows giving that split the keyboard,
+a click in another split on a row that opens in place, replacing the row,
+making that split active, and a thread's **Drafted by Macro** giving an
+already-open For you split the keyboard from a click, Enter or Shift-click,
+in the fixture's 1200px and at `?width=1800`, where another column fits (the
+fixture mounts the app's focus listener, which the split focus tracker
+follows):
 `bunx playwright test --config src/components/app/split-layout/focus-browser-test/playwright.config.ts`.
 
 A control marked `data-owns-keyboard` takes every key: the hotkey engine runs
@@ -515,7 +520,11 @@ open reply, and that Up in an empty reply selects the last message.
 `thread-selection.browser.e2e.ts` checks that after a click on a message, or
 Escape from a reply, the arrows and `n`/`p` move the selected card
 (`data-selected`) and return the keyboard to the thread, and that Escape
-unselecting a message leaves no card focused. Every page mounts
+unselecting a message leaves no card focused. `hidden-messages.browser.e2e.ts`
+checks that Down or `n` from the first message selects the
+`Show N hidden messages` row with a selected card's wash, that Enter there
+opens the hidden messages and selects the first, and that a reply opened from
+it leaves the row unselected. Every page mounts
 `thread-fixture.tsx`, which attaches the global hotkey scope to the body as
 `Layout` does (without it, focus moving into the reply never makes the
 reply's own keys active) and registers the thread's Enter and Escape as
@@ -549,6 +558,8 @@ and phone (a row per inbox when all show, with the inbox's own account photo,
 none for one picked inbox, a nested Gmail label under its parent, eight labels
 then `N more` holding the rest and Gmail's hidden ones, the open label marked);
 `SIDEBAR_LABELS_SCREENSHOT_DIR` saves its screenshots.
+`chip-field.browser.e2e.ts` checks that a filter chip's remove button (the
+shared `ChipCombobox`) shows its focus ring when the keyboard reaches it.
 
 A channel call's row and its call panel (the real `Channel` over synthetic service
 responses) have a backend-free desktop and phone regression: the collapsed row, the
@@ -669,7 +680,7 @@ service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It laun
 `--disable-web-security` because the scripted services answer for other origins:
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`.
 
-Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role · plan, plus **Pro at renewal** or **No CRM access** when they apply; an agent's status), and a ⋯ that holds everything the viewer can change in the order plan, role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. The person rows, their ⋯ and the Remove confirmation are `TeamMemberRoster` there, driven by props; Billing Lab's Team settings renders it over fixtures, so keep the page's queries and mutations out of it. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the Escape that should close the menu. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
+Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role · plan, plus **Pro at renewal** or **No CRM access** when they apply; an agent's status), and a ⋯ that holds everything the viewer can change in the order plan, role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. The person rows, their ⋯ and the Remove confirmation are `TeamMemberRoster` there, driven by props; Billing Lab's Team settings renders it over fixtures, so keep the page's queries and mutations out of it. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the first Escape, so the menu needs a second to close. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
 
 The account chooser that adding an inbox opens has a backend-free regression
 over the real add-inbox flow, with the test answering the auth service's token
@@ -865,6 +876,10 @@ or Monday: a backend-free regression over the real grid, since Month's header
 dates are FullCalendar's UTC weekday markers rather than local dates:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
 
+The hidden all-day label in Week and Day never widens the hour gutter, so a
+long translation of it (French, Italian) leaves the days their width:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts hour-gutter.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
@@ -874,7 +889,9 @@ menu like Booking links:
 The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
-title, dates and times alone.
+title, dates and times alone. It also draws a new event in German and
+Japanese: the grid's block names it in the interface language, while the
+composer, not translated yet, names it in English like its fields.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
@@ -902,7 +919,10 @@ Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
 states, and the controls that show the rest of a long list and hide it again,
-by mouse and keyboard, in the same suite.
+by mouse and keyboard, in the same suite. Agenda's rows, the phone Month
+grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
+real components), while the composer, not translated yet, keeps its All day toggle
+in English beside its other labels (`composer.browser.e2e.ts`).
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -940,9 +960,24 @@ without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
 included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+A booking page shown in a language other than English offers a Language
+switch at the end of the brand's row (the shared `Tabs`, `variant="ink"`):
+the visitor's language, named as Settings names it, and English. The device
+remembers the choice for every booking page (`booking-page-language-v1`):
+`language.browser.e2e.ts` checks it is absent in English, switches both
+ways by mouse, keyboard (one Tab stop, arrows, Space) and touch (44 px
+options), keeps the owner's text as written, carries English across a
+reload onto the receipt, rescheduling, cancelling and a receipt opened from
+its link (the fixture's `#receipt`), and keeps the switch on the brand's row
+in German and Chinese on desktop and a 390 px phone, under it for a long
+name (Português (Portugal)), and keeps a framed (embedded) page, which has
+no switch, in the visitor's language.
 The booking link editor's Duration hours and minutes boxes, new and edited,
 show their value and three typed digits in Inter, Playfair Display, Roboto Mono
 and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
+In the same file, Escape on the duration slider (focused by Next over an
+invalid duration) or a Booking rules slider hides the slider's value first,
+then asks to discard or closes the editor.
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
@@ -1990,10 +2025,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   search, which Email remembers); `operators` marks search operators (`in:sent`) in
   the text, which `search-operator-text.tsx` draws as tokens behind the input
   while the text stays ordinary editable text; future operators reuse it.
-  Email's wide search uses all of them. It registers the
-  split's Escape that clears a search from the list; keep a view's own Escape
-  steps (leaving a tab) conditional on no search, and selection clearing at
-  `HOTKEY_PRIORITY_HIGH` so it runs first. See `list-search.browser.e2e.ts`.
+  Email's wide search uses all of them. No Escape clears a search, in the
+  field or in the list; only the field's X ends it. Keep a view's own Escape
+  steps (leaving a tab) conditional on no search, so a search outlasts every
+  Escape, and selection clearing at `HOTKEY_PRIORITY_HIGH` so it runs first.
+  See `list-search.browser.e2e.ts`.
   A sidebar that is its own list uses `ViewSidebar.Search` in the header's
   search slot: the same keys (`list-search-keys.ts`), with `focusResults`
   pointing at the sidebar's list, and an emptied field collapses through the
@@ -2003,9 +2039,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `onSearchOpenChange(false)`, as Home, Chat and Agents do. Pass `hasResults` when
   another list shares the split (Chat's rail beside a conversation's calls):
   the "go to first item" lookup answers for whichever list registered last.
-  Its search clears only on an Escape pressed inside the sidebar
-  (`[data-view-shell-aside]`, through `ownsEscape`), so the preview or
-  conversation beside it keeps its own Escape. Home, Chat and Agents use it;
+  Home, Chat and Agents use it;
   Agents' list keys answer only while focus is in its sidebar, because its
   session pane shares the split's hotkey scope. See `AgentsSidebar.test.tsx`.
 - Keep desktop headers on the shared `ListHeader` / `HeaderActionGroup` pattern: view `Tabs` as pills after the title, semantic islands with 8px gaps on the right, fully rounded frames, New then expandable Search; retain `md` sizing for New and Search. Keep a bar at one height: detail-header islands and view `Tabs` use `sm`/`icon-sm` (28px controls), and list-header islands and Tabs (any header with New or Search) use `md`/`icon-md` (32px) to match New and Search. A labelled action outside an island is 32px, so in a detail header give it `grouped` inside a `HeaderActionGroup`. Change desktop headers in desktop views; never edit a mobile view for a desktop change ([mobile rule](../../.agents/rules/web/mobile.md#detection-and-input)). Compose ButtonGroup actions with explicit `ButtonGroup.Button` segments; use `variant="secondary" finish="raised"` on action frames. Standalone Buttons do not inherit group styling. Pick each control by role from the [design system rule](../../.agents/rules/web/design-system.md); see [UI conventions](../../docs/agent-guide/ui-conventions.md#top-bars). Never use recessed/inset backgrounds in headers.
@@ -2277,6 +2311,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   in the other languages. See the [i18n rule](../../.agents/rules/web/i18n.md).
   The resolved interface language is reported to PostHog as the person
   property `interface_language` when the account language loads.
+  `showInEnglish` shows the interface in English without changing that
+  language (`ownInterfaceLanguage` keeps it; `interfaceLanguage` is what
+  shows); only the public booking pages use it, through
+  `createBookingLanguage` in their shell, which turns it off on leaving.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
 - Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
@@ -3042,3 +3080,11 @@ legacy header does not reserve an empty band. The responsive vault fixture is ex
 per-file worker (`lib/core/password-import`); the parsed export lives only in
 the import primitive's closure while the dialog is open, and sessionStorage
 holds only the import id. See the [Passwords walkthrough](../../docs/agent-guide/passwords.md).
+
+Vault metadata GraphQL documents live in `features/passwords/graphql/`
+(codegen reads them beside the service-storage documents; regenerate with
+`bun run gen-graphql`). `PasswordVault`, `PasswordItem` and `PasswordFolder`
+are normalized by their `id`; reads go under `user { id … passwordVault(id) }`
+so each result carries its viewer. Pass a small explicit `limit` to `items`,
+select `canGrantToAgent` only on lists not already filtered by
+`grantableToAgent`, and never select `grants` or `agentAccess` across a list.

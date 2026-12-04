@@ -1,4 +1,3 @@
-import type { Property } from '@property/types';
 import type { Accessor } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
@@ -141,20 +140,6 @@ export type CrmCapabilities = {
 
 import type { DealStage } from '../core/stages';
 
-export type { DealStage } from '../core/stages';
-export type DealStages = {
-  stages: Accessor<DealStage[]>;
-  filterStages: Accessor<DealStage[]>;
-  isCustomized: Accessor<boolean>;
-  stageDefinitionId: Accessor<string>;
-  stageProperty: Accessor<Property>;
-  resolveStage: (company: {
-    properties?: { definition: { id: string }; value?: unknown }[] | null;
-  }) => string | undefined;
-  stageLabel: (id: string) => string | undefined;
-  isLoading: Accessor<boolean>;
-  isError: Accessor<boolean>;
-};
 export type PersonalCrmView = {
   id: string;
   name: string;
@@ -216,22 +201,18 @@ export type ItemListSource = {
   fetchNextPage(): Promise<unknown>;
   refetch(): Promise<unknown>;
 };
-export type CompanyPropertySave = {
-  properties: {
-    entityId: string;
-    entityType: 'COMPANY';
-    property: Property;
-    apiValues: import('@property/types').PropertyApiValues;
-  }[];
-};
-export type PropertyCommands = {
-  mutate(value: CompanyPropertySave): void;
-  mutateAsync(value: CompanyPropertySave): Promise<void>;
-};
 export type CrmStageInput = { id?: string | null; label: string };
 export type CrmStagesResult = {
-  definition_id: string;
+  customized: boolean;
   stages: { id: string; label: string }[];
+};
+/** The stages the team's new pipelines start with. */
+export type DefaultStagesSource = {
+  stages: Accessor<DealStage[]>;
+  isCustomized: Accessor<boolean>;
+  isLoading: Accessor<boolean>;
+  isError: Accessor<boolean>;
+  retry: () => Promise<void>;
 };
 export type ExportDefinition = {
   definition: { id: string; display_name: string; is_metadata: boolean };

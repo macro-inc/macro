@@ -25,6 +25,7 @@ import {
   holdLinkedElement,
   jumpToLinkedElement,
 } from '@core/messages/scroll-to-rendered-target';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { onElementConnect } from '@core/util/onElementConnect';
 import type { LoroManager } from '@macro-inc/collaboration/collab/manager';
 import type { CommentNode } from '@macro-inc/lexical-core';
@@ -54,6 +55,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { THREAD_DRAWER_HEIGHT } from './commentLayout';
 import { useDeleteNewComments } from './commentOperations';
 import type { Mark, ThreadStore } from './commentType';
 import { createLocalCommentDraft } from './LocalCommentDraft';
@@ -581,7 +583,11 @@ export const MessageCommentsProvider: VoidComponent<{
       // A reader who scrolled, typed or pressed since the link opened keeps
       // their place; the comment is still highlighted and its thread opens.
       if (!takenOver(String(handledNavigation))) {
-        jumpToLinkedElement(firstEl);
+        // On touch the thread opens in a drawer over the window's bottom.
+        jumpToLinkedElement(
+          firstEl,
+          isTouchDevice() ? THREAD_DRAWER_HEIGHT / 100 : 0
+        );
         holdLinkedElement(firstEl);
       }
       activeCommentThreadSignal.set(comment.threadId);

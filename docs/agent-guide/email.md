@@ -29,7 +29,10 @@ its inline reply draft. Hidden messages unfold with the shared collapse
 transition. Check repeated toggles during motion: the card should continue from
 its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
-immediately. Touch replies keep their existing drawer behavior.
+immediately, and so does the fold a send causes in the cards above the sent
+reply, so Reply... clicked right after Send lands; cards the send leaves open
+still move when the reader folds them later. Touch replies keep their existing
+drawer behavior.
 
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
@@ -236,13 +239,16 @@ term that only Noise or archived mail holds, then the same term with each
 
 With `enable-email-wide-search` on (on in dev), opening search on desktop
 widens the field across the list header; Filters, the view actions and New are
-hidden until the search is closed (the X, `Escape` on an empty field, or
-`Escape` in the list). Results still update as you type. While a new query
+hidden until the search is closed (the X, or `Escape` on an empty field;
+`Escape` in the list keeps it). Results still update as you type. While a new query
 loads, the rows already on screen stay, dimmed, instead of a blank list and a
 spinner. Once its own results arrive, a new search starts at the top of the list,
 wherever the list was scrolled. With the field focused, up to five recent searches containing the
 typed text are listed above the results: `ArrowDown` walks them before it
-reaches the results, `Enter` or a click runs one and moves to its first
+reaches the results, `ArrowUp` from the field goes round to the last row and
+from the first row back to the field (as in Search, so the cursor stays where
+it is; on a phone with a hardware keyboard too, and an arrow with a modifier
+stays the field's), and `Enter` or a click runs one and moves to its first
 result. A search is remembered, with its `in:` filter, once the person settles
 on it: `Enter` (the phone's Search key too), a picked recent search, opening a
 thread from its results, or leaving the field with that search's own results on
@@ -309,9 +315,11 @@ below shows the results as ordinary email rows, updating as you type and
 keeping the previous rows dimmed while a new query loads. The keyboard's Search
 key drops the keyboard to show the results; the field's X clears the text and
 keeps the keyboard, and while the field is empty an info button in its place
-opens a **Search tips** sheet with the same operator list; Cancel (or Android
-Back) clears the search and returns to
-the mailbox. Opening a result and coming back returns to the search page with
+opens a **Search tips** sheet with the same operator list; Cancel clears the
+search and returns to the mailbox. Android Back (or `Escape` from a hardware
+keyboard) returns to the mailbox too but keeps what was typed: the next
+opening of the search page shows it again, selected, so typing replaces it
+(`createEmailMobileSearch`'s `leave`). Opening a result and coming back returns to the search page with
 its results. If the flag turns off, the tab changes to one that cannot be
 searched, or a view is picked before a word is typed while the page is open,
 the page closes and its search ends. The
@@ -325,8 +333,10 @@ keeps its app-wide meaning inside Email too ([navigation](navigation.md)):
 `g e` opens Email on Signal and `g s` on Sent from any view, as long as no
 editor or input (Email search included) has focus; other mailboxes are in the
 sidebar. `Escape` in a
-list steps back one level: it clears a selection, then a search (an open
-field counts, empty or not), and with neither returns to Signal; in the reading pane it first hands the keyboard back
+list clears a selection, then closes a search field left open with nothing
+typed (`closeSearchField`), and with neither returns to Signal unless a
+search is on: no `Escape` clears a typed search, which only the field's X
+ends; in the reading pane it first hands the keyboard back
 to the list. From the search field, `ArrowDown` or `Enter` moves to the first
 result and `Escape` leaves the field with the search kept (see
 [list search keys](navigation.md)). `?` lists every shortcut for the focused
@@ -880,7 +890,11 @@ Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
 provider. An Undo whose tab closes before its restore is sent restores the
 threads the next time the app starts for that account, unless the Trash itself
 was never sent. An Undo made while the cache is paused restores them once it
-is back.
+is back. Undo also puts the threads back in the cached search results the
+Trash's deletion dropped them from, such as Mail's search, at Undo and again
+once the restore it sends is answered (an Undo left to the replay gets only the
+first); a refused restore reads those searches again, and a Trash that fails
+puts its threads back in them.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
@@ -1122,7 +1136,8 @@ tablets) the thread header has only Back, the subject, and the Info button:
 tapping the subject opens the title menu as a sheet, which holds every thread
 action including **Ask Macro**, **Create task**, and **Remind me**, and Info
 opens the details sheet. On a phone, Delete from the title menu of a thread
-opened from a list returns to that list. A thread open in Mail on touch has the
+opened from a list returns to that list; Mark unread returns only to Search
+(`mobileListExits`). A thread open in Mail on touch has the
 same header. Beside the list on wide touch it has no Back. The arrows
 follow the current filtered list and disable at its ends. When the open thread
 leaves the list while it stays open (a reply in Signal marks it done, or another
@@ -1190,7 +1205,9 @@ thread copies `/app/mail/<thread-id>` from a row, the title menu, the Share
 dialog, or a reminder notification. The link opens the thread in Mail and
 pastes as an email mention, which shows the subject on one line. Click a message header to
 expand or collapse it; `Show N hidden messages` reveals the collapsed middle of
-a longer conversation. A standalone link with
+a longer conversation. The arrows and `n`/`p` stop on that row, which then
+shows the selected wash, and Enter there opens the hidden messages. A
+standalone link with
 `?email_message_id=<message-id>` loads older pages as needed, expands the target,
 scrolls it into view, and briefly highlights it. For navigation regressions,
 exercise both a recent message and one outside the first page. Open another
@@ -1797,7 +1814,10 @@ local working copies have been retired; it must not claim to cancel server sends
 Reload a thread after its reply reaches the provider but before the browser
 receives the send response. The open thread shows one sent reply and leaves
 the composer collapsed. The outbox holds the local reply until the send
-settles. Cancelling an unsent reply makes its restored draft editable again.
+settles. Reload again just as the reply is delivered: another tab can deliver
+it and empty the outbox before this page reads it delivered, and the sent reply
+must stay shown until the thread read shows the server's copy, never vanishing
+and coming back. Cancelling an unsent reply makes its restored draft editable again.
 Approved local sends survive sign-out, are hidden from other accounts, and resume
 only when the same account signs back in. The status panel also lists failed,
 unconfirmed, and scheduled server attempts from other devices, with pagination. A

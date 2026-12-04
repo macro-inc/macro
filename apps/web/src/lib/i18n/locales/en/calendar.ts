@@ -94,6 +94,8 @@ export default {
   searchOutsideRange: "Outside the calendar's navigable range",
   searchLoading: 'Searching events…',
   searchUntitled: 'Untitled event',
+  // Calendar search isn't translated yet, while allDay is (Agenda).
+  searchAllDay: 'All day',
   searchFind: 'Find an event',
   searchHint: "Type part of an event's title.",
   searchEmpty: 'No matching events',
@@ -142,10 +144,12 @@ export default {
   agendaEvents: 'Agenda events',
   agendaStarting: 'Agenda starting {{date}}',
   agendaSignIn: 'Sign in to view events.',
-  agendaLoading: 'Loading events…',
   agendaLoadError: 'Events could not be loaded.',
   agendaNoEvents: 'No events',
   agendaUntitled: '(Untitled)',
+  // Agenda and phone Month are translated; untitledTask's other surfaces (the
+  // Tasks sidebar, the composer, session details) aren't yet.
+  agendaUntitledTask: 'Untitled task',
   agendaOutOfRange: 'This date is outside the available calendar range.',
   viewLabel: 'Calendar view',
   viewDay: 'Day',
@@ -157,6 +161,11 @@ export default {
   replyNo: 'No',
   retry: 'Retry',
   allDay: 'All day',
+  // When an event happens: "Wed, Dec 9 · All day", "Wed, Dec 9 @ 3pm – 4pm".
+  scheduleAllDay: '{{date}} · All day',
+  scheduleAt: '{{date}} @ {{time}}',
+  scheduleNoDuration: '{{date}} @ {{time}} · No duration',
+  scheduleRange: '{{start}} – {{end}}',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
   showMoreEvents: {
     one: 'Show {{count}} more event',
@@ -178,12 +187,24 @@ export default {
   fewerOptions: 'Fewer options',
   applyChangesTo: 'Apply changes to',
   composerTitle: 'Title',
+  // The composer isn't translated yet, while newEvent is (the grid's new-event
+  // block): this stays English until the composer's other messages are
+  // translated with it.
+  composerNewEvent: 'New event',
   newEvent: 'New event',
   eventKind: 'Event type',
   eventKindEvent: 'Event',
   eventKindOutOfOffice: 'Out of office',
+  eventKindTask: 'Task',
+  searchTasksToPlan: 'Search tasks',
+  tasksToPlan: 'Tasks to plan',
+  noTasksMatch: 'No open tasks match',
+  planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
+  // The composer isn't translated yet, while allDay is (Agenda): this stays
+  // English until the composer's other messages are translated with it.
+  composerAllDay: 'All day',
   composerRepeats: 'Repeats',
   customRepeat: 'Custom repeat',
   done: 'Done',

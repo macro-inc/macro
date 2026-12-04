@@ -219,7 +219,6 @@ pub(crate) type DssEmailService = EmailServiceImpl<
 /// CRM router state.
 pub(crate) type DssCrmStageService = crm::domain::stages::CrmStageServiceImpl<
     crm::outbound::companies_repo::CompaniesRepositoryImpl,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
 >;
 
 pub(crate) type DssPipelineService = crm::domain::pipelines::PipelineServiceImpl<
@@ -228,7 +227,7 @@ pub(crate) type DssPipelineService = crm::domain::pipelines::PipelineServiceImpl
     >,
     DatabasesServiceType,
     EntityAccessService,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
 >;
 pub(crate) type DssPipelineState = crm::inbound::pipelines::PipelineRouterState<
     DssPipelineService,
@@ -1100,6 +1099,13 @@ pub(crate) struct ApiContext {
     pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,
     pub graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext,
     pub graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext,
+    /// An agent teammate's mailbox for its team's admins, read through
+    /// email_service.
+    pub graphql_team_agent_mail_context: graphql_team_agent_mail::TeamAgentMailGraphqlContext,
+    pub graphql_passwords_context: graphql_passwords::PasswordsGraphqlContext,
+    /// This process's fan-out of agent mail hints, for
+    /// `teamAgentMailUpdates`.
+    pub graphql_team_agent_mail_hints: graphql_team_agent_mail::TeamAgentMailHints,
     pub graphql_time_report_context: graphql_time_tracking::TimeReportGraphqlContext,
     pub graphql_database_rows_context: graphql_databases::DatabaseRowsGraphqlContext,
     /// The databases service's reads of the rows that reference a project.
@@ -1211,8 +1217,9 @@ impl From<&ApiContext> for PropertiesHandlerState {
     }
 }
 
-/// Team property definitions another feature manages from its own settings,
-/// which the generic property writes (REST and GraphQL) refuse.
+/// Team property definitions another feature owns, which the generic property
+/// writes (REST and GraphQL) refuse: the CRM's "Deal Stage", which companies
+/// held their own Stage on, stays as it is until the cleanup release drops it.
 pub(crate) fn managed_team_property_definitions() -> [String; 1] {
     [crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
 }

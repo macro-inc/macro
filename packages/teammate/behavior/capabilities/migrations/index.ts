@@ -16,6 +16,7 @@ import {
   apply,
   type Deciding,
   decline,
+  type Refused,
   stage,
 } from './decide.ts';
 import type { Status } from './manifest.ts';
@@ -143,16 +144,29 @@ export const stageMigration = (
  * out, or changes anything outside the manifest's `touches` is undone and
  * recorded as `failed`, with why. When your owner decided, give their Macro
  * user id as `decidedBy`; otherwise it is you, `agent`.
+ *
+ * When you have uncommitted changes in a file it touches, it doesn't run:
+ * `refused: 'uncommitted-changes'` names the `files`. Commit them (git's
+ * `commit`) or undo them, then apply it again; nothing was recorded.
  */
 export const applyMigration = (
   context: MigrationsContext,
   input: { readonly number: number; readonly decidedBy?: string }
-): Promise<Answered> => {
+): Promise<Answered | Refused> => {
   const number = numberOf(input.number);
   const decidedBy = nonEmpty(input.decidedBy, 'decidedBy') ?? settings.agent;
-  return traced(context, 'agent.migration.apply', number, () =>
-    apply(context, { number, decidedBy })
-  );
+  return context.trace('agent.migration.apply', async (span) => {
+    span.set('agent.migration.number', number);
+    const answered = await apply(context, { number, decidedBy });
+    if ('refused' in answered) {
+      span.set('agent.migration.refused', answered.refused);
+      span.set('agent.migration.refused_files', answered.files.length);
+      return answered;
+    }
+    span.set('agent.migration.status', answered.status);
+    span.set('agent.migration.synced', answered.synced);
+    return answered;
+  });
 };
 
 /**

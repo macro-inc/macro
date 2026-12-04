@@ -54,6 +54,14 @@ visitor's local day, across host dates and daylight-saving boundaries. Requests
 without `timeZone` retain schedule-date semantics for existing clients and host
 administration. The booking's own reservation and calendar event remain excluded.
 
+Book and reschedule requests may carry `language`, the interface language of the
+booking page; a tag this build doesn't know reads as none. The booking keeps the
+latest one, and the calendar event's "Manage this booking" line is written in it
+(English when there is none). A guest reschedule rewrites only that line's label,
+in the same calendar update as the new time, so the guest gets one updated
+invitation; a line the host removed or reworded is left alone. Host
+administration keeps the booking's language.
+
 Booking queries accept a half-open `from`/`to` range of start times, up to 733 days
 (room for two full comparison years across daylight-saving changes). They return the
 complete range or a clear error when more than 5,000 records match. The management UI starts with a 61-day range and exposes date controls so large profiles can narrow it; round-robin balancing uses aggregate host counts and is independent of this list limit. Insights must not

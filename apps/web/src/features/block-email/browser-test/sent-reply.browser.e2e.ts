@@ -153,6 +153,95 @@ for (const sent of [
     expect(await page.evaluate(() => window.lastReplyingTo())).toBe(sentReply);
   });
 
+test('Reply... clicked where it first shows, while the reply sends, opens a reply on the sent reply', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.holdSends = true;
+  });
+  await page.getByRole('button', { name: 'Reply...' }).click();
+  await expect(replyBox(page)).toBeFocused();
+  await page.keyboard.type('First reply');
+  const shown = page.evaluate(
+    () =>
+      new Promise<{ x: number; y: number; tops: number[] }>((resolve) => {
+        const bar = () =>
+          [...document.querySelectorAll('button')].find(
+            (button) => !!button.textContent?.trim().endsWith('Reply...')
+          );
+        const tops: number[] = [];
+        let first: DOMRect | undefined;
+        // Where the bar is painted: read after each frame, once resize
+        // observers have run.
+        const painted = () => {
+          const rect = bar()?.getBoundingClientRect();
+          if (rect) tops.push(Math.round(rect.top));
+          first ??= rect;
+          if (!first || tops.length < 10) return nextFrame();
+          resolve({
+            x: first.left + first.width / 2,
+            y: first.top + first.height / 2,
+            tops,
+          });
+        };
+        const nextFrame = () =>
+          requestAnimationFrame(() => setTimeout(painted));
+        nextFrame();
+      })
+  );
+  await page.getByRole('button', { name: /^Send/ }).last().click();
+  const { x, y, tops } = await shown;
+  const { newest: sentReply } = await cards(page);
+  expect(sentReply).not.toBe('message-6');
+  // The bar stays where it first shows, so a click aimed at it lands.
+  expect(tops).toEqual(tops.map(() => tops[0]));
+
+  // A person's click, without waiting for the page to settle.
+  await page.mouse.click(x, y);
+  await expect(replyBox(page)).toBeFocused();
+  await page.evaluate(() => window.acceptSend());
+  // The accepted send's composer finishes, then reveals after a frame.
+  for (let frame = 0; frame < 3; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+
+  await expect(replyBox(page)).toBeFocused();
+  await expect(replyBox(page)).toHaveCount(1);
+  await page.keyboard.type('Next');
+  await expect(replyBox(page)).toHaveText('Next');
+  await page.evaluate(() => {
+    window.holdSends = false;
+  });
+  await page.getByRole('button', { name: /^Send/ }).last().click();
+  await expect.poll(() => page.evaluate(() => window.sendCount())).toBe(2);
+  expect(await page.evaluate(() => window.lastReplyingTo())).toBe(sentReply);
+});
+
+test('a card the reader opened before sending still folds with motion afterwards', async ({
+  page,
+}) => {
+  const opened = page.locator('[data-message-body-id="message-5"]');
+  await opened.click();
+  await expect(page.getByText('Message 5 of the thread.')).toBeVisible();
+  await sendFirstReply(page);
+  await expect
+    .poll(async () => (await cards(page)).newest)
+    .not.toBe('message-6');
+  // Past the frames in which the send folds the cards above its reply.
+  for (let frame = 0; frame < 3; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(page.getByText('Message 5 of the thread.')).toBeVisible();
+
+  await opened.getByText('Ada').first().click();
+  const moving = await opened.evaluate(async (card) => {
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise(requestAnimationFrame);
+    return card
+      .getAnimations()
+      .some((animation) => animation.playState === 'running');
+  });
+  expect(moving).toBe(true);
+});
+
 test('R pressed while a reply sends leaves the keyboard in a reply opened on another message since', async ({
   page,
 }) => {

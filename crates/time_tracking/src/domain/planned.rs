@@ -74,6 +74,20 @@ pub struct PlannedSession {
     pub updated_at: DateTime<Utc>,
 }
 
+/// A planned session a stopped timer's entry replaced, as it stood: what
+/// Undo on that switch sends back to plan it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacedSession {
+    /// The session's id.
+    pub id: Uuid,
+    /// When it was planned to start.
+    pub starts_at: DateTime<Utc>,
+    /// When it was planned to end.
+    pub ends_at: DateTime<Utc>,
+}
+
 /// When a session starts and ends, validated against the session rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionSpan {

@@ -3063,8 +3063,20 @@ On touch the thread is a drawer over the whole page rather than a margin card,
 so a row tap opens the document itself: no drawer, with the comment's highlight
 still in the text. Verify this from Home, Inbox, and Files with a comment
 notification that has already been read — the drawer must not reappear on every
-open. Tapping the highlighted text still offers `Show comment`, and opening the
-notification itself still opens the thread.
+open. Tapping the highlighted text still offers `Show comment`.
+
+Opening the notification itself on touch (its row in Notifications, one of its
+unfolded notifications), tapping a comment link's chip in a message, or opening
+a comment link such as `/app/task/<id>?comment_id=<comment-id>` opens the comment: a task's Discussion
+sheet scrolled to it, a document's Discussion at it, an anchored comment's
+thread at its highlight, and a project's Discussion at its message. Back closes
+the sheet or thread first, then leaves the page. A touch page mounts the
+document as a full block that can mount twice while it opens, so the comment
+travels in the pane's `markdown-detail` route search (`commentId`), which every
+mount reads, rather than through the block's handle. The route keeps it, so
+coming back to the page through history opens the comment again, as a desktop
+page lands on it again. Check a task, a document with an unanchored comment, an
+anchored comment and a project at 390px touch.
 
 When checking desktop margin placement, scroll a long document while an embed
 or image above the highlighted text changes height. Scroll anchoring may keep

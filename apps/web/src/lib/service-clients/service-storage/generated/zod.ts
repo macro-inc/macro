@@ -20304,7 +20304,32 @@ export const listCrmSharedMailboxesResponse = zod.array(
 );
 
 /**
- * @summary Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).
+ * @summary The stages the team's new pipelines start with, Macro's when it has none
+of its own.
+ */
+export const getCrmTeamStagesResponse = zod
+  .object({
+    customized: zod
+      .boolean()
+      .describe("Whether the team chose its own; otherwise these are Macro's."),
+    stages: zod
+      .array(
+        zod
+          .object({
+            id: zod
+              .uuid()
+              .describe('Stable id, kept through renames and moves.'),
+            label: zod.string().describe('Label.'),
+          })
+          .describe("One of the team's default stages.")
+      )
+      .describe('Stages in pipeline order.'),
+  })
+  .describe("The stages the team's new pipelines start with.");
+
+/**
+ * @summary Replace the stages the team's new pipelines start with; existing pipelines
+and companies keep theirs. Requires `edit_stages_role` (403 otherwise).
  */
 export const putCrmTeamStagesBody = zod
   .object({
@@ -20326,29 +20351,27 @@ export const putCrmTeamStagesBody = zod
       )
       .describe('Stages first to last.'),
   })
-  .describe(
-    'Request body for `PUT \/crm\/stages`: the whole stage set in order.'
-  );
+  .describe('Request body for `PUT \/crm\/stages`: the whole list in order.');
 
 export const putCrmTeamStagesResponse = zod
   .object({
-    definition_id: zod.uuid().describe('Team-scoped stage definition id.'),
+    customized: zod
+      .boolean()
+      .describe("Whether the team chose its own; otherwise these are Macro's."),
     stages: zod
       .array(
         zod
           .object({
             id: zod
               .uuid()
-              .describe(
-                'Property option id companies carry as their stage value.'
-              ),
+              .describe('Stable id, kept through renames and moves.'),
             label: zod.string().describe('Label.'),
           })
-          .describe("One stage of the team's custom pipeline.")
+          .describe("One of the team's default stages.")
       )
       .describe('Stages in pipeline order.'),
   })
-  .describe("The team's custom stage set.");
+  .describe("The stages the team's new pipelines start with.");
 
 /**
  * @summary The CRM Trash, newest first: every removal for an admin or owner, a
@@ -102591,6 +102614,24 @@ export const startTimerBody = zod
       .describe(
         "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
       ),
+    restoreSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     startedAt: zod.iso
       .datetime({})
       .nullish()
@@ -102671,12 +102712,24 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
-    stoppedReplacedSessionId: zod
-      .uuid()
-      .nullish()
-      .describe(
-        'The planned session that saved entry replaced, when the previous timer\nwas started from one.'
-      ),
+    stoppedReplacedSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     timer: zod
       .object({
         id: zod

@@ -19,7 +19,9 @@ use crate::domain::models::{
     AgentMailboxError, Arrival, Disposition, IndexedMessage, InjectionRisk, MailMessage,
     MailNotice, MessageDirection, ReceivedMail,
 };
-use crate::domain::ports::{AgentWakes, ArrivalOutbox, MailEvents, MailProvider, ProviderError};
+use crate::domain::ports::{
+    AgentWakes, ArrivalOutbox, MailChanges, MailEvents, MailProvider, ProviderError,
+};
 
 /// How many received messages one relay round takes.
 pub const RELAY_BATCH: u16 = 10;
@@ -54,31 +56,41 @@ const NO_REPLY_SENDERS: &[&str] = &[
 const BULK_PRECEDENCE: &[&str] = &["bulk", "junk", "list"];
 
 /// The arrivals use cases.
-pub struct MailArrivals<Outbox, Provider, Events, Wakes> {
+pub struct MailArrivals<Outbox, Provider, Events, Wakes, Changes> {
     outbox: Outbox,
     provider: Provider,
     events: Events,
     wakes: Wakes,
+    changes: Changes,
 }
 
 fn internal<Error: std::error::Error + Send + Sync + 'static>(error: Error) -> AgentMailboxError {
     AgentMailboxError::Internal(rootcause::Report::new(error).into_dynamic())
 }
 
-impl<Outbox, Provider, Events, Wakes> MailArrivals<Outbox, Provider, Events, Wakes>
+impl<Outbox, Provider, Events, Wakes, Changes>
+    MailArrivals<Outbox, Provider, Events, Wakes, Changes>
 where
     Outbox: ArrivalOutbox,
     Provider: MailProvider,
     Events: MailEvents,
     Wakes: AgentWakes,
+    Changes: MailChanges,
 {
     /// Compose the service.
-    pub fn new(outbox: Outbox, provider: Provider, events: Events, wakes: Wakes) -> Self {
+    pub fn new(
+        outbox: Outbox,
+        provider: Provider,
+        events: Events,
+        wakes: Wakes,
+        changes: Changes,
+    ) -> Self {
         Self {
             outbox,
             provider,
             events,
             wakes,
+            changes,
         }
     }
 
@@ -176,6 +188,10 @@ where
         if !recorded {
             return Ok(Arrival::Duplicate);
         }
+        // Every disposition is indexed, automated mail too, so the admins'
+        // view hears of each; only the relay tells the agent.
+        self.changes
+            .changed(&mail.agent, std::slice::from_ref(&mail.message));
         Ok(Arrival::Recorded(disposition))
     }
 
@@ -298,13 +314,14 @@ pub trait MailArrivalUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Arrival, AgentMailboxError>> + Send;
 }
 
-impl<Outbox, Provider, Events, Wakes> MailArrivalUseCases
-    for MailArrivals<Outbox, Provider, Events, Wakes>
+impl<Outbox, Provider, Events, Wakes, Changes> MailArrivalUseCases
+    for MailArrivals<Outbox, Provider, Events, Wakes, Changes>
 where
     Outbox: ArrivalOutbox,
     Provider: MailProvider,
     Events: MailEvents,
     Wakes: AgentWakes,
+    Changes: MailChanges,
 {
     fn mail_arrived(
         &self,

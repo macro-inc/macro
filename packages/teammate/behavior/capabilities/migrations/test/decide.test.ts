@@ -19,6 +19,13 @@ import {
 } from '../index.ts';
 import { readManifest } from '../manifest.ts';
 
+/** An apply that ran: one refused for uncommitted changes fails the test with its reason. */
+const applied = async (...input: Parameters<typeof applyMigration>) => {
+  const answered = await applyMigration(...input);
+  if ('refused' in answered) throw new Error(answered.reason);
+  return answered;
+};
+
 const runner = joinPath(import.meta.dir, '..', 'runner.ts');
 const fixture = joinPath(import.meta.dir, 'fixtures', '01');
 const owner = 'macro|owner@example.com';
@@ -95,7 +102,7 @@ test('apply copies the folder in, runs it, commits the change with its trailer, 
     { number: 1, staged: false, askOwner: true },
   ]);
 
-  const answered = await applyMigration(context, { number: 1 });
+  const answered = await applied(context, { number: 1 });
 
   expect(answered).toMatchObject({
     number: 1,
@@ -155,9 +162,13 @@ test('apply refuses while the agent has uncommitted changes in what it touches, 
   const { box, context } = await brain();
   await box.write(`${box.live}/config/greeting.json`, '{"hello": "Hey"}\n');
 
-  await expect(applyMigration(context, { number: 1 })).rejects.toThrow(
-    "commit or undo your changes to config/greeting.json first (git's commit), then apply it"
-  );
+  expect(await applyMigration(context, { number: 1 })).toEqual({
+    number: 1,
+    refused: 'uncommitted-changes',
+    files: ['config/greeting.json'],
+    reason:
+      "commit or undo your changes to config/greeting.json first (git's commit), then apply it",
+  });
   expect(await box.read(`${box.live}/config/greeting.json`)).toBe(
     '{"hello": "Hey"}\n'
   );
@@ -186,7 +197,7 @@ test('a staged main.ts the agent edits is adapted, and the owner who decided is 
     ((await box.read(main)) ?? '').replace('greeting: hello', 'welcome: hello')
   );
 
-  const answered = await applyMigration(context, {
+  const answered = await applied(context, {
     number: 1,
     decidedBy: owner,
   });
@@ -213,7 +224,7 @@ export const apply = async (repo: string): Promise<boolean> => {
 `
   );
 
-  const answered = await applyMigration(context, { number: 1 });
+  const answered = await applied(context, { number: 1 });
 
   expect(answered).toMatchObject({ status: 'failed', commit: null });
   expect(answered.reason).toContain('code.ts');
@@ -321,7 +332,7 @@ test('a push that rebases the change records the commit the remote has', async (
     },
   };
 
-  const answered = await applyMigration(racing, { number: 1 });
+  const answered = await applied(racing, { number: 1 });
 
   const change = await changeCommit(box);
   expect(answered.commit).toBe(change);
