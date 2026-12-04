@@ -1,0 +1,21 @@
+crates/macro_service_urls/src/lib.rs
+  s_60e9f4e6a64a75::t_34b2eecf00d424 480-485
+crates/macro_service_urls/src/test.rs
+  s_60e9f4e6a64a75::t_1cb00b28a05f13 888-900
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8bd6f5b04e31b3a56fc86ea4a90b1e7acb17596a",
+  "prompts": {},
+  "sessions": {
+    "s_60e9f4e6a64a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5225136f-30cb-42b0-8a3d-c4613790face",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
