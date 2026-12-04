@@ -35,7 +35,6 @@ fn routine_body(claimed: Option<DateTime<Utc>>, task: Value) -> Value {
 #[tokio::test]
 async fn a_routine_is_read_as_its_owner_with_its_latest_run() {
     let server = MockServer::start().await;
-    let earlier = Utc::now() - TimeDelta::hours(3);
     let latest = Utc::now() - TimeDelta::hours(1);
     Mock::given(method("GET"))
         .and(path(format!(
@@ -46,23 +45,26 @@ async fn a_routine_is_read_as_its_owner_with_its_latest_run() {
             INTERNAL_MACRO_USER_ID_HEADER,
             "macro|ava@example.com",
         ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(routine_body(
-            None,
-            json!({
-                "steps": [{ "type": "code", "code": "export default async () => {}" }],
-                "mcp_servers": [{ "app_slug": "stripe", "server_name": "Stripe" }],
-            }),
-        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json({
+            let mut body = routine_body(
+                None,
+                json!({
+                    "steps": [{ "type": "code", "code": "export default async () => {}" }],
+                    "mcp_servers": [{ "app_slug": "stripe", "server_name": "Stripe" }],
+                }),
+            );
+            body["last_run"] = json!({ "start_time": latest });
+            body
+        }))
         .mount(&server)
         .await;
+    // The whole history grows with every run; a refresh never reads it.
     Mock::given(method("GET"))
         .and(path(format!(
             "/scheduled-action/scheduled-actions/{ROUTINE}/history"
         )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            { "start_time": latest },
-            { "start_time": earlier },
-        ])))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .expect(0)
         .mount(&server)
         .await;
 
@@ -96,13 +98,6 @@ async fn a_fresh_claim_is_a_run_in_progress_and_a_stale_one_is_not() {
                 Some(claimed),
                 json!({ "prompt": "Summarize" }),
             )))
-            .mount(&server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/scheduled-action/scheduled-actions/{ROUTINE}/history"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
             .mount(&server)
             .await;
 
