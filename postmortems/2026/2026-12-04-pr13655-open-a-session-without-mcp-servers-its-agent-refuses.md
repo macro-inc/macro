@@ -57,7 +57,9 @@ review found the check still matching a path such as `/work/mcp-support`, and
 the listing using the servers the session started with. A third found the
 check matching an MCP server's unsupported sign-in, and the listing using
 servers replaced while a load was out, which an agent that cannot resume never
-took.
+took. A fourth found the sign-in error worded so that "unsupported" came right
+after "MCP server"; a clause now counts only when its last words refuse the
+servers.
 
 ## Prevention
 
