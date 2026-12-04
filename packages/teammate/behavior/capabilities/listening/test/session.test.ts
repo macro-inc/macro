@@ -17,7 +17,10 @@ const loudSecond = (): Uint8Array => {
 };
 
 /** A session's world: sound the test plays, words it says, a sounds model it scripts, and a limit it fires. */
-const world = (reports: SoundReport[]) => {
+const world = (
+  reports: SoundReport[],
+  { hearingFails = false }: { readonly hearingFails?: boolean } = {}
+) => {
   const sound = queue<Uint8Array>();
   const words = queue<Heard>();
   const asked: SoundsQuestion[] = [];
@@ -28,11 +31,14 @@ const world = (reports: SoundReport[]) => {
   let fireLimit: () => void = () => undefined;
   const session = listening({
     capture: () => ({ chunks: sound.iterable, stop: () => sound.end() }),
-    hear: async () => ({
-      send: () => undefined,
-      heard: words.iterable,
-      close: async () => words.end(),
-    }),
+    hear: async () => {
+      if (hearingFails) throw new Error('speech gateway closed the socket');
+      return {
+        send: () => undefined,
+        heard: words.iterable,
+        close: async () => words.end(),
+      };
+    },
     sounds: async (question) => {
       asked.push(question);
       const report = reports.shift();
@@ -132,6 +138,7 @@ test('a session judges overlapping windows of one capture, wakes for what it lis
     ended: '2026-12-03T10:00:00Z',
     endedBecause: 'asked',
     transcript: [{ at: 11.2, text: 'Ada, are you hearing this?' }],
+    transcription: 'ok',
     sounds: [
       { at: 0, sound: 'frog croaking' },
       { at: 8, sound: 'rain' },
@@ -165,6 +172,22 @@ test('a session at its limit ends on its own and wakes the agent with what it he
     'limit',
   ]);
   expect(await listened.session.stop()).toBeUndefined();
+});
+
+test('a session whose transcription failed says so, never that nobody spoke', async () => {
+  const listened = world([], { hearingFails: true });
+  const wakes = listened.session.wakes[Symbol.asyncIterator]();
+  await listened.session.start({ purpose: 'listen to the stand-up' });
+
+  listened.fireLimit();
+  const ended = await wakes.next();
+
+  expect(ended.value).not.toContain('(no speech)');
+  expect(ended.value).toContain('(nothing transcribed)');
+  expect(ended.value).toContain('Transcription failed during this session');
+  expect(listened.kept.map(({ transcription }) => transcription)).toEqual([
+    'failed',
+  ]);
 });
 
 test('one session at a time, with a purpose, ending in the future', async () => {

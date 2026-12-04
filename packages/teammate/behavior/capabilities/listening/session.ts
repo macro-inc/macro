@@ -26,6 +26,9 @@ import type { SoundReport, SoundsQuestion } from './sounds.ts';
 import addressedText from './wake-addressed.md' with { type: 'text' };
 import endedText from './wake-ended.md' with { type: 'text' };
 import heardText from './wake-heard.md' with { type: 'text' };
+import transcriptionFailedText from './transcription-failed.md' with {
+  type: 'text',
+};
 import type { EndReason, Now, Result, Start } from './wire.ts';
 
 /** The computer's sound, as one stream of PCM until `stop`. */
@@ -141,11 +144,13 @@ export const listening = (ports: ListeningPorts) => {
     };
     const result: Omit<Result, 'ended' | 'endedBecause' | 'recording'> & {
       wakes: number;
+      transcription: Result['transcription'];
     } = {
       id,
       purpose: start.purpose,
       since: since.toString(),
       transcript: [],
+      transcription: 'ok',
       sounds: [],
       music: [],
       heard: [],
@@ -261,6 +266,7 @@ export const listening = (ports: ListeningPorts) => {
       }
     };
     const transcribing = hearing.then(transcribe).catch((error: unknown) => {
+      result.transcription = 'failed';
       ports.log({
         op: 'session',
         session: id,
@@ -307,12 +313,14 @@ export const listening = (ports: ListeningPorts) => {
         span.set('listening.audio_seconds', Math.round(seconds()));
         span.set('listening.windows_judged', windowsJudged);
         span.set('listening.transcript_lines', ended.transcript.length);
+        span.set('listening.transcription', ended.transcription);
         span.set('listening.wakes', ended.wakes);
         ports.log({
           op: 'session',
           session: id,
           outcome: 'ended',
           reason,
+          transcription: ended.transcription,
           seconds: Math.round(seconds()),
           windows: windowsJudged,
           wakes: ended.wakes,
@@ -328,8 +336,15 @@ export const listening = (ports: ListeningPorts) => {
               transcript: cut(
                 ended.transcript
                   .map((line) => `[${clockTime(line.at)}] ${line.text}`)
-                  .join('\n') || '(no speech)'
+                  .join('\n') ||
+                  (ended.transcription === 'failed'
+                    ? '(nothing transcribed)'
+                    : '(no speech)')
               ),
+              transcriptionNote:
+                ended.transcription === 'failed'
+                  ? transcriptionFailedText.trim()
+                  : '',
               sounds: distinct(ended.sounds.map(({ sound }) => sound)),
               music: distinct(ended.music.map(({ music }) => music)),
               heard: distinct(ended.heard.map(({ what }) => what)),

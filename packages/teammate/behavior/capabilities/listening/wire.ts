@@ -38,6 +38,8 @@ export const ResultSchema = z.object({
   ended: z.string(),
   endedBecause: z.enum(endReasons),
   transcript: z.array(z.object({ at: z.number(), text: z.string() })),
+  /** Whether speech was transcribed throughout: `failed` when the speech gateway broke, so `transcript` may miss speech. */
+  transcription: z.enum(['ok', 'failed']),
   sounds: z.array(z.object({ at: z.number(), sound: z.string() })),
   music: z.array(z.object({ at: z.number(), music: z.string() })),
   heard: z.array(z.object({ at: z.number(), what: z.string() })),
