@@ -1,3 +1,0 @@
-name: imap-service
-runtime: nodejs
-description: Macro IMAP/SMTP mailbox service

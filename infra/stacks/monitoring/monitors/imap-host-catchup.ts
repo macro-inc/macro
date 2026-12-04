@@ -10,7 +10,7 @@ const signals = [
     filter:
       'resource_name:imap.host_notification.flush @notification.pending_too_long:true',
     title: 'IMAP host hint remains pending',
-    service: 'imap-service',
+    service: 'email-service',
     description:
       'A durable host hint has remained pending for at least five minutes. Provider synchronization continues independently. Inspect the internal callback status and generation-fenced ACK save; never clear the marker or reconnect mailboxes as an automatic remedy.',
   },

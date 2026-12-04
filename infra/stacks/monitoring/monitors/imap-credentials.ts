@@ -4,7 +4,7 @@ import * as datadog from '@pulumi/datadog';
 import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
 
 const classification =
-  'service:imap-service resource_name:imap.credentials.classification';
+  'service:email-service resource_name:imap.credentials.classification';
 for (const [name, filter] of [
   ['macro.imap.credentials.unreadable', '@credentials.unreadable_count:1'],
   ['macro.imap.credentials.fleet_guard', '@credentials.fleet_guard:true'],
@@ -58,7 +58,7 @@ const dashboard = new datadog.Dashboard('imap-credentials', {
 for (const monitor of monitors) {
   prodMonitor(monitor.name, {
     title: monitor.title,
-    service: 'imap-service',
+    service: 'email-service',
     query: `sum(last_10m):sum:${monitor.metric}{env:prod}.as_count() >= ${monitor.critical}`,
     monitorThresholds: { critical: monitor.critical },
     pages: false,

@@ -151,19 +151,15 @@ pub fn generate(
         if sidecars.imap_lab
             && matches!(
                 svc.compose_name,
-                "authentication-service"
-                    | "email_service"
-                    | "email_pubsub_workers"
-                    | "imap_service"
+                "authentication-service" | "email_service" | "email_pubsub_workers"
             )
         {
-            if svc.compose_name != "imap_service" {
-                environment.extend([
-                    ("POSTHOG_HOST", "http://imap-lab-flags:8080"),
-                    ("POSTHOG_API_KEY", "local-posthog-project-key"),
-                ]);
-            }
-            if svc.compose_name == "imap_service"
+            environment.extend([
+                ("POSTHOG_HOST", "http://imap-lab-flags:8080"),
+                ("POSTHOG_API_KEY", "local-posthog-project-key"),
+            ]);
+            // The engine runs inside both email processes.
+            if svc.compose_name != "authentication-service"
                 && let Some(ca) = imap_lab_ca.as_deref()
             {
                 environment.extend([

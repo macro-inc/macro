@@ -507,11 +507,6 @@
 
       deployServiceBinaryDefinitions = [
         {
-          serviceName = "imap-service";
-          packageName = "imap_service";
-          binaries = [ "imap_service" ];
-        }
-        {
           serviceName = "agent-harness-service";
           packageName = "agent_harness_service";
           binaries = [ "agent_harness_service" ];
@@ -863,7 +858,6 @@
       );
 
       localStackDeployServiceNames = [
-        "imap-service"
         "agent-harness-service"
         "calendar-service"
         "connection-gateway"
