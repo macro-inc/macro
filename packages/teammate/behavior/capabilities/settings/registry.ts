@@ -13,9 +13,6 @@ import { voiceFile } from '../calls/config.ts';
 /** In the agent's repository, beside `config/voice.json` and `config/persona.json`. */
 export const behaviorFile = 'config/behavior.json';
 
-/** Where `greetOnJoin` was kept before this registry (the `callPreferences` capability): read only when `behavior.json` doesn't set it. */
-export const legacyCallsFile = 'config/calls.json';
-
 /** The bounds of `typingKeyDelayMs`: from as fast as the page takes keys to a slow, visible typist. */
 export const minKeyDelayMs = 0;
 export const maxKeyDelayMs = 200;
@@ -90,6 +87,8 @@ export type SettingValue = BehaviorSettings[BehaviorSettingKey] | string;
 /** The settings in force, and why the file wasn't wholly used when it wasn't. */
 export type BehaviorRead = {
   readonly settings: BehaviorSettings;
+  /** The settings whose value in the file isn't valid: each is its default. */
+  readonly invalid?: readonly BehaviorSettingKey[];
   /** Set when `config/behavior.json` couldn't be read or a value in it isn't valid: that value is its default. */
   readonly problem?: string;
 };
@@ -127,9 +126,8 @@ const parseObject = async (
 };
 
 /**
- * The settings in force: `config/behavior.json` with defaults filled in, and
- * `greetOnJoin` from the legacy `config/calls.json` when `behavior.json`
- * doesn't set it. Never throws: a file that can't be read or parsed, or a
+ * The settings in force: `config/behavior.json` with defaults filled in.
+ * Never throws: a file that can't be read or parsed, or a
  * value that isn't valid, is its default plus a `problem`, so a bad edit
  * never keeps the agent off a call or out of a chat.
  */
@@ -142,33 +140,30 @@ export const readBehavior = async ({
   const problems =
     own.kind === 'invalid' ? [`${behaviorFile}: ${own.why}`] : [];
 
-  // Nothing the agent set with `callPreferences` is lost.
-  const legacy =
-    given.greetOnJoin === undefined
-      ? await parseObject(read, `${root}/${legacyCallsFile}`)
-      : undefined;
-  const legacyGreet =
-    legacy?.kind === 'object' && typeof legacy.value.greetOnJoin === 'boolean'
-      ? { greetOnJoin: legacy.value.greetOnJoin }
-      : {};
-  const raw = { ...legacyGreet, ...given };
-
-  const parsed = BehaviorSettings.safeParse(raw);
+  const parsed = BehaviorSettings.safeParse(given);
   if (parsed.success)
     return problems.length === 0
       ? { settings: parsed.data }
       : { settings: parsed.data, problem: problems.join('; ') };
 
   // Only the values that aren't valid fall back to their defaults.
-  const invalid = new Set(parsed.error.issues.map(({ path }) => path[0]));
-  const kept = BehaviorSettings.safeParse(
-    Object.fromEntries(Object.entries(raw).filter(([key]) => !invalid.has(key)))
+  const invalid = BehaviorSettingKey.options.filter(
+    (key) => !BehaviorSettings.shape[key].safeParse(given[key]).success
+  );
+  // Never throws: every value that wasn't valid is left out, so it is its default.
+  const settings = BehaviorSettings.parse(
+    Object.fromEntries(
+      Object.entries(given).filter(
+        ([key]) => !invalid.some((invalidKey) => invalidKey === key)
+      )
+    )
   );
   return {
-    settings: kept.success ? kept.data : defaultSettings,
+    settings,
+    invalid,
     problem: [
       ...problems,
-      `${behaviorFile}: ${[...invalid].map(String).join(', ')} not valid, used the default`,
+      `${behaviorFile}: ${invalid.join(', ')} not valid, used the default`,
     ].join('; '),
   };
 };

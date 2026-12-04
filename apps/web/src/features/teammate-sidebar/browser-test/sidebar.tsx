@@ -68,8 +68,8 @@ import { answerGraphql } from './stubs/graphql-soup';
 /**
  * The real sidebar (frame, header, panes) in a stand-in DM with Atlas, an
  * agent teammate, over data held in memory: nothing reaches a backend.
- * `?pane=tasks|computer|mail|access|costs`, `?state=empty`, `?mailbox=failed`, `?width=<px>`
- * for the DM pane on desktop, `?sidebar=<px>` for its width, `?mail=empty`, `?dark`, `?draft` for the agent creator's
+ * `?pane=tasks|computer|mail|people|access|costs`, `?state=empty`, `?people=empty`, `?mailbox=failed`, `?width=<px>`
+ * for the DM pane on desktop (`?height=<px>` its height), `?sidebar=<px>` for its width, `?mail=empty`, `?dark`, `?draft` for the agent creator's
  * draft DM in Chat's layout.
  */
 const dark = params.has('dark');
@@ -117,6 +117,9 @@ const agent: TeamAgent = {
   teamId: TEAM_ID,
   computerId: COMPUTER_ID,
   createdAt: '2026-11-20T00:00:00Z',
+  // The viewer made it, so owns it; `?viewer=member` is someone else.
+  createdBy:
+    params.get('viewer') === 'member' ? 'macro|other@example.test' : ME,
   // Its picture was drawn from amber over dunes.
   portrait: { colour: 'amber', background: 'dunes' },
 };
@@ -454,7 +457,7 @@ function DmPane(props: { children: JSX.Element }) {
           ? undefined
           : {
               width: `${params.get('width') ?? 1100}px`,
-              height: '760px',
+              height: `${params.get('height') ?? 760}px`,
             }
       }
     >

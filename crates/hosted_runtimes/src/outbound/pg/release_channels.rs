@@ -380,6 +380,7 @@ impl ReleaseChannels for PgReleaseChannels {
     async fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> PgResult<ReleaseChannel> {
@@ -403,7 +404,7 @@ impl ReleaseChannels for PgReleaseChannels {
             UPDATE release_channel
             SET runtime_version = $2, candidate_runtime_version = NULL,
                 set_at = $3, updated_at = $3
-            WHERE channel = $1
+            WHERE channel = $1 AND runtime_version IS NOT DISTINCT FROM $4
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
@@ -411,11 +412,14 @@ impl ReleaseChannels for PgReleaseChannels {
             name.as_str(),
             version.to_string(),
             now,
+            expected.map(ToString::to_string),
         )
         .fetch_optional(&self.pool)
         .await
         .map_err(storage)?
-        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        // The channel was there a moment ago and channels are never deleted:
+        // its target moved.
+        .ok_or_else(|| ReleaseChannelError::Changed(name.clone()))?;
         ReleaseChannel::try_from(row)
     }
 

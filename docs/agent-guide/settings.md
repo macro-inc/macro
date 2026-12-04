@@ -280,7 +280,7 @@ onboarding's surface, and sign-in holds that surface while the session
 resolves and it leaves, so the whole path from the invite to the workspace
 stays on one surface in light and dark. Returning from sign-in, the page
 waits until the location shows the invite before it reads `id` or `link`.
-Finishing onboarding after joining opens Home, never the invite again: the
+Finishing onboarding after joining opens the default page, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
@@ -367,7 +367,7 @@ without adding another. A team that can't load shows "Couldn't load your
 team." with **Try again**.
 
 An empty DM with an agent teammate that is not running yet shows its setup
-in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
+in the middle (`useTeamAgentDm` `Setup`) instead of the banner above the composer:
 **Setting up <name>** with the computer's stages (**Creating the computer**, **Starting up**, **Connecting to Macro**) and
 **Load agent brain**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
@@ -499,7 +499,7 @@ Settings card, and the page scrolls vertically.
 ### Navigation
 
 On phones, **More views → Settings** opens an inset glass sheet over the current
-page. The main page has a profile shortcut and the same grouped Team, Blocks, Personal, Workspace,
+page. The main page has a profile shortcut and the same grouped Personal, Team, Blocks, Workspace,
 and Developer sections as desktop, plus enabled admin settings. Search finds
 individual settings; selecting a result opens its page and reveals the section. Tap a row to open that settings
 page inside the sheet; **Back to settings** returns to the grouped list at its
@@ -589,6 +589,7 @@ seconds (pointer, or Space/Enter); releasing early cancels.
 
 Left nav (feature and platform gates still apply):
 
+- **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Usage, Billing, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
 - **Team · <team name>** (just **Team** without a team): General (name, slug,
   GitHub autolink, default link sharing, Delete Team), Members (member list,
   roles and seat plans, **Invite**, pending invites, auto-join and
@@ -599,7 +600,6 @@ Left nav (feature and platform gates still apply):
   Integrations; `/app/settings/team-connections` opens Integrations.
 - **Blocks**: Email, Calendar, Agents, CRM. On touch devices, where the Agents
   sidebar can be collapsed, **Routines** (`/app/settings/routines`) follows Agents.
-- **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Usage, Billing, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
 - **Workspace**: Tags, Integrations (email, accounts, team Slack export, AI apps and agent tools).
 - **Developer**: Machines, MCP server, API Keys, Account Managers, Bots.
 
@@ -740,8 +740,9 @@ Existing settings URLs remain valid; `connections` still opens Integrations,
 `Usage` appears directly above Billing, including for Free accounts. The
 usage-limit dialog's
 **Monthly limit** meter displays a percentage using the backend's current-period
-usage and allowance. The info button explains AI agent chat and AI document
-editing. **Usage Credits** shows the dollar balance and `Add more`, which opens
+usage and allowance. Clicking the info button explains AI agent chat and AI document
+editing; hovering it shows no tooltip. The ordinary close buttons in the usage
+explanation, credit purchase, and Auto-Reload dialogs also have no hover hints. **Usage Credits** shows the dollar balance and `Add more`, which opens
 **Need more usage?** with `$25` / `$50` / `$100` / `Other`. **Buy $25 in
 credits** charges the card on file right away (no Stripe Checkout redirect),
 shows an `Added $25 in credits.` toast, and reports a declined card inline;
