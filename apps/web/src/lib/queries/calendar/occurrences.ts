@@ -23,7 +23,10 @@ import {
 import { type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
-import { queryAccountSession } from '../auth/account-scope';
+import {
+  currentQueryAccount,
+  queryAccountSession,
+} from '../auth/account-scope';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
   markCalendarCacheUnsupported,
@@ -623,12 +626,15 @@ export function holdOccurrencePatch(
  * it and that doesn't list the event yet, as soon as the queue holds the
  * create: the cache engine's own copy reaches a viewport only through its
  * optimistic write and a reread, both queued behind other cache work.
- * `holdShownEvent` keeps it there. Returns how many viewports it went on.
+ * `holdShownEvent` keeps it there. Only the signed-in account's viewports
+ * take it. Returns how many viewports it went on.
  */
 export function showCreatedOccurrence(
   client: QueryClient,
   created: CalendarOccurrenceItem
 ): number {
+  const userId = currentQueryAccount()?.userId;
+  if (!userId) return 0;
   let shown = 0;
   for (const query of client
     .getQueryCache()
@@ -636,6 +642,7 @@ export function showCreatedOccurrence(
     // [scope, name, userId, range], from calendarKeys.occurrences.
     const range = query.queryKey[3];
     if (
+      query.queryKey[2] !== userId ||
       !isCalendarOccurrenceQueryRange(range) ||
       !occursInRange(created.occurrence.time, range)
     )

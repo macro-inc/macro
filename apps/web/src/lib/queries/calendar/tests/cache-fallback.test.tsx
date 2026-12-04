@@ -12,6 +12,7 @@ import { CombinedError } from '@urql/core';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authKeys } from '../../auth/keys';
 import {
   CACHE_READ_DEADLINE_MS,
   cacheReadSummary,
@@ -749,6 +750,11 @@ describe('calendar week while a new event’s create is out', () => {
   afterEach(() => {
     for (const hold of holds.splice(0)) hold.release();
   });
+  const signIn = () =>
+    client.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'user-1',
+      authenticated: true,
+    });
 
   /** Answers the next read from the server: the cache refuses it. */
   async function readFromServer(
@@ -795,6 +801,7 @@ describe('calendar week while a new event’s create is out', () => {
     await cache.controller.runDelta();
     const query = renderWeek();
     await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+    signIn();
 
     expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
       1
@@ -802,22 +809,43 @@ describe('calendar week while a new event’s create is out', () => {
     await vi.waitFor(() =>
       expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
     );
-    holdNewEvent(query);
+    const shown = holdNewEvent(query);
 
     // A reread the cache answers before its optimistic write lands.
     const reads = vi.mocked(cache.host.calendarRange).mock.calls.length;
     await query.refetch();
     expect(cache.host.calendarRange).toHaveBeenCalledTimes(reads + 1);
     expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
+
+    // The server refused the create.
+    shown.drop();
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
     cache.controller.dispose();
   });
 
-  it('shows a new event only on the weeks whose dates hold it, once', () => {
+  it('shows a new event only on the signed-in account’s weeks whose dates hold it, once', () => {
     const empty = { items: [], syncStatus: 'ready' as const };
     const weekKey = calendarKeys.occurrences('user-1', week).queryKey;
     const nextWeekKey = calendarKeys.occurrences('user-1', nextWeek).queryKey;
-    client.setQueryData(weekKey, empty);
-    client.setQueryData(nextWeekKey, empty);
+    const otherAccountKey = calendarKeys.occurrences('user-2', week).queryKey;
+    for (const key of [weekKey, nextWeekKey, otherAccountKey])
+      client.setQueryData(key, empty);
+    signIn();
+    const timed = (startsAt: string, endsAt: string) =>
+      mapCalendarOccurrence(
+        graphqlOccurrence({
+          id: `event-${startsAt}:${startsAt}`,
+          eventId: `event-${startsAt}`,
+          occurrenceKey: startsAt,
+          time: {
+            __typename: 'GraphqlTimedEventTime',
+            startsAt,
+            endsAt,
+            timeZone: null,
+          },
+          event: graphqlEvent({ id: `event-${startsAt}` }),
+        })
+      );
     const allDay = (startDate: string, endDate: string) =>
       mapCalendarOccurrence(
         graphqlOccurrence({
@@ -844,9 +872,29 @@ describe('calendar week while a new event’s create is out', () => {
     expect(
       showCreatedOccurrence(client, allDay('2026-10-12', '2026-10-13'))
     ).toBe(1);
+    expect(
+      showCreatedOccurrence(
+        client,
+        timed('2026-10-11T23:30:00Z', '2026-10-12T00:00:00Z')
+      )
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(
+        client,
+        timed('2026-10-12T00:00:00Z', '2026-10-12T00:30:00Z')
+      )
+    ).toBe(1);
 
-    expect(shownOn(weekKey)).toEqual(['event-2', 'event-2026-10-11']);
-    expect(shownOn(nextWeekKey)).toEqual(['event-2026-10-12']);
+    expect(shownOn(weekKey)).toEqual([
+      'event-2',
+      'event-2026-10-11',
+      'event-2026-10-11T23:30:00Z',
+    ]);
+    expect(shownOn(nextWeekKey)).toEqual([
+      'event-2026-10-12',
+      'event-2026-10-12T00:00:00Z',
+    ]);
+    expect(shownOn(otherAccountKey)).toEqual([]);
   });
 
   it('keeps the new event on the week when the server answers before the create lands', async () => {
