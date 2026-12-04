@@ -21,6 +21,7 @@ pub mod invitation_resolution;
 pub mod invitations;
 #[cfg(feature = "mailbox")]
 pub mod mailbox;
+pub mod markdown_body;
 /// Optimistic message-label batches and provider-write compensation.
 #[cfg(feature = "ports")]
 pub mod message_labels;

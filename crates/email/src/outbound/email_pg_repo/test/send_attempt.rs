@@ -43,6 +43,7 @@ fn snapshot() -> SendSnapshot {
             body_text: Some("Approved body".into()),
             body_html: None,
             body_macro: None,
+            body_markdown: None,
             headers_json: None,
             send_time: None,
             include_signature: None,
@@ -321,6 +322,9 @@ fn service(
         sent_undo_delay_secs: 5,
         sender_provider: std::sync::Arc::new(
             crate::domain::senders::UnavailableEmailSenderProvider,
+        ),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
         ),
         shared_thread_replies: std::sync::Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,

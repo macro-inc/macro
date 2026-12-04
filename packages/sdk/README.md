@@ -696,7 +696,7 @@ const draft = await macro.email.createDraft({
   to: [{ email: 'ada@example.com' }],
   bodyHtml: '<p>Thanks for meeting.</p>',
 }, inbox);
-await draft.update({ subject: 'Follow-up notes', bodyText: 'Thanks for meeting.' });
+await draft.update({ subject: 'Follow-up notes', bodyMarkdown: 'Thanks for **meeting**.' });
 const upload = await draft.addAttachment({ fileName: 'notes.txt', sha, size });
 // Upload bytes to upload.uploadUrl, then verify before sending:
 await upload.attachment.complete();
@@ -704,7 +704,9 @@ await draft.schedule('2026-11-01T09:00:00Z');
 await draft.unschedule();
 ```
 
-HTML input is UTF-8 encoded for the wire contract. Draft writes retain the draft's
+HTML input is UTF-8 encoded for the wire contract. The server renders `bodyMarkdown`
+to HTML and plain text when it saves the draft, as `sendConfirmed` renders its body;
+`bodyText` is sent verbatim. Draft writes retain the draft's
 inbox selection, including delegated inboxes. `update` replaces content; omitted
 recipients and body fields follow the server's replacement semantics.
 `draft.forwardAttachment(attachment)` returns a draft-scoped attachment handle.

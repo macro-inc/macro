@@ -133,6 +133,7 @@ google_token = { path = "../../crates/google_token" }
 html-escape = { workspace = true }
 http-body-util = { workspace = true }
 infer = { workspace = true }
+lexical_client = { path = "../../crates/lexical_client" }
 lol_html = { workspace = true }
 macro_auth = { path = "../../crates/macro_auth" }
 macro_authorization = { path = "../../crates/macro_authorization", features = [

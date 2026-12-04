@@ -18,6 +18,7 @@ fn input_with_body_html(html: &str) -> CreateDraftInput {
         body_text: None,
         body_html: Some(URL_SAFE_NO_PAD.encode(html)),
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,
@@ -197,4 +198,90 @@ fn foreign_and_unknown_thread_hints_both_create_a_fresh_thread() {
         resolve_thread_hint(None, Uuid::from_u128(1)),
         ThreadHintOutcome::CreateNew
     ));
+}
+
+mod markdown_body {
+    use super::*;
+    use crate::domain::markdown_body::{
+        MarkdownBodyRenderer, RenderMarkdownFuture, RenderedMarkdownBody,
+        UnavailableMarkdownBodyRenderer,
+    };
+
+    const MARKDOWN: &str = "1. **First** step\n2. Second step\n";
+    const HTML: &str =
+        "<ol><li value=\"1\"><strong>First</strong> step</li><li value=\"2\">Second step</li></ol>";
+    const TEXT: &str = "First step\n\nSecond step";
+
+    struct Renderer;
+    impl MarkdownBodyRenderer for Renderer {
+        fn render<'a>(&'a self, markdown: &'a str) -> RenderMarkdownFuture<'a> {
+            Box::pin(async move {
+                assert_eq!(markdown, MARKDOWN);
+                Ok(RenderedMarkdownBody {
+                    html: HTML.to_owned(),
+                    text: TEXT.to_owned(),
+                })
+            })
+        }
+    }
+
+    fn input_with_markdown() -> CreateDraftInput {
+        let mut input = input_with_body_html("");
+        input.body_html = None;
+        input.body_markdown = Some(MARKDOWN.to_owned());
+        input
+    }
+
+    #[tokio::test]
+    async fn replaces_the_markdown_with_its_rendered_html_and_text() {
+        let mut input = input_with_markdown();
+
+        render_markdown_body(&Renderer, &mut input)
+            .await
+            .expect("renders");
+
+        assert_eq!(input.body_markdown, None);
+        assert_eq!(input.body_html, Some(URL_SAFE_NO_PAD.encode(HTML)));
+        assert_eq!(input.body_text.as_deref(), Some(TEXT));
+    }
+
+    #[tokio::test]
+    async fn refuses_markdown_alongside_another_body() {
+        for other in ["text", "html", "macro"] {
+            let mut input = input_with_markdown();
+            match other {
+                "text" => input.body_text = Some("raw".to_owned()),
+                "html" => input.body_html = Some(URL_SAFE_NO_PAD.encode("<p>raw</p>")),
+                _ => input.body_macro = Some("raw".to_owned()),
+            }
+
+            let result = render_markdown_body(&Renderer, &mut input).await;
+
+            assert!(
+                matches!(result, Err(EmailErr::InvalidDraft(_))),
+                "{other}: {result:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_body_without_markdown_is_left_alone() {
+        let mut input = input_with_body_html("<p>x</p>");
+
+        render_markdown_body(&UnavailableMarkdownBodyRenderer, &mut input)
+            .await
+            .expect("nothing to render");
+
+        assert_eq!(input.body_html, Some(URL_SAFE_NO_PAD.encode("<p>x</p>")));
+        assert_eq!(input.body_text, None);
+    }
+
+    #[tokio::test]
+    async fn a_host_without_a_renderer_refuses_markdown() {
+        let mut input = input_with_markdown();
+
+        let result = render_markdown_body(&UnavailableMarkdownBodyRenderer, &mut input).await;
+
+        assert!(matches!(result, Err(EmailErr::MarkdownBodyUnavailable)));
+    }
 }

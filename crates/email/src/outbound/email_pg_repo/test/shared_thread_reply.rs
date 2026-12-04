@@ -39,6 +39,9 @@ fn service(
 > {
     EmailServiceImpl {
         sender_provider: Arc::new(crate::domain::senders::UnavailableEmailSenderProvider),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         shared_thread_replies: Arc::new(shared_thread_replies),
         email_repo: EmailPgRepo::new(pool.clone()),
         frecency_service: FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool)),
@@ -84,6 +87,7 @@ fn reply_to(message: Uuid) -> CreateDraftInput {
         body_text: Some("Replying from my own inbox".to_string()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,

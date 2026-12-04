@@ -1112,6 +1112,7 @@ pub(crate) fn draft_input_from_graphql(
         body_text: input.body_text,
         body_html: input.body_html,
         body_macro: input.body_macro,
+        body_markdown: None,
         headers_json: None,
         send_time,
         include_signature: None,

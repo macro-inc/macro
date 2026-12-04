@@ -53,6 +53,9 @@ pub enum CreateDraftError {
     /// The inbox is busy; the same request succeeds once it settles.
     #[error("{0}")]
     Conflict(String),
+    /// The lexical service could not render the Markdown body.
+    #[error("Failed to render the email body")]
+    BodyRender(EmailErr),
     /// Internal error.
     #[error("Internal error")]
     Internal(EmailErr),
@@ -60,7 +63,10 @@ pub enum CreateDraftError {
 
 impl IntoResponse for CreateDraftError {
     fn into_response(self) -> axum::response::Response {
-        if matches!(self, CreateDraftError::Internal(_)) {
+        if matches!(
+            self,
+            CreateDraftError::Internal(_) | CreateDraftError::BodyRender(_)
+        ) {
             tracing::error!(error=?self, "create draft error");
         }
 
@@ -68,6 +74,7 @@ impl IntoResponse for CreateDraftError {
             CreateDraftError::Validation(_) => StatusCode::BAD_REQUEST,
             CreateDraftError::NotFound(_) => StatusCode::NOT_FOUND,
             CreateDraftError::Conflict(_) => StatusCode::CONFLICT,
+            CreateDraftError::BodyRender(_) => StatusCode::BAD_GATEWAY,
             CreateDraftError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
@@ -99,6 +106,7 @@ impl From<EmailErr> for CreateDraftError {
             | EmailErr::UnverifiedSendingAlias { .. }
             | EmailErr::SendAsPermissionRequired => CreateDraftError::Validation(err.to_string()),
             EmailErr::Contended => CreateDraftError::Conflict(err.to_string()),
+            EmailErr::BodyRenderFailed(_) => CreateDraftError::BodyRender(err),
             _ => CreateDraftError::Internal(err),
         }
     }
@@ -116,6 +124,7 @@ impl From<EmailErr> for CreateDraftError {
         (status = 400, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = ErrorResponse, description = "The Markdown body could not be rendered"),
     )
 )]
 #[tracing::instrument(err, skip(state, link, accessible_inboxes, authorization, body))]

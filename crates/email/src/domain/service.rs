@@ -76,6 +76,8 @@ pub struct EmailServiceImpl<T, U, E, CS, Eam, B = NoopMacroEventBroker> {
     pub(crate) sender_provider: std::sync::Arc<dyn crate::domain::senders::EmailSenderProvider>,
     pub(crate) shared_thread_replies:
         std::sync::Arc<dyn crate::domain::shared_thread_replies::SharedThreadReplyAccess>,
+    pub(crate) markdown_renderer:
+        std::sync::Arc<dyn crate::domain::markdown_body::MarkdownBodyRenderer>,
 }
 
 impl<T, U, E, CS, Eam> EmailServiceImpl<T, U, E, CS, Eam>
@@ -108,6 +110,9 @@ where
             shared_thread_replies: std::sync::Arc::new(
                 crate::domain::shared_thread_replies::NoSharedThreadReplies,
             ),
+            markdown_renderer: std::sync::Arc::new(
+                crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+            ),
         }
     }
 }
@@ -119,6 +124,15 @@ impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
         provider: impl crate::domain::senders::EmailSenderProvider,
     ) -> Self {
         self.sender_provider = std::sync::Arc::new(provider);
+        self
+    }
+
+    /// Configure the renderer for drafts and messages written as Markdown.
+    pub fn with_markdown_renderer(
+        mut self,
+        renderer: impl crate::domain::markdown_body::MarkdownBodyRenderer,
+    ) -> Self {
+        self.markdown_renderer = std::sync::Arc::new(renderer);
         self
     }
 
@@ -147,6 +161,7 @@ impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
             sent_undo_delay_secs: self.sent_undo_delay_secs,
             sender_provider: self.sender_provider,
             shared_thread_replies: self.shared_thread_replies,
+            markdown_renderer: self.markdown_renderer,
         }
     }
 

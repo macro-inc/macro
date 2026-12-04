@@ -40,6 +40,9 @@ fn service(
         sender_provider: std::sync::Arc::new(
             crate::domain::senders::UnavailableEmailSenderProvider,
         ),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         shared_thread_replies: std::sync::Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,
         ),
@@ -78,6 +81,7 @@ fn reply_input(replying_to_id: Uuid) -> CreateDraftInput {
         body_text: Some("Thanks".to_owned()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,
