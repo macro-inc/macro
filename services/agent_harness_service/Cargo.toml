@@ -358,6 +358,7 @@ bot_id = { workspace = true, features = ["test-utils"] }
 # The hosts the SDK can reach, which the code-mode scope test checks.
 code_mode_assets = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
+harnesses_core = { workspace = true, features = ["test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
