@@ -76,6 +76,11 @@ type SearchableMultiSelectProps = {
   action?: SearchableSelectAction;
   open?: Accessor<boolean>;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * The trigger in `children` takes keyboard focus itself, so the hidden
+   * input that otherwise stands in for it leaves the tab order.
+   */
+  triggerTakesFocus?: boolean;
   children: JSX.Element;
   footer?: JSX.Element;
 };
@@ -542,6 +547,7 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
           value={props.source?.search() ?? searchQuery()}
           onInput={onSourceInput}
           class="sr-only"
+          tabIndex={props.triggerTakesFocus ? -1 : undefined}
         />
       </Combobox.Control>
 
@@ -580,8 +586,10 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
                   <div class="py-3 px-2 text-center text-xs text-ink-muted">
                     <Show when={!props.source}>
                       {searchQuery().trim()
-                        ? `No options match "${searchQuery()}"`
-                        : 'No options available'}
+                        ? t('viewMenus.noOptionsMatch', {
+                            query: searchQuery(),
+                          })
+                        : t('viewMenus.noOptionsAvailable')}
                     </Show>
                   </div>
                 }

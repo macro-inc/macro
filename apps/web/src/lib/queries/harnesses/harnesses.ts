@@ -2,7 +2,7 @@ import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import {
   accessRequestsClient,
   fetchAccessRequestState,
-  refreshSharedAccess,
+  refreshAccessRequests,
 } from '@queries/access-requests/requests';
 import { invalidateAgents } from '@queries/agents/agents';
 import { queryClient } from '@queries/client';
@@ -71,11 +71,6 @@ export function useRunnableHarnessesQuery() {
 /** The same list, for code outside components; fresh data is reused. */
 export function fetchHarnesses(): Promise<Harness[]> {
   return queryClient.fetchQuery(harnessesQueryOptions);
-}
-
-/** The same list, read from the server now: for a runtime paired moments ago. */
-export function fetchCurrentHarnesses(): Promise<Harness[]> {
-  return queryClient.fetchQuery({ ...harnessesQueryOptions, staleTime: 0 });
 }
 
 const harnessDirectoryQueryOptions = queryOptions({
@@ -156,7 +151,7 @@ export async function requestHarnessAccess(
   await throwOnErr(() =>
     accessRequestsClient.submit(entity, 'edit', mine?.revision)
   );
-  refreshSharedAccess(entity);
+  refreshAccessRequests(entity);
   return 'sent';
 }
 
@@ -230,8 +225,8 @@ export function useApproveHarnessPairingMutation() {
 export function useApproveOwnHarnessPairingMutation() {
   return useMutation(() => ({
     gcTime: 0,
-    // Approved as a private runtime that prompts; setup turns bypass on
-    // through the runtime's web setting when the user chose Full access in setup.
+    // Approved as a private runtime that prompts; its owner can turn bypass
+    // on later in the runtime's web setting.
     mutationFn: async (code: string) =>
       await throwOnErr(() =>
         storageServiceClient.approveHarnessPairing({
@@ -245,7 +240,7 @@ export function useApproveOwnHarnessPairingMutation() {
   }));
 }
 
-export async function patchHarness(vars: PatchHarnessParams) {
+async function patchHarness(vars: PatchHarnessParams) {
   const updated = await throwOnErr(() =>
     storageServiceClient.patchHarness({
       harness_id: vars.harnessId,

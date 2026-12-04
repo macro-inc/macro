@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { created, Digest } from '../digest.ts';
+import {
+  cancelAsked,
+  cancelled,
+  claim,
+  created,
+  Digest,
+  paused,
+} from '../digest.ts';
 import { escaped, fromFile, toFile, unescaped } from '../file.ts';
 
 const fixtures = join(import.meta.dir, 'fixtures');
@@ -10,6 +17,34 @@ const fixture = async () => ({
 });
 
 describe('a job as a file', () => {
+  test('keeps a paused job’s pause', () => {
+    const now = Temporal.Instant.from('2026-12-01T10:00:00Z');
+    const held = paused(
+      claim(created({ id: 'j3', label: 'a', request: 'r', now }), 'b', now),
+      now.add({ minutes: 1 })
+    );
+    expect(fromFile(toFile(held), 'j3')).toEqual({ kind: 'ok', digest: held });
+  });
+
+  test('keeps who called a job off, running or not', () => {
+    const now = Temporal.Instant.from('2026-12-01T10:00:00Z');
+    const fresh = created({ id: 'j4', label: 'a', request: 'r', now });
+    const asked = cancelAsked(
+      claim(fresh, 'b', now),
+      { by: 'call', note: 'Bo' },
+      now
+    );
+    const called = cancelled(fresh, { by: 'owner' }, now);
+    expect(fromFile(toFile(asked), 'j4')).toEqual({
+      kind: 'ok',
+      digest: asked,
+    });
+    expect(fromFile(toFile(called), 'j4')).toEqual({
+      kind: 'ok',
+      digest: called,
+    });
+  });
+
   test('is the fixture, byte for byte, and reads back as the same job', async () => {
     const { digest, file } = await fixture();
     expect(toFile(digest)).toBe(file);
@@ -80,6 +115,15 @@ describe('a job as a file', () => {
       'Account made; waiting for the confirmation mail.'
     );
     if (read.kind === 'ok') expect(toFile(read.digest)).toBe(edited);
+  });
+
+  test('a file written before the pool runs at normal priority, with the computer', async () => {
+    const before = await Bun.file(join(fixtures, 'j1-before-pool.md')).text();
+    const { digest } = await fixture();
+    expect(fromFile(before, 'j1')).toEqual({
+      kind: 'ok',
+      digest: { ...digest, priority: 'normal', computer: true },
+    });
   });
 
   test('a file that holds no job says why', async () => {

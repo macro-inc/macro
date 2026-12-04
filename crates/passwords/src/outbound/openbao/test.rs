@@ -1,6 +1,9 @@
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use std::{process::Command, sync::Mutex};
+use std::{
+    process::Command,
+    sync::{Arc, Mutex},
+};
 use tracing::instrument::WithSubscriber;
 
 mod not_provisioned;
@@ -437,6 +440,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use: None,
                 metadata: ItemMetadata {
                     id: item,
                     team_id: team,
@@ -459,6 +463,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
         .await
         .expect("metadata");
     let service = PasswordService {
+        setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Available),

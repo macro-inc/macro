@@ -10,6 +10,10 @@ import type {
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { CrmEmailPrivacyNamespace } from '../crm-email-privacy/email-privacy';
+import {
+  CrmSharedMailboxNamespace,
+  CrmTrashNamespace,
+} from '../crm-mailbox-removal/mailbox-removal';
 import { CrmMergeNamespace } from '../crm-merges/merges';
 import type { Document } from '../documents/document';
 import type { SearchOpts } from '../search/options';
@@ -36,7 +40,7 @@ import { PipelineNamespace } from './pipelines';
  *
  * A company also has its own Stage, Owner and Revenue properties on its CRM page. They are separate from every pipeline and not kept in sync with it. When the user has pipelines, deal and stage requests mean pipeline entries; change the company's own properties only when the user asks for those properties specifically.
  *
- * Companies and contacts both take the team's custom properties, such as a phone number or a LinkedIn link: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`.
+ * Companies and contacts both take the team's custom properties, such as a phone number: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`. A person's LinkedIn profile is the contact's own field, not a property: read it with `contact.linkedinUrl()` and set it with `contact.setLinkedinUrl(url)`.
  */
 export class CrmNamespace {
   /** Your email contribution. */
@@ -48,10 +52,18 @@ export class CrmNamespace {
   /** Pipelines, their records and sharing settings. */
   readonly pipelines: PipelineNamespace;
 
+  /** Mailboxes that share with CRM, and removing what one added. */
+  readonly sharedMailboxes: CrmSharedMailboxNamespace;
+
+  /** What mailbox removals took out of CRM, kept 30 days. */
+  readonly trash: CrmTrashNamespace;
+
   constructor(private readonly client: MacroClient) {
     this.pipelines = new PipelineNamespace(client);
     this.emailPrivacy = new CrmEmailPrivacyNamespace(client);
     this.merges = new CrmMergeNamespace(client);
+    this.sharedMailboxes = new CrmSharedMailboxNamespace(client);
+    this.trash = new CrmTrashNamespace(client);
   }
 
   /**

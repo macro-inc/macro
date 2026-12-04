@@ -40,6 +40,7 @@ import { predictOptimisticMutation } from '@graphql-cache/exchange/optimistic-re
 import type { MutationSettlement } from '@graphql-cache/protocol';
 import {
   MarkEmailThreadSeenDocument,
+  MarkEmailThreadSeenWithMessagesDocument,
   MarkEmailThreadUnreadDocument,
   SoupDocument,
 } from '@service-storage/graphql/generated/graphql';
@@ -47,7 +48,7 @@ import { soupOptimisticResolvers } from '../optimistic-resolvers';
 import { registerGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 import { createRevalidatingClient } from '../soup/graphql/revalidating-client.test-helpers';
 import { emailKeys } from './keys';
-import { markEmailThreadUnread } from './read-state';
+import { markEmailThreadSeen, markEmailThreadUnread } from './read-state';
 import {
   trackExternalThreadArchive,
   useMarkThreadAsSeenMutation,
@@ -100,6 +101,39 @@ describe('external archive disposition', () => {
 });
 
 describe('email read state with GraphQL Soup', () => {
+  // The cache keeps message read flags from the thread's earlier reads, so a
+  // revisit would open mail the mark read as unread.
+  it.each([
+    ['an unread', true, MarkEmailThreadSeenWithMessagesDocument],
+    ['a read', false, MarkEmailThreadSeenDocument],
+  ] as const)(
+    "marking %s thread read asks for its messages' read flags only then",
+    async (_case, unread, expected) => {
+      mocks.graphqlMutation.mockReturnValue({
+        toPromise: async () => ({
+          data: {
+            markEmailThreadSeen: { id: 'thread', isRead: true, messages: [] },
+          },
+        }),
+      });
+
+      await markEmailThreadSeen({ threadId: 'thread', unread });
+
+      const [document, variables] = mocks.graphqlMutation.mock.calls[0];
+      expect(document).toBe(expected);
+      const predicted = predictOptimisticMutation(
+        soupOptimisticResolvers,
+        document,
+        variables
+      )?.response;
+      expect(hasReadPatch(predicted, true)).toBe(true);
+      // The thread a row is opening still shows its unread mail as unread.
+      expect(JSON.stringify(predicted)).not.toContain(
+        'GraphqlSoupEmailMessage'
+      );
+    }
+  );
+
   it('retains a queued refusal that arrives before the admission result', async () => {
     let reportSettlement!: (settlement: MutationSettlement) => void;
     const stop = vi.fn();
@@ -173,7 +207,10 @@ describe('email read state with GraphQL Soup', () => {
             : useMarkThreadAsUnreadMutation(),
         client
       );
-      const result = mutation.mutateAsync({ threadId: 'thread' });
+      const result = mutation.mutateAsync({
+        threadId: 'thread',
+        unread: false,
+      });
       try {
         await vi.waitFor(() =>
           expect(mocks.graphqlMutation).toHaveBeenCalledOnce()
@@ -291,7 +328,7 @@ describe('email read state with GraphQL Soup', () => {
       });
       try {
         const mutation = mountEmailMutation(() => useMutation(), client);
-        await mutation.mutateAsync({ threadId: 'thread' });
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
         // The client's exchange read the list before the write settled;
         // nothing reads it a second time.
         expect(server.reads('Soup')).toBe(2);
@@ -326,7 +363,7 @@ describe('email read state with GraphQL Soup', () => {
       });
       try {
         const mutation = mountEmailMutation(() => useMutation(), client);
-        await mutation.mutateAsync({ threadId: 'thread' });
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
         // Replay commits the record, which the maintained list reads; only
         // the list the cache cannot keep current is read again.
         expect(

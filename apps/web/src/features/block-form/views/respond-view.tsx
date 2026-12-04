@@ -273,7 +273,7 @@ export function RespondView(props: {
                       revealTop();
                     }}
                   >
-                    Try again
+                    Start over
                   </Button>
                 }
               />
@@ -300,7 +300,7 @@ export function RespondView(props: {
                       revealTop();
                     }}
                   >
-                    Try again
+                    Start over
                   </Button>
                 </Show>
               </>

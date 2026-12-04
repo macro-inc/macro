@@ -46,4 +46,4 @@ reference guard; dynamic string references are not rewritten.
 
 Tests use the real IronCalc WASM and Loro implementation. Existing frontend core
 tests exercise these shared implementations through the compatibility exports.
-See the worker's [local integration instructions](../../services/ai-editing-worker/src/spreadsheet/README.md).
+See the worker's [local integration instructions](../../services/ai_editing_service/src/spreadsheet/README.md).

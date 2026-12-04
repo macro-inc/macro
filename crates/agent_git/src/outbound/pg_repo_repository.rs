@@ -1,12 +1,15 @@
 //! `agent_repos` rows in MacroDB.
 
+use std::str::FromStr;
+
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::jobs::IndexedJob;
+use crate::domain::migrations::{IndexedMigration, MigrationNumber, MigrationStatus};
 use crate::domain::models::{AgentRepo, RepoTokenHash, StoredCloneToken};
-use crate::domain::ports::RepoRepository;
+use crate::domain::ports::{MigrationRecords, RepoRepository};
 
 /// Errors from [`PgRepoRepository`].
 #[derive(Debug, thiserror::Error)]
@@ -20,6 +23,9 @@ pub enum PgRepoRepositoryError {
     /// A stored token digest is malformed; never expose its value in errors.
     #[error(transparent)]
     MalformedTokenHash(#[from] agent_credentials::InvalidAgentCredential),
+    /// A stored migration row is malformed.
+    #[error("stored brain migration row is malformed: {0}")]
+    MalformedMigration(String),
     /// A size did not fit the column.
     #[error("size {0} does not fit in BIGINT")]
     SizeOutOfRange(u64),
@@ -363,5 +369,161 @@ impl RepoRepository for PgRepoRepository {
         .await?;
 
         Ok(())
+    }
+}
+
+/// A stored migration number that is not positive.
+fn stored_number(number: i32) -> Result<MigrationNumber, PgRepoRepositoryError> {
+    u32::try_from(number)
+        .ok()
+        .and_then(|number| MigrationNumber::new(number).ok())
+        .ok_or(PgRepoRepositoryError::MalformedMigration(
+            number.to_string(),
+        ))
+}
+
+fn database_number(number: MigrationNumber) -> Result<i32, PgRepoRepositoryError> {
+    i32::try_from(number.get())
+        .map_err(|_| PgRepoRepositoryError::MalformedMigration(number.to_string()))
+}
+
+fn stored_agent(agent_user_id: String) -> Result<MacroUserIdStr<'static>, PgRepoRepositoryError> {
+    MacroUserIdStr::try_from(agent_user_id.clone())
+        .map_err(|_| PgRepoRepositoryError::MalformedUserId(agent_user_id))
+}
+
+impl MigrationRecords for PgRepoRepository {
+    type Err = PgRepoRepositoryError;
+    type Lock = PgRepoLock;
+
+    async fn lock_repo(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<PgRepoLock, PgRepoRepositoryError> {
+        RepoRepository::lock_repo(self, agent_user_id).await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn repo_exists(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<bool, PgRepoRepositoryError> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM agent_repos WHERE agent_user_id = $1) AS "exists!""#,
+            agent_user_id.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<IndexedMigration>, PgRepoRepositoryError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT migration_id, status, decided_at, decided_by, reason, commit_sha,
+                   manifest_blob
+            FROM teammate_repo_migration
+            WHERE agent_user_id = $1
+            "#,
+            agent_user_id.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(IndexedMigration {
+                    number: stored_number(row.migration_id)?,
+                    status: MigrationStatus::from_str(&row.status)
+                        .map_err(|_| PgRepoRepositoryError::MalformedMigration(row.status))?,
+                    decided_at: row.decided_at,
+                    decided_by: row.decided_by,
+                    reason: row.reason,
+                    commit_sha: row.commit_sha,
+                    manifest_blob: row.manifest_blob,
+                })
+            })
+            .collect()
+    }
+
+    #[tracing::instrument(skip_all, fields(rows = rows.len(), removed = removed.len()), err)]
+    async fn replace_migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        rows: &[IndexedMigration],
+        removed: &[MigrationNumber],
+    ) -> Result<(), PgRepoRepositoryError> {
+        let removed = removed
+            .iter()
+            .map(|number| database_number(*number))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut transaction = self.pool.begin().await?;
+        if !removed.is_empty() {
+            sqlx::query!(
+                "DELETE FROM teammate_repo_migration WHERE agent_user_id = $1 AND migration_id = ANY($2)",
+                agent_user_id.as_ref(),
+                &removed,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+        for row in rows {
+            sqlx::query!(
+                r#"
+                INSERT INTO teammate_repo_migration (
+                    agent_user_id, migration_id, status, decided_at, decided_by, reason,
+                    commit_sha, manifest_blob
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                ON CONFLICT (agent_user_id, migration_id) DO UPDATE SET
+                    status = EXCLUDED.status,
+                    decided_at = EXCLUDED.decided_at,
+                    decided_by = EXCLUDED.decided_by,
+                    reason = EXCLUDED.reason,
+                    commit_sha = EXCLUDED.commit_sha,
+                    manifest_blob = EXCLUDED.manifest_blob,
+                    indexed_at = now()
+                "#,
+                agent_user_id.as_ref(),
+                database_number(row.number)?,
+                row.status.as_ref(),
+                row.decided_at,
+                row.decided_by,
+                row.reason,
+                row.commit_sha,
+                row.manifest_blob,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(migration = number.get(), limit), err)]
+    async fn unanswered(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, PgRepoRepositoryError> {
+        let agents = sqlx::query_scalar!(
+            r#"
+            SELECT r.agent_user_id
+            FROM agent_repos r
+            WHERE NOT EXISTS (
+                SELECT 1 FROM teammate_repo_migration m
+                WHERE m.agent_user_id = r.agent_user_id AND m.migration_id = $1
+            )
+            ORDER BY r.created_at, r.agent_user_id
+            LIMIT $2
+            "#,
+            database_number(number)?,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        agents.into_iter().map(stored_agent).collect()
     }
 }

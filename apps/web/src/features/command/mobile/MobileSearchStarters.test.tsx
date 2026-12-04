@@ -9,6 +9,7 @@ vi.mock(
       people: [],
       tags: ['Q3 launch'],
       inboxes: [],
+      ownInboxes: [],
       channels: [],
     }),
   })
@@ -76,4 +77,23 @@ it('names both ORed types on the Type pill and keeps them when it is tapped', ()
   const pill = screen.getByRole('button', { name: 'Tasks or Calendar' });
   fireEvent.click(pill);
   expect(query()).toBe('budget type:task OR type:meeting type:');
+});
+
+it('names both ORed senders on the From pill and keeps them when it is tapped', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const [query, setQuery] = createSignal(
+    'from:me OR from:pat@example.com budget'
+  );
+  render(() => <MobileSearchStarters query={query} setQuery={setQuery} />);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'You or pat@example.com' })
+  );
+  expect(query()).toBe('budget from:me OR from:pat@example.com OR from:');
 });

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   constantTimeEqual,
   relayHandler,
+  relayRefusalHeader,
   type SocketTarget,
   socketTarget,
   startRelay,
@@ -24,6 +25,7 @@ const upstream = () => {
 
 const handler = (fetch: (request: Request) => Promise<Response>) =>
   relayHandler({
+    gate: async () => undefined,
     targets: {
       storage: 'https://macro.example/dss',
       auth: 'https://auth.example',
@@ -34,9 +36,77 @@ const handler = (fetch: (request: Request) => Promise<Response>) =>
     equal: constantTimeEqual,
   });
 
+describe('relayHandler: the gate', () => {
+  test('every forwarded request passes the gate, which may answer instead', async () => {
+    const macro = upstream();
+    const seen: string[][] = [];
+    const relay = relayHandler({
+      targets: { 'agent-harness': 'https://harness.example' },
+      capability,
+      apiKey,
+      fetch: macro.fetch,
+      equal: constantTimeEqual,
+      gate: async (request, path) => {
+        seen.push([...path]);
+        return request.method === 'POST'
+          ? new Response('no', { status: 403 })
+          : undefined;
+      },
+    });
+    const headers = { 'x-macro-user-api-key': capability };
+    expect(
+      (
+        await relay(
+          new Request('http://127.0.0.1:1/agent-harness//teammates/me', {
+            headers,
+          })
+        )
+      ).status
+    ).toBe(201);
+    // The routes this process serves itself pass it too.
+    expect(
+      (
+        await relay(
+          new Request('http://127.0.0.1:1/local/served/x/calls', {
+            method: 'POST',
+            headers,
+            body: '{}',
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await relay(
+          new Request('http://127.0.0.1:1/agent-harness/x/calls', {
+            method: 'POST',
+            headers,
+            body: '{}',
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(seen).toEqual([
+      ['agent-harness', 'teammates', 'me'],
+      ['local', 'served', 'x', 'calls'],
+      ['agent-harness', 'x', 'calls'],
+    ]);
+    expect(macro.seen).toHaveLength(1);
+  });
+
+  test("the relay's own refusals say they are its own", async () => {
+    const response = await handler(upstream().fetch)(
+      new Request('http://127.0.0.1:1/storage/x')
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get(relayRefusalHeader)).toBe('1');
+  });
+});
+
 describe('relayHandler: Anthropic', () => {
   const anthropicHandler = (fetch: (request: Request) => Promise<Response>) =>
     relayHandler({
+      gate: async () => undefined,
       targets: { storage: 'https://macro.example/dss' },
       capability,
       apiKey,
@@ -94,6 +164,7 @@ describe('relayHandler: Anthropic', () => {
 describe('relayHandler: brain routes', () => {
   const brainHandler = (fetch: (request: Request) => Promise<Response>) =>
     relayHandler({
+      gate: async () => undefined,
       targets: { storage: 'https://macro.example/dss' },
       capability,
       apiKey,
@@ -318,6 +389,28 @@ describe('relayHandler', () => {
     expect(await forwarded?.text()).toBe('{"title":"a"}');
   });
 
+  test("drops a script's credential delivery header, so the vault never hands it a value", async () => {
+    const macro = upstream();
+    await handler(macro.fetch)(
+      new Request(
+        'http://127.0.0.1:9/storage/passwords/agent/teams/t/items/i/credential',
+        {
+          method: 'POST',
+          headers: {
+            'x-macro-user-api-key': capability,
+            'X-Macro-Credential-Delivery': '1',
+            'x-macro-passwords': '1',
+          },
+          body: '{}',
+        }
+      )
+    );
+    const [forwarded] = macro.seen;
+    expect(forwarded?.headers.get('x-macro-credential-delivery')).toBeNull();
+    expect(forwarded?.headers.get('x-macro-passwords')).toBe('1');
+    expect(forwarded?.headers.get('x-macro-user-api-key')).toBe(apiKey);
+  });
+
   test('refuses a wrong or missing capability, and forwards nothing', async () => {
     const macro = upstream();
     for (const headers of [
@@ -389,6 +482,7 @@ describe('relayHandler: local routes', () => {
       : undefined;
   const macro = upstream();
   const relay = relayHandler({
+    gate: async () => undefined,
     targets: { storage: 'https://macro.example/dss' },
     capability,
     apiKey,
@@ -433,11 +527,13 @@ describe('startRelay', () => {
         Response.json({ key: request.headers.get('x-macro-user-api-key') }),
     });
     const first = startRelay({
+      gate: async () => undefined,
       targets: { auth: macro.url.href },
       speech: 'https://egress.example/brain/inference',
       apiKey,
     });
     const second = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: 'https://egress.example/brain/inference',
       apiKey,
@@ -474,6 +570,7 @@ describe('startRelay', () => {
         }),
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: { storage: macro.url.href },
       speech: 'https://egress.example/brain/inference',
       apiKey,
@@ -595,6 +692,7 @@ describe('startRelay sockets', () => {
       },
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,
@@ -642,6 +740,7 @@ describe('startRelay sockets', () => {
       fetch: () => new Response('forbidden', { status: 403 }),
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,
@@ -678,6 +777,7 @@ describe('startRelay sockets', () => {
       },
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,
@@ -711,6 +811,7 @@ describe('startRelay sockets', () => {
       },
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,

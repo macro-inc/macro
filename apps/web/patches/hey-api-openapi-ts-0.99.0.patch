@@ -38,3 +38,29 @@ index 16c6fbb780a3a399ac7d882e405bd24c82e57c7d..087978f091e9ee0e4b19189da219d4d8
          break; // exit loop on normal completion
        } catch (error) {
          // connection failed or aborted; retry after delay
+diff --git a/dist/init-D6Y8JFUS.mjs b/dist/init-D6Y8JFUS.mjs
+index 8a1c4f9..a1cb477 100644
+--- a/dist/init-D6Y8JFUS.mjs
++++ b/dist/init-D6Y8JFUS.mjs
+@@ -5,7 +5,7 @@ import colors from "ansi-colors";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import fs from "node:fs";
+-import ts from "typescript";
++import ts from "typescript6";
+ import { parseTsconfig } from "get-tsconfig";
+ //#region src/config/expand.ts
+ function expandToJobs(configs) {
+diff --git a/dist/index.d.mts b/dist/index.d.mts
+index f2ca291..f73b4e0 100644
+--- a/dist/index.d.mts
++++ b/dist/index.d.mts
+@@ -2,7 +2,7 @@ import { n as UserConfig } from "./types-DH7EVLYi.mjs";
+ import { t as plugins_d_exports } from "./plugins.mjs";
+ import { AnalysisContext, BindingKind, ExportModule, File, FromRef, ImportModule, Language, Logger, Node, NodeName, NodeNameSanitizer, NodeRelationship, NodeScope, ProjectMeta, Ref, RenderContext, Renderer, Symbol } from "@hey-api/codegen-core";
+ import { AnyPluginName, BaseOutput, Casing, Coercer, CoercerMap, ConfigTable, Context, DefinePlugin, DefinePlugin as DefinePlugin$1, FeatureToggle, IR, IR as IR$1, NameTransformer, NamingConfig, NamingOptions, NamingRule, OpenApi, OpenApiMetaObject, OpenApiOperationObject, OpenApiParameterObject, OpenApiRequestBodyObject, OpenApiResponseObject, OpenApiSchemaObject, OperationPath, OperationPathStrategy, OperationStrategy, OperationsStrategy, Plugin, Plugin as Plugin$1, PluginConfigMap, PluginContext, PluginInstance, PluginInstance as PluginInstance$1, PluginNames, RequestSchemaContext, ResolvedRequestValidatorLayer, SchemaVisitorContext, SchemaWithType, TableDirectives, Walker, applyNaming, coerce, defaultPaginationKeywords, defineConfig as defineConfigTable, definePluginConfig, toCase, utils } from "@hey-api/shared";
+-import ts from "typescript";
++import ts from "typescript6";
+ import { AnyString, LazyOrAsync, MaybeArray, MaybeFunc } from "@hey-api/types";
+ import { HttpClient, HttpErrorResponse, HttpHeaders, HttpRequest, HttpResponse } from "@angular/common/http";
+ import { Injector } from "@angular/core";

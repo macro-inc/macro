@@ -283,6 +283,9 @@ pub struct CompletionUsage {
     pub agent_api_key_id: Option<Uuid>,
     /// The agent session whose work made the completion, if any.
     pub agent_session_id: Option<Uuid>,
+    /// The agent teammate that made the call, when it is billed to `user`
+    /// (its creator), if any.
+    pub agent_user_id: Option<MacroUserIdStr<'static>>,
     /// Token/audio/credit usage and cost.
     pub cost: Usage,
 }
@@ -338,6 +341,8 @@ pub struct UsageEvent {
     pub agent_api_key_id: Option<Uuid>,
     /// The agent session whose work made the completion, if any.
     pub agent_session_id: Option<Uuid>,
+    /// The agent teammate that made the call, if any.
+    pub agent_user_id: Option<MacroUserIdStr<'static>>,
 }
 
 /// The constant attributes of a logical completion (everything except the model
@@ -359,6 +364,9 @@ pub struct UsageContext {
     /// The agent session whose work the completion is part of: its turns,
     /// the tools they call, and its titles.
     pub agent_session_id: Option<Uuid>,
+    /// The agent teammate that made the call, when it is billed to `user`
+    /// (its creator).
+    pub agent_user_id: Option<MacroUserIdStr<'static>>,
 }
 
 impl UsageContext {
@@ -370,6 +378,7 @@ impl UsageContext {
             entity: None,
             agent_api_key_id: None,
             agent_session_id: None,
+            agent_user_id: None,
         }
     }
 
@@ -381,6 +390,7 @@ impl UsageContext {
             entity: None,
             agent_api_key_id: None,
             agent_session_id: None,
+            agent_user_id: None,
         }
     }
 
@@ -393,6 +403,13 @@ impl UsageContext {
     /// Set the agent session the completion is part of.
     pub fn with_agent_session(mut self, agent_session_id: Option<Uuid>) -> Self {
         self.agent_session_id = agent_session_id;
+        self
+    }
+
+    /// Bill an agent teammate's call to `user` (its creator), keeping the
+    /// agent that made it.
+    pub fn with_agent_user(mut self, agent: MacroUserIdStr<'static>) -> Self {
+        self.agent_user_id = Some(agent);
         self
     }
 
@@ -416,6 +433,7 @@ impl UsageContext {
             amount,
             agent_api_key_id: self.agent_api_key_id,
             agent_session_id: self.agent_session_id,
+            agent_user_id: self.agent_user_id,
         }
     }
 
@@ -429,6 +447,7 @@ impl UsageContext {
             amount: UsageAmount::Audio { duration },
             agent_api_key_id: self.agent_api_key_id,
             agent_session_id: self.agent_session_id,
+            agent_user_id: self.agent_user_id,
         }
     }
 
@@ -442,6 +461,7 @@ impl UsageContext {
             amount: UsageAmount::ProviderCredits { credits },
             agent_api_key_id: self.agent_api_key_id,
             agent_session_id: self.agent_session_id,
+            agent_user_id: self.agent_user_id,
         }
     }
 }

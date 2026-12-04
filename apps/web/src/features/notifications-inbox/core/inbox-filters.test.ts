@@ -13,7 +13,7 @@ import {
 import type { InboxRowType } from './inbox-row';
 
 describe('rowTypesFor', () => {
-  it('reads every row type when no category is selected', () => {
+  it('reads every row type by default', () => {
     expect(rowTypesFor(DEFAULT_INBOX_FILTERS)).toEqual(ALL_INBOX_ROW_TYPES);
   });
 
@@ -21,7 +21,7 @@ describe('rowTypesFor', () => {
     expect(
       rowTypesFor({
         status: 'all',
-        selectedCategories: ['mentions'],
+        categories: ['mentions'],
       })
     ).toEqual(['channel_mention', 'discussion_mention']);
   });
@@ -30,7 +30,7 @@ describe('rowTypesFor', () => {
     expect(
       rowTypesFor({
         status: 'all',
-        selectedCategories: ['mentions', 'calendar'],
+        categories: ['mentions', 'calendar'],
       })
     ).toEqual([
       'channel_mention',
@@ -42,20 +42,34 @@ describe('rowTypesFor', () => {
 });
 
 describe('saved filters', () => {
-  it('counts selected categories independently of All or Unread', () => {
+  it('counts excluded categories independently of All or Unread', () => {
     expect(activeFilterCount(DEFAULT_INBOX_FILTERS)).toBe(0);
-    expect(
-      activeFilterCount({ status: 'unread', selectedCategories: [] })
-    ).toBe(0);
-    expect(
-      activeFilterCount({ status: 'unread', selectedCategories: ['email'] })
-    ).toBe(1);
+    expect(activeFilterCount({ status: 'unread', categories: 'all' })).toBe(0);
+    expect(activeFilterCount({ status: 'unread', categories: ['email'] })).toBe(
+      9
+    );
     expect(
       activeFilterCount({
         status: 'all',
-        selectedCategories: ['mentions', 'calendar'],
+        categories: ['mentions', 'calendar'],
       })
-    ).toBe(2);
+    ).toBe(8);
+  });
+
+  it('migrates the old empty selection without confusing it with None', () => {
+    expect(parseInboxFilters('{"selectedCategories":[]}')).toEqual(
+      DEFAULT_INBOX_FILTERS
+    );
+    expect(parseInboxFilters('{"selectedCategories":["email"]}')).toEqual({
+      status: 'all',
+      categories: ['email'],
+    });
+    const none = parseInboxFilters(
+      '{"categories":[],"selectedCategories":["email"]}'
+    );
+    expect(rowTypesFor(none)).toEqual([]);
+    expect(activeFilterCount(none)).toBe(10);
+    expect(clearFor({ kind: 'all' }, none, new Date()).rowTypes).toEqual([]);
   });
 
   it('keeps known selections once and discards invalid saved values', () => {
@@ -63,10 +77,10 @@ describe('saved filters', () => {
       parseInboxFilters(
         JSON.stringify({
           status: 'unread',
-          selectedCategories: ['email', 'retired-kind', 'email'],
+          categories: ['email', 'retired-kind', 'email'],
         })
       )
-    ).toEqual({ status: 'unread', selectedCategories: ['email'] });
+    ).toEqual({ status: 'unread', categories: ['email'] });
     for (const raw of [
       null,
       'not json',
@@ -74,13 +88,13 @@ describe('saved filters', () => {
       '42',
       '{}',
       '{"status":"read"}',
-      '{"selectedCategories":false}',
+      '{"categories":false}',
     ]) {
       expect(parseInboxFilters(raw)).toEqual(DEFAULT_INBOX_FILTERS);
     }
   });
 
-  it('migrates nothing hidden to nothing selected', () => {
+  it('migrates nothing hidden to all kinds', () => {
     expect(
       parseInboxFilters(
         JSON.stringify({
@@ -88,7 +102,7 @@ describe('saved filters', () => {
           hiddenCategories: [],
         })
       )
-    ).toEqual({ status: 'unread', selectedCategories: [] });
+    ).toEqual({ status: 'unread', categories: 'all' });
   });
 
   it('migrates hidden categories without changing which row types are shown', () => {
@@ -100,7 +114,7 @@ describe('saved filters', () => {
     );
     expect(filters).toEqual({
       status: 'unread',
-      selectedCategories: [
+      categories: [
         'mentions',
         'replies',
         'messages',
@@ -157,7 +171,7 @@ describe('saved filters', () => {
       })
     );
     expect(filters.status).toBe('unread');
-    expect(filters.selectedCategories).toHaveLength(9);
+    expect(filters.categories).toHaveLength(9);
     expect(rowTypesFor(filters)).not.toContain('email');
   });
 
@@ -170,7 +184,7 @@ describe('saved filters', () => {
           hiddenCategories: ['email'],
         })
       )
-    ).toEqual({ status: 'unread', selectedCategories: [] });
+    ).toEqual({ status: 'unread', categories: 'all' });
   });
 });
 
@@ -180,7 +194,7 @@ describe('clearFor', () => {
   it('clears today from local midnight, every kind the filters show', () => {
     const clear = clearFor(
       { kind: 'today' },
-      { status: 'all', selectedCategories: ['replies'] },
+      { status: 'all', categories: ['replies'] },
       now
     );
     expect(clear.since).toBe(new Date(2026, 10, 5).getTime());
@@ -192,7 +206,7 @@ describe('clearFor', () => {
   it('clears only unread rows under Unread', () => {
     const clear = clearFor(
       { kind: 'all' },
-      { status: 'unread', selectedCategories: [] },
+      { status: 'unread', categories: 'all' },
       now
     );
     expect(clear).toEqual({ rowTypes: ALL_INBOX_ROW_TYPES, unreadOnly: true });
@@ -202,14 +216,14 @@ describe('clearFor', () => {
     expect(
       clearFor(
         { kind: 'category', category: 'mentions' },
-        { status: 'all', selectedCategories: [] },
+        { status: 'all', categories: 'all' },
         now
       ).rowTypes
     ).toEqual(['channel_mention', 'discussion_mention']);
     expect(
       clearFor(
         { kind: 'category', category: 'mentions' },
-        { status: 'all', selectedCategories: ['email'] },
+        { status: 'all', categories: ['email'] },
         now
       ).rowTypes
     ).toEqual([]);
@@ -260,7 +274,8 @@ describe('clearIncludes', () => {
 
 it('files a change to CRM email sharing under Email', () => {
   expect(rowCategory('email_sharing_changed')).toBe('email');
-  expect(rowTypesFor({ status: 'all', selectedCategories: ['email'] })).toEqual(
-    ['email', 'email_sharing_changed']
-  );
+  expect(rowTypesFor({ status: 'all', categories: ['email'] })).toEqual([
+    'email',
+    'email_sharing_changed',
+  ]);
 });

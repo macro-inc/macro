@@ -27,6 +27,7 @@ async fn finishing_a_half_done_removal_releases_what_is_left() {
         [
             "computer.release".to_owned(),
             "api_key.revoke_all".to_owned(),
+            "agent.browser_network_key cleared".to_owned(),
             "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
