@@ -42,7 +42,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
   archives. Both `/search` mounts share one `search_lanes` per process.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
-- `PgChannelActivityRepo` commits timeline facts with their channel changes, behind the message-write gate (held through commit; a refusal retries).
+- `PgChannelActivityRepo` commits timeline facts with their channel changes. Live: [doc](../../docs/architecture/channel-timeline-updates.md).
 
 ## Checks
 

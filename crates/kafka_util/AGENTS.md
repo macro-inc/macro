@@ -12,6 +12,7 @@ assignment with automatic commits and stores off.
 
 ## Gotchas
 
+- An ungrouped consumer assigned at `InitialOffset::Latest` settles on its start in the background and can skip a record published right after; `assign_topics_from_now` reads the ends before it returns.
 - Statistics observers must keep MSK IAM token refresh working, never block,
   and never log raw statistics. Callbacks run while polling, so health
   reporters must detect stale samples instead of repeating an old zero lag.
