@@ -16,6 +16,10 @@ the corpus CLI) and as WebAssembly in the web app's DOCX editor worker.
   transaction model.
 - `src/collab.rs`: the document as Loro containers; `src/wasm.rs`: the
   wasm-bindgen API the browser worker calls.
+- `src/collab/loro.rs` (feature `loro`, native only): the containers as a
+  Loro document, read and written exactly as the web editor's
+  `block-write/core/docx-loro.ts` does. The server seeds rooms with
+  `write_state` and reads the live document with `shared_state`.
 
 ## Scope
 
@@ -26,8 +30,10 @@ the corpus CLI) and as WebAssembly in the web app's DOCX editor worker.
 
 ## Boundaries
 
-- Depends on: `pptx_engine` (default-features disabled).
-- Used by: `services/convert_service` natively; the web app's DOCX editor
+- Depends on: `pptx_engine` (default-features disabled); `loro` behind the
+  `loro` feature.
+- Used by: `services/convert_service` natively; `crates/documents` with
+  `loro` (seeding rooms, live export and text); the web app's DOCX editor
   worker (`apps/web/src/lib/core/docx-engine`) via the wasm build.
 
 ## Recipes
@@ -36,16 +42,22 @@ the corpus CLI) and as WebAssembly in the web app's DOCX editor worker.
   `src/edit/<area>.rs` → `src/edit/test.rs`.
 - Rebuild the wasm bundle after a native change: `just build-docx-engine-wasm`
   from `apps/web` (or `just ensure-docx-engine-wasm` to rebuild only if stale).
+- Change the Loro layout: `src/collab/loro.rs` and the web's `docx-loro.ts`
+  together, then regenerate the fixtures the tests read with the web's own
+  code: `bun crates/docx_engine/scripts/loro_fixtures.ts <docx_engine wasm
+  package dir>` (see the script).
 
 ## Checks
 
-- `cargo test -p docx_engine`.
+- `cargo test -p docx_engine --features loro`.
 - Fidelity scoring against reference renders: `cargo run -p docx_engine
   --bin docx_corpus --features cli` (see `tests/corpus/README.md`).
 
 ## Gotchas
 
 - `#![deny(missing_docs)]`: every public item needs a doc comment.
+- Never enable `loro` in the wasm build: the browser has its own Loro
+  bindings.
 - Content the engine doesn't interpret is kept as opaque XML and written back
   unchanged — don't drop unknown attributes or children while editing a block.
 

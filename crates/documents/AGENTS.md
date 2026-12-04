@@ -47,8 +47,8 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/word_document.rs`: Word tools read and edit the DOCX live copy
   through the editing worker. A DOCX nobody has opened yet is seeded first from
   its stored parts (`S3DocumentFiles`), in the editor's exact Loro shape
-  (`word_document/seed.rs`, mirroring the web `writeCollabState`); keep the
-  two in step.
+  (`docx_engine::collab::loro::write_state`, mirroring the web
+  `writeCollabState`).
 - `src/inbound/toolset.rs`: one submodule per AI document tool (`create_document`,
   `edit_document`, `word_document`, `spreadsheet`, `presentation`, ...).
 - `src/inbound/axum_router.rs`: the HTTP surface; `axum_router/get_text.rs`
