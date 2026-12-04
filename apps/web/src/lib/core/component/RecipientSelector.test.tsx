@@ -146,6 +146,44 @@ describe('RecipientSelector remove buttons', () => {
     await nextFrame();
   });
 
+  it('moves back to the previous remove button on Shift+Tab with suggestions open', async () => {
+    const people = ['ann', 'bob', 'cat', 'dan'].map((name) =>
+      recipientEntityMapper('user')({
+        id: `macro|${name}@example.com`,
+        email: `${name}@example.com`,
+        name,
+      })
+    );
+    const [selected, setSelected] = createSignal<WithCustomUserInput[]>(
+      people.slice(0, 3)
+    );
+    render(() => (
+      <RecipientSelector
+        options={() => people}
+        selectedOptions={selected()}
+        setSelectedOptions={setSelected}
+      />
+    ));
+    const user = userEvent.setup();
+    const names = () =>
+      selected().map((option) =>
+        option.kind === 'user' ? option.data.name : option.kind
+      );
+
+    screen.getByRole('button', { name: 'Remove cat' }).focus();
+    await user.keyboard('{Enter}');
+    expect(names()).toEqual(['ann', 'bob']);
+    // Back in the field, which lists suggestions again.
+    await screen.findByRole('listbox');
+
+    await user.tab({ shift: true });
+    expect(names()).toEqual(['ann', 'bob']);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Remove bob' })
+    );
+    await nextFrame();
+  });
+
   it('keeps Backspace in an empty field removing the last recipient', async () => {
     const user = userEvent.setup();
     const { input, emails } = renderSelector();

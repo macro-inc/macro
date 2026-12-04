@@ -121,7 +121,7 @@ function RecipientChip(props: {
       <button
         type="button"
         aria-label={`Remove ${props.label}`}
-        class="size-5 shrink-0 rounded-full p-1 not-touch:hover:bg-hover not-touch:hover:text-failure"
+        class="size-5 shrink-0 rounded-full p-1 not-touch:hover:bg-hover not-touch:hover:text-failure keyboard:focus-visible:bg-hover keyboard:focus-visible:text-failure"
         // Keep focus in the field so the next recipient can be typed straight away.
         onPointerDown={(event) => event.preventDefault()}
         onClick={(event) =>
@@ -1096,13 +1096,15 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                       // Tab accepts the highlighted row or a complete typed
                       // address, as Enter would. With neither (no match, or
                       // results still loading) it moves focus on, so the
-                      // field never keeps focus on Tab.
+                      // field never keeps focus on Tab. Shift+Tab only moves
+                      // back, to the field's last chip.
                       const focusedKey = list.selectionManager().focusedKey();
                       const hasHighlightedRow =
                         focusedKey !== undefined &&
                         list.collection().getItem(focusedKey) !== undefined;
                       if (
                         e.key === 'Tab' &&
+                        !e.shiftKey &&
                         context.isOpen() &&
                         (hasHighlightedRow || hasValidCustomEmail())
                       ) {
