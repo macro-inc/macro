@@ -609,8 +609,9 @@ input; a log made offline lands once after reconnecting.
 
 ### Planned time
 
-With `enable-calendar-tasks` and `enable-task-start-date` (both read by
-`useCalendarTasksFlag`), a person plans when they will work on a task: sessions of their own, each a start and an end
+With `enable-calendar-tasks`, `enable-task-start-date` and `enable-time-tracking`
+(all read by `useCalendarSessionsFlag`, as the calendar's blocks are; the server
+refuses planning writes without time tracking), a person plans when they will work on a task: sessions of their own, each a start and an end
 (`features/time-tracking`, over the shared planned-session queries and writes in
 `queries/planned-sessions.ts` and `primitives/create-planned-sessions.ts`). **B**
 on one task focused in a list, an open task, or a row of the calendar's Tasks

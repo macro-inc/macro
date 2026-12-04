@@ -638,7 +638,8 @@ windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
 shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
-With the same flag, the desktop slot popover for a new timed event offers a
+With `enable-time-tracking` too (`useCalendarSessionsFlag`, which also gates B on a
+Tasks row and the planned-time blocks below), the desktop slot popover for a new timed event offers a
 **Task** choice beside Event and Out of office (`ComposerKind`, through
 `ComposerTaskTabContext` from `CalendarDesktopPlacement`; phone and agent
 composers have none, and an all-day draft or an edit hides it). It keeps the

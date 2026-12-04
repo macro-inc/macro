@@ -78,12 +78,12 @@ export function CalendarTasksList(props: { dragToPlan?: boolean }) {
       scopeId: panel.splitHotkeyScope,
       description: () => t('timeTracking.planTitle'),
       keyDownHandler: () => {
-        const task = focusedTask();
+        const task = sessionsEnabled() ? focusedTask() : undefined;
         if (!task) return false;
         openPlanTime({ id: task.id, name: task.title });
         return true;
       },
-      condition: () => focusedTask() !== undefined,
+      condition: () => sessionsEnabled() && focusedTask() !== undefined,
       registrationType: 'add',
     });
 

@@ -1,4 +1,4 @@
-import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { useAllProperties } from '@app/features/property/editor/hooks/useAllProperties';
 import { openPropertyEditor } from '@app/features/property/editor/state/propertyEditor';
@@ -175,7 +175,7 @@ export const useEntityActionHotkeys = (
   };
 
   const createReminderAction = makeCreateReminderAction();
-  const planTimeEnabled = useCalendarTasksFlag();
+  const planTimeEnabled = useCalendarSessionsFlag();
   const plannableTask = () => {
     const entities = getEntitiesForAction();
     const entity = entities.length === 1 ? entities[0] : undefined;

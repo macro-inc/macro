@@ -1,4 +1,4 @@
-import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
@@ -221,7 +221,7 @@ export const useBlockEntityCommands = (
     return true;
   };
 
-  const planTimeEnabled = useCalendarTasksFlag();
+  const planTimeEnabled = useCalendarSessionsFlag();
   const plannableTask = () => {
     const entity = getEntity();
     return planTimeEnabled() && entity && isTaskEntity(entity)
