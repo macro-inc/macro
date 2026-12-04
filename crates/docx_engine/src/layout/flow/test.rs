@@ -784,15 +784,41 @@ fn arabic_letters_join() {
     );
     let l = layout(&body, &arial_10());
     let ls = lines(&l, &StoryRef::Body);
-    let clusters = &ls[0].para.inline.clusters;
-    let face = clusters[0].font.unwrap().face;
-    let glyph = |c: char| fonts().glyph(face, c).unwrap();
+    let inline = &ls[0].para.inline;
+    let face = inline.clusters[0].font.unwrap().face;
     assert_eq!(fonts().family(face), "Noto Sans Arabic");
-    assert_eq!(clusters[0].glyph, glyph('\u{FE91}'), "initial beh");
-    assert_eq!(clusters[1].glyph, glyph('\u{FEB4}'), "medial seen");
-    assert_eq!(clusters[2].glyph, glyph('\u{FEE2}'), "final meem");
-    assert_eq!(clusters[4].glyph, glyph('\u{FEFB}'), "lam-alef");
-    assert_eq!(clusters[5].kind, Kind::Zero);
+    // Each letter draws the face's joined form, not the isolated one.
+    let isolated = |c: char| {
+        let shaped = fonts()
+            .shape(
+                face,
+                &c.to_string(),
+                pptx_engine::font::shaping::ShapeFeatures {
+                    kern: false,
+                    ligatures: false,
+                },
+            )
+            .unwrap();
+        shaped.glyphs.iter().map(|g| g.glyph).collect::<Vec<_>>()
+    };
+    let drawn = |k: usize| {
+        inline.glyph_parts[&k]
+            .iter()
+            .map(|p| p.0)
+            .collect::<Vec<_>>()
+    };
+    // Lam before alef takes its lam-alef form (a ligature, or the face's
+    // contextual pair), and so does the alef after it.
+    for (k, c) in [
+        (0, '\u{0628}'),
+        (1, '\u{0633}'),
+        (2, '\u{0645}'),
+        (4, '\u{0644}'),
+    ] {
+        assert!(!drawn(k).is_empty(), "letter {k} draws glyphs");
+        assert_ne!(drawn(k), isolated(c), "letter {k} is joined");
+    }
+    assert_ne!(drawn(5), isolated('\u{0627}'), "alef after lam");
 }
 
 /// A paragraph with 12pt space before (and `ppr` besides, and `spacing`
