@@ -401,7 +401,10 @@ another split already shows For you, that split shows the suggestion and takes
 the keyboard, from a click, Enter or Shift-click alike. The footer links what else
 the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
-mentioned and the request typed, unsent. **Mark done** strikes the row
+mentioned and the request typed, unsent. When the session sent from it
+finishes, the reply shows the rewritten draft if nobody has typed in it, even
+with the thread left open beside the agent; a reply the person edited keeps
+their text. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done
 list already holds it), with **Undo** on the row and in a **Marked done**
 toast. With nothing waiting in Today, the page reads **You’re all caught up**
