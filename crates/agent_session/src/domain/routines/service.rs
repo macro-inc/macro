@@ -3,7 +3,7 @@ use agent_fold::domain::model::Author;
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
 use model_owner::Owner;
 
-use super::status::action_status;
+use super::status::action_snapshot;
 use super::{ConnectedApps, RoutineSessions, models::*};
 use crate::domain::error::AgentSessionError;
 use crate::domain::model::{AgentMcpServer, AgentMcpServers, AgentSession, AgentSessionId};
@@ -23,6 +23,7 @@ pub struct RoutineSessionsService<Bots, Opener, External, Sessions, Controls, Ap
     sessions: Sessions,
     controls: Controls,
     apps: Apps,
+    sdk_operation_writes: fn(&str) -> Option<bool>,
 }
 
 impl<Bots, Opener, External, Sessions, Controls, Apps>
@@ -44,7 +45,14 @@ impl<Bots, Opener, External, Sessions, Controls, Apps>
             sessions,
             controls,
             apps,
+            sdk_operation_writes: |_| None,
         }
+    }
+
+    /// Resolve the SDK receipt's labels against the harness's operation catalog.
+    pub fn with_sdk_operation_writes(mut self, classify: fn(&str) -> Option<bool>) -> Self {
+        self.sdk_operation_writes = classify;
+        self
     }
 }
 
@@ -139,6 +147,26 @@ where
             return Err(RoutineSessionError::Forbidden);
         }
         Ok(session)
+    }
+
+    async fn status_snapshot(
+        &self,
+        command: RoutineSessionAction,
+        include_summary: bool,
+    ) -> Result<RoutineStatusSnapshot, RoutineSessionError> {
+        let session = self.owned_session(&command).await?;
+        let log = self
+            .sessions
+            .session_log(command.session_id)
+            .await
+            .map_err(session_error)?;
+        Ok(action_snapshot(
+            log.entries,
+            command.action_id,
+            &session.status,
+            include_summary && session.source == crate::domain::model::SessionSource::Routine,
+            self.sdk_operation_writes,
+        ))
     }
 }
 
@@ -293,17 +321,20 @@ where
         &self,
         command: RoutineSessionAction,
     ) -> Result<RoutineActionStatus, RoutineSessionError> {
-        let session = self.owned_session(&command).await?;
-        let log = self
-            .sessions
-            .session_log(command.session_id)
-            .await
-            .map_err(session_error)?;
-        Ok(action_status(
-            log.entries,
-            command.action_id,
-            &session.status,
-        ))
+        Ok(self.status_snapshot(command, false).await?.status)
+    }
+
+    #[tracing::instrument(name = "routine.session.status", skip_all, fields(
+        session_id = %command.session_id,
+        has_summary = tracing::field::Empty,
+    ), err)]
+    async fn status_with_summary(
+        &self,
+        command: RoutineSessionAction,
+    ) -> Result<RoutineStatusSnapshot, RoutineSessionError> {
+        let snapshot = self.status_snapshot(command, true).await?;
+        tracing::Span::current().record("has_summary", snapshot.summary.is_some());
+        Ok(snapshot)
     }
 
     async fn cancel(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {

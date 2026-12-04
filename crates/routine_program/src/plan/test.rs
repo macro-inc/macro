@@ -3,12 +3,24 @@ use serde_json::json;
 use super::*;
 
 #[test]
+fn agent_summary_fields_are_flat_and_zero_is_recorded() {
+    let value = json!({
+        "path": "0", "kind": "agent", "reply": "No updates needed.", "tool_calls": 2, "changes": 0
+    });
+    let record: StepRecord = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(serde_json::to_value(record).unwrap(), value);
+}
+
+#[test]
 fn records_serialize_flat_with_their_kind() {
     let record = StepRecord {
         path: StepPath::root(1),
         duration_ms: None,
         result: StepResult::Agent {
             error: Some("boom".into()),
+            reply: None,
+            tool_calls: None,
+            changes: None,
         },
     };
     let value = serde_json::to_value(&record).unwrap();

@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::routines::RoutinePendingReason;
+use crate::domain::routines::{RoutineActionStatus, RoutinePendingReason};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use bot_id::BotId;

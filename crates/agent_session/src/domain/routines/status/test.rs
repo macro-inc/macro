@@ -30,6 +30,122 @@ fn stop(action: AgentActionId, reason: &str) -> StoredAgentSessionLog {
     )
 }
 
+fn update(update: Value) -> StoredAgentSessionLog {
+    frame(
+        "to_server",
+        json!({"method": "session/update", "params": {"sessionId": "s", "update": update}}),
+    )
+}
+
+#[test]
+fn terminal_summary_captures_only_the_initial_turns_reply_and_completed_writes() {
+    let initial = AgentActionId::mint();
+    let later = AgentActionId::mint();
+    let final_reply = "✓".repeat(401);
+    let mut entries = vec![
+        prompt(initial),
+        update(json!({"sessionUpdate": "agent_message_chunk", "content": {
+            "type": "text", "text": "Working on it"
+        }})),
+    ];
+    for (id, kind, status) in [
+        ("successful-write", "edit", "completed"),
+        ("failed-write", "delete", "failed"),
+        ("successful-read", "read", "completed"),
+    ] {
+        entries.push(update(
+            json!({"sessionUpdate": "tool_call", "toolCallId": id,
+                "title": "Tool", "kind": kind, "status": status
+            }),
+        ));
+    }
+    entries.extend([
+        update(json!({"sessionUpdate": "agent_thought_chunk", "content": {
+            "type": "text", "text": "Never copy thoughts"
+        }})),
+        update(json!({"sessionUpdate": "agent_message_chunk", "content": {
+            "type": "text", "text": format!("\0{final_reply}")
+        }})),
+        stop(initial, "end_turn"),
+        prompt(later),
+        update(json!({"sessionUpdate": "agent_message_chunk", "content": {
+            "type": "text", "text": "This belongs to the follow-up"
+        }})),
+        stop(later, "end_turn"),
+    ]);
+
+    let follow_up = action_snapshot(
+        entries.clone(),
+        later,
+        &SessionStatus::NoMessages,
+        true,
+        |_| None,
+    );
+    assert_eq!(follow_up.status, RoutineActionStatus::Succeeded);
+    assert!(follow_up.summary.is_none());
+
+    let snapshot = action_snapshot(entries, initial, &SessionStatus::NoMessages, true, |_| None);
+    assert_eq!(snapshot.status, RoutineActionStatus::Succeeded);
+    let summary = snapshot.summary.expect("terminal turn summary");
+    assert_eq!(summary.reply.as_deref(), Some("✓".repeat(400).as_str()));
+    assert_eq!(summary.tool_calls, 3);
+    assert_eq!(summary.changes, Some(1));
+}
+
+#[test]
+fn a_code_mode_call_counts_as_one_change_if_any_recorded_write_succeeded() {
+    let name = ToolName::Mcp {
+        server: "macro_internal".into(),
+        tool: "ExecuteCode".into(),
+    };
+    let detail = ToolDetail::Macro {
+        input: json!({}),
+        output: Some(json!({"status": "failed", "activity": [
+            {"status": "completed", "label": "Read item"},
+            {"status": "completed", "label": "Write item"},
+            {"status": "failed", "label": "Write item"}
+        ]})),
+        error: None,
+    };
+    assert_eq!(
+        call_changed(&name, ToolStatus::Completed, &detail, |label| match label {
+            "Read item" => Some(false),
+            "Write item" => Some(true),
+            _ => None,
+        }),
+        Some(true)
+    );
+    assert_eq!(
+        call_changed(&name, ToolStatus::Completed, &detail, |_| None),
+        None
+    );
+}
+
+#[test]
+fn status_stays_compatible_and_survives_a_malformed_summary() {
+    for status in [
+        RoutineActionStatus::Succeeded,
+        RoutineActionStatus::Failed(RoutineFailureReason::Refusal),
+        RoutineActionStatus::Pending(RoutinePendingReason::Running),
+    ] {
+        let old_response = serde_json::to_value(status).unwrap();
+        let snapshot: RoutineStatusSnapshot = serde_json::from_value(old_response.clone()).unwrap();
+        assert_eq!(snapshot.status, status);
+        assert!(snapshot.summary.is_none());
+        assert_eq!(serde_json::to_value(snapshot).unwrap(), old_response);
+
+        let mut response = old_response;
+        response["summary"] = json!({"tool_calls": "unreadable"});
+        let snapshot: RoutineStatusSnapshot = serde_json::from_value(response.clone()).unwrap();
+        assert_eq!(snapshot.status, status);
+        assert!(snapshot.summary.is_none());
+        assert_eq!(
+            serde_json::from_value::<RoutineActionStatus>(response).unwrap(),
+            status
+        );
+    }
+}
+
 #[test]
 fn classifies_every_stop_reason_from_history() {
     let action = AgentActionId::mint();

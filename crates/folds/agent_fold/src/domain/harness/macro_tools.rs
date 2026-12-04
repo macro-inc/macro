@@ -49,6 +49,24 @@ pub fn mcp_tool(name: &ToolName) -> Option<&str> {
     }
 }
 
+/// Code-mode discovery and deferred-tool search look up tools without using them.
+#[must_use]
+pub fn is_tool_lookup(name: &ToolName) -> bool {
+    const LOOKUP_TOOLS: [&str; 4] = [
+        "DescribeCodeTools",
+        "ReadCodeDocs",
+        "SearchTools",
+        "LoadTools",
+    ];
+    match name {
+        ToolName::Native { name } => LOOKUP_TOOLS.contains(&name.as_str()),
+        ToolName::Mcp { server, tool } => {
+            matches!(server.as_str(), "macro" | "macro_internal")
+                && LOOKUP_TOOLS.contains(&tool.as_str())
+        }
+    }
+}
+
 /// Macro tools the agent drafts and the user finishes.
 ///
 /// Registered with `add_user_tool` on the backend: calling one returns

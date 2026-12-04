@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { RunStartOneOfThreeEntityId } from './runStartOneOfThreeEntityId';
+import type { RunStartOneOfThreeItem } from './runStartOneOfThreeItem';
 import type { RunStartOneOfThreeKind } from './runStartOneOfThreeKind';
 
 /**
@@ -16,5 +17,6 @@ export type RunStartOneOfThree = {
   entity_id?: RunStartOneOfThreeEntityId;
   /** The event's name, e.g. `email.message_received`. */
   event: string;
+  item?: RunStartOneOfThreeItem;
   kind: RunStartOneOfThreeKind;
 };

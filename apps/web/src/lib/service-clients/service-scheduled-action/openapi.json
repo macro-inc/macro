@@ -6354,6 +6354,27 @@
           }
         }
       },
+      "RunItem": {
+        "type": "object",
+        "description": "The item that triggered the run, captured under the routine owner's access.",
+        "required": ["kind", "title"],
+        "properties": {
+          "from": {
+            "type": ["string", "null"],
+            "description": "The sender's display name, clipped to 80 characters when available.",
+            "maxLength": 80
+          },
+          "kind": {
+            "type": "string",
+            "description": "The item's kind, such as email, message, task or document."
+          },
+          "title": {
+            "type": "string",
+            "description": "The item's title, clipped to 120 characters.",
+            "maxLength": 120
+          }
+        }
+      },
       "RunMode": {
         "type": "string",
         "description": "How a prompt suggestion runs.",
@@ -6404,6 +6425,17 @@
               "event": {
                 "type": "string",
                 "description": "The event's name, e.g. `email.message_received`."
+              },
+              "item": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RunItem",
+                    "description": "A snapshot of the item's name when the run started."
+                  }
+                ]
               },
               "kind": {
                 "type": "string",

@@ -108,6 +108,14 @@ export default {
   no: 'No',
   openConversation: 'Open conversation',
   askAiBody: 'Its reply and the tools it used are in its conversation.',
+  toolCalls: {
+    one: '{{count}} tool call',
+    other: '{{count}} tool calls',
+  },
+  changes: {
+    one: '{{count}} change',
+    other: '{{count}} changes',
+  },
   createdHeading: 'Created by this run',
   durationMs: '{{value}} ms',
   durationS: '{{value}} s',

@@ -19,6 +19,12 @@ export function runItem(start: HistoryStart): RunItem | undefined {
   return block ? { block, id: start.entityId } : undefined;
 }
 
+/** The name of the item an event run was about, as it read then. */
+export function runItemTitle(start: HistoryStart): string | undefined {
+  if (start.kind !== 'event') return undefined;
+  return start.item?.title.trim() || undefined;
+}
+
 /** What started a run, such as "Every day at 9:00 AM (Europe/Paris)". */
 export function describeRunStart(
   start: HistoryStart,
@@ -31,8 +37,12 @@ export function describeRunStart(
         describeCronExpression(start.schedule) ?? 'On its schedule';
       return start.timezone ? `${schedule} (${start.timezone})` : schedule;
     }
-    case 'event':
-      return eventLabel(start.event);
+    case 'event': {
+      const from = start.item?.from?.trim();
+      return from
+        ? `${eventLabel(start.event)} from ${from}`
+        : eventLabel(start.event);
+    }
     case 'manual':
       return `Run by ${person(start.by)}`;
   }
@@ -44,13 +54,15 @@ const LATE_MS = 60_000;
 /**
  * The run's header line: what started it, when it counts as happening when
  * that isn't when it started, and since when, e.g. "Every day at 9:00 AM
- * (Europe/Paris) · since Oct 31, 9:00 AM".
+ * (Europe/Paris) · since Oct 31, 9:00 AM". A skipped run never started, so
+ * it has no run before it to count from.
  */
 export function runStartLine(
   run: HistoryRun,
   startedAt: string | null | undefined,
   person: (id: string) => string,
-  formatTime: (iso: string) => string
+  formatTime: (iso: string) => string,
+  skipped = false
 ): string {
   const parts = [describeRunStart(run.start, person)];
   const late =
@@ -63,8 +75,9 @@ export function runStartLine(
         ? `happened ${formatTime(run.at)}`
         : `due ${formatTime(run.at)}`
     );
-  parts.push(
-    run.previousAt ? `since ${formatTime(run.previousAt)}` : 'first run'
-  );
+  if (!skipped)
+    parts.push(
+      run.previousAt ? `since ${formatTime(run.previousAt)}` : 'first run'
+    );
   return parts.join(' · ');
 }

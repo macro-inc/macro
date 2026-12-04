@@ -543,6 +543,73 @@ pub struct RunHistory {
     pub last_succeeded_at: Option<DateTime<Utc>>,
 }
 
+/// The item that triggered the run, captured under the routine owner's access.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RunItem {
+    /// The item's kind, such as email, message, task or document.
+    pub kind: String,
+    /// The item's title, clipped to 120 characters.
+    #[schema(max_length = 120)]
+    pub title: String,
+    /// The sender's display name, clipped to 80 characters when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(max_length = 80)]
+    pub from: Option<String>,
+}
+
+impl RunItem {
+    /// The item an event's content names, from the snapshot code and the
+    /// condition check read: its title and, when known, who sent it. None
+    /// when the content names nothing with a title.
+    pub fn from_event_item(item: &Value, sender: Option<&str>) -> Option<Self> {
+        let (kind, title, from) = if let Some(email) = item.get("email") {
+            (
+                "email",
+                email["subject"].as_str(),
+                email["from"]["name"].as_str(),
+            )
+        } else if let Some(message) = item.get("message") {
+            ("message", message["text"].as_str(), sender)
+        } else if let Some(document) = item.get("item") {
+            (document["kind"].as_str()?, document["name"].as_str(), None)
+        } else if let Some(channel) = item.get("channel") {
+            ("channel", channel["name"].as_str(), None)
+        } else if let Some(call) = item.get("call") {
+            (
+                "call",
+                call["title"].as_str().or(call["channel"].as_str()),
+                None,
+            )
+        } else if let Some(github) = item.get("github") {
+            ("github", github["repository"].as_str(), None)
+        } else {
+            return None;
+        };
+        let title: String = title?
+            .trim()
+            .chars()
+            .filter(|&c| c != '\0')
+            .take(120)
+            .collect();
+        if title.is_empty() {
+            return None;
+        }
+        Some(Self {
+            kind: kind.to_owned(),
+            title,
+            from: from
+                .map(str::trim)
+                .map(|name| {
+                    name.chars()
+                        .filter(|&c| c != '\0')
+                        .take(80)
+                        .collect::<String>()
+                })
+                .filter(|name| !name.is_empty()),
+        })
+    }
+}
+
 /// What started a run, for its page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -560,6 +627,9 @@ pub enum RunStart {
         event: String,
         /// The item the event is about.
         entity_id: Option<String>,
+        /// A snapshot of the item's name when the run started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<RunItem>,
     },
     /// Its owner started it by hand.
     Manual {
@@ -785,8 +855,14 @@ pub enum ConditionResult {
 }
 
 impl ActionExecutionRecord {
-    /// History for a run that was skipped at `at` without starting an agent.
-    pub fn skipped(action_id: Uuid, at: DateTime<Utc>, condition: ConditionResult) -> Self {
+    /// History for a run that was skipped at `at` without starting an agent,
+    /// with what started it.
+    pub fn skipped(
+        action_id: Uuid,
+        at: DateTime<Utc>,
+        condition: ConditionResult,
+        run: RunInfo,
+    ) -> Self {
         let is_success = matches!(condition, ConditionResult::NotMet { .. });
         Self {
             id: None,
@@ -795,7 +871,7 @@ impl ActionExecutionRecord {
             start_time: at,
             end_time: at,
             is_success,
-            result: serde_json::to_value(ExecutionResult::skipped(condition))
+            result: serde_json::to_value(ExecutionResult::skipped(condition).with_run(Some(run)))
                 .expect("execution results serialize"),
             created_at: at,
         }

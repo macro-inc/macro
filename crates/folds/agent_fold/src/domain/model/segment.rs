@@ -21,6 +21,8 @@ use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::domain::harness::macro_tools::is_tool_lookup;
+
 use super::part::MessagePart;
 use super::plan::PlanEntryStatus;
 use super::tool::{ToolDetail, ToolName, ToolStatus};
@@ -257,7 +259,7 @@ fn part_kind(part: &MessagePart) -> Option<SegmentKind> {
     match part {
         MessagePart::Text { text } if text.trim().is_empty() => None,
         MessagePart::Text { .. } => Some(SegmentKind::Prose),
-        MessagePart::ToolUse { name, .. } if code_execution::is_tool_lookup(name) => None,
+        MessagePart::ToolUse { name, .. } if is_tool_lookup(name) => None,
         MessagePart::ToolUse { .. } | MessagePart::Plan { .. } => Some(SegmentKind::Activity),
         MessagePart::Permission { .. }
         | MessagePart::Elicitation { .. }

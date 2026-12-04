@@ -117,7 +117,38 @@ async fn every_no_leaves_the_conditions_unmet() {
 
     assert_eq!(
         verdict,
-        ConditionVerdict::NotMet(Probability::new(0.49).unwrap())
+        ConditionVerdict::NotMet {
+            probability: Probability::new(0.49).unwrap(),
+            item: None,
+        }
+    );
+}
+
+#[tokio::test]
+async fn an_unmet_condition_names_the_item_it_read() {
+    let gate = ConditionGate::new(
+        Arc::new(Content(Ok(json!({
+            "event": "email.message_received",
+            "email": { "subject": " Lunch on Friday? ", "from": { "name": "Ada", "email": "ada@example.com" } },
+        })))),
+        Classifier::answering(&[0.07]),
+    );
+
+    let verdict = gate
+        .check(&user(), &authorized(), &questions(&["Is this an invoice?"]))
+        .await
+        .unwrap();
+
+    let ConditionVerdict::NotMet { item, .. } = verdict else {
+        panic!("expected an unmet condition, got {verdict:?}");
+    };
+    assert_eq!(
+        item,
+        Some(RunItem {
+            kind: "email".into(),
+            title: "Lunch on Friday?".into(),
+            from: Some("Ada".into()),
+        })
     );
 }
 

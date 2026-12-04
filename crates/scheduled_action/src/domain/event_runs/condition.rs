@@ -11,6 +11,7 @@ use rootcause::Report;
 use serde_json::Value;
 
 use super::AuthorizedEventRun;
+use crate::domain::models::RunItem;
 
 #[cfg(test)]
 mod test;
@@ -32,10 +33,14 @@ pub trait EventContentReader: Send + Sync + 'static {
 }
 
 /// The answer to a run's conditions, with the highest probability of yes.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ConditionVerdict {
     Met(Probability),
-    NotMet(Probability),
+    NotMet {
+        probability: Probability,
+        /// The item the content named, which names the skipped run.
+        item: Option<RunItem>,
+    },
 }
 
 #[derive(Debug)]
@@ -147,7 +152,10 @@ impl<R: EventContentReader, C: YesNoClassifier> EventConditionCheck for Conditio
         Ok(if best.get() >= CONDITION_THRESHOLD {
             ConditionVerdict::Met(best)
         } else {
-            ConditionVerdict::NotMet(best)
+            ConditionVerdict::NotMet {
+                probability: best,
+                item: RunItem::from_event_item(&input, None),
+            }
         })
     }
 }

@@ -28,6 +28,14 @@ each run.
   (`ScheduledActionRepo::run_history`, skipped runs excluded). Every tool and
   code step's output is recorded on its step and the run records its `run`
   info, for the run page.
+  An event's title and sender come from the owner's trigger read at run
+  start. Code and Ask AI share that snapshot. A native message sender's name
+  may need one bounded profile lookup. Ask AI reads the reply and activity
+  from the terminal status poll and keeps them on the step record. A run
+  its condition skipped records the event and the title and sender the
+  condition check read (no message sender lookup; no item when the
+  check couldn't answer). The recorded titles,
+  sender names and replies stay in owner-scoped history.
 - `src/domain/code_check.rs`: saving a routine gives its steps ids, type-checks
   all its code steps together and stamps the task's `sdk` (the version from
   `routine_program::code_version`); unchanged code already checked against the

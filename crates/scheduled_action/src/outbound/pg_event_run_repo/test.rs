@@ -1001,6 +1001,21 @@ fn skipped_record(action_id: Uuid) -> ActionExecutionRecord {
         action_id,
         Utc::now(),
         crate::domain::models::ConditionResult::NotMet { probability: 0.25 },
+        crate::domain::models::RunInfo {
+            at: Utc::now(),
+            timezone: None,
+            started_by: crate::domain::models::RunStart::Event {
+                event: "document.updated".into(),
+                entity_id: None,
+                item: Some(crate::domain::models::RunItem {
+                    kind: "document".into(),
+                    title: "Roadmap".into(),
+                    from: None,
+                }),
+            },
+            previous_at: None,
+            code_acts_as: None,
+        },
     )
 }
 
@@ -1038,6 +1053,15 @@ async fn skipping_finishes_pending_run_and_links_its_history(pool: PgPool) {
     assert_eq!(
         record.result["condition"],
         json!({"status": "not_met", "probability": 0.25})
+    );
+    assert_eq!(
+        record.result["run"]["started_by"],
+        json!({
+            "kind": "event",
+            "event": "document.updated",
+            "entity_id": null,
+            "item": {"kind": "document", "title": "Roadmap"},
+        })
     );
     assert!(repo.pending_runs(page(1)).await.unwrap().is_empty());
 }
