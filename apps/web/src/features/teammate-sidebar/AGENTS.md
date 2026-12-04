@@ -1,7 +1,7 @@
 # Teammate sidebar
 
 Right sidebar in a 1:1 DM with an agent teammate (`enable-agent-teammates`):
-identity header, status, and lazy panes (Tasks, Computer, Mail, Access, Costs).
+identity header, status, and lazy panes (Tasks, Computer, Costs, Mail, People, Access).
 
 ## Start here
 
@@ -36,6 +36,9 @@ identity header, status, and lazy panes (Tasks, Computer, Mail, Access, Costs).
   header account-manager controls turn off; the Access pane owns that row.
 - Saving a drawn face sends `portrait` + `avatarUrl`; an image upload sends
   `portrait: null`.
+- People (`views/panes/people-pane.tsx`) is a dev-only read-only mock behind
+  `ENABLE_TEAMMATE_PEOPLE`, backed by `PeopleSource` (`queries/people-fixture.ts`)
+  and visible only to `TeamAgent.createdBy`.
 
 ## Checks
 
