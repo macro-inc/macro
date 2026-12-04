@@ -96,7 +96,7 @@ Notes has creator/tag filters and Sales Calls has audience/tag filters. Sales No
 uses bounded contact pages in the desktop submenu and mobile drawer; Me and
 persisted/unknown selections are independent of the suggestion pages. Further
 pages list below the earlier ones as the end scrolls into view, and Only affects creators without clearing other
-facets or the fixed CRM association. Company owner/team selectors are unchanged.
+facets or the fixed CRM association.
 Desktop/phone regression: `src/lib/core/internal/browser-test/list-filters.browser.e2e.ts`
 with stand-in data. Sales Email, Sales Notes and Sales Calls support
 last-updated/created/viewed sorting, newest/oldest direction, and date/none grouping.
@@ -119,9 +119,10 @@ deployed on its backend to verify large-scope request performance.
 Record-level **New task** also prefills the current record.
 **Add property** can reveal Status or another supported property.
 
-Companies lists every visible company, grouped by Stage by default, with Owner,
-Revenue and Last Interaction columns. A Stage column is off by default; turn it
-on, or hide Owner or Revenue, under **Display options**. The Customer and Last
+Companies lists every visible company, ungrouped, with a Last Interaction
+column. Companies have no Stage, Owner or Revenue of their own: deals are
+pipeline entries, and the stage, owner and revenue companies held before are in
+their team's **Company deals** pipeline. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
 newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover
@@ -129,7 +130,7 @@ or keyboard focus. Enter on a header reached by keyboard sorts like Space
 instead of opening the list's highlighted row; after a mouse click focus
 returns to the list. The same holds for every other button reached by
 keyboard beside the rows: a sidebar view or section, the sidebar toggle, New,
-the header search, Filter, Sort, Group, the Views, Display and Visibility
+the header search, Sort, the Views, Display and Visibility
 menus, the connector import card, Close settings, and the selection toolbar's
 Actions, Clear and Merge. Enter presses them as Space does, and a sidebar view
 picked with the mouse focuses the list again. After a click on any other of
@@ -142,18 +143,13 @@ are ordered on the server (case-insensitive, accents with their letter): a
 company's name, else its primary domain; one with neither comes last both
 ways. Reversing Last Interaction reorders only the rows already loaded. On
 touch the filter drawer's **Sort** section offers Last interaction, A to Z and
-Z to A. Its single-row desktop header matches Tasks: title, filter group,
-view-options group (group, display options, and saved views), then the shared
+Z to A. Its single-row desktop header: title, view-options group (sort and saved
+views), then the shared
 **New** menu and expandable Search. New has the same options as the sidebar. A pane too narrow for those
 actions hides the view options, then shows **Visibility** as its icon alone,
-then hides Visibility, then the filters and last the title, before New or
+then hides Visibility, and last the title, before New or
 Search would leave the pane (People hides only Visibility's label, Visibility
 and the title); each comes back once there is room.
-The header Owner menu remains team-scoped. An active Owner chip can search paged
-personal contacts on desktop or phone, with No owner and unavailable saved IDs
-preserved as further pages load on scroll. Only changes
-Owner without clearing Stage. Closed chips resolve only their selected labels,
-not the full personal directory.
 
 People lists contacts across every team the viewer belongs to, from
 the same Soup query with only CRM contacts opted in (`crmf`). The server collapses
@@ -488,9 +484,8 @@ desktop and in the phone **Show details** sheet, list **Record details**, then
 References. Record details rows use the same text size and small muted labels as the
 Properties rows. Neither panel has a
 duplicate visibility control. A contact's
-Properties hold the team's custom properties only: Stage, Owner and Revenue are
-company-only, so its **Add property** list leaves them out (a company's leaves
-out task-only properties). **Add property** attaches one, such as a Phone text,
+Properties hold the team's custom properties only, like a company's, and
+**Add property** leaves out task-only properties. **Add property** attaches one, such as a Phone text,
 and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
@@ -737,12 +732,6 @@ discussion… input uses the same message composer on desktop and phone. The she
 while the pinned composer rises above the keyboard. The company description keeps
 its existing clamp, and desktop discussion remains inline.
 
-Company selection actions **Set owner** and **Set revenue** remain available
-while team deal-stage definitions are loading. **Set stage** waits for the active
-team definition rather than opening an editor with system defaults. Check both
-the entity actions menu and command menu with stage requests delayed; cancel the
-editors without changing hosted data.
-
 The CRM sidebar collapses and expands like every other workspace's: `Hide
 navigation`, `Show navigation` and `Cmd+.` animate it, and the choice persists
 across visits. At narrow widths `Show navigation` slides it in as an overlay
@@ -792,9 +781,8 @@ picker on click. The same company or contact can occur in multiple rows in a
 pipeline and can also belong to other pipelines. Each row has its own field
 values; **Duplicate** copies a row into a new entry referencing the same company or contact. The reference column
 can be renamed but cannot be removed or changed to another type. Stage, Owner,
-and Revenue are independent pipeline fields; editing them does not modify the
-company's CRM fields. Use **Add column** or a column header's menu to customize
-columns. Pipeline Stage options initially copy the team's current deal stages. Open
+and Revenue are pipeline fields; companies have none of their own. Use **Add column** or a column header's menu to customize
+columns. A new pipeline's Stage options copy the team's default stages for new pipelines. Open
 pipelines refresh other editors' changes periodically; a local edit refreshes
 immediately after saving.
 Every pipeline that tracks a company or contact also has **Outcome**: **Open**, **Won**, **Lost**, or **Declined**
@@ -1068,8 +1056,7 @@ hosted data is read-only for verification.
 
 `Export` opens options for companies. Choose Current view
 (respects filters/search) or All records across views (each visible record once), then
-select CSV columns. Company exports include Stage, Owner, Revenue and optional custom
-properties. `Prepare export` fetches every page and shows a count and three-row preview;
+select CSV columns. Company exports include optional custom properties. `Prepare export` fetches every page and shows a count and three-row preview;
 it does not download. `Download CSV` saves the prepared snapshot using the selected
 columns. Changing scope requires preparing again. Cancel stops preparation. CSV uses UTF-8,
 quoted fields, original date timestamps and spreadsheet formula escaping.
