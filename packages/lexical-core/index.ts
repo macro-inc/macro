@@ -60,3 +60,4 @@ export * from './utils/diffTypes';
 export * from './utils/github-markdown';
 export * from './utils/markdown-state';
 export * from './utils/mentions';
+export * from './utils/text-color';
