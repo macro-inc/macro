@@ -6,6 +6,7 @@ import type { EventEditorConferenceChoice } from '../../../components/composer/e
 import {
   CONFERENCE_STUBS,
   ComposerCallActions,
+  ComposerCallButton,
   ComposerCallIcon,
   ComposerCallText,
 } from '../../../components/composer/parts/ComposerCallContent';
@@ -25,7 +26,8 @@ export function MobileComposerConference() {
   const menus = usePhoneComposerMenu();
   const original = () => model.controller.initialConferenceChoice();
   const disabled = () => model.fieldIsDisabled('conference');
-  const opened = () => menus.when.state.active === 'call' && !disabled();
+  const opened = () =>
+    menus.when.state.active === 'call' && conference.opened();
   const value = () => model.state().conference;
   const link = (choice: EventEditorConferenceChoice) =>
     composerConferenceLink(choice, original(), model.existingConference()?.url);
@@ -104,19 +106,24 @@ export function MobileComposerConference() {
       {/* Keep the trigger mounted so the shared menu restores focus after choosing. */}
       <div hidden={opened()}>
         <div class="relative isolate flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2 hover:bg-hover">
-          <button
+          <ComposerCallButton
+            hint={[label(value()), detail(value())].filter(Boolean).join('\n')}
             type="button"
             class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
             aria-label={`${t('calendar.conferencing')}: ${value() === 'none' ? t('calendar.addMeetingLink') : label(value())}`}
             aria-expanded={opened()}
             disabled={disabled()}
-            onClick={(event) => menus.open('call', event.currentTarget)}
+            onClick={(event) => {
+              if (menus.when.state.active === 'call') menus.close();
+              conference.open();
+              menus.open('call', event.currentTarget);
+            }}
           >
             {content(
               value(),
               value() === 'none' ? t('calendar.addMeetingLink') : label(value())
             )}
-          </button>
+          </ComposerCallButton>
           <Show when={!link(value())}>
             <CaretIcon class="size-4 shrink-0 self-center text-ink-subtle" />
           </Show>
@@ -139,13 +146,22 @@ export function MobileComposerConference() {
                   'hover:bg-hover': choice.value !== value(),
                 }}
               >
-                <button
+                <ComposerCallButton
+                  hint={[
+                    choice.value === 'existing'
+                      ? label(choice.value)
+                      : choice.label,
+                    detail(choice.value),
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
                   type="button"
                   class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
                   aria-pressed={choice.value === value()}
                   disabled={disabled()}
                   onClick={() => {
                     conference.choose(choice.value);
+                    conference.close();
                     menus.close();
                   }}
                 >
@@ -155,7 +171,7 @@ export function MobileComposerConference() {
                       ? label(choice.value)
                       : choice.label
                   )}
-                </button>
+                </ComposerCallButton>
                 {actions(choice.value)}
               </div>
             )}

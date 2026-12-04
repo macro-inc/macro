@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { useOptionalUserContext } from '@core/context/user';
 import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
-import { createSignal, For, Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { createComposerConference } from '../../../primitives/create-composer-conference';
 import { focusFirstControl } from '../../../utils/composer-focus';
 import {
@@ -13,6 +13,7 @@ import type { EventEditorConferenceChoice } from '../event-form-model';
 import {
   CONFERENCE_STUBS,
   ComposerCallActions,
+  ComposerCallButton,
   ComposerCallIcon,
   ComposerCallText,
 } from './ComposerCallContent';
@@ -32,8 +33,6 @@ export interface ComposerConferenceProps {
 export function ComposerConference(props: ComposerConferenceProps) {
   const user = useOptionalUserContext();
   const preference = useCalendarConferencePreference(() => user?.userId());
-  const [expanded, setOpen] = createSignal(false);
-  const open = () => expanded() && !props.disabled;
   let summary: HTMLButtonElement | undefined;
   let choices: HTMLDivElement | undefined;
   const conference = createComposerConference({
@@ -48,6 +47,9 @@ export function ComposerConference(props: ComposerConferenceProps) {
       preference.remember(value);
     },
   });
+  const open = conference.opened;
+  const setOpen = (value: boolean) =>
+    value ? conference.open() : conference.close();
   const link = (value: EventEditorConferenceChoice) =>
     composerConferenceLink(value, props.original, props.existing?.url);
   const label = (value: EventEditorConferenceChoice) => {
@@ -158,7 +160,10 @@ export function ComposerConference(props: ComposerConferenceProps) {
         when={open()}
         fallback={
           <div class="relative isolate flex min-w-0 items-center gap-1 px-6 py-3 hover:bg-hover">
-            <button
+            <ComposerCallButton
+              hint={[label(props.value), detail(props.value)]
+                .filter(Boolean)
+                .join('\n')}
               ref={summary}
               type="button"
               class="flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
@@ -171,7 +176,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
               }}
             >
               {content(props.value, label(props.value))}
-            </button>
+            </ComposerCallButton>
             {actions(props.value)}
           </div>
         }
@@ -192,7 +197,15 @@ export function ComposerConference(props: ComposerConferenceProps) {
                   'hover:bg-hover': props.value !== choice.value,
                 }}
               >
-                <button
+                <ComposerCallButton
+                  hint={[
+                    choice.value === 'existing'
+                      ? label(choice.value)
+                      : choice.label,
+                    detail(choice.value),
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
                   type="button"
                   data-call-choice
                   class="flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
@@ -209,7 +222,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
                       ? label(choice.value)
                       : choice.label
                   )}
-                </button>
+                </ComposerCallButton>
                 {actions(choice.value)}
               </div>
             )}

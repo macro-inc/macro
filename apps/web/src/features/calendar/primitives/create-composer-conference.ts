@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
 import type { EventEditorConferenceChoice } from '../components/composer/event-form-model';
 
 interface ConferenceChoice {
@@ -44,6 +44,10 @@ export function createComposerConference(options: {
   const provider = createMemo(options.provider);
   const keepExisting = createMemo(options.canKeepExisting);
   const keepOrRemoveOnly = createMemo(options.keepOrRemoveOnly);
+  const disabled = createMemo(options.disabled);
+  // A new editable interval retires an open request from before a save or lock.
+  const editableScope = createMemo(() => (disabled() ? undefined : Symbol()));
+  const [requestedScope, setRequestedScope] = createSignal<symbol>();
   const choices = createMemo(() => {
     if (keepOrRemoveOnly() || options.keptOtherProvider?.())
       return [keepExisting() ? EXISTING : TEAMS, NONE];
@@ -58,6 +62,10 @@ export function createComposerConference(options: {
     return choices;
   });
   return {
+    opened: () =>
+      editableScope() !== undefined && requestedScope() === editableScope(),
+    open: () => setRequestedScope(editableScope()),
+    close: () => setRequestedScope(undefined),
     choices,
     selected: () =>
       choices().find((choice) => choice.value === options.value()) ??

@@ -9,8 +9,9 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import CameraIcon from '@icon/system/regular/video-camera.svg';
 import NoCameraIcon from '@icon/system/regular/video-camera-slash.svg';
 import zoomLogo from '@icon/zoom-color.svg?url';
+import { mergeRefs } from '@solid-primitives/refs';
 import { Button, CopyButton, Tooltip } from '@ui';
-import { Match, Show, Switch } from 'solid-js';
+import { type ComponentProps, Match, Show, Switch, splitProps } from 'solid-js';
 import {
   conferenceJoinUrl,
   keptConferenceName,
@@ -70,21 +71,10 @@ export function ComposerCallText(props: {
   placeholder?: boolean;
   empty?: boolean;
 }) {
-  let titleElement: HTMLSpanElement | undefined;
-  let detailElement: HTMLSpanElement | undefined;
   return (
-    <Tooltip
-      as="span"
-      class="min-w-0 flex-1 flex-col items-stretch text-left"
-      label={[props.title, props.detail].filter(Boolean).join('\n')}
-      measureTarget={() =>
-        titleElement && titleElement.scrollWidth > titleElement.clientWidth
-          ? titleElement
-          : detailElement
-      }
-    >
+    <span class="min-w-0 flex-1 text-left">
       <span
-        ref={titleElement}
+        data-call-text
         class="block truncate text-base leading-[22px]"
         classList={{ 'text-ink-subtle': props.empty, 'text-ink': !props.empty }}
       >
@@ -93,7 +83,7 @@ export function ComposerCallText(props: {
       <Show when={props.detail}>
         {(detail) => (
           <span
-            ref={detailElement}
+            data-call-text
             class="block truncate text-sm leading-5"
             classList={{
               'text-ink-subtle': props.placeholder,
@@ -104,7 +94,37 @@ export function ComposerCallText(props: {
           </span>
         )}
       </Show>
-    </Tooltip>
+    </span>
+  );
+}
+
+/** The real button owns hover and focus, including its extended row hit area. */
+export function ComposerCallButton(
+  props: ComponentProps<'button'> & { hint: string }
+) {
+  const [local, rest] = splitProps(props, ['hint', 'ref', 'children']);
+  let button: HTMLButtonElement | undefined;
+  return (
+    <Tooltip.Root
+      measureTarget={() =>
+        Array.from(
+          button?.querySelectorAll<HTMLElement>('[data-call-text]') ?? []
+        ).find((element) => element.scrollWidth > element.clientWidth)
+      }
+    >
+      <Tooltip.Trigger
+        as="button"
+        {...rest}
+        ref={mergeRefs((element: HTMLButtonElement) => {
+          button = element;
+        }, local.ref)}
+      >
+        {local.children}
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content>{local.hint}</Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }
 
