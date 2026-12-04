@@ -158,7 +158,7 @@ export default function DocxBlock(props: { share?: string }) {
             return (
               <Switch>
                 <Match when={state().t === 'not-word'}>
-                  <div class="relative min-h-0 flex-1">
+                  <div class="relative min-h-0 flex-1 touch:pt-(--mobile-content-inset-top)">
                     <Suspense>
                       <PdfDetail documentId={documentId} recordsOpen={false} />
                     </Suspense>
