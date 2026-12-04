@@ -164,10 +164,18 @@ pub async fn replace_project_contributions(
     let Some((team_id, level)) = target else {
         return Ok(());
     };
+    let paired_initiative_str =
+        crate::inheritance::initiative_id_for_project(transaction.as_mut(), project_id)
+            .await?
+            .map(|id| id.to_string());
     let rows: Vec<_> = get_nested_project_entities(transaction, project_id)
         .await?
         .into_iter()
         .filter(|entity| !(entity.entity_type == "project" && entity.entity_id == project_id_str))
+        .filter(|entity| {
+            !(entity.entity_type == "initiative"
+                && paired_initiative_str.as_deref() == Some(entity.entity_id.as_str()))
+        })
         .filter_map(|entity| {
             macro_uuid::string_to_uuid(&entity.entity_id)
                 .ok()

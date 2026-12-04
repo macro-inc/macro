@@ -113,17 +113,67 @@ pub async fn set(
     } else {
         super::delete_user_entity_access_rows(tx, id, kind, std::slice::from_ref(user)).await?;
     }
-    if kind != EntityType::Project {
+    if kind != EntityType::Project && kind != EntityType::Initiative {
         return Ok(());
     }
-    let descendants = super::get_nested_project_entities(tx, id).await?;
-    let project_id = id.to_string();
-    // Remove only grants inherited from this folder. Explicit and other ancestor paths survive.
+
+    // Keep an initiative and its 1:1 backing container in lockstep, then propagate
+    // inherited grants from the container onto its non-overridden descendants.
+    let (container_id, paired_initiative_id) = match kind {
+        EntityType::Project => (
+            Some(*id),
+            crate::inheritance::initiative_id_for_project(tx.as_mut(), id).await?,
+        ),
+        EntityType::Initiative => (
+            crate::inheritance::backing_project_id_for_initiative(tx.as_mut(), id).await?,
+            Some(*id),
+        ),
+        _ => (None, None),
+    };
+
+    // Mirror the direct user grant onto the paired entity when one exists.
+    let mirror_target = match kind {
+        EntityType::Project => {
+            paired_initiative_id.map(|init_id| (init_id, EntityType::Initiative))
+        }
+        EntityType::Initiative => container_id.map(|cid| (cid, EntityType::Project)),
+        _ => None,
+    };
+    if let Some((mirror_id, mirror_kind)) = mirror_target {
+        if let Some(level) = level {
+            sqlx::query!(r#"INSERT INTO entity_access(entity_id, entity_type, source_id, source_type, access_level)
+                VALUES ($1, $2, $3, 'user', $4)
+                ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL
+                DO UPDATE SET access_level = CASE WHEN $5 THEN GREATEST(entity_access.access_level, EXCLUDED.access_level) ELSE EXCLUDED.access_level END, updated_at = now()
+                WHERE entity_access.access_level <> 'owner'"#, mirror_id, mirror_kind.as_ref(), user.as_ref(), level as _, upgrade_only).execute(tx.as_mut()).await?;
+        } else {
+            super::delete_user_entity_access_rows(
+                tx,
+                &mirror_id,
+                mirror_kind,
+                std::slice::from_ref(user),
+            )
+            .await?;
+        }
+    }
+
+    let Some(container_id) = container_id else {
+        return Ok(());
+    };
+    let descendants = super::get_nested_project_entities(tx, &container_id).await?;
+    let project_id = container_id.to_string();
+    let paired_initiative_str = paired_initiative_id.map(|init_id| init_id.to_string());
+    // Remove only grants inherited from this container. Explicit and other ancestor paths survive.
     sqlx::query!("DELETE FROM entity_access WHERE source_type = 'user' AND source_id = $1 AND granted_from_project_id = $2", user.as_ref(), project_id).execute(tx.as_mut()).await?;
     if level.is_some() {
-        let effective = sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND entity_type = 'project' AND source_type = 'user' AND source_id = $2 AND granted_from_project_id IS NULL"#, id, user.as_ref()).fetch_one(tx.as_mut()).await?;
+        let effective = sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND entity_type = 'project' AND source_type = 'user' AND source_id = $2 AND granted_from_project_id IS NULL"#, container_id, user.as_ref()).fetch_one(tx.as_mut()).await?;
         for child in descendants {
             if child.entity_id == project_id && child.entity_type == "project" {
+                continue;
+            }
+            if child.entity_type == "initiative"
+                && paired_initiative_str.as_deref() == Some(child.entity_id.as_str())
+            {
                 continue;
             }
             // Legacy documents inherit through their project at read time.

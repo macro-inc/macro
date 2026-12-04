@@ -3,8 +3,11 @@
 use model_entity::EntityType;
 
 use crate::domain::{
-    models::EntityAccessManagementError,
-    ports::{EntityAccessManagementRepository, EntityAccessManagementService},
+    models::{AccessInheritanceState, EntityAccessManagementError},
+    ports::{
+        AccessInheritanceRepository, AccessInheritanceService, EntityAccessManagementRepository,
+        EntityAccessManagementService,
+    },
 };
 
 /// Implementation of the [`EntityAccessManagementService`]
@@ -82,6 +85,58 @@ impl<R: EntityAccessManagementRepository> EntityAccessManagementService
 
         self.repo
             .move_project(project_id, old_project_id, new_project_id)
+            .await
+            .map_err(|e| EntityAccessManagementError::DatabaseError(e.into()))
+    }
+}
+
+fn supports_inheritance(entity_type: EntityType) -> bool {
+    matches!(
+        entity_type,
+        EntityType::Document
+            | EntityType::Project
+            | EntityType::Database
+            | EntityType::Form
+            | EntityType::Chat
+            | EntityType::EmailThread
+            | EntityType::Initiative
+    )
+}
+
+impl<R: AccessInheritanceRepository> AccessInheritanceService
+    for EntityAccessManagementServiceImpl<R>
+{
+    #[tracing::instrument(skip(self), err)]
+    async fn get_access_inheritance(
+        &self,
+        entity_id: &uuid::Uuid,
+        entity_type: EntityType,
+    ) -> Result<AccessInheritanceState, EntityAccessManagementError> {
+        if !supports_inheritance(entity_type) {
+            return Err(EntityAccessManagementError::UnsupportedEntityType(
+                entity_type,
+            ));
+        }
+        self.repo
+            .get_access_inheritance(entity_id, entity_type)
+            .await
+            .map_err(|e| EntityAccessManagementError::DatabaseError(e.into()))
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn set_access_inheritance(
+        &self,
+        entity_id: &uuid::Uuid,
+        entity_type: EntityType,
+        inherit_parent_access: bool,
+    ) -> Result<AccessInheritanceState, EntityAccessManagementError> {
+        if !supports_inheritance(entity_type) {
+            return Err(EntityAccessManagementError::UnsupportedEntityType(
+                entity_type,
+            ));
+        }
+        self.repo
+            .set_access_inheritance(entity_id, entity_type, inherit_parent_access)
             .await
             .map_err(|e| EntityAccessManagementError::DatabaseError(e.into()))
     }
