@@ -54,6 +54,7 @@
     "graphql_cache_sync_start",
     "graphql_cache_sync_stop",
     "graphql_cache_teardown",
+    "graphql_cache_teardown_client",
     "graphql_cache_transition_authority",
     "graphql_cache_watch",
     "graphql_cache_write",

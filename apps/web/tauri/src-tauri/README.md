@@ -110,7 +110,12 @@ directory (`/data/data/<package>/bundle-updates`), not its cache directory;
 the manifest's backup rules already exclude app data from backups. On both, the
 updater deliberately ignores legacy cache contents: the first launch uses
 embedded assets and checks for a fresh download. Desktop platforms retain their
-existing cache location. A storage change requires a native app release.
+existing cache location. Persisted `bundle_root` and `pending_bundle_root`
+markers store directory names relative to the update directory (and relocate
+legacy absolute paths on read) so iOS container UUID moves during App Store or
+TestFlight updates do not reject a valid bundle; iOS backup-exclusion errors
+log a warning instead of failing bundle operations. A storage change requires
+a native app release.
 
 Each extraction also writes a completion record beside the bundle directory
 (`<n>.complete`) that lists every extracted file and its size, except the
@@ -282,8 +287,14 @@ Termination reporting is available on iOS and macOS, including Chromium macOS.
 Other platforms mark it unavailable and omit termination counts/timestamps even
 when the native snapshot includes an unused zero-valued counter.
 
-The Apple termination callback preserves Tauri's default reload behavior and adds
-the native evidence before reloading. It does not establish why the web content
+The Apple termination callback records the native evidence and tears down dead
+GraphQL cache operations before reloading. Desktop macOS and foreground iOS
+reload immediately; on mobile while suspended (`WindowEvent::Suspended`),
+`WebContentRecovery` defers the reload until `WindowEvent::Resumed` (skipping
+the racing resume OTA reload on that turn) or `WindowEvent::Focused(true)` (when
+returning from a temporary iOS interruption like a system alert or Control
+Center without a `Resumed` event) so background terminations do not spin up
+hidden reload loops and foreground recovery never stays stuck. It does not establish why the web content
 process terminated (for example, memory pressure versus a crash); on Chromium
 macOS a renderer crash also leaves a [native crash report](#native-crash-reports)
 with the same timestamp. Native counters

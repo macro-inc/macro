@@ -205,8 +205,11 @@ impl EngineHandle {
     }
 }
 
-/// Registers an operation whose read was abandoned against every change.
+/// Registers an operation whose read was abandoned against every change,
+/// unless its client has already been torn down.
 fn register_broadly(state: &mut EngineState, op_id: &str) {
-    let op = state.ops.intern(op_id);
+    let Some(op) = state.ops.intern_active(op_id) else {
+        return;
+    };
     state.engine.register_operation_broadly(op);
 }

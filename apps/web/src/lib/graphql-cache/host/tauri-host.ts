@@ -153,6 +153,7 @@ const SYNC_LANES_COMMAND = 'graphql_cache_sync_lanes';
 
 const INIT_COMMAND = 'graphql_cache_init_with_schema';
 const ABANDON_COMMAND = 'graphql_cache_abandon';
+const TEARDOWN_CLIENT_COMMAND = 'graphql_cache_teardown_client';
 
 // The only commands a caller stops waiting for: a read falls back to the
 // network, and a hung init would block every request. Tauri cannot cancel a
@@ -601,6 +602,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   }
   const unlistenHydration = listenForHydration();
 
+  let nativeInitMaybeRegistered = false;
   async function initialize(): Promise<void> {
     // Authority notifications fence replies already in flight. Without the
     // listener this host cannot safely publish cached content.
@@ -620,9 +622,18 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           scope: options.scope,
           hotCapacity: options.hotCapacity,
           schemaSdl,
+          clientId,
         }
       );
+      nativeInitMaybeRegistered = true;
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === `graphql cache ipc timeout: ${INIT_COMMAND}`
+      ) {
+        // Native init cannot be cancelled and may still register `clientId`.
+        nativeInitMaybeRegistered = true;
+      }
       if (isMissingCommand(error, INIT_COMMAND)) {
         throw new NativeCacheUpgradeRequiredError(CACHE_NEEDS_UPDATE);
       }
@@ -637,6 +648,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       await currentAuthority();
     } catch (error) {
       if (isMissingCommand(error, 'graphql_cache_current_authority')) {
+        // Older native binary also predates `graphql_cache_teardown_client`.
+        nativeInitMaybeRegistered = false;
         throw new NativeCacheUpgradeRequiredError(CACHE_NEEDS_UPDATE);
       }
       throw error;
@@ -645,6 +658,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   const ready = initialize();
   let opened = false;
   let disposed = false;
+  let readySettled = false;
+  let clientTornDown = false;
   let stop = () => {};
   const stopped = new Promise<void>((resolve) => {
     stop = resolve;
@@ -653,22 +668,53 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   const settled = Promise.race([
     ready.then(
       () => {
+        readySettled = true;
         opened = !disposed;
       },
-      () => undefined
+      () => {
+        readySettled = true;
+      }
     ),
     stopped,
   ]);
+  function sendClientTeardown() {
+    // Best effort: older native binaries lack this command and reject it.
+    fireAndForget(
+      invoke<void>(TEARDOWN_CLIENT_COMMAND, { clientId }).catch(
+        () => undefined
+      ),
+      'graphql-cache-host'
+    );
+  }
+  function maybeSendClientTeardown() {
+    if (nativeInitMaybeRegistered) sendClientTeardown();
+  }
+  function teardownClient() {
+    if (clientTornDown) return;
+    clientTornDown = true;
+    if (readySettled) {
+      maybeSendClientTeardown();
+      return;
+    }
+    fireAndForget(
+      ready.then(maybeSendClientTeardown, maybeSendClientTeardown),
+      'graphql-cache-host'
+    );
+  }
+  const onPageHide = (event: PageTransitionEvent) => {
+    // Do not retire this host when the page is frozen into bfcache and may return.
+    if (event.persisted) return;
+    teardownClient();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', onPageHide);
+  }
   fireAndForget(
-    (async () => {
-      try {
-        await ready;
-      } catch (error) {
-        options.onInitializationError?.(
-          error instanceof Error ? error : new Error(String(error))
-        );
-      }
-    })(),
+    ready.catch((error: unknown) => {
+      options.onInitializationError?.(
+        error instanceof Error ? error : new Error(String(error))
+      );
+    }),
     'graphql-cache-host'
   );
 
@@ -882,6 +928,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
     async readQuery(args: CacheReadArgs): Promise<ReadResult> {
       await ready;
+      if (clientTornDown) return { kind: 'miss' };
       const wireArgs = {
         opId: args.opKey === undefined ? undefined : opId(args.opKey),
         query: args.query,
@@ -906,7 +953,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
     async watchQuery(args) {
       await ready;
-      if (watchUnavailable) return { kind: 'unsupported' };
+      if (clientTornDown || watchUnavailable) return { kind: 'unsupported' };
       try {
         return await request(WATCH_COMMAND, {
           opId: opId(args.opKey),
@@ -1034,9 +1081,14 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       await ready;
       return await context.run(() =>
         request<WriteResult>('graphql_cache_write', {
-          originOpId: args.opKey === undefined ? undefined : opId(args.opKey),
+          originOpId:
+            clientTornDown || args.opKey === undefined
+              ? undefined
+              : opId(args.opKey),
           registration:
-            args.registerDependencies && args.opKey !== undefined
+            !clientTornDown &&
+            args.registerDependencies &&
+            args.opKey !== undefined
               ? {
                   opId: opId(args.opKey),
                   entityResolvers: args.entityResolvers,
@@ -1404,6 +1456,10 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     dispose() {
       disposed = true;
       stop();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onPageHide);
+      }
+      teardownClient();
       clearTimeout(affectedTimer);
       pendingAffected.clear();
       pendingReads.clear();

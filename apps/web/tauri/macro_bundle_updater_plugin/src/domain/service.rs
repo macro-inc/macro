@@ -5,6 +5,7 @@ use crate::domain::{
         AppInfo, BundleAction, BundleManifest, BundleRoot, ClearRequiredStatus, CompletedStatus,
         NativeUpdateRequiredStatus, ProgressPercentage, Target, UnzipRequest, UnzipStatus,
         UpdateDownloadingStatus, UpdateError, UpdateFoundStatus, UpdateGranted, UpdateStatus,
+        format_persisted_bundle_path, resolve_persisted_bundle_path,
     },
     ports::{AutoUpdateService, FsRepo, SystemQuery, TaskSpawner, UpdateRepo},
     startup::{BundleRejection, BundleStartup, StartupSelection},
@@ -423,11 +424,32 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
         let Ok(contents) = self.fs_repo.read_to_string(&marker).await else {
             return;
         };
-        let pending_dir = PathBuf::from(contents.trim());
-        let pending_bundle_build =
-            BundleManifest::read(&pending_dir.join("bundle-manifest.json"), &self.fs_repo)
+        let Some((primary_dir, relocated_fallback)) =
+            resolve_persisted_bundle_path(&update_dir, &contents)
+        else {
+            if let Err(e) = clear_pending_bundle(&self.fs_repo, &update_dir).await {
+                tracing::warn!(error=?e, "[bundle-update] failed to forget an invalid pending bundle");
+            }
+            return;
+        };
+        let (pending_dir, pending_bundle_build) =
+            match BundleManifest::read(&primary_dir.join("bundle-manifest.json"), &self.fs_repo)
                 .await
-                .map(|manifest| manifest.bundle_build);
+            {
+                Some(manifest) => (primary_dir, Some(manifest.bundle_build)),
+                None => match relocated_fallback {
+                    Some(relocated_dir) => {
+                        let build = BundleManifest::read(
+                            &relocated_dir.join("bundle-manifest.json"),
+                            &self.fs_repo,
+                        )
+                        .await
+                        .map(|manifest| manifest.bundle_build);
+                        (relocated_dir, build)
+                    }
+                    None => (primary_dir, None),
+                },
+            };
         if pending_bundle_build.is_some() && pending_bundle_build == offered_bundle_build {
             return;
         }
@@ -628,11 +650,9 @@ async fn persist_pending_bundle(
     cache_dir: &Path,
     bundle_dir: &Path,
 ) -> Result<(), std::io::Error> {
-    fs.write(
-        &cache_dir.join(PENDING_BUNDLE_ROOT_FILE),
-        bundle_dir.to_string_lossy().as_bytes(),
-    )
-    .await
+    let stored = format_persisted_bundle_path(cache_dir, bundle_dir);
+    fs.write(&cache_dir.join(PENDING_BUNDLE_ROOT_FILE), stored.as_bytes())
+        .await
 }
 
 async fn clear_pending_bundle(fs: &impl FsRepo, cache_dir: &Path) -> Result<(), std::io::Error> {
@@ -989,9 +1009,33 @@ impl<Fs: FsRepo> Service<Fs> {
                 .await;
         };
 
-        let bundle_dir = PathBuf::from(contents.trim());
-        self.restore_completed_bundle_dir(cache_dir, native_build, bundle_dir)
+        let Some((bundle_dir, relocated_fallback)) =
+            resolve_persisted_bundle_path(cache_dir, &contents)
+        else {
+            let _ = self.clear_pending_bundle(cache_dir).await;
+            return false;
+        };
+        if self
+            .restore_completed_bundle_dir(
+                cache_dir,
+                native_build,
+                bundle_dir,
+                relocated_fallback.is_none(),
+            )
             .await
+        {
+            return true;
+        }
+        if let Some(relocated) = relocated_fallback {
+            if self
+                .restore_completed_bundle_dir(cache_dir, native_build, relocated.clone(), true)
+                .await
+            {
+                let _ = persist_pending_bundle(&self.fs_repo, cache_dir, &relocated).await;
+                return true;
+            }
+        }
+        false
     }
 
     async fn restore_latest_completed_download(
@@ -1031,7 +1075,7 @@ impl<Fs: FsRepo> Service<Fs> {
             return false;
         };
 
-        self.restore_completed_bundle_dir(cache_dir, native_build, bundle_dir)
+        self.restore_completed_bundle_dir(cache_dir, native_build, bundle_dir, true)
             .await
     }
 
@@ -1040,9 +1084,12 @@ impl<Fs: FsRepo> Service<Fs> {
         cache_dir: &Path,
         native_build: u64,
         bundle_dir: PathBuf,
+        clear_on_failure: bool,
     ) -> bool {
         let Some(download) = self.usable_download(&bundle_dir, native_build).await else {
-            let _ = self.clear_pending_bundle(cache_dir).await;
+            if clear_on_failure {
+                let _ = self.clear_pending_bundle(cache_dir).await;
+            }
             return false;
         };
         self.restore_completed(download)
@@ -1059,8 +1106,17 @@ impl<Fs: FsRepo> Service<Fs> {
             .read_to_string(&cache_dir.join(PENDING_BUNDLE_ROOT_FILE))
             .await
             .ok()?;
-        self.usable_download(Path::new(marker.trim()), native_build)
-            .await
+        let (bundle_dir, relocated_fallback) = resolve_persisted_bundle_path(cache_dir, &marker)?;
+        if let Some(download) = self.usable_download(&bundle_dir, native_build).await {
+            return Some(download);
+        }
+        if let Some(relocated) = relocated_fallback {
+            if let Some(download) = self.usable_download(&relocated, native_build).await {
+                let _ = persist_pending_bundle(&self.fs_repo, cache_dir, &relocated).await;
+                return Some(download);
+            }
+        }
+        None
     }
 
     /// The completed download in `bundle_dir`, when it is fully extracted, at
@@ -2208,7 +2264,7 @@ mod tests {
             fs.read_to_string(&cache_dir.join(PENDING_BUNDLE_ROOT_FILE))
                 .await
                 .unwrap(),
-            bundle_dir.to_string_lossy()
+            "0"
         );
     }
 

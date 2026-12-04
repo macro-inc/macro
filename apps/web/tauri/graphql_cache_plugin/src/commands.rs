@@ -69,6 +69,7 @@ fn engine_handle(state: &State<'_, CacheState>) -> Result<EngineHandle, String> 
         .cache
         .lock()
         .map_err(|_| "graphql cache state poisoned".to_string())?
+        .initialized
         .as_ref()
         .map(|cache| cache.handle.clone())
         .ok_or_else(|| "graphql cache not initialized (call graphql_cache_init first)".to_string())
@@ -99,6 +100,7 @@ pub async fn graphql_cache_abandon(
         .cache
         .lock()
         .map_err(|_| "graphql cache state poisoned".to_string())?
+        .initialized
         .as_ref()
         .ok_or_else(|| "graphql cache not initialized (call graphql_cache_init first)".to_string())?
         .handle
@@ -112,17 +114,28 @@ pub async fn graphql_cache_abandon(
 #[tauri::command]
 pub async fn graphql_cache_init<R: Runtime>(
     app: AppHandle<R>,
+    webview: tauri::Webview<R>,
     state: State<'_, CacheState>,
     scope: String,
     hot_capacity: Option<u32>,
+    client_id: Option<String>,
 ) -> Result<(), String> {
     // A pre-runtime-schema bundle may return after an OTA rollback. The
     // schema the cache stores keeps the definitions its records and queued
     // work need instead of reverting to only the metadata in the binary.
     let schema_sdl = cache_core::meta::BUNDLED_SCHEMA_SDL.to_owned();
-    graphql_cache_init_with_schema(app, state, scope, hot_capacity, schema_sdl, None)
-        .await
-        .map(drop)
+    graphql_cache_init_with_schema(
+        app,
+        webview,
+        state,
+        scope,
+        hot_capacity,
+        schema_sdl,
+        client_id,
+        None,
+    )
+    .await
+    .map(drop)
 }
 
 /// Parses bundle SDL while retaining native cache execution and native Turso storage.
@@ -139,10 +152,12 @@ pub async fn graphql_cache_init<R: Runtime>(
 #[tauri::command]
 pub async fn graphql_cache_init_with_schema<R: Runtime>(
     app: AppHandle<R>,
+    webview: tauri::Webview<R>,
     state: State<'_, CacheState>,
     scope: String,
     hot_capacity: Option<u32>,
     schema_sdl: String,
+    client_id: Option<String>,
     traceparent: Option<String>,
 ) -> Result<Option<SchemaInit>, String> {
     let incoming = Schema::from_sdl(&schema_sdl).map_err(|e| e.to_string())?;
@@ -151,12 +166,13 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("graphql-cache");
+    let webview_label = webview.label().to_owned();
     let (handle, report) = {
         let mut guard = state
             .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?;
-        if let Some(existing) = guard.as_ref() {
+        if let Some(existing) = guard.initialized.as_ref() {
             if existing.scope != scope {
                 return Err("graphql cache scope mismatch".into());
             }
@@ -173,14 +189,50 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
                         authority,
                     );
                 });
-            *guard = Some(InitializedCache {
+            guard.initialized = Some(InitializedCache {
                 scope,
                 handle: handle.clone(),
+                webview_clients: std::collections::HashMap::new(),
+                any_untracked_client: false,
             });
             (handle, Some(report))
         }
     };
     handle.install_schema(&incoming).await?;
+    // Register the webview's client only after schema installation succeeds,
+    // and skip if `graphql_cache_teardown_client` already retired this client
+    // (including on a cold start before `InitializedCache` was published).
+    let retired_client = {
+        let mut guard = state
+            .cache
+            .lock()
+            .map_err(|_| "graphql cache state poisoned".to_string())?;
+        let retired = client_id
+            .as_deref()
+            .is_some_and(|id| guard.is_client_retired(id));
+        if let Some(cache) = guard.initialized.as_mut() {
+            if let Some(client_id) = client_id {
+                if retired {
+                    Some(client_id)
+                } else {
+                    cache
+                        .webview_clients
+                        .entry(webview_label)
+                        .or_default()
+                        .insert(client_id);
+                    None
+                }
+            } else {
+                cache.any_untracked_client = true;
+                None
+            }
+        } else {
+            None
+        }
+    };
+    if let Some(client_id) = retired_client {
+        let _ = handle.teardown_client(&client_id).await;
+    }
     Ok(report)
 }
 
@@ -1391,6 +1443,37 @@ pub async fn graphql_cache_teardown(
     op_id: String,
 ) -> Result<(), String> {
     engine_handle(&state)?.teardown(op_id).await
+}
+
+/// Unregisters every operation owned by a departing document's `client_id`.
+///
+/// No-op returning `0` when the cache has not been initialized yet so
+/// best-effort pagehide/dispose cleanup never fails noisily.
+#[tauri::command]
+pub async fn graphql_cache_teardown_client(
+    state: State<'_, CacheState>,
+    client_id: String,
+) -> Result<usize, String> {
+    let handle = {
+        let mut guard = state
+            .cache
+            .lock()
+            .map_err(|_| "graphql cache state poisoned".to_string())?;
+        // Record retirement even before `InitializedCache` exists so a cold-start
+        // init that completes after teardown cannot register this disposed client.
+        guard.mark_client_retired(&client_id);
+        let Some(cache) = guard.initialized.as_mut() else {
+            return Ok(0);
+        };
+        for clients in cache.webview_clients.values_mut() {
+            clients.remove(&client_id);
+        }
+        cache
+            .webview_clients
+            .retain(|_, clients| !clients.is_empty());
+        cache.handle.clone()
+    };
+    Ok(handle.teardown_client(&client_id).await)
 }
 
 /// Wipes all cached state (logout). Stops a streamed sync run first: its saved

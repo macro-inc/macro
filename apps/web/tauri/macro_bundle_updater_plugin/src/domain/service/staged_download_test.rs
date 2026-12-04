@@ -171,7 +171,7 @@ async fn forgetting_a_pending_download_keeps_the_saved_bundle_it_names() {
 async fn reused_download_is_marked_pending_for_the_next_launch() {
     let fs = FakeFs::default();
     let cache_dir = cache_dir();
-    let cached = seed_bundle(&fs, &cache_dir, "2", 30, 0);
+    let _cached = seed_bundle(&fs, &cache_dir, "2", 30, 0);
     let mut update = bundle_update();
     update.bundle_build = 30;
     let mut worker = worker_with_fs_and_native_build(
@@ -190,7 +190,7 @@ async fn reused_download_is_marked_pending_for_the_next_launch() {
         fs.read_to_string(&cache_dir.join(PENDING_BUNDLE_ROOT_FILE))
             .await
             .unwrap(),
-        cached.to_string_lossy()
+        "2"
     );
 }
 
@@ -216,4 +216,53 @@ async fn check_keeps_a_pending_download_the_server_still_offers() {
 
     assert!(matches!(status, UpdateStatus::Completed(_)));
     assert!(fs.file_exists(cache_dir.join(PENDING_BUNDLE_ROOT_FILE)));
+}
+
+#[tokio::test]
+async fn check_forgets_relocated_legacy_pending_download_the_server_no_longer_offers() {
+    let fs = FakeFs::default();
+    let new_container = std::path::PathBuf::from(
+        "/var/mobile/Containers/Data/Application/NEW-UUID/Library/Application Support/com.macro.app.prod/bundle-updates",
+    );
+    let old_pending = "/var/mobile/Containers/Data/Application/OLD-UUID/Library/Application Support/com.macro.app.prod/bundle-updates/2";
+    let staged = seed_bundle(&fs, &new_container, "2", 30, 0);
+    fs.write_file(new_container.join(PENDING_BUNDLE_ROOT_FILE), old_pending);
+    let mut worker = worker_with_fs_and_native_build(fs.clone(), None, new_container.clone(), 0);
+
+    let status = worker
+        .next_status(UpdateStatus::CheckingForDownload(app_info(0)))
+        .await
+        .unwrap();
+
+    assert!(matches!(status, UpdateStatus::NoUpdateNeeded));
+    assert!(!fs.file_exists(new_container.join(PENDING_BUNDLE_ROOT_FILE)));
+    assert!(!fs.dir_exists(&staged));
+}
+
+#[tokio::test]
+async fn check_keeps_relocated_legacy_pending_download_the_server_still_offers() {
+    let fs = FakeFs::default();
+    let new_container = std::path::PathBuf::from(
+        "/var/mobile/Containers/Data/Application/NEW-UUID/Library/Application Support/com.macro.app.prod/bundle-updates",
+    );
+    let old_pending = "/var/mobile/Containers/Data/Application/OLD-UUID/Library/Application Support/com.macro.app.prod/bundle-updates/2";
+    let staged = seed_bundle(&fs, &new_container, "2", 30, 0);
+    fs.write_file(new_container.join(PENDING_BUNDLE_ROOT_FILE), old_pending);
+    let mut update = bundle_update();
+    update.bundle_build = 30;
+    let mut worker = worker_with_fs_and_native_build(
+        fs.clone(),
+        Some(BundleAction::Update(update)),
+        new_container.clone(),
+        0,
+    );
+
+    let status = worker
+        .next_status(UpdateStatus::CheckingForDownload(app_info(0)))
+        .await
+        .unwrap();
+
+    assert!(matches!(status, UpdateStatus::Completed(_)));
+    assert!(fs.file_exists(new_container.join(PENDING_BUNDLE_ROOT_FILE)));
+    assert!(fs.dir_exists(&staged));
 }

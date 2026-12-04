@@ -354,30 +354,104 @@ impl TryFrom<ClaimedMutation> for ClaimedMutationWire {
     }
 }
 
+/// Bound on remembered torn-down client prefixes so retired-client tracking
+/// stays O(1) even in long-lived native sessions with many reloads.
+const MAX_RETIRED_CLIENTS: usize = 64;
+
 /// Interns host-side string operation ids to engine `u64` ids.
 #[derive(Default)]
 struct OpInterner {
     by_name: HashMap<String, OpId>,
     by_id: HashMap<OpId, String>,
+    retired_clients: std::collections::VecDeque<String>,
     next: OpId,
+    /// Shared monotonic high-water mark of assigned `OpId`s so legacy
+    /// untracked teardown can snapshot the boundary synchronously without
+    /// acquiring the engine lock.
+    watermark: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl OpInterner {
-    fn intern(&mut self, name: &str) -> OpId {
+    fn with_watermark(watermark: Arc<std::sync::atomic::AtomicU64>) -> Self {
+        Self {
+            watermark,
+            ..Self::default()
+        }
+    }
+
+    fn is_retired(&self, op_name: &str) -> bool {
+        let Some((client_id, _)) = op_name.split_once(':') else {
+            return false;
+        };
+        self.retired_clients.iter().any(|id| id == client_id)
+    }
+
+    /// Interns `name` unless its client prefix was already torn down.
+    fn intern_active(&mut self, name: &str) -> Option<OpId> {
+        if self.is_retired(name) {
+            return None;
+        }
         if let Some(id) = self.by_name.get(name) {
-            return *id;
+            return Some(*id);
         }
         self.next += 1;
         let id = self.next;
+        self.watermark
+            .store(id, std::sync::atomic::Ordering::Release);
         self.by_name.insert(name.to_string(), id);
         self.by_id.insert(id, name.to_string());
-        id
+        Some(id)
+    }
+
+    fn has_active(&self, name: &str, id: OpId) -> bool {
+        self.by_name.get(name).copied() == Some(id)
     }
 
     fn remove(&mut self, name: &str) -> Option<OpId> {
         let id = self.by_name.remove(name)?;
         self.by_id.remove(&id);
         Some(id)
+    }
+
+    fn remove_client(&mut self, client_id: &str) -> Vec<OpId> {
+        if !self.retired_clients.iter().any(|id| id == client_id) {
+            if self.retired_clients.len() >= MAX_RETIRED_CLIENTS {
+                self.retired_clients.pop_front();
+            }
+            self.retired_clients.push_back(client_id.to_owned());
+        }
+        let prefix = format!("{client_id}:");
+        let matched: Vec<(String, OpId)> = self
+            .by_name
+            .iter()
+            .filter(|(name, _)| name.starts_with(&prefix))
+            .map(|(name, id)| (name.clone(), *id))
+            .collect();
+        let mut removed = Vec::with_capacity(matched.len());
+        for (name, id) in matched {
+            self.by_name.remove(&name);
+            self.by_id.remove(&id);
+            removed.push(id);
+        }
+        removed
+    }
+
+    /// Removes every operation assigned on or before `max_id`, leaving newer
+    /// operations registered by a replacement document intact.
+    fn remove_up_to(&mut self, max_id: OpId) -> Vec<OpId> {
+        let matched: Vec<(String, OpId)> = self
+            .by_id
+            .iter()
+            .filter(|(id, _)| **id <= max_id)
+            .map(|(id, name)| (name.clone(), *id))
+            .collect();
+        let mut removed = Vec::with_capacity(matched.len());
+        for (name, id) in matched {
+            self.by_name.remove(&name);
+            self.by_id.remove(&id);
+            removed.push(id);
+        }
+        removed
     }
 
     fn names(&self, ids: impl IntoIterator<Item = OpId>) -> Vec<String> {
@@ -442,6 +516,8 @@ pub struct EngineHandle {
     abandon: Option<Arc<abandon::Registration>>,
     // Commits that background writes check against, shared by cloned handles.
     commits: Arc<commits::Commits>,
+    // High-water mark of assigned `OpId`s for race-free legacy webview teardown.
+    op_watermark: Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[cfg(test)]
@@ -553,6 +629,16 @@ fn wire_write_result(ops: &OpInterner, result: WriteResult) -> WriteResultWire {
     }
 }
 
+/// Default hot-tier record cap when the frontend omits `hot_capacity`.
+///
+/// Desktop retains `cache_core::engine::DEFAULT_HOT_CAPACITY` (10,000 records).
+/// Mobile matches `BROWSER_HOT_CAPACITY` (2,500 records) so decoded hot records
+/// stay bounded under iOS Jetsam limits while misses read from Turso.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+const DEFAULT_NATIVE_HOT_CAPACITY: usize = 2_500;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+const DEFAULT_NATIVE_HOT_CAPACITY: usize = cache_core::engine::DEFAULT_HOT_CAPACITY;
+
 /// How long shutdown waits for an idle checkpoint that is copying.
 const SHUTDOWN_IDLE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -583,13 +669,14 @@ impl EngineHandle {
             storage,
             hot_capacity
                 .filter(|c| *c > 0)
-                .map_or(cache_core::engine::DEFAULT_HOT_CAPACITY, |c| c as usize),
+                .map_or(DEFAULT_NATIVE_HOT_CAPACITY, |c| c as usize),
             schema,
         )
         .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners);
+        let op_watermark = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let inner = Arc::new(EngineAccess::new(EngineState {
             engine,
-            ops: OpInterner::default(),
+            ops: OpInterner::with_watermark(Arc::clone(&op_watermark)),
             selections: RecordSelectionCache::default(),
             commits: commits::CommitLog::default(),
         }));
@@ -600,6 +687,7 @@ impl EngineHandle {
             abandons: Arc::default(),
             abandon: None,
             commits: Arc::default(),
+            op_watermark,
             mail_generation: soup_filter_cache_adapter::mail::new_generation(),
             inner,
         }
@@ -677,7 +765,7 @@ impl EngineHandle {
     ) -> Result<ReadResultWire, String> {
         let mut state = self.ready_op_read(op_id.as_deref()).await?;
         let EngineState { engine, ops, .. } = &mut *state;
-        let op = op_id.map(|name| ops.intern(&name));
+        let op = op_id.and_then(|name| ops.intern_active(&name));
         engine
             .read_query_with_entity_resolvers(
                 op,
@@ -711,7 +799,11 @@ impl EngineHandle {
             .map_err(|error| error.to_string())?;
         let mut state = self.ready_op_read(Some(&op_id)).await?;
         let EngineState { engine, ops, .. } = &mut *state;
-        let op = ops.intern(&op_id);
+        let Some(op) = ops.intern_active(&op_id) else {
+            return Ok(cache_core::engine::watch_query::QueryUpdate::Miss {
+                revision: engine.current_revision().to_string(),
+            });
+        };
         engine
             .watch_query(
                 op,
@@ -866,10 +958,10 @@ impl EngineHandle {
             commits,
             ..
         } = &mut *state;
-        let origin = origin_op_id.map(|name| ops.intern(&name));
-        let registration = registration.map(|registration| {
-            let op_id = ops.intern(&registration.op_id);
-            (op_id, registration.entity_resolvers)
+        let origin = origin_op_id.and_then(|name| ops.intern_active(&name));
+        let registration = registration.and_then(|registration| {
+            let op_id = ops.intern_active(&registration.op_id)?;
+            Some((op_id, registration.entity_resolvers))
         });
         let input = NetworkWrite {
             query: &query,
@@ -1013,11 +1105,9 @@ impl EngineHandle {
             let registered = registration
                 .as_ref()
                 .filter(|registration| !arrival.torn_down(&state.commits, &registration.op_id))
-                .map(|registration| {
-                    (
-                        state.ops.intern(&registration.op_id),
-                        &registration.entity_resolvers,
-                    )
+                .and_then(|registration| {
+                    let op_id = state.ops.intern_active(&registration.op_id)?;
+                    Some((op_id, &registration.entity_resolvers))
                 });
             let normalized = state
                 .engine
@@ -1090,9 +1180,11 @@ impl EngineHandle {
         // A teardown that ran between its steps: write without registering
         // the operation again.
         let (normalized, registered) = match registered {
-            Some(_)
+            Some((op_id, _))
                 if registration.as_ref().is_some_and(|registration| {
                     arrival.torn_down(commits, &registration.op_id)
+                        || ops.is_retired(&registration.op_id)
+                        || !ops.has_active(&registration.op_id, op_id)
                 }) =>
             {
                 (engine.normalize_network(None, input).ok(), None)
@@ -1101,7 +1193,7 @@ impl EngineHandle {
         };
         let origin = origin_op_id
             .filter(|name| !arrival.torn_down(commits, name))
-            .map(|name| ops.intern(&name));
+            .and_then(|name| ops.intern_active(&name));
         let result = match normalized {
             Some(normalized) => {
                 engine
@@ -1405,7 +1497,7 @@ impl EngineHandle {
         let mut state = self.inner.write().await;
         self.resume_retirement(&mut state).await?;
         let EngineState { engine, ops, .. } = &mut *state;
-        let origin = origin_op_id.map(|name| ops.intern(&name));
+        let origin = origin_op_id.and_then(|name| ops.intern_active(&name));
         let client_metadata = soup_filter_cache_adapter::permissions::legacy_draft_metadata(
             client_metadata,
             &data,
@@ -1797,6 +1889,57 @@ impl EngineHandle {
         }
         self.commits.tear_down(commits, &op_id);
         Ok(())
+    }
+
+    /// Unregisters every operation belonging to `client_id` (prefix `"{client_id}:"`).
+    ///
+    /// Called when a webview document unloads or its WebContent process is
+    /// terminated so dead documents stop accumulating dependency state and
+    /// receiving `ops-affected` broadcasts.
+    pub async fn teardown_client(&self, client_id: &str) -> usize {
+        let mut state = self.inner.lock().await;
+        let EngineState { engine, ops, .. } = &mut *state;
+        let ids = ops.remove_client(client_id);
+        let count = ids.len();
+        for id in ids {
+            engine.teardown_operation(id);
+        }
+        count
+    }
+
+    /// Returns the highest operation id assigned so far without acquiring the
+    /// engine lock.
+    pub(crate) fn op_watermark(&self) -> OpId {
+        self.op_watermark.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Unregisters every active operation assigned on or before `max_op_id`.
+    ///
+    /// Used as a single-webview mobile fallback when a terminated WebContent
+    /// document belonged to an older OTA bundle that did not send its `clientId`.
+    /// Bounding teardown to a watermark snapshotted before reloading prevents
+    /// wiping live subscriptions registered by the replacement document.
+    pub async fn teardown_ops_through(&self, max_op_id: OpId) -> usize {
+        if max_op_id == 0 {
+            return 0;
+        }
+        let mut state = self.inner.lock().await;
+        let EngineState { engine, ops, .. } = &mut *state;
+        let ids = ops.remove_up_to(max_op_id);
+        let count = ids.len();
+        for id in ids {
+            engine.teardown_operation(id);
+        }
+        count
+    }
+
+    /// Evicts re-materializable in-memory caches under OS memory pressure
+    /// without altering durable data, active dependencies, or queued mutations.
+    pub async fn shrink_memory(&self) {
+        let mut state = self.inner.lock().await;
+        state.engine.shrink_memory();
+        state.engine.storage().shrink_memory();
+        state.selections.clear();
     }
 
     /// Drops all cached state (logout).

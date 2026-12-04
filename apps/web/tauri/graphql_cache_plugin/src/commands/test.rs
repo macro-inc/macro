@@ -44,6 +44,8 @@ fn scoped_first_binding_preserves_the_generation_without_notifying_windows() {
         app.manage(crate::CacheState::with_cache(crate::InitializedCache {
             scope: "profile".into(),
             handle,
+            webview_clients: Default::default(),
+            any_untracked_client: false,
         }));
         let events = Arc::new(Mutex::new(Vec::<CacheAuthority>::new()));
         let received = events.clone();
@@ -255,6 +257,8 @@ fn legacy_payloads_omit_generation_through_the_invoke_handler() {
         .manage(crate::CacheState::with_cache(crate::InitializedCache {
             scope: "legacy-profile".into(),
             handle,
+            webview_clients: Default::default(),
+            any_untracked_client: true,
         }))
         .invoke_handler(tauri::generate_handler![
             super::graphql_cache_write,
@@ -311,6 +315,318 @@ fn legacy_payloads_omit_generation_through_the_invoke_handler() {
             );
         }
     }
+}
+#[test]
+fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_webview_fallback() {
+    use std::collections::{HashMap, HashSet};
+
+    pollster::block_on(async {
+        let handle = crate::engine::EngineHandle::new(
+            cache_turso::TursoStorage::open_in_memory("teardown-profile").unwrap(),
+            None,
+        );
+        let query = "{ user { id } }".to_owned();
+        let initial = serde_json::json!({"user": {"id": "viewer-1"}});
+        let updated = serde_json::json!({"user": {"id": "viewer-2"}});
+        handle
+            .write(crate::engine::WriteRequest {
+                origin_op_id: None,
+                registration: None,
+                query: query.clone(),
+                operation_name: None,
+                variables: Default::default(),
+                data: initial,
+                identity: None,
+            })
+            .await
+            .unwrap();
+        for op_id in ["main-client:1", "main-client:2", "other-client:1"] {
+            let _ = handle
+                .read(
+                    Some(op_id.to_owned()),
+                    query.clone(),
+                    None,
+                    Default::default(),
+                    Vec::new(),
+                )
+                .await
+                .unwrap();
+        }
+        let mut webview_clients = HashMap::new();
+        webview_clients.insert("main".to_owned(), HashSet::from(["main-client".to_owned()]));
+        webview_clients.insert(
+            "secondary".to_owned(),
+            HashSet::from(["other-client".to_owned()]),
+        );
+        let state = crate::CacheState::with_cache(crate::InitializedCache {
+            scope: "teardown-profile".into(),
+            handle: handle.clone(),
+            webview_clients,
+            any_untracked_client: false,
+        });
+
+        // Snapshot dead clients synchronously BEFORE a replacement document
+        // initializes on the same webview label, then finish teardown async.
+        let teardown_main = state.teardown_webview("main", true);
+        {
+            let mut guard = state.cache.lock().unwrap();
+            guard
+                .initialized
+                .as_mut()
+                .unwrap()
+                .webview_clients
+                .entry("main".to_owned())
+                .or_default()
+                .insert("replacement-client".to_owned());
+        }
+        let _ = handle
+            .read(
+                Some("replacement-client:1".to_owned()),
+                query.clone(),
+                None,
+                Default::default(),
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+
+        let removed = teardown_main.await;
+        assert_eq!(removed, 2);
+        let write = handle
+            .write(crate::engine::WriteRequest {
+                origin_op_id: None,
+                registration: None,
+                query: query.clone(),
+                operation_name: None,
+                variables: Default::default(),
+                data: updated,
+                identity: None,
+            })
+            .await
+            .unwrap();
+        let mut remaining = write.affected_ops;
+        remaining.sort();
+        assert_eq!(remaining, vec!["other-client:1", "replacement-client:1"]);
+
+        // Duplicate termination with no untracked legacy clients is a safe no-op.
+        assert_eq!(state.teardown_webview("unknown-label", true).await, 0);
+
+        // Single-webview mobile fallback tears down only untracked legacy-bundle
+        // ops assigned before termination, leaving a replacement document's new
+        // subscriptions intact even when teardown runs after reload.
+        state
+            .cache
+            .lock()
+            .unwrap()
+            .initialized
+            .as_mut()
+            .unwrap()
+            .any_untracked_client = true;
+        let teardown_fallback = state.teardown_webview("untracked-main", true);
+        let _ = handle
+            .read(
+                Some("post-reload-client:1".to_owned()),
+                query.clone(),
+                None,
+                Default::default(),
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        let removed_fallback = teardown_fallback.await;
+        assert_eq!(removed_fallback, 2);
+        let write_after = handle
+            .write(crate::engine::WriteRequest {
+                origin_op_id: None,
+                registration: None,
+                query,
+                operation_name: None,
+                variables: Default::default(),
+                data: serde_json::json!({"user": {"id": "viewer-3"}}),
+                identity: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(write_after.affected_ops, vec!["post-reload-client:1"]);
+    });
+}
+
+#[test]
+fn teardown_client_before_init_completion_prevents_leaking_client_id_and_shrink_spawns_cleanly() {
+    use tauri::Manager;
+
+    // Start from an uninitialized CacheState (cold start) so teardown arriving
+    // before `InitializedCache` is published is still remembered.
+    let app = tauri::test::mock_builder()
+        .manage(crate::CacheState::default())
+        .invoke_handler(tauri::generate_handler![
+            super::graphql_cache_init_with_schema,
+            super::graphql_cache_teardown_client,
+        ])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let invoke = |command: &str, body: serde_json::Value| {
+        tauri::test::get_ipc_response(
+            &webview,
+            tauri::webview::InvokeRequest {
+                cmd: command.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: tauri::ipc::InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.into(),
+            },
+        )
+    };
+
+    // Cold-start teardown arrives BEFORE `InitializedCache` exists.
+    let removed_cold: usize = invoke(
+        "graphql_cache_teardown_client",
+        serde_json::json!({"clientId": "cold-start-timed-out"}),
+    )
+    .expect("cold-start teardown_client succeeds")
+    .deserialize()
+    .unwrap();
+    assert_eq!(removed_cold, 0);
+
+    // Publish an in-memory engine (as cold-start `open_cache` does), keeping
+    // the cold-start retirement record in `CacheSlot`.
+    let handle = crate::engine::EngineHandle::new(
+        cache_turso::TursoStorage::open_in_memory("teardown-race-profile").unwrap(),
+        None,
+    );
+    {
+        let state = app.state::<crate::CacheState>();
+        let mut guard = state.cache.lock().unwrap();
+        guard.initialized = Some(crate::InitializedCache {
+            scope: "teardown-race-profile".into(),
+            handle: handle.clone(),
+            webview_clients: Default::default(),
+            any_untracked_client: false,
+        });
+    }
+
+    // Warm-cache teardown arrives before an in-flight init finishes.
+    let removed_warm: usize = invoke(
+        "graphql_cache_teardown_client",
+        serde_json::json!({"clientId": "timed-out-client"}),
+    )
+    .expect("teardown_client succeeds")
+    .deserialize()
+    .unwrap();
+    assert_eq!(removed_warm, 0);
+
+    // Late inits complete afterwards and must not re-insert either retired client id.
+    for client_id in ["cold-start-timed-out", "timed-out-client"] {
+        invoke(
+            "graphql_cache_init_with_schema",
+            serde_json::json!({
+                "scope": "teardown-race-profile",
+                "schemaSdl": cache_core::meta::BUNDLED_SCHEMA_SDL,
+                "clientId": client_id,
+            }),
+        )
+        .expect("init_with_schema succeeds");
+    }
+
+    {
+        let state = app.state::<crate::CacheState>();
+        let guard = state.cache.lock().unwrap();
+        assert!(
+            guard
+                .initialized
+                .as_ref()
+                .unwrap()
+                .webview_clients
+                .is_empty()
+        );
+    }
+
+    // Engine also retired the cold-start client when its late init settled, so
+    // any late read from it cannot register an operation.
+    pollster::block_on(async {
+        let query = "{ user { id } }".to_owned();
+        handle
+            .write(crate::engine::WriteRequest {
+                origin_op_id: None,
+                registration: None,
+                query: query.clone(),
+                operation_name: None,
+                variables: Default::default(),
+                data: serde_json::json!({"user": {"id": "viewer-1"}}),
+                identity: None,
+            })
+            .await
+            .unwrap();
+        let _ = handle
+            .read(
+                Some("cold-start-timed-out:1".to_owned()),
+                query.clone(),
+                None,
+                Default::default(),
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        let write = handle
+            .write(crate::engine::WriteRequest {
+                origin_op_id: None,
+                registration: None,
+                query,
+                operation_name: None,
+                variables: Default::default(),
+                data: serde_json::json!({"user": {"id": "viewer-2"}}),
+                identity: None,
+            })
+            .await
+            .unwrap();
+        assert!(write.affected_ops.is_empty());
+    });
+
+    // A fresh client id after teardown registers normally.
+    invoke(
+        "graphql_cache_init_with_schema",
+        serde_json::json!({
+            "scope": "teardown-race-profile",
+            "schemaSdl": cache_core::meta::BUNDLED_SCHEMA_SDL,
+            "clientId": "fresh-client",
+        }),
+    )
+    .expect("fresh init_with_schema succeeds");
+
+    {
+        let state = app.state::<crate::CacheState>();
+        let guard = state.cache.lock().unwrap();
+        let main_clients = guard
+            .initialized
+            .as_ref()
+            .unwrap()
+            .webview_clients
+            .get("main")
+            .unwrap();
+        assert!(main_clients.contains("fresh-client"));
+        assert!(!main_clients.contains("timed-out-client"));
+        assert!(!main_clients.contains("cold-start-timed-out"));
+    }
+
+    // Compile and run the exact off-UI-thread spawn pattern used by diagnostics::ios.
+    let app_for_cache = app.handle().clone();
+    let task = tauri::async_runtime::spawn(async move {
+        if let Some(cache) = app_for_cache.try_state::<crate::CacheState>() {
+            cache.shrink_memory().await;
+        }
+    });
+    tauri::async_runtime::block_on(task).unwrap();
 }
 
 #[test]
@@ -555,6 +871,8 @@ fn background_writes_cross_both_older_pairings_unchanged() {
         .manage(crate::CacheState::with_cache(crate::InitializedCache {
             scope: "pairing-profile".into(),
             handle,
+            webview_clients: Default::default(),
+            any_untracked_client: false,
         }))
         .invoke_handler(tauri::generate_handler![
             super::graphql_cache_write,
@@ -639,6 +957,8 @@ fn sync_lanes_answer_every_saved_lane_through_the_invoke_handler() {
         .manage(crate::CacheState::with_cache(crate::InitializedCache {
             scope: "sync-lanes".into(),
             handle,
+            webview_clients: Default::default(),
+            any_untracked_client: false,
         }))
         .invoke_handler(tauri::generate_handler![super::graphql_cache_sync_lanes])
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
