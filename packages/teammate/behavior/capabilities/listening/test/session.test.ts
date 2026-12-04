@@ -54,17 +54,19 @@ const world = (
         finished = true;
       },
     }),
-    after: () =>
-      new Promise<void>((resolve) => {
-        fireLimit = resolve;
-      }),
     showNow: async (now) => {
       shown.push(now);
     },
     keep: async (result) => {
       kept.push(result);
     },
-    clock: fixedClock('2026-12-03T10:00:00Z'),
+    clock: {
+      ...fixedClock('2026-12-03T10:00:00Z'),
+      sleep: () =>
+        new Promise<void>((resolve) => {
+          fireLimit = resolve;
+        }),
+    },
     trace: passthrough,
     log: () => undefined,
     newId: () => 'session-1',
