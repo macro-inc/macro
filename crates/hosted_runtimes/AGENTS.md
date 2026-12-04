@@ -289,7 +289,8 @@ read it before changing behaviour.
   hibernated computer is `Running` to the lifecycle; only
   `hosted_runtime.hibernated_at` and the fleet's power state say it sleeps.
   Anything that execs into guests must skip hibernated ones
-  (`awake_computers` does).
+  (`awake_computers` does); an exec that races a hibernation fails with
+  `FleetError::is_not_running` (Firecracker's `invalidState`).
 - Two kinds of "idle", two owners: relief's idle (hibernation) is this
   crate's (`overcommit::ActivityTracker`: under 10 % of a vCPU between passes
   for `minimum_idle_seconds`, and no agent session with a turn running or

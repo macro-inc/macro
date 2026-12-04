@@ -145,6 +145,51 @@ impl GuestExec for FakeExec {
     }
 }
 
+/// The fleet's awake set, as the screen asks it: `computer` is in it or not.
+struct Power(ComputerPower);
+
+impl ScreenWaker for Power {
+    fn wake(
+        &self,
+        _harness: harness_id::HarnessId,
+    ) -> Pin<Box<dyn Future<Output = Result<crate::computers::screen::tunnel::Woken, TunnelError>> + Send + '_>>
+    {
+        unreachable!("a People read never wakes a computer")
+    }
+
+    fn power(
+        &self,
+        _computer: ComputerId,
+    ) -> Pin<Box<dyn Future<Output = Result<ComputerPower, TunnelError>> + Send + '_>> {
+        let power = self.0;
+        Box::pin(async move { Ok(power) })
+    }
+
+    fn awake(
+        &self,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<std::collections::HashSet<ComputerId>, TunnelError>>
+                + Send
+                + '_,
+        >,
+    > {
+        let power = self.0;
+        Box::pin(async move {
+            Ok(if power == ComputerPower::Running {
+                std::collections::HashSet::from([COMPUTER])
+            } else {
+                std::collections::HashSet::new()
+            })
+        })
+    }
+}
+
+/// Reads through `exec` on a computer that runs.
+fn awake(exec: Arc<FakeExec>) -> GuestPeople {
+    GuestPeople::new(exec, Arc::new(Power(ComputerPower::Running)))
+}
+
 fn prints(stdout: impl Into<Vec<u8>>, code: i32) -> Guest {
     Guest::Prints {
         stdout: stdout.into(),
@@ -159,7 +204,7 @@ fn key() -> PersonKey {
 #[tokio::test]
 async fn it_runs_the_fixed_program_with_one_request_line() {
     let exec = FakeExec::new(prints(list_line() + "\n", 0));
-    let people = GuestPeople::new(exec.clone());
+    let people = awake(exec.clone());
 
     let list = people.list(COMPUTER, now()).await.unwrap();
     assert_eq!(list.as_of, now());
@@ -180,7 +225,7 @@ async fn it_runs_the_fixed_program_with_one_request_line() {
 
     let card_line = r#"{"v":1,"state":"ready","asOf":"2026-12-04T10:00:00Z","person":null,"timings":{"readMs":1,"computeMs":1,"records":1,"unreadable":0}}"#;
     let exec = FakeExec::new(prints(card_line, 0));
-    let people = GuestPeople::new(exec.clone());
+    let people = awake(exec.clone());
     let card = people.card(COMPUTER, &key(), now()).await.unwrap();
     assert_eq!(card.person, None);
     assert_eq!(
@@ -198,7 +243,7 @@ async fn exit_codes_say_why_it_did_not_answer() {
         (1, ReadFailure::Unreachable),
         (137, ReadFailure::Unreachable),
     ] {
-        let people = GuestPeople::new(FakeExec::new(prints(list_line(), code)));
+        let people = awake(FakeExec::new(prints(list_line(), code)));
         assert_eq!(
             people.list(COMPUTER, now()).await.unwrap_err(),
             expected,
@@ -217,7 +262,7 @@ async fn a_program_that_exits_without_reading_its_request_is_judged_by_its_exit(
         (3, ReadFailure::Outdated),
         (1, ReadFailure::Unreachable),
     ] {
-        let people = GuestPeople::new(FakeExec::new(Guest::ExitsUnread { code }));
+        let people = awake(FakeExec::new(Guest::ExitsUnread { code }));
         assert_eq!(
             people.list(COMPUTER, now()).await.unwrap_err(),
             expected,
@@ -226,14 +271,31 @@ async fn a_program_that_exits_without_reading_its_request_is_judged_by_its_exit(
     }
 }
 
+/// Relief hibernates idle guests, which still read `Ready`: one outside
+/// the awake set is asleep, and nothing runs on it.
+#[tokio::test]
+async fn a_ready_computer_that_is_not_awake_is_asleep_and_never_execd() {
+    let exec = FakeExec::new(prints(list_line(), 0));
+    let people = GuestPeople::new(exec.clone(), Arc::new(Power(ComputerPower::NotRunning)));
+    assert_eq!(
+        people.list(COMPUTER, now()).await.unwrap_err(),
+        ReadFailure::ComputerOff
+    );
+    assert_eq!(
+        people.card(COMPUTER, &key(), now()).await.unwrap_err(),
+        ReadFailure::ComputerOff
+    );
+    assert!(exec.argv.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn a_computer_that_went_off_is_asleep_and_a_failed_exec_unreachable() {
-    let off = GuestPeople::new(FakeExec::new(Guest::Refuses(|| TunnelError::ComputerOff)));
+    let off = awake(FakeExec::new(Guest::Refuses(|| TunnelError::ComputerOff)));
     assert_eq!(
         off.list(COMPUTER, now()).await.unwrap_err(),
         ReadFailure::ComputerOff
     );
-    let failed = GuestPeople::new(FakeExec::new(Guest::Refuses(|| {
+    let failed = awake(FakeExec::new(Guest::Refuses(|| {
         TunnelError::Unreachable("no host".to_owned())
     })));
     assert_eq!(
@@ -247,7 +309,7 @@ async fn an_answer_past_the_cap_is_refused() {
     let at_cap = usize::try_from(MAX_ANSWER_BYTES).unwrap();
     let mut oversized = list_line().into_bytes();
     oversized.resize(at_cap + 1, b' ');
-    let people = GuestPeople::new(FakeExec::new(prints(oversized, 0)));
+    let people = awake(FakeExec::new(prints(oversized, 0)));
     assert_eq!(
         people.list(COMPUTER, now()).await.unwrap_err(),
         ReadFailure::Unreachable
@@ -256,7 +318,7 @@ async fn an_answer_past_the_cap_is_refused() {
     // Up to the cap is fine.
     let mut padded = list_line().into_bytes();
     padded.resize(at_cap, b' ');
-    let people = GuestPeople::new(FakeExec::new(prints(padded, 0)));
+    let people = awake(FakeExec::new(prints(padded, 0)));
     assert!(people.list(COMPUTER, now()).await.is_ok());
 }
 
@@ -279,7 +341,7 @@ async fn a_garbled_answer_is_refused() {
         bad_key,
         no_timings,
     ] {
-        let people = GuestPeople::new(FakeExec::new(prints(stdout.clone(), 0)));
+        let people = awake(FakeExec::new(prints(stdout.clone(), 0)));
         assert_eq!(
             people.list(COMPUTER, now()).await.unwrap_err(),
             ReadFailure::Unreachable,
@@ -291,7 +353,7 @@ async fn a_garbled_answer_is_refused() {
 #[tokio::test(start_paused = true)]
 async fn a_program_that_hangs_times_out() {
     let exec = FakeExec::new(Guest::Hangs);
-    let people = GuestPeople::new(exec.clone());
+    let people = awake(exec.clone());
     assert_eq!(
         people.list(COMPUTER, now()).await.unwrap_err(),
         ReadFailure::Unreachable
@@ -382,13 +444,9 @@ impl macro_authorization::JwtValidator for Sessions {
     }
 }
 
-/// The whole read, route to guest: the owner gets the answer, never
-/// cached, and the trace is one connected tree whose fields carry no user
-/// id, email, name or person key.
-#[tokio::test]
-async fn the_owners_read_is_one_trace_with_no_one_in_it() {
-    let spans = crate::test_spans::exported_spans();
-
+/// The People routes for the owner of [`AGENT`], whose computer reads
+/// `Ready`, reading through `guest`.
+fn owners_routes(guest: GuestPeople) -> axum::Router {
     let mut flags = FakeFeatureFlags::default();
     flags.set(
         MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned(),
@@ -406,7 +464,7 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
         ManagedByOwner,
         NoTeam,
         Awake,
-        GuestPeople::new(FakeExec::new(prints(list_line(), 0))),
+        guest,
         Some(flags),
         creators,
     );
@@ -419,10 +477,70 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
         NoBotAuthorizer,
         NoUserApiKeyAuthorizer,
     );
-    let app: axum::Router = people_router(PeopleRouterState {
+    people_router(PeopleRouterState {
         service: Arc::new(people),
         authorization_state: MacroAuthorizationState::new(Arc::new(authorization)),
-    });
+    })
+
+}
+
+/// The owner opening the list.
+async fn owner_opens_the_list(app: axum::Router) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .oneshot(
+            HttpRequest::builder()
+                .uri(format!("/teammates/{AGENT_IN_PATH}/people"))
+                .header("authorization", "Bearer owner")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    (status, body.to_vec())
+}
+
+/// A hibernated computer still reads `Ready`; the owner is told it sleeps,
+/// and nothing runs on it.
+#[tokio::test]
+async fn a_hibernated_computer_answers_asleep_without_an_exec() {
+    let exec = FakeExec::new(prints(list_line(), 0));
+    let (status, body) = owner_opens_the_list(owners_routes(GuestPeople::new(
+        exec.clone(),
+        Arc::new(Power(ComputerPower::NotRunning)),
+    )))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({ "state": "asleep" })
+    );
+    assert!(exec.argv.lock().unwrap().is_empty());
+}
+
+/// A guest the fleet refuses as not running (Firecracker's `invalidState`,
+/// when it hibernated after the awake set was read) is asleep too.
+#[tokio::test]
+async fn a_guest_the_fleet_finds_not_running_answers_asleep() {
+    let (status, body) = owner_opens_the_list(owners_routes(awake(FakeExec::new(
+        Guest::Refuses(|| TunnelError::ComputerOff),
+    ))))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({ "state": "asleep" })
+    );
+}
+
+/// The whole read, route to guest: the owner gets the answer, never
+/// cached, and the trace is one connected tree whose fields carry no user
+/// id, email, name or person key.
+#[tokio::test]
+async fn the_owners_read_is_one_trace_with_no_one_in_it() {
+    let spans = crate::test_spans::exported_spans();
+    let app = owners_routes(awake(FakeExec::new(prints(list_line(), 0))));
 
     let response = app
         .oneshot(
@@ -445,14 +563,19 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
 
     let telemetry_id = agent_credentials::telemetry_id(AGENT);
     let exported = spans.exporter.get_finished_spans().unwrap();
+    // Other tests read for the same agent, asleep: this one's read is the
+    // one that answered.
     let request = exported
         .iter()
         .find(|span| {
+            let has = |key: &str, value: &str| {
+                span.attributes
+                    .iter()
+                    .any(|attribute| attribute.key.as_str() == key && attribute.value.as_str() == value)
+            };
             span.name == "teammate.people.read_request"
-                && span.attributes.iter().any(|attribute| {
-                    attribute.key.as_str() == "agent.user.id"
-                        && attribute.value.as_str() == telemetry_id.as_str()
-                })
+                && has("agent.user.id", telemetry_id.as_str())
+                && has("outcome", "ready")
         })
         .expect("the request span was exported");
     let field = |span: &opentelemetry_sdk::trace::SpanData, key: &str| {
@@ -512,12 +635,12 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
 /// `UPDATE_PEOPLE_FIXTURES=1 bun test test/people-view.test.ts`.
 #[tokio::test]
 async fn the_guests_own_answers_parse() {
-    let people = GuestPeople::new(FakeExec::new(prints(include_str!("fixtures/list.json"), 0)));
+    let people = awake(FakeExec::new(prints(include_str!("fixtures/list.json"), 0)));
     let list = people.list(COMPUTER, now()).await.unwrap();
     assert_eq!(list.people.len(), 2);
     assert_eq!(list.unreadable, 1);
 
-    let people = GuestPeople::new(FakeExec::new(prints(include_str!("fixtures/card.json"), 0)));
+    let people = awake(FakeExec::new(prints(include_str!("fixtures/card.json"), 0)));
     let card = people.card(COMPUTER, &key(), now()).await.unwrap();
     let person = card.person.unwrap();
     assert_eq!(person.row.name, "Invented Person One");
@@ -529,7 +652,7 @@ async fn the_guests_own_answers_parse() {
 
     // Instants Temporal reads but RFC 3339 doesn't, and a fractional count,
     // as the script normalizes them.
-    let people = GuestPeople::new(FakeExec::new(prints(
+    let people = awake(FakeExec::new(prints(
         include_str!("fixtures/card-normalized.json"),
         0,
     )));

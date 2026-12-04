@@ -206,12 +206,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `.../people/{person_key}` (`team_agents::inbound::people_router`, owner only,
   404 for anyone else and any program; see `crates/team_agents`). Its
   `PeopleReader` runs the agent image's fixed `macro-agent-people` (through
-  `env`, as `macro`, over `GuestExec`) on an awake computer only, one JSON
+  `env`, as `macro`, over `GuestExec`) on an awake computer only (the
+operator's `ScreenWaker::power`, over the awake set, asked before the exec;
+a computer outside it is `asleep` and never exec'd into), one JSON
   request line on stdin (a failed write is not the answer: the exit code
   is), one answer line back (1 MiB cap, 10 s): exit 127
   (old image) or 3 (runtime without the People view) is `outdated`; 2, any
   other code, a timeout, an oversized or unparsable answer is
-  `unreachable`; a computer gone off is `asleep`. Answers are `no-store`
+  `unreachable`; a computer gone off, or one the fleet refuses as not
+running (it hibernated since), is `asleep`, with no error. Answers are `no-store`
   and nothing is kept; a parse failure logs only serde's error kind, never
   its text. Each read execs a cold Bun on the computer, with no per-computer
   limit on concurrent reads: only the owner can ask. Spans `teammate.people.read_request` → `.owner_check`, `.exec`

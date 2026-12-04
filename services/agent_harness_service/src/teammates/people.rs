@@ -30,7 +30,7 @@ use tracing::field::Empty;
 
 use super::HarnessTeams;
 use crate::browser_proxies::AgentComputers as FleetComputers;
-use crate::computers::screen::tunnel::{GuestExec, TunnelError};
+use crate::computers::screen::tunnel::{ComputerPower, GuestExec, ScreenWaker, TunnelError};
 
 #[cfg(test)]
 mod test;
@@ -197,15 +197,17 @@ struct Ran {
     code: i32,
 }
 
-/// Reads people on computers through the fleet's exec as `macro`.
+/// Reads people on computers through the fleet's exec as `macro`, only on
+/// a computer that runs now.
 pub(crate) struct GuestPeople {
     exec: Arc<dyn GuestExec>,
+    power: Arc<dyn ScreenWaker>,
 }
 
 impl GuestPeople {
-    /// Ask guests through `exec`.
-    pub(crate) fn new(exec: Arc<dyn GuestExec>) -> Self {
-        Self { exec }
+    /// Ask guests through `exec`, once `power` says they run.
+    pub(crate) fn new(exec: Arc<dyn GuestExec>, power: Arc<dyn ScreenWaker>) -> Self {
+        Self { exec, power }
     }
 
     /// Run the program on `computer` with `request` and take its answer.
@@ -268,6 +270,23 @@ impl GuestPeople {
     async fn run(&self, computer: ComputerId, request: &Request<'_>) -> Result<Ran, Refused> {
         let mut line = serde_json::to_vec(request).map_err(|_| Refused::BadRequest)?;
         line.push(b'\n');
+
+        // A hibernated or paused computer reads `Ready` to its lifecycle:
+        // the awake set (as the screen asks it) says whether it sleeps, and
+        // a sleeping one is never exec'd into, so never woken.
+        let power = self
+            .power
+            .power(computer)
+            .await
+            .map_err(|error| match error {
+                TunnelError::ComputerOff => Refused::ComputerOff,
+                TunnelError::Unreachable(_) | TunnelError::MissingMarker | TunnelError::Timeout => {
+                    Refused::ExecFailed
+                }
+            })?;
+        if power == ComputerPower::NotRunning {
+            return Err(Refused::ComputerOff);
+        }
 
         let mut program = self
             .exec

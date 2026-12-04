@@ -2592,7 +2592,10 @@ pub async fn run() -> anyhow::Result<()> {
                     teams: teammate_teams.clone(),
                     computers: browser_proxies::agent_computers(&pool),
                 },
-                teammates::GuestPeople::new(Arc::clone(operator) as _),
+                teammates::GuestPeople::new(
+                    Arc::clone(operator) as _,
+                    Arc::clone(operator) as _,
+                ),
                 feature_flags.clone(),
                 agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
             )),
