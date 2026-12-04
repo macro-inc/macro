@@ -279,21 +279,6 @@ impl RoutineTemplateRepo for PgRoutineTemplateRepo {
         .unwrap_or_default())
     }
 
-    async fn accept_version(&self, routine_id: &Uuid, version: i64) -> Result<()> {
-        sqlx::query!(
-            r#"
-            UPDATE scheduled_action
-            SET template_version = GREATEST(template_version, $2)
-            WHERE id = $1
-            "#,
-            *routine_id,
-            version,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     async fn ignore_version(&self, routine_id: &Uuid, version: i64) -> Result<()> {
         sqlx::query!(
             r#"

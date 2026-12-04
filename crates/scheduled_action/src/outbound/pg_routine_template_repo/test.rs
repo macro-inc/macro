@@ -2,6 +2,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::json;
 
 use super::*;
+use crate::domain::models::ActionPolicyError;
 use crate::domain::ports::ScheduledActionRepo;
 use crate::domain::templates::{TemplateVariable, VariableFill};
 use crate::outbound::pg_scheduled_action_repo::test::{
@@ -35,7 +36,7 @@ async fn resharing_replaces_the_snapshot_and_counts_activations(pool: PgPool) {
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool);
     let source = actions
-        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .create_action(sample_action(user_owner(USER_A), "digest"), None, None)
         .await
         .unwrap();
     let id = source.id.unwrap();
@@ -50,7 +51,7 @@ async fn resharing_replaces_the_snapshot_and_counts_activations(pool: PgPool) {
 
     let mut activated = sample_action(user_owner(USER_B), "my digest");
     activated.template_id = Some(id);
-    let activated = actions.create_action(activated, None).await.unwrap();
+    let activated = actions.create_action(activated, None, None).await.unwrap();
     assert_eq!(activated.template_id, Some(id));
     let reread = actions
         .get_action(&activated.id.unwrap())
@@ -77,7 +78,7 @@ async fn stopping_or_deleting_the_source_removes_the_template_only(pool: PgPool)
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool);
     let source = actions
-        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .create_action(sample_action(user_owner(USER_A), "digest"), None, None)
         .await
         .unwrap();
     let id = source.id.unwrap();
@@ -87,7 +88,7 @@ async fn stopping_or_deleting_the_source_removes_the_template_only(pool: PgPool)
         .unwrap();
     let mut activated = sample_action(user_owner(USER_B), "my digest");
     activated.template_id = Some(id);
-    let activated = actions.create_action(activated, None).await.unwrap();
+    let activated = actions.create_action(activated, None, None).await.unwrap();
 
     templates.delete_template(&id).await.unwrap();
     templates.delete_template(&id).await.unwrap();
@@ -113,7 +114,7 @@ async fn only_a_changed_snapshot_gets_a_new_version_and_each_version_is_kept(poo
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool);
     let source = actions
-        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .create_action(sample_action(user_owner(USER_A), "digest"), None, None)
         .await
         .unwrap();
     let id = source.id.unwrap();
@@ -207,7 +208,7 @@ async fn a_template_shared_before_history_keeps_its_version_on_the_next_republis
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool.clone());
     let source = actions
-        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .create_action(sample_action(user_owner(USER_A), "digest"), None, None)
         .await
         .unwrap();
     let id = source.id.unwrap();
@@ -256,25 +257,25 @@ async fn derived_routines_are_the_templates_own_oldest_first_and_bounded(pool: P
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool);
     let source = actions
-        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .create_action(sample_action(user_owner(USER_A), "digest"), None, None)
         .await
         .unwrap();
     let id = source.id.unwrap();
     let other = actions
-        .create_action(sample_action(user_owner(USER_A), "other"), None)
+        .create_action(sample_action(user_owner(USER_A), "other"), None, None)
         .await
         .unwrap();
     let mut derived = Vec::new();
     for name in ["first copy", "second copy"] {
         let mut copy = sample_action(user_owner(USER_B), name);
         copy.template_id = Some(id);
-        derived.push(actions.create_action(copy, None).await.unwrap());
+        derived.push(actions.create_action(copy, None, None).await.unwrap());
     }
     let mut elsewhere = sample_action(user_owner(USER_B), "copy of other");
     elsewhere.template_id = other.id;
-    actions.create_action(elsewhere, None).await.unwrap();
+    actions.create_action(elsewhere, None, None).await.unwrap();
     actions
-        .create_action(sample_action(user_owner(USER_B), "plain"), None)
+        .create_action(sample_action(user_owner(USER_B), "plain"), None, None)
         .await
         .unwrap();
 
@@ -302,7 +303,7 @@ async fn accepted_and_ignored_versions_only_move_forward(pool: PgPool) {
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool);
     let routine = actions
-        .create_action(sample_action(user_owner(USER_B), "copy"), None)
+        .create_action(sample_action(user_owner(USER_B), "copy"), None, None)
         .await
         .unwrap();
     let id = routine.id.unwrap();
@@ -315,8 +316,8 @@ async fn accepted_and_ignored_versions_only_move_forward(pool: PgPool) {
         TemplateVersions::default()
     );
 
-    templates.accept_version(&id, 3).await.unwrap();
-    templates.accept_version(&id, 2).await.unwrap();
+    actions.accept_template_version(&id, 3).await.unwrap();
+    actions.accept_template_version(&id, 2).await.unwrap();
     templates.ignore_version(&id, 5).await.unwrap();
     templates.ignore_version(&id, 4).await.unwrap();
 
@@ -332,12 +333,79 @@ async fn accepted_and_ignored_versions_only_move_forward(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_routine_and_its_template_version_are_written_together(pool: PgPool) {
+    insert_user(&pool, USER_B).await;
+    let actions = test_repo(pool.clone());
+    let templates = PgRoutineTemplateRepo::new(pool);
+    let routine = actions
+        .create_action(sample_action(user_owner(USER_B), "copy"), None, Some(2))
+        .await
+        .unwrap();
+    let id = routine.id.unwrap();
+    assert_eq!(
+        templates.template_versions(&id).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(2),
+            ignored: None,
+        }
+    );
+
+    // A stale edit is refused whole: neither its configuration nor the
+    // version it accepts is stored.
+    let mut stale = routine.clone();
+    stale.name = "stale".into();
+    let error = actions
+        .update_action(stale, None, None, Some(4))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error.downcast_ref(),
+        Some(ActionPolicyError::UpdateConflict)
+    ));
+    assert_eq!(actions.get_action(&id).await.unwrap().unwrap().name, "copy");
+    assert_eq!(
+        templates.template_versions(&id).await.unwrap().accepted,
+        Some(2)
+    );
+
+    let mut edit = routine.clone();
+    edit.configuration_revision = routine.configuration_revision.next().unwrap();
+    edit.name = "accepted".into();
+    let updated = actions
+        .update_action(edit.clone(), None, None, Some(4))
+        .await
+        .unwrap();
+    assert_eq!(updated.name, "accepted");
+    assert_eq!(
+        templates.template_versions(&id).await.unwrap().accepted,
+        Some(4)
+    );
+
+    // An edit accepting nothing, or an older version, keeps the stored one.
+    edit.configuration_revision = updated.configuration_revision.next().unwrap();
+    edit.name = "edited".into();
+    let edited = actions
+        .update_action(edit.clone(), None, None, None)
+        .await
+        .unwrap();
+    edit.configuration_revision = edited.configuration_revision.next().unwrap();
+    actions
+        .update_action(edit, None, None, Some(3))
+        .await
+        .unwrap();
+    assert_eq!(
+        templates.template_versions(&id).await.unwrap().accepted,
+        Some(4)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sharing_again_continues_from_the_latest_kept_version(pool: PgPool) {
     insert_user(&pool, USER_A).await;
     let actions = test_repo(pool.clone());
     let templates = PgRoutineTemplateRepo::new(pool.clone());
     let source = actions
-        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .create_action(sample_action(user_owner(USER_A), "digest"), None, None)
         .await
         .unwrap();
     let id = source.id.unwrap();

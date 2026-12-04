@@ -478,33 +478,17 @@ where
             Some(version) => version,
             None => template.version,
         };
-        let created = self
-            .actions
+        // The routine and the version it was made from are written together.
+        self.actions
             .create_action_from_template(
                 principal,
                 input,
                 template_id,
+                version,
                 template.appearance,
                 requester,
             )
-            .await?;
-        // The routine is made either way; without its version recorded it
-        // counts as version 1, so at worst its owner is offered an update.
-        if let Some(id) = created.id {
-            let _ = self
-                .templates
-                .accept_version(&id, version)
-                .await
-                .inspect_err(|error| {
-                    tracing::warn!(
-                        ?error,
-                        routine_id = %id,
-                        version,
-                        "could not record the template version a routine was activated from"
-                    );
-                });
-        }
-        Ok(created)
+            .await
     }
 
     #[tracing::instrument(
@@ -582,15 +566,13 @@ where
         requester: Requester,
     ) -> Result<ScheduledAction> {
         self.require_sharing(receipt.acting_user_id()).await?;
-        let (id, _) = self.update_target(&receipt, input.version).await?;
+        self.update_target(&receipt, input.version).await?;
         let edit = receipt.try_into_requirement::<EditAccessLevel>()?;
-        // Saved as an ordinary edit first, so the update is accepted only once
-        // the routine passes the same checks; accepting again repeats both.
-        let updated = self
-            .actions
-            .update_action(edit, input.routine, requester)
-            .await?;
-        self.templates.accept_version(&id, input.version).await?;
-        Ok(updated)
+        // Saved as an ordinary edit, so the update is accepted only once the
+        // routine passes the same checks, and the version is recorded in the
+        // same write: both happen or neither. Accepting again repeats both.
+        self.actions
+            .accept_template_version(edit, input.routine, input.version, requester)
+            .await
     }
 }

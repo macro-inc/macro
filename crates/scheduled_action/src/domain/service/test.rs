@@ -62,6 +62,28 @@ pub(crate) struct FakeRepo {
     /// A change another request commits between a read and the update
     /// written from it.
     before_update: Mutex<Option<SpawnRace>>,
+    /// The template version each routine follows, kept with its row.
+    template_versions: Mutex<std::collections::HashMap<Uuid, i64>>,
+    /// Refuse every write that records a template version, as a failed
+    /// statement would: nothing it carries is stored.
+    refuse_template_versions: Mutex<bool>,
+}
+
+impl FakeRepo {
+    /// Record `version` for routine `id`, keeping a newer one, unless such
+    /// writes are refused.
+    fn take_template_version(&self, id: Uuid, version: Option<i64>) -> Result<()> {
+        let Some(version) = version else {
+            return Ok(());
+        };
+        if *self.refuse_template_versions.lock().unwrap() {
+            anyhow::bail!("the template version could not be written");
+        }
+        let mut versions = self.template_versions.lock().unwrap();
+        let stored = versions.entry(id).or_insert(version);
+        *stored = (*stored).max(version);
+        Ok(())
+    }
 }
 
 type SpawnRace = Box<dyn FnOnce(&mut Vec<ScheduledAction>) + Send>;
@@ -242,10 +264,13 @@ impl ScheduledActionRepo for FakeRepo {
         &self,
         mut action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        template_version: Option<i64>,
     ) -> Result<ScheduledAction> {
         let mut actions = self.actions.lock().unwrap();
         check_active_limit(&actions, &action, activation)?;
-        action.id = Some(generate_uuid_v7());
+        let id = generate_uuid_v7();
+        self.take_template_version(id, template_version)?;
+        action.id = Some(id);
         actions.push(action.clone());
         Ok(action)
     }
@@ -284,6 +309,7 @@ impl ScheduledActionRepo for FakeRepo {
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
         spawned_by: Option<Uuid>,
+        template_version: Option<i64>,
     ) -> Result<ScheduledAction> {
         let mut actions = self.actions.lock().unwrap();
         if let Some(race) = self.before_update.lock().unwrap().take() {
@@ -293,6 +319,9 @@ impl ScheduledActionRepo for FakeRepo {
         let stored = actions.iter_mut().find(|a| a.id == action.id).unwrap();
         if stored.configuration_revision.next()? != action.configuration_revision {
             return Err(ActionPolicyError::UpdateConflict.into());
+        }
+        if let Some(id) = action.id {
+            self.take_template_version(id, template_version)?;
         }
         // As the row's `updated_at = now()`, and its link as stored but for
         // the run that spawned it again.
@@ -310,6 +339,10 @@ impl ScheduledActionRepo for FakeRepo {
         });
         *stored = action.clone();
         Ok(action)
+    }
+
+    async fn accept_template_version(&self, id: &Uuid, version: i64) -> Result<()> {
+        self.take_template_version(*id, Some(version))
     }
 
     async fn delete_action(&self, id: &Uuid) -> Result<()> {
@@ -468,6 +501,22 @@ pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
 
 pub(crate) fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
     service.repo.actions.lock().unwrap().clone()
+}
+
+/// The template version routine `id` follows, as its row holds it.
+pub(crate) fn stored_template_version(service: &TestService, id: Uuid) -> Option<i64> {
+    service
+        .repo
+        .template_versions
+        .lock()
+        .unwrap()
+        .get(&id)
+        .copied()
+}
+
+/// Make every write that records a template version fail.
+pub(crate) fn refuse_template_versions(service: &TestService) {
+    *service.repo.refuse_template_versions.lock().unwrap() = true;
 }
 
 /// The same store behind a dispatcher that has stopped.

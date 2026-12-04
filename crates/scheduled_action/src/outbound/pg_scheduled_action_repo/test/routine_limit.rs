@@ -26,13 +26,21 @@ async fn an_active_create_at_the_limit_writes_nothing(pool: PgPool) {
     insert_user(&pool, USER_B).await;
     let repo = test_repo(pool.clone());
     for _ in 0..10 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
-            .await
-            .unwrap();
+        repo.create_action(
+            sample_action(user_owner(USER_A), "active"),
+            Some(FREE),
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     let error = repo
-        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(FREE))
+        .create_action(
+            sample_action(user_owner(USER_A), "eleventh"),
+            Some(FREE),
+            None,
+        )
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -45,10 +53,11 @@ async fn an_active_create_at_the_limit_writes_nothing(pool: PgPool) {
             ..sample_action(user_owner(USER_A), "paused")
         },
         None,
+        None,
     )
     .await
     .unwrap();
-    repo.create_action(sample_action(user_owner(USER_B), "other"), Some(FREE))
+    repo.create_action(sample_action(user_owner(USER_B), "other"), Some(FREE), None)
         .await
         .unwrap();
     assert_eq!(owned_rows(&pool, USER_A).await, 11);
@@ -64,6 +73,7 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
             ..sample_action(user_owner(USER_A), "paused")
         },
         None,
+        None,
     )
     .await
     .unwrap();
@@ -73,17 +83,26 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
             ..sample_action(user_owner(USER_A), "finished one-off")
         },
         None,
+        None,
     )
     .await
     .unwrap();
     for _ in 0..10 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
-            .await
-            .unwrap();
+        repo.create_action(
+            sample_action(user_owner(USER_A), "active"),
+            Some(FREE),
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     let error = repo
-        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(FREE))
+        .create_action(
+            sample_action(user_owner(USER_A), "eleventh"),
+            Some(FREE),
+            None,
+        )
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -93,17 +112,25 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
 async fn an_event_routine_counts_without_a_next_run(pool: PgPool) {
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
-    repo.create_action(event_action(), Some(FREE))
+    repo.create_action(event_action(), Some(FREE), None)
         .await
         .unwrap();
     for _ in 0..9 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
-            .await
-            .unwrap();
+        repo.create_action(
+            sample_action(user_owner(USER_A), "active"),
+            Some(FREE),
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     let error = repo
-        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(FREE))
+        .create_action(
+            sample_action(user_owner(USER_A), "eleventh"),
+            Some(FREE),
+            None,
+        )
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -120,13 +147,18 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
                 ..sample_action(user_owner(USER_A), "paused")
             },
             None,
+            None,
         )
         .await
         .unwrap();
     for _ in 0..10 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
-            .await
-            .unwrap();
+        repo.create_action(
+            sample_action(user_owner(USER_A), "active"),
+            Some(FREE),
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     let enabled = ScheduledAction {
@@ -135,7 +167,7 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
         ..paused.clone()
     };
     let error = repo
-        .update_action(enabled, Some(FREE), None)
+        .update_action(enabled, Some(FREE), None, None)
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -155,13 +187,18 @@ async fn an_activation_waits_for_one_in_flight_and_then_counts_it(pool: PgPool) 
                 ..sample_action(user_owner(USER_A), "paused")
             },
             None,
+            None,
         )
         .await
         .unwrap();
     for _ in 0..9 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
-            .await
-            .unwrap();
+        repo.create_action(
+            sample_action(user_owner(USER_A), "active"),
+            Some(FREE),
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     // Another writer is enabling the paused routine: it has taken the last
@@ -182,7 +219,11 @@ async fn an_activation_waits_for_one_in_flight_and_then_counts_it(pool: PgPool) 
     let creating_repo = test_repo(pool.clone());
     let mut creating = tokio::spawn(async move {
         creating_repo
-            .create_action(sample_action(user_owner(USER_A), "racing"), Some(FREE))
+            .create_action(
+                sample_action(user_owner(USER_A), "racing"),
+                Some(FREE),
+                None,
+            )
             .await
     });
     assert!(

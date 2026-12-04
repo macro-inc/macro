@@ -20,7 +20,7 @@ async fn routine(pool: &PgPool) -> ScheduledAction {
         "sdk": "0.2.0+old",
     });
     test_repo(pool.clone())
-        .create_action(action, None)
+        .create_action(action, None, None)
         .await
         .unwrap()
 }
@@ -116,7 +116,7 @@ async fn a_saved_rewrite_replaces_the_task_unless_the_owner_changed_it(pool: PgP
     edited.configuration_revision = edited.configuration_revision.next().unwrap();
     edited.task = json!({ "steps": [{ "type": "code", "title": "File", "source": "owner" }] });
     let edited = test_repo(pool.clone())
-        .update_action(edited, None, None)
+        .update_action(edited, None, None, None)
         .await
         .unwrap();
     let newer = sdk("0.4.0+newer");
@@ -240,6 +240,7 @@ async fn a_sweep_brings_enabled_routines_with_code_to_the_current_sdk(pool: PgPo
                 true,
             ),
             None,
+            None,
         )
         .await
         .unwrap();
@@ -250,6 +251,7 @@ async fn a_sweep_brings_enabled_routines_with_code_to_the_current_sdk(pool: PgPo
                 true,
             ),
             None,
+            None,
         )
         .await
         .unwrap();
@@ -257,14 +259,14 @@ async fn a_sweep_brings_enabled_routines_with_code_to_the_current_sdk(pool: PgPo
         .create_action(create(
             json!({ "steps": [{ "type": "code", "title": "File", "source": "new" }], "sdk": "0.3.0+new" }),
             true,
-        ), None)
+        ), None, None)
         .await
         .unwrap();
     let paused = repo
         .create_action(create(
             json!({ "steps": [{ "type": "code", "title": "File", "source": "old" }], "sdk": "0.2.0+old" }),
             false,
-        ), None)
+        ), None, None)
         .await
         .unwrap();
     let no_code = repo
@@ -273,6 +275,7 @@ async fn a_sweep_brings_enabled_routines_with_code_to_the_current_sdk(pool: PgPo
                 json!({ "steps": [{ "type": "agent", "model": "m", "instructions": "Go" }] }),
                 true,
             ),
+            None,
             None,
         )
         .await

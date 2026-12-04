@@ -21,7 +21,7 @@ async fn the_store_cant_hold_a_nul_in_a_task(pool: PgPool) {
     let mut action = sample_action(user_owner(USER_A), "Digest 1");
     action.task = json!({ "steps": [{ "type": "code", "title": "Post", "source": "'a\u{0}b'" }] });
 
-    let refused = repo.create_action(action, None).await.unwrap_err();
+    let refused = repo.create_action(action, None, None).await.unwrap_err();
 
     // "unsupported Unicode escape sequence": what a 500 carried before
     // saving refused the routine itself.
@@ -33,7 +33,7 @@ async fn a_run_record_holding_a_nul_is_stored_with_it_replaced(pool: PgPool) {
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
     let action_id = repo
-        .create_action(sample_action(user_owner(USER_A), "Digest 1"), None)
+        .create_action(sample_action(user_owner(USER_A), "Digest 1"), None, None)
         .await
         .unwrap()
         .id

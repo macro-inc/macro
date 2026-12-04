@@ -100,11 +100,14 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     /// ([`ScheduledAction::is_active`]): the insert is then refused with
     /// `RoutineLimitReached` when its owner already has the limit's number of
     /// active routines, counted under a per-owner lock so concurrent
-    /// activations can't both take the last slot.
+    /// activations can't both take the last slot. `template_version` is the
+    /// version of `action.template_id`'s template the routine was made from,
+    /// stored in the same write so a routine is never kept without it.
     fn create_action(
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        template_version: Option<i64>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Account cleanup only: `WHERE owner = $1`. Never the HTTP list.
@@ -140,13 +143,26 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     /// `spawned_by` is the run that spawned a sub-routine again, recorded in
     /// the same write as its new configuration so a retry of that run never
     /// sees one without the other; a routine with no parent keeps none.
-    /// `None` leaves the stored run as it is.
+    /// `None` leaves the stored run as it is. `template_version` is a
+    /// template update accepted by this edit, recorded in the same write as
+    /// [`Self::accept_template_version`] records it; `None` keeps the stored
+    /// one.
     fn update_action(
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
         spawned_by: Option<Uuid>,
+        template_version: Option<i64>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
+
+    /// Record that the routine now follows `version` of its template, for an
+    /// accepted update that changes nothing else. An older version than it
+    /// already follows changes nothing.
+    fn accept_template_version(
+        &self,
+        id: &Uuid,
+        version: i64,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Atomically replace presentation and record the actual change in entity
     /// history. An agent's pick is skipped once the owner has chosen the
@@ -367,13 +383,15 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         correlation: Option<Uuid>,
     ) -> impl Future<Output = Result<super::models::RoutineCheck>> + Send;
 
-    /// `create_action` for a routine activated from `template_id`, recorded
-    /// as given: callers check that the template exists.
+    /// `create_action` for a routine activated from `version` of template
+    /// `template_id`, both recorded as given in the routine's one write:
+    /// callers check that the template and version exist.
     fn create_action_from_template(
         &self,
         principal: &CreationPrincipal,
         input: ActionConfiguration,
         template_id: Uuid,
+        version: i64,
         appearance: EntityAppearance,
         requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
@@ -403,6 +421,18 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         input: ActionConfigurationUpdate,
+        requester: Requester,
+    ) -> impl Future<Output = Result<ScheduledAction>> + Send;
+
+    /// [`Self::update_action`] for an edit that accepts `version` of the
+    /// routine's template: the routine and the version are saved together or
+    /// not at all, and an edit that changes nothing records only the version.
+    /// Callers check that the version exists.
+    fn accept_template_version(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        input: ActionConfigurationUpdate,
+        version: i64,
         requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
@@ -870,14 +900,6 @@ pub trait RoutineTemplateRepo: Send + Sync + 'static {
         routine_id: &Uuid,
     ) -> impl Future<Output = Result<TemplateVersions>> + Send;
 
-    /// Record that the routine now follows `version` of its template. An
-    /// older version than it already follows changes nothing.
-    fn accept_version(
-        &self,
-        routine_id: &Uuid,
-        version: i64,
-    ) -> impl Future<Output = Result<()>> + Send;
-
     /// Record that the routine's owner ignored `version` of its template. An
     /// older version than one already ignored changes nothing.
     fn ignore_version(
@@ -913,7 +935,8 @@ pub trait RoutineTemplateService: Send + Sync + 'static {
     /// Create the principal's own routine from a shared template. The input
     /// is the activator's filled-in configuration, validated like any create.
     /// `version` is the template version the input was made from, recorded
-    /// on the routine; without it, the template's current version is.
+    /// on the routine in the write that creates it; without it, the
+    /// template's current version is.
     fn activate_template(
         &self,
         principal: &CreationPrincipal,
@@ -939,7 +962,7 @@ pub trait RoutineTemplateService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Save the routine as the owner edited it from the template update, as
-    /// an ordinary edit, then record the accepted version.
+    /// an ordinary edit, and record the accepted version in the same write.
     fn accept_template_update(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
