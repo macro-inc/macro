@@ -1814,7 +1814,10 @@ local working copies have been retired; it must not claim to cancel server sends
 Reload a thread after its reply reaches the provider but before the browser
 receives the send response. The open thread shows one sent reply and leaves
 the composer collapsed. The outbox holds the local reply until the send
-settles. Cancelling an unsent reply makes its restored draft editable again.
+settles. Reload again just as the reply is delivered: another tab can deliver
+it and empty the outbox before this page reads it delivered, and the sent reply
+must stay shown until the thread read shows the server's copy, never vanishing
+and coming back. Cancelling an unsent reply makes its restored draft editable again.
 Approved local sends survive sign-out, are hidden from other accounts, and resume
 only when the same account signs back in. The status panel also lists failed,
 unconfirmed, and scheduled server attempts from other devices, with pagination. A
