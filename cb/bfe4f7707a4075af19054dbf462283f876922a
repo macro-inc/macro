@@ -1,0 +1,41 @@
+apps/web/src/features/agent-permissions/queries/wire.test.ts
+  s_b00f9a45b1b057::t_53b2bf87bd5289 123-125,136-146
+  s_b00f9a45b1b057::t_0368581e480f04 1-23,26-34,37-122,126-135,147-190
+  s_b00f9a45b1b057::t_092e8c88001fe1 24-25,35-36
+apps/web/src/features/agent-permissions/core/settings-link.ts
+  s_b00f9a45b1b057::t_5cf9b8e3e2fce6 1-33
+apps/web/src/features/agent-permissions/core/permissions.ts
+  s_b00f9a45b1b057::t_53b2bf87bd5289 109-110
+  s_b00f9a45b1b057::t_35c38621dfdbdc 1-108,111-171
+apps/web/src/features/agent-permissions/queries/policy.ts
+  s_b00f9a45b1b057::t_9c257319d2d99c 1-5,11-72
+  s_b00f9a45b1b057::t_53b2bf87bd5289 6-10
+apps/web/src/features/agent-permissions/queries/keys.ts
+  s_b00f9a45b1b057::t_77fd2326ebc890 1-5
+apps/web/src/features/agent-permissions/queries/wire.ts
+  s_b00f9a45b1b057::t_a0ea5786862108 1-247
+apps/web/src/features/agent-permissions/queries/policy-client.ts
+  s_b00f9a45b1b057::t_55683d849f6a1e 1-37,39-73
+  s_b00f9a45b1b057::t_53b2bf87bd5289 38
+apps/web/src/features/agent-permissions/core/model.ts
+  s_b00f9a45b1b057::t_d99f8f485609bb 1-159
+apps/web/src/features/agent-permissions/core/permissions.test.ts
+  s_b00f9a45b1b057::t_53b2bf87bd5289 84-91
+  s_b00f9a45b1b057::t_ac44ea8bb48e18 1-83,92-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbbfe4f7707a4075af19054dbf462283f876922a",
+  "prompts": {},
+  "sessions": {
+    "s_b00f9a45b1b057": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0d9937-5832-4fbe-940a-bb4ef36c37e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
