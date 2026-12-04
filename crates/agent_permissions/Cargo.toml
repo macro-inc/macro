@@ -1,0 +1,41 @@
+[package]
+name = "agent_permissions"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Per-person agent permission policies: which SDK methods an agent's code may call without asking, only after asking, or never."
+
+[features]
+default = []
+# The HTTP API.
+inbound = ["dep:axum", "dep:macro_authorization", "dep:tracing"]
+# The Postgres store.
+postgres = ["dep:sqlx", "dep:tracing"]
+
+[dependencies]
+agent_fold = { path = "../folds/agent_fold", default-features = false }
+axum = { workspace = true, optional = true }
+bot_id = { path = "../bot_id", features = ["schema"] }
+chrono = { workspace = true }
+macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
+macro_user_id = { path = "../macro_user_id" }
+macro_uuid = { path = "../macro_uuid" }
+nom = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true, optional = true }
+utoipa = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+agent_fold = { path = "../folds/agent_fold", default-features = false, features = ["test-utils"] }
+bot_id = { path = "../bot_id", features = ["schema", "test-utils"] }
+http-body-util = { workspace = true }
+macro_db_migrator = { path = "../macro_db_migrator" }
+model_user = { path = "../model_user" }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
