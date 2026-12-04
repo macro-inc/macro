@@ -18,7 +18,7 @@ use databases::domain::models::{
 };
 use databases::domain::ports::DatabasesService;
 use databases::domain::receipt::database_receipt;
-use entity_access::domain::models::{AccessError, EditAccessLevel};
+use entity_access::domain::models::{AccessError, EditAccessLevel, ViewAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use models_databases::MAX_STATEMENT_LENGTH;
 use soup::domain::ports::SoupService;
@@ -72,6 +72,16 @@ enum Statements {
     Any,
     /// `SELECT` alone.
     ReadsOnly,
+}
+
+/// What a statement may name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// Every database the viewer can see, and the platform tables.
+    Visible,
+    /// The request's scope database and nothing else: no other database, and
+    /// none of the platform tables, such as the viewer's people.
+    ScopeAlone,
 }
 
 /// The result columns a saved question's chart plots, which its `SELECT`
@@ -264,7 +274,8 @@ where
         viewer: Viewer,
         request: SqlRequest,
     ) -> Result<SqlOutcome, SqlError> {
-        self.run(viewer, request, Statements::Any).await
+        self.run(viewer, request, Statements::Any, Reach::Visible)
+            .await
     }
 
     /// Run one statement that only reads. A schema command or a write is
@@ -273,7 +284,23 @@ where
     #[tracing::instrument(skip_all, err)]
     pub async fn read(&self, viewer: Viewer, request: SqlRequest) -> Result<SqlOutcome, SqlError> {
         self.view_only()
-            .run(viewer, request, Statements::ReadsOnly)
+            .run(viewer, request, Statements::ReadsOnly, Reach::Visible)
+            .await
+    }
+
+    /// Run one statement that only reads, over the request's scope database
+    /// alone: no other database and none of the platform tables, so the
+    /// answer holds that database and nothing else of the viewer's. Read as
+    /// [`Self::read`] does; a request without a scope, or whose scope the
+    /// viewer cannot see, is not found.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn read_scope_alone(
+        &self,
+        viewer: Viewer,
+        request: SqlRequest,
+    ) -> Result<SqlOutcome, SqlError> {
+        self.view_only()
+            .run(viewer, request, Statements::ReadsOnly, Reach::ScopeAlone)
             .await
     }
 
@@ -282,6 +309,7 @@ where
         viewer: Viewer,
         request: SqlRequest,
         statements: Statements,
+        reach: Reach,
     ) -> Result<SqlOutcome, SqlError> {
         if request.sql.len() > MAX_STATEMENT_LENGTH {
             return Err(SqlError::TooLong);
@@ -294,7 +322,10 @@ where
             }
             return self.execute_schema(viewer, request, command).await;
         }
-        let catalog = self.catalog(&viewer, request.scope).await?;
+        let catalog = match reach {
+            Reach::Visible => self.catalog(&viewer, request.scope).await?,
+            Reach::ScopeAlone => self.scope_alone_catalog(&viewer, request.scope).await?,
+        };
         let query = database_sql::compile(catalog.catalog(), &request.sql)?;
         if statements == Statements::ReadsOnly && !matches!(query, Query::Select(_)) {
             return Err(SqlError::NotARead);
@@ -386,6 +417,39 @@ where
             return Err(SqlError::NotFound);
         }
         Ok(catalog)
+    }
+
+    /// The catalog of `scope` alone, when the viewer can view it: that one
+    /// database, read through a view receipt as a saved question's is,
+    /// without listing every database the viewer can see.
+    async fn scope_alone_catalog(
+        &self,
+        viewer: &Viewer,
+        scope: Option<DatabaseId>,
+    ) -> Result<ViewerCatalog, SqlError> {
+        let database_id = scope.ok_or(SqlError::NotFound)?;
+        let receipt = database_receipt::<ViewAccessLevel, _>(
+            self.entity_access.as_ref(),
+            viewer,
+            database_id,
+        )
+        .await
+        .map_err(|error| match error {
+            AccessError::Unauthorized
+            | AccessError::UnauthorizedWithMessage(_)
+            | AccessError::NotFound(_) => SqlError::NotFound,
+            other => SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic()),
+        })?;
+        let detail = self
+            .databases
+            .get_database(receipt)
+            .await
+            .map_err(|error| match error {
+                DatabaseError::Repo(report) => SqlError::Infrastructure(report),
+                DatabaseError::NotFound | DatabaseError::Unauthorized => SqlError::NotFound,
+                other => SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic()),
+            })?;
+        Ok(ViewerCatalog::of_database(detail))
     }
 }
 

@@ -150,6 +150,43 @@ export function isViewerOwnRead(path: string, ownDatabaseId: string): boolean {
   return VIEWER_OWN_READS.some((pattern) => pattern.test(rest));
 }
 
+/** The read-only SQL route, which pages read their databases through. */
+const SQL_READ_PATH = '/databases/query/read';
+
+/**
+ * The body to send for a page's `POST /databases/query/read` when it reads
+ * from the artifact's own database `ownDatabaseId`: the page's statement,
+ * held to that database alone (`onlyDatabase`), so the server refuses any
+ * other database it names and the viewer's people. `undefined` for anything
+ * else. A render shows its picture to every reader, and every reader can
+ * read the own database, so a render sends these without consent.
+ */
+export function ownDatabaseSqlRead(
+  method: string,
+  path: string,
+  body: unknown,
+  ownDatabaseId: string
+): ArrayBuffer | undefined {
+  if (method.toUpperCase() !== 'POST' || path !== SQL_READ_PATH) return;
+  if (!(body instanceof ArrayBuffer)) return;
+  let request: unknown;
+  try {
+    request = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return;
+  }
+  if (typeof request !== 'object' || request === null) return;
+  const { sql, databaseId } = request as Record<string, unknown>;
+  if (typeof sql !== 'string' || databaseId !== ownDatabaseId) return;
+  const encoded = new TextEncoder().encode(
+    JSON.stringify({ sql, databaseId, onlyDatabase: true })
+  );
+  return encoded.buffer.slice(
+    encoded.byteOffset,
+    encoded.byteOffset + encoded.byteLength
+  );
+}
+
 /** Where a "Can use" viewer's own-database write goes. */
 export function ownDatabaseOpsPath(documentId: string): string {
   return `/artifacts/${encodeURIComponent(documentId)}/database/ops`;

@@ -187,6 +187,51 @@ describe('createBridge', () => {
     expect(sent[0]?.url).toBe(`https://gateway.test/dss/databases/${database}`);
   });
 
+  it('sends a read the host holds to the own database without asking consent', async () => {
+    const held = new TextEncoder().encode('{"held":true}').buffer;
+    const ownWorkspaceRead = vi.fn((_method: string, path: string) =>
+      path === '/databases/query/read' ? held : undefined
+    );
+    const { bridge, sent, consent } = setup({
+      level: () => 'view',
+      hosts: {
+        storage: 'https://gateway.test/dss',
+        email: 'https://gateway.test/email',
+      },
+      ownWorkspaceRead,
+    });
+    consent.mockResolvedValue(false);
+    const bytes = new TextEncoder().encode('{"sql":"SELECT 1"}');
+    const page = new ArrayBuffer(bytes.length);
+    new Uint8Array(page).set(bytes);
+    const answer = await bridge.handle(
+      request('POST', '/databases/query/read', { body: page }),
+      false
+    );
+    expect(answer).toMatchObject({ status: 200 });
+    expect(consent).not.toHaveBeenCalled();
+    expect(ownWorkspaceRead).toHaveBeenCalledWith(
+      'POST',
+      '/databases/query/read',
+      page
+    );
+    expect(sent[0]?.init.body).toBe(held);
+
+    const refused = await bridge.handle(request('GET', '/documents'), false);
+    expect(refusal(refused)).toMatchObject({ code: 'consent_required' });
+
+    // The same path on another service is no own read.
+    const elsewhere = await bridge.handle(
+      {
+        ...request('POST', '/databases/query/read', { body: page }),
+        url: 'https://email.sdk.invalid/databases/query/read',
+      },
+      false
+    );
+    expect(refusal(elsewhere)).toMatchObject({ code: 'consent_required' });
+    expect(sent).toHaveLength(1);
+  });
+
   it('sends a "Can use" own-database batch to the artifact as the page wrote it', async () => {
     const database = '0190f5a0-0000-7000-8000-0000000000db';
     const { bridge, sent } = setup({ ownDatabaseId: () => database });

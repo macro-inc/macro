@@ -23,6 +23,12 @@ it('registers the native Calendar Search destination with its own shell', () => 
     splitPanelLayout: 'composable',
   });
 });
+it('gives the desktop Artifacts page its own shell, with no split header above it', () => {
+  const { initialMeta } = resolveComponent('artifact-gallery');
+  const meta = typeof initialMeta === 'function' ? initialMeta() : initialMeta;
+  expect(meta).toMatchObject({ splitPanelLayout: 'composable' });
+});
+
 it('opens a restored New Home split', () => {
   expect(() => resolveComponent('new-home')).not.toThrow();
 });

@@ -734,6 +734,77 @@ async fn a_count_per_option_is_read_as_soup_bins() {
 }
 
 #[tokio::test]
+async fn a_read_of_its_scope_alone_names_no_other_database_and_no_people() {
+    let world = world();
+    let read = |sql: &str| SqlRequest {
+        sql: sql.into(),
+        scope: Some(OFFSITE),
+        base_versions: HashMap::new(),
+    };
+    let outcome = sql(&world)
+        .read_scope_alone(
+            agent_for(OWNER),
+            read("SELECT \"Name\" FROM \"Guests\" WHERE \"Name\" = 'Maria'"),
+        )
+        .await
+        .expect("the scope's own tables read");
+    assert_eq!(
+        outcome.result.as_ref().unwrap().rows,
+        vec![vec![Some(Cell::Text("Maria".into()))]]
+    );
+
+    for (sql_text, what) in [
+        (
+            "SELECT g.\"Name\", h.\"Name\" FROM \"Offsite\".\"Guests\" g \
+             JOIN \"Venues\".\"Halls\" h ON g.\"Hall\" = h.row_id",
+            "another database the owner can see",
+        ),
+        (
+            "SELECT g.\"Name\", p.email FROM \"Guests\" g \
+             JOIN macro.people p ON g.\"Contact\" = p.id",
+            "the owner's people",
+        ),
+    ] {
+        let world = self::world();
+        let error = sql(&world)
+            .read_scope_alone(agent_for(OWNER), read(sql_text))
+            .await
+            .expect_err(what);
+        assert!(
+            matches!(&error, SqlError::Compile(compile_error) if compile_error.to_string().contains("unknown table")),
+            "{what}: {error:?}"
+        );
+        assert!(world.lock().unwrap().soup_reads.is_empty(), "{what}");
+    }
+
+    let error = sql(&world)
+        .read_scope_alone(
+            agent_for(OWNER),
+            SqlRequest {
+                sql: "SELECT 1".into(),
+                scope: None,
+                base_versions: HashMap::new(),
+            },
+        )
+        .await
+        .expect_err("no scope to read alone");
+    assert!(matches!(error, SqlError::NotFound), "{error:?}");
+
+    let error = sql(&world)
+        .read_scope_alone(
+            agent_for(OWNER),
+            SqlRequest {
+                sql: "SELECT \"Name\" FROM \"Plans\"".into(),
+                scope: Some(SECRET),
+                base_versions: HashMap::new(),
+            },
+        )
+        .await
+        .expect_err("the owner cannot see Secret");
+    assert!(matches!(error, SqlError::NotFound), "{error:?}");
+}
+
+#[tokio::test]
 async fn people_are_the_viewers_contacts() {
     let world = world();
     let outcome = sql(&world)

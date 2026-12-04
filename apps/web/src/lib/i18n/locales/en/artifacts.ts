@@ -124,6 +124,7 @@ export default {
   galleryTitle: 'Artifacts',
   gallerySearch: 'Search artifacts',
   tabsLabel: 'Show',
+  sidebarLabel: 'Artifacts navigation',
   tabAll: 'All',
   tabYours: 'Yours',
   tabShared: 'Shared with you',

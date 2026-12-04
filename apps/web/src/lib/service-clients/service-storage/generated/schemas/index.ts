@@ -967,6 +967,8 @@ export * from './databaseProjectId';
 export * from './databaseQueryRequest';
 export * from './databaseQueryRequestBaseVersions';
 export * from './databaseQueryRequestDatabaseId';
+export * from './databaseReadRequest';
+export * from './databaseReadRequestDatabaseId';
 export * from './databaseTrashedAt';
 export * from './databaseView';
 export * from './databaseWebhookDeliveryResponse';

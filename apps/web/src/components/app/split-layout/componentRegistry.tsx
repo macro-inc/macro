@@ -330,7 +330,13 @@ registerComponent(
   () => <PasswordsRouteView />,
   () => composableLayout()
 );
-registerComponent('artifact-gallery', () => <ArtifactGalleryRouteView />);
+// Its desktop view draws its own sidebar and header (`ViewShell`); the
+// legacy split header above it would leave an empty band at the top.
+registerComponent(
+  'artifact-gallery',
+  () => <ArtifactGalleryRouteView />,
+  () => composableLayout()
+);
 registerComponent(
   'notifications',
   () => <NotificationsRouteView />,

@@ -885,7 +885,8 @@ The gallery is where a team finds artifacts to open and remix
   `GET /artifacts/gallery`, merged by document (`core/gallery.ts`). A person on
   no team has the page without the gallery tab. It is reached from the rail's
   Artifacts button above pinned artifacts and, on a phone, from the dock's
-  More drawer. Desktop shows cards, touch a list; each opens or remixes its
+  More drawer. Desktop shows the lists in a sidebar beside cards, touch tabs
+  over a list; each opens or remixes its
   artifact. The owner on a team lists one from the Team gallery card of its
   share dialog, which says what the team will see; every viewer finds Remix
   in its title menu.
@@ -918,8 +919,16 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   `block-artifact/views/render-entry.tsx`) performs its requests with the
   bridge held to reads and refuses consent: only the page's own database and
   its shared reads go out, which everyone the picture is served to reads
-  through it. Anything the page would read as a person is refused
-  (`consent_required`), so it shows its own empty or signed-out state there.
+  through it. Pages read their own database with SQL
+  (`POST /databases/query/read`), which otherwise needs consent: the render
+  host sends one whose `databaseId` is the own database without consent,
+  with `onlyDatabase` set (`ownDatabaseSqlRead` in `bridge/routing.ts`,
+  the bridge's `ownWorkspaceRead`), so the server compiles it against that
+  database alone, with no other database and none of the platform tables
+  (`DatabasesSql::read_scope_alone`), and a page can't join the owner's
+  other data into the picture. Anything else the page would read as a
+  person is refused (`consent_required`), so it shows its own empty or
+  signed-out state there.
   The owner's credential reads more of the database than a reader's, and
   anyone with Edit can publish the page that runs under it, so the render
   host allows only the own-database reads every reader can make

@@ -16,20 +16,22 @@ There is no New menu entry: artifacts are created by agents through the SDK
 (`macro.artifacts.create`), or by remixing one (below).
 
 `/app/artifacts` is the **Artifacts** page (flag on; Home otherwise): every
-artifact the person can open, newest saved first. Its tabs are **All**,
+artifact the person can open, newest saved first. Its lists are **All**,
 **Yours**, **Shared with you** and, for someone on a team, **Team gallery**
 (the artifacts teammates listed), each with its count. Own and shared
 artifacts come from the Soup listing narrowed to `artifact` documents (the 200
-newest); the team gallery from `GET /artifacts/gallery`. Desktop shows the list
-header (title, tabs, New, Search; Tab and the number keys move between tabs)
-over cards (a picture of the page, name, owner or "You", updated date, and
+newest); the team gallery from `GET /artifacts/gallery`. Desktop has a sidebar
+like other views (the **Artifacts** title, **New** to ask an agent, and the
+lists as rows with their counts) beside a list header (the list's name, or
+Artifacts for All, and Search) over cards (a picture of the page, name, owner or "You", updated date, and
 for a gallery listing its remix count and version) with **Remix** and
 **Open**; a click on the picture opens it too, and Shift+Open opens a new
 split. Touch shows the **Artifacts** header, the tabs, a search field and
 rows, each led by a small picture: a tap opens one, its **Remix** button
 remixes it. The picture is rendered on the server about 30 seconds after
 each save, and again once a day while people look at it: the page with its
-own database and shared reads, nothing read as a person. Until the first
+own database (its SQL reads held to that database alone) and shared reads,
+nothing read as a person. Until the first
 render, and for someone here only by its public link, the card shows a
 placeholder (the artifacts icon). A local stack renders only when the AI
 editing worker runs with a browser (`services/ai-editing-worker/AGENTS.md`). New and the empty

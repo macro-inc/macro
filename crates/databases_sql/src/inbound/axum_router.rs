@@ -67,6 +67,23 @@ pub struct DatabaseQueryRequest {
     pub base_versions: HashMap<TableId, TableVersion>,
 }
 
+/// One `SELECT` with an optional default database.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseReadRequest {
+    /// One `SELECT`; anything that writes or changes schema is refused.
+    pub sql: String,
+    /// Default database for resolving unqualified table names; other visible
+    /// databases remain joinable unless `onlyDatabase` is set.
+    pub database_id: Option<DatabaseId>,
+    /// Read `databaseId` alone: no other database and none of the platform
+    /// tables (people, documents and the like), so the answer holds nothing
+    /// else of the caller's. Requires `databaseId`. An artifact's preview
+    /// render sets it, since its picture is shown to every reader.
+    #[serde(default)]
+    pub only_database: bool,
+}
+
 /// SQL failures translated at the HTTP boundary.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -150,17 +167,17 @@ where
 /// schema command is refused before anything runs, so a caller held to reads
 /// (a reads-only credential scope) can query its databases.
 #[utoipa::path(post, tag = "databases", operation_id = "read_databases", path = "/databases/query/read",
-    request_body = DatabaseQueryRequest,
+    request_body = DatabaseReadRequest,
     responses((status = 200, body = SqlOutcome),
         (status = 400, description = "Not a SELECT, or does not compile", body = ErrorResponse),
         (status = 401, body = ErrorResponse),
-        (status = 404, description = "The database is missing or not visible", body = ErrorResponse),
+        (status = 404, description = "The database is missing or not visible, or `onlyDatabase` names none", body = ErrorResponse),
         (status = 500, body = ErrorResponse)))]
-#[tracing::instrument(name = "database.read", skip_all, fields(database_id = ?request.database_id, statement_bytes = request.sql.len()), err)]
+#[tracing::instrument(name = "database.read", skip_all, fields(database_id = ?request.database_id, only_database = request.only_database, statement_bytes = request.sql.len()), err)]
 pub async fn read_databases_handler<D, A, S, C, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     State(state): State<SqlRouterState<D, A, S, C, Auth>>,
-    Json(request): Json<DatabaseQueryRequest>,
+    Json(request): Json<DatabaseReadRequest>,
 ) -> Result<Json<SqlOutcome>, QueryError>
 where
     D: DatabasesService,
@@ -169,22 +186,21 @@ where
     C: ContactsService,
     Auth: MacroAuthorizationService,
 {
-    state
-        .sql
-        .read(
-            Viewer {
-                user_id: user.authorization.user.macro_user_id,
-                acting_bot: None,
-            },
-            SqlRequest {
-                sql: request.sql,
-                scope: request.database_id,
-                base_versions: request.base_versions,
-            },
-        )
-        .await
-        .map(Json)
-        .map_err(QueryError::from)
+    let viewer = Viewer {
+        user_id: user.authorization.user.macro_user_id,
+        acting_bot: None,
+    };
+    let sql_request = SqlRequest {
+        sql: request.sql,
+        scope: request.database_id,
+        base_versions: HashMap::new(),
+    };
+    let outcome = if request.only_database {
+        state.sql.read_scope_alone(viewer, sql_request).await
+    } else {
+        state.sql.read(viewer, sql_request).await
+    };
+    outcome.map(Json).map_err(QueryError::from)
 }
 
 /// Request body for saving a question.
