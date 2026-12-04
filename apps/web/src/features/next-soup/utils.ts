@@ -113,6 +113,7 @@ import {
   showEmailUndo,
 } from '@queries/email/mailbox-state';
 import { rememberEmailUndo } from '@queries/email/undo-intents';
+import { searchEntityRestorePoint } from '@queries/soup/cache';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
@@ -1194,6 +1195,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   });
 
   const idSet = new Set(ids);
+  const searchResults = searchEntityRestorePoint(idSet, 'email');
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
@@ -1266,6 +1268,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       // not wait for the trash's answer; without the cache's queue it waits
       // for the answer, which can say the trash failed.
       rollback();
+      searchResults.restore();
       const intent = rememberEmailUndo(restorePoint);
       const stopShowing = showEmailUndo(restorePoint, ids);
       await dispatched;
@@ -1305,6 +1308,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
             // Each batch of a large restore is settled on its own.
             onRestoreRefused: () => {
               queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
+              searchResults.refresh();
               if (refusalReported) return;
               refusalReported = true;
               options?.onRefused?.();
@@ -1314,7 +1318,13 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
         const failure = outcomes.find(
           (outcome) => outcome.status === 'rejected'
         );
-        if (failure) throw failure.reason;
+        if (failure) {
+          searchResults.refresh();
+          throw failure.reason;
+        }
+        // The Trash's deletion can reach the searches after Undo put the
+        // threads back in them.
+        searchResults.restore();
       } finally {
         intent.forget();
         stopShowing();

@@ -880,7 +880,9 @@ Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
 provider. An Undo whose tab closes before its restore is sent restores the
 threads the next time the app starts for that account, unless the Trash itself
 was never sent. An Undo made while the cache is paused restores them once it
-is back.
+is back. Undo also puts the threads back in the cached search results the
+Trash's deletion dropped them from, such as Mail's search, at Undo and again
+once the restore is answered; a refused restore reads those searches again.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
