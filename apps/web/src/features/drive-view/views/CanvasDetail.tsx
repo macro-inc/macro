@@ -1,6 +1,7 @@
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { CanvasDocument } from '@block-canvas/component/CanvasDocument';
+import { useDecksOffered } from '@block-canvas/component/use-decks-offered';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { SidePanel } from '@components/app/side-panel';
 import {
@@ -73,6 +74,7 @@ export function CanvasDetailDocument(props: {
   children?: (context: CanvasDetailContext) => JSX.Element;
 }) {
   const [searchParams] = useSearchParams();
+  const decksOffered = useDecksOffered();
   const canEdit = () =>
     hasPermissions(
       getPermissions(props.data.userAccessLevel),
@@ -104,6 +106,7 @@ export function CanvasDetailDocument(props: {
         file={props.data.file}
         shared={props.data.shared}
         canEdit={canEdit()}
+        decks={decksOffered()}
         locationParams={searchParams}
       >
         {(content, state) => (

@@ -25,7 +25,7 @@ export default defineDoc({
   name: 'Tooltip',
   category: 'Feedback',
   description:
-    'Tooltips open on desktop hover or keyboard focus. Compound roots accept measureTarget to show content only when the measured element overflows horizontally, checking again at each opening.',
+    'Tooltips open on desktop hover or keyboard focus. Both assembled tooltips and compound roots accept measureTarget to show content only when the measured element overflows horizontally, checking again at each opening.',
   exports: ['Tooltip'],
   import: "import { Tooltip } from '@ui';",
   demos: [
