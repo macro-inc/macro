@@ -61,7 +61,11 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** Favorites identify CRM companies as `crm_company`. */
   readonly entityType = 'crm_company';
 
-  /** The properties service identifies CRM companies as `COMPANY`. */
+  /**
+   * The properties service identifies CRM companies as `COMPANY`. A company
+   * takes the team's custom properties; a deal's Stage, Owner and Revenue
+   * live on pipeline entries.
+   */
   protected readonly propertyEntityType = 'COMPANY';
 
   protected async fetch(): Promise<CompanyDetail> {

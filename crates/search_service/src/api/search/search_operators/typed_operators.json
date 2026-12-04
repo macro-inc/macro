@@ -180,7 +180,12 @@
   {"typed": "status:open from:ana@example.com", "operators": 2, "kinds": [], "terms": []},
   {"typed": "assignee:me in:#launch", "operators": 2, "kinds": [], "terms": []},
   {"typed": "inbox:ana@example.com from:bo@example.com", "operators": 1, "kinds": ["email"], "terms": ["from:bo@example.com"]},
-  {"typed": "type:calendar in:launch", "operators": 1, "kinds": ["calendar"], "terms": ["in:launch"]},
+  {"typed": "type:calendar in:launch", "operators": 2, "kinds": [], "terms": []},
+  {"typed": "type:task from:me", "operators": 2, "kinds": [], "terms": []},
+  {"typed": "type:task -from:me launch", "operators": 2, "kinds": [], "terms": ["launch"]},
+  {"typed": "type:doc in:#launch", "operators": 2, "kinds": [], "terms": []},
+  {"typed": "status:open OR status:missed from:me author:me", "operators": 4, "kinds": [], "terms": []},
+  {"typed": "type:task OR type:call from:me author:me", "operators": 4, "kinds": [], "terms": []},
   {"typed": "subject:lunch", "operators": 0},
   {"typed": "is:unread", "operators": 0},
   {"typed": "launch type:task notes", "operators": 1}

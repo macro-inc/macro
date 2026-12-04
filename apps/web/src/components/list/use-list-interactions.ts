@@ -489,7 +489,8 @@ export function useListInteractions<TItem, TMetadata = unknown>(
       return true;
     },
     registrationType: 'add',
-    // A selection is the innermost level: it clears before a search does.
+    // A selection is the innermost level: it clears before the view's own
+    // Escape steps run.
     handlerPriority: HOTKEY_PRIORITY_HIGH,
   }).withGroup(group);
 

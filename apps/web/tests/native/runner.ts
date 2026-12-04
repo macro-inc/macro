@@ -428,8 +428,8 @@ try {
     .waitForDisplayed({ timeout: 30_000 });
 
   // Companies' header gives up its view options, Visibility's label,
-  // Visibility, its filters and then its title, never Create or Search, as
-  // the window narrows, and shows them again once there is room.
+  // Visibility and then its title, never Create or Search, as the window
+  // narrows, and shows them again once there is room.
   // A WebDriver click on this rail item leaves Email open here; the
   // element's own click (keyboard-style activation) navigates.
   await browser.execute(() =>
@@ -455,10 +455,9 @@ try {
       );
   }
   await browser.setWindowSize(windowSize.width, windowSize.height);
-  for (const restored of ['Display options', 'Filter'])
-    await browser
-      .$(`button[aria-label="${restored}"]`)
-      .waitForDisplayed({ timeout: 5000 });
+  await browser
+    .$('button[aria-label="Views"]')
+    .waitForDisplayed({ timeout: 5000 });
   await expectHeaderFits(
     browser,
     'Search companies',
