@@ -31,6 +31,7 @@ import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { Button } from '@ui';
 import {
+  createContext,
   createEffect,
   createResource,
   ErrorBoundary,
@@ -42,12 +43,21 @@ import {
   Suspense,
   Switch,
   untrack,
+  useContext,
 } from 'solid-js';
 
 const PreviewFailedPanel = lazyNamed(
   () => import('@core/component/PreviewFailedPanel'),
   'PreviewFailedPanel'
 );
+
+const UnavailableHeaderContext = createContext<() => JSX.Element>();
+
+/**
+ * The header a host shows while a file's body says it can't show the file:
+ * the file's own header comes from its load, which never finished.
+ */
+export const FileDetailUnavailableHeader = UnavailableHeaderContext.Provider;
 
 type FileDetailPublication<T> = {
   data: T;
@@ -147,6 +157,7 @@ export function FileDetailLoadGate<
   const analytics = useAnalytics();
   const authenticated = useIsAuthenticated();
   const flow = useFlow();
+  const unavailableHeader = useContext(UnavailableHeaderContext);
   // Shown results are released when their content is disposed (after the
   // editor it rendered); the rest here. Each result is released once.
   const released = new WeakSet<T>();
@@ -283,22 +294,27 @@ export function FileDetailLoadGate<
           />
         </Match>
         <Match when={isPreviewPending(document.error)}>
+          {unavailableHeader?.()}
           <PreviewPendingPanel
             documentId={props.documentId}
             onRetry={() => fireAndForget(refetch(), 'drive-view')}
           />
         </Match>
         <Match when={isPreviewFailed(document.error)}>
+          {unavailableHeader?.()}
           <PreviewFailedPanel documentId={props.documentId} />
         </Match>
         <Match when={document.error}>
           {(error) => (
-            <FileDetailBodyState
-              label={props.label}
-              error={error()}
-              actionLabel="Try again"
-              onAction={() => fireAndForget(refetch(), 'drive-view')}
-            />
+            <>
+              {unavailableHeader?.()}
+              <FileDetailBodyState
+                label={props.label}
+                error={error()}
+                actionLabel="Try again"
+                onAction={() => fireAndForget(refetch(), 'drive-view')}
+              />
+            </>
           )}
         </Match>
         <Match when={document()} keyed>
@@ -328,16 +344,22 @@ export function FileDetailLoadGate<
                     'document.id': props.documentId,
                   });
                   return (
-                    <FileDetailBodyState
-                      label={props.label}
-                      error={error}
-                      actionLabel="Try again"
-                      onAction={reset}
-                    />
+                    <>
+                      {unavailableHeader?.()}
+                      <FileDetailBodyState
+                        label={props.label}
+                        error={error}
+                        actionLabel="Try again"
+                        onAction={reset}
+                      />
+                    </>
                   );
                 }}
               >
-                {props.children(data)}
+                {/* The header is this file's: a file view inside it keeps its own. */}
+                <UnavailableHeaderContext.Provider value={undefined}>
+                  {props.children(data)}
+                </UnavailableHeaderContext.Provider>
               </ErrorBoundary>
             );
           }}
