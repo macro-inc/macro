@@ -20,6 +20,7 @@ import type {
   SlideOutline,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import { type Accessor, batch, createSignal, onCleanup } from 'solid-js';
 import type {
   EditOutcome,
@@ -297,15 +298,19 @@ export function createPresentationSession(
     if (changeCount === savedCount) return;
     const target = changeCount;
     setSaveState('saving');
-    saving = (async () => {
+    saving = Telemetry.span('pptx.save', async (span) => {
+      span.setAttr('pptx.save.changes', target - savedCount);
+      span.setAttr('pptx.collaborative', engine.collaborative === true);
       try {
         const bytes = await engine.save();
-        await options.persist(bytes);
+        span.setAttr('pptx.bytes', bytes.byteLength);
+        await span.run(() => options.persist(bytes));
         engine.onSaved?.(bytes);
         savedCount = target;
         if (!disposed)
           setSaveState(changeCount === savedCount ? 'saved' : 'dirty');
       } catch (error) {
+        span.error(error);
         if (!disposed) setSaveState('error');
         options.notifyError(
           error instanceof Error
@@ -316,7 +321,7 @@ export function createPresentationSession(
       } finally {
         saving = undefined;
       }
-    })();
+    });
     await saving;
     if (changeCount !== savedCount) scheduleSave();
   }

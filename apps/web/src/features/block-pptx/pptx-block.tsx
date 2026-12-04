@@ -4,6 +4,7 @@
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { useFlow, usePending } from '@app/observability/flow';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -22,6 +23,7 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
+import type { Span } from '@macro-inc/observability';
 import { Button } from '@ui/components/Button';
 import { LoroDoc } from 'loro-crdt';
 import {
@@ -79,18 +81,26 @@ function PresentationHost(props: {
   canEdit: () => boolean;
   fileName: () => string;
   onEngine: (engine: PresentationEngine | undefined) => void;
-  /** Opens the engine; the stored file by default. */
-  open?: () => Promise<PresentationEngine>;
+  /** Opens the engine, traced under `span`; the stored file by default. */
+  open?: (span: Span) => Promise<PresentationEngine>;
   collaboration?: PresentationCollaboration;
 }) {
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [failure, setFailure] = createSignal<string>();
   const author = useAuthor();
+  const flow = useFlow();
   onMount(() => {
     let disposed = false;
-    // A copy is transferred, so a remount can open the original again.
-    (props.open?.() ?? openWorkerPresentation(props.bytes.slice(0)))
-      .then((e) => {
+    // Holds the view's flow until the editor is mounted, so its
+    // `pptx.first_slide` phase starts before this one releases the flow.
+    flow
+      .task('pptx.open', async (span) => {
+        span.setAttr('document.id', props.documentId);
+        span.setAttr('pptx.bytes', props.bytes.byteLength);
+        span.setAttr('pptx.collaborative', props.collaboration !== undefined);
+        // A copy is transferred, so a remount can open the original again.
+        const e = await (props.open?.(span) ??
+          openWorkerPresentation(props.bytes.slice(0), span));
         if (disposed) {
           e.close();
           return;
@@ -183,6 +193,7 @@ function CollaborativePresentationHost(props: {
       initializePresentationSync(props.documentId, snapshot),
     connect: () => connectPresentationSync(props.documentId),
   });
+  usePending('pptx.collab', () => session.state().t === 'loading');
   return (
     <Switch
       fallback={
@@ -207,9 +218,10 @@ function CollaborativePresentationHost(props: {
         {(doc) => (
           <PresentationHost
             {...props}
-            open={() =>
+            open={(span) =>
               openCollaborativePresentation(doc, {
                 storedFile: props.bytes.slice(0),
+                parent: span,
               })
             }
             collaboration={session.collaboration}

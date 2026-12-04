@@ -34,9 +34,9 @@ export function pageAddressedEngine(
   return {
     ...engine,
     slideOutline: (index) => engine.slideOutline(at(index)),
-    render: (index, width) => engine.render(at(index), width),
-    renderLayer: (index, width, mode, shape) =>
-      engine.renderLayer(at(index), width, mode, shape),
+    render: (index, width, trace) => engine.render(at(index), width, trace),
+    renderLayer: (index, width, mode, shape, trace) =>
+      engine.renderLayer(at(index), width, mode, shape, trace),
     textLayout: (index, shape, cell) =>
       engine.textLayout(at(index), shape, cell),
     copyShapes: (index, shapes) => engine.copyShapes(at(index), shapes),

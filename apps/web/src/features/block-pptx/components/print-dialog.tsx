@@ -73,7 +73,9 @@ async function composePage(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (const [n, index] of indexes.entries()) {
     const r = spec.slides[n];
-    const bitmap = await engine.render(index, Math.round(r.w * k));
+    const bitmap = await engine.render(index, Math.round(r.w * k), {
+      purpose: 'export',
+    });
     ctx.drawImage(bitmap, r.x * k, r.y * k, r.w * k, r.h * k);
     bitmap.close();
     if (frame || layout !== 'slides') {
