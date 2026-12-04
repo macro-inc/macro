@@ -544,6 +544,27 @@ for (const { locale, messages } of [
         await expect(card.getByText(english, { exact: true })).toHaveCount(0);
       }
     });
+
+    // Class web-cal-interface-language: when this fails, a teammate's time
+    // off with no title of its own is called "Out of office" in English on
+    // its card and in its open details, whatever the interface language.
+    test('calls untitled time off by the interface language’s name', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) =>
+        route.fulfill(absences(TEAM_ABSENCES))
+      );
+      await openFixture(page, '/team-ooo.html');
+      await page.getByRole('button', { name: /Blake Busy/ }).click();
+      const card = page.getByRole('region', {
+        name: words.sharedEventDetails,
+      });
+      const title = `Blake Busy: ${words.teamOutOfOfficeUntitled}`;
+      await expect(card.getByRole('heading', { level: 2 })).toHaveText(title);
+      await expect(openDetails(page)).toHaveText(title);
+      await expect(card).not.toContainText(en.calendar.teamOutOfOfficeUntitled);
+    });
   });
 }
 

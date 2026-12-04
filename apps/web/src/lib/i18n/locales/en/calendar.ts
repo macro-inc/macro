@@ -539,6 +539,8 @@ export default {
   // The same flag, red, while one of the hidden tasks is overdue.
   moreIncludesOverdueTasks: 'Includes overdue tasks',
   teamOutOfOffice: 'Team out of office',
+  // The title of a teammate's time off that has none of its own.
+  teamOutOfOfficeUntitled: 'Out of office',
   expandGroup: 'Expand {{name}}',
   collapseGroup: 'Collapse {{name}}',
   configureTeam: 'Configure',
@@ -835,4 +837,41 @@ export default {
   replacementConfirmFailed:
     'Could not confirm progress. Check the saved operation before continuing.',
   replacementCheckFailed: 'Could not check progress.',
+  // The hover card of an event a channel or document mentions, its actions,
+  // and Add to calendar, which the email invitation card shows in English.
+  previewNotOnCalendar: 'Shared with you · not on your calendar',
+  previewCopyOnCalendar: 'Your copy is on your calendar',
+  previewInvitedOnCalendar: 'You’re invited · on your calendar',
+  previewOnCalendar: 'On your calendar',
+  previewRepeats: '{{schedule}} · Repeats',
+  previewDayTime: '{{date}} · {{time}}',
+  previewDateTime: '{{date}}, {{time}}',
+  previewOpen: 'Open',
+  previewEventGone: 'This event was deleted or cancelled.',
+  previewEventNoAccess: "You don't have access to this event",
+  previewSignedInAs: 'Signed in as {{email}}',
+  askToJoin: 'Ask to join',
+  joinRequested: 'Requested',
+  joinInvited: 'Invited',
+  joinDeclined: 'Declined',
+  joinDeclinedNote:
+    'The person who shared this event declined your request to join.',
+  joinCannotAddGuestsNote:
+    "The person who shared this event can't add guests to it.",
+  askedToJoin: 'Asked to be added as a guest',
+  joinCannotAddGuests:
+    "The person who shared this event can't add guests to it",
+  askDeclined: 'The person who shared this event declined your request',
+  askToJoinFailed: 'Failed to ask to join the event',
+  addToCalendar: 'Add to calendar',
+  addToCalendarNeedsGoogle:
+    'Adding shared events requires a writable Google calendar.',
+  addedToCalendar: 'Added to your calendar',
+  alreadyOnCalendar: 'This event is already on your calendar',
+  addAskedToJoin: "You've asked to join this event",
+  addAskedToJoinDetail:
+    "It reaches your calendar once you're added as a guest.",
+  addRefusedByGoogle: "Google Calendar won't add this event to that calendar",
+  addRefusedDetail: 'Download the .ics file to add it another way.',
+  addToCalendarFailed: 'Failed to add the event to your calendar',
 };

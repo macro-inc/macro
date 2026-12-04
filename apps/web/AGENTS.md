@@ -845,8 +845,8 @@ empty time closing an open editor, then the details, before the next click
 creates an event, a New York weekly series mapped as the grid maps it
 (`?series`, its occurrence without a zone, as the server sends it) naming
 the reader's weekday in UTC and New York, with its Original time only where
-the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps an
-imported meeting), the card and the drawer (the real `SelectedCalendarEvent`)
+the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps some
+imported meetings), the card and the drawer (the real `SelectedCalendarEvent`)
 staying the same element, with their delete confirmation open and the keyboard
 in it, when a move made elsewhere replaces the event (`?follow`), and that
 confirmation deleting the server's copy a created event's details landed on
@@ -979,7 +979,7 @@ states, the controls that show the rest of a long list and hide it again,
 by mouse and keyboard, and how a series repeats, worded on the reader's
 days (a Tokyo Thursday morning repeats on Wednesdays in New York; a rule no
 wording says there names Tokyo's zone), in the same suite, as does a
-teammate's card opened from a row. Forwarded invitations, an email sent
+teammate's card opened from a row, an untitled time off's name included. Forwarded invitations, an email sent
 elsewhere, say how a series repeats in English
 (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
@@ -987,9 +987,15 @@ real components). Event
 details speak it whole on desktop and phone, with their delete confirmation
 and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
 in `just test-calendar-details-browser`), and so does the Outlook Replace
-dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`).
-Parts they share with the email invitation card take an `english` option
-there (`inEnglishWhen`) until it is translated. The phone
+dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`),
+and the card a mentioned event opens on hover
+(`LexicalMarkdown/component/decorator/browser-test/event-mention.browser.e2e.ts`:
+where the viewer holds it, its schedule, Ask to join and Add to calendar
+with their toasts, a deleted event and one the viewer can't open, and its
+dates under a browser in another language; the reference menu every item's
+card shares stays English). Parts they share with the email
+invitation card take an `english` option there (`inEnglishWhen`; Add to
+calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's

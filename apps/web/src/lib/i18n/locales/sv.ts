@@ -1526,6 +1526,7 @@ export default {
     taskOverdue: 'Försenad',
     taskPlanned: 'Planerad',
     teamOutOfOffice: 'Teamets frånvaro',
+    teamOutOfOfficeUntitled: 'Frånvarande',
     expandGroup: 'Expandera {{name}}',
     collapseGroup: 'Komprimera {{name}}',
     configureTeam: 'Konfigurera',
@@ -1814,6 +1815,44 @@ export default {
     replacementConfirmFailed:
       'Det gick inte att bekräfta förloppet. Kontrollera den sparade åtgärden innan du fortsätter.',
     replacementCheckFailed: 'Det gick inte att kontrollera förloppet.',
+    previewNotOnCalendar: 'Delad med dig · inte i din kalender',
+    previewCopyOnCalendar: 'Din kopia finns i din kalender',
+    previewInvitedOnCalendar: 'Du är inbjuden · i din kalender',
+    previewOnCalendar: 'I din kalender',
+    previewRepeats: '{{schedule}} · Upprepas',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Öppna',
+    previewEventGone: 'Den här händelsen har tagits bort eller ställts in.',
+    previewEventNoAccess: 'Du har inte åtkomst till den här händelsen',
+    previewSignedInAs: 'Inloggad som {{email}}',
+    askToJoin: 'Be om att delta',
+    joinRequested: 'Förfrågan skickad',
+    joinInvited: 'Inbjuden',
+    joinDeclined: 'Avböjd',
+    joinDeclinedNote:
+      'Personen som delade händelsen avböjde din förfrågan om att delta.',
+    joinCannotAddGuestsNote:
+      'Personen som delade händelsen kan inte lägga till gäster i den.',
+    askedToJoin: 'Du har bett om att läggas till som gäst',
+    joinCannotAddGuests:
+      'Personen som delade händelsen kan inte lägga till gäster i den',
+    askDeclined: 'Personen som delade händelsen avböjde din förfrågan',
+    askToJoinFailed: 'Det gick inte att be om att delta i händelsen',
+    addToCalendar: 'Lägg till i kalender',
+    addToCalendarNeedsGoogle:
+      'För att lägga till delade händelser krävs en Google-kalender som du kan skriva i.',
+    addedToCalendar: 'Tillagd i din kalender',
+    alreadyOnCalendar: 'Den här händelsen finns redan i din kalender',
+    addAskedToJoin: 'Du har bett om att delta i den här händelsen',
+    addAskedToJoinDetail:
+      'Den hamnar i din kalender när du har lagts till som gäst.',
+    addRefusedByGoogle:
+      'Google Calendar lägger inte till händelsen i den kalendern',
+    addRefusedDetail:
+      'Ladda ned .ics-filen för att lägga till den på ett annat sätt.',
+    addToCalendarFailed:
+      'Det gick inte att lägga till händelsen i din kalender',
   },
   calendarPrompt: {
     enableTitle: 'Aktivera kalendern',

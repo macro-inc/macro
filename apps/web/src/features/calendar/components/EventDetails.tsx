@@ -460,9 +460,9 @@ function CalendarOrganizerItem(props: { organizer: CalendarPerson }) {
 }
 
 /**
- * Names of UTC itself. Outlook gives a meeting it imported from another
- * calendar's invitation UTC as its zone, which says nothing of where the
- * meeting is held, so details name no original time for it.
+ * Names of UTC itself. Outlook gives some meetings it imports from another
+ * calendar's invitation UTC as their zone, which says nothing of where the
+ * meeting is held, so details name no original time for one.
  */
 const UTC_ZONES = new Set([
   'UTC',

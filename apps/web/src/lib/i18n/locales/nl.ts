@@ -1529,6 +1529,7 @@ export default {
     taskOverdue: 'Te laat',
     taskPlanned: 'Ingepland',
     teamOutOfOffice: 'Afwezigheid in het team',
+    teamOutOfOfficeUntitled: 'Afwezig',
     expandGroup: '{{name}} uitvouwen',
     collapseGroup: '{{name}} samenvouwen',
     configureTeam: 'Configureren',
@@ -1825,6 +1826,44 @@ export default {
     replacementConfirmFailed:
       'Voortgang bevestigen mislukt. Controleer de opgeslagen bewerking voordat je doorgaat.',
     replacementCheckFailed: 'Voortgang controleren mislukt.',
+    previewNotOnCalendar: 'Met je gedeeld · niet in je agenda',
+    previewCopyOnCalendar: 'Je kopie staat in je agenda',
+    previewInvitedOnCalendar: 'Je bent uitgenodigd · in je agenda',
+    previewOnCalendar: 'In je agenda',
+    previewRepeats: '{{schedule}} · Herhaalt',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Openen',
+    previewEventGone: 'Deze afspraak is verwijderd of geannuleerd.',
+    previewEventNoAccess: 'Je hebt geen toegang tot deze afspraak',
+    previewSignedInAs: 'Ingelogd als {{email}}',
+    askToJoin: 'Vragen om deel te nemen',
+    joinRequested: 'Gevraagd',
+    joinInvited: 'Uitgenodigd',
+    joinDeclined: 'Geweigerd',
+    joinDeclinedNote:
+      'De persoon die deze afspraak heeft gedeeld, heeft je verzoek om deel te nemen geweigerd.',
+    joinCannotAddGuestsNote:
+      'De persoon die deze afspraak heeft gedeeld, kan er geen gasten aan toevoegen.',
+    askedToJoin: 'Gevraagd om als gast te worden toegevoegd',
+    joinCannotAddGuests:
+      'De persoon die deze afspraak heeft gedeeld, kan er geen gasten aan toevoegen',
+    askDeclined:
+      'De persoon die deze afspraak heeft gedeeld, heeft je verzoek geweigerd',
+    askToJoinFailed: 'Vragen om deel te nemen aan de afspraak mislukt',
+    addToCalendar: 'Toevoegen aan agenda',
+    addToCalendarNeedsGoogle:
+      'Voor gedeelde afspraken heb je een Google-agenda nodig waarin je kunt schrijven.',
+    addedToCalendar: 'Toegevoegd aan je agenda',
+    alreadyOnCalendar: 'Deze afspraak staat al in je agenda',
+    addAskedToJoin: 'Je hebt gevraagd om deel te nemen aan deze afspraak',
+    addAskedToJoinDetail:
+      'Hij komt in je agenda zodra je als gast bent toegevoegd.',
+    addRefusedByGoogle:
+      'Google Calendar voegt deze afspraak niet toe aan die agenda',
+    addRefusedDetail:
+      'Download het .ics-bestand om hem op een andere manier toe te voegen.',
+    addToCalendarFailed: 'Afspraak toevoegen aan je agenda mislukt',
   },
   calendarPrompt: {
     enableTitle: 'Agenda inschakelen',

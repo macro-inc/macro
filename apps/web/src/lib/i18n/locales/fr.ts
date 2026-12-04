@@ -1581,6 +1581,7 @@ export default {
     taskOverdue: 'En retard',
     taskPlanned: 'Planifiée',
     teamOutOfOffice: 'Absences de l’équipe',
+    teamOutOfOfficeUntitled: 'Absent du bureau',
     expandGroup: 'Développer {{name}}',
     collapseGroup: 'Réduire {{name}}',
     configureTeam: 'Configurer',
@@ -1897,6 +1898,43 @@ export default {
     replacementConfirmFailed:
       'Impossible de confirmer la progression. Vérifiez l’opération enregistrée avant de continuer.',
     replacementCheckFailed: 'Impossible de vérifier la progression.',
+    previewNotOnCalendar: 'Partagé avec vous · pas dans votre agenda',
+    previewCopyOnCalendar: 'Votre copie est dans votre agenda',
+    previewInvitedOnCalendar: 'Vous êtes invité · dans votre agenda',
+    previewOnCalendar: 'Dans votre agenda',
+    previewRepeats: '{{schedule}} · Se répète',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Ouvrir',
+    previewEventGone: 'Cet événement a été supprimé ou annulé.',
+    previewEventNoAccess: 'Vous n’avez pas accès à cet événement',
+    previewSignedInAs: 'Connecté en tant que {{email}}',
+    askToJoin: 'Demander à participer',
+    joinRequested: 'Demandé',
+    joinInvited: 'Invité',
+    joinDeclined: 'Refusé',
+    joinDeclinedNote:
+      'La personne qui a partagé cet événement a refusé votre demande de participation.',
+    joinCannotAddGuestsNote:
+      'La personne qui a partagé cet événement ne peut pas y ajouter d’invités.',
+    askedToJoin: 'Demande d’ajout comme invité envoyée',
+    joinCannotAddGuests:
+      'La personne qui a partagé cet événement ne peut pas y ajouter d’invités',
+    askDeclined:
+      'La personne qui a partagé cet événement a refusé votre demande',
+    askToJoinFailed: 'Impossible de demander à participer à l’événement',
+    addToCalendar: 'Ajouter à l’agenda',
+    addToCalendarNeedsGoogle:
+      'Pour ajouter des événements partagés, il faut un agenda Google modifiable.',
+    addedToCalendar: 'Ajouté à votre agenda',
+    alreadyOnCalendar: 'Cet événement est déjà dans votre agenda',
+    addAskedToJoin: 'Vous avez demandé à participer à cet événement',
+    addAskedToJoinDetail:
+      'Il arrivera dans votre agenda une fois que vous serez ajouté comme invité.',
+    addRefusedByGoogle:
+      'Google Calendar n’ajoutera pas cet événement à cet agenda',
+    addRefusedDetail: 'Téléchargez le fichier .ics pour l’ajouter autrement.',
+    addToCalendarFailed: 'Impossible d’ajouter l’événement à votre agenda',
   },
   calendarPrompt: {
     enableTitle: 'Activer l’agenda',

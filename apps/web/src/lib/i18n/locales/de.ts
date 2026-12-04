@@ -1541,6 +1541,7 @@ export default {
     taskOverdue: 'Überfällig',
     taskPlanned: 'Eingeplant',
     teamOutOfOffice: 'Abwesenheiten im Team',
+    teamOutOfOfficeUntitled: 'Abwesend',
     expandGroup: '{{name}} aufklappen',
     collapseGroup: '{{name}} zuklappen',
     configureTeam: 'Konfigurieren',
@@ -1839,6 +1840,45 @@ export default {
     replacementConfirmFailed:
       'Der Fortschritt konnte nicht bestätigt werden. Prüfen Sie den gespeicherten Vorgang, bevor Sie fortfahren.',
     replacementCheckFailed: 'Der Fortschritt konnte nicht geprüft werden.',
+    previewNotOnCalendar: 'Mit Ihnen geteilt · nicht in Ihrem Kalender',
+    previewCopyOnCalendar: 'Ihre Kopie ist in Ihrem Kalender',
+    previewInvitedOnCalendar: 'Sie sind eingeladen · in Ihrem Kalender',
+    previewOnCalendar: 'In Ihrem Kalender',
+    previewRepeats: '{{schedule}} · Wiederholt sich',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Öffnen',
+    previewEventGone: 'Dieser Termin wurde gelöscht oder abgesagt.',
+    previewEventNoAccess: 'Sie haben keinen Zugriff auf diesen Termin',
+    previewSignedInAs: 'Angemeldet als {{email}}',
+    askToJoin: 'Teilnahme anfragen',
+    joinRequested: 'Angefragt',
+    joinInvited: 'Eingeladen',
+    joinDeclined: 'Abgelehnt',
+    joinDeclinedNote:
+      'Die Person, die diesen Termin geteilt hat, hat Ihre Teilnahmeanfrage abgelehnt.',
+    joinCannotAddGuestsNote:
+      'Die Person, die diesen Termin geteilt hat, kann keine Gäste hinzufügen.',
+    askedToJoin: 'Sie haben gebeten, als Gast hinzugefügt zu werden',
+    joinCannotAddGuests:
+      'Die Person, die diesen Termin geteilt hat, kann keine Gäste hinzufügen',
+    askDeclined:
+      'Die Person, die diesen Termin geteilt hat, hat Ihre Anfrage abgelehnt',
+    askToJoinFailed: 'Teilnahmeanfrage konnte nicht gesendet werden',
+    addToCalendar: 'Zum Kalender hinzufügen',
+    addToCalendarNeedsGoogle:
+      'Zum Hinzufügen geteilter Termine ist ein beschreibbarer Google-Kalender erforderlich.',
+    addedToCalendar: 'Zu Ihrem Kalender hinzugefügt',
+    alreadyOnCalendar: 'Dieser Termin ist bereits in Ihrem Kalender',
+    addAskedToJoin: 'Sie haben die Teilnahme an diesem Termin angefragt',
+    addAskedToJoinDetail:
+      'Er erscheint in Ihrem Kalender, sobald Sie als Gast hinzugefügt wurden.',
+    addRefusedByGoogle:
+      'Google Calendar fügt diesen Termin nicht zu diesem Kalender hinzu',
+    addRefusedDetail:
+      'Laden Sie die .ics-Datei herunter, um ihn auf andere Weise hinzuzufügen.',
+    addToCalendarFailed:
+      'Termin konnte nicht zu Ihrem Kalender hinzugefügt werden',
   },
   calendarPrompt: {
     enableTitle: 'Kalender aktivieren',

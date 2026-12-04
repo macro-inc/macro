@@ -17,6 +17,7 @@ import { openCalendarEventSplit } from '@app/features/calendar-view/open-calenda
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { projectCommentUrl } from '@app/features/projects/project-content';
+import { formatLocale, t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS as URL_PARAMS_CANVAS } from '@block-canvas/constants';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
@@ -331,39 +332,66 @@ function ImageCoverStrip(props: {
   );
 }
 
-const calendarDateFormat = new Intl.DateTimeFormat(undefined, {
+const CALENDAR_PREVIEW_DATE: Intl.DateTimeFormatOptions = {
   weekday: 'short',
   month: 'short',
   day: 'numeric',
-});
-const calendarTimeFormat = new Intl.DateTimeFormat(undefined, {
+};
+const CALENDAR_PREVIEW_TIME: Intl.DateTimeFormatOptions = {
   hour: 'numeric',
   minute: '2-digit',
-});
+};
 
-/** One compact local-time schedule line for a calendar mention preview. */
+/**
+ * One compact local-time schedule line for a calendar mention preview, in the
+ * interface language.
+ */
 export function calendarPreviewSchedule(
   event: PreviewCalendarEventAccess['event']
 ): string | undefined {
+  const locale = formatLocale();
+  const date = (value: Date) =>
+    value.toLocaleDateString(locale, CALENDAR_PREVIEW_DATE);
+  const time = (value: Date) =>
+    value.toLocaleTimeString(locale, CALENDAR_PREVIEW_TIME);
   if (event.time.kind === 'allDay') {
     const start = parseLocalDate(event.time.startDate);
     if (!start) return undefined;
     const end = parseLocalDate(event.time.endDate);
     const inclusiveEnd = end ? new Date(end) : undefined;
     inclusiveEnd?.setDate(inclusiveEnd.getDate() - 1);
-    return inclusiveEnd && inclusiveEnd > start
-      ? `${calendarDateFormat.format(start)} – ${calendarDateFormat.format(inclusiveEnd)} · All day`
-      : `${calendarDateFormat.format(start)} · All day`;
+    return t('calendar.scheduleAllDay', {
+      date:
+        inclusiveEnd && inclusiveEnd > start
+          ? t('calendar.scheduleRange', {
+              start: date(start),
+              end: date(inclusiveEnd),
+            })
+          : date(start),
+    });
   }
   const start = new Date(event.time.startsAt);
   const end = new Date(event.time.endsAt);
   if (!Number.isFinite(start.getTime())) return undefined;
   if (!Number.isFinite(end.getTime())) {
-    return `${calendarDateFormat.format(start)} · ${calendarTimeFormat.format(start)}`;
+    return t('calendar.previewDayTime', {
+      date: date(start),
+      time: time(start),
+    });
   }
-  return start.toDateString() === end.toDateString()
-    ? `${calendarDateFormat.format(start)} · ${calendarTimeFormat.format(start)} – ${calendarTimeFormat.format(end)}`
-    : `${calendarDateFormat.format(start)}, ${calendarTimeFormat.format(start)} – ${calendarDateFormat.format(end)}, ${calendarTimeFormat.format(end)}`;
+  if (start.toDateString() === end.toDateString()) {
+    return t('calendar.previewDayTime', {
+      date: date(start),
+      time: t('calendar.scheduleRange', { start: time(start), end: time(end) }),
+    });
+  }
+  return t('calendar.scheduleRange', {
+    start: t('calendar.previewDateTime', {
+      date: date(start),
+      time: time(start),
+    }),
+    end: t('calendar.previewDateTime', { date: date(end), time: time(end) }),
+  });
 }
 
 /** How the card says the viewer holds a meeting someone else mentioned. */
@@ -371,10 +399,10 @@ function heldOnCalendarLabel(
   viewerCopy: PreviewCalendarEventAccess['event']['viewerCopy']
 ): string {
   return match(viewerCopy)
-    .with('snapshot', () => 'Your copy is on your calendar')
-    .with('invitation', () => 'You’re invited · on your calendar')
-    .with('event', null, undefined, () => 'On your calendar')
-    .exhaustive(() => 'On your calendar');
+    .with('snapshot', () => t('calendar.previewCopyOnCalendar'))
+    .with('invitation', () => t('calendar.previewInvitedOnCalendar'))
+    .with('event', null, undefined, () => t('calendar.previewOnCalendar'))
+    .exhaustive(() => t('calendar.previewOnCalendar'));
 }
 
 /** Meeting-level rows of the calendar mention hover card. */
@@ -427,7 +455,7 @@ function CalendarEventPreviewDetails(props: {
       <Switch>
         <Match when={!props.event.viewerEventId}>
           <MetadataInfo icon={EyeIcon}>
-            Shared with you · not on your calendar
+            {t('calendar.previewNotOnCalendar')}
           </MetadataInfo>
         </Match>
         <Match when={heldFromMention()}>
@@ -439,8 +467,9 @@ function CalendarEventPreviewDetails(props: {
       <Show when={calendarPreviewSchedule(props.event)}>
         {(schedule) => (
           <MetadataInfo icon={ClockIcon}>
-            {schedule()}
-            <Show when={props.event.isRecurring}> · Repeats</Show>
+            <Show when={props.event.isRecurring} fallback={schedule()}>
+              {t('calendar.previewRepeats', { schedule: schedule() })}
+            </Show>
           </MetadataInfo>
         )}
       </Show>
@@ -456,7 +485,7 @@ function CalendarEventPreviewDetails(props: {
                 props.onJoin?.();
               }}
             >
-              Join Macro call
+              {t('calendar.joinMacroCall')}
               <ArrowSquareOutIcon class="size-3.5 shrink-0" />
             </Button>
           </MetadataInfo>
@@ -489,8 +518,9 @@ function CalendarEventPreviewDetails(props: {
               {' · '}
             </Show>
             <Show when={props.event.attendeeCount > 0}>
-              {props.event.attendeeCount}{' '}
-              {props.event.attendeeCount === 1 ? 'attendee' : 'attendees'}
+              {t('calendar.attendeeCount', {
+                count: props.event.attendeeCount,
+              })}
             </Show>
           </span>
         </MetadataInfo>
@@ -512,7 +542,7 @@ function CalendarEventPreviewDetails(props: {
             >
               <Button variant="secondary" size="xs" onClick={open()}>
                 <CalendarCheckIcon class="size-3.5" />
-                Open
+                {t('calendar.previewOpen')}
               </Button>
             </div>
           )}
@@ -628,8 +658,16 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
   };
   const deletedMessage = () =>
     itemPreviewEntity().type === 'calendar_event'
-      ? 'This event was deleted or cancelled.'
+      ? t('calendar.previewEventGone')
       : `This ${itemNoun()} was deleted or doesn't exist.`;
+  const noAccessMessages = () =>
+    itemPreviewEntity().type === 'calendar_event'
+      ? {
+          title: t('calendar.previewEventNoAccess'),
+          signedIn: (email: string) =>
+            t('calendar.previewSignedInAs', { email }),
+        }
+      : undefined;
 
   // Derived state
   const canOpenInChat = createCallback(() => {
@@ -1205,7 +1243,11 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                   </div>
                 </Show>
                 {noAccessItem().access === 'no_access' ? (
-                  <Unauthorized compact noun={itemNoun()} />
+                  <Unauthorized
+                    compact
+                    noun={itemNoun()}
+                    messages={noAccessMessages()}
+                  />
                 ) : (
                   <NotFound message={deletedMessage()} />
                 )}

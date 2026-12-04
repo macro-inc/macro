@@ -1574,6 +1574,7 @@ export default {
     taskOverdue: 'Em atraso',
     taskPlanned: 'Planeada',
     teamOutOfOffice: 'Ausências da equipa',
+    teamOutOfOfficeUntitled: 'Fora do escritório',
     expandGroup: 'Expandir {{name}}',
     collapseGroup: 'Recolher {{name}}',
     configureTeam: 'Configurar',
@@ -1886,6 +1887,44 @@ export default {
     replacementConfirmFailed:
       'Não foi possível confirmar o progresso. Verifique a operação guardada antes de continuar.',
     replacementCheckFailed: 'Não foi possível verificar o progresso.',
+    previewNotOnCalendar: 'Partilhado consigo · não está no seu calendário',
+    previewCopyOnCalendar: 'A sua cópia está no seu calendário',
+    previewInvitedOnCalendar: 'Foi convidado · no seu calendário',
+    previewOnCalendar: 'No seu calendário',
+    previewRepeats: '{{schedule}} · Repete-se',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Abrir',
+    previewEventGone: 'Este evento foi eliminado ou cancelado.',
+    previewEventNoAccess: 'Não tem acesso a este evento',
+    previewSignedInAs: 'Sessão iniciada como {{email}}',
+    askToJoin: 'Pedir para participar',
+    joinRequested: 'Pedido',
+    joinInvited: 'Convidado',
+    joinDeclined: 'Recusado',
+    joinDeclinedNote:
+      'A pessoa que partilhou este evento recusou o seu pedido para participar.',
+    joinCannotAddGuestsNote:
+      'A pessoa que partilhou este evento não pode adicionar-lhe convidados.',
+    askedToJoin: 'Pediu para ser adicionado como convidado',
+    joinCannotAddGuests:
+      'A pessoa que partilhou este evento não pode adicionar-lhe convidados',
+    askDeclined: 'A pessoa que partilhou este evento recusou o seu pedido',
+    askToJoinFailed: 'Não foi possível pedir para participar no evento',
+    addToCalendar: 'Adicionar ao calendário',
+    addToCalendarNeedsGoogle:
+      'Para adicionar eventos partilhados, precisa de um calendário Google onde possa escrever.',
+    addedToCalendar: 'Adicionado ao seu calendário',
+    alreadyOnCalendar: 'Este evento já está no seu calendário',
+    addAskedToJoin: 'Pediu para participar neste evento',
+    addAskedToJoinDetail:
+      'Chega ao seu calendário quando for adicionado como convidado.',
+    addRefusedByGoogle:
+      'O Google Calendar não adiciona este evento a esse calendário',
+    addRefusedDetail:
+      'Transfira o ficheiro .ics para o adicionar de outra forma.',
+    addToCalendarFailed:
+      'Não foi possível adicionar o evento ao seu calendário',
   },
   calendarPrompt: {
     enableTitle: 'Ativar calendário',
