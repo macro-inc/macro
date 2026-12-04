@@ -11,6 +11,7 @@ import type {
   ShapeOutline,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import CaretDown from '@icon/system/regular/caret-down.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button } from '@ui/components/Button';
 import { createSignal, For, type JSX, Show } from 'solid-js';
@@ -57,7 +58,7 @@ function PresetsButton(props: {
         data-testid={props.testId}
       >
         <span class="truncate">{props.label}</span>
-        <span class="text-ink-muted">▾</span>
+        <CaretDown class="size-3 shrink-0 text-ink-extra-muted" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="menu-surface z-action-menu p-2 text-xs outline-none">
