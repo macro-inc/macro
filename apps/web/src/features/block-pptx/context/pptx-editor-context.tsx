@@ -5,6 +5,7 @@
  * its own.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   ClipboardPayload,
@@ -22,7 +23,6 @@ import type {
   TextLayoutInfo,
   TextMatch,
 } from '@core/pptx-engine/types';
-import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
 
 /** Undo/redo availability after a change. */

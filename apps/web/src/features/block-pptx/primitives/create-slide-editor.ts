@@ -7,6 +7,7 @@
  * the shape alone) so feedback never waits for a full-slide render.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   EditOp,
@@ -26,7 +27,6 @@ import {
   onCleanup,
   untrack,
 } from 'solid-js';
-import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import {
   lineEdge,

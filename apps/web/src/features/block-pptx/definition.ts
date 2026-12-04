@@ -37,12 +37,15 @@ export const definition = defineBlock({
     if (!isFeatureEnabled(enablePptxEditor)) {
       return ok({ ...documentFile, blobUrl, bytes: null });
     }
-    const maybeBytes = await parentSpan.span('pptx.load.fetch', async (span) => {
-      const bytes = await loadResult(fetchBinary(blobUrl, 'arraybuffer'));
-      if (bytes.isOk()) span.setAttr('pptx.bytes', bytes.value.byteLength);
-      else span.error('Presentation file could not be downloaded');
-      return bytes;
-    });
+    const maybeBytes = await parentSpan.span(
+      'pptx.load.fetch',
+      async (span) => {
+        const bytes = await loadResult(fetchBinary(blobUrl, 'arraybuffer'));
+        if (bytes.isOk()) span.setAttr('pptx.bytes', bytes.value.byteLength);
+        else span.error('Presentation file could not be downloaded');
+        return bytes;
+      }
+    );
     if (maybeBytes.isErr()) return err(maybeBytes.error);
     return ok({ ...documentFile, blobUrl, bytes: maybeBytes.value });
   },

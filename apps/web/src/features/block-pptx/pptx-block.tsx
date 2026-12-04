@@ -93,8 +93,8 @@ function PresentationHost(props: {
     let disposed = false;
     // Holds the view's flow until the editor is mounted, so its
     // `pptx.first_slide` phase starts before this one releases the flow.
-    flow
-      .task('pptx.open', async (span) => {
+    const open = () =>
+      flow.task('pptx.open', async (span) => {
         span.setAttr('document.id', props.documentId);
         span.setAttr('pptx.bytes', props.bytes.byteLength);
         span.setAttr('pptx.collaborative', props.collaboration !== undefined);
@@ -107,10 +107,15 @@ function PresentationHost(props: {
         }
         setEngine(e);
         props.onEngine(e);
-      })
-      .catch((e: unknown) =>
-        setFailure(e instanceof Error ? e.message : String(e))
-      );
+      });
+    const start = async () => {
+      try {
+        await open();
+      } catch (e) {
+        setFailure(e instanceof Error ? e.message : String(e));
+      }
+    };
+    fireAndForget(start(), 'pptx-editor');
     onCleanup(() => {
       disposed = true;
       engine()?.close();
