@@ -468,7 +468,10 @@ Ask Macro, Share, Copy link and Details. Hover or focus the chip for the explana
 Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px phone
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
-their expanded targets, then check focus after confirmation or cancellation.
+their expanded targets, then check focus after confirmation or cancellation:
+Archive moves focus to Restore and Restore to Archive. When that control isn't on
+screen (details closed, or another section open), focus goes to the open section's
+tab, or the section picker on phones; a details sheet that stays open keeps it.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
 company), and **Emails** says the emails are hidden. Restoring a person loads them
