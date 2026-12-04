@@ -284,10 +284,9 @@ the agent's team (anyone else's agent is a 404):
 `GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
 (`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
 mailbox through email_service's internal routes (the `AgentMailboxReader`
-port, implemented next to `AgentMailboxes` in authentication_service's
-`outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. One message carries its HTML body
-sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
+port, implemented by `outbound/email_service_mail.rs`); reading never makes
+a mailbox, so `address` is `null` until the agent first uses email. One
+message carries its HTML body sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
 which the web app renders only through its email renderer with remote images
 blocked; the agent's own routes never carry HTML. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
@@ -297,6 +296,12 @@ spent (every priced `ai_usage` row; agent session usage is recorded
 uncounted), and `countedCostCents` is the part counted against the AI
 allowance (`count_usage = TRUE`). The computer's cost is not shown until its
 awake time is metered.
+
+`mail_index` and `mail_entry` read the agent's mailbox index (email_service's
+`/index` routes: received and sent mail, sends queued past a cap or failed,
+with `sendState`, `sendAt` and the injection risk) instead of the provider.
+DSS serves them, with `mail_message` for a message's HTML, over GraphQL
+(`crates/graphql_team_agent_mail`) behind the same admin receipt.
 
 An agent's live status line (`domain/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
