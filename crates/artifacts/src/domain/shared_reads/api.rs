@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::shared_reads::models::{
-    ExposingArtifact, PublicVisitor, ServedRead, SharedReadPreview, SharedReadState,
+    ExposingArtifact, GrantConfig, PublicVisitor, ServedRead, SharedReadPreview, SharedReadState,
     SharedReadsOverview,
 };
 
@@ -51,14 +51,16 @@ pub trait SharedReadsApi: Send + Sync + 'static {
     ) -> impl Future<Output = Result<SharedReadPreview, ArtifactError>> + Send;
 
     /// Approve `name`, which must declare `saved_query` now. Only the
-    /// recorded owner, holding Owner on the query's database, may. `frozen`
-    /// stores the answer once; otherwise it is kept up to date.
+    /// recorded owner, holding Owner on the query's database, may.
+    /// `config.frozen` stores the answer once; otherwise it is kept up to
+    /// date, except while the artifact's public page serves, unless
+    /// `config.current_on_public_link`.
     fn approve(
         &self,
         receipt: &EntityAccessReceipt<OwnerAccessLevel>,
         name: &str,
         saved_query: Uuid,
-        frozen: bool,
+        config: GrantConfig,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<SharedReadState, ArtifactError>> + Send;
 

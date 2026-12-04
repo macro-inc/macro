@@ -42,6 +42,12 @@ export function createArtifactFrame(options: {
   scene: Accessor<string | undefined>;
   theme: Accessor<FrameTheme>;
   fetchView: ArtifactViewFetcher;
+  /**
+   * Always show the current version: renewals ask for the current one, and
+   * when it is newer than the version shown the frame reloads on it instead
+   * of taking the token. A public page's visitor never keeps an old version.
+   */
+  followCurrentVersion?: boolean;
   /** Every page message but `ready`, for the runtime bridge. */
   onPageMessage?: (message: Exclude<PageMessage, { kind: 'ready' }>) => void;
 }) {
@@ -49,6 +55,7 @@ export function createArtifactFrame(options: {
   const [error, setError] = createSignal<unknown>();
   const [ready, setReady] = createSignal(false);
   const [runtime, setRuntime] = createSignal<string>();
+  const [token, setToken] = createSignal<string>();
   let frameWindow: Window | null = null;
 
   const post = (message: object) => {
@@ -75,18 +82,30 @@ export function createArtifactFrame(options: {
         });
 
         // Renewal names the version the frame shows, not "current": a save
-        // while the page is open must not switch its files under it.
+        // while the page is open must not switch its files under it. A frame
+        // that follows the current version asks for the current one instead,
+        // and a token for a newer version opens that version's frame (a new
+        // frame URL), since the page's files would no longer match it.
         const scheduleRenewal = (view: ArtifactViewResponse) => {
           timer = setTimeout(
             async () => {
               try {
                 const renewed = await options.fetchView(
                   id,
-                  view.version,
+                  options.followCurrentVersion ? undefined : view.version,
                   scene
                 );
                 if (!active) return;
-                post(tokenMessage(renewed.token));
+                setToken(renewed.token);
+                if (renewed.version === view.version) {
+                  post(tokenMessage(renewed.token));
+                } else {
+                  setReady(false);
+                  setTarget({
+                    frameUrl: renewed.frameUrl,
+                    version: renewed.version,
+                  });
+                }
                 scheduleRenewal(renewed);
               } catch (cause) {
                 if (active) setError(cause);
@@ -100,6 +119,7 @@ export function createArtifactFrame(options: {
           try {
             const view = await options.fetchView(id, version, scene);
             if (!active) return;
+            setToken(view.token);
             setTarget({ frameUrl: view.frameUrl, version: view.version });
             scheduleRenewal(view);
           } catch (cause) {
@@ -148,6 +168,11 @@ export function createArtifactFrame(options: {
     ready,
     /** The runtime contract the page loaded, once it said so. */
     runtime,
+    /**
+     * The current content token. A visitor's is their only proof for the
+     * artifact's shared reads; it stays in the app.
+     */
+    token,
     /** Pass `message` to the page through the frame document. */
     relay(message: object) {
       post(relayMessage(message));

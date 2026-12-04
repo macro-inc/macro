@@ -173,6 +173,7 @@ impl DatabasesService for FakeService {
             database: database(),
             grant: AccessLevel::Owner,
             tables: vec![table()],
+            kept_by_artifact: false,
         }])
     }
 

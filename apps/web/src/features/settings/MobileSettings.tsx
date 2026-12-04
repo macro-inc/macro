@@ -4,6 +4,7 @@ import { useLogout } from '@core/auth/logout';
 import { UserIcon } from '@core/component/UserIcon';
 import {
   enableAgentNotifications,
+  enableArtifacts,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import { useSettingsTabs } from '@core/constant/settingsTabsConfig';
@@ -23,6 +24,7 @@ export function MobileSettings() {
   const macroComputers = useMacroComputersRollout();
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
+  const artifacts = useFeatureFlag(enableArtifacts);
   // Always mounted on phones; read the providers only once settings open.
   const outlook = useOutlookAvailable(settings.open);
   const { groups, searchGroups } = useSettingsTabs();
@@ -49,6 +51,7 @@ export function MobileSettings() {
       emailRowStyle={false}
       outlook={outlook()}
       macroComputers={macroComputers().enabled}
+      artifacts={artifacts().enabled}
       agentNotifications={agentNotifications().enabled}
       whatsappLinked={whatsappLinked().enabled}
       name={displayName()}

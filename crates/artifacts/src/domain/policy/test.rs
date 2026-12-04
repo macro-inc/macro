@@ -32,7 +32,7 @@ fn a_page_reaches_only_its_own_origin_and_submits_nowhere() {
         "frame-src 'none'",
         "form-action 'none'",
         "base-uri 'none'",
-        "frame-ancestors https://frame.artifacts.example.com;",
+        "frame-ancestors https://frame.artifacts.example.com https://macro.com tauri://localhost;",
         "sandbox allow-scripts allow-same-origin",
     ] {
         assert!(policy.contains(directive), "{directive} in {policy}");
@@ -40,11 +40,12 @@ fn a_page_reaches_only_its_own_origin_and_submits_nowhere() {
     assert!(!policy.contains("allow-popups"));
     assert!(!policy.contains("allow-top-navigation"));
     assert!(!policy.contains("allow-forms"));
-    // No source beyond the page's own origin, other than the frame allowed
-    // to embed it.
+    // No source beyond the page's own origin, other than the frame and the
+    // app allowed to embed it.
     assert!(
         !policy
             .replace("https://frame.artifacts.example.com", "")
+            .replace("https://macro.com", "")
             .contains("https:")
     );
 }

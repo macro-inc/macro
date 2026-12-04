@@ -17,6 +17,9 @@ export interface ListedDatabase {
   database: Database;
   /** The viewer's access. */
   grant: AccessLevel;
+  /** Whether an artifact keeps this database as its own data. Drive lists
+the artifact and leaves its database out, as it does a poll's. */
+  kept_by_artifact: boolean;
   /** Tables in tab order, so discovery can find a table independently of
 the containing database's display name. */
   tables: Table[];

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO artifacts (document_id) VALUES ($1) ON CONFLICT (document_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b439e98804840080335a5f4609f42ae7fb8d7cdeb85acf822c4338ba25c2baf"
+}

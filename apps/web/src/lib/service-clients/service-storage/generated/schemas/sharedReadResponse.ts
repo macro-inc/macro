@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SharedReadResponseApprovedAt } from './sharedReadResponseApprovedAt';
+import type { SharedReadResponseCurrentOnPublicLink } from './sharedReadResponseCurrentOnPublicLink';
 import type { SharedReadResponseDatabaseName } from './sharedReadResponseDatabaseName';
 import type { SharedReadResponseDeclaredQueryId } from './sharedReadResponseDeclaredQueryId';
 import type { SharedReadResponseFrozen } from './sharedReadResponseFrozen';
@@ -19,6 +20,9 @@ import type { SharedReadStatus } from './sharedReadStatus';
 export interface SharedReadResponse {
   /** When it was approved. */
   approvedAt?: SharedReadResponseApprovedAt;
+  /** Whether a read kept up to date stays current while the artifact's
+public page serves; otherwise that page holds the rows it had. */
+  currentOnPublicLink?: SharedReadResponseCurrentOnPublicLink;
   /** The database the served query reads. */
   databaseName?: SharedReadResponseDatabaseName;
   /** The saved query the current version declares. */

@@ -27,6 +27,11 @@ pub const MAX_ANSWER_BYTES: usize = 2 * 1024 * 1024;
 pub struct GrantConfig {
     /// Whether the answer was stored once at approval and is never re-run.
     pub frozen: bool,
+    /// Whether a kept-up-to-date read stays up to date while the artifact's
+    /// public page serves. Off unless the owner chose it: a public link holds
+    /// the rows a read had, so a visitor never sees rows that match later.
+    #[serde(default)]
+    pub current_on_public_link: bool,
 }
 
 /// A live approval of one shared read.

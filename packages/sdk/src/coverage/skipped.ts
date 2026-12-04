@@ -348,6 +348,20 @@ export const storageExcluded = [
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',
+  // The frame sends a page's own-database writes here for a viewer who can
+  // use the artifact; programs write the database itself.
+  'applyArtifactDatabaseOps',
+  // An artifact's public link, its report button and "View as visitor" are
+  // the public page's and the share dialog's; the team switch and the report
+  // queue are team settings in the web app.
+  'viewPublicArtifact',
+  'getPublicArtifactSharedRead',
+  'previewArtifactAsVisitor',
+  'reportArtifact',
+  'getArtifactTeamSettings',
+  'putArtifactTeamSettings',
+  'listArtifactReports',
+  'reviewArtifactReports',
   // The artifact runtime's own routes: the frame's page credential, a
   // person's consent to a page, and their sidebar rail. Each refuses every
   // SDK credential and program, so a page can't grant itself anything.

@@ -1,7 +1,7 @@
 //! Ports between the service and its adapters. `CellStore` is the one place
 //! a batch's writes, schema and data, commit together.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{
@@ -132,6 +132,12 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         ids: &[DatabaseId],
     ) -> impl Future<Output = Result<Vec<Database>, Self::Error>> + Send;
+
+    /// Those of the given databases an artifact keeps as its own data.
+    fn databases_kept_by_artifacts(
+        &self,
+        ids: &[DatabaseId],
+    ) -> impl Future<Output = Result<HashSet<DatabaseId>, Self::Error>> + Send;
 
     /// Every table of the given databases, ordered by database then position.
     fn tables_for_databases(
@@ -666,16 +672,17 @@ pub trait DatabaseRowReads: Send + Sync + 'static {
 /// may write and hands an internal receipt, as forms do; this decides what may
 /// be written. A port of its own, like [`DatabaseRowReads`].
 pub trait DatabaseRowWrites: Send + Sync + 'static {
-    /// [`DatabasesService::apply_ops`] for a batch of row inserts, updates
-    /// and deletes alone. Any other op (a table, column, option or view
-    /// change, which is structure) refuses the whole batch before anything is
-    /// written, as [`DatabaseError::InvalidOp`] naming that op.
+    /// [`DatabasesService::apply_ops_with_changes`] for a batch of row
+    /// inserts, updates and deletes alone, so a host answers exactly as the
+    /// database's own op route does. Any other op (a table, column, option or
+    /// view change, which is structure) refuses the whole batch before
+    /// anything is written, as [`DatabaseError::InvalidOp`] naming that op.
     fn apply_row_ops(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         batch: OpBatch,
-    ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
+    ) -> impl Future<Output = Result<AppliedOps, DatabaseError>> + Send;
 }
 
 /// A database's own facts, for a domain that decides access itself and

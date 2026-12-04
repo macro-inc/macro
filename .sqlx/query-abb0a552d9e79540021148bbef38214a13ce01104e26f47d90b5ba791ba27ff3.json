@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM \"Document\" d\n                CROSS JOIN LATERAL owner_team(d.owner) ot\n                WHERE d.id = $1 AND d.\"fileType\" = 'artifact' AND ot.team_id = $2\n            ) AS \"owned!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owned!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "abb0a552d9e79540021148bbef38214a13ce01104e26f47d90b5ba791ba27ff3"
+}

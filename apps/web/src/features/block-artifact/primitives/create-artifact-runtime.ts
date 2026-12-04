@@ -46,6 +46,8 @@ export function createArtifactRuntime(options: {
   ownDatabaseId: Accessor<string | undefined>;
   /** The page's runtime contract, once it loaded. */
   runtime: Accessor<string | undefined>;
+  /** The frame's content token: a visitor's proof for shared reads. */
+  token: Accessor<string | undefined>;
   relay: (message: object) => void;
   onContentHeight?: (height: number) => void;
 }) {
@@ -63,6 +65,7 @@ export function createArtifactRuntime(options: {
       ownDatabaseId: options.ownDatabaseId,
       hosts,
       credential: async () => (await current.credential()).token,
+      visitorToken: options.token,
       renewCredential: async () => (await current.renew()).token,
       consent: async () => await current.ensureConsent(options.host()),
       admit: (write) =>

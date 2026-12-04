@@ -87,6 +87,7 @@ function setup() {
       },
       grant: 'owner',
       tables: [],
+      kept_by_artifact: false,
     },
   ];
   mocks.database.error = null;

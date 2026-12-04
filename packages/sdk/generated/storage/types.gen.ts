@@ -1438,6 +1438,12 @@ export type ApprovePairingRequest = {
  */
 export type ApproveSharedReadRequest = {
     /**
+     * Keep a read that is not frozen up to date even while the artifact's
+     * public page serves. Off by default: a public link holds the rows a
+     * read had, so a visitor never sees rows that match later.
+     */
+    currentOnPublicLink?: boolean;
+    /**
      * Store today's answer once and never re-run it.
      */
     frozen?: boolean;
@@ -1446,6 +1452,25 @@ export type ApproveSharedReadRequest = {
      * now declares another.
      */
     savedQueryId: string;
+};
+
+/**
+ * Why a person is refused their own view of an artifact.
+ */
+export type ArtifactAccessErrorCode = 'link_only';
+
+/**
+ * A refusal of a person's own view, with a code the app acts on.
+ */
+export type ArtifactAccessErrorResponse = {
+    /**
+     * Which refusal.
+     */
+    code: ArtifactAccessErrorCode;
+    /**
+     * What happened, in words.
+     */
+    message: string;
 };
 
 /**
@@ -1496,15 +1521,22 @@ export type ArtifactCredentialResponse = {
 export type ArtifactCredentialScope = 'view' | 'use';
 
 /**
+ * The database a version declares the artifact keeps its own data in.
+ *
+ * On the wire it is `true`, for a database of the artifact's own, created
+ * at the first save that declares one, or the id of a database the
+ * artifact's owner owns. Either way the choice is fixed once made: every
+ * stored version names, by id, the database the artifact keeps.
+ */
+export type ArtifactDatabaseDeclaration = string | boolean;
+
+/**
  * What a version declares to Macro before its page runs. It never lists the
  * calls the page makes: those run as the viewer and are limited by the
  * viewer's level, not by a declaration.
  */
 export type ArtifactDeclares = {
-    /**
-     * The artifact's own database, when it keeps data.
-     */
-    database?: string | null;
+    database?: null | ArtifactDatabaseDeclaration;
     /**
      * Whether the page asks for model calls billed to the owner.
      */
@@ -1667,6 +1699,51 @@ export type ArtifactRailPinsResponse = {
 };
 
 /**
+ * What a team admin decides about an artifact's open reports.
+ */
+export type ArtifactReportDecision = 'take_down' | 'dismiss';
+
+/**
+ * An open report of a public page.
+ */
+export type ArtifactReportResponse = {
+    /**
+     * When it was made.
+     */
+    createdAt: string;
+    /**
+     * The artifact reported.
+     */
+    documentId: string;
+    /**
+     * The report.
+     */
+    id: string;
+    /**
+     * The artifact's name.
+     */
+    name: string;
+    /**
+     * What the visitor said is wrong.
+     */
+    reason: string;
+    /**
+     * The version the visitor was shown.
+     */
+    version: U32;
+};
+
+/**
+ * `GET /artifacts/reports`.
+ */
+export type ArtifactReportsResponse = {
+    /**
+     * Open reports of pages the team's members own, newest first.
+     */
+    reports: Array<ArtifactReportResponse>;
+};
+
+/**
  * An artifact and the version it serves.
  */
 export type ArtifactResponse = {
@@ -1674,6 +1751,12 @@ export type ArtifactResponse = {
      * The served version.
      */
     current: ArtifactVersionResponse;
+    /**
+     * The database it keeps its own data in, when it has one. Its owner
+     * opens it like any other database; everyone else reaches it through
+     * the artifact.
+     */
+    databaseId: string | null;
     /**
      * The artifact document.
      */
@@ -1737,6 +1820,18 @@ export type ArtifactStoredFile = {
      * Size in bytes.
      */
     size: number;
+};
+
+/**
+ * A team's artifact settings.
+ */
+export type ArtifactTeamSettings = {
+    /**
+     * Whether an artifact a member owns may be shared with anyone who has
+     * the link. Off by default; turning it off stops every public page the
+     * team's members own.
+     */
+    publicLinksEnabled: boolean;
 };
 
 /**
@@ -1854,6 +1949,17 @@ export type ArtifactViewResponse = {
  * stored Comment level.
  */
 export type ArtifactViewerLevel = 'view' | 'use' | 'edit' | 'owner';
+
+/**
+ * What the public page shows: the artifact's name, and the frame for its
+ * current version with a content token that names nobody.
+ */
+export type ArtifactVisitorViewResponse = ArtifactViewResponse & {
+    /**
+     * The artifact's name.
+     */
+    name: string;
+};
 
 /**
  * Attachment changes interpreted by the common command boundary.
@@ -14992,6 +15098,11 @@ export type ListedDatabase = {
      */
     grant: AccessLevel;
     /**
+     * Whether an artifact keeps this database as its own data. Drive lists
+     * the artifact and leaves its database out, as it does a poll's.
+     */
+    kept_by_artifact: boolean;
+    /**
      * Tables in tab order, so discovery can find a table independently of
      * the containing database's display name.
      */
@@ -19635,6 +19746,16 @@ export type ReplaceCrmStagesRequest = {
 };
 
 /**
+ * `POST /artifacts/{document_id}/reports`.
+ */
+export type ReportArtifactRequest = {
+    /**
+     * What is wrong with the page, in 1 to 2000 characters.
+     */
+    reason: string;
+};
+
+/**
  * Requester submission; an existing pending request requires its revision.
  */
 export type RequestAccess = {
@@ -19839,6 +19960,16 @@ export type ResultSet = {
      */
     rows: Array<Array<null | SqlCell>>;
     sourceTable?: null | TableId;
+};
+
+/**
+ * `POST /artifacts/reports/{document_id}/review`.
+ */
+export type ReviewArtifactReportsRequest = {
+    /**
+     * Take the page down or keep it. Either closes its open reports.
+     */
+    decision: ArtifactReportDecision;
 };
 
 /**
@@ -20883,6 +21014,11 @@ export type SharedReadResponse = {
      * When it was approved.
      */
     approvedAt?: string | null;
+    /**
+     * Whether a read kept up to date stays current while the artifact's
+     * public page serves; otherwise that page holds the rows it had.
+     */
+    currentOnPublicLink?: boolean | null;
     /**
      * The database the served query reads.
      */
@@ -26273,6 +26409,30 @@ export type ViewsResponse = {
 };
 
 /**
+ * `POST /artifacts/{document_id}/public/shared/{name}`.
+ */
+export type VisitorSharedReadRequest = {
+    /**
+     * The content token the public link issued for this artifact (the
+     * `token` of `POST /artifacts/{document_id}/public`), whose viewer is a
+     * visitor. A signed-in viewer's token is refused here.
+     */
+    token: string;
+};
+
+/**
+ * `POST /artifacts/{document_id}/public` and
+ * `POST /artifacts/{document_id}/visitor-preview`.
+ */
+export type VisitorViewRequest = {
+    /**
+     * The scene to open; `index.html` when omitted. A visitor always gets
+     * the current version.
+     */
+    scene?: string | null;
+};
+
+/**
  * The agent asked its owner a question and is blocked on the answer.
  */
 export type WaitingForInputMetadata = {
@@ -27271,6 +27431,88 @@ export type ListArtifactRailPinsResponses = {
 
 export type ListArtifactRailPinsResponse = ListArtifactRailPinsResponses[keyof ListArtifactRailPinsResponses];
 
+export type ListArtifactReportsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/artifacts/reports';
+};
+
+export type ListArtifactReportsErrors = {
+    401: ErrorResponse;
+};
+
+export type ListArtifactReportsError = ListArtifactReportsErrors[keyof ListArtifactReportsErrors];
+
+export type ListArtifactReportsResponses = {
+    200: ArtifactReportsResponse;
+};
+
+export type ListArtifactReportsResponse = ListArtifactReportsResponses[keyof ListArtifactReportsResponses];
+
+export type ReviewArtifactReportsData = {
+    body: ReviewArtifactReportsRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/reports/{document_id}/review';
+};
+
+export type ReviewArtifactReportsErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type ReviewArtifactReportsError = ReviewArtifactReportsErrors[keyof ReviewArtifactReportsErrors];
+
+export type ReviewArtifactReportsResponses = {
+    204: void;
+};
+
+export type ReviewArtifactReportsResponse = ReviewArtifactReportsResponses[keyof ReviewArtifactReportsResponses];
+
+export type GetArtifactTeamSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/artifacts/team-settings';
+};
+
+export type GetArtifactTeamSettingsErrors = {
+    401: ErrorResponse;
+};
+
+export type GetArtifactTeamSettingsError = GetArtifactTeamSettingsErrors[keyof GetArtifactTeamSettingsErrors];
+
+export type GetArtifactTeamSettingsResponses = {
+    200: ArtifactTeamSettings;
+};
+
+export type GetArtifactTeamSettingsResponse = GetArtifactTeamSettingsResponses[keyof GetArtifactTeamSettingsResponses];
+
+export type PutArtifactTeamSettingsData = {
+    body: ArtifactTeamSettings;
+    path?: never;
+    query?: never;
+    url: '/artifacts/team-settings';
+};
+
+export type PutArtifactTeamSettingsErrors = {
+    401: ErrorResponse;
+};
+
+export type PutArtifactTeamSettingsError = PutArtifactTeamSettingsErrors[keyof PutArtifactTeamSettingsErrors];
+
+export type PutArtifactTeamSettingsResponses = {
+    200: ArtifactTeamSettings;
+};
+
+export type PutArtifactTeamSettingsResponse = PutArtifactTeamSettingsResponses[keyof PutArtifactTeamSettingsResponses];
+
 export type GetArtifactData = {
     body?: never;
     path: {
@@ -27404,6 +27646,48 @@ export type IssueArtifactPageCredentialResponses = {
 
 export type IssueArtifactPageCredentialResponse = IssueArtifactPageCredentialResponses[keyof IssueArtifactPageCredentialResponses];
 
+export type ApplyArtifactDatabaseOpsData = {
+    body: ApplyOpsRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/database/ops';
+};
+
+export type ApplyArtifactDatabaseOpsErrors = {
+    /**
+     * An op was refused; nothing was written
+     */
+    400: OpRefusalResponse;
+    401: ErrorResponse;
+    /**
+     * The caller cannot use the artifact
+     */
+    403: ErrorResponse;
+    /**
+     * No such artifact, it keeps no database, or it is trashed
+     */
+    404: ErrorResponse;
+    /**
+     * A table moved from its base version
+     */
+    409: ErrorResponse;
+    429: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ApplyArtifactDatabaseOpsError = ApplyArtifactDatabaseOpsErrors[keyof ApplyArtifactDatabaseOpsErrors];
+
+export type ApplyArtifactDatabaseOpsResponses = {
+    200: ApplyOpsResponse;
+};
+
+export type ApplyArtifactDatabaseOpsResponse = ApplyArtifactDatabaseOpsResponses[keyof ApplyArtifactDatabaseOpsResponses];
+
 export type UnpinArtifactFromRailData = {
     body?: never;
     path: {
@@ -27459,6 +27743,97 @@ export type PinArtifactToRailResponses = {
 
 export type PinArtifactToRailResponse = PinArtifactToRailResponses[keyof PinArtifactToRailResponses];
 
+export type ViewPublicArtifactData = {
+    body: VisitorViewRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/public';
+};
+
+export type ViewPublicArtifactErrors = {
+    404: ErrorResponse;
+    429: ErrorResponse;
+};
+
+export type ViewPublicArtifactError = ViewPublicArtifactErrors[keyof ViewPublicArtifactErrors];
+
+export type ViewPublicArtifactResponses = {
+    200: ArtifactVisitorViewResponse;
+};
+
+export type ViewPublicArtifactResponse = ViewPublicArtifactResponses[keyof ViewPublicArtifactResponses];
+
+export type GetPublicArtifactSharedReadData = {
+    body: VisitorSharedReadRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The shared read's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/public/shared/{name}';
+};
+
+export type GetPublicArtifactSharedReadErrors = {
+    /**
+     * The token is not a live visitor token for this artifact
+     */
+    401: ErrorResponse;
+    /**
+     * Not shared
+     */
+    404: SharedReadErrorResponse;
+    /**
+     * Waiting for the owner's approval
+     */
+    409: SharedReadErrorResponse;
+    429: ErrorResponse;
+};
+
+export type GetPublicArtifactSharedReadError = GetPublicArtifactSharedReadErrors[keyof GetPublicArtifactSharedReadErrors];
+
+export type GetPublicArtifactSharedReadResponses = {
+    200: ServedSharedReadResponse;
+};
+
+export type GetPublicArtifactSharedReadResponse = GetPublicArtifactSharedReadResponses[keyof GetPublicArtifactSharedReadResponses];
+
+export type ReportArtifactData = {
+    body: ReportArtifactRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/reports';
+};
+
+export type ReportArtifactErrors = {
+    400: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+};
+
+export type ReportArtifactError = ReportArtifactErrors[keyof ReportArtifactErrors];
+
+export type ReportArtifactResponses = {
+    204: void;
+};
+
+export type ReportArtifactResponse = ReportArtifactResponses[keyof ReportArtifactResponses];
+
 export type ListArtifactSharedReadsData = {
     body?: never;
     path: {
@@ -27473,6 +27848,10 @@ export type ListArtifactSharedReadsData = {
 
 export type ListArtifactSharedReadsErrors = {
     401: ErrorResponse;
+    /**
+     * Only the artifact's link lets the caller in
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
 };
 
@@ -27822,6 +28201,10 @@ export type ViewArtifactData = {
 
 export type ViewArtifactErrors = {
     401: ErrorResponse;
+    /**
+     * The caller opens this artifact only as a visitor on its public link (`link_only`)
+     */
+    403: ArtifactAccessErrorResponse;
     404: ErrorResponse;
 };
 
@@ -27832,6 +28215,32 @@ export type ViewArtifactResponses = {
 };
 
 export type ViewArtifactResponse = ViewArtifactResponses[keyof ViewArtifactResponses];
+
+export type PreviewArtifactAsVisitorData = {
+    body: VisitorViewRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/visitor-preview';
+};
+
+export type PreviewArtifactAsVisitorErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type PreviewArtifactAsVisitorError = PreviewArtifactAsVisitorErrors[keyof PreviewArtifactAsVisitorErrors];
+
+export type PreviewArtifactAsVisitorResponses = {
+    200: ArtifactVisitorViewResponse;
+};
+
+export type PreviewArtifactAsVisitorResponse = PreviewArtifactAsVisitorResponses[keyof PreviewArtifactAsVisitorResponses];
 
 export type ListBotsData = {
     body?: never;

@@ -95,6 +95,10 @@ service with Axum, agent-tool and Postgres adapters.
 - Hosts authorize the database through their own entity before calling
   `storage_view_positions`; the operation also checks database, table and view
   membership.
+- `list_databases` marks each database an artifact keeps
+  (`kept_by_artifact`, read from `artifacts.database_id`, which
+  `crates/artifacts` owns and writes) so Drive can leave it out; nothing else
+  here reads that table.
 - `DatabaseRowWrites::apply_row_ops` is `apply_ops` for a host that accepts
   row changes for a database it keeps from people whose own grant would not
   let them write it (an artifact at "Can use"): the host authorizes through

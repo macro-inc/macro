@@ -2373,6 +2373,7 @@ describe('database command discovery', () => {
         },
         grant: 'owner',
         tables: [],
+        kept_by_artifact: false,
       },
     ];
     const list = setup((source) =>

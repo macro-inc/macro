@@ -3,7 +3,12 @@ import { SHARED_READ_TOO_LARGE } from '@service-storage/artifacts';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { describe, expect, it } from 'vitest';
-import { isSharedReadTooLarge, sharesData, waitingCount } from './shared-reads';
+import {
+  isSharedReadTooLarge,
+  readsHeldOnPublicLink,
+  sharesData,
+  waitingCount,
+} from './shared-reads';
 
 function read(
   name: string,
@@ -16,6 +21,7 @@ function read(
     declaredQueryId: 'query-1',
     grantedQueryId,
     frozen: null,
+    currentOnPublicLink: null,
     approvedAt: null,
     databaseName: null,
     rowCount: null,
@@ -71,5 +77,24 @@ describe('isSharedReadTooLarge', () => {
       )
     ).toBe(false);
     expect(isSharedReadTooLarge(new Error(SHARED_READ_TOO_LARGE))).toBe(false);
+  });
+});
+
+describe('readsHeldOnPublicLink', () => {
+  it('holds only approved reads kept up to date and not kept current there', () => {
+    const frozen = { ...read('frozen', 'approved', 'query-2'), frozen: true };
+    const current = {
+      ...read('current', 'approved', 'query-4'),
+      currentOnPublicLink: true,
+    };
+    expect(
+      readsHeldOnPublicLink([
+        read('live', 'approved', 'query-1'),
+        frozen,
+        current,
+        read('changed', 'changed', 'query-3'),
+        read('waiting', 'waiting', null),
+      ])
+    ).toEqual([{ name: 'live', savedQueryId: 'query-1' }]);
   });
 });

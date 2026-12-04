@@ -8,12 +8,14 @@ import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { SHARED_READ_TOO_LARGE } from '@service-storage/artifacts';
 import { storageServiceClient } from '@service-storage/client';
+import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { artifactKeys } from './keys';
 
-function sharedReadsQueryOptions(documentId: string) {
+/** Every read the artifact declares or shares, as the Access tab loads them. */
+export function sharedReadsQueryOptions(documentId: string) {
   return queryOptions({
     queryKey: artifactKeys.sharedReads(documentId).queryKey,
     queryFn: async () =>
@@ -82,6 +84,52 @@ function invalidate(documentId: string) {
   });
 }
 
+/**
+ * The reads a public link holds at the rows they have: approved as the page
+ * declares them, kept up to date, and not chosen to stay current on a public
+ * link. A changed read waits for review, so it is left alone.
+ */
+export function readsHeldOnPublicLink(
+  reads: readonly SharedReadResponse[]
+): Array<{ name: string; savedQueryId: string }> {
+  return reads.flatMap((read) =>
+    read.status === 'approved' &&
+    read.grantedQueryId &&
+    !read.frozen &&
+    !read.currentOnPublicLink
+      ? [{ name: read.name, savedQueryId: read.grantedQueryId }]
+      : []
+  );
+}
+
+/**
+ * Keep `reads` up to date on the public link too: each is approved again,
+ * kept up to date and current on a public link, which re-runs it now.
+ * Returns how many failed.
+ */
+export async function keepSharedReadsCurrent(
+  documentId: string,
+  reads: ReadonlyArray<{ name: string; savedQueryId: string }>
+): Promise<number> {
+  const results = await Promise.allSettled(
+    reads.map((read) =>
+      throwOnErr(() =>
+        storageServiceClient.artifacts.approveSharedRead(
+          documentId,
+          read.name,
+          {
+            savedQueryId: read.savedQueryId,
+            frozen: false,
+            currentOnPublicLink: true,
+          }
+        )
+      )
+    )
+  );
+  await invalidate(documentId);
+  return results.filter((result) => result.status === 'rejected').length;
+}
+
 /** Approve, revoke or refresh one of the artifact's reads. */
 export function useSharedReadActions(documentId: Accessor<string>) {
   const approve = useMutation(
@@ -90,12 +138,18 @@ export function useSharedReadActions(documentId: Accessor<string>) {
         name: string;
         savedQueryId: string;
         frozen: boolean;
+        /** Keep it up to date while the artifact's public page serves. */
+        currentOnPublicLink?: boolean;
       }) =>
         await throwOnErr(() =>
           storageServiceClient.artifacts.approveSharedRead(
             documentId(),
             args.name,
-            { savedQueryId: args.savedQueryId, frozen: args.frozen }
+            {
+              savedQueryId: args.savedQueryId,
+              frozen: args.frozen,
+              currentOnPublicLink: args.currentOnPublicLink ?? false,
+            }
           )
         ),
       onSettled: () => invalidate(documentId()),

@@ -29,6 +29,7 @@ const listed: ListedDatabase[] = [
     },
     grant: 'owner',
     tables: [],
+    kept_by_artifact: false,
   },
   {
     database: {
@@ -41,6 +42,7 @@ const listed: ListedDatabase[] = [
     },
     grant: 'view',
     tables: [],
+    kept_by_artifact: false,
   },
   {
     database: {
@@ -53,12 +55,38 @@ const listed: ListedDatabase[] = [
     },
     grant: 'owner',
     tables: [],
+    kept_by_artifact: false,
   },
 ];
 
 const none: ReadonlySet<string> = new Set();
 
+const artifactData: ListedDatabase = {
+  database: {
+    id: 'artifact-data',
+    name: 'Linear Issues',
+    owner_id: 'me',
+    created_at: '2026-09-05T00:00:00Z',
+    trashed_at: null,
+    project_id: null,
+  },
+  grant: 'owner',
+  tables: [],
+  kept_by_artifact: true,
+};
+
 describe('Drive database listing', () => {
+  it('leaves out the database an artifact keeps, in My Files and the sidebar', () => {
+    const withArtifact = [...listed, artifactData];
+    expect(
+      selectDriveDatabases(withArtifact, selection, 'me', none).map(
+        (entity) => entity.id
+      )
+    ).toEqual(['mine']);
+    expect(
+      selectSidebarDatabases(withArtifact, none).map((entity) => entity.id)
+    ).toEqual(['shared', 'mine']);
+  });
   it('keeps appearance-only changes in both list and sidebar projections', () => {
     const appearance = {
       icon: { kind: 'emoji' as const, value: '🚀' },
@@ -139,6 +167,7 @@ describe('Drive database listing', () => {
         },
         grant: 'owner',
         tables: [],
+        kept_by_artifact: false,
       },
       {
         database: {
@@ -151,6 +180,7 @@ describe('Drive database listing', () => {
         },
         grant: 'edit',
         tables: [],
+        kept_by_artifact: false,
       },
     ];
     const folder = {
@@ -236,6 +266,7 @@ describe('Drive sidebar databases', () => {
       },
       grant: 'owner',
       tables: [],
+      kept_by_artifact: false,
     };
     const poll: ListedDatabase = {
       ...another,

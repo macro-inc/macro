@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifact_reports SET resolved_at = now(), resolved_by = $2\n            WHERE document_id = $1 AND resolved_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea005f00baf2bae1912325df976b1c35bf52895ab6a7edd252d946a8743e6810"
+}

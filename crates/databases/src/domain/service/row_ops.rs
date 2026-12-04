@@ -1,7 +1,7 @@
 //! Row changes alone, for a host that accepts them for a database it keeps.
 
 use super::*;
-use crate::domain::models::OpRefusal;
+use crate::domain::models::{AppliedOps, OpRefusal};
 use crate::domain::ports::DatabaseRowWrites;
 use models_databases::DatabaseOp;
 
@@ -21,7 +21,7 @@ where
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         batch: OpBatch,
-    ) -> Result<Vec<models_databases::OpResult>, DatabaseError> {
+    ) -> Result<AppliedOps, DatabaseError> {
         if let Some(op) = batch
             .ops
             .iter()
@@ -37,6 +37,6 @@ where
                     .into(),
             }));
         }
-        self.apply_ops(receipt, viewer, batch).await
+        self.apply_ops_with_changes(receipt, viewer, batch).await
     }
 }

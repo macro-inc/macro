@@ -156,6 +156,34 @@ async fn does_not_downgrade_existing_access(pool: Pool<Postgres>) -> anyhow::Res
 }
 
 #[sqlx::test(fixtures(path = "../../fixtures", scripts("share_on_mention")))]
+async fn a_link_shared_artifact_grants_mentioned_users_nothing(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        r#"UPDATE "Document" SET "fileType" = 'artifact' WHERE id = $1"#,
+        PUBLIC_DOC
+    )
+    .execute(&pool)
+    .await?;
+    let mentioned = MacroUserIdStr::try_from("macro|mentioned@example.com".to_string()).unwrap();
+
+    share_link_shared_document_with_mentioned_users(
+        &pool,
+        PUBLIC_DOC,
+        std::slice::from_ref(&mentioned),
+    )
+    .await?;
+
+    // A person's own grant on an artifact would open its database too.
+    assert_eq!(
+        access_level_for(&pool, PUBLIC_DOC, mentioned.as_ref()).await,
+        None
+    );
+
+    Ok(())
+}
+
+#[sqlx::test(fixtures(path = "../../fixtures", scripts("share_on_mention")))]
 async fn empty_recipients_is_a_noop(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let entity_id = macro_uuid::string_to_uuid(PUBLIC_DOC).unwrap();
     share_link_shared_document_with_mentioned_users(&pool, PUBLIC_DOC, &[]).await?;

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO artifact_reports (id, document_id, team_id, version, reason)\n            SELECT $1, d.id, ot.team_id, $3, $4\n            FROM \"Document\" d\n            CROSS JOIN LATERAL owner_team(d.owner) ot\n            WHERE d.id = $2\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f45f2e70e5a28c05836403b21a8b2629227b9e4d7bf0cafd4836d05aec610b97"
+}

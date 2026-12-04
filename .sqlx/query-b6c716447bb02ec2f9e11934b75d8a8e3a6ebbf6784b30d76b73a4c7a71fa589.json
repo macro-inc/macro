@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE((\n                SELECT s.public_links_enabled\n                FROM owner_team($1) ot\n                JOIN team_artifact_settings s ON s.team_id = ot.team_id\n                LIMIT 1\n            ), false) AS \"allowed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allowed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b6c716447bb02ec2f9e11934b75d8a8e3a6ebbf6784b30d76b73a4c7a71fa589"
+}

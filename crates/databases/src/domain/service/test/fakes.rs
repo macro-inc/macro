@@ -17,6 +17,8 @@ pub(super) struct FakeError;
 #[derive(Default)]
 pub(super) struct World {
     pub(super) databases: Vec<Database>,
+    /// The databases an artifact keeps as its own data.
+    pub(super) kept_by_artifacts: HashSet<DatabaseId>,
     pub(super) tables: Vec<Table>,
     pub(super) columns: Vec<Column>,
     pub(super) definitions: HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
@@ -367,6 +369,20 @@ impl DatabasesRepo for FakeRepo {
             .iter()
             .filter(|database| ids.contains(&database.id))
             .cloned()
+            .collect())
+    }
+    async fn databases_kept_by_artifacts(
+        &self,
+        ids: &[DatabaseId],
+    ) -> Result<HashSet<DatabaseId>, FakeError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .kept_by_artifacts
+            .iter()
+            .filter(|id| ids.contains(id))
+            .copied()
             .collect())
     }
     async fn tables_for_databases(

@@ -215,9 +215,12 @@ impl<
                 owners: context.owner.iter().cloned().collect(),
                 ..Default::default()
             };
-            // Only document link sharing confers explicit visibility on mention.
+            // Only document link sharing confers explicit visibility on
+            // mention. Never on an artifact: a person's own grant there also
+            // opens the artifact's database, which a link never does.
             if let MessageParent::Document(_) = &event.parent
                 && let Some(level) = context.link_share_access
+                && context.file_type.as_deref() != Some("artifact")
                 && !audience.mentioned.is_empty()
             {
                 match uuid::Uuid::parse_str(&event.parent.entity_id()) {

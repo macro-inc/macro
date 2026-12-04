@@ -528,7 +528,10 @@ seconds (pointer, or Space/Enter); releasing early cancels.
 Left nav (feature and platform gates still apply):
 
 - **Team · <team name>** (just **Team** without a team): General (name, slug,
-  GitHub autolink, default link sharing, Delete Team), Members (member list,
+  GitHub autolink, default link sharing, Delete Team; with `enable-artifacts`,
+  admins and owners also get **Allow public artifact links**, off by default,
+  under default link sharing, and a **Reported artifact pages** list with
+  **Take down** and **Dismiss** while visitors' reports are open), Members (member list,
   roles and seat plans, **Invite**, pending invites, auto-join and
   members-can-invite). Without a team only General shows, with pending
   invitations or **Create Team**. Search finds these by `invite`, `members`,

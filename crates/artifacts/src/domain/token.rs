@@ -38,7 +38,15 @@ const ISSUER: &str = "artifacts";
 pub enum Viewer {
     /// A signed-in person.
     Person(MacroUserIdStr<'static>),
+    /// Whoever arrived by a public link, signed in or not, or an owner
+    /// viewing the page as such a visitor will. The token names nobody and
+    /// opens the current version alone, like every token; nothing it lets
+    /// load acts as anyone.
+    Visitor,
 }
+
+/// What a visitor's token names in place of a person.
+const VISITOR: &str = "visitor";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
@@ -93,7 +101,10 @@ impl ContentTokens {
     }
 
     fn viewer_hash(&self, viewer: &Viewer) -> Result<String, ArtifactError> {
-        let Viewer::Person(user_id) = viewer;
+        let user_id = match viewer {
+            Viewer::Person(user_id) => user_id,
+            Viewer::Visitor => return Ok(VISITOR.to_owned()),
+        };
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret)
             .map_err(|error| ArtifactError::Internal(error.into()))?;
         mac.update(b"artifact-viewer:");
@@ -127,6 +138,22 @@ impl ContentTokens {
         )
         .map_err(|error| ArtifactError::Internal(error.into()))?;
         Ok(IssuedToken { token, expires_at })
+    }
+
+    /// The grant in a visitor's `token` for `document_id`: a token the public
+    /// link (or the owner's "View as visitor") issued, unexpired. A person's
+    /// token is refused, so a visitor's claim is never a person's.
+    pub fn verify_visitor(
+        &self,
+        token: &str,
+        document_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<ContentGrant, ArtifactError> {
+        let grant = self.verify(token, document_id, now)?;
+        if grant.viewer != VISITOR {
+            return Err(ArtifactError::InvalidToken);
+        }
+        Ok(grant)
     }
 
     /// The grant in `token` when it is signed, unexpired and for

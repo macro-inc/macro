@@ -14,6 +14,8 @@ use crate::outbound::pg_cell_store::PgCellStore;
 
 #[cfg(feature = "gateway")]
 mod apply_ops;
+#[cfg(feature = "gateway")]
+mod artifacts;
 mod cell_triggers;
 #[cfg(feature = "gateway")]
 mod changes;

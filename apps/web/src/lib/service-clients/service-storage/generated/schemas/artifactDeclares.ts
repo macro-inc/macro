@@ -14,7 +14,6 @@ calls the page makes: those run as the viewer and are limited by the
 viewer's level, not by a declaration.
  */
 export interface ArtifactDeclares {
-  /** The artifact's own database, when it keeps data. */
   database?: ArtifactDeclaresDatabase;
   /** Whether the page asks for model calls billed to the owner. */
   modelCalls?: boolean;

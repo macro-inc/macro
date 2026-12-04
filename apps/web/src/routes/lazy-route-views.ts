@@ -163,6 +163,10 @@ export const FormRespondRoutePage = lazyNamed(
   () => import('./pages'),
   'FormRespondRoutePage'
 );
+export const ArtifactPublicRoutePage = lazyNamed(
+  () => import('./pages'),
+  'ArtifactPublicRoutePage'
+);
 export const PasswordsRouteView = lazyNamed(
   () => import('@app/features/passwords/route-views'),
   'PasswordsRouteView'

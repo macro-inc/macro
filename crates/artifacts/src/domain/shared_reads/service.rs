@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{ArtifactVersion, Declares};
-use crate::domain::ports::{ArtifactDocument, ArtifactDocuments, ArtifactVersions, VersionSaved};
+use crate::domain::ports::{
+    ArtifactDocument, ArtifactDocuments, ArtifactPolicies, ArtifactVersions, VersionSaved,
+};
 use crate::domain::shared_reads::api::{SharedReadMaintenance, SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
     AnswerTooLarge, ExposingArtifact, Exposure, GrantConfig, MAX_ANSWER_BYTES, Person, QueryRun,
@@ -26,13 +28,14 @@ use crate::domain::shared_reads::ports::{
 };
 
 /// Shared reads over their ports.
-pub struct SharedReadsService<Store, Versions, Documents, Queries, People, Notices> {
+pub struct SharedReadsService<Store, Versions, Documents, Queries, People, Notices, Policies> {
     store: Store,
     versions: Versions,
     documents: Documents,
     queries: Queries,
     people: People,
     notices: Notices,
+    policies: Policies,
 }
 
 /// What one refresh did, for its span and the refresher's tally.
@@ -42,6 +45,10 @@ pub enum RefreshOutcome {
     Refreshed,
     /// A frozen read's approver still has access; nothing was re-run.
     Checked,
+    /// A kept-up-to-date read whose artifact's public page serves, and whose
+    /// owner did not choose to keep it current there: its approver still has
+    /// access, and its rows stay as they were.
+    Held,
     /// The grant stopped.
     Stopped(RevokeReason),
     /// It failed and will be tried again.
@@ -61,8 +68,8 @@ impl From<AnswerTooLarge> for ArtifactError {
     }
 }
 
-impl<Store, Versions, Documents, Queries, People, Notices>
-    SharedReadsService<Store, Versions, Documents, Queries, People, Notices>
+impl<Store, Versions, Documents, Queries, People, Notices, Policies>
+    SharedReadsService<Store, Versions, Documents, Queries, People, Notices, Policies>
 where
     Store: SharedReadStore,
     Versions: ArtifactVersions,
@@ -70,6 +77,7 @@ where
     Queries: SharedQueries,
     People: SharedReadPeople,
     Notices: SharedReadNotices,
+    Policies: ArtifactPolicies,
 {
     /// The service over its adapters.
     pub fn new(
@@ -79,6 +87,7 @@ where
         queries: Queries,
         people: People,
         notices: Notices,
+        policies: Policies,
     ) -> Self {
         Self {
             store,
@@ -87,6 +96,7 @@ where
             queries,
             people,
             notices,
+            policies,
         }
     }
 
@@ -253,7 +263,7 @@ where
         grant: &SharedReadGrant,
         now: DateTime<Utc>,
     ) -> RefreshOutcome {
-        let outcome = match self.try_refresh(grant, now).await {
+        let outcome = match self.try_refresh(grant, now, false).await {
             Ok(outcome) => outcome,
             Err(error) => {
                 tracing::warn!(error = %error, "shared read refresh failed; trying again later");
@@ -272,10 +282,27 @@ where
         outcome
     }
 
+    /// Whether `grant` holds its rows now: kept up to date, but its
+    /// artifact's public page serves and its owner did not choose to keep it
+    /// current there.
+    async fn held_on_public_link(&self, grant: &SharedReadGrant) -> Result<bool, ArtifactError> {
+        if grant.config.frozen || grant.config.current_on_public_link {
+            return Ok(false);
+        }
+        Ok(self
+            .policies
+            .public_link(&grant.document_id)
+            .await?
+            .is_some_and(|facts| facts.serves()))
+    }
+
+    /// `owner_asked` re-runs a kept-up-to-date read even while a public link
+    /// holds its rows: the owner chose to share today's rows.
     async fn try_refresh(
         &self,
         grant: &SharedReadGrant,
         now: DateTime<Utc>,
+        owner_asked: bool,
     ) -> Result<RefreshOutcome, ArtifactError> {
         if let Some(team_id) = grant.team_id
             && self.people.team_of(&grant.approved_by).await? != Some(team_id)
@@ -285,7 +312,8 @@ where
                 .await?;
             return Ok(RefreshOutcome::Stopped(RevokeReason::LeftTeam));
         }
-        if grant.config.frozen {
+        let held = !owner_asked && self.held_on_public_link(grant).await?;
+        if grant.config.frozen || held {
             if self
                 .queries
                 .target(&grant.approved_by, grant.saved_query)
@@ -300,7 +328,11 @@ where
             self.store
                 .defer_refresh(grant.id, now + REFRESH_INTERVAL)
                 .await?;
-            return Ok(RefreshOutcome::Checked);
+            return Ok(if held {
+                RefreshOutcome::Held
+            } else {
+                RefreshOutcome::Checked
+            });
         }
         match self
             .queries
@@ -342,8 +374,8 @@ where
     }
 }
 
-impl<Store, Versions, Documents, Queries, People, Notices> SharedReadMaintenance
-    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices>
+impl<Store, Versions, Documents, Queries, People, Notices, Policies> SharedReadMaintenance
+    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices, Policies>
 where
     Store: SharedReadStore,
     Versions: ArtifactVersions,
@@ -351,6 +383,7 @@ where
     Queries: SharedQueries,
     People: SharedReadPeople,
     Notices: SharedReadNotices,
+    Policies: ArtifactPolicies,
 {
     /// Refresh up to `limit` reads that are due, leasing each so replicas
     /// never run one twice at once. How many were taken.
@@ -393,8 +426,8 @@ where
     }
 }
 
-impl<Store, Versions, Documents, Queries, People, Notices> SharedReadsApi
-    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices>
+impl<Store, Versions, Documents, Queries, People, Notices, Policies> SharedReadsApi
+    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices, Policies>
 where
     Store: SharedReadStore,
     Versions: ArtifactVersions,
@@ -402,6 +435,7 @@ where
     Queries: SharedQueries,
     People: SharedReadPeople,
     Notices: SharedReadNotices,
+    Policies: ArtifactPolicies,
 {
     #[tracing::instrument(
         name = "artifact.shared_read.overview",
@@ -486,7 +520,14 @@ where
     #[tracing::instrument(
         name = "artifact.shared_read.approve",
         skip_all,
-        fields(document_id = %receipt.entity().entity_id, name, frozen, grant_id = Empty, row_count = Empty),
+        fields(
+            document_id = %receipt.entity().entity_id,
+            name,
+            frozen = config.frozen,
+            current_on_public_link = config.current_on_public_link,
+            grant_id = Empty,
+            row_count = Empty,
+        ),
         err
     )]
     async fn approve(
@@ -494,9 +535,14 @@ where
         receipt: &EntityAccessReceipt<OwnerAccessLevel>,
         name: &str,
         saved_query: Uuid,
-        frozen: bool,
+        config: GrantConfig,
         now: DateTime<Utc>,
     ) -> Result<SharedReadState, ArtifactError> {
+        // A frozen read is never re-run, so keeping it current means nothing.
+        let config = GrantConfig {
+            current_on_public_link: config.current_on_public_link && !config.frozen,
+            ..config
+        };
         let (document, owner) = self.owned(receipt).await?;
         if self.declared_query(&document.document_id, name).await? != saved_query {
             return Err(ArtifactError::DeclarationChanged(name.to_owned()));
@@ -510,7 +556,7 @@ where
             name: name.to_owned(),
             saved_query,
             database_id: target.database_id,
-            config: GrantConfig { frozen },
+            config,
             team_id: self.people.team_of(&owner).await?,
             approved_by: owner,
             approved_at: now,
@@ -581,7 +627,7 @@ where
                 "{name:?} is frozen; approve it again to share today's rows"
             )));
         }
-        match self.try_refresh(&grant, now).await? {
+        match self.try_refresh(&grant, now, true).await? {
             RefreshOutcome::Stopped(_) => Err(ArtifactError::QueryUnavailable),
             RefreshOutcome::TooLarge(bytes) => Err(AnswerTooLarge { bytes }.into()),
             _ => {
@@ -659,8 +705,8 @@ where
 /// When someone other than the owner, or an agent acting for them, adds or
 /// changes a declared read that no live grant already serves as declared,
 /// the owner is told it waits for them.
-impl<Store, Versions, Documents, Queries, People, Notices> VersionSaved
-    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices>
+impl<Store, Versions, Documents, Queries, People, Notices, Policies> VersionSaved
+    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices, Policies>
 where
     Store: SharedReadStore,
     Versions: ArtifactVersions,
@@ -668,6 +714,7 @@ where
     Queries: SharedQueries,
     People: SharedReadPeople,
     Notices: SharedReadNotices,
+    Policies: ArtifactPolicies,
 {
     #[tracing::instrument(
         name = "artifact.shared_read.version_saved",

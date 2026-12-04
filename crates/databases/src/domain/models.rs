@@ -1077,6 +1077,9 @@ pub struct ListedDatabase {
     /// Tables in tab order, so discovery can find a table independently of
     /// the containing database's display name.
     pub tables: Vec<Table>,
+    /// Whether an artifact keeps this database as its own data. Drive lists
+    /// the artifact and leaves its database out, as it does a poll's.
+    pub kept_by_artifact: bool,
 }
 
 /// Everything a client needs to render and edit one database: tables,

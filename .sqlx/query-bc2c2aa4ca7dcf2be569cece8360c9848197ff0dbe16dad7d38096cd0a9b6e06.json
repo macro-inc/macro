@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT origin.channel_id AS \"channel_id!\"\n               FROM (\n                   SELECT message.parent_entity_id::uuid AS channel_id, 0 AS rank\n                   FROM agent_session session\n                   JOIN comms_messages message ON message.id = session.originating_message_id\n                   WHERE session.id = $1 AND message.parent_entity_type = 'channel'\n                   UNION ALL\n                   SELECT conversation.channel_id, 1 AS rank\n                   FROM agent_conversation_sessions conversation\n                   WHERE conversation.session_id = $1\n               ) origin\n               WHERE NOT EXISTS (\n                   SELECT 1 FROM comms_channel_agents agent\n                   WHERE agent.channel_id = origin.channel_id AND agent.kind = 'direct'\n               )\n               ORDER BY origin.rank\n               LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bc2c2aa4ca7dcf2be569cece8360c9848197ff0dbe16dad7d38096cd0a9b6e06"
+}

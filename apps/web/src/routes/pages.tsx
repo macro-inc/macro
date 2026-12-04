@@ -15,6 +15,7 @@ import { useNavigate } from '@solidjs/router';
 import { Button } from '@ui';
 import { onCleanup, onMount } from 'solid-js';
 import {
+  artifactPublicRoute,
   bookingReceiptRoute,
   EMAIL_SIGNUP_CALLBACK_PATH,
   formRespondRoute,
@@ -112,6 +113,17 @@ const FormRespondPage = lazy(async () => ({
 export function FormRespondRoutePage() {
   const params = useRouteParams(formRespondRoute);
   return <FormRespondPage formId={params.formId} />;
+}
+
+/** Artifact code loads only when someone opens a public page. */
+const ArtifactPublicPage = lazy(async () => ({
+  default: (await import('@app/features/block-artifact/artifact-public-page'))
+    .ArtifactPublicPage,
+}));
+
+export function ArtifactPublicRoutePage() {
+  const params = useRouteParams(artifactPublicRoute);
+  return <ArtifactPublicPage artifactId={params.artifactId} />;
 }
 
 export function BookingReceiptRoutePage() {
