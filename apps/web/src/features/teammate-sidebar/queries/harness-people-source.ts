@@ -34,7 +34,7 @@ import {
 
 const MACRO_PREFIX = 'macro|';
 
-export function toPersonSummary(row: TeammatePersonRow): PersonSummary {
+function toPersonSummary(row: TeammatePersonRow): PersonSummary {
   return {
     id: row.key,
     name: row.name,
@@ -63,7 +63,7 @@ function toInteraction(
   };
 }
 
-export function toPersonCard(view: TeammatePersonView): PersonCard {
+function toPersonCard(view: TeammatePersonView): PersonCard {
   return {
     ...toPersonSummary(view),
     firstMet: view.firstMet ?? undefined,
@@ -88,14 +88,14 @@ function notReady(
     .exhaustive(() => ({ state: 'unavailable' }));
 }
 
-export function toPeopleRead(
+function toPeopleRead(
   answer: TeammatePeopleAnswer
 ): PeopleRead<readonly PersonSummary[]> {
   if (answer.state !== 'ready') return notReady(answer);
   return { state: 'ready', value: answer.people.map(toPersonSummary) };
 }
 
-export function toPersonRead(
+function toPersonRead(
   answer: TeammatePersonAnswer
 ): PeopleRead<PersonCard | null> {
   if (answer.state !== 'ready') return notReady(answer);

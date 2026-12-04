@@ -56,7 +56,7 @@ const ACTS = {
 type ActName = keyof typeof ACTS;
 
 /** One dated thing a person did, as the agent saw it. */
-export type Impression = {
+type Impression = {
   readonly at: string;
   readonly act: ActName;
   readonly importance: Importance;
@@ -77,7 +77,7 @@ function daysBetween(from: string, to: Date): number {
  * How the agent feels about someone at `now`, -100..100 per dimension, from
  * the impressions made by then, as the capability's `feel` does.
  */
-export function feel(impressions: readonly Impression[], now: Date): Feeling {
+function feel(impressions: readonly Impression[], now: Date): Feeling {
   const sorted = impressions
     .filter((impression) => daysBetween(impression.at, now) >= 0)
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -108,7 +108,7 @@ export function feel(impressions: readonly Impression[], now: Date): Feeling {
 }
 
 /** The feeling each day over the last `days`, oldest first, ending at `now`. */
-export function feelingSeries(
+function feelingSeries(
   impressions: readonly Impression[],
   now: Date,
   days = 90
