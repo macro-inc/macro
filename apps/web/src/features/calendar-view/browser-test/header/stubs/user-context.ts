@@ -1,12 +1,15 @@
 export * from '../../../../../lib/core/context/user';
 
 // No one is signed in: account-scoped reads (Search's people, the sidebar's
-// lists) read nothing.
+// lists) read nothing. `?viewer` signs one in, for a prompt about their inbox.
+const VIEWER = new URLSearchParams(location.search).has('viewer')
+  ? 'macro|viewer'
+  : undefined;
 const SIGNED_OUT = {
   userInfo: () => undefined,
   isLoading: () => false,
-  isAuthenticated: () => false,
-  userId: () => undefined,
+  isAuthenticated: () => VIEWER !== undefined,
+  userId: () => VIEWER,
   email: () => undefined,
   permissions: () => [],
   author: () => 'Macro User',

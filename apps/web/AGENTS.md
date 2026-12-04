@@ -873,6 +873,10 @@ an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
 time-zone and notifications prompts and the turn-off confirmation, which
 Settings shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
+A prompt opened before the messages arrive (`prompts.html?late`) or left open
+while the language changes reads its title and buttons again: the time-zone,
+notifications and Enable calendar prompts (`?prompt=calendar&viewer` signs
+in a viewer whose inbox needs calendar access).
 Each first checks the language has every message it reads: a missing one
 reads in English, which the check would then expect.
 It mounts the real Search, its queries stubbed (`header/stubs`), signed out
@@ -964,7 +968,10 @@ The phone Settings page's Busy calendars list (the real `MobileBusyCalendars`
 over the availability query) has a backend-free phone regression: each
 account's calendars sit under its address, so a calendar of the same name on
 two accounts is told apart, and a tap saves only that account's calendar.
-`BUSY_CALENDARS_SCREENSHOT_DIR` saves its screenshot:
+Under the Enable notifications prompt (`?prompt`, above a dock-sized inset) the
+last calendars scroll out from under it and take a tap, and once it is
+answered the list keeps only the dock's room.
+`BUSY_CALENDARS_SCREENSHOT_DIR` saves their screenshots:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts busy-calendars.browser.e2e.ts`.
 
 A busy day of the month says how many more meetings it holds in the interface
@@ -972,6 +979,13 @@ language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
 language's messages arrive switches once they load:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
+The flag on a week's `+N more` names the due or overdue tasks it hides in it
+too (`grid.browser.e2e.ts`). The Copy availability dialog speaks it whole on
+desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
+the calendar routes): its ranges, each range button's name, its times and
+their wheels, and what it says once it has copied; the text it copies keeps
+its own format. Settings → Calendar keeps its availability wheels in English
+(`AvailabilityPhoneTime`'s `english`).
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed

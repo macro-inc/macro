@@ -47,10 +47,16 @@ export function CalendarTimeZonePrompt() {
     // Until the settings load, an empty list means "don't know yet".
     itemsLoaded: () => state().kind !== 'waiting',
     toast: (ask, dismiss) => ({
-      title: t('calendarPrompt.timeZoneTitle'),
+      // Read as the toast renders, so a language that arrives or changes
+      // after the prompt opens reaches its title and buttons too.
+      get title() {
+        return t('calendarPrompt.timeZoneTitle');
+      },
       icon: GlobeIcon,
       color: 'var(--color-accent)',
-      dismissLabel: t('calendarPrompt.notNow'),
+      get dismissLabel() {
+        return t('calendarPrompt.notNow');
+      },
       // The toast lives as long as the device stays in this zone, so it
       // reads the person's zone as it is now, not as it was when it opened.
       content(): string {
@@ -61,9 +67,11 @@ export function CalendarTimeZonePrompt() {
       },
       actions: [
         {
-          label: t('calendarPrompt.timeZoneAction', {
-            device: timeZonePlace(ask.deviceZone),
-          }),
+          get label() {
+            return t('calendarPrompt.timeZoneAction', {
+              device: timeZonePlace(ask.deviceZone),
+            });
+          },
           onClick: () => {
             dismiss();
             timeZone.setTimeZone(ask.deviceZone);
