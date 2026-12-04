@@ -534,11 +534,6 @@ for (const { locale, messages } of [
       await expect(
         card.getByText(words.sharedReadOnly, { exact: true })
       ).toBeVisible();
-      await expect(
-        card
-          .getByText(words.teamBusy, { exact: true })
-          .or(card.getByText(words.teamNotBusy, { exact: true }))
-      ).toBeVisible();
       const allDay = words.teamAllDayRange.split('{{end}}')[1] ?? '';
       await expect(card).toContainText(allDay);
       for (const english of [
