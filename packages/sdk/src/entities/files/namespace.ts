@@ -17,9 +17,10 @@ export interface FileUpload {
   /** The file, readable once its bytes are uploaded. */
   file: StaticFile;
   /**
-   * A short-lived URL to `PUT` the bytes to, with the same `Content-Type`
-   * header and exactly `contentLength` bytes. It is a credential for this one
-   * upload: use it, never show or store it.
+   * A URL to `PUT` the bytes to, with the same `Content-Type` header and
+   * exactly `contentLength` bytes. It expires two minutes after it is made,
+   * so upload right away. It is a credential for this one upload: return it
+   * only to make the upload, never put it in a message or document.
    */
   uploadUrl: string;
 }
@@ -28,15 +29,16 @@ export interface FileUpload {
  * Files in Macro's static file storage: files attached to a prompt or a
  * message, and media uploaded to attach to messages.
  *
- * @routing Use when reading the bytes or text of a file attached to the prompt or a message (a static-file-service link), or uploading a video or other media made outside the program to post; not Macro documents (`macro.documents`).
+ * @routing Use when reading a file attached to the prompt or a message (a static file link), or uploading media made outside the program; not documents (`macro.documents`).
  *
- * @agent A file attached to the prompt reaches you as `Attached file "<name>" (<type>): <url>`,
- * where the URL is a static file link. Read it with
+ * @agent A file attached to the prompt (other than an image, which you see)
+ * reaches you as `Attached file "<name>" (<type>): <url>`, where the URL is a
+ * static file link. Read it with
  * `await macro.files.byUrl(url).bytes()` (or `.text()` for text files) and
  * unpack or parse it in the program; never `fetch` the link yourself.
  * Media made outside the program, such as a video rendered on your computer:
  * `macro.files.createUpload({ fileName, contentType, contentLength })`, `PUT`
- * the bytes to `uploadUrl` from where they are, then post
+ * the bytes to `uploadUrl` from where they are within two minutes, then post
  * `file.asVideo()` or `file.asImage()` with `channel.send(text, { videos })`
  * or `{ images }`. Bytes already in the program go through
  * `macro.images.upload()`, `macro.audio.upload()` or `macro.documents.upload()`.
@@ -68,9 +70,10 @@ export class FilesNamespace {
   /**
    * Reserve storage for a file whose bytes are outside this program, such as
    * a video rendered on your computer, and get a URL to upload them to. `PUT`
-   * the bytes to `uploadUrl` with the same `Content-Type`; the file is then
-   * readable, and attachable with `file.asVideo()` or `file.asImage()`. The
-   * file is readable by anyone with its link.
+   * the bytes to `uploadUrl` with the same `Content-Type` within two minutes,
+   * before it expires; the file is then readable, and attachable with
+   * `file.asVideo()` or `file.asImage()`. The file is readable by anyone with
+   * its link.
    *
    * @example Post a video made on the agent's computer.
    * ```ts
