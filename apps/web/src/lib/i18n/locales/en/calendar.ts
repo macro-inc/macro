@@ -430,6 +430,13 @@ export default {
   tasksToPlan: 'Tasks to plan',
   noTasksMatch: 'No open tasks match',
   planTask: 'Plan',
+  // A task dropped on a time from the Tasks list: what the drop sets.
+  taskDropChoice: 'Set on this time',
+  taskDropPlan: 'Plan time',
+  taskDropDue: 'Due date',
+  taskDropDueWas: 'Was due {{date}}',
+  taskDropUnavailable: 'Couldn’t load this task. Try again',
+  setDueDate: 'Set due date',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
   composerRepeats: 'Repeats',

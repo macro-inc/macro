@@ -103,23 +103,52 @@ function chipText(state: DmAgentState): string {
 }
 
 /**
- * Above the composer in a DM with an agent teammate that isn't running: what
- * to expect from a message sent now. Messages still send; owners and admins
- * can retry a failed setup from here. A removed teammate's DM has no
- * composer; `TeamAgentDmComposer` says so in its place.
+ * A channel view's agent teammate pieces, for a 1:1 DM with one; each shows
+ * nothing, or its fallback, in any other channel. The DM's agent account is
+ * derived once, here.
  */
-export function TeamAgentDmBanner(props: {
-  channelId: string;
-  /** The DM is empty, so its setup panel says what the banner would. */
-  setupShown: boolean;
-}) {
-  const agentUserId = useDmAgentAccount(() => props.channelId);
-  return (
-    <TeamAgentStatusBanner
-      userId={agentUserId()}
-      setupShown={props.setupShown}
-    />
-  );
+export function useTeamAgentDm(channelId: () => string) {
+  const agentUserId = useDmAgentAccount(channelId);
+  return {
+    /**
+     * The middle of an empty DM while its agent teammate is being added: its
+     * setup steps until it says hello, or a failed setup, with Retry and
+     * Remove agent for owners and admins. Nothing once it is running.
+     */
+    Setup: (props: {
+      /** What a DM with anyone else shows. */
+      fallback: JSX.Element;
+    }) => (
+      <Show when={agentUserId()} fallback={props.fallback}>
+        {(userId) => <TeamAgentSetupPanel userId={userId()} />}
+      </Show>
+    ),
+    /**
+     * Above the composer while the agent teammate isn't running: what to
+     * expect from a message sent now. Messages still send; owners and admins
+     * can retry a failed setup from here. A removed teammate's DM has no
+     * composer; `Composer` says so in its place.
+     */
+    Banner: (props: {
+      /** The DM is empty, so its setup panel says what the banner would. */
+      setupShown: boolean;
+    }) => (
+      <TeamAgentStatusBanner
+        userId={agentUserId()}
+        setupShown={props.setupShown}
+      />
+    ),
+    /**
+     * The composer, given as children; once the agent teammate was removed
+     * from the team, a note in its place, since the conversation stays to
+     * read but nothing sent reaches the agent.
+     */
+    Composer: (props: ParentProps) => (
+      <RemovedTeamAgentGate userId={agentUserId()}>
+        {props.children}
+      </RemovedTeamAgentGate>
+    ),
+  };
 }
 
 /** The banner for the agent teammate `userId` names; nothing for anyone else. */
@@ -180,20 +209,6 @@ export function TeamAgentStatusBanner(props: {
         </div>
       )}
     </Show>
-  );
-}
-
-/**
- * The composer of a DM, given as children: in a 1:1 DM with an agent
- * teammate that was removed from the team, a note in its place, since the
- * conversation stays to read but nothing sent reaches the agent.
- */
-export function TeamAgentDmComposer(props: ParentProps<{ channelId: string }>) {
-  const agentUserId = useDmAgentAccount(() => props.channelId);
-  return (
-    <RemovedTeamAgentGate userId={agentUserId()}>
-      {props.children}
-    </RemovedTeamAgentGate>
   );
 }
 
@@ -467,24 +482,6 @@ function setupPanelState(
     .with('setting_up', 'setup_failed', (shown) => shown)
     .with('offline', 'not_running', 'removed', () => undefined)
     .exhaustive();
-}
-
-/**
- * The middle of an empty DM with an agent teammate that is being added:
- * its setup steps until it says hello, or a failed setup, with Retry and
- * Remove agent for owners and admins. Nothing once it is running.
- */
-export function TeamAgentDmSetup(props: {
-  channelId: string;
-  /** What a DM with anyone else shows. */
-  fallback: JSX.Element;
-}) {
-  const agentUserId = useDmAgentAccount(() => props.channelId);
-  return (
-    <Show when={agentUserId()} fallback={props.fallback}>
-      {(userId) => <TeamAgentSetupPanel userId={userId()} />}
-    </Show>
-  );
 }
 
 /** The setup panel for the agent teammate `userId` names. */
