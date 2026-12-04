@@ -63,7 +63,7 @@ import {
   presentationSyncExists,
 } from './queries/presentation-sync';
 import { PhoneEditorLayout } from './views/mobile/editor-layout';
-import { SheetPaneFrame } from './views/mobile/pane-sheet';
+import { panesAsSheets, SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
@@ -306,9 +306,13 @@ export default function PptxBlock(props: { share?: string }) {
           />
         </Show>
         <div class="min-h-0 flex-1">
-          {/* Phones show the right-side panes as bottom sheets. */}
+          {/*
+            Phones, and touch tablets held upright (where a 320px pane
+            beside the rail would leave the slide a third of the width),
+            show the right-side panes as bottom sheets.
+          */}
           <PaneFrameContext.Provider
-            value={isMobile() ? SheetPaneFrame : SidePaneFrame}
+            value={panesAsSheets() ? SheetPaneFrame : SidePaneFrame}
           >
             <EditorLayoutContext.Provider
               value={isMobile() ? PhoneEditorLayout : DesktopEditorLayout}

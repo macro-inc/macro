@@ -29,7 +29,7 @@ import {
 } from '../context/pptx-editor-context';
 import { openWorkerPresentation } from '../queries/presentation-engine';
 import { PhoneEditorLayout } from '../views/mobile/editor-layout';
-import { SheetPaneFrame } from '../views/mobile/pane-sheet';
+import { panesAsSheets, SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { CollabFixture } from './collab-fixture';
 
@@ -221,7 +221,11 @@ function Fixture() {
         <Show when={engine()} keyed>
           {(e) => (
             <PaneFrameContext.Provider
-              value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
+              value={
+                params.has('phone') || panesAsSheets()
+                  ? SheetPaneFrame
+                  : SidePaneFrame
+              }
             >
               <EditorLayoutContext.Provider
                 value={
