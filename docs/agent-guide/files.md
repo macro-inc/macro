@@ -579,7 +579,9 @@ existing workspace intact when the flag is off.
   with location title, expandable folder-scoped search, List/Grid toggle,
   universal Sort & Filter drawer (available inside folders), scrollable touch
   breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
-  rename.
+  rename. While a rename saves, its Cancel and Save are disabled; a save that
+  fails returns to the form with the typed name, and dismissing the sheet drops
+  the rename, so it opens on its actions next time.
 
 Verification: run the backend-free Playwright regression suite with
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`

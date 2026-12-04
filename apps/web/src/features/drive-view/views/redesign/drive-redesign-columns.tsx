@@ -399,7 +399,7 @@ function MillerColumnPane(props: {
  */
 export function DriveRedesignColumns() {
   const { state, sidebar, actions } = useDriveView();
-  const { inlineEdit, host, setSelectedEntities } = useDriveRedesign();
+  const { inlineEdit, host } = useDriveRedesign();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
     onMove: host.moveEntitiesWithUndo,
@@ -436,11 +436,6 @@ export function DriveRedesignColumns() {
     if (id && !live) {
       setSelectedFileId(undefined);
     }
-  });
-
-  // Columns operates on a single previewed file, never a stale multi-selection.
-  createEffect(() => {
-    setSelectedEntities([]);
   });
 
   const locationKey = createMemo(() => {
