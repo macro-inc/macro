@@ -620,7 +620,10 @@ test('names the clear key in the Clear tooltip on a Mac, where it clears the sea
   await expect(clear).toBeFocused();
   await expect(page.getByRole('tooltip')).toHaveText('Clear⌘⌫');
 
+  // From the start of the line, where the editor's own Cmd+Backspace
+  // deletes nothing, only the field's clear key empties it.
   await input.click();
+  await page.keyboard.press('Home');
   await page.keyboard.press('Meta+Backspace');
   await expect(page.getByTestId('standalone-query')).toHaveText('');
 });
@@ -628,6 +631,15 @@ test('names the clear key in the Clear tooltip on a Mac, where it clears the sea
 test('shows Clear alone where the search has no clear key', async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'platform', {
+      get: () => 'Linux x86_64',
+    });
+    Object.defineProperty(Navigator.prototype, 'userAgent', {
+      get: () =>
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+    });
+  });
   await page.goto('/?searchbar&clear-key');
   const input = page.getByRole('textbox', {
     name: 'Standalone search',
