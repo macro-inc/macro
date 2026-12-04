@@ -52,6 +52,8 @@ it('reads when a session sent after Rewrite finishes its turn, also while the th
   try {
     publishSessionTurn('earlier', 'running');
     reply.followRewrite();
+    // Already working at the press: never the session sent from Rewrite.
+    publishSessionTurn('earlier', 'stopping');
     publishSessionTurn('earlier', 'idle');
     expect(reply.refresh).not.toHaveBeenCalled();
     publishSessionTurn('rewrite', 'starting');
@@ -62,6 +64,44 @@ it('reads when a session sent after Rewrite finishes its turn, also while the th
     // A follow-up request in the same session reads again when it finishes.
     publishSessionTurn('rewrite', 'running');
     publishSessionTurn('rewrite', 'idle');
+    expect(reply.refresh).toHaveBeenCalledTimes(2);
+  } finally {
+    reply.dispose();
+  }
+});
+
+it('ignores other sessions once the one sent from Rewrite has started', () => {
+  const reply = mount({ unedited: true, present: true });
+  try {
+    reply.followRewrite();
+    publishSessionTurn('rewrite', 'starting');
+    publishSessionTurn('other', 'starting');
+    publishSessionTurn('other', 'running');
+    publishSessionTurn('other', 'idle');
+    expect(reply.refresh).not.toHaveBeenCalled();
+    publishSessionTurn('rewrite', 'idle');
+    expect(reply.refresh).toHaveBeenCalledOnce();
+    publishSessionTurn('other', 'running');
+    publishSessionTurn('other', 'idle');
+    expect(reply.refresh).toHaveBeenCalledOnce();
+  } finally {
+    reply.dispose();
+  }
+});
+
+it('follows the session sent from a second Rewrite instead of the first', () => {
+  const reply = mount({ unedited: true, present: true });
+  try {
+    reply.followRewrite();
+    publishSessionTurn('first', 'running');
+    publishSessionTurn('first', 'idle');
+    expect(reply.refresh).toHaveBeenCalledOnce();
+    reply.followRewrite();
+    publishSessionTurn('second', 'running');
+    publishSessionTurn('first', 'running');
+    publishSessionTurn('first', 'idle');
+    expect(reply.refresh).toHaveBeenCalledOnce();
+    publishSessionTurn('second', 'idle');
     expect(reply.refresh).toHaveBeenCalledTimes(2);
   } finally {
     reply.dispose();

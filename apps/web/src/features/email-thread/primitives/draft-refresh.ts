@@ -2,6 +2,7 @@ import {
   isWorkingTurn,
   sessionTurn,
   subscribeSessionTurns,
+  workingSessionIds,
 } from '@core/agent-session/session-turn';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, createEffect, on, onCleanup } from 'solid-js';
@@ -45,21 +46,31 @@ export function createDraftRefresh(options: {
     )
   );
 
+  // Rewrite opens an unsent agent composer, so its session has no id yet:
+  // the first session to start working after the press is the one sent from
+  // it. Its later turns are followed too (another pass); other agents,
+  // including ones already working at the press, are not.
+  let followed: string | undefined;
+  let followedWorking = false;
+  let busyAtPress = new Set<string>();
   let stopFollowing: (() => void) | undefined;
   onCleanup(() => stopFollowing?.());
   return {
     followRewrite: () => {
-      if (stopFollowing) return;
-      // Sessions that start working from now on, such as the one the person
-      // sends from Rewrite's composer; one already running is not followed.
-      const working = new Set<string>();
-      stopFollowing = subscribeSessionTurns((sessionId) => {
-        const turn = sessionTurn(sessionId);
-        if (isWorkingTurn(turn)) {
-          working.add(sessionId);
+      followed = undefined;
+      followedWorking = false;
+      busyAtPress = new Set(workingSessionIds());
+      stopFollowing ??= subscribeSessionTurns((sessionId) => {
+        const working = isWorkingTurn(sessionTurn(sessionId));
+        if (!followed && working && !busyAtPress.has(sessionId))
+          followed = sessionId;
+        if (sessionId !== followed) return;
+        if (working) {
+          followedWorking = true;
           return;
         }
-        if (!working.delete(sessionId)) return;
+        if (!followedWorking) return;
+        followedWorking = false;
         if (options.unedited()) read();
       });
     },

@@ -20,6 +20,8 @@ paths:
   - "apps/web/src/features/email-thread/views/thread-reply-input.tsx"
   - "apps/web/src/features/suggestions/AGENTS.md"
   - "apps/web/src/features/suggestions/draft-origin.tsx"
+  - "apps/web/src/lib/core/agent-session/session-turn.test.ts"
+  - "apps/web/src/lib/core/agent-session/session-turn.ts"
   - "docs/agent-guide/home.md"
   - "docs/architecture/email.md"
   - "postmortems/2026/2026-12-04-pr13672-show-an-agent-s-rewrite-in-a-reply-nobody-has-edited.md"
@@ -49,7 +51,7 @@ fences only sends, not edits, against an older version.
 
 A mounted reply box nobody has edited reads its thread again when the person
 comes back to it (tab shown or split activated, once per return with a 10 s
-cooldown) and when an agent session started after its Rewrite finishes a turn
+cooldown) and when the agent session sent from its Rewrite finishes a turn
 (`primitives/draft-refresh.ts`). A newer version remounts the box through its
 existing seed key. An edited box, and a working copy whose save is unsent or
 in flight, keep their text. Server-side fencing of stale edits is left for a
