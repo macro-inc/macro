@@ -17,7 +17,7 @@ source: written
 
 # fix(email): show a focus ring on a filter chip's remove button
 
-[#13637](https://github.com/macro-inc/macro/pull/13637), merged YYYY-MM-DD.
+[#13637](https://github.com/macro-inc/macro/pull/13637), merged 2026-12-04.
 
 ## Symptom
 

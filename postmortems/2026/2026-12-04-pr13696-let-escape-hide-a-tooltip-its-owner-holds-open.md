@@ -17,7 +17,7 @@ source: written
 
 # fix(ui): let Escape hide a tooltip its owner holds open
 
-[#13696](https://github.com/macro-inc/macro/pull/13696), merged YYYY-MM-DD.
+[#13696](https://github.com/macro-inc/macro/pull/13696), merged 2026-12-04.
 
 ## Symptom
 

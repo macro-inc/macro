@@ -38,7 +38,7 @@ source: written
 
 # fix(calendar): translate the month's "+N more" link
 
-[#13516](https://github.com/macro-inc/macro/pull/13516), merged YYYY-MM-DD.
+[#13516](https://github.com/macro-inc/macro/pull/13516), merged 2026-12-04.
 
 ## Symptom
 

@@ -22,7 +22,7 @@ source: written
 
 # fix(teammate): let a teammate read the images people send it
 
-[#13542](https://github.com/macro-inc/macro/pull/13542), merged YYYY-MM-DD.
+[#13542](https://github.com/macro-inc/macro/pull/13542), merged 2026-12-04.
 
 ## Symptom
 

@@ -88,7 +88,7 @@ source: written
 
 # fix(calendar): translate the event composer and an agent's event draft
 
-[#13753](https://github.com/macro-inc/macro/pull/13753), merged YYYY-MM-DD.
+[#13753](https://github.com/macro-inc/macro/pull/13753), merged 2026-12-04.
 
 ## Symptom
 

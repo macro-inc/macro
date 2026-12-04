@@ -32,7 +32,7 @@ source: written
 
 # fix(scheduling): show whose booking page it is instead of "My calendar"
 
-[#13533](https://github.com/macro-inc/macro/pull/13533), merged YYYY-MM-DD.
+[#13533](https://github.com/macro-inc/macro/pull/13533), merged 2026-12-04.
 
 ## Symptom
 

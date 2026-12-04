@@ -16,7 +16,7 @@ source: written
 
 # fix(calendar): keep an event's times and repeat end in its own time zone
 
-[#13815](https://github.com/macro-inc/macro/pull/13815), merged YYYY-MM-DD.
+[#13815](https://github.com/macro-inc/macro/pull/13815), merged 2026-12-04.
 
 ## Symptom
 

@@ -16,7 +16,7 @@ source: written
 
 # fix(static-files): accept user API keys, so agents can store screenshots
 
-[#13719](https://github.com/macro-inc/macro/pull/13719), merged YYYY-MM-DD.
+[#13719](https://github.com/macro-inc/macro/pull/13719), merged 2026-12-04.
 
 ## Symptom
 

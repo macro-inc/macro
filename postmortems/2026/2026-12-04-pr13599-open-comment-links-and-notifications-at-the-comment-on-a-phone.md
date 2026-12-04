@@ -38,7 +38,7 @@ source: written
 
 # fix(discussion): open comment links and notifications at the comment on a phone
 
-[#13599](https://github.com/macro-inc/macro/pull/13599), merged YYYY-MM-DD.
+[#13599](https://github.com/macro-inc/macro/pull/13599), merged 2026-12-04.
 
 ## Symptom
 

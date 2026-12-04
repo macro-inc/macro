@@ -14,7 +14,7 @@ source: written
 
 # fix(email): show a focus ring on a recipient's remove button
 
-[#13605](https://github.com/macro-inc/macro/pull/13605), merged YYYY-MM-DD.
+[#13605](https://github.com/macro-inc/macro/pull/13605), merged 2026-12-04.
 
 ## Symptom
 
