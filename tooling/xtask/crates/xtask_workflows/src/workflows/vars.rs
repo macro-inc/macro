@@ -38,8 +38,8 @@ secret!(POSTHOG_API_KEY);
 secret!(PULUMI_ACCESS_TOKEN);
 secret!(SEGMENT_WRITE_KEY);
 secret!(SEGMENT_WRITE_KEY_PRODUCTION);
-/// The teammates control plane's operator key, one per GitHub environment
-/// (`teammates-dev`, `teammates-prod`).
+// The teammates control plane's operator key, one per GitHub environment
+// (`teammates-dev`, `teammates-prod`).
 secret!(TEAMMATES_OPERATOR_KEY);
 
 /// Webhook that posts to the Macro Alerts channel, a repo *variable*; it takes
