@@ -180,10 +180,18 @@ pulumi stack output internalAddress
 The durable disk is `protect`ed and the instance has deletion protection.
 **Verify:** the preview creates the service account, network, subnet, the
 `iap-ssh` and `agent-api` firewall rules, the static external and internal
-addresses, the disk and the instance (internal address `10.203.0.2`), and the two IAM members (`logWriter`, `metricWriter`), and
-changes nothing else.
+addresses, the disk and the instance (internal address `10.203.0.2`), and
+the two IAM members (`logWriter`, `metricWriter`), and changes nothing else.
 
 ### 1.5 Install NixOS — **Needs approval**
+
+The disko layout names the disks `/dev/disk/by-id/google-persistent-disk-0`
+and `/dev/disk/by-id/google-durable`, which GCE's udev rules make. Run the
+kexec phase alone first (`--phases kexec`, same arguments) and check both
+exist in the installer with `ls -l /dev/disk/by-id`; if not, stop and change
+the layout before formatting anything. If the first boot's
+`zfs-import-tank` refuses the pool as in use by another system (the
+installer's host id), run `zpool import -f tank` once.
 
 nixos-anywhere runs disko, which formats the durable disk: run it once, on a
 host that holds no computers. With no tunnel there is no WireGuard key:
