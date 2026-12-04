@@ -1,0 +1,23 @@
+docs/agent-guide/home.md
+  s_a4636b0c3fd150::t_1ef55b71d57cd7 182-186
+crates/macro_db_client/migrations/20261204175332_follow_own_agent_mention_sessions.sql
+  s_a4636b0c3fd150::t_1ef55b71d57cd7 7-8
+crates/agent_session/src/domain/model/test.rs
+  s_a4636b0c3fd150::t_1ef55b71d57cd7 112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "17cddd701965e05981f11cfbcc43baa9b939bf5b",
+  "prompts": {},
+  "sessions": {
+    "s_a4636b0c3fd150": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7b6fbd25-081f-4da4-bad7-a99e9cd1cb6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
