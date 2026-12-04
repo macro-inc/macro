@@ -20,8 +20,8 @@ use crate::path::{Affine, Rect};
 use serde::Serialize;
 
 mod bullet;
-mod shaping;
 mod math;
+mod shaping;
 
 pub use math::{EquationBox, TextPath};
 

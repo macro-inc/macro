@@ -80,11 +80,7 @@ fn shape_segment(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) {
     let Some(shaped) = fonts.shape(choice.face, &text, features) else {
         return;
     };
-    let item_at = |cluster: u32| {
-        offsets
-            .partition_point(|&o| o <= cluster)
-            .saturating_sub(1)
-    };
+    let item_at = |cluster: u32| offsets.partition_point(|&o| o <= cluster).saturating_sub(1);
 
     // Glyphs grouped by cluster, in visual order.
     let mut clusters: Vec<Cluster> = Vec::new();

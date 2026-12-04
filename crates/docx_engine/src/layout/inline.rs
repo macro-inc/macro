@@ -14,7 +14,7 @@ use crate::model::numbering::{Label, NumFmt, Suffix, format_number};
 use crate::model::props::{RunProps, VertAlign};
 use crate::xml::parse_int;
 use pptx_engine::font::arabic::{self, Joining};
-use pptx_engine::font::shaping::ShapeFeatures;
+use pptx_engine::font::shaping::{ShapeFeatures, ShapedGlyph};
 use pptx_engine::model::color::Rgba;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -22,6 +22,10 @@ use std::sync::Arc;
 mod script;
 
 use script::{breaks_after, is_cjk, is_complex};
+
+/// The glyphs a shaped cluster draws: (glyph, x from the cluster's pen, y up
+/// from the baseline), in points.
+pub type GlyphParts = Box<[(u16, f32, f32)]>;
 
 /// Superscript and subscript size relative to the run (LibreOffice's
 /// Word-compatible defaults).
@@ -224,7 +228,7 @@ pub struct Inline {
     /// Shaped glyphs a text cluster draws instead of its `glyph`, by cluster
     /// index: (glyph, x from the cluster's pen, y up from the baseline), in
     /// points. Empty for a character a ligature before it draws.
-    pub glyph_parts: HashMap<usize, Box<[(u16, f32, f32)]>>,
+    pub glyph_parts: HashMap<usize, GlyphParts>,
     /// The paragraph's mark is a tracked insertion or deletion shown with
     /// markup.
     pub mark_changed: bool,
@@ -309,6 +313,9 @@ struct Builder<'a, 'b> {
     /// Clusters measured to a fixed width (form check boxes), which shaping
     /// leaves as they are.
     fixed: Vec<usize>,
+    /// Clusters of an Arabic family drawn by a substitute, with the scale
+    /// that gives them the family's own widths (shaping keeps it).
+    widened: Vec<(usize, f32)>,
 }
 
 impl Builder<'_, '_> {
@@ -478,6 +485,7 @@ impl Builder<'_, '_> {
                 advance = space * size * props.scale + props.spacing;
             } else if g.font.face != font.face || arabic::joining(ch) != Joining::None {
                 advance = g.advance * letters * size * props.scale + props.spacing;
+                self.widened.push((self.out.clusters.len(), letters));
             }
         }
         // Pair kerning only when the run asks for it.
@@ -623,10 +631,10 @@ impl Builder<'_, '_> {
                 .saturating_sub(1)
         };
         // Glyphs grouped by the member they start at, in visual order.
-        let mut groups: Vec<(usize, Vec<(u16, f32, f32, f32)>)> = Vec::new();
+        let mut groups: Vec<(usize, Vec<ShapedGlyph>)> = Vec::new();
         for g in &shaped.glyphs {
             let m = member_at(g.cluster);
-            let entry = (g.glyph, g.advance, g.x_offset, g.y_offset);
+            let entry = *g;
             match groups.last_mut() {
                 Some((last, gs)) if *last == m => gs.push(entry),
                 _ => groups.push((m, vec![entry])),
@@ -640,8 +648,6 @@ impl Builder<'_, '_> {
             // character-by-character measure.
             return;
         }
-        // An Arabic family drawn by a substitute keeps its own letter widths.
-        let letters = fonts.arabic_widths(&props.cs).map(|w| w.0);
         let scale = size * props.scale;
         for (m, glyphs) in &groups {
             let k = starts.partition_point(|&s| s <= *m);
@@ -649,23 +655,28 @@ impl Builder<'_, '_> {
             let count = (next - m) as f32;
             let mut pen = 0.0;
             let mut parts = Vec::with_capacity(glyphs.len());
-            for &(glyph, advance, dx, dy) in glyphs {
-                parts.push((glyph, (pen + dx) * scale, dy * size));
-                pen += advance;
+            for g in glyphs {
+                parts.push((g.glyph, (pen + g.x_offset) * scale, g.y_offset * size));
+                pen += g.advance;
             }
+            // An Arabic family drawn by a substitute keeps its own widths.
             let lead = members[*m].0;
-            let widen = match letters {
-                Some(l) if arabic::joining(self.out.clusters[lead].ch) != Joining::None => l,
-                _ => 1.0,
-            };
+            let widen = self
+                .widened
+                .iter()
+                .find(|(k, _)| *k == lead)
+                .map_or(1.0, |&(_, l)| l);
             let total = pen * scale * widen;
             for (n, &(k, _)) in members[*m..next].iter().enumerate() {
                 let c = &mut self.out.clusters[k];
-                if c.kind == Kind::Space {
-                    // Spaces keep their measured width (justification and
-                    // the substitute's space width already apply to it).
+                if c.kind == Kind::Space || c.ch.is_whitespace() {
+                    // Spaces (no-break ones too) keep their measured width:
+                    // justification and an Arabic family's own space width
+                    // already apply to it.
                     if n == 0 {
-                        self.out.glyph_parts.insert(k, parts.clone().into_boxed_slice());
+                        self.out
+                            .glyph_parts
+                            .insert(k, parts.clone().into_boxed_slice());
                     }
                     continue;
                 }
@@ -676,7 +687,7 @@ impl Builder<'_, '_> {
                 };
                 c.advance = share + props.spacing;
                 if n == 0 {
-                    c.glyph = glyphs.first().map_or(0, |g| g.0);
+                    c.glyph = glyphs.first().map_or(0, |g| g.glyph);
                     self.out
                         .glyph_parts
                         .insert(k, std::mem::take(&mut parts).into_boxed_slice());
@@ -805,6 +816,7 @@ pub fn build(
         run_index: crate::hash::FxMap::default(),
         run_props: Vec::new(),
         fixed: Vec::new(),
+        widened: Vec::new(),
     };
     let mark_run = {
         let mark = Arc::clone(&para.mark);
