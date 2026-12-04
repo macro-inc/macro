@@ -73,6 +73,8 @@ import {
   peopleContext,
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
+import { profileContext } from './capabilities/profile/context.ts';
+import { profileCapabilities } from './capabilities/profile/index.ts';
 import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
@@ -316,6 +318,8 @@ export const assistant = (
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
+  // The agent's own face, name, role and voice in Macro.
+  const profile = profileContext(base);
   const skills = skillsContext(base, {
     browser: browser.decorations.browser,
     secrets: { ...base, ...secrets.decorations },
@@ -449,6 +453,8 @@ export const assistant = (
     .use(chatCapabilities)
     .use(chatHandlers(chatEvents, scheduled))
     .use(identityCapabilities)
+    .use(profile)
+    .use(profileCapabilities)
     .use(memoryCapabilities)
     .use(later)
     .use(laterCapabilities)

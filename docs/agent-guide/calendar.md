@@ -361,15 +361,27 @@ a covered range with such occurrences refetches once instead of rendering
 without them (span `calendar.refetch_unreadable_occurrences`). A
 `refresh_calendar` poke, reconnecting, coming online, or returning to the tab
 runs one `CalendarChanges` delta that
-applies edits made elsewhere. The delta tracks the user's own inboxes and the
+applies edits made elsewhere. While a view reads occurrences in a visible tab
+(a calendar view, an invitation's day, or the rail's next-meeting badge, so
+nearly every desktop tab), a delta also runs 30–35 s after the last one in any
+tab of the browser, whatever started that one, so an edit whose poke was lost
+shows within that. Tabs share the cache, so each announces a pass that read
+the server (`graphql-calendar-delta-pass` on the cross-tab bus) and the others
+put their fallback off, unless one holds a direct answer or notice of its own
+that no pass of its own covered, or its last pass failed: one fallback pass per
+browser, from whichever visible tab's randomly offset timer fires first. The delta tracks the user's own inboxes and the
 ones delegated to them, not teammates' shared calendars. When an inbox becomes
 visible after weeks were cached, the cache drops what it holds and refetches
 the visible weeks: it never adopts the new inbox from a page, so the delta
 leaves it out and the server resets. That includes the first inbox of a user
 whose weeks were cached with none; with no inbox the delta asks for the
 server's watermark only. Span `calendar.delta_sync` records
-`calendar.delta.reset` (`first_link`, `new_link`, `retention`) and
-`calendar.delta.pages`. RSVPs, edits, deletions, and creates show at once
+`calendar.delta.trigger` (what started the pass: `notice` for a poke or a
+write settling, `fallback`, `read`, `retry`, or a scheduled reason such as
+`start` or `reconnect`), `calendar.delta.reset` (`first_link`, `new_link`,
+`retention`), `calendar.delta.pages`, and `calendar.delta.unchanged` (the pass
+found nothing new while the cache was caught up, so it committed nothing and no
+view read again). RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
 apps whose engine lacks the calendar cache commands read without the cache. Until the
@@ -443,7 +455,7 @@ read waits for its range, on a ready host or a starting one: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
 one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
-waits for the next poke; one can fail while another tab hands over the
+waits for the next pass, a poke's or the 30 s fallback's; one can fail while another tab hands over the
 database. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if the server read fails too
@@ -677,10 +689,15 @@ due flag's does, its time, Start timer (or the running count with Stop), `Log
 <length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
 while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
-(`plannedSessionId`): the entry Stop saves replaces it, and the server's
-`plannedSessions` push redraws the block as logged. A server older than that
-field refuses it, and so does the server for a session gone since the page read
-it; the start then goes again without it (`running-timer.ts`).
+(`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
+(`replacedSessionId`, or `stoppedReplacedSessionId` when a start on another
+task stops it) turns the block logged at once, by editing the cached planned
+and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still
+reads them again. A server older than that field refuses it, and so does the
+server for a session gone since the page read it; the start then goes again
+without it (`running-timer.ts`). A server from before planned sessions refuses
+a document selecting the replaced session, and the write goes again without it
+(`StopTimerWithoutSession`, `StartTimerWithoutSession`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 
