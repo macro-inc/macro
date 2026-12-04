@@ -1,0 +1,52 @@
+crates/agent_language/src/rules/scopes.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-942
+crates/agent_language/Cargo.toml
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 10,18
+crates/agent_language/src/rules/angles.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-313
+Cargo.toml
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 486
+crates/agent_language/examples/check.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-122
+crates/agent_language/src/parser/types.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-291
+crates/agent_language/src/parser.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-447
+crates/agent_language/src/parser/expressions.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-1178
+crates/agent_language/src/parser/statements.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-757
+crates/agent_language/src/lib.rs
+  s_ad2b174e5eab3c::t_d149e0235d3d69 46-52
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 26-27,29,36-45,53
+crates/agent_language/src/rules/context.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-161
+crates/agent_language/src/rules.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-22
+crates/agent_language/src/rules/builtins.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-218
+crates/agent_language/src/parser/lexical.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-736
+crates/agent_language/src/parser/patterns.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-328
+crates/agent_language/src/ts_tree.rs
+  s_ad2b174e5eab3c::t_ff02250e7d9da1 1-665
+Cargo.lock
+  s_ad2b174e5eab3c::t_e6fa58bb2b581f 944,948,18249-18257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f4e2fcd79853cc9f6159bade543b256b92be6605",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
