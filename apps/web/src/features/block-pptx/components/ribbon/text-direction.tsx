@@ -4,10 +4,7 @@
  * with its "ab" picture, and Text Options… for the Format pane.
  */
 
-import type {
-  TextDirection,
-  TextDirectionName,
-} from '@core/pptx-engine/types';
+import type { TextDirection, TextDirectionName } from '@core/pptx-engine/types';
 import { For, Match, Switch } from 'solid-js';
 import { TEXT_DIRECTIONS } from '../../core/text-direction';
 import { PopoverItem, RibbonPopover } from './controls';

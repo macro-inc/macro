@@ -3,10 +3,7 @@
  * Text Box section, and the table Layout tab), as `formatBody` directions.
  */
 
-import type {
-  TextDirection,
-  TextDirectionName,
-} from '@core/pptx-engine/types';
+import type { TextDirection, TextDirectionName } from '@core/pptx-engine/types';
 
 /** The menu's choices, in PowerPoint's order and wording. */
 export const TEXT_DIRECTIONS: { value: TextDirection; label: string }[] = [
