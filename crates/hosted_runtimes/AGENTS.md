@@ -1,84 +1,50 @@
 # hosted_runtimes
 
-## What it is
-
-Macro computers: hosted VMs a team gets, each running macrod so it shows up
-in Settings → Runtimes like a paired machine. Computers are free for teams on
-a paid plan; nothing here bills. `domain::lifecycle::transition` is pure;
-`ComputerRepo::apply` locks the row, runs it and stores state, outbox effects
-and timers in one transaction, and service workers run the effects. Read
-[Macro computers](../../docs/architecture/macro-computers.md) before changing
-behaviour.
-
-## Start here
-
-- `src/domain/lifecycle.rs` (+ `lifecycle/test.rs`): states, events, effects.
-- `src/domain/service.rs`: `ComputerService`, the team-facing use cases.
-- `src/domain/operator.rs` (+ `operator/`): the control plane, wired in
-  `services/agent_harness_service/src/computers.rs`.
-- `src/domain/overcommit.rs`: per-host capacity, admission and hibernation.
-- `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase buys.
-- `src/inbound/axum_router.rs`: `/team/computers*`, mounted by
-  authentication_service.
-- `src/outbound/`: Postgres repo and the Firecracker, Docker and host fleets.
-
-## Scope
-
-- Owns: computer rows, hosts, outbox, timers, lifecycle, the computer spec,
-  release channels and the `image-upgrade`/`release-channel` CLIs.
-- Not here: harness rows and pairing → `crates/harnesses`; seats →
-  `crates/teams`; macrod enrollment → `crates/coding_agent_worker`.
-
-## Boundaries
-
-- Depends on: `firecracker_host_api`, `pinned_tls`, `feature_flags`,
-  `entity_access`, `macro_authorization`, `harnesses` (its repository, never
-  its tables).
-- Used by: authentication_service, agent_harness_service, `coding_agent_worker`.
+Macro computers: hosted VMs a team gets, each running macrod; nothing here bills.
+`domain::lifecycle::transition` is pure; `ComputerRepo::apply` locks the row and
+stores state, outbox effects and timers in one transaction. Read [Macro
+computers](../../docs/architecture/macro-computers.md) first, and the [rollout
+runbook](../../docs/runbooks/firecracker-computers-rollout.md) for release
+channels, the release rollout and runtime updates.
 
 ## Checks
 
-- `cargo test -p hosted_runtimes`
-- `cargo run -p hosted_runtimes --example firecracker_fleet_smoke -- …`
-  against a Firecracker host agent.
-- With `macro-box:latest` loaded: `cargo test -p hosted_runtimes
-  listing_cannot_expose_another_fleets_containers_to_reconciliation -- --ignored`.
-- With `busybox:latest` pulled: `cargo test -p hosted_runtimes
-  exec_streams_stdin_to_stdout_and_reports_the_exit_code -- --ignored`.
+- `cargo test -p hosted_runtimes`; `--ignored` tests need `macro-box:latest` or
+  `busybox:latest` loaded; `--example firecracker_fleet_smoke` needs a host agent.
 
 ## Gotchas
 
-- Timers are never cancelled: `transition` ignores events that no longer
-  apply, so a new state must guard every timer event it can receive.
-- A computer's effects run strictly in outbox order (`lease_effects` leases
-  only its oldest effect).
-- A pool timeout is `ports::StorageUnavailable`: passes skip the tick and
-  effects keep their attempts. Never count it as an effect failure.
+- Timers are never cancelled: a new state must guard every timer event it can
+  receive. A computer's effects run strictly in outbox order.
+- A pool timeout is `ports::StorageUnavailable`: skip the tick, never count it
+  as an effect failure.
 - Billed replicas may still read these rows: `outbound/pg/rollout.rs` writes
-  every computer as comped and `due_timers` skips billed-only timer kinds.
-  Drop that shim only with its follow-up migration.
-- Alerts key on log text: `computer needs an operator` (`PageOperator`) and
-  `agent invite undo abandoned` (`infra/stacks/monitoring/monitors/computers.ts`).
-- Admission fails closed: a host without a fresh memory report admits nothing.
-  A hibernated computer is `Running` to the lifecycle, so anything that execs
-  into guests must skip hibernated ones (`awake_computers` does).
-- Relief's idle (hibernation, `overcommit::ActivityTracker`) and the host
-  agent's zram idle (`services/firecracker_host_service`) are separate; neither
-  reads the other.
-- An open move or image upgrade holds a computer: reconcile skips it and its
-  fleet effects wait. An open move counts it on both hosts.
-- The operator leases effects only for hosts it drives (`HostScope::Only`);
-  purchases land only on `hosted_runtime_host.admitting` hosts.
-- `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`; the
-  second other first-start failure releases the computer.
-- The agents worker runs only with `COMPUTERS_AGENT_EFFECTS=true`.
-- Release channel storage never checks versions against the release catalog;
-  callers of `set_candidate` and `promote_candidate` must.
-- Use this crate's spec, never `agent_harness`'s `SandboxSize`.
-
-## Related
-
-- Docs: [setup traces](../../docs/runbooks/computer-setup-traces.md) ·
-  [overcommit](../../docs/runbooks/computer-overcommit.md) ·
-  [rollout](../../docs/runbooks/firecracker-computers-rollout.md) ·
-  Skill: `cloud-storage-hexagonal-architecture`
+  computers as comped; drop that shim only with its follow-up migration.
+- Alerts key on log text: `computer needs an operator`, `agent invite undo
+  abandoned`, `rollout.halted = true` (`monitoring/monitors/computers.ts`).
+- Admission fails closed without a fresh memory report. A hibernated computer
+  is `Running` to the lifecycle: guest execs skip it (`awake_computers`).
+- An open move, image upgrade or runtime-update lease holds a computer against
+  reconcile and the others. The operator leases effects only for hosts it
+  drives; a rollout pass starts updates only on those hosts too.
+- `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`.
+  Purchases land only on `admitting` hosts. The agents worker runs only with
+  `COMPUTERS_AGENT_EFFECTS=true`.
+- Both fleets run the runtime updater as root (`exec_as_root`,
+  `docker exec -u 0`), and only it.
+- `runtime_version` is written only with the outcome that applied it
+  (`finish_runtime_update`, same transaction, computer row first) and cleared
+  by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
+  terminal update outcome stamps `finished_at`.
+- Channel storage never checks versions against the release catalog:
+  `ChannelAdmin` does. A rollout pass writes (`promote_candidate`, `halt`) only
+  while the channel is unpaused and unchanged since it read it, so it never
+  undoes an operator's pause or rollback.
+- A pass holds the transaction advisory lock `release-rollout:<channel>`, and
+  the update claim tries the same key; S3 calls never run under it.
+- A pause pages once: `mark_pause_notified` first; only the marking replica
+  logs. Halting evidence older than `resumed_at` is ignored.
+- A bundle runs only if `valid` against the deployment's
+  `TeammateRuntimeBucketUrl` origin, the one enrollment and the updater accept.
+- Use this crate's spec (`COMPUTER_SPEC`), never `agent_harness`'s
+  `SandboxSize`.

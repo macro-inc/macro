@@ -1,64 +1,43 @@
 # Code-mode SDK bundle
 
-## Scope
-
 Packages the public Macro SDK and Handlebars for restricted Deno execution and
-builds the agent documentation catalog. Canonical TypeDoc rendering and the
-HTML worker belong to `packages/sdk-docs`.
-
-## Start here
-
-- `scripts/generate.ts`: builds the Deno bundles and backend documentation into
-  the directory it is given; `crates/code_mode_assets` runs it at build time.
-- `scripts/typedoc.ts`: index each entity and split linked Markdown into
-  per-symbol references (classes, methods, types). Index fields retain lazy
-  accessor call signatures and return types (`content(): Promise<string>`).
-  Keep each index under 16 KiB using concise source TSDoc first sentences;
-  preserve the [SDK's operating constraints](../sdk/AGENTS.md#gotchas) there and
-  retain other details in following paragraphs. A discriminated union over
-  the 16 KiB reference size, such as `EditOp`, lists its members, each read as
-  `EditOp.<discriminator>`.
-- `scripts/catalog.ts`: the entity directories agents discover, one topic per
-  directory except tasks, task templates and time tracking (`time`), which
-  share the tasks topic.
-  Jev routes the catalog in parallel 32-question calls, so its size is not capped.
-- Each entity's description is its one `@routing` sentence ("Use when …; not
-  …") and its `guide` every `@agent` block, both from the SDK's TSDoc and
-  collected by `packages/sdk-docs/src/render.ts`. Generation fails for an
-  entity without exactly one `@routing` sentence, or a tag outside every
-  entity. Agents route on the sentence; the guide is how that area works,
-  inlined into unrouted prompts and loaded with the entity on routed turns.
-- `src/index.ts`: public SDK exports used by programs.
-- `sdk-types.json` holds the SDK's declarations, which every program is
-  type-checked against, and Handlebars' (`handlebars`), kept out of the
-  fingerprint routines record. `@agent` examples of whole programs are fenced
-  `typescript` and typed with `CodeContext`; `crates/agent_code_mode` checks
-  each one.
-- `crmEmailPrivacy` documents `macro.crm.emailPrivacy` separately from CRM records so both entity indexes stay within the 16 KiB bound; this changes neither the public namespace nor endpoint authorization.
-- The bundled SDK adds its hand-assigned display verb to each generated call
-  when code mode enables the verb header in the bootstrap.
-- Keep `generate.ts`'s `postReads` in step with
-  `agent_correlation::scope::POST_READS`; the harness tests compare both catalogs,
-  including rule validation and count previews. Policy activation remains a
-  sharing write.
-
-## Tool contracts
-
-- External chat sends/uploads use only the credential owner's connection and accept their session or own API token (including signed agent attribution); bots never send. Pairing and account/access controls require the person's session.
+builds the agent documentation catalog; `crates/code_mode_assets` runs
+`scripts/generate.ts` at build time. TypeDoc rendering belongs to
+`packages/sdk-docs`.
 
 ## Checks
 
-- Run root `just check` for formatting; CodeMode uses `apps/web/biome.jsonc`, while the standalone SDK has its own formatter.
+From this directory, after `bun install --frozen-lockfile` at the root and in
+`packages/sdk` (the generator refuses to run without its `node_modules`):
 
-- `bun run type-check` and `bun run test` (generates into ignored `dist/` first).
+- `bun run type-check`, `bun run test`; root `just check` formats with
+  `apps/web/biome.jsonc`.
 - `cargo test -p code_execution -- --include-ignored` runs the bundle in Deno.
-
-Run from this directory after installing the root workspace and the standalone
-`packages/sdk` dependencies with `bun install --frozen-lockfile`, as CI does;
-the generator refuses to run without `packages/sdk/node_modules`.
 
 ## Gotchas
 
-- The outputs are never committed. A new file the generator reads must be added
-  to `GENERATOR_INPUTS` in `crates/code_mode_assets/build.rs` and to
+- Outputs are never committed. A new generator input goes into
+  `GENERATOR_INPUTS` in `crates/code_mode_assets/build.rs` and
   `codeModeAssetsSrc` in `nix/cloud-storage.nix`.
+- Keep each entity index (`scripts/typedoc.ts`) under 16 KiB with concise TSDoc
+  first sentences, preserving the [SDK's operating
+  constraints](../sdk/AGENTS.md#gotchas). Lazy accessors keep their signatures;
+  a union over 16 KiB (`EditOp`) lists members as `EditOp.<discriminator>`.
+  `crmEmailPrivacy` is its own index for the same bound.
+- `scripts/catalog.ts`: one topic per entity directory, except tasks, task
+  templates and `time`, which share tasks. Jev routes it in parallel
+  32-question calls, so its size is uncapped.
+- Every entity needs exactly one `@routing` sentence ("Use when …; not …"), and
+  every tag must sit inside an entity, or generation fails. `@agent` blocks form
+  its guide (`packages/sdk-docs/src/render.ts`).
+- `sdk-types.json` is what programs type-check against; Handlebars stays out of
+  the routine fingerprint. Whole-program `@agent` examples are fenced
+  `typescript`, typed with `CodeContext`, and checked by `crates/agent_code_mode`.
+- Keep `postReads` in `generate.ts` in step with
+  `agent_correlation::scope::POST_READS`; harness tests compare them. Policy
+  activation stays a sharing write.
+- With the verb header on, the bundled SDK adds each call's hand-assigned
+  display verb.
+- External chat sends and uploads use only the credential owner's connection
+  (their session or own API token); bots never send, and pairing and access
+  controls need the person's session.

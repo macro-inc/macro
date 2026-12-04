@@ -1,48 +1,15 @@
 # teams
 
-## What it is
-
-Team membership, invites, roles, seats, team settings, and the `macro.teams`
-lifecycle event producer that billing and CRM consume. The event contract
-(schema, sanitization, delivery) is in [README.md](README.md).
-
-## Start here
-
-- `src/domain/team_service.rs`: creation, invites, membership, roles, settings.
-- `src/domain/team_service/admission.rs`: `admit_member`, every join's path.
-- `src/domain/team_service/invite_link.rs`, `invite_reminders.rs`: invite
-  links and the hourly reminder sweep.
-- `src/domain/owned_entity_cleanup.rs`: account and team deletion effects.
-- `src/outbound/customer_repo/`: Stripe seats, personal plans and terms.
-- `src/inbound/axum_router.rs`, `src/inbound/toolset.rs`: routes and AI tools.
-
-## Scope
-
-- Owns: the `"Team"` table, membership, invites, seats, the `macro.teams`
-  Kafka producer.
-- Not here: billing pricing → `crates/ai_billing`; CRM sync → `crates/crm`
-  (this crate only enqueues); computers → `crates/hosted_runtimes`.
-
-## Boundaries
-
-- Depends on: `entity_access`, `contacts`, `channels`, `analytics_client`,
-  `ai_toolset`.
-- Used by: authentication_service, document_storage_service,
-  calendar_service, agent_harness_service, `scheduled_action`, `ai_tools`,
-  `ai_billing`, `calendar_scheduling`.
-- `InviteRewarder` is a port billing implements: this crate never depends on
-  `ai_billing`.
-
-## Recipes
-
-- Add a team mutation: `src/domain/team_service.rs` → `src/domain/events.rs`
-  (if it publishes) → `src/outbound/team_repo.rs` → `src/inbound/axum_router.rs`.
-- Repair missed teammate DMs: `just crates/teams/backfill_teammate_dms_local`
-  (README, "Delivery semantics and compatibility").
+Team membership, invites, roles, seats, team settings and the `macro.teams`
+lifecycle event producer that billing and CRM consume; the event contract and
+delivery semantics are in [README.md](README.md). Pricing belongs to
+`crates/ai_billing` (through the `InviteRewarder` port: never depend on it),
+CRM sync to `crates/crm`, computers to `crates/hosted_runtimes`.
 
 ## Checks
 
-- `cargo test -p teams`
+- `cargo test -p teams`. Repair missed teammate DMs with
+  `just crates/teams/backfill_teammate_dms_local` (README).
 
 ## Gotchas
 
@@ -70,14 +37,8 @@ lifecycle event producer that billing and CRM consume. The event contract
   `OwnedEntityCleanup::release_computers` before cancelling the subscription.
   `delete_team` lock or statement timeouts are `TeamError::Busy` (503) and a
   retry resumes. A new team-scoped CRM writer locks the team row first
-  (`crates/crm/AGENTS.md`).
+  ([crm](../crm/AGENTS.md)).
 - CRM preference writes require `CrmAccessRollout`; the flag never affects
   reads or removal compensation.
 - Invite emails fall back to the inviter's address if the display name lookup
   fails; never block an invite on it. Never trace user ids in role lookups.
-
-## Related
-
-- Docs: [README.md](README.md),
-  [agent teammates](../../docs/design/agent-teammates.md)
-- Rules: `.agents/rules/rust/db.md`

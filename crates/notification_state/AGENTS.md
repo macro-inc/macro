@@ -1,39 +1,16 @@
 # notification_state
 
-## What it is
-
-Part of the notifications feature. Defines the shared `NotificationState`
-lifecycle enum (`Unseen` / `Seen` / `Done`) and its transition policy, kept
-dependency-light so it compiles to wasm.
-
-## Start here
-
-- `src/lib.rs`: the `NotificationState` enum and its invariants — read the
-  module doc comment first (viewing timestamps are historical metadata, not
-  another state representation).
-- `src/postgres.rs`: the `sqlx::Type` mapping to the Postgres
-  `notification_state` enum, gated behind the `postgres` feature.
-- `src/graphql.rs`: the `async-graphql` enum mapping, gated behind `graphql`.
-
-## Scope
-
-- Owns: the lifecycle enum, its `ACTIVE` set, and (de)serialization across
-  JSON, Postgres, and GraphQL.
-- Not here: how/when a notification transitions in response to app events →
-  `notification`.
-
-## Boundaries
-
-- Used by: `notification`, `item_filters`, `graphql_notification`,
-  `graphql_soup_filter_input` — including wasm builds, so this crate must
-  stay free of non-wasm-safe dependencies outside the optional features.
+The shared `NotificationState` lifecycle enum (`Unseen` / `Seen` / `Done`), its
+`ACTIVE` set and transition policy, with JSON, Postgres (`postgres` feature) and
+GraphQL (`graphql` feature) mappings. When a notification transitions belongs
+to `notification`. Read the module doc comment in `src/lib.rs` first.
 
 ## Checks
 
-- `cargo test -p notification_state` (`SQLX_OFFLINE` unset).
-- `cargo test -p notification_state --features postgres,graphql` for the
-  adapter mappings.
+- `cargo test -p notification_state --features postgres,graphql`
 
-## Related
+## Gotchas
 
-- Rules: `.agents/rules/rust/architecture.md`
+- Viewing timestamps are historical metadata, not another state representation.
+- `item_filters` and `graphql_soup_filter_input` compile this crate to wasm:
+  keep it free of non-wasm-safe dependencies outside the optional features.
