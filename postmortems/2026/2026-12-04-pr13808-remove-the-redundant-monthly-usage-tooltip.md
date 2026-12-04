@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13808
 title: "fix(usage): remove the redundant monthly usage tooltip"
 date: 2026-12-04
 area: "usage"
@@ -14,6 +14,8 @@ source: written
 ---
 
 # fix(usage): remove the redundant monthly usage tooltip
+
+[#13808](https://github.com/macro-inc/macro/pull/13808), opened 2026-12-04.
 
 ## Symptom
 
