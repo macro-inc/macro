@@ -147,7 +147,12 @@ function editResponse(
     ok: true,
     kind: 'edit',
     result: json ? (JSON.parse(json) as EditResult) : null,
-    history: { canUndo: doc.canUndo(), canRedo: doc.canRedo() },
+    history: {
+      canUndo: doc.canUndo(),
+      canRedo: doc.canRedo(),
+      undoStep: doc.undoStep(),
+      redoStep: doc.redoStep(),
+    },
     changes,
   };
 }
