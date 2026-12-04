@@ -138,8 +138,8 @@ export function forgetChangedReadStates<
  * Drops from a search's cached pages each fetch-time state the cache has moved
  * off, and again whenever the pages change: a page that lands later is built
  * from the pages its fetch started from. The write keeps the query's update
- * time, and an invalidated query is left to its refetch. Call it under an
- * owner.
+ * time, and a query that is invalidated or whose last fetch failed is left to
+ * its next fetch, so the write never hides an error. Call it under an owner.
  */
 export function forgetMovedReadStates(
   client: QueryClient,
@@ -153,7 +153,7 @@ export function forgetMovedReadStates(
     const current = states();
     if (current.size === 0) return;
     const state = client.getQueryState<InfiniteData<PageWithReadStates>>(key);
-    if (!state?.data || state.isInvalidated) return;
+    if (!state?.data || state.isInvalidated || state.status === 'error') return;
     const pages = forgetChangedReadStates(state.data.pages, current);
     if (!pages) return;
     client.setQueryData<InfiniteData<PageWithReadStates>>(

@@ -182,10 +182,13 @@ it('keeps following the cache once it moves off the state recorded, even back to
 type Page = { results: string[]; readStatesAtFetch?: ReadStatesAtFetch };
 
 function cachedSearch(pages: Page[]) {
-  const client = new QueryClient();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const queryKey = ['search', 'guest'];
   const held: Array<() => void> = [];
   let holdNext = false;
+  let failNext = false;
   const observer = new InfiniteQueryObserver<
     Page,
     Error,
@@ -195,6 +198,10 @@ function cachedSearch(pages: Page[]) {
   >(client, {
     queryKey,
     queryFn: async ({ pageParam }) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('offline');
+      }
       if (holdNext) {
         holdNext = false;
         await new Promise<void>((release) => held.push(release));
@@ -225,6 +232,9 @@ function cachedSearch(pages: Page[]) {
     setStates,
     holdNextPage: () => {
       holdNext = true;
+    },
+    failNextFetch: () => {
+      failNext = true;
     },
     recorded: () =>
       client
@@ -273,6 +283,21 @@ it('leaves an invalidated search to its refetch', async () => {
 
   expect(search.recorded()).toEqual([{ opened: false }]);
   expect(search.state()?.isInvalidated).toBe(true);
+});
+
+it('leaves a search whose refetch failed showing its error', async () => {
+  const search = cachedSearch([
+    { results: ['opened'], readStatesAtFetch: { opened: false } },
+  ]);
+  await vi.waitFor(() => expect(search.recorded()).toHaveLength(1));
+  search.failNextFetch();
+  await search.observer.refetch();
+  expect(search.state()?.status).toBe('error');
+
+  search.setStates(new Map([['opened', true]]));
+
+  expect(search.recorded()).toEqual([{ opened: false }]);
+  expect(search.state()?.status).toBe('error');
 });
 
 it('drops the record again from a page that lands after it was dropped', async () => {

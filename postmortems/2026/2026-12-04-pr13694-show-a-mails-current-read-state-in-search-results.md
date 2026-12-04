@@ -63,8 +63,8 @@ unchanged one, recording a page's states, following an open and a Mark
 unread, out-of-order reads, a slow cache not holding a search, keeping the
 states through a failed read, letting go of the cache, and the reads at 300
 and 600 listed threads. On a real query client it covers dropping a moved
-record without changing the search's update time, leaving an invalidated
-search alone, and dropping the record again from a page that lands after. `search.test.tsx` checks the hook does not suspend the view
+record without changing the search's update time, leaving an invalidated or
+failed search alone, and dropping the record again from a page that lands after. `search.test.tsx` checks the hook does not suspend the view
 that shows it. Each fails without its part of the change. The `select` wiring
 itself is covered by the preview and dev checks.
 
