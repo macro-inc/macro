@@ -22,6 +22,7 @@ const SOURCE_NAMES: Record<WorkspaceSource, string> = {
   attio: 'Attio',
   asana: 'Asana',
   clickup: 'ClickUp',
+  google_drive: 'Google Drive',
 };
 
 /** The tray over the provided import sources, opening jobs through the host. */

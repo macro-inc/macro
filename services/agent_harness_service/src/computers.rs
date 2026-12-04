@@ -40,6 +40,7 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
+pub(crate) mod agent_redelivery;
 pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
@@ -769,6 +770,22 @@ impl Harnesses for HostedHarnesses {
         )
         .await?;
         Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    ) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, Self::Err> {
+        Ok(crate::runtime_commands::request_redelivery(
+            &self.runtime_bus,
+            harness_id,
+            computer_id,
+            generation,
+        )
+        .await?)
     }
 
     async fn create_default_agent(

@@ -455,7 +455,8 @@ A file whose content is `failed` (`content.failure` names why:
 this file** in the same places, with one line for the reason and, for a Word
 document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
-`pending`. On touch both panels sit under the phone header, with the file's
+`pending`. The Word editor shows the same panel instead of opening such a
+document. On touch both panels sit under the phone header, with the file's
 name and its menu (Share, Rename, Move, Delete).
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
