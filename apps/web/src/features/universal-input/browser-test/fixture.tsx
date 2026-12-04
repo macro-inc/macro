@@ -70,6 +70,7 @@ import {
   type Submission,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
+import { followDraftEdits } from '../primitives/follow-draft-edits';
 import { createUniversalInput } from '../primitives/universal-input';
 import { UniversalComposer } from '../views/universal-composer';
 import {
@@ -804,8 +805,12 @@ export function UniversalInputFixture(
     },
     onSubmitted: () => (props.command ? props.command.onComplete() : focus?.()),
     initialDraft: props.command
-      ? { ...emptyDraft(), text: props.command.text }
+      ? (props.command.draft ?? { ...emptyDraft(), text: props.command.text })
       : undefined,
+  });
+  const onDraftEdit = followDraftEdits(state, {
+    restored: props.command?.draft !== undefined,
+    onTextChange: (text, edit) => props.command?.onTextChange(text, edit),
   });
   createEffect(
     on(
@@ -818,6 +823,7 @@ export function UniversalInputFixture(
   );
   createEffect(() => props.command?.onSendingChange?.(state.sending()));
   onCleanup(() => props.command?.onSendingChange?.(false));
+  createEffect(() => props.command?.onDraftChange?.(state.draft()));
   return (
     <QueryClientProvider client={queryClient}>
       <UserContextProvider>
@@ -924,11 +930,7 @@ export function UniversalInputFixture(
                             text={state.draft().text}
                             disabled={state.sending()}
                             initialSelection={props.command?.selection}
-                            onChange={(text) => {
-                              if (state.sending()) return;
-                              state.setText(text);
-                              props.command?.onTextChange(text);
-                            }}
+                            onChange={onDraftEdit}
                             onSubmit={() =>
                               fireAndForget(state.submit(), 'universal-input')
                             }

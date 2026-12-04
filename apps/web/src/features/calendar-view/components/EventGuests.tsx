@@ -25,6 +25,7 @@ import {
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useOpenEventEmail } from '@app/features/calendar-view/components/use-open-event-email';
 import { copyGuestEmails } from '@app/features/calendar-view/copy-guest-emails';
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import { isMobile } from '@core/mobile/isMobile';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
@@ -36,10 +37,12 @@ import { Button, Checkbox, CopyButton, Dialog, Layer, Tabs } from '@ui';
 import { createMemo, createSignal, type JSX, Show } from 'solid-js';
 
 /** Same wording as the RSVP and delete scope choices. */
-const INVITE_SCOPE_OPTIONS = [
-  { value: 'this_event', label: 'This event' },
-  { value: 'all', label: 'All events' },
-] satisfies { value: CalendarInviteScope; label: string }[];
+function inviteScopeOptions(): { value: CalendarInviteScope; label: string }[] {
+  return [
+    { value: 'this_event', label: t('calendar.thisEvent') },
+    { value: 'all', label: t('calendar.allEvents') },
+  ];
+}
 
 /** Event-owned guest metadata; personal suggestions belong to the open picker. */
 function createGuestOptions(event: () => CalendarEvent) {
@@ -143,7 +146,7 @@ function InviteGuestsForm(props: {
           >
             <Checkbox.Control />
             <Checkbox.Label class="text-xs text-ink-muted">
-              Optional
+              {t('calendar.optionalGuest')}
             </Checkbox.Label>
           </Checkbox>
         )}
@@ -152,10 +155,10 @@ function InviteGuestsForm(props: {
         <Show when={recurring()}>
           <Tabs
             touch="segmented"
-            aria-label="Invite to"
+            aria-label={t('calendar.inviteTo')}
             size="sm"
             value={scope()}
-            options={INVITE_SCOPE_OPTIONS}
+            options={inviteScopeOptions()}
             onChange={setScope}
           />
         </Show>
@@ -166,20 +169,12 @@ function InviteGuestsForm(props: {
           disabled={added().length === 0}
           onClick={send}
         >
-          Send invitations
+          {t('calendar.sendInvitations')}
         </Button>
       </div>
     </div>
   );
 }
-
-/**
- * Shown above the forward button; Google says the same of its own forward.
- * The server decides whether recipients get an invitation to answer or a
- * file to add, so this says only what both share.
- */
-const FORWARD_FORM_NOTE =
-  "They'll get the event by email but won't appear in the guest list.";
 
 /**
  * Forwarding the invitation, for a guest who cannot add guests: the same
@@ -191,7 +186,9 @@ function ForwardInvitationForm(props: {
   event: CalendarEvent;
   onSend: (forward: InvitationForward) => void;
   onClose: () => void;
+  english?: boolean;
 }) {
+  const say = (read: () => string) => inEnglishWhen(props.english, read);
   const { options, current } = createGuestOptions(() => props.event);
   const [added, setAdded] = createSignal<SelectedEventEditorGuest[]>([]);
   const send = () => {
@@ -215,10 +212,16 @@ function ForwardInvitationForm(props: {
         added={added()}
         onAddedChange={setAdded}
         onClose={props.onClose}
-        addedLabel="Forward to"
+        addedLabel={say(() => t('calendar.forwardTo'))}
+        english={props.english}
       />
       <div class="flex shrink-0 items-center gap-2 border-t border-edge-muted p-2">
-        <p class="min-w-0 flex-1 text-xs text-ink-muted">{FORWARD_FORM_NOTE}</p>
+        {/* Google says the same of its own forward. The server decides
+            whether recipients get an invitation to answer or a file to add,
+            so this says only what both share. */}
+        <p class="min-w-0 flex-1 text-xs text-ink-muted">
+          {say(() => t('calendar.forwardNote'))}
+        </p>
         <Button
           variant="secondary"
           size="sm"
@@ -226,7 +229,7 @@ function ForwardInvitationForm(props: {
           disabled={added().length === 0}
           onClick={send}
         >
-          Forward
+          {say(() => t('calendar.forward'))}
         </Button>
       </div>
     </div>
@@ -319,7 +322,7 @@ function EventInviteGuestsAction(props: {
 }) {
   return (
     <GuestEditorAction
-      label="Add guests"
+      label={t('calendar.addGuestsAction')}
       icon={<UserPlusIcon class="size-4 shrink-0" />}
       open={props.invites.editorOpen()}
       onOpenChange={props.invites.setEditorOpen}
@@ -342,10 +345,14 @@ export function EventForwardInvitationAction(props: {
   invites: GuestInviteController;
   showLabel?: boolean;
   disabled?: boolean;
+  /** Shown in English, for the composer, which isn't translated yet. */
+  english?: boolean;
 }) {
   return (
     <GuestEditorAction
-      label="Forward invitation"
+      label={inEnglishWhen(props.english, () =>
+        t('calendar.forwardInvitation')
+      )}
       icon={<PaperPlaneTiltIcon class="size-4 shrink-0" />}
       open={props.invites.forwardEditorOpen()}
       onOpenChange={props.invites.setForwardEditorOpen}
@@ -356,6 +363,7 @@ export function EventForwardInvitationAction(props: {
         event={props.event}
         onSend={props.invites.forward}
         onClose={() => props.invites.setForwardEditorOpen(false)}
+        english={props.english}
       />
     </GuestEditorAction>
   );
@@ -382,8 +390,8 @@ function EventGuestActions(props: {
       <Show when={eventEmailRecipients(props.event).length > 0}>
         <Show when={!guestListHidden(props.event)}>
           <CopyButton
-            aria-label="Copy guest emails"
-            tooltip="Copy guest emails"
+            aria-label={t('calendar.copyGuestEmails')}
+            tooltip={t('calendar.copyGuestEmails')}
             variant="ghost"
             size="icon-sm"
             class="text-ink-muted"
@@ -392,8 +400,8 @@ function EventGuestActions(props: {
           />
         </Show>
         <Button
-          aria-label="Email guests"
-          tooltip="Email guests"
+          aria-label={t('calendar.emailGuests')}
+          tooltip={t('calendar.emailGuests')}
           variant="ghost"
           size="icon-sm"
           class="text-ink-muted"

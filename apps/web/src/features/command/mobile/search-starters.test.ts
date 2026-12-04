@@ -86,10 +86,10 @@ describe('startSearchOperator', () => {
       'type:banana launch type:'
     );
     expect(startSearchOperator('“type:task” hello', 'type')).toBe(
-      'hello type:'
+      '“type:task” hello type:'
     );
     expect(startSearchOperator('"type:task" hello', 'type')).toBe(
-      'hello type:'
+      '"type:task" hello type:'
     );
   });
 });

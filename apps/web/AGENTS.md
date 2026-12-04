@@ -348,8 +348,15 @@ suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
-fixture's `extract-fail` stands in for the failure) are in the same suite's
-`command-drafts.browser.e2e.ts`.
+fixture's `extract-fail` stands in for the failure), and a draft closed with
+Escape coming back selected, an edited **Search for** included, until a result
+uses it (a replacing edit, paste or input method composition starting it over,
+and closing during that composition keeping none of the replaced text),
+are in the same suite's `command-drafts.browser.e2e.ts`; its input method tests
+set a Firefox user agent so Lexical composes the way Firefox and Safari do.
+`composer.browser.e2e.ts` drives a real Chromium composition over CDP
+(`Input.imeSetComposition`) to check that committing it asks for no extra
+prediction.
 Command K's list (the top hit selected only when its name holds the typed
 words, `#name` finding channels, reopening on All, typing going on in the
 field after a category is clicked, the selected one too, arrow keys on a
@@ -928,12 +935,19 @@ speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
 states, the controls that show the rest of a long list and hide it again,
 by mouse and keyboard, and how a series repeats, worded on the reader's
 days (a Tokyo Thursday morning repeats on Wednesdays in New York; a rule no
-wording says there names Tokyo's zone), in the same suite. Event details and
-forwarded invitations, not translated yet, say how a series repeats in
-English (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
+wording says there names Tokyo's zone), in the same suite, as does a
+teammate's card opened from a row. Forwarded invitations, an email sent
+elsewhere, say how a series repeats in English
+(`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
 real components), while the composer, not translated yet, keeps its All day toggle
-in English beside its other labels (`composer.browser.e2e.ts`). The phone
+in English beside its other labels (`composer.browser.e2e.ts`). Event
+details speak it whole on desktop and phone, with their delete confirmation
+and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
+in `just test-calendar-details-browser`), and so does the Outlook Replace
+dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`).
+Parts they share with the composer or the email invitation card take an
+`english` option there (`inEnglishWhen`) until those are translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's
@@ -959,12 +973,17 @@ phone, and a receipt still
 processing says the page updates by itself. The keyboard follows a booking:
 Enter in the details, or a tap on Confirm booking on a phone, lands on the
 receipt's heading; a refused booking (Refuse the booking) returns it to the
-field or button that sent it, under the alert; a lost answer holds it on the
+field or button that sent it, under the alert; a time someone else booked
+first (Take the next chosen time, the service's 409) says so and returns to
+the day's times, read again without it, with the keyboard on that alert and
+the details kept; a lost answer holds it on the
 finishing status, then on Try again, and an answer that arrives after the
 visitor moved on leaves it where they took it. On the receipt, Keep booking
 returns the keyboard to Cancel booking and Keep current time to Reschedule; a
 cancel, a lost cancel and a new time land it on the heading, and a refused
-cancel or new time (Refuse cancels and new times) returns it to its button. A focused time shows the same
+cancel or new time (Refuse cancels and new times) returns it to its button,
+while a new time taken first reads the date's times again, choosing none,
+with the keyboard on its alert. A focused time shows the same
 keyboard ring as a focused day. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.
@@ -1020,7 +1039,8 @@ fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
 page. On a touch phone the booking step's times, fields and buttons, and both
 Start overs, are at least 44 px tall and, at 360 px, its days 44 px square. A refused booking on a live form's booking step returns the
-keyboard to the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
+keyboard to the details; on `?form=taken`, whose first time sent is taken
+first, the booking step goes back to its times, keeping the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
@@ -2794,8 +2814,12 @@ instance proxy retains `/cognition`, `/scheduled-action`, and `/preview`.
 
 ## File downloads
 
-Channel videos, linked video previews, and Drive video/image/code/canvas/unknown previews share
-`createFileDownload` and `FileDownloadButton`. Keep menu and visible controls
+Channel videos, linked video previews, Drive video/image/code/canvas/unknown previews, and the
+panel of a PDF its viewer couldn't display share `createFileDownload` and
+`FileDownloadButton`. That panel (`FileDisplayFailedPanel`, opted in by the PDF
+block and Drive's PDF view) picks its source as the list-row Download does: a
+`.docx` previewed as a PDF from `exportedDocxDownloadSource`, any other file
+from `storedDocumentDownloadSource`. Keep menu and visible controls
 bound to the same controller. Call recording menus use the same controller. The list-row Download
 (`makeDownloadAction`) and email attachment chips run a one-off download
 through `startFileDownload`, under a root of its own, because choosing a
@@ -2821,7 +2845,8 @@ Keep the expanded video first in the dialog's tab order so initial Space presses
 control native playback; restore focus to its opener on close.
 
 The backend-free browser regression downloads real fixture bytes from channel
-cards, the expanded viewer, an email attachment chip, and the shared Drive/standalone header on desktop,
+cards, the expanded viewer, an email attachment chip, the shared Drive/standalone header, and the
+failed PDF panel (a damaged PDF and a `.docx` previewed as a PDF) on desktop,
 phone, and tablet, and checks Space playback on opening and reopening the viewer:
 `bunx playwright test --config src/lib/core/component/FileDownload/browser-test/playwright.config.ts`.
 See the [download walkthrough](../../docs/agent-guide/files.md#downloading-files).

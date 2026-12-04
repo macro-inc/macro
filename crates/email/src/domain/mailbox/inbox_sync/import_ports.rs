@@ -287,6 +287,17 @@ pub trait InboxSyncUploads: Send + Sync + 'static {
     ) -> BoxFuture<'a, Result<String, InboxSyncUploadError>>;
 }
 
+/// Paces how often a mailbox's label catalog is read from Gmail, across workers.
+pub trait InboxSyncCatalogRefresh: Send + Sync + 'static {
+    /// Claims the mailbox's catalog refresh for the next `every`: true for one
+    /// caller per window, false while the last refresh is that recent.
+    fn claim_catalog_refresh(
+        &self,
+        link: Uuid,
+        every: std::time::Duration,
+    ) -> BoxFuture<'_, anyhow::Result<bool>>;
+}
+
 /// Contact publication without exposing transport request types.
 pub trait InboxSyncContacts: Send + Sync + 'static {
     /// Record the already selected valid contacts as known to the owner
@@ -334,6 +345,7 @@ pub trait InboxSyncImportEffects:
     + InboxSyncUploads
     + InboxSyncContacts
     + InboxSyncNotifications
+    + InboxSyncCatalogRefresh
 {
 }
 impl<
@@ -341,7 +353,8 @@ impl<
         + InboxSyncPreparation
         + InboxSyncUploads
         + InboxSyncContacts
-        + InboxSyncNotifications,
+        + InboxSyncNotifications
+        + InboxSyncCatalogRefresh,
 > InboxSyncImportEffects for T
 {
 }

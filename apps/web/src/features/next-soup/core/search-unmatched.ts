@@ -105,7 +105,12 @@ function groupTokens(
   return groups.map((group) => {
     for (let at = from; at + group.terms.length <= tokens.length; at++) {
       if (
-        group.terms.every((term, offset) => tokens[at + offset]?.term === term)
+        group.terms.every((term, offset) => {
+          const token = tokens[at + offset];
+          return (
+            token !== undefined && readerTerm(token.token, token.term) === term
+          );
+        })
       ) {
         from = at + group.terms.length;
         return tokens.slice(at, from);
@@ -292,9 +297,9 @@ export function unmatchedSearchOperator(
       (binding) => splitSearchTerms(binding.token)[0] ?? binding.token
     )
   );
-  for (const { term, start, end } of tokens) {
+  for (const { token, term, start, end } of tokens) {
     if (bound.has(term)) continue;
-    const value = ADDRESS_VALUE.exec(term);
+    const value = ADDRESS_VALUE.exec(readerTerm(token, term));
     if (!value) continue;
     const name = value[2] ?? '';
     // A person by name reads as a name; one still being typed waits for its

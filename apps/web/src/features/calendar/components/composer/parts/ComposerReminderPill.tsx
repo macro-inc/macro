@@ -3,7 +3,7 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { ButtonGroup, Dropdown } from '@ui';
 import { For } from 'solid-js';
-import { formatReminderOffset } from '../../../utils/event-reminders';
+import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
 
 export function ComposerReminderPill(props: {
   minutes: number;
@@ -20,13 +20,13 @@ export function ComposerReminderPill(props: {
           variant="value"
           disabled={props.disabled}
         >
-          {formatReminderOffset(props.minutes)}
+          {formatReminderOffsetInEnglish(props.minutes)}
           <CaretDownIcon class="size-3" />
         </Dropdown.Trigger>
         <ButtonGroup.Button
           size="icon-xs"
           aria-label={t('calendar.removeNotification', {
-            offset: formatReminderOffset(props.minutes),
+            offset: formatReminderOffsetInEnglish(props.minutes),
           })}
           disabled={props.disabled}
           onClick={props.onRemove}
@@ -43,7 +43,9 @@ export function ComposerReminderPill(props: {
             <For each={props.offsets}>
               {(offset) => (
                 <Dropdown.RadioItem value={String(offset)} closeOnSelect>
-                  <span class="flex-1">{formatReminderOffset(offset)}</span>
+                  <span class="flex-1">
+                    {formatReminderOffsetInEnglish(offset)}
+                  </span>
                   <Dropdown.ItemIndicator />
                 </Dropdown.RadioItem>
               )}
