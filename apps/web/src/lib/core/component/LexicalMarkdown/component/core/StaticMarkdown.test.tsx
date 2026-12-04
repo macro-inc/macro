@@ -584,8 +584,8 @@ describe('static text colors', () => {
     ));
     const [marked, styled] = rendered.container.querySelectorAll('span');
 
-    expect(marked.getAttribute('style')).toBe(
-      'color: var(--md-text-red);background-color: var(--md-bg-yellow);'
+    expect(marked.style.cssText).toBe(
+      'color: var(--md-text-red); background-color: var(--md-bg-yellow);'
     );
     expect(styled.hasAttribute('style')).toBe(false);
   });
