@@ -86,7 +86,7 @@ fn waterfall_matches_powerpoints_own_render() {
     );
     // The hill-climb target: raise this as the native render gets closer.
     assert!(
-        score.ssim > 0.63,
+        score.ssim > 0.72,
         "SSIM against PowerPoint's render: {}",
         score.ssim
     );
@@ -170,4 +170,112 @@ fn a_picture_fallback_stays_powerpoints_own_render() {
         n > 100_000,
         "the fallback picture is drawn ({n} red pixels)"
     );
+}
+
+/// Parses a chartEx part in the test deck's theme.
+fn model(xml: &str) -> Option<super::super::model::ChartModel> {
+    let doc = crate::xml::XmlDoc::parse(xml.as_bytes(), "chartEx").unwrap();
+    let rels = crate::opc::Relationships::empty("chartEx");
+    let mut p = Presentation::open(crate::test_support::deck(&[""])).unwrap();
+    let ctx = p.slide_context(0).unwrap();
+    super::parse(&ChartPart {
+        doc: &doc,
+        rels: &rels,
+        theme: &ctx.theme,
+        color_map: &ctx.color_map,
+        theme_override: None,
+    })
+}
+
+fn labels(s: &super::super::model::SeriesModel) -> Vec<String> {
+    let c = s.cat.as_ref().unwrap();
+    (0..c.count)
+        .map(|i| c.label(i).unwrap_or_default().to_owned())
+        .collect()
+}
+
+fn values(s: &super::super::model::SeriesModel) -> Vec<f64> {
+    s.val
+        .as_ref()
+        .unwrap()
+        .nums
+        .iter()
+        .flatten()
+        .copied()
+        .collect()
+}
+
+#[test]
+fn a_histogram_bins_its_values() {
+    // Fifteen scores from 52 to 98 in bins 10 wide.
+    let m = model(include_str!("fixtures/clusteredColumn.xml")).expect("a histogram");
+    assert_eq!(m.groups.len(), 1);
+    let s = &m.groups[0].series[0];
+    assert_eq!(
+        labels(s),
+        ["[52, 62]", "(62, 72]", "(72, 82]", "(82, 92]", "(92, 102]"]
+    );
+    assert_eq!(values(s), [3.0, 5.0, 3.0, 3.0, 1.0]);
+    assert_eq!(m.groups[0].gap_width, 0.0);
+}
+
+#[test]
+fn a_pareto_sorts_categories_under_their_running_share() {
+    let m = model(include_str!("fixtures/clusteredColumn_pareto.xml")).expect("a pareto");
+    assert_eq!(m.groups.len(), 2);
+    let bars = &m.groups[0].series[0];
+    assert_eq!(
+        labels(bars),
+        ["Scratches", "Chips", "Cracks", "Dents", "Stains"]
+    );
+    assert_eq!(values(bars), [40.0, 30.0, 20.0, 10.0, 5.0]);
+    let line = &m.groups[1].series[0];
+    let shares = values(line);
+    assert!((shares[0] - 40.0 / 105.0).abs() < 1e-9);
+    assert!((shares[4] - 1.0).abs() < 1e-9);
+    assert_eq!(m.groups[1].ax_ids, [super::CAT_AXIS, super::PERCENT_AXIS]);
+    let percent = m.axis(super::PERCENT_AXIS).unwrap();
+    assert_eq!((percent.min, percent.max), (Some(0.0), Some(1.0)));
+}
+
+#[test]
+fn every_office_2016_fixture_parses_or_falls_back() {
+    // Kinds not drawn yet keep their fallback (`None`).
+    for (xml, drawn) in [
+        (include_str!("fixtures/waterfall.xml"), true),
+        (include_str!("fixtures/clusteredColumn.xml"), true),
+        (include_str!("fixtures/clusteredColumn_pareto.xml"), true),
+        (include_str!("fixtures/funnel.xml"), true),
+        (include_str!("fixtures/boxWhisker.xml"), false),
+        (include_str!("fixtures/treemap.xml"), false),
+        (include_str!("fixtures/sunburst.xml"), false),
+    ] {
+        assert_eq!(model(xml).is_some(), drawn);
+    }
+}
+
+#[test]
+#[ignore = "writes renders to the temp dir for review"]
+fn shots() {
+    let dir = std::env::temp_dir().join("chartex-shots");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, xml) in [
+        ("waterfall", include_str!("fixtures/waterfall.xml")),
+        ("histogram", include_str!("fixtures/clusteredColumn.xml")),
+        (
+            "pareto",
+            include_str!("fixtures/clusteredColumn_pareto.xml"),
+        ),
+        ("funnel", include_str!("fixtures/funnel.xml")),
+    ] {
+        let bytes = crate::test_support::deck_with_media(
+            &[&chart_ex_slide(&crate::test_support::text_box(
+                5, 0, 0, 6_096_000, 4_572_000, "",
+            ))],
+            &[("chartEx1.xml", xml.as_bytes())],
+        );
+        let mut pres = Presentation::open(bytes).unwrap();
+        let png = pres.render_slide(0, 960, fonts()).unwrap().to_png();
+        std::fs::write(dir.join(format!("{name}.png")), png).unwrap();
+    }
 }
