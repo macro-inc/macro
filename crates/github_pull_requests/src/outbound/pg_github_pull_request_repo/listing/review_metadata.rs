@@ -26,7 +26,7 @@ impl PgGithubPullRequestRepo {
         for batch in entities.chunks_mut(REVIEW_METADATA_BATCH_SIZE) {
             let keys: Vec<_> = batch
                 .iter()
-                .map(|entity| entity.foreign_entity_id.clone())
+                .map(|entity| entity.foreign_entity_id.to_ascii_lowercase())
                 .collect();
             let mut tx = self.pool.begin().await?;
             sqlx::query!("SET LOCAL statement_timeout = '5s'")
@@ -34,23 +34,38 @@ impl PgGithubPullRequestRepo {
                 .await?;
             let rows = sqlx::query!(
                 r#"
-                SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
+                SELECT github_key, repository_id, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                 FROM github_pull_request
-                WHERE github_key = ANY($1::text[])
+                WHERE lower(github_key) = ANY($1::text[])
+                LIMIT 101
                 "#,
                 &keys,
             )
             .fetch_all(&mut *tx)
             .await?;
             tx.commit().await?;
-            let rows: HashMap<_, _> = rows
-                .into_iter()
-                .map(|row| (row.github_key.clone(), row))
-                .collect();
+            let mut by_key = HashMap::new();
+            for row in rows {
+                by_key
+                    .entry(row.github_key.to_ascii_lowercase())
+                    .and_modify(|entry| *entry = None)
+                    .or_insert(Some(row));
+            }
             for entity in batch {
-                let Some(row) = rows.get(&entity.foreign_entity_id) else {
+                let Some(Some(row)) = by_key.get(&entity.foreign_entity_id.to_ascii_lowercase())
+                else {
                     continue;
                 };
+                let repository_id = entity
+                    .metadata
+                    .get("repositoryId")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|id| i64::try_from(id).ok());
+                if repository_id.is_some_and(|id| row.repository_id != Some(id))
+                    || (repository_id.is_none() && row.github_key != entity.foreign_entity_id)
+                {
+                    continue;
+                }
                 let mut stack: Option<CodeReviewStack> = row
                     .code_review_stack
                     .clone()

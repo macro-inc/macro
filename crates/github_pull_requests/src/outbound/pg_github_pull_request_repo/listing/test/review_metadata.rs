@@ -73,11 +73,10 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
     let mut member_in_other_source = None;
     for source in [viewer, other] {
         for key in [anchor, member] {
+            let mut request = create_request_for_source(key, "github_pull_request", source, "user");
+            request.metadata["repositoryId"] = json!(99);
             let record = foreign_repo
-                .create_foreign_entity(
-                    Uuid::now_v7(),
-                    create_request_for_source(key, "github_pull_request", source, "user"),
-                )
+                .create_foreign_entity(Uuid::now_v7(), request)
                 .await
                 .unwrap();
             if key == member {
@@ -91,7 +90,7 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
     }
     repo.upsert_row(
         &GithubPullRequestWrite::from_metadata(&json!({
-            "githubKey": anchor, "owner": "owner", "repo": "repo", "number": 7, "repositoryId": 99,
+            "githubKey": anchor.to_uppercase(), "owner": "owner", "repo": "repo", "number": 7, "repositoryId": 99,
             "status": "open", "url": "https://github.com/owner/repo/pull/7",
             "displayName": "owner/repo#7",
         }))
@@ -125,7 +124,7 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
     repo.update_stacks(
         99,
         &[GithubPullRequestStackUpdate {
-            github_key: anchor.into(),
+            github_key: anchor.to_uppercase(),
             stack: Some(stack),
         }],
     )

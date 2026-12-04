@@ -149,9 +149,10 @@ async fn detail_stack_keeps_stored_order_and_never_trusts_stored_macro_ids() {
     use crate::domain::models::{
         CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource, CodeReviewStackStatus,
     };
-    let metadata = pull_request(GithubPullRequestStatus::Open)
+    let mut metadata = pull_request(GithubPullRequestStatus::Open)
         .foreign_entity_metadata(None)
         .unwrap();
+    metadata["repositoryId"] = serde_json::json!(99);
     let record = stored_record(&team(), metadata);
     let foreign_entities = StubForeignEntityService::with_records(vec![record.clone()]);
     let rows = StubPullRequestRows::default();
@@ -167,7 +168,7 @@ async fn detail_stack_keeps_stored_order_and_never_trusts_stored_macro_ids() {
         })
         .collect();
     rows.stacks.lock().unwrap().insert(
-        record.foreign_entity_id.clone(),
+        record.foreign_entity_id.to_uppercase(),
         Some(CodeReviewStack {
             id: "stack-1".into(),
             source: CodeReviewStackSource::ProviderNative,

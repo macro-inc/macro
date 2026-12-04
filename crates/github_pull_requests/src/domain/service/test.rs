@@ -242,9 +242,10 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         Self::Err,
     > {
         let stacks = self.stacks.lock().unwrap();
-        Ok(keys
+        Ok(stacks
             .iter()
-            .filter_map(|key| stacks.get(key).map(|stack| (key.clone(), stack.clone())))
+            .filter(|(key, _)| keys.iter().any(|asked| asked.eq_ignore_ascii_case(key)))
+            .map(|(key, stack)| (key.clone(), stack.clone()))
             .collect())
     }
 

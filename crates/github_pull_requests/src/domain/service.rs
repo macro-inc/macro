@@ -414,11 +414,29 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             .map_err(repository_error)?;
 
         let mut stored = StoredGithubPullRequest::from_record(&record, row)?;
-        stored.stack = self
-            .repo
-            .stored_stack(&record.foreign_entity_id)
-            .await
-            .map_err(repository_error)?;
+        stored.stack = if let Some(repository_id) = record
+            .metadata
+            .get("repositoryId")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|id| i64::try_from(id).ok())
+            .filter(|id| *id > 0)
+        {
+            self.repo
+                .stored_stacks(
+                    repository_id,
+                    std::slice::from_ref(&record.foreign_entity_id),
+                )
+                .await
+                .map_err(repository_error)?
+                .into_values()
+                .next()
+                .flatten()
+        } else {
+            self.repo
+                .stored_stack(&record.foreign_entity_id)
+                .await
+                .map_err(repository_error)?
+        };
         let Some(viewer) = viewer else {
             stored.stack = None;
             return Ok(stored);
