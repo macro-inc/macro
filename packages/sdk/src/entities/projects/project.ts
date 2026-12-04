@@ -172,6 +172,23 @@ export class Project extends PropertiedEntity<ProjectDetail> {
   }
 
   /**
+   * Move the project, with everything in it, into another project as a
+   * subfolder, or to the top level with `null`. Only the project's owner can
+   * move it, and a project can't move into itself or one of its subfolders.
+   *
+   * @write
+   * @idempotent
+   */
+  async move(parent: Project | null): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.editProjectV2({
+        path: { id: this.id },
+        body: { projectParentId: parent?.id ?? '' },
+      }),
+    );
+  }
+
+  /**
    * Delete the project and its contents. Soft by default (reversible with
    * {@link restore}); pass `permanent: true` to delete irreversibly.
    *

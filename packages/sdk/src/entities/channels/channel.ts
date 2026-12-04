@@ -23,6 +23,7 @@ import { CallConnection, type JoinOptions } from '../calls/connection';
 import { callAdmissionError } from '../calls/errors';
 import type { Document } from '../documents/document';
 import { PropertiedEntity } from '../entity';
+import type { StaticVideo } from '../files/video';
 import type { StaticImage } from '../images/image';
 import {
   MessageThread,
@@ -290,8 +291,10 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
    * `macro.images.generate()`, below the text; `documents` attaches Macro
    * documents as file chips, such as a file from `macro.documents.upload()`;
    * `audio` attaches audio from `macro.audio.upload()`, played inline like a
-   * voice memo. `silent` sends no push, email or inbox entry to anyone, mentioned people
-   * included; the message still appears in the channel.
+   * voice memo; `videos` attaches videos, such as an upload from
+   * `macro.files.createUpload()` as `file.asVideo()`. `silent` sends no push,
+   * email or inbox entry to anyone, mentioned people included; the message
+   * still appears in the channel.
    *
    * Works with a channel webhook token as well as a normal one — see
    * {@link postToChannel} for which endpoint that picks and what it costs.
@@ -317,6 +320,7 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
       images?: StaticImage[];
       documents?: Document[];
       audio?: StaticAudio[];
+      videos?: StaticVideo[];
       silent?: boolean;
     },
   ): Promise<Message> {

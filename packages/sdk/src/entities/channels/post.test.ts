@@ -4,6 +4,7 @@ import { MacroError } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { StaticAudio } from '../audio/audio';
 import { Document } from '../documents/document';
+import { StaticFile } from '../files/file';
 import { StaticImage } from '../images/image';
 import { Channel } from './channel';
 import { Message } from './message';
@@ -149,6 +150,34 @@ describe('channel.send with audio', () => {
 
     expect(bodies.map((body) => body.attachments)).toEqual([
       [{ entity_type: 'static/audio', entity_id: 'thalia' }],
+    ]);
+  });
+});
+
+describe('channel.send with videos', () => {
+  test('attaches each video as a static video, with its size when known', async () => {
+    const { client, bodies } = recordingClient();
+    const upload = StaticFile.byId(client, 'clip');
+
+    await Channel.byId(client, 'channel').send('the walkthrough', {
+      videos: [upload.asVideo({ width: 1080, height: 1920 }), upload.asVideo()],
+    });
+
+    expect(bodies.map((body) => body.attachments)).toEqual([
+      [
+        {
+          entity_type: 'static/video',
+          entity_id: 'clip',
+          width: 1080,
+          height: 1920,
+        },
+        {
+          entity_type: 'static/video',
+          entity_id: 'clip',
+          width: null,
+          height: null,
+        },
+      ],
     ]);
   });
 });
