@@ -189,9 +189,10 @@ export function createFindHighlights(options: FindHighlightOptions): void {
     const observer = new MutationObserver((mutations) => {
       const inRows = mutations.some(
         (mutation) =>
-          !(mutation.target instanceof Element
-            ? mutation.target
-            : mutation.target.parentElement
+          !(
+            mutation.target instanceof Element
+              ? mutation.target
+              : mutation.target.parentElement
           )?.closest(FIND_BAR_SELECTOR)
       );
       if (inRows) schedule();

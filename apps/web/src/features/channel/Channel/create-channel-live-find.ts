@@ -1,3 +1,4 @@
+import { beginInteraction } from '@app/observability/flow';
 import {
   createLiveFindBarController,
   type LiveFindBarController,
@@ -11,7 +12,6 @@ import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isChannelMessageEntity } from '@entity';
 import { markdownToPlainText } from '@macro-inc/lexical-core';
-import { beginInteraction } from '@app/observability/flow';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { useNamedPeople } from '@queries/contacts/named-people';
@@ -80,7 +80,9 @@ export type ChannelLiveFindCapabilities = {
     request: Accessor<ChannelFindSearchRequest | undefined>
   ) => ChannelFindSearch;
   /** Who a name typed after `from:` names, as the Search view resolves it. */
-  namedPeople: (names: Accessor<readonly string[]>) => ChannelFindPeople['named'] & {
+  namedPeople: (
+    names: Accessor<readonly string[]>
+  ) => ChannelFindPeople['named'] & {
     /** Asks again for the names whose last read failed. */
     retryFailed?: () => void;
   };
