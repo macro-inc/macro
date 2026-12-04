@@ -390,11 +390,10 @@ test('formats the composer from the format bar and its menus with the mouse', as
   await expect(input).toBeFocused();
 });
 
-test('brings a search back with the Search for it had, extracting nothing again', async ({
+test('brings a search back with the Search for it had, inferring nothing again', async ({
   page,
 }) => {
-  // A second extraction would take a minute, showing the typed words meanwhile.
-  const { dialog, search } = await commandK(page, '&later-extract-delay=60000');
+  const { dialog, search } = await commandK(page, '');
   const extracted = 'type:channel from:julia@macro.com budget';
   await search.fill('search messages from julia about budget');
   await expect(
@@ -402,6 +401,8 @@ test('brings a search back with the Search for it had, extracting nothing again'
   ).toHaveText(extracted);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  const inferences = page.getByTestId('command-inference-count');
+  const before = await inferences.textContent();
 
   await page.evaluate(() => {
     const seen: string[] = [];
@@ -427,6 +428,35 @@ test('brings a search back with the Search for it had, extracting nothing again'
       () => (window as unknown as { searchForSeen: string[] }).searchForSeen
     )
   ).toEqual([extracted]);
+  await expect(inferences).toHaveText(before ?? '');
+});
+
+test("links the composer's text from the format bar with the mouse", async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  const text = 'search messages from julia about budget';
+  await search.fill(text);
+  await expect(
+    dialog.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com budget');
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(formatBar(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Insert Link', exact: true }).click();
+  const url = page.getByPlaceholder('https://example.com');
+  await url.click();
+  await url.fill('https://example.com/budget');
+  await page.keyboard.press('Enter');
+  await expect(input.locator('a')).toHaveAttribute(
+    'href',
+    'https://example.com/budget'
+  );
+  await expect(input.locator('a')).toHaveText(text);
+  await expect(dialog).toBeVisible();
 });
 
 test('keeps the extracted Search for while formatting leaves the words as they were', async ({
