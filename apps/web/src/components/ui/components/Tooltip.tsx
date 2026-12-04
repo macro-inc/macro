@@ -94,7 +94,10 @@ function TooltipRoot(props: TooltipRootProps) {
       value={{
         visible,
         close: () => changeOpen(false),
-        dismiss: () => setDismissedHold(holds()),
+        dismiss: () => {
+          setDismissedHold(holds());
+          changeOpen(false);
+        },
       }}
     >
       <KobalteTooltip
@@ -144,7 +147,7 @@ function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
           {...rest}
           onEscapeKeyDown={(event) => {
             local.onEscapeKeyDown?.(event);
-            context?.dismiss();
+            if (!event.defaultPrevented) context?.dismiss();
           }}
           class={cn(
             // Kobalte mutates inline pointer-events as its layer stack changes.
