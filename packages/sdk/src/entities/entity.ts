@@ -277,7 +277,25 @@ export abstract class PropertiedEntity<Detail>
 
   /**
    * Set a property value on this entity, or attach the property without a
-   * value when `value` is omitted.
+   * value when `value` is omitted. The value is tagged by `type`: a select
+   * takes an option's id (from `definition.options()`), a people or item
+   * property takes references with their entity type in capitals (`USER`,
+   * `TASK`, `INITIATIVE`, ...), and a multi-value property replaces the whole
+   * list, so read {@link properties} first to add to it.
+   *
+   * @example Set a status, assign people, and make a task a subtask.
+   * ```ts
+   * await initiative.setProperty(status, { type: 'select_option', option_id: inProgress.id });
+   * await initiative.setProperty(assignees, {
+   *   type: 'multi_entity_reference',
+   *   references: [{ entity_type: 'USER', entity_id: user.id }],
+   * });
+   * const parentTask = macro.properties.definition('00000001-0000-0000-0000-000000000005');
+   * await subtask.setProperty(parentTask, {
+   *   type: 'entity_reference',
+   *   reference: { entity_type: 'TASK', entity_id: parent.id },
+   * });
+   * ```
    *
    * @write
    * @idempotent

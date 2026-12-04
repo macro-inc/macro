@@ -39,7 +39,9 @@ export interface WebFetchOptions {
  * @agent Search returns snippets, which often answer the question on their
  * own; fetch a result's URL only when you need the whole page. Cite the URL of
  * every page you rely on. Pages behind a login, or rendered only by
- * JavaScript, may fail to fetch with `fetch_failed`.
+ * JavaScript, may fail to fetch with `fetch_failed`. A Macro static file link
+ * (`https://static-file-service.macro.com/file/<id>`, how files attached to the
+ * prompt arrive) is not a web page: read it with `macro.files.byUrl(url)`.
  */
 export class WebNamespace {
   constructor(private readonly client: MacroClient) {}
