@@ -29,7 +29,7 @@ mod postgres;
 mod test;
 
 #[cfg(feature = "postgres")]
-pub use postgres::PgAgentCreators;
+pub use postgres::{AgentSeat, PgAgentCreators};
 
 /// Who invited each agent teammate.
 pub trait AgentCreators: Send + Sync {

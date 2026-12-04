@@ -8,9 +8,10 @@ export function SearchFurther(props: { onSearchFurther: () => void }) {
   return (
     <div class="my-1 flex min-h-12 items-center justify-center">
       <Button
+        data-owns-enter
         variant="secondary"
         size="xs"
-        class="bg-surface"
+        class="bg-surface focus-visible:bg-list-hover"
         onClick={() => props.onSearchFurther()}
       >
         <CaretDownIcon class="size-2.5" />

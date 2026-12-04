@@ -253,6 +253,15 @@ pub(crate) type DssMergeState = crm::inbound::record_merge::MergeRouterState<
     AuthorizationService,
 >;
 
+pub(crate) type DssRemovalService = crm::domain::mailbox_removal::service::MailboxRemovalService<
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
+>;
+pub(crate) type DssRemovalState = crm::inbound::mailbox_removal::RemovalRouterState<
+    DssRemovalService,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 pub(crate) type DssCrmState = crm::inbound::axum_router::CrmRouterState<
     DssCrmService,
     DssCrmStageService,
@@ -1013,6 +1022,9 @@ pub(crate) type DssSseStreamService = WebhookEventStreamServiceImpl<
     EntityAccessService,
     PgWebhookRepo,
     crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
+    crate::outbound::stream_team_agents::TeamAgentStreamChecker<
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    >,
 >;
 
 /// Type alias for the webhook-event SSE router state.
@@ -1076,6 +1088,11 @@ pub(crate) struct ApiContext {
     pub slack_state: DssSlackState,
     pub external_chat_state: crate::external_chat::State,
     pub initiative_state: DssInitiativeState,
+    /// Shared initiative service used by project-template application.
+    pub initiative_service: Arc<InitiativeServiceType>,
+    /// Shared ledger and bounded, separate guard pool for template application.
+    pub project_template_applications:
+        Arc<project_templates::outbound::application::PgProjectApplications>,
     pub initiative_activity_state: DssInitiativeActivityState,
     pub graphql_crm_context: graphql_crm::CrmGraphqlContext,
     pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,
@@ -1090,7 +1107,6 @@ pub(crate) struct ApiContext {
     pub graphql_calendar_context: graphql_calendar::CalendarGraphqlContext,
     pub graphql_calendar_mutation_context: graphql_calendar::CalendarGraphqlMutationContext,
     pub graphql_work_feed_context: complete_graph::WorkFeedGraphqlContext,
-    pub graphql_registered_work_context: complete_graph::RegisteredWorkGraphqlContext,
     pub graphql_notification_inbox_context: complete_graph::NotificationInboxGraphqlContext,
     pub graphql_active_notification_ids_context:
         complete_graph::ActiveNotificationIdsGraphqlContext,
@@ -1174,6 +1190,7 @@ pub(crate) struct ApiContext {
     pub pipeline_state: DssPipelineState,
     pub pipeline_workflow_state: DssPipelineWorkflowState,
     pub merge_state: DssMergeState,
+    pub removal_state: DssRemovalState,
 }
 
 env_var! {
@@ -1253,5 +1270,11 @@ impl FromRef<ApiContext>
 {
     fn from_ref(ctx: &ApiContext) -> Self {
         FromRef::from_ref(&ctx.soup_router_state)
+    }
+}
+
+impl FromRef<ApiContext> for entity_registry::NonUserOwners {
+    fn from_ref(ctx: &ApiContext) -> Self {
+        ctx.documents_state.non_user_owners
     }
 }

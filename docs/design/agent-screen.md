@@ -14,9 +14,12 @@ keyboard and mouse, for example to type a sign-in code, then hand it back.
 - **Watching:** the live desktop, its state (connecting, live, reconnecting,
   waking, off, ended) and who is driving. There are no technical details in the
   viewer.
+- **Status line:** a short present-tense line under the viewer, and in the
+  header of a 1:1 DM with the agent, saying what it is doing ("Solving the
+  CAPTCHA…"), or that it is idle.
 - **Taking over:** owners and admins see Take over. While they drive, the
-  viewer owns the keyboard (Macro's own shortcuts stay quiet), the agent is
-  paused, and every viewer sees "<name> is driving". Confirming Hand back
+  viewer owns the keyboard (Macro's own shortcuts stay quiet), the agent
+  stops using the computer, and every viewer sees "<name> is driving". Confirming Hand back
   or holding Esc releases control. Stop watching closes the view and hands
   back first.
 - **Phones:** pinch and pan move only the local view; one finger can view, touch
@@ -59,8 +62,7 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   people taking over at once never both hold the lease. Each socket learns
   whether it is the one driving from the lease changes' Postgres
   notification, and drops input past its lease's expiry on its own clock. A
-  lease that ends early (a hand-back from the driver's other tab, a lost
-  freeze) is seen only once that notification arrives and the socket's loop
+  lease that ends early (a hand-back from the driver's other tab) is seen only once that notification arrives and the socket's loop
   gets to it, so until then the former driver's input can still reach the
   guest, even after someone else took over. For raw input that is the
   notification's delay, milliseconds normally. A typed input already being
@@ -70,29 +72,31 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   and goes in only while that drive is still the socket's. The lease lapses two minutes
   after the driver's last input or when their access is revoked. Every take-over is an audit row, ended by hand
   back or lapse.
-- **Pausing the agent:** a take-over first freezes the agent's unit
-  (`systemctl freeze`, through a root-owned helper on a socket in a directory
-  only the harness's exec user may enter and the agent's sandbox hides), so a
-  step already under way stops too, whichever account its Claude uses. When
-  it can't be frozen, Take over is refused with `agentNotPausable` and nothing
-  claims the agent is paused. Every request names its drive and takes one
-  lock in the guest, so a late thaw never undoes a newer take-over's freeze.
-  The guest thaws the agent itself 3 minutes after the last renewal (its
-  clock stops while the computer sleeps); a hand-back or lapse thaws it at
-  once, and each replica retries every thaw the guest hasn't confirmed, for
-  as long as it takes, once the computer runs. An owed thaw keeps the
-  computer awake. Freezing the unit also freezes a call the agent is on;
-  the call resumes at the hand-back. While a person drives, every `/brain/*` request from that
-  agent also waits (woken by a Postgres notification when the lease ends,
-  bounded, then 503 with Retry-After; at once on a harness shutdown). The guest
-  gets an advisory file (`~/agent/state/screen-driver`), and the agent's main
-  loop (requests its runtime marks `x-macro-agent-loop: main` that offer tools)
-  gets a notice on take-over and on hand-back (which can carry a note from
-  the wire protocol), each claimed by one request at a time and kept until a
-  finished answer was handed whole to the agent's connection (a notice can be
-  delivered twice; it carries the same id each time). An agent on its owner's
-  own Claude plan calls Anthropic directly, so it never gets the notices; it
-  is still frozen.
+- **Pausing the agent's computer use:** before a take-over counts, the
+  harness writes the drive into the agent's home (`state/screen-drive.json`,
+  `state/screen-driver`). When it can't, Take over is refused with
+  `agentNotPausable`. The agent is never frozen: its runtime refuses its own
+  computer use while a person drives, and whatever else it runs (a Bash
+  `xdotool`) is stopped at its display: a gate of its own user is the only
+  thing on the agent's X socket and turns input requests into no-ops while
+  the harness's driver file (`/run/macro-agent-screen/driver`, out of the
+  agent's view, written before the records and removed on the hand-back)
+  exists. That gate is the enforcement; nothing freezes the agent. It gets
+  the take-over and hand-back as replayable events (`computer.controlTaken`, `computer.controlReturned`);
+  replies, calls, mail and jobs keep running, and only the brain routes that
+  drive the computer (CAPTCHA solving and its model) are held while a person
+  drives (woken by a Postgres notification when the lease ends, bounded,
+  then 503 with Retry-After; at once on a harness shutdown). Every hand-back
+  wakes it once to say control is back: whether a step was refused during the
+  drive, and whether it had asked for the take-over (a human check it
+  couldn't clear); it may have nothing to do. The take-over wakes nothing. The
+  agent's main loop (requests its runtime marks `x-macro-agent-loop: main`
+  that offer tools) also gets a notice on take-over and on hand-back (which
+  can carry a note from the wire protocol), each claimed by one request at a
+  time and kept until a finished answer was handed whole to the agent's
+  connection (a notice can be delivered twice; it carries the same id each
+  time). An agent on its owner's own Claude plan calls Anthropic directly,
+  so it never gets the notices; it still reads the drive files.
 - **Robustness:** sockets are capped per person and per computer, tickets are
   rate limited, a slow viewer can't stall the socket, a sleeping computer is
   woken first, an open screen keeps the computer from hibernating (one
@@ -103,6 +107,20 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   driven for 10 minutes, or 2 minutes after its tab was hidden, ends as
   `idle`, so a forgotten tab stops keeping the computer awake and a forgotten
   take-over hands back. Viewers see who drives by name, never by user id.
+- **Status line:** the agent composes it only while someone watches: it
+  `POST`s `/brain/status` `{line, kind}` with its own API key (behind the
+  agent teammates rollout, not held while a person drives; `line: null`
+  writes nothing) and learns `{watched, screen,
+  dm}`, where `screen` is an open socket on its computer and `dm` someone other
+  than the agent tracking one of its 1:1 DMs in the connection gateway. A
+  changed line is stored once per agent (`team_agent_activity`, in
+  `crates/team_agents`), whose `pg_notify` reaches every replica's screen
+  sockets: each `state` carries `activity: {line, kind, at} | null`, sent
+  again when it changes (and re-read after the listener reconnects). The same report pushes `team_agent_activity`
+  (`{team_agent_id, channel_id, activity}`) to the people viewing each 1:1
+  DM, and the team agents REST listing carries the last line for first paint.
+  The report, the relay on each replica and each socket's re-send are one
+  trace. Spans record ids, counts and outcomes, never the line.
 - **Isolation in the browser:** noVNC runs in a sandboxed `srcdoc` frame without
   same-origin access, with a strict content security policy, so a bug in the
   decoder can't reach the Macro origin. Bytes cross on a message port, and the

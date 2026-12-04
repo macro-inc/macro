@@ -17,6 +17,7 @@ fn completion(
         entity: None,
         agent_api_key_id: None,
         agent_session_id: None,
+        agent_user_id: None,
         routine: None,
         cost: Usage {
             amount: UsageAmount::Tokens {
@@ -56,6 +57,106 @@ fn free_completions(user: MacroUserIdStr<'static>) -> [CompletionUsage; 4] {
         completion(user, AiFeature::CallSummary, 8.0),
         dictation,
     ]
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn daily_cost_sums_every_row_and_counted_rows_per_utc_day(pool: PgPool) {
+    use chrono::TimeZone;
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let other = MacroUserIdStr::try_from("macro|other@example.com".to_string()).unwrap();
+    let repo = PgUsageRepo::new(pool.clone());
+    for (user, total, counted, at) in [
+        (
+            &agent,
+            1.25,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 2, 0, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.5,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 2, 23, 59, 59).unwrap(),
+        ),
+        // Agent session usage is recorded uncounted: it is spent, not
+        // charged against the allowance.
+        (
+            &agent,
+            50.0,
+            false,
+            Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.25,
+            false,
+            Utc.with_ymd_and_hms(2026, 11, 4, 8, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.07,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 3, 0, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            9.0,
+            true,
+            Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
+        ),
+        (
+            &other,
+            9.0,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 2, 0, 0, 0).unwrap(),
+        ),
+    ] {
+        repo.insert_usage(&completion(user.clone(), AiFeature::Chat, total), counted)
+            .await
+            .unwrap();
+        // Each user's totals are distinct, so they name the row.
+        sqlx::query!(
+            "UPDATE ai_usage SET created_at = $1 WHERE user_id = $2 AND total = $3",
+            at,
+            user.as_ref(),
+            total
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let days = PgUsageReader::new(pool)
+        .daily_usage_cost_cents(
+            &agent,
+            BillingPeriod {
+                start: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
+                end: Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        days,
+        vec![
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
+                cost_cents: 5175,
+                counted_cost_cents: 175,
+            },
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 3).unwrap(),
+                cost_cents: 7,
+                counted_cost_cents: 7,
+            },
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 4).unwrap(),
+                cost_cents: 25,
+                counted_cost_cents: 0,
+            },
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -314,6 +415,7 @@ async fn priced_cache_tokens_count_through_the_stored_total(pool: PgPool) {
                 entity: None,
                 agent_api_key_id: None,
                 agent_session_id: None,
+                agent_user_id: None,
                 routine: None,
                 cost: Usage {
                     amount,
@@ -362,6 +464,7 @@ async fn unpriced_cache_tokens_fall_back_to_the_opus_5_cache_rates(pool: PgPool)
                 entity: None,
                 agent_api_key_id: None,
                 agent_session_id: None,
+                agent_user_id: None,
                 routine: None,
                 cost: Usage {
                     amount: UsageAmount::Tokens {
@@ -816,4 +919,74 @@ async fn delayed_plan_cycle_retains_max_consumption_without_creating_downgrade_d
         .unwrap();
     assert_eq!(position[0].used_cents, 10_500);
     assert_eq!(position[0].chargeable_cost_cents, Some(500));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_calls_are_its_creators_usage(pool: PgPool) {
+    let creator = MacroUserIdStr::try_from("macro|creator@example.com".to_string()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let repo = PgUsageRepo::new(pool.clone());
+    for (by, total, counted) in [
+        (Some(&agent), 2.0, true),
+        (Some(&agent), 1.5, true),
+        (Some(&agent), 50.0, false),
+        (None, 4.0, true),
+    ] {
+        let mut call = completion(creator.clone(), AiFeature::AgentSession, total);
+        call.agent_user_id = by.cloned();
+        repo.insert_usage(&call, counted).await.unwrap();
+    }
+    let period = BillingPeriod {
+        start: Utc::now() - Duration::hours(1),
+        end: Utc::now() + Duration::hours(1),
+    };
+    let reader = PgUsageReader::new(pool.clone());
+
+    // The creator's allowance counts the agent's calls with their own.
+    let seats = reader
+        .usage_cost_cents_by_user(std::slice::from_ref(&creator), period)
+        .await
+        .unwrap();
+    assert_eq!(seats.len(), 1);
+    assert_eq!(seats[0].used_cents, 750);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_daily_cost_counts_its_billed_calls_and_its_own_older_ones(pool: PgPool) {
+    let creator = MacroUserIdStr::try_from("macro|creator@example.com".to_string()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let sibling =
+        MacroUserIdStr::try_from("macro|sibling@agents.macro.invalid".to_string()).unwrap();
+    let repo = PgUsageRepo::new(pool.clone());
+    // (billed to, made by, total, counted)
+    for (user, by, total, counted) in [
+        // Billed to the creator, made by the agent.
+        (&creator, Some(&agent), 2.0, true),
+        (&creator, Some(&agent), 50.0, false),
+        // Before agent_user_id, recorded as the agent's own.
+        (&agent, None, 0.25, true),
+        // The creator's own calls and another agent's are not this agent's.
+        (&creator, None, 4.0, true),
+        (&creator, Some(&sibling), 8.0, true),
+    ] {
+        let mut call = completion(user.clone(), AiFeature::AgentSession, total);
+        call.agent_user_id = by.cloned();
+        repo.insert_usage(&call, counted).await.unwrap();
+    }
+
+    let days = PgUsageReader::new(pool)
+        .daily_usage_cost_cents(
+            &agent,
+            BillingPeriod {
+                start: Utc::now() - Duration::hours(1),
+                end: Utc::now() + Duration::hours(1),
+            },
+        )
+        .await
+        .unwrap();
+
+    let cost: i64 = days.iter().map(|day| day.cost_cents).sum();
+    let counted: i64 = days.iter().map(|day| day.counted_cost_cents).sum();
+    assert_eq!(cost, 5225);
+    assert_eq!(counted, 225);
 }

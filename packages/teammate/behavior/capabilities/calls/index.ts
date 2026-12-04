@@ -15,6 +15,8 @@ import {
   noCall,
   placeCall,
 } from './capabilities/ledgers.ts';
+import { callPreferences } from './capabilities/preferences.ts';
+import { readCallTranscript, recordCall } from './capabilities/record.ts';
 import { joinCall, replayCall } from './capabilities/voice.ts';
 import {
   alwaysJoinCalls,
@@ -32,6 +34,8 @@ export {
   noCall,
   placeCall,
 } from './capabilities/ledgers.ts';
+export { callPreferences } from './capabilities/preferences.ts';
+export { readCallTranscript, recordCall } from './capabilities/record.ts';
 export { joinCall, replayCall } from './capabilities/voice.ts';
 export {
   alwaysJoinCalls,
@@ -54,7 +58,10 @@ export const callsModule = module({
     callsNow,
     callDecisions,
     alwaysJoinCalls,
+    callPreferences,
     callReport,
+    readCallTranscript,
+    recordCall,
     joinCall,
     replayCall,
   },

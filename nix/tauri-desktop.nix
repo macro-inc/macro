@@ -117,7 +117,7 @@
           && !(lib.hasPrefix "apps/web/src/lib/graphql-cache/wasm/" rel)
           && builtins.match "apps/web/src/lib/core/[^/]+/wasm(/.*)?" rel == null
           && !(lib.hasPrefix "packages/lexical-core/node_modules/" rel)
-          && !(lib.hasPrefix "services/lexical-service/node_modules/" rel)
+          && !(lib.hasPrefix "services/lexical_service/node_modules/" rel)
           && !(lib.hasPrefix "packages/loro-mirror/node_modules/" rel)
           && !(lib.hasInfix "/node_modules/" rel)
           && !(lib.hasInfix "/target/" rel)
@@ -338,7 +338,7 @@
         );
 
       # The macrod agent daemon, bundled with the desktop app as a Tauri
-      # sidecar so "run agents on this computer" needs no separate download.
+      # sidecar, supervised by the app (src-tauri desktop/macrod.rs).
       # The standalone release tarballs keep their own musl/darwin pipeline in
       # build_agent_daemon_on_tag.yml.
       macrodBinary = workspaceBinary {
@@ -507,10 +507,15 @@
         cargoLock = ../apps/web/tauri/Cargo.lock;
         # cache-schema embeds and fingerprints the GraphQL schema at build time.
         # Non-Cargo inputs must be added explicitly to crane's app fileset.
+        # `checks/checks/python/native_build_inputs.py` (PR CI, Conventions)
+        # fails when a crate reads a file at compile time that this list and
+        # `cefAppSrc` below leave out; keep entries as `../path` or fileFilter.
         extraFileset = lib.fileset.unions [
           ../static_assets/schema.graphql
           # cache-turso embeds its SQL with `include_str!`.
           (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/client/cache-turso/src)
+          # cache-core embeds its unrecorded-schema marker with `include_bytes!`.
+          ../crates/client/cache-core/src/schema_change/unrecorded.schema
           ../apps/web/tauri/src-tauri/tauri.macos.conf.json
         ];
         inherit frontend;

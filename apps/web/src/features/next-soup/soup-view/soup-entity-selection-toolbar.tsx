@@ -8,6 +8,8 @@ interface SoupEntitySelectionToolbarProps {
   selected: EntityData[];
   onClose: VoidFunction;
   onClear: VoidFunction;
+  list: () => HTMLElement | undefined;
+  bottomInset?: number;
 }
 
 export const SoupEntitySelectionToolbar = (
@@ -19,6 +21,8 @@ export const SoupEntitySelectionToolbar = (
     <EntitySelectionToolbarModal
       multiSelectEntities={props.selected}
       onClose={props.onClose}
+      list={props.list}
+      bottomInset={props.bottomInset}
       onAction={() => {
         const selected = props.selected;
         const hasSelection = selected.length > 0;

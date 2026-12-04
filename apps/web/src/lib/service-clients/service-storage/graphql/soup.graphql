@@ -192,6 +192,32 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		updatedAt
 		properties { ...SoupPropertyFields }
 	}
+	... on GraphqlSoupDatabase {
+		appearance
+		databaseName: name
+		ownerId
+		projectId
+		createdAt
+		updatedAt
+		deletedAt
+		viewerPermission {
+			__typename
+			... on GraphqlAccessLevelPermission { accessLevel }
+		}
+	}
+	... on GraphqlSoupForm {
+		appearance
+		formName: name
+		ownerId
+		projectId
+		createdAt
+		updatedAt
+		deletedAt
+		viewerPermission {
+			__typename
+			... on GraphqlAccessLevelPermission { accessLevel }
+		}
+	}
 	... on GraphqlSoupInitiative {
         appearance
 		metadata { ownerId createdAt updatedAt viewedAt }
@@ -465,6 +491,7 @@ fragment SoupAgentSessionFields on GraphqlSoupAgentSession {
 	threadId
 	source
 	visibility
+	ownerFollows
 	status
 	createdAt
 	updatedAt

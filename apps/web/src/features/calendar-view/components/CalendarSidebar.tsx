@@ -26,20 +26,19 @@ import {
   TEAM_OOO_SOURCE_ID,
 } from '@app/features/calendar/types';
 import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import { beginInteraction } from '@app/observability/flow';
-import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
+import { getDisplayName, tryMacroId } from '@core/user';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import GearIcon from '@icon/system/regular/gear.svg';
 import { Popover } from '@kobalte/core/popover';
-import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
 import { Key } from '@solid-primitives/keyed';
 import {
@@ -56,7 +55,9 @@ import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
 import { CALENDAR_TOUR } from '../tour';
+import { CalendarBookingLinksSection } from '../views/booking-links-section';
 import { MobileCalendarSidebar } from '../views/mobile/calendar-sidebar';
+import { CalendarTasksSection } from '../views/tasks-section';
 import {
   CalendarCreateBookingLinkItem,
   CalendarCreateCallItem,
@@ -64,6 +65,11 @@ import {
 } from './CalendarCreateItems';
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { ConnectCalendarsPromotion } from './ConnectCalendarsPromotion';
+import {
+  type TeamOooMemberChoice,
+  TeamOooMemberPopoverContent,
+  TeamOooMemberSheet,
+} from './TeamOooMemberPicker';
 
 function MiniMonthControl(props: CalendarMonthSelectorProps) {
   const [open, setOpen] = createSignal(false);
@@ -393,16 +399,13 @@ function CalendarTeamOooSources(props: {
       )
       .slice(0, 5);
   });
-  const users = createMemo(() =>
-    props.members.map((member) => {
-      const id = tryMacroId(member.user_id);
-      return {
-        id: member.user_id,
-        email: id ? macroIdToEmail(id) : member.user_id,
-        name: getDisplayName(id) || member.user_id,
-      };
-    })
-  );
+  const choice: TeamOooMemberChoice = {
+    members: () => props.members,
+    selectedMemberIds: selected,
+    defaultMemberIds: calendarView.teamOooDefaultMemberIds,
+    setMembers: calendarView.setTeamOooMembers,
+    resetMembers: calendarView.resetTeamOooMembers,
+  };
   const changeOpen = (open: boolean) => {
     const interaction = beginInteraction('calendar.team.configure');
     try {
@@ -419,31 +422,6 @@ function CalendarTeamOooSources(props: {
       <span class="min-w-0 flex-1 truncate">Configure</span>
       <span class="text-xs text-ink-muted">{selected().size}</span>
     </>
-  );
-  const selector = (sheet = false) => (
-    <PropertyEntitySelector
-      config={{
-        specificEntityType: 'USER',
-        isMultiSelect: true,
-        placeholder: 'Search teammates',
-        users,
-        fillHeight: sheet,
-      }}
-      presentation={sheet ? 'sheet' : undefined}
-      selectedOptions={() => new Set(selected())}
-      setSelectedOptions={(ids) => {
-        for (const member of props.members) {
-          const next = ids.has(member.user_id);
-          if (next !== selected().has(member.user_id))
-            calendarView.setSourceVisibility(
-              teamOooSourceId(member.user_id),
-              next
-            );
-        }
-      }}
-      onClose={() => changeOpen(false)}
-      onCancel={() => changeOpen(false)}
-    />
   );
 
   return (
@@ -525,14 +503,11 @@ function CalendarTeamOooSources(props: {
                 {triggerContent()}
               </Popover.Trigger>
               <Show when={configureOpen()}>
-                <Popover.Portal>
-                  <Popover.Content class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]">
-                    <Popover.Title class="sr-only">
-                      Configure team calendars
-                    </Popover.Title>
-                    {selector()}
-                  </Popover.Content>
-                </Popover.Portal>
+                <TeamOooMemberPopoverContent
+                  choice={choice}
+                  onClose={() => changeOpen(false)}
+                  onPointerDownOutside={closeMenuWithoutCreatingEvent}
+                />
               </Show>
             </Popover>
           }
@@ -544,16 +519,11 @@ function CalendarTeamOooSources(props: {
           >
             {triggerContent()}
           </ViewSidebar.Item>
-          <PickerSheet.Root
+          <TeamOooMemberSheet
+            choice={choice}
             open={configureOpen()}
-            onCancel={() => changeOpen(false)}
-          >
-            <PickerSheet.Header
-              title="Configure team calendars"
-              onDone={() => changeOpen(false)}
-            />
-            <PickerSheet.Body>{selector(true)}</PickerSheet.Body>
-          </PickerSheet.Root>
+            onClose={() => changeOpen(false)}
+          />
         </Show>
         <Show when={selected().size > 0}>
           <h3 class="px-(--sidebar-item-inset) pt-2 text-xs text-ink-muted">
@@ -612,6 +582,8 @@ function DesktopCalendarSidebar() {
         >
           <CalendarMiniCalendar />
         </ViewSidebar.Section>
+        <CalendarTasksSection />
+        <CalendarBookingLinksSection />
         <UpcomingEventsSection />
         <CalendarSourcesSection />
       </ViewSidebar.Content>

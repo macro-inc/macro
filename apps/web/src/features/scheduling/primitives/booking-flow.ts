@@ -19,6 +19,15 @@ export type BookingSource = {
 
 type PendingBooking = { eventId: string; request: BookingRequest };
 
+type Slot = { startsAt: string; endsAt: string };
+
+/** The chosen day's times: none chosen, being read, read, or not readable. */
+type DayTimes =
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'ready'; slots: Slot[] }
+  | { status: 'failed' };
+
 /**
  * How a booking sent without a definite answer is being finished: resent
  * automatically, resent for long enough to say so, or out of automatic
@@ -35,11 +44,11 @@ const RESEND_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 15000];
 /** Unanswered resends before the visitor is told it is taking longer. */
 const SLOW_AFTER_RESENDS = 4;
 
+/** What went wrong with a booking, for the page to say. */
+export type BookingFlowError = 'rejected';
+
 export function createBookingFlow(source: BookingSource, profileId: string) {
-  const [slots, setSlots] = createSignal<
-    { startsAt: string; endsAt: string }[]
-  >([]);
-  const [loading, setLoading] = createSignal(false);
+  const [times, setTimes] = createSignal<DayTimes>({ status: 'none' });
   const [submitting, setSubmitting] = createSignal(false);
   // A booking sent without a definite answer (the connection dropped, or the
   // server failed) may already be reserved, so only that same request is sent
@@ -51,7 +60,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
   onCleanup(() => {
     disposed = true;
   });
-  const [error, setError] = createSignal('');
+  const [error, setError] = createSignal<BookingFlowError>();
   const [selected, setSelected] = createSignal<string>();
   const [receipt, setReceipt] = createSignal<BookingReceipt>();
   let generation = 0;
@@ -64,20 +73,14 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     if (submitting() || finishing()) return;
     const current = ++generation;
     setSelected(undefined);
-    setSlots([]);
-    setError('');
-    setLoading(true);
+    setError(undefined);
+    setTimes({ status: 'loading' });
     requestId = crypto.randomUUID();
     try {
-      const next = await source.slots(profileId, eventId, date, timeZone);
-      if (current === generation) setSlots(next);
+      const slots = await source.slots(profileId, eventId, date, timeZone);
+      if (current === generation) setTimes({ status: 'ready', slots });
     } catch {
-      if (current === generation)
-        setError(
-          'Availability could not be loaded. Please retry or contact the host.'
-        );
-    } finally {
-      if (current === generation) setLoading(false);
+      if (current === generation) setTimes({ status: 'failed' });
     }
   };
   /**
@@ -97,7 +100,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     } catch (error) {
       if (!(error instanceof BookingRejectedError)) return 'unanswered';
       if (automatic) return 'held';
-      setError(error.message);
+      setError('rejected');
     }
     pending = undefined;
     setFinishState(undefined);
@@ -126,7 +129,7 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     const held = pending;
     if (finishing()) setFinishState('resending');
     setSubmitting(true);
-    setError('');
+    setError(undefined);
     const answer = await send(held, false);
     setSubmitting(false);
     if (answer === 'unanswered') await finish(held);
@@ -135,15 +138,18 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     reset: () => {
       if (submitting() || finishing()) return;
       generation++;
-      setSlots([]);
+      setTimes({ status: 'none' });
       setSelected(undefined);
       setReceipt(undefined);
-      setLoading(false);
-      setError('');
+      setError(undefined);
       requestId = crypto.randomUUID();
     },
-    slots,
-    loading,
+    slots: (): Slot[] => {
+      const current = times();
+      return current.status === 'ready' ? current.slots : [];
+    },
+    loading: () => times().status === 'loading',
+    timesFailed: () => times().status === 'failed',
     submitting,
     finishing,
     finishState,

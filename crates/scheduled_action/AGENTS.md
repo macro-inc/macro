@@ -76,15 +76,20 @@ each run.
   (`RoutineDrafts::cancelled`). The session is then given instructions
   (`finding/instructions.md`, built by `FindingPrompts`): drafting's rules,
   how to use found and left items (`finding/items.md`: a trigger filter by
-  id, a code step's text knob by exact name, Ask AI instructions or a
-  condition by name and id; a new item the request asks for is created
-  once and used by id), the code-step guide, the catalog's code
+  id, a code step's entity knob by a handle made from the id (a label, tag
+  or agent in a text knob by exact name), Ask AI instructions or a
+  condition by name and id; a left item is an entity knob with no pick,
+  which the check reports for the owner to pick and the session leaves; a
+  new item the request asks for is created once and used by its handle),
+  the code-step guide, the catalog's code
   routines marked `example`, and the reference of the routines and `ai` areas.
   They are the same for every draft on one model with the same mix of
   code and conditions, so the agent puts them in its cached prompt prefix
   (`PrepareRoutineSession::instructions`). A code step never messages or
-  emails the routine's owner (Macro refuses a message to oneself): telling
-  the owner something is an Ask AI step's job. The prompt carries only the
+  emails the routine's owner (Macro refuses a message to oneself): a ping or
+  reminder about an item is a code step's `macro.notifications.send` on it
+  (a `once` trigger for a later time), and telling the owner anything else
+  is an Ask AI step's job. The prompt carries only the
   request, the owner and time, the found and left items, and the reference
   of the areas named, or of the commonest ones when the SDK has none of
   them, then of up to three areas that find the names not looked up (a
@@ -157,7 +162,7 @@ each run.
   the answer's size and `routine.draft.lookup` what it found;
   `routine.check` records whether a check passed and kept a draft's
   answer, and the missing apps it named. `DraftContext` still accepts and ignores the `workspace` older
-  web clients send. `bench/` is the drafting eval: 20 requests on a seeded
+  web clients send. `bench/` is the drafting eval: 22 requests on a seeded
   workspace, drafted by Draft it and by a bare agent session on a local
   stack against the live model, timed phase by phase and checked three ways
   (the draft's shape, one run of the routine, a blind judge); `compare`

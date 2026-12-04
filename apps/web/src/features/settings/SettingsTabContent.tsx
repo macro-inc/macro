@@ -3,6 +3,7 @@ import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Show, Suspense } from 'solid-js';
 import { CalendarSettings } from '../calendar/calendar-settings';
+import { CallSettings } from '../call-settings/call-settings';
 import { CrmSettings as Crm } from '../crm/crm-settings';
 import { Usage } from '../usage/usage';
 import { Account } from './Account';
@@ -57,6 +58,9 @@ export function SettingsTabContent(props: {
       </Show>
       <Show when={isCurrentTab('Calendar')}>
         <CalendarSettings />
+      </Show>
+      <Show when={isCurrentTab('Calls')}>
+        <CallSettings />
       </Show>
       <Show when={isCurrentTab('API Keys')}>
         <ApiKeys />

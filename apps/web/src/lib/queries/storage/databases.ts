@@ -4,6 +4,7 @@ import type { DatabaseOp } from '@core/database-sql/generated/types';
 import { traceDatabaseOps } from '@core/database-sql/trace';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult, type ResultError, throwOnErr } from '@core/util/result';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { storageServiceClient } from '@service-storage/client';
 import type {
   DatabaseOpsError,
@@ -393,6 +394,7 @@ export function createDatabase(params: {
       queryClient.invalidateQueries({
         queryKey: databasesKeys.list.queryKey,
       });
+      refreshCatalogSoupLists('database-create');
       return id;
     });
 }
@@ -406,10 +408,12 @@ export function duplicateDatabase(params: {
   return storageServiceClient.databases
     .duplicate({ id: params.id, name: params.name })
     .map(({ id }) => {
-      if (session === queryAccountSession())
+      if (session === queryAccountSession()) {
         queryClient.invalidateQueries({
           queryKey: databasesKeys.list.queryKey,
         });
+        refreshCatalogSoupLists('database-duplicate');
+      }
       return id;
     });
 }

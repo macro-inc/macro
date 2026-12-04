@@ -11,3 +11,4 @@ pub mod passwords_access;
 pub mod replica_position;
 pub mod saved_view_changes;
 pub mod stream_contacts;
+pub mod stream_team_agents;

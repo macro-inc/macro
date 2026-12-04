@@ -51,4 +51,17 @@ impl GroupByField {
             _ => None,
         }
     }
+
+    /// Place whole days in the caller's date ranges by `zone`, or by instant
+    /// without one; any other field is unchanged.
+    pub fn with_whole_days_in(mut self, zone: Option<chrono_tz::Tz>) -> Self {
+        if let Self::Property {
+            bucketing: Some(PropertyBucketing::DateRanges(ranges)),
+            ..
+        } = &mut self
+        {
+            ranges.whole_days_in = zone;
+        }
+        self
+    }
 }

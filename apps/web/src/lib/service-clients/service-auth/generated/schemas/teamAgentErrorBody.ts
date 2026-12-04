@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TeamAgentErrorBodyCode } from './teamAgentErrorBodyCode';
-import type { TeamAgentErrorBodySize } from './teamAgentErrorBodySize';
 
 /**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows
@@ -15,5 +14,4 @@ export interface TeamAgentErrorBody {
   code?: TeamAgentErrorBodyCode;
   /** Human-readable message. */
   message: string;
-  size?: TeamAgentErrorBodySize;
 }

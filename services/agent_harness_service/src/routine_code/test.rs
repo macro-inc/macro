@@ -1177,7 +1177,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             "type": "code",
             "title": "Post the bug",
             "summary": "Posts a message that reports a bug in the triage channel.",
-            "knobs": [{ "type": "text", "name": "channel", "label": "Channel to post bugs in", "value": "bug-triage" }],
+            "knobs": [{ "type": "entity", "name": "channel", "label": "Channel to post bugs in", "entity_types": ["channel"], "value": null }],
             "sentence": "Post the message in {channel}.",
             "source": source,
         }]);

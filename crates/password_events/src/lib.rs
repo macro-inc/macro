@@ -43,6 +43,21 @@ pub struct AccessRequestResolvedMetadata {
     pub status: AccessRequestResolution,
 }
 
+/// Metadata for [`PasswordTopicEvent::CredentialChanged`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct CredentialChangedMetadata {
+    /// Agent account the event is addressed to; routing only, removed
+    /// before delivery, so it is not part of the published schema.
+    #[cfg_attr(feature = "schema", schema(ignore))]
+    pub recipient_user_id: MacroUserIdStr<'static>,
+    /// Team owning the item.
+    pub team_id: Uuid,
+    /// Changed item.
+    pub item_id: Uuid,
+}
+
 /// Events that can be published to [`MacroPasswordsTopic`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event_type", content = "metadata")]
@@ -51,6 +66,10 @@ pub enum PasswordTopicEvent {
     /// An authorized human resolved, or revoked, an agent's access request.
     #[serde(rename = "passwords.access_request.resolved")]
     AccessRequestResolved(AccessRequestResolvedMetadata),
+    /// An item the agent may use as a credential changed, or the agent's
+    /// access to it ended: drop any cached value and fetch again when needed.
+    #[serde(rename = "passwords.credential.changed")]
+    CredentialChanged(CredentialChangedMetadata),
 }
 
 impl TopicEvent for PasswordTopicEvent {
@@ -73,6 +92,14 @@ impl PasswordMacroEvent {
         metadata: AccessRequestResolvedMetadata,
     ) -> Self {
         let mut event = Event::new(PasswordTopicEvent::AccessRequestResolved(metadata.clone()));
+        event.event_id = event_id;
+        Self::with_event(metadata.recipient_user_id.as_ref().to_string(), event)
+    }
+
+    /// Build a credential hint with an explicit envelope id, so a redelivered
+    /// outbox entry keeps its identity.
+    pub fn credential_changed(event_id: Uuid, metadata: CredentialChangedMetadata) -> Self {
+        let mut event = Event::new(PasswordTopicEvent::CredentialChanged(metadata.clone()));
         event.event_id = event_id;
         Self::with_event(metadata.recipient_user_id.as_ref().to_string(), event)
     }

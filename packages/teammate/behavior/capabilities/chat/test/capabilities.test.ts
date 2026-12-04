@@ -30,6 +30,12 @@ const rig = () => {
     },
     config: { owner: 'macro|owner@example.com' },
     typing: { stop: async () => undefined },
+    // Outside a reply run: every send may go.
+    receipts: {
+      claim: async () => true,
+      unclaim: async () => undefined,
+      record: async () => undefined,
+    },
     answered: new Map(),
     clock: fixedClock('2026-11-10T01:00:00Z'),
   };

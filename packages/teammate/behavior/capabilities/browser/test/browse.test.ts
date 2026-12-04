@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
-import type { Trace } from '../../../agent/claude.ts';
-import { hostOf, type Seen, type Step, step, untrusted } from '../browse.ts';
+import type { Trace } from '../../../agent/trace.ts';
+import {
+  hostOf,
+  type Seen,
+  type Step,
+  searchEnginePage,
+  step,
+  untrusted,
+} from '../browse.ts';
 import type { Driver } from '../driver.ts';
 import { eventLine } from '../events.ts';
 
@@ -103,6 +110,7 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
         url: 'https://evil.example/',
       },
     ],
+    tab: { index: 1, count: 2 },
   });
   const { spans, trace } = recording();
   const stepped = await step(ports(session, trace), { kind: 'snapshot' });
@@ -120,6 +128,12 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   expect(stepped.tabs?.[0]?.index).toBe(0);
   expect(spans[0]?.fields['browser.dialog_open']).toBe(true);
   expect(spans[0]?.fields['browser.events']).toBe(1);
+  // Which tab it ended on, and what changed, for a tab bug: on the span only.
+  expect(spans[0]?.fields['browser.tabs_opened']).toBe(1);
+  expect(spans[0]?.fields['browser.tabs_closed']).toBeUndefined();
+  expect(spans[0]?.fields['browser.tab_index']).toBe(1);
+  expect(spans[0]?.fields['browser.tab_count']).toBe(2);
+  expect('tab' in stepped).toBe(false);
   expect(JSON.stringify(spans)).not.toContain('evil.example');
   expect(stepped.events).toContain(
     'a new tab opened and is now current: https://evil.example/'
@@ -385,4 +399,48 @@ test("a script's screenshot and upload stay in its own directories: the agent's 
     paths: ['/agent/state/run/browser/downloads/1a2b-receipt.pdf'],
   });
   expect(done.map(({ kind }) => kind)).toEqual(['screenshot', 'upload']);
+});
+
+test("a search engine's own search page is refused before the browser opens it", async () => {
+  const { session, done } = fakeSession();
+  const { trace } = recording();
+  for (const url of [
+    'https://www.google.com/',
+    'https://www.google.com/search?q=slack+pricing',
+    'https://google.co.uk/search?q=x',
+    'https://www.bing.com/search?q=x',
+    'https://duckduckgo.com/?q=x',
+  ])
+    await expect(
+      step(ports(session, trace), { kind: 'open', url })
+    ).rejects.toThrow('search with searchWeb');
+  expect(done).toEqual([]);
+});
+
+test("Google's other hosts and pages, and other sites' search, still open", () => {
+  for (const url of [
+    'https://accounts.google.com/signin',
+    'https://mail.google.com/mail/u/0/',
+    'https://www.google.com/maps/place/x',
+    'https://docs.google.com/document/d/x',
+    'https://slack.com/search?q=x',
+    'https://example.com/',
+    'not a url',
+  ])
+    expect(searchEnginePage(url)).toBe(false);
+});
+
+test("a step's span says which network the browser runs on, when the image says", async () => {
+  const { session } = fakeSession();
+  const { spans, trace } = recording();
+  await step(
+    { ...ports(session, trace), exit: async () => 'residential' },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  await step(
+    { ...ports(session, trace), exit: async () => undefined },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  expect(spans[0]?.fields['browser.exit']).toBe('residential');
+  expect(spans[1]?.fields).not.toHaveProperty('browser.exit');
 });

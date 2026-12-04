@@ -17,9 +17,9 @@ class PatchTests(unittest.TestCase):
     def test_only_called_operations_and_headers_survive(self):
         output = patch.patch(self.sources)
         operations = [(path, method) for path, methods in output["paths"].items() for method in methods]
-        self.assertEqual(set(operations), {("/v1" + path, method) for _, path, method, _ in patch.KEPT_OPERATIONS})
+        self.assertEqual(set(operations), {(patch.published_path(path, name), method) for _, path, method, name in patch.KEPT_OPERATIONS})
         for source, path, method, name in patch.KEPT_OPERATIONS:
-            operation = output["paths"]["/v1" + path][method]
+            operation = output["paths"][patch.published_path(path, name)][method]
             names = {param["name"] for param in operation["parameters"]}
             self.assertEqual("X-Vault-Namespace" in names, source == "team")
             self.assertIn("X-Vault-Token", names)
@@ -27,6 +27,8 @@ class PatchTests(unittest.TestCase):
             self.assertIn("5XX", operation["responses"])
             self.assertNotIn("default", operation["responses"])
         self.assertNotIn("delete", output["paths"]["/v1/passwords/metadata/{path}"])
+        login = output["paths"]["/v1/auth/macro-provisioner/login"]["post"]
+        self.assertNotIn("X-Vault-Token", {param["name"] for param in login["parameters"] if param["required"]})
 
     def test_source_operation_disappearance_fails_closed(self):
         del self.sources["team"]["paths"]["/passwords/data/{path}"]["get"]

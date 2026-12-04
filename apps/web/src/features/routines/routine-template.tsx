@@ -373,19 +373,18 @@ function ShareRoutine(
     }
   }
 
+  /** The dialog's Copy Link button confirms in place; failures toast. */
   async function copyLink() {
     try {
       await publish('link');
     } catch {
       toast.failure('Could not share this routine');
-      return;
+      return false;
     }
     const url = buildSimpleEntityUrl({ type: 'routine', id: props.routineId });
-    if (await writeClipboardData({ 'text/plain': url }))
-      toast.success('Link copied', {
-        subtext: 'Anyone with the link can activate their own copy.',
-      });
-    else toast.alert('Could not copy the link');
+    if (await writeClipboardData({ 'text/plain': url })) return true;
+    toast.alert('Could not copy the link');
+    return false;
   }
 
   async function stopSharing() {
@@ -404,7 +403,7 @@ function ShareRoutine(
       name={props.name}
       template={template()}
       pending={publishing() || unshare.isPending}
-      onCopyLink={() => fireAndForget(copyLink(), 'routines')}
+      onCopyLink={copyLink}
       onStopSharing={() => fireAndForget(stopSharing(), 'routines')}
       sendAction={sendForm()}
       send={

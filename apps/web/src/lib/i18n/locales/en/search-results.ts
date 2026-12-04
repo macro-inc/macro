@@ -5,6 +5,7 @@ export default {
   moreResults: 'More Results',
   searching: 'Searching...',
   loadingMore: 'Loading more...',
+  clearSearch: 'Clear search',
   // Ends the list when a load read several pages without a match and more
   // remain; pressing it reads on.
   searchFurther: 'No matches in the next pages. Search further',
@@ -14,7 +15,7 @@ export default {
     other: '{{count}} more chats',
   },
   // The Search view's state when a typed search lists nothing.
-  noResultsFor: 'No results for "{{query}}"',
+  noResultsFor: 'No results for “{{query}}”',
   documentation: 'Documentation',
   noResultsHint:
     'Search across messages, documents, tasks, and more. Try a different query or broaden your filters.',
@@ -23,11 +24,17 @@ export default {
   waitsUnfinished: 'Finish the filter, or add a word to search for.',
   noTagNamed: 'No tag named “{{name}}”.',
   noChannelNamed: 'No channel named “{{name}}”.',
+  // `in:` without `#` names a channel or a mail label, and named neither.
+  noChannelOrLabelNamed: 'No channel or label named “{{name}}”.',
   noInboxNamed: 'No inbox named “{{name}}”.',
   noPersonNamed: 'No person named “{{name}}”.',
   // An address still being typed after assignee: or author:.
   notAnAddress: '“{{name}}” isn’t an address.',
   didYouMean: 'Did you mean {{name}}?',
+  // A Mail folder the search index never holds (`in:trash`), and the action
+  // that opens it in Mail.
+  unsearchedFolder: 'Search doesn’t reach {{folder}}',
+  openFolder: 'Open {{folder}}',
   // Where a result at no folder lives, shown when another result of its name
   // lives elsewhere.
   myFiles: 'My Files',
