@@ -162,6 +162,7 @@ function fixture(
   const createBookingLinkWithAgent = vi.fn(async () => {});
   const connectCalendar = vi.fn();
   let leave!: (signal: AbortSignal) => boolean | Promise<boolean>;
+  let focusSearch: (() => boolean) | undefined;
   const createSource: SchedulingCapabilities['createSource'] = (scope) => {
     const schedule = { ...newSchedule('UTC'), id: 'same-schedule-id' };
     // Identical IDs ensure actions are routed by owner, not accidental ID matching.
@@ -256,6 +257,7 @@ function fixture(
         registerBeforeLeave={(guard) => {
           leave = guard;
         }}
+        registerSearchFocus={(focus) => (focusSearch = focus)}
       />
     </SchedulingProvider>
   ));
@@ -268,6 +270,7 @@ function fixture(
     setSearch,
     onSearchChange,
     leave: (signal = new AbortController().signal) => leave(signal),
+    focusSearch: () => focusSearch?.() ?? false,
   };
 }
 
@@ -853,6 +856,25 @@ it('points Availability and Booking page at connecting a calendar too', () => {
   ).toBeNull();
   expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   expect(saves).not.toHaveBeenCalled();
+});
+
+it('offers no search over the connect prompt', () => {
+  const { setSearch, focusSearch } = fixture(undefined, {
+    canTakeBookings: false,
+    saved: false,
+  });
+  expect(
+    screen.queryByRole('button', { name: 'Search booking links' })
+  ).toBeNull();
+  expect(focusSearch()).toBe(false);
+  setSearch({ tab: 'availability' });
+  expect(screen.queryByRole('button', { name: 'Search schedules' })).toBeNull();
+  expect(focusSearch()).toBe(false);
+  setSearch({ tab: 'bookings' });
+  expect(screen.getByRole('button', { name: 'Search bookings' })).toBeTruthy();
+  expect(focusSearch()).toBe(true);
+  setSearch({ tab: 'links' });
+  expect(focusSearch()).toBe(false);
 });
 
 it('keeps a saved booking page’s tabs after its calendars are gone', () => {

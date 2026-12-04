@@ -141,9 +141,12 @@ export function BookingWorkspaceView(props: {
     (search.tab === 'links' ||
       search.tab === 'bookings' ||
       (search.tab === 'availability' && !editingSchedule()));
+  const promptReplacesList = () =>
+    !!owner()?.awaitingCalendar() &&
+    (search.tab === 'links' || search.tab === 'availability');
   let focusSearch: (() => void) | undefined;
   props.registerSearchFocus?.(() => {
-    if (!hasListHeader() || !focusSearch) return false;
+    if (!hasListHeader() || promptReplacesList() || !focusSearch) return false;
     focusSearch();
     return true;
   });
@@ -485,24 +488,26 @@ export function BookingWorkspaceView(props: {
                     }
                   />
                 </Show>
-                <ListHeaderSearch
-                  label={
-                    search.tab === 'availability'
-                      ? 'Search schedules'
-                      : 'Search booking links'
-                  }
-                  value={
-                    search.tab === 'availability'
-                      ? availabilitySearch()
-                      : query()
-                  }
-                  onValueChange={(value) =>
-                    search.tab === 'availability'
-                      ? setAvailabilitySearch(value)
-                      : setQuery(value)
-                  }
-                  registerFocus={(focus) => (focusSearch = focus)}
-                />
+                <Show when={!promptReplacesList()}>
+                  <ListHeaderSearch
+                    label={
+                      search.tab === 'availability'
+                        ? 'Search schedules'
+                        : 'Search booking links'
+                    }
+                    value={
+                      search.tab === 'availability'
+                        ? availabilitySearch()
+                        : query()
+                    }
+                    onValueChange={(value) =>
+                      search.tab === 'availability'
+                        ? setAvailabilitySearch(value)
+                        : setQuery(value)
+                    }
+                    registerFocus={(focus) => (focusSearch = focus)}
+                  />
+                </Show>
               </>
             }
           >
@@ -560,6 +565,7 @@ export function BookingWorkspaceView(props: {
         <Show
           when={
             isTouchDevice() &&
+            !promptReplacesList() &&
             (search.tab === 'links' ||
               (search.tab === 'availability' && !editingSchedule()))
           }

@@ -769,6 +769,41 @@ test('a person without a calendar sees the same prompt on Availability and Booki
   ).toBeVisible();
 });
 
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820, touch: false },
+  { name: 'phone', width: 390, height: 844, touch: true },
+]) {
+  test.describe(viewport.name, () => {
+    test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
+
+    test(`a person without a calendar gets no search over the prompt (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${fixture}?calendar=none`);
+      const prompt = page.getByRole('heading', {
+        name: 'Connect your calendar',
+      });
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search booking links')).toHaveCount(0);
+      await capture(page, `connect-calendar-no-search-${viewport.name}`);
+
+      await page
+        .getByRole(viewport.touch ? 'group' : 'navigation', {
+          name: viewport.touch ? 'Scheduling views' : 'Booking tabs',
+        })
+        .getByRole('button', { name: 'Availability' })
+        .click();
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search schedules')).toHaveCount(0);
+      await capture(
+        page,
+        `connect-calendar-availability-no-search-${viewport.name}`
+      );
+    });
+  });
+}
+
 test.describe('a German browser', () => {
   test.use({ locale: 'de-DE' });
 
