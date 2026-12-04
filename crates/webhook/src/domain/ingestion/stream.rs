@@ -2,15 +2,17 @@
 
 use super::{
     LifecycleAudience, TriggerAudience, WebhookEventIngestionError, lifecycle_audience,
-    normalized_agent_mail_event, normalized_agent_session_lifecycle_event,
-    normalized_agent_trigger_event, normalized_call_notification_event, normalized_channel_event,
-    normalized_document_event, normalized_message_event, normalized_password_event,
-    normalized_user_event, normalized_webhook_event,
+    normalized_agent_approval_event, normalized_agent_mail_event,
+    normalized_agent_session_lifecycle_event, normalized_agent_trigger_event,
+    normalized_call_notification_event, normalized_channel_event, normalized_document_event,
+    normalized_message_event, normalized_password_event, normalized_user_event,
+    normalized_webhook_event,
 };
 use crate::domain::{
     events::WebhookTopicEvent,
     stream::{StreamAudience, StreamCandidateEvent},
 };
+use agent_approval_events::AgentApprovalTopicEvent;
 use agent_mail_events::AgentMailTopicEvent;
 use agent_session::domain::events::AgentSessionLifecycleEvent;
 use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
@@ -89,6 +91,20 @@ pub(crate) fn password_stream_candidate(
     event: &Event<PasswordTopicEvent>,
 ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
     let (normalized, recipient) = normalized_password_event(event)?;
+    Ok(StreamCandidateEvent {
+        audience: StreamAudience::User {
+            user_id: recipient.as_ref().to_string(),
+        },
+        event: normalized,
+        trace_context: None,
+    })
+}
+
+/// An approval request fact streams only to the asking agent.
+pub(crate) fn agent_approval_stream_candidate(
+    event: &Event<AgentApprovalTopicEvent>,
+) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+    let (normalized, recipient) = normalized_agent_approval_event(event)?;
     Ok(StreamCandidateEvent {
         audience: StreamAudience::User {
             user_id: recipient.as_ref().to_string(),

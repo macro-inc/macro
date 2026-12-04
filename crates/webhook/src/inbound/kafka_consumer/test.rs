@@ -76,7 +76,8 @@ fn subscribes_to_all_ingestion_topics() {
             "macro.agent_session_lifecycle",
             "macro.users",
             "macro.passwords",
-            "macro.agent_mail"
+            "macro.agent_mail",
+            "macro.agent_approvals"
         ]
     );
 }
@@ -254,6 +255,13 @@ impl WebhookEventIngestionService for FlakyIngestionService {
     async fn ingest_agent_mail_event(
         &self,
         _event: Event<agent_mail_events::AgentMailTopicEvent>,
+    ) -> Result<(), WebhookEventIngestionError> {
+        self.ingest()
+    }
+
+    async fn ingest_agent_approval_event(
+        &self,
+        _event: Event<agent_approval_events::AgentApprovalTopicEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
         self.ingest()
     }

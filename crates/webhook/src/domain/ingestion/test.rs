@@ -2310,3 +2310,75 @@ async fn a_mail_change_hint_reaches_no_webhook_or_stream() {
     assert!(lock(&repository.state).match_calls.is_empty());
     assert!(lock(&enqueuer.state).attempted_messages.is_empty());
 }
+
+/// An answer to an agent's approval request wakes the asking agent only: it
+/// streams to that one user, durable webhooks match only the agent's own
+/// workspace, and the delivered payload drops the routing field.
+#[tokio::test]
+async fn an_approval_answer_reaches_only_the_asking_agent() {
+    use crate::domain::ingestion::stream::agent_approval_stream_candidate;
+    use crate::domain::stream::StreamAudience;
+    use agent_approval_events::{
+        AgentApprovalAnsweredMetadata, AgentApprovalOutcome, AgentApprovalTopicEvent,
+    };
+
+    let agent = "macro|agent@example.com";
+    let request_id = Uuid::from_u128(3);
+    let event = Event::new(AgentApprovalTopicEvent::Answered(
+        AgentApprovalAnsweredMetadata {
+            recipient_user_id: user_id(agent),
+            team_id: Uuid::from_u128(1),
+            request_id,
+            status: AgentApprovalOutcome::Approved,
+        },
+    ));
+
+    let candidate = agent_approval_stream_candidate(&event).expect("an answer streams");
+    assert_eq!(
+        candidate.audience,
+        StreamAudience::User {
+            user_id: agent.to_owned(),
+        },
+    );
+    assert_eq!(
+        candidate.event.event_name,
+        "agent_approvals.request.answered"
+    );
+    assert_eq!(candidate.event.entity_type, "agent_approval_request");
+    assert_eq!(candidate.event.entity_id, request_id.to_string());
+    assert_eq!(
+        candidate.event.broker_envelope["metadata"],
+        serde_json::json!({
+            "teamId": "00000000-0000-0000-0000-000000000001",
+            "requestId": "00000000-0000-0000-0000-000000000003",
+            "status": "approved",
+        }),
+    );
+
+    let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")]);
+    let repository = MockRepository::new(
+        vec![agent.to_string(), TEAM_WORKSPACE_ID.to_string()],
+        vec![webhook("wh_agent", agent)],
+    );
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access.clone(), repository.clone(), enqueuer.clone());
+    service
+        .ingest_agent_approval_event(event)
+        .await
+        .expect("an answer is ingested");
+
+    assert!(lock(&access.calls).is_empty());
+    let repository_state = lock(&repository.state);
+    assert!(repository_state.workspace_calls.is_empty());
+    assert_eq!(
+        repository_state.match_calls,
+        vec![MatchCall {
+            workspace_ids: vec![agent.to_string()],
+            event_name: "agent_approvals.request.answered".to_string(),
+            entity_id: request_id.to_string(),
+        }]
+    );
+    drop(repository_state);
+    let enqueuer_state = lock(&enqueuer.state);
+    assert_eq!(enqueuer_state.attempted_messages.len(), 1);
+}

@@ -15,8 +15,8 @@ before changing ingestion or delivery behavior.
 - `src/inbound/kafka_consumer.rs` / `kafka_stream_consumer.rs`: ingestion
   consumers for `macro.documents`, `macro.channels`, `macro.messages`,
   `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-  `macro.users`, `macro.call_notifications`, `macro.passwords`, and
-  `macro.agent_mail`.
+  `macro.users`, `macro.call_notifications`, `macro.passwords`,
+  `macro.agent_mail`, and `macro.agent_approvals`.
 - `src/domain/stream.rs` / `src/inbound/stream_router.rs`: the live SSE
   stream. `StreamFeed` keeps two minutes of events (shared `Arc`s) for
   clients that ask `resume=true` with a `Last-Event-ID` (`StreamCursor`);
