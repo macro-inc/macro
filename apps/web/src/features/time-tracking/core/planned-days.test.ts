@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { groupPlannedByDay, nextPlanned } from './planned-days';
+import {
+  groupPlannedByDay,
+  listedFrom,
+  nextPlanned,
+  taskPlansFrom,
+} from './planned-days';
 
 function session(
   id: string,
@@ -42,6 +47,17 @@ describe('planned sessions in New York', () => {
       { day: '2026-12-11', minutes: 150, sessions: [morning, late] },
       { day: '2026-12-14', minutes: 30, sessions: [monday] },
     ]);
+  });
+
+  it("lists a task's plans from the start of the local day", () => {
+    const from = taskPlansFrom(new Date('2026-12-11T03:30:00.000Z'));
+    expect(from.toISOString()).toBe('2026-12-10T05:00:00.000Z');
+    expect(listedFrom({ endsAt: '2026-12-10T05:00:00.000Z' }, from)).toBe(
+      false
+    );
+    expect(listedFrom({ endsAt: '2026-12-10T05:01:00.000Z' }, from)).toBe(
+      true
+    );
   });
 
   it('picks the session under way or still to come that starts first', () => {

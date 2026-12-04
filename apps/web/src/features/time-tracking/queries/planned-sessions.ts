@@ -37,6 +37,7 @@ import type { Client } from '@urql/core';
 import type { Accessor } from 'solid-js';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import { localDay } from '../core/entry-days';
+import { listedFrom, taskPlansFrom } from '../core/planned-days';
 import {
   loggedTimeInput,
   plannedSessionsInput,
@@ -149,7 +150,10 @@ export function createLoggedTimeQuery(
   };
 }
 
-/** The viewer's first 50 sessions on a task, earliest first. */
+/**
+ * The viewer's sessions on a task from the start of today, earliest first, 50
+ * at most: the next one is always among them.
+ */
 export function createTaskPlannedSessionsQuery(
   taskId: Accessor<string | undefined>,
   client: Accessor<Client>
@@ -158,7 +162,7 @@ export function createTaskPlannedSessionsQuery(
     TaskPlannedSessionsDocument,
     () => {
       const id = taskId();
-      return id ? { taskId: id } : undefined;
+      return id ? taskSessionsVariables(id, new Date()) : undefined;
     },
     () => ({
       client: client(),
@@ -186,8 +190,12 @@ function windowSessions(window: SessionWindow) {
     .field('sessions');
 }
 
-function taskSessions(taskId: string) {
-  return select(TaskPlannedSessionsDocument, { taskId })
+function taskSessionsVariables(taskId: string, now: Date) {
+  return { taskId, from: taskPlansFrom(now).toISOString() };
+}
+
+function taskSessions(taskId: string, now: Date) {
+  return select(TaskPlannedSessionsDocument, taskSessionsVariables(taskId, now))
     .field('user')
     .field('taskPlannedSessions')
     .field('sessions');
@@ -204,21 +212,27 @@ const sessionIdentity = (id: string) =>
 
 /**
  * Patches that list a new session in every cached read it belongs to: the
- * windows its span overlaps and its task's list. A read the cache does not
- * hold is skipped; it reads the session from the server when it mounts.
+ * windows its span overlaps and its task's list, unless it ended before the
+ * list starts. A read the cache does not hold is skipped; it reads the
+ * session from the server when it mounts.
  */
-export function planTimeUpdates(session: {
-  id: string;
-  taskId: string;
-  startsAt: string;
-  endsAt: string;
-}): OptimisticUpdate[] {
+export function planTimeUpdates(
+  session: {
+    id: string;
+    taskId: string;
+    startsAt: string;
+    endsAt: string;
+  },
+  now: Date
+): OptimisticUpdate[] {
   const identity = sessionIdentity(session.id);
   return [
     ...windowsOfSpan(session).map((window) =>
       update(windowSessions(window), prependUnique(identity))
     ),
-    update(taskSessions(session.taskId), prependUnique(identity)),
+    ...(listedFrom(session, taskPlansFrom(now))
+      ? [update(taskSessions(session.taskId, now), prependUnique(identity))]
+      : []),
   ];
 }
 
@@ -243,18 +257,21 @@ export function moveSessionUpdates(
 }
 
 /** Patches that take a session out of every cached read that lists it. */
-export function removeSessionUpdates(session: {
-  id: string;
-  taskId: string;
-  startsAt: string;
-  endsAt: string;
-}): OptimisticUpdate[] {
+export function removeSessionUpdates(
+  session: {
+    id: string;
+    taskId: string;
+    startsAt: string;
+    endsAt: string;
+  },
+  now: Date
+): OptimisticUpdate[] {
   const identity = sessionIdentity(session.id);
   return [
     ...windowsOfSpan(session).map((window) =>
       update(windowSessions(window), remove(identity))
     ),
-    update(taskSessions(session.taskId), remove(identity)),
+    update(taskSessions(session.taskId, now), remove(identity)),
   ];
 }
 
@@ -266,11 +283,12 @@ export function removeSessionUpdates(session: {
 export function logSessionUpdates(
   session: { id: string; taskId: string; startsAt: string; endsAt: string },
   day: string,
-  taskCached: boolean
+  taskCached: boolean,
+  now: Date
 ): OptimisticUpdate[] {
   const logged = loggedWindow(windowOfDay(day));
   return [
-    ...removeSessionUpdates(session),
+    ...removeSessionUpdates(session, now),
     update(
       logged.field('entries'),
       prependUnique({ __typename: ENTRY_TYPENAME, id: session.id })
@@ -343,7 +361,8 @@ export async function planTime(
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
   const id = args.id ?? uuidv7();
-  const now = (dependencies.now?.() ?? new Date()).toISOString();
+  const clock = dependencies.now?.() ?? new Date();
+  const now = clock.toISOString();
   const startsAt = toMinute(args.startsAt);
   const endsAt = toMinute(args.endsAt);
   const span = {
@@ -372,7 +391,7 @@ export async function planTime(
     PlanTimeDocument,
     { input: span },
     optimisticData,
-    { uuid: id, updates: planTimeUpdates(span) }
+    { uuid: id, updates: planTimeUpdates(span, clock) }
   ).toPromise();
   return timeWriteResult(result);
 }
@@ -422,6 +441,7 @@ export async function removePlannedSession(
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
   const { session } = args;
+  const clock = dependencies.now?.() ?? new Date();
   const optimisticData: OptimisticResponse<DeletePlannedSessionMutation> = {
     deletePlannedSession: { deletedSessionId: session.id },
   };
@@ -430,7 +450,10 @@ export async function removePlannedSession(
     DeletePlannedSessionDocument,
     { input: { id: session.id, taskId: session.taskId } },
     optimisticData,
-    { uuid: crypto.randomUUID(), updates: removeSessionUpdates(session) }
+    {
+      uuid: crypto.randomUUID(),
+      updates: removeSessionUpdates(session, clock),
+    }
   ).toPromise();
   return timeWriteResult(result);
 }
@@ -447,7 +470,8 @@ export async function logPlannedSession(
 ): Promise<TimeWriteResult> {
   const { client, host } = dependencies;
   const { session } = args;
-  const now = (dependencies.now?.() ?? new Date()).toISOString();
+  const clock = dependencies.now?.() ?? new Date();
+  const now = clock.toISOString();
   const date = localDay(new Date(session.startsAt));
   const [cached, taskCached] = await Promise.all([
     readCachedTimeTask(host, session.taskId),
@@ -480,7 +504,7 @@ export async function logPlannedSession(
     {
       uuid: plannedSessionLogUuid(session.id),
       updates: [
-        ...logSessionUpdates(session, date, taskCached),
+        ...logSessionUpdates(session, date, taskCached, clock),
         ...logTimeUpdates(cached, session.taskId, { id: session.id, date }),
       ],
     }

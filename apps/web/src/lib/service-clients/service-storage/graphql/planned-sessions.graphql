@@ -32,10 +32,10 @@ query PlannedSessions($input: PlannedSessionsInput!) {
   }
 }
 
-query TaskPlannedSessions($taskId: ID!) {
+query TaskPlannedSessions($taskId: ID!, $from: String!) {
   user {
     id
-    taskPlannedSessions(taskId: $taskId, limit: 50) {
+    taskPlannedSessions(taskId: $taskId, limit: 50, from: $from) {
       sessions {
         ...PlannedSessionFields
       }

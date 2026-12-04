@@ -130,7 +130,9 @@ const plannedWindow = (from: Date, to: Date) =>
   `PlannedSessions ${JSON.stringify({ input: { from: from.toISOString(), to: to.toISOString() } })}`;
 const FIRST_WINDOW = plannedWindow(at(10, 5, 0), at(11, 30, 0));
 const SECOND_WINDOW = plannedWindow(at(11, 30, 0), new Date(2027, 0, 25));
-const TASK_LIST = `TaskPlannedSessions ${JSON.stringify({ taskId: TASK })}`;
+const taskList = (from: Date) =>
+  `TaskPlannedSessions ${JSON.stringify({ taskId: TASK, from: from.toISOString() })}`;
+const TASK_LIST = taskList(at(12, 8, 0));
 
 describe('planTime', () => {
   it('lists the new block in its window and its task at once, linked to the cached task', async () => {
@@ -179,12 +181,35 @@ describe('planTime', () => {
     const { client, operations } = queuedClient();
     await planTime(
       { taskId: TASK, startsAt: at(11, 29, 23), endsAt: at(11, 30, 1) },
-      { client, host: host(true), now: () => NOW }
+      { client, host: host(true), now: () => at(11, 29, 12) }
     );
     expect(patches(operations).map((patch) => patch.list)).toEqual([
       FIRST_WINDOW,
       SECOND_WINDOW,
+      taskList(at(11, 29, 0)),
+    ]);
+  });
+
+  it("lists a block that ended earlier today in its task, which reads from today's start", async () => {
+    const { client, operations } = queuedClient();
+    await planTime(
+      { taskId: TASK, startsAt: at(12, 8, 9), endsAt: at(12, 8, 10) },
+      { client, host: host(true), now: () => NOW }
+    );
+    expect(patches(operations).map((patch) => patch.list)).toEqual([
+      SECOND_WINDOW,
       TASK_LIST,
+    ]);
+  });
+
+  it('leaves a block that ended before today out of its task, which no longer lists it', async () => {
+    const { client, operations } = queuedClient();
+    await planTime(
+      { taskId: TASK, startsAt: at(12, 7, 14), endsAt: at(12, 7, 15) },
+      { client, host: host(true), now: () => NOW }
+    );
+    expect(patches(operations).map((patch) => patch.list)).toEqual([
+      SECOND_WINDOW,
     ]);
   });
 
@@ -274,7 +299,7 @@ describe('removePlannedSession', () => {
     const { client, operations } = queuedClient();
     await removePlannedSession(
       { session: session(at(12, 8, 14), at(12, 8, 15)) },
-      { client, host: host(true) }
+      { client, host: host(true), now: () => NOW }
     );
     const { variables, optimistic } = sent(operations);
     expect(variables).toEqual({ input: { id: SESSION, taskId: TASK } });
