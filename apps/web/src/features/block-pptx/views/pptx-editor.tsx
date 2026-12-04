@@ -56,6 +56,7 @@ import {
   AnimationPreview,
   AnimationTags,
 } from '../components/animation-pane';
+import { BackgroundDialog } from '../components/background-dialog';
 import {
   ChartDataEditor,
   ChartDesignTab,
@@ -1574,6 +1575,12 @@ export function PptxEditor() {
 
   const [notesVisible, setNotesVisible] = createSignal(true);
   const [pane, setPane] = createSignal<PaneSection | null>(null);
+  const [backgroundDialog, setBackgroundDialog] = createSignal(false);
+  /** Opens a Format pane tab, or the Format Background dialog. */
+  const openFormatPane = (section?: PaneSection | 'background') => {
+    if (section === 'background') setBackgroundDialog(true);
+    else setPane(section ?? 'shape');
+  };
   const [find, setFind] = createSignal<{ replace: boolean } | null>(null);
   // ---- animations -----------------------------------------------------------
 
@@ -1957,7 +1964,7 @@ export function PptxEditor() {
     cut: cutCommand,
     paste: pasteCommand,
     formatPainter: painter,
-    openFormatPane: (section) => setPane(section ?? 'shape'),
+    openFormatPane,
     openLink: () => fireAndForget(openLinkDialog(), 'pptx-editor'),
     selectionPane: { open: selectionPane, toggle: toggleSelectionPane },
     view,
@@ -2379,7 +2386,7 @@ export function PptxEditor() {
               text="Format background…"
               icon={PaintBucket}
               disabled={readonly()}
-              onClick={() => setPane('background')}
+              onClick={() => setBackgroundDialog(true)}
             />
             <MenuItem
               text={
@@ -2444,7 +2451,7 @@ export function PptxEditor() {
           text="Format background…"
           icon={PaintBucket}
           disabled={readonly()}
-          onClick={() => setPane('background')}
+          onClick={() => setBackgroundDialog(true)}
         />
       </>
     );
@@ -2853,8 +2860,7 @@ export function PptxEditor() {
                                       'pptx-editor'
                                     );
                                 },
-                                openFormatPane: (section) =>
-                                  setPane(section ?? 'shape'),
+                                openFormatPane,
                                 replacePicture: () =>
                                   replacePictureInput.click(),
                                 crop: () =>
@@ -3435,6 +3441,15 @@ export function PptxEditor() {
             }}
           />
         )}
+      </Show>
+      <Show when={backgroundDialog()}>
+        <BackgroundDialog
+          env={env}
+          onClose={() => {
+            setBackgroundDialog(false);
+            refocus();
+          }}
+        />
       </Show>
       <DeckSetupDialogs
         setup={deckSetup}

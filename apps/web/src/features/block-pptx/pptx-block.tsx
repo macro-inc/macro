@@ -10,6 +10,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useAuthor, useUserId } from '@core/context/user';
 import { blockDataSignal } from '@core/internal/BlockLoader';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { watchPresentationChanges } from '@core/pptx-engine/changes';
 import { blockMetadataSignal } from '@core/signal/load';
@@ -33,6 +34,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PaneFrameContext, SidePaneFrame } from './components/pane-controls';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -56,6 +58,7 @@ import {
   initializePresentationSync,
   presentationSyncExists,
 } from './queries/presentation-sync';
+import { SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
@@ -298,30 +301,35 @@ export default function PptxBlock(props: { share?: string }) {
           />
         </Show>
         <div class="min-h-0 flex-1">
-          <Show when={data()} keyed>
-            {(d) => (
-              <Show
-                when={d.bytes}
-                fallback={
-                  <DownloadOnly
-                    onDownload={() =>
-                      fireAndForget(downloadCurrent(), 'pptx-download')
-                    }
-                  />
-                }
-              >
-                {(bytes) => (
-                  <CollaborativePresentationHost
-                    documentId={documentId}
-                    bytes={bytes()}
-                    canEdit={canEdit}
-                    fileName={downloadName}
-                    onEngine={setEngine}
-                  />
-                )}
-              </Show>
-            )}
-          </Show>
+          {/* Phones show the right-side panes as bottom sheets. */}
+          <PaneFrameContext.Provider
+            value={isMobile() ? SheetPaneFrame : SidePaneFrame}
+          >
+            <Show when={data()} keyed>
+              {(d) => (
+                <Show
+                  when={d.bytes}
+                  fallback={
+                    <DownloadOnly
+                      onDownload={() =>
+                        fireAndForget(downloadCurrent(), 'pptx-download')
+                      }
+                    />
+                  }
+                >
+                  {(bytes) => (
+                    <CollaborativePresentationHost
+                      documentId={documentId}
+                      bytes={bytes()}
+                      canEdit={canEdit}
+                      fileName={downloadName}
+                      onEngine={setEngine}
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
+          </PaneFrameContext.Provider>
         </div>
       </div>
     </DocumentBlockContainer>
