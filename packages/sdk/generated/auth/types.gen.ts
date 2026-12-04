@@ -152,6 +152,11 @@ export type AutoReloadSnapshot = {
 export type BillingInterval = 'month' | 'year';
 
 /**
+ * The billing period a breakdown covers.
+ */
+export type BreakdownPeriod = 'current' | 'previous';
+
+/**
  * The country an agent's browser should exit in, as a team admin sets it:
  * a preference the pool meets when it has a free proxy there.
  */
@@ -160,6 +165,28 @@ export type BrowserCountry = {
      * Where the exit IP should be.
      */
     country: ProxyCountry;
+};
+
+/**
+ * One category's part of a period's usage.
+ */
+export type CategoryShare = {
+    /**
+     * The category.
+     */
+    category: UsageCategory;
+    /**
+     * Percent of the period's limit. `null` when the plan has no limit.
+     */
+    percentOfLimit?: number | null;
+    /**
+     * Percent of the period's usage, 0 to 100.
+     */
+    percentOfUsage: number;
+    /**
+     * Its largest sources, largest first.
+     */
+    top: Array<SourceShare>;
 };
 
 /**
@@ -2351,6 +2378,24 @@ export type SetupProgress = {
  */
 export type SetupStep = 'creating' | 'booting' | 'connecting' | 'ready';
 
+/**
+ * One source's part of a period's usage.
+ */
+export type SourceShare = {
+    /**
+     * Percent of the period's limit. `null` when the plan has no limit.
+     */
+    percentOfLimit?: number | null;
+    /**
+     * Percent of the period's usage, 0 to 100.
+     */
+    percentOfUsage: number;
+    /**
+     * The routine, agent teammate or agent session.
+     */
+    source: UsageSource;
+};
+
 export type SsoRequiredResponse = {
     /**
      * The idp_id you need to perform sso login with.
@@ -3224,6 +3269,39 @@ export type UpstreamErrorResponse = {
 };
 
 /**
+ * A user's counted AI usage in one billing period, by category.
+ */
+export type UsageBreakdown = {
+    /**
+     * Categories with usage, largest first.
+     */
+    categories: Array<CategoryShare>;
+    /**
+     * Percent of the period's limit used, as the usage bar computes it,
+     * before capping at 100. `null` when the plan has no limit.
+     */
+    percentOfLimitUsed?: number | null;
+    /**
+     * The period asked for.
+     */
+    period: BreakdownPeriod;
+    /**
+     * Period end (exclusive).
+     */
+    periodEnd: string;
+    /**
+     * Period start.
+     */
+    periodStart: string;
+};
+
+/**
+ * What AI usage went to. A call belongs to the first that applies, in this
+ * order.
+ */
+export type UsageCategory = 'agent_teammates' | 'routines' | 'chats_and_agents' | 'documents' | 'sdk_and_api' | 'other';
+
+/**
  * A computer's use at one point of the graph.
  */
 export type UsagePoint = {
@@ -3328,6 +3406,29 @@ export type UsageSnapshot = {
      * AI used by this user this period, in cents at provider cost.
      */
     used_cents: number;
+};
+
+/**
+ * What within a category used AI.
+ */
+export type UsageSource = {
+    /**
+     * The routine.
+     */
+    id: string;
+    type: 'routine';
+} | {
+    /**
+     * The agent teammate's user.
+     */
+    id: string;
+    type: 'agent_teammate';
+} | {
+    /**
+     * The session.
+     */
+    id: string;
+    type: 'agent_session';
 };
 
 /**
@@ -3699,6 +3800,40 @@ export type GetAiBillingSummaryResponses = {
 };
 
 export type GetAiBillingSummaryResponse = GetAiBillingSummaryResponses[keyof GetAiBillingSummaryResponses];
+
+export type GetAiUsageBreakdownData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * `current` (the default) or `previous`.
+         */
+        period?: BreakdownPeriod;
+    };
+    url: '/ai-billing/usage-breakdown';
+};
+
+export type GetAiUsageBreakdownErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Internal server error
+     */
+    500: AiBillingErrorBody;
+};
+
+export type GetAiUsageBreakdownError = GetAiUsageBreakdownErrors[keyof GetAiUsageBreakdownErrors];
+
+export type GetAiUsageBreakdownResponses = {
+    /**
+     * Usage by category
+     */
+    200: UsageBreakdown;
+};
+
+export type GetAiUsageBreakdownResponse = GetAiUsageBreakdownResponses[keyof GetAiUsageBreakdownResponses];
 
 export type DisconnectCodexData = {
     body?: never;

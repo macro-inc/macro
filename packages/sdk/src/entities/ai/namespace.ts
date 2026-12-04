@@ -1,3 +1,9 @@
+import { match } from 'ts-pattern';
+import type {
+  BreakdownPeriod,
+  UsageCategory,
+  UsageSource,
+} from '../../../generated/auth/types.gen';
 import type {
   BatchDecisionRequest,
   BatchDecisionResponse,
@@ -9,7 +15,42 @@ import type {
 } from '../../../generated/cognition/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
-import type { User } from '../users/user';
+import { AgentSession } from '../agent-sessions/agent-session';
+import { Routine } from '../routines/routine';
+import { User } from '../users/user';
+
+/** A part of a billing period's counted AI usage. */
+export type AiUsageShare = {
+  /** Percent of the period's usage, 0 to 100. */
+  percentOfUsage: number;
+  /** Percent of the period's limit; absent when the plan has no limit. */
+  percentOfLimit?: number;
+};
+
+/** The routine, agent teammate or agent session behind part of a category. */
+export type AiUsageSource =
+  | { kind: 'routine'; routine: Routine }
+  | { kind: 'agentTeammate'; agent: User }
+  | { kind: 'agentSession'; session: AgentSession };
+
+/** What a billing period's counted AI usage went to. */
+export type AiUsageBreakdown = {
+  /** Period start, ISO 8601. */
+  periodStart: string;
+  /** Period end (exclusive), ISO 8601. */
+  periodEnd: string;
+  /** Percent of the period's limit used; absent when the plan has no limit. */
+  percentOfLimitUsed?: number;
+  /** Categories with usage, largest first. */
+  categories: Array<
+    AiUsageShare & {
+      category: UsageCategory;
+      /** Its largest sources (up to ten), largest first. Documents, SDK & API
+       * and Other name none. */
+      top: Array<AiUsageShare & { source: AiUsageSource }>;
+    }
+  >;
+};
 
 export type {
   BatchDecisionRequest,
@@ -23,7 +64,7 @@ export type {
 /**
  * Shared cognition endpoints, charged to the authenticated acting user.
  *
- * @routing Use when asking a model to answer named yes/no questions or fill a JSON Schema from content you supply, or when reading AI usage; not generating images (`macro.images`) or answering the user yourself.
+ * @routing Use when asking a model to answer named yes/no questions or fill a JSON Schema from content you supply, or when reading AI usage; `usageBreakdown` shows what the user's AI usage went to (routines, agent teammates, chats, documents, SDK) and their largest routines and sessions, to help refine expensive ones; not generating images (`macro.images`) or answering the user yourself.
  */
 export class AiNamespace {
   /**
@@ -40,6 +81,61 @@ export class AiNamespace {
         body: { ...rest, include_users: users?.map((u) => u.id) },
       }),
     );
+  }
+
+  /**
+   * What the signed-in user's AI usage in the current (default) or previous
+   * billing period went to: each category's share of the usage and of the
+   * plan's limit, with the routines, agent teammates and agent sessions that
+   * used the most. Only usage that counts against the limit is included.
+   *
+   * @readonly
+   */
+  async usageBreakdown(
+    options: { period?: BreakdownPeriod } = {},
+  ): Promise<AiUsageBreakdown> {
+    const breakdown = unwrap(
+      await this.client.auth.getAiUsageBreakdown({
+        query: { period: options.period },
+      }),
+    );
+    const share = (part: {
+      percentOfUsage: number;
+      percentOfLimit?: number | null;
+    }): AiUsageShare => ({
+      percentOfUsage: part.percentOfUsage,
+      percentOfLimit: part.percentOfLimit ?? undefined,
+    });
+    return {
+      periodStart: breakdown.periodStart,
+      periodEnd: breakdown.periodEnd,
+      percentOfLimitUsed: breakdown.percentOfLimitUsed ?? undefined,
+      categories: breakdown.categories.map((category) => ({
+        category: category.category,
+        ...share(category),
+        top: category.top.map((entry) => ({
+          source: this.source(entry.source),
+          ...share(entry),
+        })),
+      })),
+    };
+  }
+
+  private source(source: UsageSource): AiUsageSource {
+    return match(source)
+      .with({ type: 'routine' }, ({ id }) => ({
+        kind: 'routine' as const,
+        routine: Routine.byId(this.client, id),
+      }))
+      .with({ type: 'agent_teammate' }, ({ id }) => ({
+        kind: 'agentTeammate' as const,
+        agent: User.byId(this.client, id),
+      }))
+      .with({ type: 'agent_session' }, ({ id }) => ({
+        kind: 'agentSession' as const,
+        session: AgentSession.byId(this.client, id),
+      }))
+      .exhaustive();
   }
 
   constructor(private readonly client: MacroClient) {}
