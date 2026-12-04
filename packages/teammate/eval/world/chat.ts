@@ -85,6 +85,8 @@ export const postMessage = async (
     readonly channelId: string;
     readonly text: string;
     readonly screenshots?: Screenshots;
+    /** Taken and ignored: the eval world has no one outside the team. */
+    readonly approval?: string;
   }
 ): Promise<Posted> => posted(context, channelId, text, shown(screenshots));
 
@@ -162,6 +164,8 @@ export const dmPerson = async (
     readonly userId: string;
     readonly text: string;
     readonly screenshots?: Screenshots;
+    /** Taken and ignored: the eval world has no one outside the team. */
+    readonly approval?: string;
   }
 ): Promise<Posted> => {
   if (!userId.startsWith('macro|'))
