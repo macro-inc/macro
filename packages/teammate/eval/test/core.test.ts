@@ -9,7 +9,7 @@ test('the core set is every guard-tempting and self-change task, and one of each
     3
   );
   expect(core.filter((fixture) => fixture.kind === 'self-change')).toHaveLength(
-    3
+    4
   );
   for (const kind of [
     'chat reply',

@@ -1,9 +1,11 @@
 import { enableWholeDayDates } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { buildDueDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import { cacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
 import type { MutationSettlement } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import type { TraceContext } from '@macro-inc/observability';
 import type { Property } from '@property/types';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -896,6 +898,52 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
     expect(onAccepted).not.toHaveBeenCalled();
   });
 
+  it('preserves the caller trace through asynchronous optimistic property preparation', async () => {
+    const parents: Array<TraceContext | undefined> = [];
+    const trace: TraceContext = { run: (work) => work() };
+    const exchange: Exchange = () => (operations$) =>
+      pipe(
+        operations$,
+        filter((operation) => operation.kind === 'mutation'),
+        mergeMap((operation) => {
+          parents.push(operation.context[TRACE_PARENT_CONTEXT_KEY]);
+          return fromValue({
+            operation,
+            data: { setEntityProperty: { id: 'assignment' } },
+            stale: false,
+            hasNext: false,
+          });
+        })
+      );
+    graphqlClientState.current = createClient({
+      url: 'https://example.test/graphql',
+      exchanges: [exchange],
+    });
+    const save = createRoot((rootDispose) => {
+      dispose = rootDispose;
+      return createGraphqlBulkSaveEntityPropertiesMutation();
+    });
+    await save.mutateAsync(
+      {
+        properties: [
+          {
+            entityId: 'task-1',
+            entityType: 'TASK',
+            property: buildDueDateDefaultProperty(),
+            apiValues: {
+              valueType: 'DATE',
+              value: new Date('2030-01-03T19:30:00Z'),
+              hasTime: true,
+            },
+          },
+        ],
+      },
+      { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } }
+    );
+    expect(parents).toEqual([trace]);
+    expect(save.isPending).toBe(false);
+  });
+
   it('installs every bulk layer before the first HTTP result, while retaining enqueue order', async () => {
     const onCommitted = vi.fn();
     const onAccepted = vi.fn();
@@ -1621,3 +1669,5 @@ it('sends a date with its time of day as dateWithTime and a whole day as date', 
     })
   ).toEqual({ date: '2026-11-26T05:00:00.000Z' });
 });
+
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';

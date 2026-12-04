@@ -7,7 +7,7 @@ import {
 import { fixedClock } from '../../../context/test/fakes.ts';
 import { logs } from '../config.ts';
 import { nextWakeReporter, wakesComputer } from '../next-wake.ts';
-import { tick } from '../schedules.ts';
+import { restartCheck, tick } from '../schedules.ts';
 
 /** Lets everything already resolved run. */
 const settle = async (): Promise<void> => {
@@ -120,6 +120,7 @@ test('reports go one at a time, in order, and one superseded before its turn is 
 
 test("the heartbeat's tick never wakes the computer; what acts does", () => {
   expect(wakesComputer(tick)).toBe(false);
+  expect(wakesComputer(restartCheck)).toBe(false);
   for (const name of ['remind-standup', 'job-resume-j1', 'watch-inbox'])
     expect(wakesComputer(name)).toBe(true);
 });
