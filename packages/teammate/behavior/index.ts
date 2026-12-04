@@ -248,7 +248,8 @@ export const assistant = (
     chat.decorations.chat,
     chat.decorations.receipts,
     heartbeat.decorations.heartbeat.lock,
-    bootRecord
+    bootRecord,
+    steerOn
   );
   // What the agent is doing, as a line in Macro: its wakes tell it through
   // the agent (`index.ts`), its scripts and areas through `context.status`.
