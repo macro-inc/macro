@@ -635,7 +635,7 @@ pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
 /// Run a write on its own task and wait for it. A request dropped while the
 /// write runs (a closed tab, a lost connection) then cannot cancel it before
 /// it commits, or between committing the change and handing it to the provider.
-async fn run_on_own_task<T: Send + 'static>(
+pub(crate) async fn run_on_own_task<T: Send + 'static>(
     work: impl Future<Output = T> + Send + 'static,
 ) -> async_graphql::Result<T> {
     match tokio::spawn(agent_correlation::context::capture(work.in_current_span())).await {

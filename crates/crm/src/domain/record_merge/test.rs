@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use super::plan::{
     FiledPerson, LinkedinPlan, MergedName, MergingContact, RecordValue, SameAddressGroup,
-    ValueVisibility, different_companies_block, group_block, group_keep, merged_record_names,
-    people_merges_match, plan_linkedin, plan_values, request_fingerprint, rewrite_sharing_rules,
-    same_address_block, same_address_groups,
+    ValueVisibility, different_companies_block, group_block, group_keep, kept_record_name,
+    merged_record_names, people_merges_match, plan_linkedin, plan_values, request_fingerprint,
+    rewrite_sharing_rules, same_address_block, same_address_groups,
 };
 use super::*;
 use crate::domain::email_rules::{
@@ -554,6 +554,64 @@ fn merged_records_with_one_name_are_told_apart_by_their_own_detail() {
 }
 
 #[test]
+fn the_kept_record_is_told_apart_from_namesakes_merged_into_it() {
+    let person = |n: u128, name: &'static str, details: &[&'static str]| MergedName {
+        id: id(n),
+        name,
+        details: details.to_vec(),
+    };
+    let kept = person(1, "Robin Okafor", &["robin@a.example.com", "Harbor B"]);
+    assert_eq!(
+        kept_record_name(
+            &kept,
+            &[
+                person(2, "robin okafor ", &["robin@a.example.com", "Harbor C"]),
+                person(3, "Pat Lind", &["pat@a.example.com"]),
+            ],
+        ),
+        "Robin Okafor (Harbor B)",
+        "its first detail that no namesake shares"
+    );
+    assert_eq!(
+        kept_record_name(&kept, &[person(3, "Pat Lind", &["pat@a.example.com"])]),
+        "Robin Okafor",
+        "a name of its own stays bare"
+    );
+    assert_eq!(
+        kept_record_name(
+            &kept,
+            &[person(
+                2,
+                "Robin Okafor",
+                &["robin@a.example.com", "Harbor B"]
+            )],
+        ),
+        "Robin Okafor",
+        "nothing of its own to tell it apart"
+    );
+}
+
+#[test]
+fn a_record_needing_no_label_is_sent_without_one() {
+    let record = |label: Option<&str>| {
+        serde_json::to_value(MergedRecord {
+            id: id(1),
+            name: "Robin Okafor".to_string(),
+            label: label.map(str::to_string),
+        })
+        .unwrap()
+    };
+    assert!(
+        record(None).get("label").is_none(),
+        "the preview, and its revision, stay as before for records without namesakes"
+    );
+    assert_eq!(
+        record(Some("Robin Okafor (robin@a.example.com)"))["label"],
+        "Robin Okafor (robin@a.example.com)"
+    );
+}
+
+#[test]
 fn a_commit_must_name_each_group_once() {
     let groups = same_address_groups(&[
         filed(10, 1, &["pat@a.example.com"]),
@@ -915,10 +973,12 @@ mod service {
             survivor: MergedRecord {
                 id: Uuid::from_u128(1),
                 name: "Kept".into(),
+                label: None,
             },
             sources: vec![MergedRecord {
                 id: Uuid::from_u128(2),
                 name: "Merged".into(),
+                label: None,
             }],
             identifiers: vec!["kept.example.com".into()],
             moves: MergeMoves {

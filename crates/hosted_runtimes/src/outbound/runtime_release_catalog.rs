@@ -1,12 +1,14 @@
 //! [`RuntimeReleaseCatalog`] over the release records in the Nix cache
-//! bucket, read with the AWS SDK.
+//! bucket, read with the AWS SDK, and [`BundleUrls`] presigning downloads of
+//! the bundles beside them.
 
 use aws_sdk_s3::Client;
 use aws_sdk_s3::config::Region;
+use aws_sdk_s3::presigning::PresigningConfig;
 use semver::Version;
 use tracing::field::Empty;
 
-use crate::domain::ports::RuntimeReleaseCatalog;
+use crate::domain::ports::{BundleUrls, RuntimeReleaseCatalog};
 use crate::domain::runtime_release::{
     MAX_RECORD_BYTES, RELEASES_PREFIX, RuntimeCatalogError, RuntimeRelease, RuntimeReleaseError,
     read_release, release_key, released_versions,
@@ -41,6 +43,25 @@ impl S3RuntimeReleaseCatalog {
             client,
             bucket: bucket.into(),
         }
+    }
+}
+
+impl S3RuntimeReleaseCatalog {
+    /// Whether `key` exists, by a listing of it.
+    async fn listed(&self, key: &str) -> Result<bool, RuntimeCatalogError> {
+        let page = self
+            .client
+            .list_objects_v2()
+            .bucket(&self.bucket)
+            .prefix(key)
+            .max_keys(1)
+            .send()
+            .await
+            .map_err(unavailable)?;
+        Ok(page
+            .contents()
+            .iter()
+            .any(|object| object.key() == Some(key)))
     }
 }
 
@@ -97,6 +118,16 @@ impl RuntimeReleaseCatalog for S3RuntimeReleaseCatalog {
                 span.record("found", false);
                 return Ok(None);
             }
+            // Listing is granted on the runtime's prefix only, so S3 says
+            // 403 for a missing key: missing if a listing of it is empty.
+            Err(error)
+                if error.as_service_error().and_then(|e| e.meta().code())
+                    == Some("AccessDenied")
+                    && !self.listed(&release_key(version)).await? =>
+            {
+                span.record("found", false);
+                return Ok(None);
+            }
             Err(error) => return Err(unavailable(error)),
         };
         span.record("found", true);
@@ -125,6 +156,32 @@ impl RuntimeReleaseCatalog for S3RuntimeReleaseCatalog {
         }
         span.record("bytes", bytes.len());
         read_release(version, &bytes).map(Some)
+    }
+}
+
+impl BundleUrls for S3RuntimeReleaseCatalog {
+    /// Presigned locally: no request reaches S3 until the guest downloads.
+    #[tracing::instrument(
+        name = "teammate_runtime.bundle_url",
+        skip_all,
+        fields(version = %release.version()),
+        err
+    )]
+    async fn bundle_url(
+        &self,
+        release: &RuntimeRelease,
+        lifetime: std::time::Duration,
+    ) -> Result<String, RuntimeCatalogError> {
+        let config = PresigningConfig::expires_in(lifetime).map_err(unavailable)?;
+        let request = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(release.bundle_key())
+            .presigned(config)
+            .await
+            .map_err(unavailable)?;
+        Ok(request.uri().to_owned())
     }
 }
 

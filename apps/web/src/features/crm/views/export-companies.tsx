@@ -1,14 +1,15 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type CrmCompanyEntity, getCompanyOwnerId } from '@entity';
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { CrmCompanyEntity } from '@entity';
 import { Button, Dialog, Panel } from '@ui';
 import { For, Show } from 'solid-js';
-import { COMPANY_EXPORT_COLUMNS } from '../components/export-columns';
 import { useCrmContext } from '../context/crm-context';
-import { createCrmCsv, PEOPLE_EXPORT_COLUMNS } from '../core/export';
+import {
+  COMPANY_EXPORT_COLUMNS,
+  createCrmCsv,
+  PEOPLE_EXPORT_COLUMNS,
+} from '../core/export';
 import type { CrmPerson } from '../core/people';
 import { createCrmExport } from '../primitives/export-companies';
-import { useDealStages } from './use-crm';
 
 export function CrmExport(props: {
   kind: 'companies' | 'people';
@@ -21,7 +22,6 @@ export function CrmExport(props: {
   ) => Promise<{ companies?: CrmCompanyEntity[]; people?: CrmPerson[] }>;
 }) {
   const { userEmail: idToEmail, downloadCsv } = useCrmContext();
-  const stages = useDealStages();
   const definitions = useCrmContext().createExportDefinitions(
     () => props.kind === 'companies'
   );
@@ -47,11 +47,7 @@ export function CrmExport(props: {
     baseColumns:
       props.kind === 'people' ? PEOPLE_EXPORT_COLUMNS : COMPANY_EXPORT_COLUMNS,
     definitions,
-    stages,
     userEmail: idToEmail,
-    ownerId: getCompanyOwnerId,
-    stageId: SYSTEM_PROPERTY_IDS.STAGE,
-    ownerPropertyId: SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
   });
   async function download() {
     const data = rows();

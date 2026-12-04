@@ -54,15 +54,15 @@ export function MobileCalendarBookingLinksSection() {
   };
   return (
     <section
-      aria-label={t('calendar.bookingLinks')}
+      aria-label={t('calendar.menuBookingLinks')}
       class="flex flex-col gap-2"
     >
       <div class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted">
-        <span>{t('calendar.bookingLinks')}</span>
+        <span>{t('calendar.menuBookingLinks')}</span>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t('calendar.newBookingLink')}
+          aria-label={t('calendar.menuNewBookingLink')}
           onClick={createBookingLink}
         >
           <PlusIcon class="size-5" />
@@ -72,7 +72,7 @@ export function MobileCalendarBookingLinksSection() {
         <Match when={source.isPending}>
           <ListSkeleton.Root
             class="px-3"
-            label={t('calendar.loadingBookingLinks')}
+            label={t('calendar.menuLoadingBookingLinks')}
           >
             <ListSkeleton.Row>
               <ListSkeleton.Bar class="h-4 w-32" />
@@ -89,7 +89,7 @@ export function MobileCalendarBookingLinksSection() {
               fireAndForget(source.refetch(), 'calendar-booking-links')
             }
           >
-            {t('calendar.retryBookingLinks')}
+            {t('calendar.menuRetryBookingLinks')}
           </Button>
         </Match>
         <Match when={awaitingCalendar()}>
@@ -100,7 +100,7 @@ export function MobileCalendarBookingLinksSection() {
             }}
           >
             <span class="min-w-0 flex-1 truncate">
-              {t('calendar.connectCalendar')}
+              {t('calendar.menuConnectCalendar')}
             </span>
             <PlusIcon class="size-5" />
           </ViewSidebar.Item>
@@ -111,7 +111,7 @@ export function MobileCalendarBookingLinksSection() {
               <LinkIcon class="size-3.5" />
             </ViewSidebar.Icon>
             <span class="min-w-0 flex-1 truncate">
-              {t('calendar.noBookingLinks')}
+              {t('calendar.menuNoBookingLinks')}
             </span>
             <span class="text-xs">{t('create.create')}</span>
           </ViewSidebar.Item>

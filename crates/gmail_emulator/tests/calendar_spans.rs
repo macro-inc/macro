@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use calendar_events::domain::models::{
-    CalendarEventDraft, CalendarProvider, EventTime, GoogleSyncPlan, GoogleWatchConfig,
-    OccurrenceRange, ProviderCalendarTarget,
+    CalendarEventDraft, CalendarEventPatch, CalendarProvider, EventTime, GoogleSyncPlan,
+    GoogleWatchConfig, OccurrenceRange, ProviderCalendarTarget,
 };
 use calendar_events::domain::ports::{
     CalendarMutationProvider, GoogleCalendarProvider, GoogleEventSyncContext,
@@ -190,5 +190,107 @@ async fn google_calendar_spans_name_a_primary_calendar_by_macros_id() {
     assert!(
         !output.contains(ADA) && !output.contains(&encoded),
         "{output}"
+    );
+}
+
+/// The values `field` held when `span` itself closed, leaving out the close
+/// of any span inside it, whose line repeats its parents' fields.
+fn closed_span_field(output: &str, span: &str, field: &str) -> Vec<String> {
+    let opening = format!("{span}{{");
+    let key = format!("{field}=\"");
+    output
+        .lines()
+        .filter_map(|line| {
+            let (context, event) = line.split_once(": calendar_events")?;
+            if !(event.ends_with(": close") || event.contains(": close ")) {
+                return None;
+            }
+            let own = context
+                .rsplit("}:")
+                .next()?
+                .trim_start_matches(|c: char| c.is_ascii_uppercase() || c == ' ');
+            let value = own.strip_prefix(&opening)?.split(&key).nth(1)?;
+            value.split('"').next().map(str::to_string)
+        })
+        .collect()
+}
+
+fn timed(starts_at: &str, ends_at: &str) -> EventTime {
+    EventTime::Timed {
+        starts_at: instant(starts_at),
+        ends_at: instant(ends_at),
+        time_zone: None,
+    }
+}
+
+/// A write to one occurrence records how the adapter found it at Google: near
+/// its original start, moved away from it, or nowhere.
+#[tokio::test]
+async fn an_occurrence_write_records_how_its_occurrence_was_found() {
+    // Seeded rather than created through the adapter: a call outside a
+    // captured subscriber would hide the adapter's spans from the other test.
+    let series_id = "series01".to_string();
+    let emulator = GmailEmulator::start(Seed {
+        mailboxes: vec![SeedMailbox {
+            calendars: vec![SeedCalendar {
+                events: vec![NewEvent::from_json(json!({
+                    "id": series_id,
+                    "summary": "Planning",
+                    "start": { "dateTime": "2026-11-06T18:00:00Z" },
+                    "end": { "dateTime": "2026-11-06T19:00:00Z" },
+                    "recurrence": ["RRULE:FREQ=WEEKLY;COUNT=4"],
+                }))],
+                ..SeedCalendar::default()
+            }],
+            ..SeedMailbox::new(ADA)
+        }],
+        ..Seed::default()
+    })
+    .await
+    .unwrap();
+    let client =
+        GoogleCalendarClient::new_with_url(reqwest::Client::new(), emulator.calendar_url());
+    let token = emulator.access_token(ADA).unwrap();
+    let target = primary_calendar();
+    let lookups = |patch: CalendarEventPatch, recurrence_id: &'static str| {
+        let captured = Captured::default();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_span_events(FmtSpan::CLOSE)
+            .with_env_filter("calendar_events=trace")
+            .with_writer(captured.clone())
+            .finish();
+        let (client, token, target, series_id) = (&client, &token, &target, &series_id);
+        async move {
+            client
+                .update_event_instance(token, target, series_id, recurrence_id, &patch)
+                .with_subscriber(subscriber)
+                .await
+                .unwrap();
+            let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+            closed_span_field(&output, "update_event_instance", "instance_lookup")
+        }
+    };
+    let monday = CalendarEventPatch {
+        time: Some(timed("2026-11-16T14:00:00Z", "2026-11-16T16:00:00Z")),
+        ..CalendarEventPatch::default()
+    };
+    let renamed = CalendarEventPatch {
+        title: Some("Planning (Monday)".to_string()),
+        ..CalendarEventPatch::default()
+    };
+
+    assert_eq!(
+        lookups(monday, "2026-11-13T18:00:00+00:00").await,
+        vec!["near"]
+    );
+    assert_eq!(
+        lookups(renamed.clone(), "2026-11-13T18:00:00+00:00").await,
+        vec!["moved"]
+    );
+    assert_eq!(
+        lookups(renamed, "2026-11-14T18:00:00+00:00").await,
+        vec!["none"]
     );
 }

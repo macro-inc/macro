@@ -84,6 +84,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     capabilities: Router,
     voices: Router,
     browser_network: Router,
+    runtime_operations: Router,
     mode_choice: Router,
     conversations: Router,
     pull_requests: Router,
@@ -149,6 +150,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             capabilities: Router::new(),
             voices: Router::new(),
             browser_network: Router::new(),
+            runtime_operations: Router::new(),
             mode_choice: Router::new(),
             conversations: Router::new(),
             pull_requests: Router::new(),
@@ -217,6 +219,13 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the agent browser proxy pool's `/team_agents` routes.
     pub fn with_browser_network(mut self, router: Router) -> Self {
         self.browser_network = router;
+        self
+    }
+
+    /// Attach the operator's teammate runtime routes
+    /// (`/internal/release-channels*`, `/internal/runtime-updates*`).
+    pub fn with_runtime_operations(mut self, router: Router) -> Self {
+        self.runtime_operations = router;
         self
     }
 
@@ -482,6 +491,7 @@ where
         .merge(states.capabilities)
         .merge(states.voices)
         .merge(states.browser_network)
+        .merge(states.runtime_operations)
         .merge(states.mode_choice)
         .merge(states.conversations)
         .merge(states.teammates)

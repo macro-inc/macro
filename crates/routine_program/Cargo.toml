@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 bots = { path = "../bots", default-features = false }
+model-entity = { workspace = true }
 nom = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

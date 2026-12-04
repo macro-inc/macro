@@ -329,6 +329,7 @@ where
                 user_id,
                 u16::from(limit) + 1,
                 page.after,
+                page.from,
             )
             .await
             .map_err(repository)?;

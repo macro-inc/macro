@@ -143,6 +143,7 @@ const _ValidBlockCombinations: BlockCombinationRules = {
   task: allBlockNames,
   snippet: allBlockNames,
   skill: allBlockNames,
+  slides: allBlockNames,
   routine: allBlockNames,
   csv: allBlockNames,
   pr: allBlockNames,
@@ -180,6 +181,7 @@ export const ValidNestingCombinations: BlockCombinationRules = {
   task: new Set([]),
   snippet: new Set([]),
   skill: new Set([]),
+  slides: new Set([]),
   routine: new Set([]),
   csv: new Set([]),
   pr: new Set([]),
@@ -206,6 +208,9 @@ export const LoadErrors = {
   ]),
   FAILED: err<never, ResultError<'FAILED'>[]>([
     { code: 'FAILED', message: 'The document can’t be previewed' },
+  ]),
+  UNREADABLE: err<never, ResultError<'UNREADABLE'>[]>([
+    { code: 'UNREADABLE', message: 'The file couldn’t be displayed' },
   ]),
 } as const;
 

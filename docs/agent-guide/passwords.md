@@ -82,7 +82,10 @@ not answer (offline, or a gateway returning 502 or 504) the banner, the username
 row and a notice above the list read "Can't reach Macro. Check your connection.";
 when the service answers 503 they read "Passwords is temporarily unavailable.
 Try again in a minute." Either notice's Retry reloads the list and the selected
-username. Missing provider username slots read as
+username. The list follows changes other people make (new, renamed, moved,
+shared or deleted items and folders) without a reload; a star, move, share,
+delete or folder change made offline shows at once and waits in the app's
+queue. Saves and values always need a connection. Missing provider username slots read as
 empty without requiring a re-import. Any signed-in team member with
 access can reveal and copy the password, notes and verification code; there is
 no separate re-sign-in step. Revealed values and codes clear on Lock

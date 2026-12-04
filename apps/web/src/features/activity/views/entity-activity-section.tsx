@@ -10,7 +10,14 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
-import { ActivityTimelineRow } from '../components/activity-timeline-row';
+import {
+  ActivityRowDetail,
+  ActivityTimelineRow,
+} from '../components/activity-timeline-row';
+import {
+  PropertyChangeValues,
+  severalOptionsChange,
+} from '../components/property-change';
 import { useActivityContext } from '../context/activity-context';
 import {
   collapseRuns,
@@ -95,7 +102,7 @@ export function EntityActivitySection(props: EntityActivitySectionProps) {
  * fetched entry pinned last so the line that started the history stays in
  * view. The rail runs from the first glyph to the last, through the toggle.
  */
-function ReadyActivityList(props: { events: ActivityEvent[] }) {
+export function ReadyActivityList(props: { events: ActivityEvent[] }) {
   const [expanded, setExpanded] = createSignal(false);
   const entries = createMemo(() => collapseRuns(props.events));
   const fold = createMemo(() => foldPanel(entries(), PANEL_HEAD_LIMIT));
@@ -143,18 +150,29 @@ function PanelRow(props: { entry: FeedEntry; rail: RailEnds }) {
       ? action
       : undefined;
   };
+  // Several options don't fit the panel's line, so they go under it.
+  const severalOptions = () =>
+    severalOptionsChange(entryAction(props.entry), definition());
   return (
     <>
       <ActivityTimelineRow
         entry={props.entry}
         actorName={name()}
         propertyDefinition={definition()}
+        propertyValuesBelow={severalOptions() !== undefined}
         rail={props.rail}
         compact
       />
       <Show when={merge()}>
         {(current) => (
           <MergeDropped merge={current()} railBelow={props.rail.below} />
+        )}
+      </Show>
+      <Show when={severalOptions()}>
+        {(change) => (
+          <ActivityRowDetail railBelow={props.rail.below} compact>
+            <PropertyChangeValues action={change()} definition={definition()} />
+          </ActivityRowDetail>
         )}
       </Show>
     </>
@@ -172,14 +190,8 @@ function MergeDropped(props: { merge: RecordMerge; railBelow: boolean }) {
     props.merge.merged.find((merged) => merged.id === record)?.name ??
     'a merged company';
   return (
-    <div class="flex items-stretch gap-1.5 text-xs" data-activity-merge-dropped>
-      <span class="flex w-3.5 shrink-0 justify-center">
-        <span
-          aria-hidden
-          class={cn('w-px bg-edge-muted', !props.railBelow && 'invisible')}
-        />
-      </span>
-      <ul class="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1.5 text-ink-muted">
+    <ActivityRowDetail railBelow={props.railBelow} compact>
+      <ul class="flex flex-col gap-1" data-activity-merge-dropped>
         <For each={props.merge.dropped}>
           {(dropped) => (
             <DroppedValue
@@ -190,7 +202,7 @@ function MergeDropped(props: { merge: RecordMerge; railBelow: boolean }) {
           )}
         </For>
       </ul>
-    </div>
+    </ActivityRowDetail>
   );
 }
 
@@ -203,7 +215,7 @@ function DroppedValue(props: {
   const definition = context.propertyDefinition(() => props.property);
   const label = () => propertyValueLabel(props.value, definition());
   return (
-    <li class="min-w-0 truncate">
+    <li class="min-w-0 wrap-anywhere">
       <span class="text-ink">{definition()?.displayName ?? 'A property'}</span>
       {': '}
       <Show when={label()} fallback="a value">

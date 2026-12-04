@@ -2571,6 +2571,12 @@ export const listTeamOutOfOfficeResponse = zod
           ownerId: zod
             .string()
             .describe('Macro user id of the teammate who is out.'),
+          recurrenceLines: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              'RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence.'
+            ),
           time: zod
             .union([
               zod
@@ -12281,6 +12287,12 @@ export const previewCrmMergeResponse = zod
                                 zod
                                   .object({
                                     id: zod.uuid().describe('Record id.'),
+                                    label: zod
+                                      .string()
+                                      .nullish()
+                                      .describe(
+                                        'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                      ),
                                     name: zod
                                       .string()
                                       .describe(
@@ -12293,6 +12305,12 @@ export const previewCrmMergeResponse = zod
                             survivor: zod
                               .object({
                                 id: zod.uuid().describe('Record id.'),
+                                label: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                  ),
                                 name: zod
                                   .string()
                                   .describe(
@@ -12384,6 +12402,12 @@ export const previewCrmMergeResponse = zod
         zod
           .object({
             id: zod.uuid().describe('Record id.'),
+            label: zod
+              .string()
+              .nullish()
+              .describe(
+                'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+              ),
             name: zod.string().describe('Display name, as listings show it.'),
           })
           .describe('A record as the review names it.')
@@ -12392,6 +12416,12 @@ export const previewCrmMergeResponse = zod
     survivor: zod
       .object({
         id: zod.uuid().describe('Record id.'),
+        label: zod
+          .string()
+          .nullish()
+          .describe(
+            'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+          ),
         name: zod.string().describe('Display name, as listings show it.'),
       })
       .describe('A record as the review names it.'),
@@ -20274,7 +20304,32 @@ export const listCrmSharedMailboxesResponse = zod.array(
 );
 
 /**
- * @summary Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).
+ * @summary The stages the team's new pipelines start with, Macro's when it has none
+of its own.
+ */
+export const getCrmTeamStagesResponse = zod
+  .object({
+    customized: zod
+      .boolean()
+      .describe("Whether the team chose its own; otherwise these are Macro's."),
+    stages: zod
+      .array(
+        zod
+          .object({
+            id: zod
+              .uuid()
+              .describe('Stable id, kept through renames and moves.'),
+            label: zod.string().describe('Label.'),
+          })
+          .describe("One of the team's default stages.")
+      )
+      .describe('Stages in pipeline order.'),
+  })
+  .describe("The stages the team's new pipelines start with.");
+
+/**
+ * @summary Replace the stages the team's new pipelines start with; existing pipelines
+and companies keep theirs. Requires `edit_stages_role` (403 otherwise).
  */
 export const putCrmTeamStagesBody = zod
   .object({
@@ -20296,29 +20351,27 @@ export const putCrmTeamStagesBody = zod
       )
       .describe('Stages first to last.'),
   })
-  .describe(
-    'Request body for `PUT \/crm\/stages`: the whole stage set in order.'
-  );
+  .describe('Request body for `PUT \/crm\/stages`: the whole list in order.');
 
 export const putCrmTeamStagesResponse = zod
   .object({
-    definition_id: zod.uuid().describe('Team-scoped stage definition id.'),
+    customized: zod
+      .boolean()
+      .describe("Whether the team chose its own; otherwise these are Macro's."),
     stages: zod
       .array(
         zod
           .object({
             id: zod
               .uuid()
-              .describe(
-                'Property option id companies carry as their stage value.'
-              ),
+              .describe('Stable id, kept through renames and moves.'),
             label: zod.string().describe('Label.'),
           })
-          .describe("One stage of the team's custom pipeline.")
+          .describe("One of the team's default stages.")
       )
       .describe('Stages in pipeline order.'),
   })
-  .describe("The team's custom stage set.");
+  .describe("The stages the team's new pipelines start with.");
 
 /**
  * @summary The CRM Trash, newest first: every removal for an admin or owner, a
@@ -86655,6 +86708,132 @@ export const entityMessageTypingBody = zod
   .describe('Transient typing update.');
 
 /**
+ * @summary Ask the people in a channel for a credential; they answer with a vault item.
+ */
+export const passwordsAgentRequestCredentialParams = zod.object({
+  team: zod.uuid(),
+});
+
+export const passwordsAgentRequestCredentialHeader = zod.object({
+  'X-Macro-Agent-Session-Id': zod.string().describe('Wake UUIDv7'),
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAgentRequestCredentialBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .nullish()
+      .describe(
+        "People to ask, each in the channel; default the agent's responsible\nhuman. The announcement mentions them; it does not limit who may\nanswer: any participant who may manage an item can."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe(
+        'Site the credential is for, when known; at most 253 characters.'
+      ),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe('Why, shown quoted to people; 1 to 500 characters.'),
+  })
+  .describe('Agent request body.');
+
+export const passwordsAgentRequestCredentialResponse = zod
+  .object({
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    item: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            itemId: zod
+              .uuid()
+              .describe('Vault item identity, UUIDv7 for new items.'),
+            kind: zod
+              .enum([
+                'login',
+                'card',
+                'note',
+                'identity',
+                'api',
+                'verification_code',
+              ])
+              .describe(
+                'Product template. Values use the same protected representation for every template.'
+              ),
+            teamId: zod.uuid().describe('Team isolation boundary.'),
+            version: zod.number().describe('Committed version.'),
+          })
+          .describe('The item an answer names, as the agent sees it.'),
+      ])
+      .optional(),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe("A credential request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own credential request.
+ */
+export const passwordsAgentCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsAgentCredentialRequestHeader = zod.object({
+  'X-Macro-Agent-Session-Id': zod.string().describe('Wake UUIDv7'),
+});
+
+export const passwordsAgentCredentialRequestResponse = zod
+  .object({
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    item: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            itemId: zod
+              .uuid()
+              .describe('Vault item identity, UUIDv7 for new items.'),
+            kind: zod
+              .enum([
+                'login',
+                'card',
+                'note',
+                'identity',
+                'api',
+                'verification_code',
+              ])
+              .describe(
+                'Product template. Values use the same protected representation for every template.'
+              ),
+            teamId: zod.uuid().describe('Team isolation boundary.'),
+            version: zod.number().describe('Committed version.'),
+          })
+          .describe('The item an answer names, as the agent sees it.'),
+      ])
+      .optional(),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe("A credential request's state, as its agent sees it.");
+
+/**
  * @summary Search the agent's catalog: metadata and current access only.
  */
 export const passwordsAgentSearchParams = zod.object({
@@ -87844,6 +88023,164 @@ export const passwordsAgentAccessRequestsResponse = zod
       .describe('Pending requests on items the caller may manage.'),
   })
   .describe('A page of requests for human review.');
+
+/**
+ * @summary An agent's credential request, as a team member sees it on its card.
+ */
+export const passwordsCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
+
+/**
+ * @summary Answer an agent's credential request with a vault item.
+ */
+export const passwordsAnswerCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsAnswerCredentialRequestHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAnswerCredentialRequestBody = zod
+  .object({
+    itemId: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+  })
+  .describe("A person's answer.");
+
+export const passwordsAnswerCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
+
+/**
+ * @summary Decline an agent's credential request.
+ */
+export const passwordsDeclineCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsDeclineCredentialRequestHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsDeclineCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
 
 /**
  * @summary List the authenticated team’s folders.
@@ -102561,6 +102898,24 @@ export const startTimerBody = zod
       .describe(
         "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
       ),
+    restoreSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     startedAt: zod.iso
       .datetime({})
       .nullish()
@@ -102641,12 +102996,24 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
-    stoppedReplacedSessionId: zod
-      .uuid()
-      .nullish()
-      .describe(
-        'The planned session that saved entry replaced, when the previous timer\nwas started from one.'
-      ),
+    stoppedReplacedSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     timer: zod
       .object({
         id: zod

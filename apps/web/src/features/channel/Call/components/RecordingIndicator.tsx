@@ -5,7 +5,7 @@ import type { CallRecordingStatus } from '../primitives/create-call-recording';
 import { type RecordedStatus, RecordingStatusLabel } from './RecordingStatus';
 
 /** How long "Recording resumed" shows before it reads "Recording" again. */
-const RECORDING_RESUMED_MS = 4000;
+export const RECORDING_RESUMED_MS = 4000;
 
 /**
  * Says whether a recorded call is being recorded, for as long as the call
@@ -66,7 +66,13 @@ export function RecordingIndicator(props: {
   return (
     <Show when={recorded()}>
       {(status) => (
-        <div class={cn('flex items-center', props.class)}>
+        // An opaque backing the chip's own size: the owner's button face is
+        // see-through in dark mode, and a tile's border or speaking ring
+        // must never show through it.
+        <div
+          data-call-recording-backing
+          class={cn('flex items-center rounded-full bg-panel', props.class)}
+        >
           <Show
             when={owner()}
             fallback={

@@ -5467,7 +5467,8 @@ export const extract = async (
 };
 
 /**
- * @summary The voices an agent teammate can speak with on calls. Team admins only.
+ * @summary The voices an agent teammate can speak with on calls. Team admins, and
+agent teammates choosing their own; anyone else is refused (403).
  */
 export type getAgentVoicesResponse200 = {
   data: Voice[];
@@ -5527,8 +5528,9 @@ export const getAgentVoices = async (
 };
 
 /**
- * @summary A catalog voice saying a fixed line, as WAV. Team admins only; the first
-play of each voice is billed to the admin's team.
+ * @summary A catalog voice saying a fixed line, as WAV. Team admins, and agent
+teammates choosing their own; the first play of each voice is billed to
+the caller's team.
  */
 export type getAgentVoiceSampleResponse200 = {
   data: number[];
