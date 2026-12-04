@@ -230,7 +230,7 @@ test("keeps a restored draft's fields when its selected text is formatted", asyn
   await expect(query).toHaveText('type:channel budget from:');
 });
 
-/** The format bar, portaled outside the modal dialog and its accessibility tree. */
+/** The format bar's Bold button. */
 function formatBar(page: Page) {
   return page.locator('button[aria-label="Bold"]');
 }
@@ -348,6 +348,46 @@ test('closes the format bar on the first Escape and Command K on the next', asyn
   await expect(
     again.getByRole('textbox', { name: 'Your input', exact: true })
   ).toHaveText(text);
+});
+
+test('formats the composer from the format bar and its menus with the mouse', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  const text = 'search messages from julia about budget';
+  await search.fill(text);
+  await expect(
+    dialog.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com budget');
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(input).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await formatBar(page).click();
+  await expect(input.locator('strong, b')).toHaveText(text);
+
+  const bar = page.locator('[role="toolbar"]');
+  await bar.locator('button[aria-haspopup]').first().click();
+  await page.locator('button[aria-label="Strikethrough"]').click();
+  // The open menu hides the dialog, and the bar in it, from the
+  // accessibility tree.
+  const composerText = page.locator(
+    '[role="dialog"] [aria-label="Your input"] [data-lexical-text]'
+  );
+  await expect(composerText).toHaveCSS('text-decoration-line', 'line-through');
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('button[aria-label="Strikethrough"]')).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+
+  await bar.locator('button', { hasText: 'Body' }).click();
+  await page.getByRole('menuitemradio', { name: 'Quote' }).click();
+  await expect(input.locator('blockquote')).toHaveText(text);
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
 });
 
 test('keeps the extracted Search for while formatting leaves the words as they were', async ({
