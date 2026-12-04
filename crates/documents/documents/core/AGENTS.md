@@ -11,13 +11,12 @@ workflows and their ports.
   the same nominal receipts, billing admission errors and event types.
 - `DocumentUrlSigningMode` supplies the per-call signing decision; the host
   wires its adapter through `CloudFrontConfig`. Existing clocks stay here.
-- `ai_tools` implies the existing `axum` compatibility feature for token
-  encoding and schema derives; this core feature has no HTTP framework
-  dependency. Keep its payload pure when changing feature wiring.
+- Enable `schema` for OpenAPI models used by HTTP adapters. `ai_tools`
+  enables it for tool payloads.
 - Service tests use their owning port mocks, never real HTTP clients.
 
 ## Checks
 
 - `cargo test -p documents_core --all-features`
-- Check minimal model, `ports`, `service`, `schema` and AI feature sets
-  individually when changing dependency/feature ownership.
+- Check with defaults disabled and with `service`, `schema`, and `ai_tools`
+  enabled individually when changing feature wiring.
