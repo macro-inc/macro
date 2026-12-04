@@ -106,6 +106,14 @@ const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
 // The app's own sidebar instead of the stand-in navigation.
 const realSidebar = params.has('sidebar');
+// Thirty more root folders, documents, shared documents, trashed files and
+// favorites, so My Drive, Recent, Shared with me, Starred, Trash and the
+// sidebar outgrow a phone screen.
+const manyItems = params.has('many');
+const MANY_COUNT = 30;
+const manyIndexes = () =>
+  manyItems ? Array.from({ length: MANY_COUNT }, (_, index) => index + 1) : [];
+const padded = (n: number) => String(n).padStart(2, '0');
 declare global {
   interface Window {
     /**
@@ -169,7 +177,7 @@ const NOW = new Date();
 const minsAgo = (m: number) =>
   new Date(NOW.getTime() - m * 60_000).toISOString();
 
-const INITIAL_FOLDERS: DriveFolderMetadata[] = [
+const SEEDED_FOLDERS: DriveFolderMetadata[] = [
   {
     id: 'folder-product',
     name: 'Product',
@@ -234,6 +242,18 @@ const INITIAL_FOLDERS: DriveFolderMetadata[] = [
     createdAt: minsAgo(120),
     updatedAt: minsAgo(25),
   },
+];
+
+const INITIAL_FOLDERS: DriveFolderMetadata[] = [
+  ...SEEDED_FOLDERS,
+  ...manyIndexes().map((i) => ({
+    id: `folder-many-${i}`,
+    name: `Client Folder ${padded(i)}`,
+    parentId: null,
+    userId: ALICE_ID,
+    createdAt: minsAgo(700 + i),
+    updatedAt: minsAgo(300 + i),
+  })),
 ];
 
 const LONG_FILENAME =
@@ -378,6 +398,29 @@ function makeInitialDocs(): EntityData[] {
     });
   }
 
+  for (const i of manyIndexes()) {
+    docs.push(
+      {
+        type: 'document',
+        id: `doc-many-${i}`,
+        name: `Planning Notes #${padded(i)}`,
+        fileType: 'md',
+        ownerId: ALICE_ID,
+        updatedAt: minsAgo(100 + i),
+        createdAt: minsAgo(800 + i),
+      },
+      {
+        type: 'document',
+        id: `doc-shared-many-${i}`,
+        name: `Partner Brief #${padded(i)}`,
+        fileType: 'md',
+        ownerId: BOB_ID,
+        updatedAt: minsAgo(200 + i),
+        createdAt: minsAgo(900 + i),
+      }
+    );
+  }
+
   return docs;
 }
 
@@ -426,6 +469,18 @@ function DriveRedesignFixture() {
       ownerId: ALICE_ID,
       parentFolderId: 'folder-product',
     },
+    ...manyIndexes().map(
+      (i): DriveTrashItem => ({
+        id: `trash-many-${i}`,
+        itemType: 'document',
+        name: `Old Draft #${padded(i)}.md`,
+        fileType: 'md',
+        deletedAt: minsAgo(20 + i),
+        updatedAt: minsAgo(40 + i),
+        ownerId: ALICE_ID,
+        parentFolderId: null,
+      })
+    ),
   ]);
   const [favorites, setFavorites] = createSignal<Favorite[]>([
     {
@@ -435,6 +490,15 @@ function DriveRedesignFixture() {
       sortOrder: 0,
       createdAt: minsAgo(10),
     },
+    ...manyIndexes().map(
+      (i): Favorite => ({
+        entityId: `doc-archive-${i}`,
+        entityType: 'document',
+        fileType: 'md',
+        sortOrder: i,
+        createdAt: minsAgo(10 + i),
+      })
+    ),
   ]);
   const [openedLog, setOpenedLog] = createSignal<string[]>([]);
 
@@ -531,7 +595,8 @@ function DriveRedesignFixture() {
         ? docs()
         : docs().filter((doc) => 'ownerId' in doc && doc.ownerId === ALICE_ID);
     }
-    if (location.tab === 'recent') return docs().slice(0, 8);
+    if (location.tab === 'recent')
+      return docs().slice(0, manyItems ? 8 + MANY_COUNT : 8);
     return [];
   };
 
