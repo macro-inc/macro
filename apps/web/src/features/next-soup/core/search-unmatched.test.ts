@@ -86,7 +86,7 @@ describe('unmatchedSearchOperator', () => {
   it('asks about the names the search resolves, each once', () => {
     expect(
       searchPersonNames('budget assignee:ana author:Ana from:bo', LOOKUP)
-    ).toEqual(['ana']);
+    ).toEqual(['ana', 'bo']);
     expect(searchPersonNames('type:task assignee:bo author:m', LOOKUP)).toEqual(
       ['bo']
     );

@@ -21,6 +21,9 @@ export default {
   waitsLeftOut: 'Words after a minus are left out. Add a word to search for.',
   waitsSender: 'A search by sender needs a word to search for.',
   waitsUnfinished: 'Finish the filter, or add a word to search for.',
+  // Two operators as typed, such as from:me and assignee:me, that apply to
+  // no kind of item in common.
+  operatorsApart: '“{{first}}” and “{{second}}” find different kinds of items.',
   noTagNamed: 'No tag named “{{name}}”.',
   noChannelNamed: 'No channel named “{{name}}”.',
   // `in:` without `#` names a channel or a mail label, and named neither.
