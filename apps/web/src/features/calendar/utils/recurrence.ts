@@ -525,28 +525,38 @@ function parseUntilDate(value: string) {
 export interface RecurrenceDescriptionOptions {
   /**
    * Where the series starts, in the zone its rule is expressed in. A weekly
-   * rule without BYDAY repeats on this weekday (RFC 5545), so the
-   * description names it, as the composer's weekly preset does.
+   * rule without BYDAY repeats on this weekday, and a yearly rule with no day
+   * or month on this date (RFC 5545), so the description names them, as the
+   * composer's presets do.
    */
   start?: Date;
 }
 
-function withImpliedWeekday(
+function withImpliedDays(
   rule: ParsedRecurrenceRule,
   start: Date | undefined
 ): ParsedRecurrenceRule {
-  if (
-    rule.frequency !== 'WEEKLY' ||
-    rule.byDay.length > 0 ||
-    !start ||
-    Number.isNaN(start.getTime())
-  ) {
+  if (!start || Number.isNaN(start.getTime()) || rule.byDay.length > 0) {
     return rule;
   }
-  return {
-    ...rule,
-    byDay: [{ weekday: WEEKDAY_CODES[start.getDay()] as WeekdayCode }],
-  };
+  if (rule.frequency === 'WEEKLY') {
+    return {
+      ...rule,
+      byDay: [{ weekday: WEEKDAY_CODES[start.getDay()] as WeekdayCode }],
+    };
+  }
+  if (
+    rule.frequency === 'YEARLY' &&
+    rule.byMonth.length === 0 &&
+    rule.byMonthDay.length === 0
+  ) {
+    return {
+      ...rule,
+      byMonth: [start.getMonth() + 1],
+      byMonthDay: [start.getDate()],
+    };
+  }
+  return rule;
 }
 
 /**
@@ -560,7 +570,7 @@ function describeRecurrence(
   zone?: string
 ): string | undefined {
   const rule = parsed.rule
-    ? formatRuleDetails(withImpliedWeekday(parsed.rule, start), locales.words)
+    ? formatRuleDetails(withImpliedDays(parsed.rule, start), locales.words)
     : undefined;
   let description =
     rule && zone ? t('calendar.recurrenceInZone', { rule, zone }) : rule;
@@ -877,61 +887,50 @@ export interface RecurrencePreset {
   config: RecurrenceConfig;
 }
 
-const ORDINAL_LABELS: Record<number, string> = {
-  1: 'first',
-  2: 'second',
-  3: 'third',
-  4: 'fourth',
-  [-1]: 'last',
-};
-
-/** Google Calendar's preset list, phrased from the event's start date. */
-export function recurrencePresetsFor(start: Date): RecurrencePreset[] {
+/**
+ * Google Calendar's preset list, phrased from the event's start date as event
+ * details phrase a rule; `english` keeps it in English for a surface not
+ * translated yet.
+ */
+export function recurrencePresetsFor(
+  start: Date,
+  english = false
+): RecurrencePreset[] {
   const weekday = WEEKDAY_CODES[start.getDay()] as WeekdayCode;
-  const weekdayName = format(start, 'EEEE');
-  const monthly = monthlyOrdinalFor(start);
+  const preset = (id: string, config: RecurrenceConfig): RecurrencePreset => {
+    const lines = buildRecurrenceLines(config, false);
+    const label = english
+      ? formatRecurrenceDescriptionInEnglish(lines, { start })
+      : formatRecurrenceDescription(lines, { start });
+    return { id, label: label ?? '', config };
+  };
   return [
-    {
-      id: 'daily',
-      label: 'Daily',
-      config: { frequency: 'DAILY', interval: 1, byDay: [], ends: NEVER },
-    },
-    {
-      id: 'weekly',
-      label: `Weekly on ${weekdayName}`,
-      config: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        byDay: [weekday],
-        ends: NEVER,
-      },
-    },
-    {
-      id: 'monthly',
-      label: `Monthly on the ${ORDINAL_LABELS[monthly.ordinal]} ${weekdayName}`,
-      config: {
-        frequency: 'MONTHLY',
-        interval: 1,
-        byDay: [],
-        monthlyByDay: monthly,
-        ends: NEVER,
-      },
-    },
-    {
-      id: 'annually',
-      label: `Annually on ${format(start, 'MMMM d')}`,
-      config: { frequency: 'YEARLY', interval: 1, byDay: [], ends: NEVER },
-    },
-    {
-      id: 'weekdays',
-      label: 'Every weekday (Monday to Friday)',
-      config: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        byDay: [...WORKWEEK],
-        ends: NEVER,
-      },
-    },
+    preset('daily', { frequency: 'DAILY', interval: 1, byDay: [], ends: NEVER }),
+    preset('weekly', {
+      frequency: 'WEEKLY',
+      interval: 1,
+      byDay: [weekday],
+      ends: NEVER,
+    }),
+    preset('monthly', {
+      frequency: 'MONTHLY',
+      interval: 1,
+      byDay: [],
+      monthlyByDay: monthlyOrdinalFor(start),
+      ends: NEVER,
+    }),
+    preset('annually', {
+      frequency: 'YEARLY',
+      interval: 1,
+      byDay: [],
+      ends: NEVER,
+    }),
+    preset('weekdays', {
+      frequency: 'WEEKLY',
+      interval: 1,
+      byDay: [...WORKWEEK],
+      ends: NEVER,
+    }),
   ];
 }
 

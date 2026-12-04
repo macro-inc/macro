@@ -644,8 +644,8 @@ describe('recurrencePresetsFor', () => {
       'Daily',
       'Weekly on Friday',
       'Monthly on the first Friday',
-      'Annually on August 7',
-      'Every weekday (Monday to Friday)',
+      'Yearly on August 7',
+      'Every weekday',
     ]);
   });
 
