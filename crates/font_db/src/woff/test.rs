@@ -346,3 +346,22 @@ fn decodes_triplets() {
     let mut c = Cursor::new(&[0x2F]);
     assert_eq!(triplet(20 + 3, &mut c), Some((3, 16)));
 }
+
+#[test]
+fn rejects_woff2_table_lengths_past_any_real_font() {
+    let mut b = Vec::new();
+    b.extend_from_slice(b"wOF2");
+    b.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    b.extend_from_slice(&0u32.to_be_bytes()); // length
+    b.extend_from_slice(&2u16.to_be_bytes()); // numTables
+    b.extend_from_slice(&[0, 0]); // reserved
+    b.extend_from_slice(&0u32.to_be_bytes()); // totalSfntSize
+    b.extend_from_slice(&1u32.to_be_bytes()); // totalCompressedSize
+    b.extend_from_slice(&[0; 24]);
+    for _ in 0..2 {
+        // `head`, untransformed, claiming 0xFFFFFFFF bytes (UIntBase128).
+        b.extend_from_slice(&[0x01, 0x8F, 0xFF, 0xFF, 0xFF, 0x7F]);
+    }
+    b.push(0x06); // one Brotli byte
+    assert!(to_sfnt(&b).is_none());
+}
