@@ -620,8 +620,7 @@ async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest
 /// (unreachable, timed out, cut off) is an outage; one we could not build is
 /// our bug and stays plain. The URL is dropped: the proxy's carries the user.
 fn unanswered(error: reqwest::Error) -> anyhow::Error {
-    let outage =
-        error.is_connect() || error.is_timeout() || error.is_request() || error.is_body();
+    let outage = error.is_connect() || error.is_timeout() || error.is_request() || error.is_body();
     let error = anyhow::Error::new(error.without_url());
     if outage {
         error.context(upstream(UpstreamFailure::Unavailable))
