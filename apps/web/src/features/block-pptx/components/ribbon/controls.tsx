@@ -239,7 +239,7 @@ export function RibbonTextButton(props: ButtonProps & { large?: boolean }) {
         variant="ghost"
         size="sm"
         class={cn(
-          'h-full min-h-0 w-auto min-w-12 max-w-24 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight',
+          'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight',
           local.class
         )}
         tooltip={captionTooltip(local.tooltip, hasCaption(), rest.disabled)}
@@ -263,7 +263,12 @@ export function RibbonTextButton(props: ButtonProps & { large?: boolean }) {
 export function RibbonLargeButton(
   props: Omit<ButtonProps, 'children'> & { icon: JSX.Element; label: string }
 ) {
-  const [local, rest] = splitProps(props, ['icon', 'label', 'class']);
+  const [local, rest] = splitProps(props, [
+    'icon',
+    'label',
+    'class',
+    'tooltip',
+  ]);
   const level = useContext(RibbonLevelContext);
   if (useContext(RibbonSheetContext))
     return (
@@ -278,7 +283,11 @@ export function RibbonLargeButton(
     <Show
       when={level() === 0}
       fallback={
-        <RibbonTextButton aria-label={local.label} {...rest}>
+        <RibbonTextButton
+          aria-label={local.label}
+          tooltip={local.tooltip}
+          {...rest}
+        >
           <span class="flex shrink-0">{local.icon}</span>
           {local.label}
         </RibbonTextButton>
@@ -289,10 +298,10 @@ export function RibbonLargeButton(
         size="sm"
         aria-label={local.label}
         class={cn(
-          'h-full min-h-0 w-auto min-w-12 max-w-24 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight',
+          'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight',
           local.class
         )}
-        tooltip={captionTooltip(rest.tooltip, true, rest.disabled)}
+        tooltip={captionTooltip(local.tooltip, true, rest.disabled)}
         {...rest}
       >
         <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
@@ -647,7 +656,7 @@ export function RibbonPopover(props: {
           sheet
             ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5'
             : large()
-              ? 'h-full min-h-0 w-auto min-w-12 max-w-24 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
+              ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
               : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
         }
         // The open menu says what the control is; a tooltip would cover it.
@@ -678,8 +687,10 @@ export function RibbonPopover(props: {
           <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
             {props.icon}
           </span>
-          <span class="flex items-center gap-0.5">
-            <span class="line-clamp-2">{props.text ?? props.label}</span>
+          <span class="flex min-w-0 max-w-full items-center gap-0.5">
+            <span class="line-clamp-2 min-w-0 break-words">
+              {props.text ?? props.label}
+            </span>
             <CaretDown class="size-2.5 shrink-0 opacity-60" />
           </span>
         </Show>

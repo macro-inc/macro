@@ -175,19 +175,14 @@ function createRibbonFit(refocus: () => void) {
   const [groups, setGroups] = createSignal<readonly RibbonGroupEntry[]>([]);
   let next = 0;
   // Read when measuring, after the groups have their elements. As in
-  // PowerPoint, the rightmost group gives up its large buttons and then its
-  // captions before the next one does; groups fold, rightmost first, only
-  // when every group is down to icons.
-  const steps = () => {
-    const ids = [...groups()]
+  // PowerPoint, the rightmost group steps all the way down (small buttons,
+  // icons, folded into one button) before the next one gives anything up,
+  // so the commands on the left keep their size longest.
+  const steps = () =>
+    [...groups()]
       .sort(byPosition)
       .reverse()
-      .map((group) => group.id);
-    return [
-      ...ids.flatMap((id) => [`${id}|small`, `${id}|icons`]),
-      ...ids.map((id) => `${id}|folded`),
-    ];
-  };
+      .flatMap((group) => STEPS.map((step) => `${group.id}|${step}`));
   const collapsed = createLabelCollapse(row, steps, { watchContent: true });
   const layout: RibbonLayout = {
     refocus,
