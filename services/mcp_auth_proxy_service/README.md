@@ -36,6 +36,11 @@ know how that user's account signs in. The chooser stores nothing; its form is
 the same `/authorize` request with `sign_in` added.
 
 - **Google** goes straight to Google through FusionAuth.
+- **Microsoft** goes straight to Microsoft through FusionAuth's `microsoft`
+  identity provider, the one Macro's own login uses, with `prompt=select_account`
+  as the app sends it. FusionAuth stacks without that provider (local ones
+  without its credentials) leave it off the chooser, and a stale chooser's
+  Microsoft choice lands on FusionAuth's login page instead.
 - **Email** is the one-time code the Macro app uses. `/authorize` records the
   pending flow and redirects to `email-sign-in`, the broker's own form. The form
   calls the authentication service's public endpoints

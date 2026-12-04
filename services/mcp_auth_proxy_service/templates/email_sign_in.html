@@ -12,8 +12,11 @@
   <body>
     <main>
       {% if let Some(email) = code_sent_to %}
-      <h1>Check your email</h1>
-      <p>Enter the code we sent to <strong>{{ email }}</strong>.</p>
+      <div class="brand">
+        {% include "brand_mark.html" %}
+        <h1>Check your email</h1>
+        <p class="lede">Enter the code we sent to <strong>{{ email }}</strong>.</p>
+      </div>
       {% if let Some(error) = error %}
       <p class="warning" role="alert">{{ error }}</p>
       {% endif %}
@@ -32,12 +35,15 @@
         <input type="hidden" name="form_token" value="{{ form_token }}" />
         <input type="hidden" name="email" value="{{ email }}" />
         <div class="stack">
-          <button class="deny" type="submit">Send a new code</button>
+          <button class="quiet" type="submit">Send a new code</button>
         </div>
       </form>
       {% else %}
-      <h1>Sign in with email</h1>
-      <p>We'll send a code to your email address.</p>
+      <div class="brand">
+        {% include "brand_mark.html" %}
+        <h1>Sign in with email</h1>
+        <p class="lede">We'll send a code to your email address.</p>
+      </div>
       {% if let Some(error) = error %}
       <p class="warning" role="alert">{{ error }}</p>
       {% endif %}

@@ -603,7 +603,7 @@ async fn every_client_gets_the_sign_in_choice() {
             !harness.inflight.has_pending(),
             "the chooser stores nothing"
         );
-        for method in ["google", "email", "login"] {
+        for method in ["google", "microsoft", "email", "login"] {
             assert!(
                 choice
                     .body
@@ -620,15 +620,75 @@ async fn every_client_gets_the_sign_in_choice() {
     }
 }
 
+/// An upstream with no Microsoft provider gets a chooser without it.
+#[tokio::test]
+async fn the_sign_in_choice_leaves_out_a_missing_microsoft() {
+    let harness = Harness::with_provider(FakeOAuthProvider::new().without_microsoft());
+    let client_id = register_client(&harness, LOOPBACK_REDIRECT_URI).await;
+
+    let choice = send(
+        &harness,
+        get_page(
+            &unchosen_authorize_uri(&client_id, LOOPBACK_REDIRECT_URI, ""),
+            None,
+        ),
+    )
+    .await;
+
+    assert_eq!(choice.status, StatusCode::OK);
+    assert!(
+        !choice.body.contains(r#"value="microsoft""#),
+        "{}",
+        choice.body
+    );
+    assert!(
+        choice.body.contains(r#"name="sign_in" value="google""#),
+        "{}",
+        choice.body
+    );
+}
+
+/// Choosing Microsoft sends the browser straight to Microsoft upstream, or to
+/// the upstream's login page (which lists every provider) when it has none.
+#[tokio::test]
+async fn choosing_microsoft_goes_to_microsoft() {
+    for (provider, page) in [
+        (FakeOAuthProvider::new(), "microsoft"),
+        (FakeOAuthProvider::new().without_microsoft(), "login"),
+    ] {
+        let harness = Harness::with_provider(provider);
+        let client_id = register_client(&harness, LOOPBACK_REDIRECT_URI).await;
+
+        let authorize = send(
+            &harness,
+            get_page(
+                &unchosen_authorize_uri(&client_id, LOOPBACK_REDIRECT_URI, "&sign_in=microsoft"),
+                None,
+            ),
+        )
+        .await;
+
+        assert_eq!(authorize.status, StatusCode::TEMPORARY_REDIRECT);
+        let upstream = authorize.location.expect("authorize redirects upstream");
+        assert!(
+            upstream.starts_with(&format!("https://upstream.example/{page}?")),
+            "unexpected upstream redirect: {upstream}"
+        );
+        assert!(harness.inflight.has_pending(), "the flow is under way");
+    }
+}
+
 /// Whatever the query holds is escaped before it reaches the page.
 #[tokio::test]
 async fn the_sign_in_choice_escapes_the_query() {
-    let response = super::sign_in_choice(Some("state=%22%3E%3Cscript%3E&a=1"), false);
+    let response = super::sign_in_choice(Some("state=%22%3E%3Cscript%3E&a=1"), false, true);
     let csp = response.headers()[axum::http::header::CONTENT_SECURITY_POLICY]
         .to_str()
         .expect("the policy is ascii")
         .to_owned();
     assert!(csp.contains("default-src 'none'"), "{csp}");
+    // The embedded heading font, and no font from anywhere else.
+    assert!(csp.contains("font-src data:;"), "{csp}");
     let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
         .await
         .expect("page should read");

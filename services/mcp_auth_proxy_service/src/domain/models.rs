@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod test;
+
 use serde::{Deserialize, Serialize};
 use std::{fmt, time::SystemTime};
 
@@ -255,10 +258,28 @@ pub enum SignInMethod {
     /// Straight to Google.
     #[default]
     Google,
+    /// Straight to Microsoft (work, school or personal accounts).
+    Microsoft,
     /// A one-time code sent by email, the way the Macro app signs users in.
     Email,
     /// FusionAuth's login page: password and every other provider.
     Login,
+}
+
+impl SignInMethod {
+    /// The upstream page this choice sends the browser to, or `None` for the
+    /// broker's own email sign-in. Microsoft falls back to the login page,
+    /// which lists every provider the upstream has, when the upstream has no
+    /// Microsoft provider (a local stack, or a chooser rendered before it went
+    /// away).
+    pub fn upstream_login(self, offers_microsoft: bool) -> Option<UpstreamLogin<'static>> {
+        match self {
+            Self::Google => Some(UpstreamLogin::Google),
+            Self::Microsoft if offers_microsoft => Some(UpstreamLogin::Microsoft),
+            Self::Microsoft | Self::Login => Some(UpstreamLogin::LoginPage),
+            Self::Email => None,
+        }
+    }
 }
 
 /// The upstream page a browser is sent to.
@@ -266,6 +287,8 @@ pub enum SignInMethod {
 pub enum UpstreamLogin<'a> {
     /// Straight to Google.
     Google,
+    /// Straight to Microsoft.
+    Microsoft,
     /// FusionAuth's login page.
     LoginPage,
     /// The single sign-on provider an email address's domain requires.
