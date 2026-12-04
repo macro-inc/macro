@@ -39,7 +39,8 @@ pub trait FiringRepo: Send + Sync + 'static {
 
     /// Claim up to `limit` rows whose wake time has come, earliest first,
     /// skipping rows another sweep holds unless its claim was made before
-    /// `lease_expired_before`.
+    /// `lease_expired_before`. A row claimed before and not released since
+    /// comes back as a retry ([`ClaimedFiring::retry`]).
     fn claim_due(
         &self,
         now: DateTime<Utc>,
@@ -65,6 +66,16 @@ pub trait FiringRepo: Send + Sync + 'static {
         firing: &ClaimedFiring,
         claimed_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Set a claimed row's wake to `wake_at`, the moment it is about to fire
+    /// for, keeping the claim, so a retry after a failure fires for that
+    /// moment. Returns false, changing nothing, if the row changed since the
+    /// claim.
+    fn pin(
+        &self,
+        firing: &ClaimedFiring,
+        wake_at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
 
     /// Delete a claimed row, done with. Does nothing if the row changed since
     /// the claim: a date moved meanwhile stays scheduled.

@@ -23,6 +23,11 @@ read it before changing behaviour.
 - `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants.
 - `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, list, power, retry, release). A purchase checks `ports::PaidPlan` (a team on a trial or without a subscription is refused), reserves capacity and converts the reservation at once. `offer_for` gives the one computer on sale, its specs and whether it is sold out. `list` (and usage) leaves out released computers (`Phase::Destroying`, terminal), so a removed teammate's computer is gone for its team; the row stays.
 - `src/domain/enrollment.rs`: the first-boot contract with `macrod enroll`.
+- `src/domain/agent_redelivery.rs` + `src/domain/operator/agent_redelivery.rs`:
+  an operator handing a running agent teammate its environment again
+  (`AgentRedeliveries`, refused unless running, macrod connected, unheld and
+  past the agent's first start), through `Harnesses::redeliver_agent`; span
+  `computer.agent.redeliver`.
 - `src/domain/image.rs`: versioned images and the root/data disk split.
 - `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase
   buys, its vCPUs, memory, root and `/home` disks and units written out; tests

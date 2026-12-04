@@ -2571,6 +2571,12 @@ export const listTeamOutOfOfficeResponse = zod
           ownerId: zod
             .string()
             .describe('Macro user id of the teammate who is out.'),
+          recurrenceLines: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              'RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence.'
+            ),
           time: zod
             .union([
               zod

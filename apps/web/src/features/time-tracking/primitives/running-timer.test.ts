@@ -28,7 +28,9 @@ const [timer, setTimer] = createSignal<RunningTimer | undefined>();
 const [serverClock, setServerClock] = createSignal<ServerClockReading>();
 let offline = false;
 
-vi.mock('../queries/timer', () => ({
+vi.mock('../queries/timer', async (importOriginal) => ({
+  refusesStartSession: (await importOriginal<typeof import('../queries/timer')>())
+    .refusesStartSession,
   createRunningTimerQuery: () => ({
     timer,
     serverClock,
@@ -155,6 +157,42 @@ it('starts through the server when online', async () => {
     { id: expect.any(String), taskId: 'task-1' },
     expect.anything()
   );
+});
+
+it.each([
+  [
+    'a server that predates the field',
+    undefined,
+    'Invalid value for argument "input", unknown field "plannedSessionId" of type "StartTimerInput"',
+  ],
+  ['a session gone from the server', 'NOT_FOUND', 'planned session not found'],
+])(
+  'starts from a planned session, and without it on %s',
+  async (_case, code, message) => {
+    query.startTimer
+      .mockResolvedValueOnce(err({ kind: 'refused', code, message }))
+      .mockResolvedValueOnce(ok({ kind: 'committed', data: undefined }));
+    const result = await mountTimer().start({
+      taskId: 'task-1',
+      plannedSessionId: 'session-1',
+    });
+    expect(result.isOk()).toBe(true);
+    const [first, second] = query.startTimer.mock.calls.map(([args]) => args);
+    expect(first).toMatchObject({ plannedSessionId: 'session-1' });
+    expect(second).toEqual({ ...first, plannedSessionId: undefined });
+  }
+);
+
+it('keeps any other refusal of a start from a session', async () => {
+  query.startTimer.mockResolvedValue(
+    err({ kind: 'refused', code: 'NOT_FOUND', message: 'task not found' })
+  );
+  const result = await mountTimer().start({
+    taskId: 'task-1',
+    plannedSessionId: 'session-1',
+  });
+  expect(result.isErr() && result.error).toMatchObject({ code: 'NOT_FOUND' });
+  expect(query.startTimer).toHaveBeenCalledOnce();
 });
 
 it('refuses a second timer change while one is in flight', async () => {

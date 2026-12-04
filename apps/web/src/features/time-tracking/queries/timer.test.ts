@@ -4,7 +4,7 @@ import { getOperationAST } from 'graphql';
 import { err, ok } from 'neverthrow';
 import { expect, it } from 'vitest';
 import { filter, map, pipe } from 'wonka';
-import { refusesRestore, startTimer } from './timer';
+import { refusesStartSession, startTimer } from './timer';
 
 type Reply = {
   data?: Record<string, unknown>;
@@ -86,22 +86,37 @@ it('sends only the session fields the input takes, whatever the reply carried', 
   expect(sent[0]?.input).not.toHaveProperty('restoreSession.__typename');
 });
 
-it('reads a refused restore apart from other refusals', () => {
+it('reads a refused session apart from other refusals', () => {
   const refusal = (code: string | undefined, message: string) =>
     err({ kind: 'refused' as const, code, message });
+  const unknownField = (field: string) =>
+    refusal(
+      undefined,
+      `Invalid value for argument "input", unknown field "${field}" of type "StartTimerInput"`
+    );
+  const notFound = refusal('NOT_FOUND', 'planned session not found');
 
   expect(
-    refusesRestore(
-      refusal(
-        undefined,
-        'Invalid value for argument "input", unknown field "restoreSession" of type "StartTimerInput"'
-      )
-    )
+    refusesStartSession(unknownField('restoreSession'), 'restoreSession')
   ).toBe(true);
   expect(
-    refusesRestore(refusal('NOT_FOUND', 'planned session not found'))
+    refusesStartSession(unknownField('plannedSessionId'), 'plannedSessionId')
   ).toBe(true);
-  expect(refusesRestore(refusal('FORBIDDEN', 'not allowed'))).toBe(false);
-  expect(refusesRestore(refusal('NOT_FOUND', 'task not found'))).toBe(false);
-  expect(refusesRestore(ok({ kind: 'committed', data: REPLY }))).toBe(false);
+  expect(
+    refusesStartSession(unknownField('plannedSessionId'), 'restoreSession')
+  ).toBe(false);
+  expect(refusesStartSession(notFound, 'restoreSession')).toBe(true);
+  expect(refusesStartSession(notFound, 'plannedSessionId')).toBe(true);
+  expect(
+    refusesStartSession(refusal('FORBIDDEN', 'not allowed'), 'restoreSession')
+  ).toBe(false);
+  expect(
+    refusesStartSession(
+      refusal('NOT_FOUND', 'task not found'),
+      'plannedSessionId'
+    )
+  ).toBe(false);
+  expect(
+    refusesStartSession(ok({ kind: 'committed', data: REPLY }), 'restoreSession')
+  ).toBe(false);
 });

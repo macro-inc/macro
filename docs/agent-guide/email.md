@@ -326,7 +326,11 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
 messages like the arrows but pass over an open reply (only the arrows stop
-in it), and `Space`/`Shift+Space` page the thread down and
+in it), and `Escape` closes the selected message if it is open, else
+unselects it. A clicked message takes the focus outline; once the arrows,
+`N`/`P` or `Escape` move or clear the selection, the keyboard goes back to
+the thread, so no card keeps an outline the selection has left and `R` then
+answers the newest message. `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every
@@ -863,6 +867,11 @@ assistant adding or removing the SPAM label does the same.
 Gmail restores update the canonical preview and ordering immediately, before the
 queued provider write completes.
 Trash, Undo and folder restores use the same bounded GraphQL mailbox mutation.
+Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
+provider. An Undo whose tab closes before its restore is sent restores the
+threads the next time the app starts for that account, unless the Trash itself
+was never sent. An Undo made while the cache is paused restores them once it
+is back.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read

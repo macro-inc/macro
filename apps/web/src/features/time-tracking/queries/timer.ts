@@ -144,14 +144,17 @@ function lacksReplacedSession(result: OperationResult): boolean {
 }
 
 /**
- * Whether a start refused `restoreSession` before it ran anything: a server
- * older than the field refuses it, and one that cannot plan the session again
- * answers that it is not found.
+ * Whether a start refused the session it named in `field` before it ran
+ * anything: a server older than the field refuses it, and a session it cannot
+ * use (removed or logged elsewhere, or one it cannot plan again) is not found.
  */
-export function refusesRestore(result: TimeWriteResult<unknown>): boolean {
+export function refusesStartSession(
+  result: TimeWriteResult<unknown>,
+  field: 'plannedSessionId' | 'restoreSession'
+): boolean {
   if (result.isOk() || result.error.kind !== 'refused') return false;
   const { code, message } = result.error;
-  if (code === undefined) return message.includes('"restoreSession"');
+  if (code === undefined) return message.includes(`"${field}"`);
   return code === 'NOT_FOUND' && message === 'planned session not found';
 }
 
@@ -160,15 +163,18 @@ export function refusesRestore(result: TimeWriteResult<unknown>): boolean {
  * entry in the same step (`stoppedEntry`), or is dropped when it ran under
  * half a minute; the planned session that entry replaced comes back as
  * `stoppedReplacedSession`. Not queued offline: the server's
- * clock decides the start. `startedAt` restores an earlier start (Undo), and
- * `restoreSession` plans the session that switch replaced again and starts
- * from it. The timer keeps `id`, so a caller can recognize it without the reply.
+ * clock decides the start. `startedAt` restores an earlier start (Undo).
+ * The timer keeps `id`, so a caller can recognize it without the reply.
+ * `plannedSessionId` works from one of the viewer's planned sessions on the
+ * task: the entry the timer saves replaces that session. `restoreSession`
+ * plans the session a switch replaced again and starts from it (Undo).
  */
 export async function startTimer(
   args: {
     id: string;
     taskId: string;
     startedAt?: string;
+    plannedSessionId?: string;
     restoreSession?: ReplacedSession;
   },
   dependencies: TimerDependencies
@@ -180,6 +186,7 @@ export async function startTimer(
     taskId: args.taskId,
     timeZone: deviceTimeZone(),
     startedAt: args.startedAt,
+    plannedSessionId: args.plannedSessionId,
     restoreSession: restore && {
       sessionId: restore.sessionId,
       startsAt: restore.startsAt,

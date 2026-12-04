@@ -25,6 +25,7 @@ import {
   type ReplacedSession,
   type RunningTimer,
   readRunningTimer,
+  refusesStartSession,
   startTimer,
   stopTimer,
 } from '../queries/timer';
@@ -53,6 +54,7 @@ type StartArgs = {
   id?: string;
   taskId: string;
   startedAt?: string;
+  plannedSessionId?: string;
   restoreSession?: ReplacedSession;
 };
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
@@ -146,10 +148,18 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
   const ops: TimerOps = {
     start: async (args) => {
       const id = args.id ?? uuidv7();
-      return settle(
-        await startTimer({ ...args, id }, { client: dependencies.client() }),
-        (timer) => timer?.id === id
-      );
+      const client = { client: dependencies.client() };
+      const started = await startTimer({ ...args, id }, client);
+      // Without a session it can use, start the task's timer on its own.
+      const result =
+        args.plannedSessionId &&
+        refusesStartSession(started, 'plannedSessionId')
+          ? await startTimer(
+              { ...args, id, plannedSessionId: undefined },
+              client
+            )
+          : started;
+      return settle(result, (timer) => timer?.id === id);
     },
     stop: async (args) =>
       settle(
