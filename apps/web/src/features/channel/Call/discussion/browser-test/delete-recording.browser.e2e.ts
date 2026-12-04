@@ -198,10 +198,12 @@ test('delete recording: other participants are told, and can delete nothing', as
     await page.keyboard.press('Escape');
   }
 
-  // The owner deletes it elsewhere.
-  await page.evaluate(() =>
-    window.dispatchEvent(new Event('fixture-recording-discarded'))
-  );
+  // The owner deletes it elsewhere: the server says it stopped, then that
+  // it was deleted.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('fixture-recording-stopped'));
+    window.dispatchEvent(new Event('fixture-recording-discarded'));
+  });
   await expect(pill(page)).toHaveText('Recording deleted');
   await shot(page, 'participant-notice', project);
   await expect(pill(page)).toHaveText('Not recording', { timeout: 10_000 });

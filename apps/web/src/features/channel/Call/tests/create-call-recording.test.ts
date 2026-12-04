@@ -472,6 +472,21 @@ describe('stopping and deleting the recording', () => {
     dispose();
   });
 
+  it('hears the stop a delete starts with, then the delete, as one stop', async () => {
+    const onStopped = vi.fn();
+    const { recording, setRoom, dispose } = setup(onStopped);
+    const fake = fakeRoom();
+    setRoom(fake.room);
+    await recording.connectWithToken(token(true, false));
+    // The server runs the stop's steps first and says so, then deletes.
+    fake.setMetadata('{"recordingStopped":true}');
+    expect(recording.status()).toBe('stopped');
+    fake.setMetadata('{"recordingStopped":true,"recordingDiscarded":true}');
+    expect(recording.status()).toBe('discarded');
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith('call-1');
+    dispose();
+  });
+
   it('joins a call whose recording was deleted as not recording', async () => {
     const owner = setup();
     await owner.recording.connectWithToken({
