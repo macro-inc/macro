@@ -31,6 +31,7 @@ use super::helpers::*;
 use crate::domain::auth::CrmTeamReceipt;
 use crate::domain::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crate::domain::model::CrmError;
+use crate::domain::model::TeamStage;
 use crate::domain::pipeline_workflows::*;
 use crate::domain::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crate::domain::record_merge::{
@@ -40,7 +41,6 @@ use crate::domain::record_merge::{
     service::{RecordMergeRepository, SharingOwner},
 };
 use crate::domain::service::CrmServiceImpl;
-use crate::domain::model::TeamStage;
 use crate::domain::stages::DefaultStageStore;
 use crate::outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,

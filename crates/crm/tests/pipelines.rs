@@ -8,7 +8,12 @@ mod entries;
 #[path = "pipelines/references.rs"]
 mod references;
 
-use crm::domain::{auth::CrmTeamReceipt, model::{CrmError, TeamStage}, pipelines::*, stages::*};
+use crm::domain::{
+    auth::CrmTeamReceipt,
+    model::{CrmError, TeamStage},
+    pipelines::*,
+    stages::*,
+};
 use crm::outbound::pipelines::PgPipelineRepo;
 use databases::domain::models::DatabaseError;
 use databases::outbound::{
