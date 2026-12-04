@@ -2,6 +2,7 @@ apps/web/src/features/routines/views/routine-new.tsx
   s_b0d06207907ff6::t_a725a0078216ae 1,42-44,58,151,155-160,210,223-235,261-265,290-297,306-315
 apps/web/src/features/routines/routine-detail.tsx
   s_b0d06207907ff6::t_a725a0078216ae 23-32,34,55,57,176-183,195-196,202-279,285-290
+  s_375f0ee26f032e::t_b829ead7b07e1f 280-284
 apps/web/src/lib/service-clients/service-scheduled-action/client.ts
   s_b0d06207907ff6::t_a725a0078216ae 98-102,349-375,381
 apps/web/src/features/routines/template-update-offer.ts
@@ -56,6 +57,14 @@ apps/web/src/features/routines/browser-test/stubs/template-update-client.ts
   "base_commit_sha": "94c95cdea691eb73b298ff6f0071926ad3068cae",
   "prompts": {},
   "sessions": {
+    "s_375f0ee26f032e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d0d537c-cb3f-4afe-b8bc-eb30c999a195",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
     "s_b0d06207907ff6": {
       "agent_id": {
         "tool": "claude",
