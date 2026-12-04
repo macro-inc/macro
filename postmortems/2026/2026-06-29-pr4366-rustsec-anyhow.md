@@ -1,0 +1,39 @@
+---
+pr: 4366
+title: "fix rustsec anyhow"
+date: 2026-06-29
+area: "unknown"
+crates: []
+paths:
+  - "rust/cloud-storage/Cargo.lock"
+severity: user-facing
+source: backfilled
+---
+
+# fix rustsec anyhow
+
+[#4366](https://github.com/macro-inc/macro/pull/4366), merged 2026-06-29.
+
+## Symptom
+
+_not recorded_
+
+## Root cause
+
+_not recorded_
+
+## Fix
+
+_not recorded_
+
+## How it was found
+
+_not recorded_
+
+## Prevention
+
+_not recorded_
+
+## Prior art
+
+_not recorded_

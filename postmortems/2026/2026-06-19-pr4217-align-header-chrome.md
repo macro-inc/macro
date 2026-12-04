@@ -1,0 +1,39 @@
+---
+pr: 4217
+title: "fix(ios): align header chrome"
+date: 2026-06-19
+area: "ios"
+crates: []
+paths:
+  - "js/app/packages/app/component/split-layout/components/SplitHeader.tsx"
+severity: user-facing
+source: backfilled
+---
+
+# fix(ios): align header chrome
+
+[#4217](https://github.com/macro-inc/macro/pull/4217), merged 2026-06-19.
+
+## Symptom
+
+_not recorded_
+
+## Root cause
+
+_not recorded_
+
+## Fix
+
+_not recorded_
+
+## How it was found
+
+_not recorded_
+
+## Prevention
+
+_not recorded_
+
+## Prior art
+
+_not recorded_
