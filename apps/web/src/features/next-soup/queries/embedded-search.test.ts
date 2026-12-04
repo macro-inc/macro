@@ -94,6 +94,37 @@ it('keeps the channel messages the service found while the channel list is still
   });
 });
 
+it("leaves out a channel by a member's address a minus word names, as the service does", () => {
+  createRoot((dispose) => {
+    const channel = (id: string, participantIds: string[]): EntityData => ({
+      type: 'channel',
+      id,
+      name: 'Launch',
+      channelType: 'public',
+      participantIds,
+      ownerId: '',
+    });
+    const withAna = channel('launch-ana', [
+      'macro|viewer@example.com',
+      'macro|ana@example.com',
+    ]);
+    const withBen = channel('launch-ben', [
+      'macro|viewer@example.com',
+      'macro|ben@example.com',
+    ]);
+    capture.serviceRows = [withAna, withBen];
+    const source = createEmbeddedSearchSource({
+      text: () => 'launch -ana@example.com',
+      bindings: () => [],
+      enabled: () => true,
+      operatorLookup: () => NO_SEARCH_OPERATOR_NAMES,
+      viewerId: () => 'macro|viewer@example.com',
+    });
+    expect(source.items()).toEqual([withBen]);
+    dispose();
+  });
+});
+
 // Phone search browses the Search view's query by the same rules, so the
 // draft sends its first page and reads its pages.
 it.each(Object.entries(searchBrowseCases()))(

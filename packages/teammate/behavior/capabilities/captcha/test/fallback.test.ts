@@ -259,6 +259,7 @@ const solveWithFallback = async (
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
         watchSubmit: () => undefined,
         busy: unmarked,
+        exit: async () => 'residential',
         askTakeOver: async () => undefined,
         tries: fileTries({
           disk: memoryDisk(),

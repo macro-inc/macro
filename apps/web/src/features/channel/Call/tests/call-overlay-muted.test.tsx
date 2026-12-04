@@ -204,6 +204,7 @@ function setUpCallState(
     isSharedWithTeam: () => false,
     recording: {
       status: () => 'recording' as const,
+      pending: () => null,
       canStop: () => false,
       stop: async () => false,
       markStopped: () => {},

@@ -1018,4 +1018,12 @@ export default {
     confirmNewTime: 'Konfirmasi waktu baru',
     keepCurrentTime: 'Pertahankan waktu saat ini',
   },
+  calendar: {
+    moreEvents: {
+      other: '+{{count}} lainnya',
+    },
+    showMoreEvents: {
+      other: 'Tampilkan {{count}} acara lainnya',
+    },
+  },
 } satisfies PartialDictionary;

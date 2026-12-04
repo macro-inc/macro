@@ -26,6 +26,10 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("packages/**"),
     xtask_paths::repo_glob!("rules/**"),
     xtask_paths::repo_glob!("checks/**"),
+    // checks/checks/python/native_build_inputs.py reads the desktop builds' Nix source lists.
+    xtask_paths::repo_glob!("nix/tauri-desktop.nix"),
+    // Read at compile time by cache-schema and listed in both desktop Nix source lists.
+    xtask_paths::repo_glob!("static_assets/schema.graphql"),
     xtask_paths::repo_glob!("sgconfig.yml"),
     xtask_paths::repo_glob!(".github/actions/teardown-nix/**"),
     xtask_paths::repo_glob!(".github/workflows/code_check_conventions.yml"),

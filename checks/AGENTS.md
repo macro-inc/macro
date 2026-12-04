@@ -22,6 +22,9 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
   then runs `cargo x workflows`.
 - Checks run from the repository root; use relative paths. Tests change into a
   temporary tree instead of reading the real one.
+- `postmortem_for_fix.py` checks the pull request, not the tree: it reads
+  `PR_TITLE`, `PR_NUMBER` and `PR_FILES`, which only the PR Postmortem Check
+  workflow sets (`pr_postmortem_check.rs`), and passes without them.
 
 ## Related
 
