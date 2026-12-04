@@ -3,7 +3,9 @@
 //! Every process receives every hint published after it starts: this adapter
 //! assigns all partitions without joining a consumer group and commits no
 //! offsets. A hint missed while a process restarts is covered by readers
-//! re-reading the vault when they resubscribe.
+//! re-reading the vault when they resubscribe. Like the Soup consumer, it
+//! assigns the partitions that exist when it is built; a partition added later
+//! is read only after the process restarts.
 
 use std::time::Duration;
 
@@ -12,11 +14,12 @@ use macro_event_broker::{
     EventBrokerError, KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection,
     MacroEventConsumerService,
 };
-use password_events::vault::{PasswordVaultMacroEvent, PasswordVaultTopicEvent};
+use opentelemetry::trace::TraceContextExt as _;
+use password_events::vault::PasswordVaultMacroEvent;
 use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 
-use crate::domain::VaultHintConsumer;
+use crate::domain::{VaultHint, VaultHintConsumer};
 
 /// Maximum time to wait for topic metadata during partition assignment.
 const TOPIC_METADATA_TIMEOUT: Duration = Duration::from_secs(10);
@@ -49,7 +52,7 @@ impl VaultTopicConsumer {
 
 impl VaultHintConsumer for VaultTopicConsumer {
     /// Unsupported schema versions are skipped as poison records.
-    async fn recv(&self) -> Result<PasswordVaultTopicEvent, Report> {
+    async fn recv(&self) -> Result<VaultHint, Report> {
         loop {
             let message = self
                 .consumer
@@ -58,7 +61,12 @@ impl VaultHintConsumer for VaultTopicConsumer {
                 .context("failed to receive a password vault hint")?;
             match message.decode_payload() {
                 Ok(DeclaredMacroEvent::PasswordVaultMacroEvent(event)) => {
-                    return Ok(event.event().event.clone());
+                    let origin = kafka_util::record_trace_context(message.inner())
+                        .map(|context| context.span().span_context().clone());
+                    return Ok(VaultHint {
+                        event: event.event().event.clone(),
+                        origin,
+                    });
                 }
                 Err(EventBrokerError::UnsupportedSchemaVersion {
                     topic,

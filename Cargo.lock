@@ -10316,6 +10316,7 @@ dependencies = [
  "passwords",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "uuid",
  "workspace-hack",
 ]
@@ -16318,6 +16319,7 @@ dependencies = [
  "broadcast",
  "kafka_util",
  "macro_event_broker",
+ "opentelemetry",
  "password_events",
  "rdkafka",
  "rootcause",

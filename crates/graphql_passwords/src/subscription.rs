@@ -6,24 +6,25 @@ use async_graphql::{Context, ID, Subscription, Union};
 use futures::Stream;
 use graphql_common::GraphqlCacheDeletion;
 use password_events::vault::PasswordVaultTopicEvent;
-use password_realtime::domain::VaultHints;
+use password_realtime::domain::{VaultHint, VaultHints};
 use passwords::domain::{
     agent::{AgentError, service::review::ReviewQuery},
     models::{Actor, Error, ItemId, TeamId},
 };
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use uuid::Uuid;
 
 use crate::{
     PasswordsGraphqlContext,
+    mutation::{FOLDER_TYPE, ITEM_TYPE},
     objects::{
         GrantTargets, GraphqlPasswordAgentAccessRequest, GraphqlPasswordFolder, GraphqlPasswordItem,
     },
     query::vault_scope,
 };
 
-const ITEM_TYPE: &str = "PasswordItem";
-const FOLDER_TYPE: &str = "PasswordFolder";
-/// Agents one item's review lists when a hint names a request.
+const REQUEST_TYPE: &str = "PasswordAgentAccessRequest";
+/// Agents per review page when a hint names a request.
 const REQUEST_LOOKUP_LIMIT: u8 = 100;
 
 /// The process's vault hint fan-out, supplied by the composition root.
@@ -79,7 +80,7 @@ impl PasswordsSubscriptionRoot {
         // Admission first: a non-member never holds a subscription.
         services
             .vault
-            .folders(&actor, team)
+            .vault_member(&actor, team)
             .await
             .map_err(crate::vault_error)?;
         let hints = ctx.data::<PasswordVaultHints>()?.0.subscribe(team.0);
@@ -117,17 +118,21 @@ async fn updates(
     services: &PasswordsGraphqlContext,
     actor: &Actor,
     team: TeamId,
-    hint: PasswordVaultTopicEvent,
+    hint: VaultHint,
 ) -> Result<Vec<GraphqlPasswordVaultUpdate>, Stop> {
-    // Every hint rechecks the vault itself, and folder hints need the list.
-    let folders = match services.vault.folders(actor, team).await {
-        Ok(folders) => folders,
+    // Follow the trace of the write that published the hint across Kafka.
+    if let Some(origin) = hint.origin {
+        tracing::Span::current().add_link(origin);
+    }
+    // Every hint rechecks the subscriber's admission to the vault.
+    match services.vault.vault_member(actor, team).await {
+        Ok(()) => {}
         Err(Error::NotFound | Error::Forbidden) => return Err(Stop::Lost),
         Err(error) => return Err(Stop::Failed(crate::vault_error(error))),
-    };
+    }
     let targets = Arc::new(GrantTargets::default());
     let mut out = Vec::new();
-    match hint {
+    match hint.event {
         PasswordVaultTopicEvent::ItemsChanged(metadata) => {
             tracing::Span::current().record("kind", "items");
             for item in metadata.item_ids {
@@ -136,6 +141,11 @@ async fn updates(
         }
         PasswordVaultTopicEvent::FoldersChanged(metadata) => {
             tracing::Span::current().record("kind", "folders");
+            let folders = match services.vault.folders(actor, team).await {
+                Ok(folders) => folders,
+                Err(Error::NotFound | Error::Forbidden) => return Err(Stop::Lost),
+                Err(error) => return Err(Stop::Failed(crate::vault_error(error))),
+            };
             for id in metadata.folder_ids {
                 out.push(match folders.iter().find(|folder| folder.id == id) {
                     Some(folder) => {
@@ -153,7 +163,7 @@ async fn updates(
             let item = ItemId(metadata.item_id);
             out.push(item_update(services, actor, team, item, &targets).await?);
             if let Some(request) = metadata.request_id {
-                out.extend(request_update(services, actor, team, item, request).await?);
+                out.push(request_update(services, actor, team, item, request).await?);
             }
         }
     }
@@ -181,34 +191,55 @@ async fn item_update(
     }
 }
 
-/// The request as a reviewer sees it; nothing for anyone who may not review it.
+/// The request as a reviewer of its item sees it now, or a deletion of it for
+/// anyone who no longer can (not a manager of the item, or a request no longer
+/// current), so no cached copy stays undecided.
 async fn request_update(
     services: &PasswordsGraphqlContext,
     actor: &Actor,
     team: TeamId,
     item: ItemId,
     request: Uuid,
-) -> Result<Option<GraphqlPasswordVaultUpdate>, Stop> {
-    let page = services
-        .agents
-        .pending_requests(
-            actor,
-            team,
-            Ok(ReviewQuery::Item {
-                item,
-                limit: REQUEST_LOOKUP_LIMIT,
-                after: None,
-            }),
-        )
-        .await;
-    match page {
-        Ok(page) => Ok(page
+) -> Result<GraphqlPasswordVaultUpdate, Stop> {
+    let gone = || {
+        GraphqlPasswordVaultUpdate::Deletion(GraphqlCacheDeletion::new(
+            REQUEST_TYPE,
+            ID(request.to_string()),
+        ))
+    };
+    let mut after = None;
+    loop {
+        let page = services
+            .agents
+            .pending_requests(
+                actor,
+                team,
+                Ok(ReviewQuery::Item {
+                    item,
+                    limit: REQUEST_LOOKUP_LIMIT,
+                    after,
+                }),
+            )
+            .await;
+        let page = match page {
+            Ok(page) => page,
+            Err(AgentError::NotFound | AgentError::Forbidden) => return Ok(gone()),
+            Err(error) => return Err(Stop::Failed(crate::agent_error(error))),
+        };
+        if let Some(found) = page
             .requests
             .iter()
             .find(|state| state.request_id == Some(request))
             .and_then(|state| GraphqlPasswordAgentAccessRequest::from_state(team, state))
-            .map(GraphqlPasswordVaultUpdate::AgentAccessRequest)),
-        Err(AgentError::NotFound | AgentError::Forbidden) => Ok(None),
-        Err(error) => Err(Stop::Failed(crate::agent_error(error))),
+        {
+            return Ok(GraphqlPasswordVaultUpdate::AgentAccessRequest(found));
+        }
+        match page.next_cursor {
+            Some(cursor) => match macro_user_id::user_id::MacroUserIdStr::parse_from_str(&cursor) {
+                Ok(cursor) => after = Some(macro_user_id::cowlike::CowLike::into_owned(cursor)),
+                Err(_) => return Ok(gone()),
+            },
+            None => return Ok(gone()),
+        }
     }
 }

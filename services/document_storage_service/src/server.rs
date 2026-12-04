@@ -2517,23 +2517,27 @@ async fn run_server() -> anyhow::Result<()> {
     });
 
     // Every process hears every vault hint published after it starts and
-    // fans it out to that vault's GraphQL subscribers here.
-    let password_vault_realtime = Arc::new(password_realtime::domain::PasswordVaultRealtime::new(
-        password_realtime::outbound::VaultTopicConsumer::from_env(config.kafka_brokers.as_ref())
-            .map_err(|error| {
-                anyhow::anyhow!("failed to create password vault hint consumer: {error:?}")
-            })?,
-    ));
+    // fans it out to that vault's GraphQL subscribers here. Live updates are
+    // best effort: a consumer that cannot be built (topic metadata slow or the
+    // topic not provisioned yet) is retried here and never fails startup;
+    // subscribers re-read the vault whenever they resubscribe.
+    let password_vault_realtime =
+        Arc::new(password_realtime::domain::PasswordVaultRealtime::default());
     consumer_tracker.spawn({
         let service = Arc::clone(&password_vault_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
         let cancellation_token = consumer_cancellation_token.clone();
         async move {
             loop {
-                let result = tokio::select! {
-                    biased;
-                    _ = cancellation_token.cancelled() => break,
-                    result = service.run() => result,
-                };
+                let result =
+                    match password_realtime::outbound::VaultTopicConsumer::from_env(&brokers) {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
                 if cancellation_token.is_cancelled() {
                     break;
                 }
@@ -2543,7 +2547,7 @@ async fn run_server() -> anyhow::Result<()> {
                 tokio::select! {
                     biased;
                     _ = cancellation_token.cancelled() => break,
-                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
             }
         }

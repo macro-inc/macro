@@ -11,6 +11,7 @@ kafka = ["dep:kafka_util", "dep:macro_event_broker", "dep:rdkafka"]
 
 [dependencies]
 broadcast = { path = "../broadcast" }
+opentelemetry = { workspace = true, features = ["trace"] }
 kafka_util = { path = "../kafka_util", optional = true }
 macro_event_broker = { path = "../macro_event_broker", optional = true }
 password_events = { path = "../password_events" }
