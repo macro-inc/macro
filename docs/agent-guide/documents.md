@@ -1255,7 +1255,9 @@ Layout and test hooks:
   words or paragraphs; Shift+click and Shift+arrows extend the selection, and
   Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
   (`core/click-count.ts`): pointer events carry no click count. Escape
-  stops editing. Vertical text (Text Direction) is edited in place too: the
+  stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
+  redo that text's own steps in place, keeping the caret in the text; a step
+  that changed anything else ends editing first. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.

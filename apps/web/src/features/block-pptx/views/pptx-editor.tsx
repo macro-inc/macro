@@ -1181,14 +1181,25 @@ export function PptxEditor() {
 
   const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
-  const undo = async () => {
+  // Undo while editing text stays in the text when the step only changed
+  // that text, as in PowerPoint; any other step ends editing first. Steps
+  // run one after another, so a quick second Ctrl+Z sees what the first did.
+  let lastStep: Promise<unknown> = Promise.resolve();
+  const step = async (redoing: boolean) => {
+    if (editor.editing() && (await editor.undoText(redoing))) {
+      focusInput();
+      return;
+    }
     if (editor.editing()) editor.stopEditing();
-    await session.undo();
+    await (redoing ? session.redo() : session.undo());
   };
-  const redo = async () => {
-    if (editor.editing()) editor.stopEditing();
-    await session.redo();
+  const queueStep = (redoing: boolean) => {
+    const next = lastStep.then(() => step(redoing));
+    lastStep = next.catch(() => {});
+    return next;
   };
+  const undo = () => queueStep(false);
+  const redo = () => queueStep(true);
 
   /** Shortcuts shared by the stage and the text being edited. */
   const sharedShortcut = (e: KeyboardEvent): boolean => {

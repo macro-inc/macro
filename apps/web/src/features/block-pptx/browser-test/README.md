@@ -15,7 +15,8 @@ bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
 Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`. The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
-demand). Test-only `window.pptxFixture`:
+demand), `collab` to open the deck over a local Loro document with the app's
+collaborative engine and undo history (no sync service). Test-only `window.pptxFixture`:
 
 - `saved()` / `saves()`: bytes and count of saves;
 - `engine()`: the open `PresentationEngine` (outline, render, apply…);

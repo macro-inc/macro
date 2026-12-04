@@ -3,7 +3,9 @@
  * no authentication, routes, or document storage. Saving keeps the bytes in
  * memory; `window.pptxFixture` exposes them to tests, and `externalEdit`
  * stands in for an edit saved elsewhere (an AI tool call) by applying
- * operations to the stored copy with a second engine instance.
+ * operations to the stored copy with a second engine instance. With
+ * `?collab`, the deck opens over shared maps on a local Loro document, as the
+ * app opens it (its undo history included), without a sync service.
  */
 
 import '@fontsource-variable/inter';
@@ -13,6 +15,7 @@ import type {
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
+import { LoroDoc } from 'loro-crdt';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
@@ -21,7 +24,11 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
-import { openWorkerPresentation } from '../queries/presentation-engine';
+import {
+  buildPresentationSeed,
+  openCollaborativePresentation,
+  openWorkerPresentation,
+} from '../queries/presentation-engine';
 import { PptxEditor } from '../views/pptx-editor';
 import { CollabFixture } from './collab-fixture';
 
@@ -62,10 +69,18 @@ declare global {
   }
 }
 
+/** The app's collaborative engine over a document no one else shares. */
+async function openLocalCollab(bytes: ArrayBuffer) {
+  const doc = new LoroDoc();
+  doc.import(await buildPresentationSeed(bytes.slice(0), () => new LoroDoc()));
+  return openCollaborativePresentation(doc, { storedFile: bytes.slice(0) });
+}
+
 function Fixture() {
   const params = new URLSearchParams(location.search);
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
+  const collab = params.has('collab');
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
@@ -111,7 +126,11 @@ function Fixture() {
     setName(fileName);
     stored = new Uint8Array(bytes.slice(0));
     try {
-      setEngine(await openWorkerPresentation(bytes));
+      setEngine(
+        collab
+          ? await openLocalCollab(bytes)
+          : await openWorkerPresentation(bytes)
+      );
     } catch (e) {
       showError(e);
     }
