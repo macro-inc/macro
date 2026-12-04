@@ -9,7 +9,7 @@ Initiative template selection, isolated authoring sessions, and ordered starter-
 - `context/project-templates.ts`: source and mutation capabilities supplied by production composition.
 - `core/template.ts`: editor models, fill-blank application, and stable blueprint reordering.
 - `queries/templates.ts`: account/team-scoped production reads, lossless configuration conversion, capture, and revision-guarded saves.
-- `queries/application.ts`: explicit cleared fields and stable application identities.
+- `queries/application.ts`: explicit cleared fields and stable application identities; tags drafted on a templated project are added to the apply request as `multi_select_option` values (templates themselves store no tags, so applying one clears the draft's tags).
 - `views/project-template-controls.tsx`: shared picker composition and independent editor dialogs.
 - `views/starter-tasks-editor.tsx`: retained, unmounted starter editor; no web entry point exposes starter-task editing.
 - `../projects/views/create-project.tsx`: the project form shared by creation and template authoring.

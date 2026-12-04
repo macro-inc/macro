@@ -612,7 +612,7 @@ with that scope, grouping, and Load more; `Search tasks` matches task names
 within the scope (not content). Its `New task` composer pre-fills the company.
 Projects lists the projects whose `Companies` or `Contacts` property names the
 company or one of its contacts, or whose Discussion mentions it, as the Projects
-view's rows (status groups, row menus, Load more); `Search projects` matches
+view's rows (status groups, tag chips, row menus, Load more); `Search projects` matches
 project names.
 A row opens the project in its own route (Shift-click in a new split), and
 `New project` opens the project composer with the company in `Companies`.
