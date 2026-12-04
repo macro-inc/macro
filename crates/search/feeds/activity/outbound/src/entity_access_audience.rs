@@ -1,5 +1,8 @@
 //! Current-access adapter for activity reads and realtime recipients.
 
+#[cfg(test)]
+mod test;
+
 /// Realtime activity audience: everyone with current access to the entity,
 /// so entity timelines (side panels) update live for watchers, not only for
 /// the acting subject.
@@ -26,7 +29,7 @@ where
         entities: &[(activity_core::models::EntityType, String)],
     ) -> Result<std::collections::HashSet<(activity_core::models::EntityType, String)>, Self::Err>
     {
-        let mut visible = self.service.visible_crm_entities(viewer, entities).await?;
+        let mut visible = self.service.visible_crm_history(viewer, entities).await?;
         for (kind, id) in entities {
             if !matches!(
                 kind,

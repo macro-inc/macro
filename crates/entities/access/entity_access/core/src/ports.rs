@@ -767,6 +767,63 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         }
     }
 
+    /// The CRM keys among `entities` whose recorded activity the user can see
+    /// now. A company or contact merged into another keeps its activity under
+    /// its old id, visible while the record it was merged into is: access is
+    /// checked on that record's id only, as [`Self::current_entity_id`] asks.
+    fn visible_crm_history(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<HashSet<(EntityType, String)>, AccessError>> + Send {
+        async move {
+            let record_ids = |wanted: EntityType| -> Vec<Uuid> {
+                entities
+                    .iter()
+                    .filter(|(kind, _)| *kind == wanted)
+                    .filter_map(|(_, id)| id.parse().ok())
+                    .collect()
+            };
+            let (companies, contacts) = (
+                record_ids(EntityType::CrmCompany),
+                record_ids(EntityType::CrmContact),
+            );
+            let merged_companies = if companies.is_empty() {
+                HashMap::new()
+            } else {
+                self.merged_crm_company_ids(&companies).await?
+            };
+            let merged_contacts = if contacts.is_empty() {
+                HashMap::new()
+            } else {
+                self.merged_crm_contact_ids(&contacts).await?
+            };
+            let current = |kind: EntityType, id: &str| -> String {
+                let merged = match kind {
+                    EntityType::CrmCompany => &merged_companies,
+                    EntityType::CrmContact => &merged_contacts,
+                    _ => return id.to_owned(),
+                };
+                id.parse::<Uuid>()
+                    .ok()
+                    .and_then(|record| merged.get(&record))
+                    .map_or_else(|| id.to_owned(), Uuid::to_string)
+            };
+            let now: Vec<_> = entities
+                .iter()
+                .map(|(kind, id)| (*kind, current(*kind, id)))
+                .collect::<HashSet<_>>()
+                .into_iter()
+                .collect();
+            let visible = self.visible_crm_entities(user, &now).await?;
+            Ok(entities
+                .iter()
+                .filter(|(kind, id)| visible.contains(&(*kind, current(*kind, id))))
+                .cloned()
+                .collect())
+        }
+    }
+
     /// Mint view receipts for a distinct batch of email thread IDs.
     ///
     /// Implementations may override this to share authorization work across

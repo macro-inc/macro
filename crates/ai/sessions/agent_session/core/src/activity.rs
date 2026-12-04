@@ -1,4 +1,7 @@
 //! Session-authorized history with current access for CRM record content.
+
+#[cfg(test)]
+mod test;
 use super::error::AgentSessionError;
 use activity_core::ports::AgentActivityReads;
 use chrono::{DateTime, Utc};
@@ -61,7 +64,7 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
     let visible = if let Some(viewer) = access.acting_user_id() {
         Some(
             permissions
-                .visible_crm_entities(viewer, &keys)
+                .visible_crm_history(viewer, &keys)
                 .await
                 .map_err(|error| AgentSessionError::Unknown(error.into()))?,
         )
@@ -145,6 +148,10 @@ async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(
     ) {
         return Ok(true);
     }
+    let id = &permissions
+        .current_entity_id(id, kind)
+        .await
+        .map_err(|error| AgentSessionError::Unknown(error.into()))?;
     let result = if let Some(viewer) = receipt.acting_user_id() {
         permissions
             .generate_entity_access_receipt::<ViewAccessLevel>(viewer, None, id, kind)
