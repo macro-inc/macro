@@ -59,6 +59,7 @@ const VIEW = VIEWS[params.get('view') ?? 'week'] ?? 'timeGridWeek';
 const TIMER = params.has('timer');
 /** `?planFails` refuses every plan a drop sends, as the server can. */
 const PLAN_FAILS = params.has('planFails');
+const HOLD_TASK_READS = params.has('holdTaskReads');
 const TIMER_SECONDS = 754;
 
 type Task = CalendarTask & { canceled: boolean };
@@ -71,6 +72,10 @@ const note = (kind: string, value: unknown) => {
   record[kind].push(value);
 };
 Object.assign(window, { __sessions: record });
+const pendingTaskReads: (() => void)[] = [];
+Object.assign(window, {
+  __releaseTaskRead: () => pendingTaskReads.shift()?.(),
+});
 
 const at = (date: number, hour: number, minute = 0) =>
   new Date(2030, 0, date, hour, minute);
@@ -271,7 +276,16 @@ function Fixture() {
           </Show>
           <TaskDropQuestion
             capabilities={{
-              task: (taskId) => state.tasks[taskId],
+              task: async (taskId) => {
+                note('readTask', taskId);
+                if (HOLD_TASK_READS) {
+                  await new Promise<void>((resolve) => {
+                    pendingTaskReads.push(resolve);
+                  });
+                }
+                note('readTaskFinished', taskId);
+                return state.tasks[taskId];
+              },
               plan: async (taskId, span) => {
                 note('planned', {
                   taskId,
@@ -286,7 +300,8 @@ function Fixture() {
                 const reason = planSpanRefusal(span.start, span.end, now());
                 return reason ? planReasonText(reason) : undefined;
               },
-              setDue: async (taskId, at, allDay) => {
+              setDue: async (task, at, allDay) => {
+                const taskId = task.id;
                 note('due', { taskId, at: at.toISOString(), allDay });
                 setState('tasks', taskId, {
                   due: allDay ? startOfDay(at) : at,

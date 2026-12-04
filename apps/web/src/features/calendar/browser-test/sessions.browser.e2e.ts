@@ -300,6 +300,46 @@ test.describe('planned and logged time on the calendar grid', () => {
     expect(await recorded(page, 'planned')).toEqual([]);
   });
 
+  test('a cancelled or superseded task read cannot reopen the drop question', async ({
+    page,
+  }) => {
+    await openSessions(page, '?holdTaskReads');
+    const offsite = page.locator('[data-calendar-task="task-offsite"]');
+    const budget = page.locator('[data-calendar-task="task-budget"]');
+    const target = await slot(page, '2030-01-03', '14:30:00');
+    const releaseRead = () =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __releaseTaskRead: () => void }
+        ).__releaseTaskRead()
+      );
+
+    await dragTo(page, offsite, target);
+    await expect
+      .poll(() => recorded(page, 'readTask'))
+      .toEqual(['task-offsite']);
+    await page.keyboard.press('Escape');
+    await releaseRead();
+    await expect
+      .poll(() => recorded(page, 'readTaskFinished'))
+      .toEqual(['task-offsite']);
+    await expect(dropQuestion(page)).toHaveCount(0);
+
+    await dragTo(page, offsite, target);
+    await dragTo(page, budget, target);
+    await expect.poll(() => recorded(page, 'readTask')).toHaveLength(3);
+    await releaseRead();
+    await expect.poll(() => recorded(page, 'readTaskFinished')).toHaveLength(2);
+    await expect(dropQuestion(page)).toHaveCount(0);
+    await releaseRead();
+    await expect(dropQuestion(page).getByRole('heading')).toHaveText(
+      'Review the budget'
+    );
+    await page.keyboard.press('Escape');
+    expect(await recorded(page, 'planned')).toEqual([]);
+    expect(await recorded(page, 'due')).toEqual([]);
+  });
+
   // Class web-cal-task-drop-replace: when this fails, a task that already
   // has a due date hides which date it replaces, or keeps its old flag once
   // the new one is set.

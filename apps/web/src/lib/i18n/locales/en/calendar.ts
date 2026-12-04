@@ -435,6 +435,7 @@ export default {
   taskDropPlan: 'Plan time',
   taskDropDue: 'Due date',
   taskDropDueWas: 'Was due {{date}}',
+  taskDropUnavailable: 'Couldn’t load this task. Try again',
   setDueDate: 'Set due date',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',

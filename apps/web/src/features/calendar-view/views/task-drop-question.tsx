@@ -1,52 +1,48 @@
-import { formatClockTime } from '@app/components/date-time-range/clock-format';
 import type { CalendarGridTaskDrops } from '@app/features/calendar/components/CalendarGrid';
 import { TaskDropChoices } from '@app/features/calendar/components/tasks/TaskDropChoices';
 import { droppedSessionSpan } from '@app/features/calendar/core/calendar-session';
 import type { CalendarTask } from '@app/features/calendar/core/calendar-task';
-import type {
-  CalendarTaskDrop,
-  TaskDropChoice,
-} from '@app/features/calendar/core/task-drop';
+import type { CalendarTaskDrop } from '@app/features/calendar/core/task-drop';
 import {
-  whenDateLabel,
-  whenSummary,
-} from '@app/features/calendar/core/when-summary';
+  type TaskDropCommand,
+  type TaskDropEvent,
+  type TaskDropState,
+  taskDropQuestionDef,
+  type WaitingTaskDrop,
+} from '@app/features/calendar/core/task-drop-question';
+import { whenDateLabel } from '@app/features/calendar/core/when-summary';
 import type { CalendarTimeFormat } from '@app/features/calendar/types';
 import {
   classifyOpenEventOutsidePress,
   handleOpenEventOutsidePress,
 } from '@app/features/calendar/utils/open-event-outside-press';
+import {
+  formatCompactCalendarTime,
+  formatCompactCalendarTimeRange,
+} from '@app/features/calendar/utils/time-format';
 import { formatLocale } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Popover } from '@kobalte/core/popover';
-import { format } from 'date-fns';
+import { createSolidMachine } from '@macro-inc/machine/solid';
+import { format, isSameDay } from 'date-fns';
 import { createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
 
 type DropSpan = { start: Date; end: Date };
 
 /** What a dropped task's question reads and writes. */
-export interface TaskDropCapabilities {
+export interface TaskDropCapabilities<
+  Task extends CalendarTask = CalendarTask,
+> {
   /** A task the Tasks list shows, by id. */
-  task: (taskId: string) => CalendarTask | undefined;
+  task: (taskId: string, signal: AbortSignal) => Promise<Task | undefined>;
   /** Plans the span; resolves to why it didn't land, if it didn't. */
   plan: (taskId: string, span: DropSpan) => Promise<string | undefined>;
   /** Why the span can't be planned, before it is sent. */
   refusal: (span: DropSpan) => string | undefined;
   /** Sets the due date to a time, or to a day's whole day; it reports its own failure. */
-  setDue: (taskId: string, at: Date, allDay: boolean) => Promise<void>;
+  setDue: (task: Task, at: Date, allDay: boolean) => Promise<void>;
 }
-
-/** A task dropped on a time, waiting for Plan time or Due date. */
-type WaitingDrop = {
-  task: CalendarTask;
-  start: Date;
-  choice: TaskDropChoice;
-  saving: boolean;
-  error?: string;
-};
-
-const LOCAL_MINUTE = "yyyy-MM-dd'T'HH:mm";
 
 /** A due date as the drop's choices name it: its day, and its time when it has one. */
 function dueLabel(
@@ -55,7 +51,7 @@ function dueLabel(
   timeFormat: CalendarTimeFormat
 ): string {
   const day = whenDateLabel(format(due, 'yyyy-MM-dd'), formatLocale());
-  return timed ? `${day}, ${formatClockTime(due, timeFormat, true)}` : day;
+  return timed ? `${day}, ${formatCompactCalendarTime(due, timeFormat)}` : day;
 }
 
 /**
@@ -67,8 +63,8 @@ function dueLabel(
  * as it was. It renders only the question, and hands the grid the rest
  * through `onHandle`.
  */
-export function TaskDropQuestion(props: {
-  capabilities: TaskDropCapabilities;
+export function TaskDropQuestion<Task extends CalendarTask>(props: {
+  capabilities: TaskDropCapabilities<Task>;
   timeFormat: CalendarTimeFormat;
   /** The area the question stays inside. */
   boundary?: () => HTMLElement | undefined;
@@ -78,62 +74,81 @@ export function TaskDropQuestion(props: {
 }) {
   const capabilities = props.capabilities;
   const titleId = createUniqueId();
-  const [waiting, setWaiting] = createSignal<WaitingDrop>();
   const [slot, setSlot] = createSignal<HTMLElement>();
-
+  const machine = createSolidMachine<
+    TaskDropState<Task>,
+    TaskDropEvent<Task>,
+    TaskDropCommand<Task>
+  >({
+    initial: { t: 'closed' },
+    def: taskDropQuestionDef<Task>(),
+    scopes: {
+      loading: (state, dispatch) => {
+        const request = new AbortController();
+        const cancel = (event: KeyboardEvent) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          dispatch({ t: 'close' });
+        };
+        document.addEventListener('keydown', cancel, true);
+        const readTask = async () => {
+          const task = await capabilities.task(
+            state.drop.taskId,
+            request.signal
+          );
+          if (request.signal.aborted) return;
+          dispatch({
+            t: 'loaded',
+            task,
+            planRefused: !!capabilities.refusal(
+              droppedSessionSpan(state.drop.date)
+            ),
+          });
+        };
+        fireAndForget(readTask(), 'calendar.task.drop');
+        return () => {
+          request.abort();
+          document.removeEventListener('keydown', cancel, true);
+        };
+      },
+      planning: (state, dispatch) => {
+        let active = true;
+        const planTask = async () => {
+          const failure = await capabilities.plan(
+            state.drop.task.id,
+            droppedSessionSpan(state.drop.start)
+          );
+          if (active) dispatch({ t: 'planned', failure });
+        };
+        fireAndForget(planTask(), 'calendar.task.drop');
+        return () => {
+          active = false;
+        };
+      },
+    },
+    execute: (command) => {
+      fireAndForget(
+        capabilities.setDue(command.task, command.at, command.allDay),
+        'calendar.task.drop'
+      );
+    },
+  });
+  const waiting = () => {
+    const state = machine.state();
+    return state.t === 'choosing' || state.t === 'planning'
+      ? { ...state.drop, saving: state.t === 'planning' }
+      : undefined;
+  };
   const close = () => {
-    setWaiting(undefined);
+    machine.dispatch({ t: 'close' });
     setSlot(undefined);
   };
-  const setDue = (taskId: string, at: Date, allDay: boolean) =>
-    fireAndForget(
-      capabilities.setDue(taskId, at, allDay),
-      'calendar.task.drop'
-    );
-
-  const plan = async (drop: WaitingDrop) => {
-    const saving = { ...drop, saving: true, error: undefined };
-    setWaiting(saving);
-    const failure = await capabilities.plan(
-      drop.task.id,
-      droppedSessionSpan(drop.start)
-    );
-    // Closed or dropped again while the plan was out: the question moved on.
-    if (waiting() !== saving) return;
-    if (failure) {
-      setWaiting({ ...drop, saving: false, error: failure });
-      return;
-    }
-    close();
-  };
-
-  const confirm = () => {
-    const drop = waiting();
-    if (!drop || drop.saving) return;
-    if (drop.choice === 'plan') {
-      fireAndForget(plan(drop), 'calendar.task.drop');
-      return;
-    }
-    close();
-    setDue(drop.task.id, drop.start, false);
-  };
+  const confirm = () => machine.dispatch({ t: 'confirm' });
 
   props.onHandle({
     drop: (drop: CalendarTaskDrop) => {
-      const task = capabilities.task(drop.taskId);
-      if (!task) return;
-      close();
-      if (drop.allDay) {
-        setDue(task.id, drop.date, true);
-        return;
-      }
-      const refused = capabilities.refusal(droppedSessionSpan(drop.date));
-      setWaiting({
-        task,
-        start: drop.date,
-        choice: refused ? 'due' : 'plan',
-        saving: false,
-      });
+      setSlot(undefined);
+      machine.dispatch({ t: 'drop', drop });
     },
     get pending() {
       const drop = waiting();
@@ -151,18 +166,23 @@ export function TaskDropQuestion(props: {
       if (waiting()) setSlot(element);
     },
   });
-  onCleanup(() => props.onHandle(undefined));
+  onCleanup(() => {
+    close();
+    props.onHandle(undefined);
+  });
 
-  const planWhen = (drop: WaitingDrop) => {
+  const planWhen = (drop: WaitingTaskDrop<Task>) => {
     const span = droppedSessionSpan(drop.start);
-    return whenSummary(
-      format(span.start, LOCAL_MINUTE),
-      format(span.end, LOCAL_MINUTE),
-      false,
-      props.timeFormat,
-      formatLocale(),
-      ', '
-    );
+    if (isSameDay(span.start, span.end)) {
+      const day = dueLabel(span.start, false, props.timeFormat);
+      const time = formatCompactCalendarTimeRange(
+        span.start,
+        span.end,
+        props.timeFormat
+      );
+      return `${day}, ${time}`;
+    }
+    return `${dueLabel(span.start, true, props.timeFormat)} – ${dueLabel(span.end, true, props.timeFormat)}`;
   };
   const previousDue = (task: CalendarTask) =>
     task.due ? dueLabel(task.due, task.timed, props.timeFormat) : undefined;
@@ -189,7 +209,7 @@ export function TaskDropQuestion(props: {
             <Popover.Content
               data-calendar-task-drop=""
               aria-labelledby={titleId}
-              class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible rounded-3xl shadow-lg outline-none"
+              class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible rounded-3xl outline-none"
               style={{ width: '476px', 'max-width': 'calc(100vw - 32px)' }}
               onOpenAutoFocus={(event) => event.preventDefault()}
               onEscapeKeyDown={(event) => {
@@ -224,12 +244,7 @@ export function TaskDropQuestion(props: {
                 titleId={titleId}
                 title={drop().task.title}
                 choice={drop().choice}
-                onChoose={(choice) =>
-                  setWaiting(
-                    (current) =>
-                      current && { ...current, choice, error: undefined }
-                  )
-                }
+                onChoose={(choice) => machine.dispatch({ t: 'choose', choice })}
                 planRefusal={capabilities.refusal(
                   droppedSessionSpan(drop().start)
                 )}
