@@ -9,7 +9,6 @@
 
 pub mod agent;
 pub mod agent_redelivery;
-#[cfg(feature = "ports")]
 pub mod channel_admin;
 pub mod claude_sign_in;
 pub mod enrollment;
