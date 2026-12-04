@@ -23,10 +23,31 @@ pub mod analyze;
 pub mod ast;
 pub mod diagnostic;
 pub mod kinds;
+mod parser;
+mod rules;
 pub mod table;
+pub mod ts_tree;
 
 pub use analyze::{Analysis, CallSite, Outcome, SiteKind, analyze_module};
 pub use ast::Module;
 pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 pub use kinds::{Kind, Receiver};
 pub use table::{Hint, KindTable, Lookup, TableError};
+
+pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
+
+/// Parses a program: the grammar of section 2 and its static rules (G1-G8,
+/// S1-S5). Returns the tree, or the diagnostics that refuse the program
+/// (the first error; all missing semicolons together).
+pub fn parse(src: &str) -> Result<Module, Vec<Diagnostic>> {
+    let module = parser::parse_tree(src).map_err(|diagnostic| vec![diagnostic])?;
+    rules::check(&module, src).map_err(|diagnostic| vec![diagnostic])?;
+    Ok(module)
+}
+
+/// Parses and analyzes a program against a kind table (sections 2 and 3):
+/// its report, or the diagnostics that refuse it.
+pub fn analyze(src: &str, table: &KindTable) -> Result<Analysis, Vec<Diagnostic>> {
+    let module = parse(src)?;
+    analyze_module(&module, src, table).into_result()
+}
