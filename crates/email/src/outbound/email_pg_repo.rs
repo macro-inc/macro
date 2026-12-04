@@ -14,7 +14,7 @@ use crate::domain::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -461,6 +461,14 @@ impl EmailRepo for EmailPgRepo {
         link_ids: &[Uuid],
     ) -> Result<Option<SimpleMessageInfo>, Self::Err> {
         message::get_simple_message(&self.pool, message_id, link_ids).await
+    }
+
+    async fn unsent_draft_ids(
+        &self,
+        message_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Self::Err> {
+        message::unsent_draft_ids(&self.pool, message_ids, link_ids).await
     }
 
     async fn message_id_for_client_draft_id(

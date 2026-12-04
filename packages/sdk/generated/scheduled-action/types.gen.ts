@@ -2254,6 +2254,12 @@ export type SuggestionDraft = Target & {
      * The start of its plain text, as it was when attached.
      */
     preview?: string | null;
+    /**
+     * Whether it is still an unsent draft in the person's own inboxes, in the
+     * feed only: false once they deleted or sent it. Absent when it couldn't
+     * be read.
+     */
+    unsent?: boolean | null;
 };
 
 /**

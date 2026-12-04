@@ -57,6 +57,9 @@ composer alone.
 - **Drafted by Macro split focus:** When another split already shows For you
   (`paneShowing`), open without `preferNewSplit` and call `focusShownPane` so
   the existing split receives keyboard focus instead of updating in the background.
+  A linked suggestion row also takes keyboard focus (`data-suggestion-press`)
+  once the For you split is active and shown, unless the user focused inside
+  the split meanwhile (the split wrapper itself holding focus doesn't count).
 
 ## Checks
 

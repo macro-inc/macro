@@ -27,7 +27,7 @@ export function TaskSidebarRow(props: {
   onOpen: (event: MouseEvent) => void;
   ref?: (element: HTMLDivElement) => void;
 }) {
-  const title = () => props.task.title || t('calendar.untitledTask');
+  const title = () => props.task.title || t('calendar.taskListUntitledTask');
   return (
     <div
       ref={props.ref}

@@ -178,25 +178,21 @@ export function CalendarSourceLabel(props: { source: CalendarSource }) {
         </Tooltip>
       </Show>
       <Show when={props.source.isSubscription}>
-        <SubscriptionMark />
+        <SubscriptionMark label={t('calendar.subscriptionCalendar')} />
       </Show>
     </>
   );
 }
 
 /** The mark of a calendar the account subscribes to, so it reads as read-only. */
-export function SubscriptionMark(props: { class?: string }) {
+export function SubscriptionMark(props: { label: string; class?: string }) {
   return (
     <Tooltip
       as="span"
-      label={t('calendar.subscriptionCalendar')}
+      label={props.label}
       class={cn('flex shrink-0 text-ink-muted', props.class)}
     >
-      <RssIcon
-        aria-hidden={false}
-        class="size-3"
-        aria-label={t('calendar.subscriptionCalendar')}
-      />
+      <RssIcon aria-hidden={false} class="size-3" aria-label={props.label} />
     </Tooltip>
   );
 }
