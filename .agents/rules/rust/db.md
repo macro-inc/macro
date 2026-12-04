@@ -12,8 +12,6 @@ alwaysApply: false
 
 # Database and migrations
 
-Rust database rules: ids, keys, migrations, and SQLx.
-
 Before writing or changing a query that runs in a service, load the
 `query-writing` skill: it says how to keep a query bounded and index-backed,
 and requires its plan to be measured on a production-size local database
@@ -43,6 +41,9 @@ skill measures it instead.
   --command just prepare_db` from the repository root; never commit a `.sqlx`
   directory inside an individual crate. See the [database
   guide](../../../docs/development/database.md).
+- **CS-50** Update affected tests for db-crate changes. Refresh SQLx metadata
+  when queries or schema change or required cache data is missing, not for
+  unrelated Rust-only edits; run tests with `SQLX_OFFLINE` unset.
 - **CS-70** Migrations survive a rolling deploy: new `NOT NULL` columns get a
   default, and changes to large tables set `lock_timeout` and use `NOT VALID` +
   `VALIDATE` or `CREATE INDEX CONCURRENTLY` instead of a full rewrite.
