@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => {
     onCacheGenerationChanged: vi.fn<CacheHost['onCacheGenerationChanged']>(
       () => () => {}
     ),
+    onChannelChanged: vi.fn<CacheHost['onChannelChanged']>(() => () => {}),
     inspectMutations: vi.fn(async () => []),
     dispose: vi.fn(() => cleanupOrder.push('host')),
     enqueueOptimisticMutation: vi.fn(async () => {
@@ -1724,6 +1725,151 @@ describe('GraphQL Soup browser cache session gate', () => {
     soup.getGraphqlSoupClient();
     expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
     expect(soup.getGraphqlCacheHost()).toBeUndefined();
+  });
+
+  it('keeps the host whose database is away, until it is gone or the session ends', async () => {
+    const soup = await import('./graphql-soup');
+    const availability = { disabled: true, paused: true };
+    mocks.createWorkerCacheHost.mockImplementationOnce(() =>
+      Object.defineProperties(
+        { ...mocks.host },
+        {
+          disabled: { get: () => availability.disabled },
+          paused: { get: () => availability.paused },
+        }
+      )
+    );
+    expect(soup.getKeptGraphqlCacheHost()).toBeUndefined();
+    soup.getGraphqlSoupClient();
+    const kept = soup.getKeptGraphqlCacheHost();
+    expect(kept).toMatchObject({ disabled: true, paused: true });
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
+
+    Object.assign(availability, { disabled: false, paused: false });
+    expect(soup.getKeptGraphqlCacheHost()).toBe(kept);
+    expect(soup.getGraphqlSoupCacheHost()).toBe(kept);
+
+    availability.disabled = true;
+    expect(soup.getKeptGraphqlCacheHost()).toBeUndefined();
+    availability.disabled = false;
+    soup.setGraphqlSoupSessionActive(false);
+    expect(soup.getKeptGraphqlCacheHost()).toBeUndefined();
+  });
+
+  it('hands over what channels kept once a running host is proven readable', async () => {
+    const soup = await import('./graphql-soup');
+    const { channelSyncRuntime, channelWrites } = await import(
+      '@queries/messages/local/channel-sync'
+    );
+    const { CacheHostFailedError } = await import('@graphql-cache/host/errors');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const refused = new CacheHostFailedError(new Error('Failed to fetch'));
+    soup.getGraphqlSoupClient();
+    mocks.failInitialization(refused);
+    mocks.host.inspectMutations.mockRejectedValueOnce(refused);
+    await expect(soup.retryGraphqlCacheInitialization()).rejects.toBe(refused);
+    // Running, but its queue could not be read: the next try proves it again.
+    expect(soup.graphqlCacheEnabled()).toBe(false);
+    const host = soup.getKeptGraphqlCacheHost();
+    if (!host) throw new Error('no host');
+    const runtime = vi.spyOn(channelSyncRuntime(host), 'resumed');
+    const writes = vi.spyOn(channelWrites(host), 'resumed');
+    const inspection = Promise.withResolvers<never[]>();
+    mocks.host.inspectMutations.mockImplementationOnce(
+      () => inspection.promise
+    );
+    const proven = soup.retryGraphqlCacheInitialization();
+    expect(soup.getKeptGraphqlCacheHost()).toBe(host);
+    expect(writes).not.toHaveBeenCalled();
+    inspection.resolve([]);
+    await proven;
+    expect(runtime).toHaveBeenCalledOnce();
+    expect(writes).toHaveBeenCalledOnce();
+    expect(soup.getGraphqlSoupCacheHost()).toBe(host);
+  });
+
+  it("keeps a paused host the channels' host, and hands over what they kept once it serves again", async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const soup = await import('./graphql-soup');
+    const { channelSyncRuntime, channelWrites } = await import(
+      '@queries/messages/local/channel-sync'
+    );
+    const { sessionChannelHost } = await import(
+      '@queries/messages/local/channel-flag'
+    );
+    const queue = Promise.withResolvers<[]>();
+    mocks.host.inspectMutations.mockImplementationOnce(() => queue.promise);
+    const serving = mocks.createWorkerCacheHost.getMockImplementation();
+    const availability = { disabled: false, paused: false };
+    mocks.createWorkerCacheHost.mockImplementationOnce((options) => {
+      serving?.(options);
+      return Object.defineProperties(
+        { ...mocks.host },
+        {
+          disabled: { get: () => availability.disabled },
+          paused: { get: () => availability.paused },
+        }
+      );
+    });
+    const client = soup.getGraphqlSoupClient();
+    const host = soup.getKeptGraphqlCacheHost();
+    if (!host) throw new Error('no host');
+    const runtime = vi.spyOn(channelSyncRuntime(host), 'resumed');
+    const writes = vi.spyOn(channelWrites(host), 'resumed');
+    const retire = vi.spyOn(channelWrites(host), 'retire');
+
+    Object.assign(availability, { disabled: true, paused: true });
+    mocks.unavailable(
+      Object.assign(new Error('owner lock is held by another context'), {
+        errorCode: 'owner-lock-unavailable',
+      })
+    );
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
+    expect(soup.getKeptGraphqlCacheHost()).toBe(host);
+
+    Object.assign(availability, { disabled: false, paused: false });
+    mocks.available();
+    await vi.waitFor(() =>
+      expect(mocks.host.inspectMutations).toHaveBeenCalled()
+    );
+    // Nothing asked for it while it was away, and its queue is unread yet.
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
+    expect(sessionChannelHost()).toBe(host);
+    expect(writes).not.toHaveBeenCalled();
+
+    queue.resolve([]);
+    await vi.waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    expect(runtime).toHaveBeenCalledOnce();
+    expect(retire).not.toHaveBeenCalled();
+    expect(soup.getGraphqlSoupCacheHost()).toBe(host);
+    expect(soup.getGraphqlSoupClient()).toBe(client);
+  });
+
+  it('lets go of what channels kept once a running host cannot be proven readable', async () => {
+    const soup = await import('./graphql-soup');
+    const { channelWrites } = await import(
+      '@queries/messages/local/channel-sync'
+    );
+    const { CacheHostFailedError } = await import('@graphql-cache/host/errors');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const refused = new CacheHostFailedError(new Error('Failed to fetch'));
+    soup.getGraphqlSoupClient();
+    mocks.failInitialization(refused);
+    mocks.host.inspectMutations.mockRejectedValueOnce(refused);
+    await expect(soup.retryGraphqlCacheInitialization()).rejects.toBe(refused);
+    const host = soup.getKeptGraphqlCacheHost();
+    if (!host) throw new Error('no host');
+    const retire = vi.spyOn(channelWrites(host), 'retire');
+
+    // Nothing proves the queue readable again before a reload.
+    const unreadable = new Error('the queue is unreadable');
+    mocks.host.inspectMutations.mockRejectedValueOnce(unreadable);
+    await expect(soup.retryGraphqlCacheInitialization()).rejects.toBe(
+      unreadable
+    );
+    expect(soup.graphqlCacheRecoveryState()).toBe('recovery-required');
+    expect(retire).toHaveBeenCalledOnce();
+    expect(soup.getKeptGraphqlCacheHost()).toBeUndefined();
   });
 
   it('blocks queued writes while its host is out, not while the cache is off', async () => {

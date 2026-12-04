@@ -1,5 +1,5 @@
 import { queryClient } from '@queries/client';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const notificationVisible = vi.hoisted(() => vi.fn());
@@ -38,6 +38,7 @@ function mount(init?: {
   targetMessageId?: string;
   targetReplyId?: string;
   restoreAroundMessageId?: string;
+  readsRest?: boolean;
 }) {
   return createRoot((dispose) => {
     const [keys, setKeys] = createSignal<string[]>([]);
@@ -48,6 +49,10 @@ function mount(init?: {
       initialTargetMessageId: init?.targetMessageId,
       initialTargetMessageReplyId: init?.targetReplyId,
       restoreAroundMessageId: init?.restoreAroundMessageId,
+      readsRest:
+        init?.readsRest === undefined
+          ? undefined
+          : () => init.readsRest !== false,
       messageKeys: keys,
       isReady,
     });
@@ -233,11 +238,68 @@ describe('pagination restore', () => {
     dispose();
   });
 
+  it('keeps the window when the scroll ack promotes it', () => {
+    queryClient.setQueryData(
+      getMessageTimelineQueryKey({ type: 'channel', id: CHANNEL }, 'm1'),
+      aroundData
+    );
+    const { controller, ready, dispose } = mount({ targetMessageId: 'm1' });
+    ready(['m1']);
+    const window = controller.windowKey();
+
+    controller.completePendingScroll('m1');
+    expect(controller.loadAroundMessageId()).toBeUndefined();
+    expect(controller.windowKey()).toBe(window);
+    dispose();
+  });
+
   it('keeps the anchor when there is nothing to restore', () => {
     const { controller, ready, dispose } = mount({ targetMessageId: 'm1' });
     ready(['m1']);
     controller.completePendingScroll('m1');
     expect(controller.loadAroundMessageId()).toBe('m1');
+    dispose();
+  });
+});
+
+describe('window key', () => {
+  it('names a new window for a target outside the loaded one', () => {
+    const { controller, ready, dispose } = mount();
+    ready(['m1']);
+    const latest = controller.windowKey();
+
+    controller.goToMessage('m1');
+    expect(controller.windowKey()).toBe(latest);
+    controller.goToMessage('old');
+    expect(controller.windowKey()).not.toBe(latest);
+    dispose();
+  });
+
+  it('never shows a new target with the window it replaced', () => {
+    const { controller, ready, dispose } = mount();
+    ready(['m1']);
+    const latest = controller.windowKey();
+    const seen: [string | undefined, number][] = [];
+    createRoot(() =>
+      createComputed(() =>
+        seen.push([controller.loadAroundMessageId(), controller.windowKey()])
+      )
+    );
+
+    controller.goToMessage('old');
+    expect(seen).not.toContainEqual(['old', latest]);
+    dispose();
+  });
+
+  it('names a new latest window when a missing target falls back to it', () => {
+    const { controller, ready, dispose } = mount();
+    ready(['m1']);
+    const latest = controller.windowKey();
+
+    controller.goToMessage('missing');
+    controller.reset();
+    expect(controller.loadAroundMessageId()).toBeUndefined();
+    expect(controller.windowKey()).not.toBe(latest);
     dispose();
   });
 });
@@ -299,6 +361,14 @@ describe('history restore window', () => {
     expect(queryClient.getQueryData(DEFAULT_KEY)).toBeUndefined();
   });
 
+  it('loads around a restored row on the device path, whatever REST cached', () => {
+    const window = promotedWindow(['m1', 'm2']);
+    queryClient.setQueryData(DEFAULT_KEY, window);
+    // The device opens on its own latest window, which REST's cache says
+    // nothing about, so the restore loads around its row.
+    expect(prepareUntargetedChannelWindow(CHANNEL, 'm2', false)).toBe('m2');
+  });
+
   it('opens at latest without a restored row', () => {
     queryClient.setQueryData(DEFAULT_KEY, promotedWindow(['m1']));
     expect(prepareUntargetedChannelWindow(CHANNEL, undefined)).toBeUndefined();
@@ -323,6 +393,25 @@ describe('history restore window', () => {
     expect(controller.loadAroundMessageId()).toBeUndefined();
     expect(controller.activeTargetMessageId()).toBeUndefined();
     expect(notificationVisible).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('keeps a device restore window once positioned, whatever REST cached', () => {
+    const aroundKey = getMessageTimelineQueryKey(
+      { type: 'channel', id: CHANNEL },
+      'm9'
+    );
+    queryClient.setQueryData(aroundKey, promotedWindow(['m8', 'm9']));
+    const { controller, ready, dispose } = mount({
+      restoreAroundMessageId: 'm9',
+      readsRest: false,
+    });
+
+    ready(['m8', 'm9']);
+    controller.completeRestore();
+    // Clearing the load-around would send the device to its latest window.
+    expect(controller.loadAroundMessageId()).toBe('m9');
+    expect(queryClient.getQueryData(DEFAULT_KEY)).toBeUndefined();
     dispose();
   });
 });

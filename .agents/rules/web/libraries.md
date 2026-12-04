@@ -49,7 +49,8 @@ Details: [reference](../../../apps/web/docs/reactivity-and-data-reference.md#lib
 - **FE-45** Virtualize with `virtua`; persist UI state with `makePersistedState` and a
   zod schema, never raw `localStorage`.
 - **FE-46** Reuse `deepEqual`, `structuredClone`, and `@tanstack/pacer`. `effect` stays
-  in its three modules, apart from neverthrow. No lodash, immer, axios, ky, or validator.
+  in the modules the reference lists, apart from neverthrow. No lodash, immer, axios,
+  ky, or validator.
 - **FE-76** `typescript` is TypeScript 7 (`tsc`): use `typescript/async` (Bun),
   `typescript/sync` (Node), `typescript/ast`; `typescript6` only where TS 7 lacks the
   API. Never install `@typescript/typescript6`. The agent runtime (`packages/muppet`,

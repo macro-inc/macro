@@ -128,6 +128,10 @@ import {
 import { confirmDialog } from '@ui';
 import { err } from 'neverthrow';
 import {
+  composerStorageGeneration,
+  composerStorageWritable,
+} from './clear-composer-storage';
+import {
   clearLocalAuthSession,
   endServerSession,
   SERVER_SIGN_OUT_TIMEOUT_MS,
@@ -162,6 +166,21 @@ describe('logout GraphQL session teardown', () => {
     await clearLocalAuthSession();
     expect(order).toEqual(['wipe', 'teardown']);
     expect(setGraphqlSoupSessionActive).toHaveBeenCalledWith(false);
+    client.current.clear();
+  });
+
+  it('lets composers save drafts again when a wipe fails', async () => {
+    client.current = new QueryClient();
+    vi.mocked(clearRegisteredCaches).mockImplementationOnce(
+      async (clearSession) => {
+        await clearSession?.(async () => {});
+      }
+    );
+    vi.mocked(setGraphqlSoupSessionActive).mockImplementationOnce(() => {
+      throw new Error('teardown failed');
+    });
+    await expect(clearLocalAuthSession()).rejects.toThrow('teardown failed');
+    expect(composerStorageWritable(composerStorageGeneration())).toBe(true);
     client.current.clear();
   });
 });

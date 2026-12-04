@@ -11,6 +11,9 @@ import {
   channelNotificationRefresh,
   disposeChannelNotificationRefresh,
 } from '../../queries/channel/notification-refresh';
+import { onChannelFlagsChanged } from '../../queries/messages/local/channel-flag';
+import type { ChannelStream } from '../../queries/messages/local/channel-stream';
+import { startChannelStream } from '../../queries/messages/local/channel-sync';
 import { revalidateCallListsForSoupUpdates } from '../../queries/soup/graphql/call-list-revalidation';
 import { revalidateInitiativeListsForSoupUpdates } from '../../queries/soup/graphql/initiative-list-revalidation';
 import {
@@ -390,6 +393,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let unsubscribes: Array<() => void> = [];
   let activity: ReturnType<typeof createActivityUpdatesHandler> | undefined;
   let channels: ReturnType<typeof createChannelListUpdatesHandler> | undefined;
+  let channelStream: ChannelStream | undefined;
+  let stopWatchingChannelFlags: (() => void) | undefined;
   let generation = 0;
   let signaledFailure = false;
   let socketConnections = 0;
@@ -508,6 +513,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     activity = undefined;
     channels?.dispose();
     channels = undefined;
+    stopWatchingChannelFlags?.();
+    stopWatchingChannelFlags = undefined;
+    channelStream?.dispose();
+    channelStream = undefined;
   };
 
   const onPagehide = () => {
@@ -528,6 +537,30 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     addEventListener('pageshow', onPageshow);
   }
 
+  // The flag can load after the socket starts, so a host channels may come to
+  // read from waits for it; once followed, a flag refresh never stops it.
+  const startFollowing = (
+    client: Pick<Client, 'subscription' | 'query'>,
+    host: CacheHost
+  ) => {
+    channelStream = startChannelStream(client, host);
+    if (channelStream && socketOpen) channelStream.connected();
+    return channelStream !== undefined;
+  };
+  const followChannelChanges = (
+    client: Pick<Client, 'subscription' | 'query'>,
+    host: CacheHost
+  ) => {
+    if (startFollowing(client, host)) return;
+    stopWatchingChannelFlags = onChannelFlagsChanged(() => {
+      if (channelStream || currentClient !== client || currentHost !== host)
+        return;
+      if (!startFollowing(client, host)) return;
+      stopWatchingChannelFlags?.();
+      stopWatchingChannelFlags = undefined;
+    });
+  };
+
   const lifecycle = {
     replace(client?: Pick<Client, 'subscription' | 'query'>, host?: CacheHost) {
       if (currentClient && currentClient !== client)
@@ -544,6 +577,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       channels = createChannelListUpdatesHandler(client, host);
       const activityHandler = activity;
       const channelHandler = channels;
+      if (host && !host.disabled) followChannelChanges(client, host);
 
       soupUpdatesActive = !!host && !host.disabled;
       const subscriptions = soupUpdatesActive
@@ -677,6 +711,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     socketConnected() {
       socketOpen = true;
       lifecycle.connected();
+      channelStream?.connected();
       // A cache resume calls `connected` alone and reads every query again.
       socketConnections += 1;
       if (socketConnections > 1) catchUpMailOnceLive('reconnect');
@@ -684,6 +719,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     socketClosed() {
       socketOpen = false;
       setLiveSince(undefined);
+      channelStream?.disconnected();
       // Updates are off again: the reconnect that ends this break catches up.
       clearTimeout(mailCatchUpTimer);
       mailCatchUpTimer = undefined;

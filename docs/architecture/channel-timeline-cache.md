@@ -53,6 +53,18 @@ index and lives in the cache engine (`crates/client/cache-core`), its storage
   cache-turso). Raise `PROPTEST_CASES` after changing what a channel write
   admits.
 
+## Sends whose answer was lost (`src/engine/pending_sends.rs`)
+
+- A queued send's mutation uuid is its message's id. Once the message has
+  arrived (a timeline row or a tombstone; a copy without a sequence changes
+  nothing), the server's copy shows instead of the prediction, and for a reply
+  also its root's, once that is at least as new as the arrival.
+- Later mutations still show over it: they predict only the fields they
+  change. Naming an entry (a reply in a root's preview) changes nothing of it,
+  but leaves it out of their lists while the device cannot show it.
+- This applies whenever the layers are rebuilt from the queue. A channel is not
+  evicted while a send shows as its copy, since eviction rebuilds nothing.
+
 ## Storage (`cache-turso`)
 
 - Storage 15 adds `channel_timeline`, `channel_removed`, `channel_coverage` and

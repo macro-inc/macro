@@ -34,6 +34,7 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
 - Keep `apps/web/tauri/Cargo.lock` in sync when shared client crates change,
   and run `cargo fmt` against the Tauri workspace manifest.
 - `graphql_cache_channel_timeline*` and `graphql-cache://channels-changed` serve the channel timeline; a binary without them makes the web host answer `unsupported`. A `channelCommit` write never runs in the background ([channel timeline cache](../../../../docs/architecture/channel-timeline-cache.md)).
+- A settlement carries `errorCode: "LOCAL_COMMIT_FAILED"` when the server took the mutation and the commit failed here (mirrors `protocol.ts`); older binaries omit it, so its absence is an ordinary failure.
 
 ## Checks
 

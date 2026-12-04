@@ -6,7 +6,7 @@ import {
   type MessageTimelineData,
 } from '@queries/messages/timeline';
 import { timelineEntryKey } from '@queries/messages/timeline-entries';
-import { type Accessor, untrack } from 'solid-js';
+import { type Accessor, batch, createSignal, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   activeTargetMessageId,
@@ -38,6 +38,12 @@ type CreateTargetMessageControllerOptions = {
   messageKeys: Accessor<string[]>;
   /** The list publishes its handle after initial layout and positioning. */
   isReady: Accessor<boolean>;
+  /**
+   * Whether the channel reads over REST, whose cached load-around window
+   * becomes the default one once positioned. A channel the device reads keeps
+   * its load-around: the device holds its own windows. Defaults to REST.
+   */
+  readsRest?: Accessor<boolean>;
 };
 
 export type TargetMessageController = ReturnType<
@@ -74,6 +80,7 @@ export function createTargetMessageController(
     execute: (cmd, dispatch) => {
       match(cmd)
         .with({ t: 'restore-default-pagination' }, (cmd) => {
+          if (options.readsRest?.() === false) return;
           const restored = restoreDefaultChannelPaginationAfterTargetLoad(
             options.channelId(),
             cmd.loadAround
@@ -107,20 +114,36 @@ export function createTargetMessageController(
     );
   };
 
+  // The window the list shows, which `loadAround` alone cannot name: two
+  // latest windows share its `undefined`, and the scroll ack's promotion
+  // clears it while the list keeps the window it had. A target outside the
+  // loaded window and a reset (a channel change, or a missing target falling
+  // back to latest) replace the window.
+  const [windowKey, setWindowKey] = createSignal(0);
+  const replaceWindow = () => setWindowKey((n) => n + 1);
+
   return {
     activeTargetMessageId: () => activeTargetMessageId(state()),
     activeTargetMessageReplyId: () => activeTargetMessageReplyId(state()),
     loadAroundMessageId: () => state().loadAround,
+    windowKey,
     pendingScrollTargetId: () => pendingScrollTargetId(state(), ready()),
     pendingTargetReplyId: () => pendingTargetReplyId(state()),
     hasPendingElementScroll: () => hasPendingElementScroll(state(), ready()),
 
+    // Batched, so no reader sees the new target with the window it replaced.
     goToMessage: (messageId: string, replyId?: string) =>
-      machine.dispatch({
-        t: 'navigate',
-        target: { messageId, replyId },
-        targetLoaded: untrack(() => options.messageKeys().includes(messageId)),
-        ready: untrack(ready),
+      batch(() => {
+        const before = untrack(state).loadAround;
+        machine.dispatch({
+          t: 'navigate',
+          target: { messageId, replyId },
+          targetLoaded: untrack(() =>
+            options.messageKeys().includes(messageId)
+          ),
+          ready: untrack(ready),
+        });
+        if (untrack(state).loadAround !== before) replaceWindow();
       }),
     completePendingScroll: (messageId: string) => {
       const before = state();
@@ -148,7 +171,11 @@ export function createTargetMessageController(
     completeRestore: () => machine.dispatch({ t: 'restore-positioned' }),
     clearActiveTarget: (messageId: string) =>
       machine.dispatch({ t: 'release', messageId }),
-    reset: () => machine.dispatch({ t: 'reset' }),
+    reset: () =>
+      batch(() => {
+        machine.dispatch({ t: 'reset' });
+        replaceWindow();
+      }),
   };
 }
 
@@ -213,12 +240,15 @@ export function clearStaleRestoredChannelData(channelId: string) {
  * even one promoted from an earlier load-around. Otherwise stale load-around
  * data is cleared so the query fetches from the bottom, and a restore is
  * loaded around its row instead. Returns the message to load around, if any.
+ * Only a channel read over REST opens on that cached window: one the device
+ * reads always loads around the restored row.
  */
 export function prepareUntargetedChannelWindow(
   channelId: string,
-  restoreAnchorId: string | undefined
+  restoreAnchorId: string | undefined,
+  readsRest = true
 ): string | undefined {
-  if (restoreAnchorId) {
+  if (restoreAnchorId && readsRest) {
     const cached = queryClient.getQueryData<MessageTimelineData>(
       getMessageTimelineQueryKey({ type: 'channel', id: channelId }, null)
     );
