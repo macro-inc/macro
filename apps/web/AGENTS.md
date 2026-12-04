@@ -1715,6 +1715,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Run desktop/phone controls with `bunx playwright test --config src/features/crm/browser-test/archive/playwright.config.ts`;
   `browser-test/people` and `browser-test/team` additionally cover synthetic query adapters;
   `browser-test/team` also scrolls a 120-person company through three Team pages.
+  Service-storage clients import the GraphQL Soup client as `./graphql-soup`, which no
+  stub catches, so these harnesses stub each `@service-storage` CRM client their fixture
+  reaches by name. One that slips through bundles every block, and the build fails, first
+  with "Not a directory": a bare string alias also matches subpaths, so
+  `@app/lib/analytics/posthog` resolved into the stub file. Anchor aliases (`^name$`).
 - Main Tasks mounts reusable GraphQL saved views; keep embedded Project/CRM task lists unchanged. Read `src/features/tasks-view/AGENTS.md` for filter, draft, navigation, and browser checks.
 - Email mounts the same saved views (`kind: "email"`); read `src/features/email-view/AGENTS.md` before changing its definition, sidebar section, or mobile picker.
 - Enable persisted email/calendar review controls only for the review’s saved acting account; historical reviews fall back to the session owner. Require session edit access on desktop and mobile.
