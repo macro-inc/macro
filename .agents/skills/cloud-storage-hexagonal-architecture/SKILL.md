@@ -30,7 +30,7 @@ inbound adapters ──► domain ports/models/services ◄── outbound adapt
 composition root ──► inbound + domain service + outbound implementations
 ```
 
-- `core/` must not depend on `inbound/`, `outbound/`, `axum`, HTTP response types, SQLx pools/queries, AWS SDKs, Redis, reqwest, environment variables, or transport DTOs. A core cannot depend on its own outbound crate, including in tests.
+- Keep every family's inbound and outbound adapters out of `core/`, including in tests. Keep axum, HTTP response types, SQLx pools and queries, AWS SDKs, Redis, reqwest, environment variables, and transport DTOs out of core code.
 - `inbound/` may depend on core ports, models, and services. Use its family's outbound crate only as a dev-dependency for tests. It must not own business decisions or persistence/external-service implementation details.
 - `outbound/` implements domain ports for databases, S3, HTTP clients, queues, metrics, etc. It must not own use-case policy.
 - Wiring concrete adapters into services belongs in the composition root / builder, not inside domain logic or handlers.

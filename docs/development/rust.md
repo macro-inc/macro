@@ -142,6 +142,8 @@ Its workspace checks read manifests and record why a package is unsplit or
 why a family has only one adapter side. See the
 [repository checks guide](../../checks/README.md).
 
+Core crates use ports and fakes in tests. Inbound and outbound crates from
+any family are forbidden as core dependencies, including dev-dependencies.
 An inbound crate may use its own family's outbound crate as a dev-dependency.
 Put integration tests that compose adapters across families in the package
 that owns the wiring.

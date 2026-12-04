@@ -97,7 +97,7 @@ class HexSplit(Tree):
                 '[dev-dependencies]\nwidget_outbound = { path = "../outbound" }\n')
         self.assertFlags(self.hex(), "core depends on its own outbound")
 
-    def test_a_core_depending_on_other_adapters_in_tests_passes(self) -> None:
+    def test_a_core_depending_on_another_inbound_in_tests_fails(self) -> None:
         with open(self.root / "Cargo.toml", "a") as manifest:
             manifest.write("""\
 [workspace.dependencies]
@@ -106,10 +106,15 @@ aliased_inbound = { package = "other_inbound", version = "1" }
         package(self.root, "crates/things/widget/core", "widget_core", """\
             [target.'cfg(unix)'.dev-dependencies]
             aliased_inbound = { workspace = true }
+            """)
+        self.assertFlags(self.hex(), "core depends on adapter other_inbound (dev-dependencies)")
+
+    def test_a_core_depending_on_another_outbound_in_tests_fails(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core", """\
+            [dev-dependencies]
             aliased_outbound = { package = "other_outbound", version = "1" }
             """)
-        problems = self.hex()
-        self.assertFalse(any("core depends on adapter" in issue for issue in problems), problems)
+        self.assertFlags(self.hex(), "core depends on adapter other_outbound (dev-dependencies)")
 
     def test_an_inbound_depending_on_an_outbound_fails(self) -> None:
         package(self.root, "crates/things/widget/inbound", "widget_inbound",
