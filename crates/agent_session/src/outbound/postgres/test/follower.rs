@@ -129,27 +129,57 @@ async fn an_assignment_session_is_followed_by_its_owner_from_creation(pool: PgPo
     }
 }
 
-/// A session a mention in a thread opens stays hidden and unfollowed: its
-/// thread is where it is read, until someone prompts it from the session.
+/// A session a mention in a thread opens is followed by its owner from
+/// creation when the agent is the owner's own, which lists it for them. A
+/// mention of a team agent, a system bot or someone else's agent stays hidden
+/// and unfollowed: its thread is where it is read, until someone prompts it
+/// from the session.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_mention_session_is_followed_by_nobody(pool: PgPool) {
+async fn a_mention_session_is_followed_only_when_the_agent_is_the_owners_own(pool: PgPool) {
     let repo = test_repo(&pool);
-    let bot_id = create_test_bot(&pool).await;
-    let (_channel, thread, message) = insert_originating_thread_fixture(&pool).await;
-    let session = create_session(
-        &repo,
-        CreateAgentSessionParams {
-            origin: trigger_context::TriggerOrigin::Mentioned {
-                by: trigger_context::origin::Caller::Person {
-                    user: user_id(OWNER),
-                },
-                message_id: message,
+    let someone_elses_bot = create_test_bot(&pool).await;
+    let team_bot = create_team_bot(&pool).await;
+    let own_bot = PgBotsRepo::new(pool.clone())
+        .create_owned_bot(
+            BotOwner::User {
+                user_id: OWNER.to_string(),
             },
-            ..new_session(bot_id, Some(thread), Some(message))
-        },
-    )
-    .await;
+            user_id(OWNER),
+            CreateBotRequest {
+                team_id: None,
+                name: "Own Agent".to_string(),
+                handle: format!("own-agent-{}", macro_uuid::generate_uuid_v7()),
+                description: None,
+                avatar_url: None,
+                has_agent: None,
+            },
+        )
+        .await
+        .expect("create the owner's bot")
+        .id;
 
-    assert_eq!(session.visibility, SessionVisibility::Hidden);
-    assert!(followers(&pool, session.id).await.is_empty());
+    for (name, bot, expected) in [
+        ("the owner's own agent", own_bot, vec![OWNER.to_string()]),
+        ("someone else's agent", someone_elses_bot, vec![]),
+        ("a team agent", team_bot, vec![]),
+        ("a system bot", bot_id::MACRO_NEW_BOT_ID, vec![]),
+    ] {
+        let (_channel, thread, message) = insert_originating_thread_fixture(&pool).await;
+        let session = create_session(
+            &repo,
+            CreateAgentSessionParams {
+                origin: trigger_context::TriggerOrigin::Mentioned {
+                    by: trigger_context::origin::Caller::Person {
+                        user: user_id(OWNER),
+                    },
+                    message_id: message,
+                },
+                ..new_session(bot, Some(thread), Some(message))
+            },
+        )
+        .await;
+
+        assert_eq!(session.visibility, SessionVisibility::Hidden, "{name}");
+        assert_eq!(followers(&pool, session.id).await, expected, "{name}");
+    }
 }

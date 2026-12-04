@@ -586,22 +586,19 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
             None => None,
         };
 
+        // Read in the transaction, so the channel's grant and the owner's
+        // follow match the bot's owner at creation. System bots have no row.
+        let bot_owner = sqlx::query_scalar!(
+            "SELECT owner_user_id FROM bots WHERE id = $1",
+            bot_id.as_uuid(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await
+        .context("failed to read the session bot's owner")?
+        .flatten();
+        let bot = SessionBotOwnership::of(bot_owner.as_deref(), owner_user.as_ref());
+
         if let Some(channel_id) = origin_channel_id {
-            // Read in the transaction, so the grant matches the bot's owner
-            // at creation. System bots have no row.
-            let owned_by_user = sqlx::query_scalar!(
-                r#"SELECT owner_user_id IS NOT NULL AS "owned_by_user!" FROM bots WHERE id = $1"#,
-                bot_id.as_uuid(),
-            )
-            .fetch_optional(&mut *transaction)
-            .await
-            .context("failed to read the session bot's owner")?
-            .unwrap_or(false);
-            let bot = if owned_by_user {
-                SessionBotOwnership::User
-            } else {
-                SessionBotOwnership::Shared
-            };
             insert_entity_access_row(
                 &mut transaction,
                 &id.as_uuid(),
@@ -614,9 +611,10 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
             .context("failed to grant the originating channel access to the agent session")?;
         }
 
-        // A session opened by an assignment is its owner's to follow from the
-        // start; recording it with the row means no read ever sees it unlisted.
-        if purpose.owner_follows(&origin) {
+        // A session opened by an assignment, or by a mention of the owner's
+        // own agent, is its owner's to follow from the start; recording it
+        // with the row means no read ever sees it unlisted.
+        if purpose.owner_follows(&origin, bot) {
             Self::insert_follower(&mut *transaction, id, &owner_user).await?;
         }
 

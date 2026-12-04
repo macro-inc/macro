@@ -267,9 +267,34 @@ async fn effective_owner_access_does_not_substitute_for_the_session_owner() {
 
 #[test]
 fn a_private_agents_channel_may_watch_but_not_steer() {
+    for bot in [
+        SessionBotOwnership::SessionOwner,
+        SessionBotOwnership::OtherUser,
+    ] {
+        assert_eq!(
+            originating_channel_access(bot),
+            AccessLevel::View,
+            "{bot:?}"
+        );
+    }
+}
+
+/// A bot is the session owner's own only when its row names that owner; a
+/// team agent's row names nobody, and a system bot has no row.
+#[test]
+fn a_bot_belongs_to_the_session_owner_only_when_its_row_names_them() {
+    let owner = "macro|owner@example.com";
     assert_eq!(
-        originating_channel_access(SessionBotOwnership::User),
-        AccessLevel::View
+        SessionBotOwnership::of(Some(owner), owner),
+        SessionBotOwnership::SessionOwner
+    );
+    assert_eq!(
+        SessionBotOwnership::of(Some("macro|other@example.com"), owner),
+        SessionBotOwnership::OtherUser
+    );
+    assert_eq!(
+        SessionBotOwnership::of(None, owner),
+        SessionBotOwnership::Shared
     );
 }
 

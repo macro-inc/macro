@@ -64,11 +64,13 @@ fn serialized_prompter_kinds_read_back() {
     );
 }
 
-/// Only an assignment's session is its owner's to follow from creation:
-/// mentions and every other origin wait for a direct prompt, and a session
-/// that is not a standalone one never follows on creation.
+/// An assignment's session, and a mention's when the agent is the owner's own,
+/// is the owner's to follow from creation: a mention of anyone else's agent
+/// and every other origin wait for a direct prompt, and a session that is not
+/// a standalone one never follows on creation.
 #[test]
-fn only_an_assignment_session_follows_its_owner_from_creation() {
+fn an_assignment_or_own_agent_mention_session_follows_its_owner_from_creation() {
+    use crate::domain::sharing::SessionBotOwnership;
     use trigger_context::TriggerOrigin;
     use trigger_context::origin::Caller;
 
@@ -89,18 +91,46 @@ fn only_an_assignment_session_follows_its_owner_from_creation() {
         by,
         message_id: Uuid::nil(),
     };
+    let every_bot = [
+        SessionBotOwnership::SessionOwner,
+        SessionBotOwnership::OtherUser,
+        SessionBotOwnership::Shared,
+    ];
 
-    assert!(SessionPurpose::Standalone.owner_follows(&assigned));
-    assert!(SessionPurpose::Standalone.owner_follows(&inherited));
+    // An assignment follows whoever's agent runs it.
+    for bot in every_bot {
+        assert!(
+            SessionPurpose::Standalone.owner_follows(&assigned, bot),
+            "{bot:?}"
+        );
+        assert!(
+            SessionPurpose::Standalone.owner_follows(&inherited, bot),
+            "{bot:?}"
+        );
+    }
+
+    // A mention follows only when the agent is the owner's own: a shared or
+    // system agent's mention sessions would flood everyone's lists.
+    assert!(
+        SessionPurpose::Standalone.owner_follows(&mentioned, SessionBotOwnership::SessionOwner)
+    );
+    for bot in [SessionBotOwnership::OtherUser, SessionBotOwnership::Shared] {
+        assert!(
+            !SessionPurpose::Standalone.owner_follows(&mentioned, bot),
+            "{bot:?}"
+        );
+    }
+
     for origin in [
-        mentioned,
         TriggerOrigin::Requested { by: owner },
         TriggerOrigin::Unknown,
     ] {
-        assert!(
-            !SessionPurpose::Standalone.owner_follows(&origin),
-            "{origin:?}"
-        );
+        for bot in every_bot {
+            assert!(
+                !SessionPurpose::Standalone.owner_follows(&origin, bot),
+                "{origin:?} {bot:?}"
+            );
+        }
     }
     for purpose in [
         SessionPurpose::Warm,
@@ -108,6 +138,11 @@ fn only_an_assignment_session_follows_its_owner_from_creation() {
         SessionPurpose::Dispatched,
         SessionPurpose::Background,
     ] {
-        assert!(!purpose.owner_follows(&assigned), "{purpose:?}");
+        for origin in [&assigned, &mentioned] {
+            assert!(
+                !purpose.owner_follows(origin, SessionBotOwnership::SessionOwner),
+                "{purpose:?} {origin:?}"
+            );
+        }
     }
 }

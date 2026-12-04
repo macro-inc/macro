@@ -7,6 +7,7 @@ use macro_uuid::Uuid;
 use model_owner::Owner;
 
 use super::error::AgentSessionError;
+use super::sharing::SessionBotOwnership;
 
 #[cfg(test)]
 mod test;
@@ -251,8 +252,9 @@ impl SessionPurpose {
     /// assignment in a thread) are reached through what they back, so they
     /// are hidden until someone prompts them directly (see
     /// [`AgentSessionRepo::add_follower`](super::ports::AgentSessionRepo::add_follower))
-    /// or, for an assignment, its owner follows it from creation (see
-    /// [`Self::owner_follows`]); a routine's run follows its routine.
+    /// or, for an assignment or a mention of the owner's own agent, its owner
+    /// follows it from creation (see [`Self::owner_follows`]); a routine's run
+    /// follows its routine.
     pub fn visibility(self, thread_id: Option<Uuid>, hide_agent_dms: bool) -> SessionVisibility {
         let hidden = match self {
             Self::Warm => true,
@@ -275,17 +277,34 @@ impl SessionPurpose {
     /// A task assignment, or a task inheriting a Project's agents, opens the
     /// session for the person behind the change, who owns it: the session is
     /// theirs to follow, in their Agents list and feeds and as something a
-    /// ping can link to. A mention stays hidden until someone prompts it from
-    /// the session itself; its thread is where it is read. Only the owner, who
-    /// can already open the session, is ever followed here.
+    /// ping can link to. So does a mention of the owner's own agent (`bot`
+    /// is [`SessionBotOwnership::SessionOwner`]): it is their agent's work,
+    /// and the Agents list is where they find and prompt it. A mention of a
+    /// shared agent (a team agent or a system bot such as Macro) or of
+    /// someone else's stays hidden until someone prompts it from the session
+    /// itself; its thread is where it is read. Only the owner, who can
+    /// already open the session, is ever followed here, and never on the
+    /// origin's `by`, which may be a runtime's claim.
     #[must_use]
-    pub fn owner_follows(self, origin: &trigger_context::TriggerOrigin) -> bool {
-        self == Self::Standalone
-            && matches!(
-                origin,
-                trigger_context::TriggerOrigin::TaskAssigned { .. }
-                    | trigger_context::TriggerOrigin::ProjectInherited { .. }
-            )
+    pub fn owner_follows(
+        self,
+        origin: &trigger_context::TriggerOrigin,
+        bot: SessionBotOwnership,
+    ) -> bool {
+        use trigger_context::TriggerOrigin;
+
+        if self != Self::Standalone {
+            return false;
+        }
+        match origin {
+            TriggerOrigin::TaskAssigned { .. } | TriggerOrigin::ProjectInherited { .. } => true,
+            TriggerOrigin::Mentioned { .. } => bot == SessionBotOwnership::SessionOwner,
+            TriggerOrigin::Conversation { .. }
+            | TriggerOrigin::Requested { .. }
+            | TriggerOrigin::Dispatched { .. }
+            | TriggerOrigin::Routine { .. }
+            | TriggerOrigin::Unknown => false,
+        }
     }
 
     /// Who starts a session created for this purpose.
