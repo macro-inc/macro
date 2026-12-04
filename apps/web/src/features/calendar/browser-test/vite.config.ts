@@ -119,6 +119,7 @@ export default defineConfig({
       'draft.html',
       'agenda.html',
       'setup.html',
+      'busy-calendars.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

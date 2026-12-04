@@ -635,7 +635,8 @@ Outlook puts on every event of a read-only calendar are not meetings. The switch
 saves at once and restores itself with a toast when the save fails. Phones reach
 the same rows from the global mobile Settings sheet's **Calendar** page or from
 Calendar's drawer → **Settings** → **Availability** → **Busy calendars**. The latter
-is a full-page drill-in, not another drawer. Visibility and colors remain separate
+is a full-page drill-in, not another drawer, that lists each account's calendars
+under its address, as the drawer does. Visibility and colors remain separate
 controls in Calendar's navigation drawer.
 
 The **Sidebar** section's **Next meeting countdown** switch (on by default, saved in

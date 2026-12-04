@@ -940,6 +940,13 @@ loads; a saved page with no active link says No booking links and opens link
 creation; and the first link is made once a calendar can take bookings:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
 
+The phone Settings page's Busy calendars list (the real `MobileBusyCalendars`
+over the availability query) has a backend-free phone regression: each
+account's calendars sit under its address, so a calendar of the same name on
+two accounts is told apart, and a tap saves only that account's calendar.
+`BUSY_CALENDARS_SCREENSHOT_DIR` saves its screenshot:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts busy-calendars.browser.e2e.ts`.
+
 A busy day of the month says how many more meetings it holds in the interface
 language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
