@@ -89,7 +89,9 @@ in `packages/sdk`:
 - A run woken by mail is held by `behavior/agent/guards/mail-wake.ts` to
   telling its owner and replying in the waking thread; Macro's SDK only
   reads there. A new capability that writes, posts, contacts someone or
-  spends goes in its `deniedFunctions` too.
+  spends goes in its `deniedFunctions` too. Mail the agent expected
+  (`expected` on the arrival) may finish its own sign-up or sign-in on the
+  expected domain; nothing else is loosened for it.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.

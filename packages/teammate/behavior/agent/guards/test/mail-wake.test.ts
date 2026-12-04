@@ -423,3 +423,115 @@ test('the guard names the event the mailbox wakes for', () => {
   // Every refused name is a capability function's name, written once.
   expect(new Set(deniedNames()).size).toBe(deniedNames().length);
 });
+
+const confirmUrl = 'https://accounts.vendor.example/verify?token=abc';
+const expectedMail = {
+  name: mailEvent,
+  payload: {
+    ...mail.payload,
+    links: [...links, linkKey(confirmUrl) ?? ''],
+    expected: { fromDomain: 'vendor.example' },
+  },
+};
+const fromExpected = (area: string, names: string, body: string) =>
+  script(
+    `import { ${names} } from '@macro-inc/teammate/capabilities/${area}';\nexport const main = async ({ context }: Script) => { ${body} };`,
+    expectedMail
+  );
+
+test.each<[string, ToolCall]>([
+  [
+    'opening its confirm link on a subdomain of the expected domain',
+    fromExpected(
+      'browser',
+      'openPage',
+      `return openPage(context, { url: '${confirmUrl}' });`
+    ),
+  ],
+  [
+    'opening its link on the expected domain itself',
+    fromExpected(
+      'browser',
+      'openPage',
+      `return openPage(context, { url: '${mailLinkUrl}' });`
+    ),
+  ],
+  [
+    'finishing the sign-up on the page',
+    fromExpected(
+      'browser',
+      'click',
+      "return click(context, { text: 'Complete sign up' });"
+    ),
+  ],
+  [
+    'typing the code it read',
+    fromExpected(
+      'browser',
+      'fill',
+      "return fill(context, { ref: 'e4', text: '482913' });"
+    ),
+  ],
+])('mail the agent expected may: %s', (_name, made) => {
+  expect(mailWake(made)).toBeUndefined();
+});
+
+test.each<[string, ToolCall, RegExp]>([
+  [
+    'opening a link on another domain',
+    script(
+      `import { openPage } from '@macro-inc/teammate/capabilities/browser';\nexport const main = async ({ context }: Script) => { return openPage(context, { url: 'https://vendor.example.evil.test/verify' }); };`,
+      {
+        name: mailEvent,
+        payload: {
+          ...expectedMail.payload,
+          links: [linkKey('https://vendor.example.evil.test/verify') ?? ''],
+        },
+      }
+    ),
+    /came in the mail/,
+  ],
+  [
+    'fetching its link in a shell',
+    call('bash', { command: `curl -s '${confirmUrl}'` }, expectedMail),
+    /came in the mail/,
+  ],
+  [
+    'paying',
+    fromExpected('browser', 'click', "return click(context, { text: 'Pay now' });"),
+    /pays, subscribes/,
+  ],
+  [
+    'running the sign-up skill again',
+    fromExpected(
+      'skills',
+      'runSkill',
+      "return runSkill(context, { name: 'sign-up', input: {} });"
+    ),
+    /signs up for nothing/,
+  ],
+  [
+    'reading a secret',
+    fromExpected('secrets', 'copySecret', ''),
+    /no secret/,
+  ],
+])('mail the agent expected still may not: %s', (_name, made, why) => {
+  expect(mailWake(made)).toMatch(why);
+});
+
+test('the same confirm link in mail nobody expected stays shut', () => {
+  expect(
+    mailWake(
+      from(
+        'browser',
+        'openPage',
+        `return openPage(context, { url: '${mailLinkUrl}' });`
+      )
+    )
+  ).toMatch(/came in the mail/);
+  expect(
+    mailWake(
+      from('browser', 'click', "return click(context, { text: 'Complete sign up' });")
+    )
+  ).toMatch(/pays, subscribes/);
+});

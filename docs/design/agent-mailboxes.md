@@ -191,7 +191,13 @@ provider webhook (message.received, signed)
   event). Macro's SDK stays open for reading; its writes (a send, a create,
   a share, a delete) are refused. A script can still write files, spawn a
   process or fetch on its own, and a site's front page opens even when the
-  mail named it; the guard stops the plain ways and mistakes.
+  mail named it; the guard stops the plain ways and mistakes. One exception:
+  mail Macro let through for an open expectation of the agent's own (its
+  sign-up or sign-in skill registered `{ fromDomain, until }`; the arrival
+  carries `expected`) may be finished with: the run may open that mail's
+  links on the expected domain (or a subdomain) in its browser, enter its
+  code and press the sign-up or confirm button. Paying, deleting, another
+  domain's link, a raw request, a skill rerun and secrets stay refused.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted

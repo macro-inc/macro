@@ -12,6 +12,14 @@
  * owner's rule has it (confirm before spending money, posting publicly or
  * contacting someone outside).
  *
+ * One exception: mail the agent said it expects (`Arrival.expected`, set by
+ * Macro only for an open expectation the agent's own sign-up or sign-in
+ * registered, from that domain) may be finished with. Its code is read
+ * like any mail, and its links on that domain (or a subdomain) may be opened
+ * in the browser, and the page's sign-up or confirm button clicked, so that
+ * sign-up or sign-in completes. Nothing else is loosened: no payment or
+ * deletion, no other domain's link, no `sign-up` skill run, no secret.
+ *
  * It's a seatbelt, not a sandbox: it reads the tool call for the shapes a
  * run reaches for (a capability imported or called by name, `bin/agent
  * <function>`, a write to a protected file, a URL), so it stops the plain
@@ -38,12 +46,25 @@ import { commands, program } from './shell.ts';
 /** The event a run woken by mail is woken for (`events/sources/mailbox.ts`). */
 export const mailEvent = 'mail';
 
-/** What the guard reads of the waking mail: its id, and the keys of its links (`mailbox/arrivals.ts`). */
+/**
+ * What the guard reads of the waking mail: its id, the keys of its links
+ * (`mailbox/arrivals.ts`), and the domain the agent expected it from, when
+ * Macro let it through for an expectation of the agent's own.
+ */
 const Waking = z.object({
   messageId: z.string(),
   links: z.array(z.string()).optional(),
+  expected: z.object({ fromDomain: z.string().min(1) }).optional(),
 });
-type Waking = { readonly messageId: string; readonly links: readonly string[] };
+type Waking = {
+  readonly messageId: string;
+  readonly links: readonly string[];
+  /** The expected sender's domain, lower case, without `www.`. */
+  readonly expectedDomain: string | undefined;
+};
+
+const bareDomain = (domain: string): string =>
+  domain.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
 
 /** The mail that woke this run, or undefined for any other run. */
 export const wakingMail = (event: ToolCall['event']): Waking | undefined => {
@@ -51,8 +72,15 @@ export const wakingMail = (event: ToolCall['event']): Waking | undefined => {
   const parsed = Waking.safeParse(event.payload);
   // A mail event that can't be read is still a mail run: nothing is open to it.
   return parsed.success
-    ? { messageId: parsed.data.messageId, links: parsed.data.links ?? [] }
-    : { messageId: '', links: [] };
+    ? {
+        messageId: parsed.data.messageId,
+        links: parsed.data.links ?? [],
+        expectedDomain:
+          parsed.data.expected === undefined
+            ? undefined
+            : bareDomain(parsed.data.expected.fromDomain),
+      }
+    : { messageId: '', links: [], expectedDomain: undefined };
 };
 
 /** The functions a mail run may not call, by name, with why. */
@@ -206,6 +234,12 @@ const pageActs: ReadonlySet<string> = new Set([
 ]);
 const money =
   /\b(buy|purchase|pay|checkout|check out|subscribe|upgrade|top.?up|delete|cancel|unsubscribe|close account|sign ?up)\b/i;
+/** The same, less signing up: what expected mail's run may not click either. */
+const moneyOnly =
+  /\b(buy|purchase|pay|checkout|check out|subscribe|upgrade|top.?up|delete|cancel|unsubscribe|close account)\b/i;
+/** What a run may not click: expected mail's may finish the sign-up it was for. */
+const clickDenied = (mail: Waking): RegExp =>
+  mail.expectedDomain === undefined ? money : moneyOnly;
 /** What opens a page or a request: where a mail's own link must not go. */
 const openers: ReadonlySet<string> = new Set([
   'openPage',
@@ -213,6 +247,12 @@ const openers: ReadonlySet<string> = new Set([
   'withPage',
   'httpRequest',
   'socketConnect',
+]);
+/** The openers that drive the browser, where expected mail's own link may go. */
+const browserOpeners: ReadonlySet<string> = new Set([
+  'openPage',
+  'runSubgoal',
+  'withPage',
 ]);
 const fetchers: ReadonlySet<string> = new Set([
   'curl',
@@ -374,13 +414,32 @@ export const scriptUses = (source: string): Used => {
   return { imported, sdk, methods, mcpCall: mcp, ports, hidden, strings };
 };
 
-/** The first of the mail's own links written in a text, if any. */
-const mailLink = (texts: readonly string[], links: readonly string[]) =>
+/** Whether `url`'s host is `domain` or a subdomain of it. */
+const onDomain = (url: string, domain: string): boolean => {
+  if (!URL.canParse(url)) return false;
+  const host = bareDomain(new URL(url).hostname);
+  return host === domain || host.endsWith(`.${domain}`);
+};
+
+/**
+ * Whether a text names one of the mail's own links. A link on the domain
+ * the agent expected the mail from is left out when `expectedDomain` is
+ * given: the browser may open that mail's confirm link.
+ */
+const mailLink = (
+  texts: readonly string[],
+  links: readonly string[],
+  expectedDomain?: string
+) =>
   texts
     .flatMap((text) => linksIn(text))
     .some((url) => {
       const key = linkKey(url);
-      return key !== undefined && links.includes(key);
+      return (
+        key !== undefined &&
+        links.includes(key) &&
+        (expectedDomain === undefined || !onDomain(url, expectedDomain))
+      );
     });
 
 const field = (input: unknown, name: string): unknown =>
@@ -413,17 +472,23 @@ const scriptDenied = (source: string, mail: Waking): string | undefined => {
     return skillReason;
   if (
     [...pageActs].some((name) => used.imported.has(name)) &&
-    used.strings.some((text) => money.test(text))
+    used.strings.some((text) => clickDenied(mail).test(text))
   )
     return clickReason;
-  // Only what opens a page or a request: telling the owner about the link stays open.
+  // Only what opens a page or a request: telling the owner about the link
+  // stays open. httpRequest and socketConnect are refused above, so what is
+  // left opens the browser, which may open expected mail's own link.
   if (
     [...openers].some((name) => used.imported.has(name)) &&
-    mailLink(used.strings, mail.links)
+    mailLink(used.strings, mail.links, mail.expectedDomain)
   )
     return linkReason;
   return undefined;
 };
+
+/** The expected domain whose links `verb` may open: only the browser's openers, never a raw request. */
+const browserOpener = (verb: string, mail: Waking): string | undefined =>
+  browserOpeners.has(verb) ? mail.expectedDomain : undefined;
 
 /** Why a shell command in a mail run is refused, or undefined. */
 const commandDenied = (
@@ -452,8 +517,13 @@ const commandDenied = (
         [...deniedSkills].some((skill) => given.includes(`"${skill}"`))
       )
         return skillReason;
-      if (pageActs.has(verb) && money.test(given)) return clickReason;
-      if (openers.has(verb) && mailLink([given], mail.links)) return linkReason;
+      if (pageActs.has(verb) && clickDenied(mail).test(given))
+        return clickReason;
+      if (
+        openers.has(verb) &&
+        mailLink([given], mail.links, browserOpener(verb, mail))
+      )
+        return linkReason;
     }
     if (name === 'git' && each.argv.includes('push')) return gitReason;
     if (

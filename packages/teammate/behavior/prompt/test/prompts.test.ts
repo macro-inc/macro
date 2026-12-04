@@ -294,6 +294,13 @@ test('mail arrived', () => {
   expect(
     arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
   ).toMatchSnapshot('mail arrived, wake');
+  expect(
+    arrivedWake({
+      messageId: 'mail-2',
+      injectionRisk: 'low',
+      expected: { fromDomain: 'vendor.example' },
+    })
+  ).toMatchSnapshot('mail arrived, expected by a sign-up');
 });
 
 test('people card', () => {
