@@ -48,8 +48,8 @@ async function select(page: Page, at: { x: number; y: number }) {
 
 /**
  * Lays out the open tab's row and lists what is wrong with it: a control whose
- * content spills out of its box, two controls drawn over each other, or a
- * control starting before the row does.
+ * content spills out of its box, an icon with no width, two controls drawn
+ * over each other, or a control starting before the row does.
  */
 function rowProblems(page: Page) {
   return page.evaluate(() => {
@@ -78,6 +78,9 @@ function rowProblems(page: Page) {
     for (const { el, box } of boxes) {
       if (box.left < rowBox.left - 0.5)
         problems.push(`${name(el)} starts before the row`);
+      for (const icon of el.querySelectorAll('svg'))
+        if (icon.getBoundingClientRect().width === 0)
+          problems.push(`${name(el)} draws its icon 0px wide`);
       if (el.tagName === 'BUTTON' && el.scrollWidth > el.clientWidth + 1)
         problems.push(
           `${name(el)} spills out of its box (${el.scrollWidth} > ${el.clientWidth})`
@@ -192,14 +195,16 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   expect(problems).toEqual([]);
 });
 
-test('captions collapse to icons when a tab does not fit, and come back', async ({
+test('groups drop captions to icons when a tab does not fit, and get them back', async ({
   page,
 }) => {
   await open(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
   await page.getByTestId('pptx-tab-insert').click();
   const row = page.getByTestId('pptx-ribbon-row');
+  const collapsed = row.locator('[role="group"][data-collapsed="true"]');
   const table = page.getByTestId('pptx-insert-table');
-  await expect(row).toHaveAttribute('data-compact', 'false');
+  await expect(collapsed).toHaveCount(0);
   // A caption that shows gets no tooltip repeating it.
   await table.hover();
   await page.waitForTimeout(1_000);
@@ -207,13 +212,26 @@ test('captions collapse to icons when a tab does not fit, and come back', async 
 
   await page.mouse.move(0, 0);
   await page.setViewportSize({ width: 560, height: 900 });
-  await expect(row).toHaveAttribute('data-compact', 'true');
+  // The rightmost groups collapse first.
+  await expect(row.locator('[role="group"]').last()).toHaveAttribute(
+    'data-collapsed',
+    'true'
+  );
+  await expect(row.locator('[role="group"]').first()).toHaveAttribute(
+    'data-collapsed',
+    'false'
+  );
+  await page.setViewportSize({ width: 420, height: 900 });
+  await expect(row.getByRole('group', { name: 'Tables' })).toHaveAttribute(
+    'data-collapsed',
+    'true'
+  );
   // With its caption hidden the control keeps its name and gets its tooltip.
   await expect(table).toHaveAccessibleName(/Table/);
   await table.hover();
   await expect(page.getByRole('tooltip')).toContainText('Table');
 
   await page.mouse.move(0, 0);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(row).toHaveAttribute('data-compact', 'false');
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect(collapsed).toHaveCount(0);
 });

@@ -40,21 +40,32 @@ export function RibbonButton(props: ButtonProps) {
 }
 
 /**
- * Whether the ribbon is compact: the open tab's controls don't fit, so
- * captions beside icons are hidden (`RibbonCaption`). Controls outside a
- * ribbon (panels, dialogs) are never compact.
+ * How the ribbon fits its open tab: each group registers itself, and the
+ * ribbon collapses whole groups to icons, rightmost first, while the tab
+ * doesn't fit (`createRibbonFit`). Controls outside a ribbon (panels,
+ * dialogs) have none and never collapse.
  */
-export const RibbonCompactContext = createContext<() => boolean>(() => false);
+export interface RibbonLayout {
+  /** Adds a group, in order, for as long as its owner lives; returns its id. */
+  register: (label: string) => string;
+  collapsed: (id: string) => boolean;
+}
+
+export const RibbonLayoutContext = createContext<RibbonLayout>();
+
+/** Whether the group around a control shows only icons. */
+const RibbonCompactContext = createContext<() => boolean>(() => false);
 
 /**
- * A caption the ribbon hides in compact mode; the control keeps its icon,
- * its accessible name, and gets its tooltip back (`captionTooltip`).
+ * A caption the ribbon hides while its group is collapsed; the control keeps
+ * its icon, its accessible name, and gets its tooltip back (`captionTooltip`).
  */
 export function RibbonCaption(props: { children: JSX.Element }) {
+  const compact = useContext(RibbonCompactContext);
   return (
-    <span class="group-data-[compact=true]/ribbon:hidden">
-      {props.children}
-    </span>
+    <Show when={!compact()}>
+      <span>{props.children}</span>
+    </Show>
   );
 }
 
@@ -109,13 +120,19 @@ export function RibbonTextButton(props: ButtonProps) {
 
 /** A labelled cluster of controls, divided from the next. */
 export function RibbonGroup(props: { label: string; children: JSX.Element }) {
+  const layout = useContext(RibbonLayoutContext);
+  const id = layout?.register(props.label);
+  const compact = () => id !== undefined && !!layout?.collapsed(id);
   return (
     <div
       role="group"
+      data-collapsed={compact()}
       aria-label={props.label}
       class="flex shrink-0 items-center gap-0.5 border-edge-muted border-r pr-1.5 pl-1 last:border-r-0"
     >
-      {props.children}
+      <RibbonCompactContext.Provider value={compact}>
+        {props.children}
+      </RibbonCompactContext.Provider>
     </div>
   );
 }

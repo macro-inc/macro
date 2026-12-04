@@ -89,7 +89,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           data-testid="pptx-master-insert-layout"
           onClick={() => fireAndForget(m.insertLayout(), 'pptx-editor')}
         >
-          <Layout />
+          <Layout class="size-4" />
           Insert Layout
         </RibbonTextButton>
         <RibbonTextButton
@@ -102,7 +102,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           data-testid="pptx-master-delete"
           onClick={() => fireAndForget(m.deletePage(), 'pptx-editor')}
         >
-          <Trash />
+          <Trash class="size-4" />
           Delete
         </RibbonTextButton>
         <RibbonTextButton
@@ -112,7 +112,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           data-testid="pptx-master-rename"
           onClick={() => m.startRename()}
         >
-          <PencilSimpleLine />
+          <PencilSimpleLine class="size-4" />
           Rename
         </RibbonTextButton>
       </RibbonGroup>
@@ -180,7 +180,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           data-testid="pptx-master-format-background"
           onClick={() => env.openFormatPane('background')}
         >
-          <PaintBucket />
+          <PaintBucket class="size-4" />
           Format Background
         </RibbonTextButton>
         <RibbonCheckbox
@@ -206,7 +206,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           data-testid="pptx-master-close"
           onClick={() => fireAndForget(m.close(), 'pptx-editor')}
         >
-          <XCircle />
+          <XCircle class="size-4" />
           Close Master View
         </RibbonTextButton>
       </RibbonGroup>

@@ -443,7 +443,7 @@ export function HomeTab() {
           data-testid="pptx-new-slide"
           onClick={() => fireAndForget(c.addSlide(), 'pptx-editor')}
         >
-          <Plus />
+          <Plus class="size-4" />
           New slide
         </RibbonTextButton>
         <RibbonPopover
