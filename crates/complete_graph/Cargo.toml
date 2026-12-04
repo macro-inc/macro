@@ -44,6 +44,7 @@ graphql_properties = { path = "../graphql_properties" }
 graphql_registered_work = { path = "../graphql_registered_work" }
 graphql_scheduled_action = { path = "../graphql_scheduled_action" }
 graphql_soup = { path = "../graphql_soup" }
+graphql_team_agent_mail = { path = "../graphql_team_agent_mail" }
 graphql_time_tracking = { path = "../graphql_time_tracking" }
 graphql_work_feed = { path = "../graphql_work_feed" }
 macro_authorization = { path = "../macro_authorization", features = [

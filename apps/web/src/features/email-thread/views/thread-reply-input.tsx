@@ -19,6 +19,7 @@ import { match } from 'ts-pattern';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
+import { createDraftRefresh } from '../primitives/draft-refresh';
 import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import { revealMessageAfterLayout } from '../primitives/scroll-to-message';
 
@@ -83,6 +84,12 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
         : 'no-draft'
   );
 
+  const draftRefresh = createDraftRefresh({
+    unedited: () => !engaged(),
+    present: viewContext.thread.present ?? (() => true),
+    refresh: ctx.query.refetch,
+  });
+
   const draftHTML = createMemo(() => {
     const draft = props.draft;
     if (!draft) return '';
@@ -96,7 +103,11 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   const draftId = createMemo(() => props.draft?.db_id);
   const draftOrigin = createMemo(() => {
     const id = draftId();
-    return id ? viewContext.rendering.renderDraftOrigin?.(id) : undefined;
+    return id
+      ? viewContext.rendering.renderDraftOrigin?.(id, {
+          onRewrite: draftRefresh.followRewrite,
+        })
+      : undefined;
   });
 
   function focusMessage(id: string) {

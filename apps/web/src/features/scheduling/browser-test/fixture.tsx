@@ -243,6 +243,7 @@ function Fixture() {
   const [bookings, setBookings] =
     createSignal<PreviewBooking[]>(sampleBookings);
   const [notice, setNotice] = createSignal('');
+  let focusSearch: (() => boolean) | undefined;
   const [receipt, setReceipt] = createSignal<BookingReceipt>();
   const updateReceipt = (booking: Booking) => {
     setBookings(
@@ -512,6 +513,18 @@ function Fixture() {
         >
           Refuse cancels and new times
         </button>
+        <button
+          type="button"
+          onClick={() =>
+            setNotice(
+              focusSearch?.()
+                ? 'Search shortcut focused the search'
+                : 'Search shortcut found no search'
+            )
+          }
+        >
+          Search shortcut
+        </button>
         <span role="status">{notice()}</span>
       </div>
       <div
@@ -526,6 +539,7 @@ function Fixture() {
                 setWorkspaceSearch(patch);
                 if (patch.owner) setActive(patch.owner);
               }}
+              registerSearchFocus={(focus) => (focusSearch = focus)}
             />
           </SchedulingProvider>
         </Show>

@@ -44,11 +44,13 @@ export type CallsNeeds = {
   }) => Promise<unknown>;
   /** The jobs a call starts: read, steered and stopped from the call. */
   readonly jobs: VoiceNeeds['jobs'];
+  /** Its voices, and changing its own (the profile area's). */
+  readonly voices: VoiceNeeds['voices'];
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people, side, sessions, workNote, jobs }: CallsNeeds
+  { chat, work, people, side, sessions, workNote, jobs, voices }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -144,6 +146,7 @@ export const callsContext = (
     behavior: { read: disk.read, root: config.root },
     work,
     jobs,
+    voices,
     people,
     sessions,
   });

@@ -6860,11 +6860,11 @@ export type CrmStageInput = {
 };
 
 /**
- * One stage of the team's custom pipeline.
+ * One of the team's default stages.
  */
 export type CrmStageResponse = {
     /**
-     * Property option id companies carry as their stage value.
+     * Stable id, kept through renames and moves.
      */
     id: string;
     /**
@@ -6874,13 +6874,13 @@ export type CrmStageResponse = {
 };
 
 /**
- * The team's custom stage set.
+ * The stages the team's new pipelines start with.
  */
 export type CrmStagesResponse = {
     /**
-     * Team-scoped stage definition id.
+     * Whether the team chose its own; otherwise these are Macro's.
      */
-    definition_id: string;
+    customized: boolean;
     /**
      * Stages in pipeline order.
      */
@@ -20180,13 +20180,32 @@ export type ReorderSavedViewDefinitionsRequest = {
 export type RepeatUntil = 'untilNextClick' | 'untilEndOfSlide';
 
 /**
- * Request body for `PUT /crm/stages`: the whole stage set in order.
+ * Request body for `PUT /crm/stages`: the whole list in order.
  */
 export type ReplaceCrmStagesRequest = {
     /**
      * Stages first to last.
      */
     stages: Array<CrmStageInput>;
+};
+
+/**
+ * A planned session a stopped timer's entry replaced, as it stood: what
+ * Undo on that switch sends back to plan it again.
+ */
+export type ReplacedSession = {
+    /**
+     * When it was planned to end.
+     */
+    endsAt: string;
+    /**
+     * The session's id.
+     */
+    id: string;
+    /**
+     * When it was planned to start.
+     */
+    startsAt: string;
 };
 
 /**
@@ -24223,6 +24242,7 @@ export type StartTimerRequest = {
      * timer saves replaces it.
      */
     plannedSessionId?: string | null;
+    restoreSession?: null | ReplacedSession;
     /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
@@ -24242,11 +24262,7 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
-    /**
-     * The planned session that saved entry replaced, when the previous timer
-     * was started from one.
-     */
-    stoppedReplacedSessionId?: string | null;
+    stoppedReplacedSession?: null | ReplacedSession;
     /**
      * The timer now running.
      */
@@ -32813,6 +32829,27 @@ export type ResetCrmTeamStagesResponses = {
 };
 
 export type ResetCrmTeamStagesResponse = ResetCrmTeamStagesResponses[keyof ResetCrmTeamStagesResponses];
+
+export type GetCrmTeamStagesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/stages';
+};
+
+export type GetCrmTeamStagesErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCrmTeamStagesError = GetCrmTeamStagesErrors[keyof GetCrmTeamStagesErrors];
+
+export type GetCrmTeamStagesResponses = {
+    200: CrmStagesResponse;
+};
+
+export type GetCrmTeamStagesResponse = GetCrmTeamStagesResponses[keyof GetCrmTeamStagesResponses];
 
 export type PutCrmTeamStagesData = {
     body: ReplaceCrmStagesRequest;

@@ -2,7 +2,6 @@ import { staticFileIdEndpoint } from '@core/constant/servers';
 import { uploadFile } from '@core/util/upload';
 import type { Span } from '@macro-inc/observability';
 import { portraitImageFile } from '../components/portrait/portrait-image';
-import { portraitOf } from '../core/agent-portrait';
 import type { AgentFace } from '../core/character';
 
 /**
@@ -12,7 +11,7 @@ import type { AgentFace } from '../core/character';
  */
 export async function storeFace(face: AgentFace, span: Span): Promise<string> {
   if (face.kind === 'picture') return face.url;
-  const file = await portraitImageFile(portraitOf(face.look));
+  const file = await portraitImageFile(face.look);
   if (file.isErr()) {
     span.setAttr('agent.face_failed', 'render');
     throw new Error('portrait did not render');

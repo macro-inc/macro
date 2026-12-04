@@ -390,10 +390,14 @@ Directional split focus (`Shift+H/J/K/L`, `Shift+Arrow`) has a backend-free
 browser regression over the real split manager, `SplitLayout`, and hotkey
 engine, with stand-in panes: moving through two stacked splits beside three,
 returning to the split you came from, a list keeping `Shift+Up/Down` for its
-selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, and a
-click in another split on a row that opens in place, replacing the row,
-making that split active (the fixture mounts the app's focus listener, which
-the split focus tracker follows):
+selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, a
+press on a row whose item another split shows giving that split the keyboard,
+a click in another split on a row that opens in place, replacing the row,
+making that split active, and a thread's **Drafted by Macro** giving an
+already-open For you split the keyboard from a click, Enter or Shift-click,
+in the fixture's 1200px and at `?width=1800`, where another column fits (the
+fixture mounts the app's focus listener, which the split focus tracker
+follows):
 `bunx playwright test --config src/components/app/split-layout/focus-browser-test/playwright.config.ts`.
 
 A control marked `data-owns-keyboard` takes every key: the hotkey engine runs
@@ -549,6 +553,8 @@ and phone (a row per inbox when all show, with the inbox's own account photo,
 none for one picked inbox, a nested Gmail label under its parent, eight labels
 then `N more` holding the rest and Gmail's hidden ones, the open label marked);
 `SIDEBAR_LABELS_SCREENSHOT_DIR` saves its screenshots.
+`chip-field.browser.e2e.ts` checks that a filter chip's remove button (the
+shared `ChipCombobox`) shows its focus ring when the keyboard reaches it.
 
 A channel call's row and its call panel (the real `Channel` over synthetic service
 responses) have a backend-free desktop and phone regression: the collapsed row, the

@@ -300,6 +300,38 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await expect(query).toBeFocused();
 });
 
+test('ArrowUp in Search for with no row highlighted takes the last row, not the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(rows.getByRole('option', { selected: true })).toHaveCount(0);
+  const last = await rows.getByRole('option').last().textContent();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+  await expect(query).toBeFocused();
+});
+
 test('Cmd+K lists names from the search service while the cache is not answering', async ({
   page,
 }) => {

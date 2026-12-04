@@ -17,8 +17,17 @@ import {
 import { getDisplayName, tryMacroId } from '@core/user';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { useMessageRootsQuery } from '@queries/messages/document-messages';
-import { createMemo, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import type { DocxBlockData } from './definition';
 import {
   createDocxDownload,
@@ -42,6 +51,12 @@ const DOWNLOAD_FAILURE_SUBTEXT = {
   processing: 'entityActions.downloadStillProcessing',
   failed: 'entityActions.downloadFailedTryAgain',
 } as const satisfies Record<DocxDownloadFailure, string>;
+
+// PDF.js and its viewer load only for a file the editor can't read.
+const PdfDetail = lazyNamed(
+  () => import('@app/features/drive-view/views/PdfDetail'),
+  'PdfDetail'
+);
 
 function displayName(userId: string | undefined) {
   return getDisplayName(tryMacroId(userId ?? ''), {
@@ -155,6 +170,13 @@ export default function DocxBlock(props: { share?: string }) {
             );
             return (
               <Switch>
+                <Match when={state().t === 'not-word'}>
+                  <div class="relative min-h-0 flex-1 touch:pt-(--mobile-content-inset-top)">
+                    <Suspense>
+                      <PdfDetail documentId={documentId} recordsOpen={false} />
+                    </Suspense>
+                  </div>
+                </Match>
                 <Match when={state().t === 'error'}>
                   <div class="p-6 text-sm text-failure">
                     {(() => {

@@ -42,6 +42,22 @@ it nor its brain's tools can read the enrollment's secrets.
   (`voice-file.ts`), so a new voice is used on the next call without a pull
   or restart; the checkout's copy is the fallback. A file that names no
   Aura-2 voice fails the join.
+- **Changing voice on a call**: asked to, the brain offers voices
+  (`list_voices`, and `voice_samples` posts playable samples in the call's
+  chat), says it'll be right back, and calls `change_voice`, which saves
+  it with the profile area's `setVoice` (resolved once `config/voice.json`
+  on main names it). A call speaks with the voice it joined with, so the
+  join then leaves without marking the call hung up and exits with
+  `rejoinExit`; the watcher starts it again at once (`Tries.rejoin`), with
+  `rejoined`, and the new join reads the new voice, says `backLine` instead
+  of hello, and reopens the same Pi session, so the brain keeps the
+  conversation. Only the join that ends the call records it: the join that
+  leaves writes what was said so far to the call's `carried.json`
+  (`CallsPaths.carried`), and the rejoin starts from it, so the saved
+  transcript has the whole call when Macro has none. A call it
+  placed (rejoining would ring again) or one with only agents on it (the
+  other agent, alone, would leave) keeps its voice; the new one is for the
+  next call.
 
 The join judgment and the switch judgment are side questions
 (`context/side.ts`, the `quick` role) through the agent's relay; screen sharing needs the screen area's browser to be up.

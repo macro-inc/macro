@@ -91,7 +91,9 @@ async function expectWording(page: Page, link: Locator, wording: Wording) {
   await expect(async () => {
     const hidden = await hiddenMeetings(page);
     expect(hidden).toBeGreaterThan(0);
-    expect(await link.textContent()).toBe(wording.link(hidden));
+    expect(await link.locator('.calendar-more-text').textContent()).toBe(
+      wording.link(hidden)
+    );
     expect(await link.getAttribute('title')).toBe(wording.hint(hidden));
   }).toPass();
 }
