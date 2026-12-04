@@ -26,7 +26,7 @@ use crate::domain::models::{ChannelType, NameLookup};
 /// person" for DM channels; it is not an authorization check.
 ///
 /// Channels the query can't find simply have no entry in the returned map.
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip_all, fields(channel_count = channel_ids.len()), err)]
 pub async fn batch_resolve_channel_names<'a>(
     pool: &PgPool,
     channel_ids: &[Uuid],
@@ -99,19 +99,31 @@ pub struct ChannelNameMatch {
     pub updated_at: DateTime<Utc>,
 }
 
+/// One search term of a [`ChannelNameSearch`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelNamePattern {
+    /// Matched against the stored name and the display name of each
+    /// participant other than the viewer.
+    pub name: String,
+    /// Also matched against the address of each other active member, in
+    /// every kind of channel, for a term that can name an address; `None`
+    /// otherwise.
+    pub member_address: Option<String>,
+}
+
 /// A name search over the channels a viewer actively participates in.
 #[derive(Debug)]
 pub struct ChannelNameSearch<'a> {
     /// Whose channels to search, and whose view of each name to match.
     pub viewer_user_id: MacroUserIdStr<'a>,
     /// One pattern per search term. A channel matches when every pattern
-    /// matches its stored name or the display name of some participant other
-    /// than the viewer.
-    pub patterns: &'a [String],
-    /// Patterns no channel's name may match: a channel is left out when one
-    /// matches its stored name or the display name of some participant other
-    /// than the viewer. Read like `patterns`.
-    pub excluded_patterns: &'a [String],
+    /// matches its stored name, the display name of some participant other
+    /// than the viewer, or the address of some other member.
+    pub patterns: &'a [ChannelNamePattern],
+    /// Patterns no channel may match: a channel is left out when one matches
+    /// its stored name, the display name of some participant other than the
+    /// viewer, or the address of some other member. Read like `patterns`.
+    pub excluded_patterns: &'a [ChannelNamePattern],
     /// Patterns are case-insensitive POSIX regexes when set, `ILIKE` patterns
     /// otherwise.
     pub regex_patterns: bool,
@@ -127,16 +139,23 @@ pub struct ChannelNameSearch<'a> {
 
 /// Channels, newest `updated_at` first, whose name as the viewer sees it
 /// matches every pattern of `search` and none of its excluded patterns: each
-/// pattern must match the stored name or the display name of some
-/// participant other than the viewer, so a two-term search finds an unnamed
-/// group by two of its members, and one excluded pattern matching either
-/// leaves the channel out. Only the
-/// viewer's active participations are considered, which also scopes the
-/// search to channels the viewer may see.
+/// pattern must match the stored name, the display name of some participant
+/// other than the viewer, or the address of some other member, so a two-term
+/// search finds an unnamed group by two of its members, and one excluded
+/// pattern matching any of them leaves the channel out. Only the viewer's
+/// active participations are considered, which also scopes the search to
+/// channels the viewer may see: a member's address never reaches a channel
+/// the viewer is not in.
 #[tracing::instrument(
     skip_all,
     fields(
         pattern_count = search.patterns.len(),
+        member_address_pattern_count = search
+            .patterns
+            .iter()
+            .chain(search.excluded_patterns)
+            .filter(|pattern| pattern.member_address.is_some())
+            .count(),
         channel_types = ?search.channel_types,
         channel_id_count = search.channel_ids.len(),
         limit = search.limit,
@@ -166,22 +185,52 @@ pub async fn match_channel_names(
         .map(|bot| (bot.id.as_uuid(), bot.name.to_string()))
         .unzip();
 
-    let rows = sqlx::query_file!(
+    let (patterns, member_address_patterns): (Vec<&str>, Vec<Option<&str>>) = search
+        .patterns
+        .iter()
+        .map(|pattern| (pattern.name.as_str(), pattern.member_address.as_deref()))
+        .unzip();
+    let (excluded_patterns, excluded_member_address_patterns): (Vec<&str>, Vec<Option<&str>>) =
+        search
+            .excluded_patterns
+            .iter()
+            .map(|pattern| (pattern.name.as_str(), pattern.member_address.as_deref()))
+            .unzip();
+
+    let probes_members = member_address_patterns
+        .iter()
+        .chain(&excluded_member_address_patterns)
+        .any(Option::is_some);
+    let query = sqlx::query_file!(
         "src/outbound/channel_name/match_channel_names.sql",
         search.viewer_user_id.as_ref(),
         search.channel_ids,
         &channel_types,
         after_updated_at,
         after_channel_id,
-        search.patterns,
+        &patterns as &[&str],
         search.regex_patterns,
         &system_bot_ids,
         &system_bot_names,
         search.limit,
-        search.excluded_patterns,
-    )
-    .fetch_all(pool)
-    .await?;
+        &excluded_patterns as &[&str],
+        &member_address_patterns as &[Option<&str>],
+        &excluded_member_address_patterns as &[Option<&str>],
+    );
+    let rows = if probes_members {
+        // A term naming an address reads every member of each of the viewer's
+        // channels, whose number has no bound: a viewer in a great many
+        // channels must not hold a replica connection long.
+        let mut transaction = pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        let rows = query.fetch_all(&mut *transaction).await?;
+        transaction.commit().await?;
+        rows
+    } else {
+        query.fetch_all(pool).await?
+    };
     tracing::Span::current().record("result_count", rows.len());
 
     Ok(rows

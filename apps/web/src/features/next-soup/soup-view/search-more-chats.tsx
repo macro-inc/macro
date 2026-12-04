@@ -7,11 +7,15 @@ import { useListLayout } from '@entity/composed/list-entity/shared';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { cn } from '@ui';
 
-/** The row under Search's best matches that lists its other matching chats in place. */
+/**
+ * The row under Search's best matches that lists its other matching chats in
+ * place, and under them once listed, folds them back.
+ */
 export function SearchMoreChats(props: {
   count: number;
+  expanded: boolean;
   rowFamily: SoupRowFamily;
-  onShow: () => void;
+  onToggle: () => void;
 }) {
   const listLayout = useListLayout();
   // Lines its caret up with the icons of the rows it sits among.
@@ -25,6 +29,7 @@ export function SearchMoreChats(props: {
   return (
     <button
       type="button"
+      aria-expanded={props.expanded}
       data-owns-enter
       data-press-surface
       class={cn(
@@ -33,11 +38,15 @@ export function SearchMoreChats(props: {
         'pl-[calc(var(--soup-row-content-inset)-var(--soup-row-gutter))]',
         'flex min-h-10 items-center gap-2 rounded-xl pr-2 text-left text-sm text-ink-muted not-touch:hover:bg-list-hover focus-visible:bg-list-hover touch:min-h-11'
       )}
-      onClick={() => props.onShow()}
+      onClick={() => props.onToggle()}
     >
-      <CaretDownIcon class="size-4 shrink-0" />
+      <CaretDownIcon
+        class={cn('size-4 shrink-0', props.expanded && 'rotate-180')}
+      />
       <span class="truncate">
-        {t('searchResults.moreChats', { count: props.count })}
+        {props.expanded
+          ? t('common.showLess')
+          : t('searchResults.moreChats', { count: props.count })}
       </span>
     </button>
   );

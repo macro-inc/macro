@@ -254,7 +254,8 @@ impl PropertiesRepo for PropertiesPgRepo {
         .await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The value is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, value), err)]
     async fn create_property_option(
         &self,
         property_definition_id: Uuid,
@@ -655,6 +656,22 @@ impl PropertiesRepo for PropertiesPgRepo {
         project_id: &str,
     ) -> Result<Option<ProjectMetadata>, Self::Err> {
         metadata_queries::get_project_metadata(&self.pool, project_id).await
+    }
+
+    #[tracing::instrument(skip(self, property_ids), err)]
+    async fn get_entity_property_values(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, PropertyValue>, Self::Err> {
+        entity_property_queries::get_entity_property_values(
+            &self.pool,
+            entity_id,
+            entity_type,
+            property_ids,
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self))]

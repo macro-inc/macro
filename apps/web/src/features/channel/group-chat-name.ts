@@ -21,6 +21,9 @@ export function isNamedForPeople(name: string) {
   return name.includes(', ');
 }
 
+/** What a list calls a channel whose name it cannot read. */
+export const UNKNOWN_CHANNEL_NAME = 'Unknown channel';
+
 /** How a list names a channel: a group chat's name is shortened. */
 export function channelListName(channel: {
   name: string;

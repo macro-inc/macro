@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use axum::response::IntoResponse;
+
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
@@ -18,6 +20,7 @@ impl BrainAuthenticator for TheAgent {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
                 team_id: Uuid::nil(),
+                payer: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
             }))
         })
     }
@@ -72,4 +75,66 @@ async fn a_shutdown_answers_a_held_brain_at_once(pool: PgPool) {
         matches!(answered, Err(BrainLookupError::Held { retry_after }) if retry_after == HELD_RETRY_AFTER),
         "{answered:?}"
     );
+}
+
+/// Refuses every payer: out of AI credits.
+struct OutOfCredits;
+
+impl AiAdmissionService for OutOfCredits {
+    fn admit<'a>(
+        &'a self,
+        _user: &'a MacroUserIdStr<'_>,
+        _feature: AiFeature,
+    ) -> ai_billing::AdmissionFuture<'a> {
+        Box::pin(async {
+            Err(ai_billing::AiAdmissionError::Denied(
+                DenyReason::FreeAllowanceExhausted,
+            ))
+        })
+    }
+}
+
+/// Agent teammates on for the agent, its own creator here.
+fn rollout_on() -> BrainRollout {
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(agent.clone(), agent.clone());
+    let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
+    flags.set(
+        agent,
+        Ok(feature_flags::FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            feature_flags::FlagValue::Boolean(true),
+        )])),
+    );
+    BrainRollout::new(creators, flags)
+}
+
+#[tokio::test]
+async fn a_payer_out_of_credits_pauses_the_teammate_and_is_coded() {
+    let pauses = Arc::new(crate::teammates::RecordedPauses::default());
+    let access = BrainAccess {
+        brains: Arc::new(TheAgent),
+        rollout: rollout_on(),
+        admission: Arc::new(OutOfCredits),
+        credit_pauses: pauses.clone(),
+    };
+
+    let refusal = access.authorize_key("mak_key").await.unwrap_err();
+
+    assert_eq!(
+        refusal,
+        BrainRefusal::OutOfAiCredits(DenyReason::FreeAllowanceExhausted)
+    );
+    assert_eq!(refusal.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        *pauses.0.lock().unwrap(),
+        vec![(
+            AGENT.to_owned(),
+            AGENT.to_owned(),
+            DenyReason::FreeAllowanceExhausted
+        )]
+    );
+    let response = refusal.with_headers(StatusCode::FORBIDDEN.into_response());
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
 }

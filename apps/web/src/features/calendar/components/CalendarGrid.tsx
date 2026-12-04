@@ -3,11 +3,12 @@ import {
   type FullCalendarContextValue,
   useFullCalendar,
 } from '@app/lib/fullcalendar-solid';
-import { formatLocale } from '@app/lib/i18n';
+import { formatLocale, type PluralKey, t } from '@app/lib/i18n';
 import type {
   CalendarOptions,
   DateSelectArg,
   DatesSetArg,
+  EventClickArg,
   EventInput,
 } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -30,6 +31,13 @@ import {
   ALL_DAY_ROW_MAX_LANES,
   ALL_DAY_ROW_MIN_HEIGHT,
 } from '../core/all-day-row';
+import { calendarEventColorStyle } from '../core/calendar-color';
+import {
+  type CalendarTask,
+  taskDueDay,
+  taskDueFlagId,
+  taskIdOfDueFlag,
+} from '../core/calendar-task';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
 import { useTimeGridOpeningScroll } from '../hooks/use-time-grid-opening-scroll';
 import { dispatchDayDraftTimeChange } from '../primitives/dispatch-day-draft-time-change';
@@ -60,20 +68,39 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
+import { TaskDueChip, TaskDueFlag } from './tasks/TaskDueChip';
 import '../calendar.css';
 
-const formatWeekdayHeader = {
-  narrow: new Intl.DateTimeFormat(undefined, {
-    weekday: 'narrow',
-  }).format,
-  short: new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-  }).format,
-};
+const TASK_DUE_RANK = 'taskDueRank';
+/**
+ * FullCalendar's own order (start, longest first, title), after one step:
+ * calendar events before task due flags, so a day's flags take only the
+ * lanes its events leave and are the first to fold into "+N more" (the link
+ * itself still takes a lane once the row overflows). FullCalendar sorts an
+ * item without a field after one with it, so the flags' rank runs descending
+ * and only they carry it.
+ */
+const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
 
-const formatDayNumber = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-}).format;
+function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
+  for (const [name, value] of Object.entries(
+    calendarEventColorStyle(event.calendar)
+  )) {
+    if (value === undefined) el.style.removeProperty(name);
+    else el.style.setProperty(name, value);
+  }
+}
+
+/**
+ * A count message FullCalendar can format while it renders, outside Solid.
+ * Reading the message here, in the memo that passes it on, makes a new
+ * function when the language or its loaded messages change, so the option
+ * resets and the links redraw.
+ */
+function countMessage(key: PluralKey): (count: number) => string {
+  t(key, { count: 0 });
+  return (count) => t(key, { count });
+}
 
 function CurrentTimeAxisIndicator(props: {
   date: Date;
@@ -126,6 +153,15 @@ export interface CalendarGridSelection {
   onSelectedEventMount?: (event: CalendarEvent, element: HTMLElement) => void;
 }
 
+/** Tasks flagged on their due day in the all-day row, and what they do. */
+export interface CalendarGridTaskDues {
+  tasks: readonly CalendarTask[];
+  isOverdue: (taskId: string) => boolean;
+  canComplete: (taskId: string) => boolean;
+  complete: (taskId: string) => void;
+  open: (taskId: string) => void;
+}
+
 export interface CalendarGridProps {
   initialDate: Date;
   initialScrollTop?: number;
@@ -137,6 +173,7 @@ export interface CalendarGridProps {
   emphasizedEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
+  taskDues?: CalendarGridTaskDues;
   eventTimeChangePending?: boolean;
   onDatesSet?: (info: DatesSetArg) => void;
   onEventInteractionChange?: (active: boolean) => void;
@@ -189,9 +226,9 @@ function CalendarGridHost(props: {
 
 /** Query-free, single-page calendar grid. */
 export function CalendarGrid(props: CalendarGridProps) {
-  // FullCalendar only consumes initialView on mount. Tracking route changes
-  // here resets every page's options before the pager can schedule changeView.
+  // FullCalendar consumes these only at construction; later dates use gotoDate.
   const initialView = untrack(() => props.settings.initialView);
+  const initialDate = untrack(() => props.initialDate);
   const customViewRange = createMemo(
     (): NonNullable<CalendarOptions['views']> => {
       const dayCount = props.settings.dayCount;
@@ -254,6 +291,8 @@ export function CalendarGrid(props: CalendarGridProps) {
   });
 
   const eventElements = new Map<string, HTMLElement>();
+  // Every mounted piece of an event: one spanning weeks has one per row.
+  const chipEventIds = new Map<HTMLElement, string>();
   const [chipMounts, notifyChipMount] = createSignal(undefined, {
     equals: false,
   });
@@ -264,13 +303,87 @@ export function CalendarGrid(props: CalendarGridProps) {
   // effect would otherwise never subscribe.
   createEffect(() => {
     const eventsById = props.eventsById;
-    for (const [id, el] of eventElements) {
+    for (const [el, id] of chipEventIds) {
       const event = eventsById.get(id);
-      if (event) {
-        el.style.setProperty('--event-calendar-color', event.calendar.color);
-      }
+      if (event) setCalendarEventColor(el, event);
     }
   });
+  const moreLinkText = createMemo(() => countMessage('calendar.moreEvents'));
+  const moreLinkHint = createMemo(() =>
+    countMessage('calendar.showMoreEvents')
+  );
+  const views = createMemo(() => ({
+    dayGridMonth: { dayMaxEvents: true },
+    timeGrid: { dayMaxEventRows: ALL_DAY_ROW_MAX_LANES },
+    timeGridThreeDay: {
+      type: 'timeGrid',
+      duration: { days: 3 },
+      dateIncrement: { days: 3 },
+      dateAlignment: 'day',
+    },
+    ...customViewRange(),
+  }));
+  const dateIncrement = createMemo(() =>
+    props.settings.dayCount === undefined
+      ? undefined
+      : { days: props.settings.dayCount }
+  );
+  const dayHeaderFormat = createMemo(() => ({
+    weekday: props.settings.useNarrowDayHeaders
+      ? ('narrow' as const)
+      : ('short' as const),
+  }));
+  const tasksById = createMemo(
+    () => new Map((props.taskDues?.tasks ?? []).map((task) => [task.id, task]))
+  );
+  // A due flag sits in the all-day row of its day, whether or not the due
+  // date has a time; nothing drags or resizes it.
+  const taskEvents = createMemo<EventInput[]>(() => {
+    const tasks = props.taskDues?.tasks ?? [];
+    return tasks.flatMap((task, index) => {
+      const day = taskDueDay(task);
+      if (!day) return [];
+      return [
+        {
+          id: taskDueFlagId(task.id),
+          title: task.title,
+          start: day,
+          allDay: true,
+          editable: false,
+          startEditable: false,
+          durationEditable: false,
+          classNames: ['calendar-task-due'],
+          extendedProps: { [TASK_DUE_RANK]: tasks.length - index },
+        },
+      ];
+    });
+  });
+  const events = createMemo(() => [
+    ...renderedEvents(),
+    ...taskEvents(),
+    ...(props.dayDraft?.range()
+      ? [
+          {
+            id: DAY_DRAFT_ID,
+            start: props.dayDraft.range()?.start,
+            end: props.dayDraft.range()?.end,
+            startEditable: false,
+            durationEditable: props.dayDraft.canResize(),
+            classNames: ['calendar-day-draft'],
+          },
+        ]
+      : []),
+  ]);
+  const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
+    jsEvent.preventDefault();
+    const taskId = taskIdOfDueFlag(event.id);
+    if (taskId !== undefined) {
+      props.taskDues?.open(taskId);
+      return;
+    }
+    const selectedEvent = eventByRenderId(calendarEventRenderId(event));
+    if (selectedEvent) props.selection.onEventSelect?.(selectedEvent, el);
+  };
 
   return (
     <FullCalendar.Root
@@ -282,37 +395,27 @@ export function CalendarGrid(props: CalendarGridProps) {
         dayDraftSelectionPlugin,
       ]}
       initialView={initialView}
-      initialDate={props.initialDate}
+      locale={formatLocale()}
+      initialDate={initialDate}
       dayCount={props.settings.dayCount}
-      dateIncrement={
-        props.settings.dayCount === undefined
-          ? undefined
-          : { days: props.settings.dayCount }
-      }
+      dateIncrement={dateIncrement()}
       dateAlignment={props.settings.dayCount === undefined ? undefined : 'day'}
       dayHeaders={props.settings.showDayHeaders ?? true}
       allDaySlot={props.settings.showAllDaySlot ?? true}
       height="100%"
       expandRows
       fixedWeekCount={false}
-      views={{
-        dayGridMonth: { dayMaxEvents: true },
-        timeGrid: { dayMaxEventRows: ALL_DAY_ROW_MAX_LANES },
-        timeGridThreeDay: {
-          type: 'timeGrid',
-          duration: { days: 3 },
-          dateIncrement: { days: 3 },
-          dateAlignment: 'day',
-        },
-        // Preset durations outrank the root options; override only custom spans.
-        ...customViewRange(),
-      }}
+      views={views()}
       moreLinkClick="popover"
+      moreLinkText={moreLinkText()}
+      moreLinkHint={moreLinkHint()}
+      closeHint={t('common.close')}
+      eventOrder={EVENT_ORDER}
       handleWindowResize={false}
       eventClassNames={({ view }) =>
         view.type === 'dayGridMonth' ? ['calendar-month-event'] : []
       }
-      allDayText={props.settings.compactAllDaySlot ? '' : 'All day'}
+      allDayText={props.settings.compactAllDaySlot ? '' : t('calendar.allDay')}
       nowIndicator
       headerToolbar={false}
       scrollTime={TIME_GRID_OPENING_SCROLL_TIME}
@@ -321,21 +424,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       firstDay={props.settings.weekStartsOn}
       slotLabelFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
       eventTimeFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
-      events={[
-        ...renderedEvents(),
-        ...(props.dayDraft?.range()
-          ? [
-              {
-                id: DAY_DRAFT_ID,
-                start: props.dayDraft.range()?.start,
-                end: props.dayDraft.range()?.end,
-                startEditable: false,
-                durationEditable: props.dayDraft.canResize(),
-                classNames: ['calendar-day-draft'],
-              },
-            ]
-          : []),
-      ]}
+      events={events()}
       eventAllow={(_drop, moving) =>
         moving?.id === DAY_DRAFT_ID
           ? props.dayDraft?.canResize() === true
@@ -380,26 +469,15 @@ export function CalendarGrid(props: CalendarGridProps) {
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={
-        props.selection.onEventSelect
-          ? ({ el, event, jsEvent }) => {
-              jsEvent.preventDefault();
-              const selectedEvent = eventByRenderId(
-                calendarEventRenderId(event)
-              );
-              if (selectedEvent)
-                props.selection.onEventSelect?.(selectedEvent, el);
-            }
+        props.selection.onEventSelect || props.taskDues
+          ? handleEventClick
           : undefined
       }
       eventDidMount={({ el, event, isMirror }) => {
+        if (taskIdOfDueFlag(event.id) !== undefined) return;
         const eventId = calendarEventRenderId(event);
         const calendarEvent = eventByRenderId(eventId);
-        if (calendarEvent) {
-          el.style.setProperty(
-            '--event-calendar-color',
-            calendarEvent.calendar.color
-          );
-        }
+        if (calendarEvent) setCalendarEventColor(el, calendarEvent);
         if (
           isMirror ||
           isMultiDaySelectionPreview(event) ||
@@ -407,6 +485,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         )
           return;
 
+        chipEventIds.set(el, eventId);
         const occurrenceIds = calendarEventRenderIds(event);
         for (const id of occurrenceIds) eventElements.set(id, el);
         const selectedId = props.selection.eventId;
@@ -418,12 +497,14 @@ export function CalendarGrid(props: CalendarGridProps) {
       }}
       eventWillUnmount={({ el, event, isMirror }) => {
         if (
+          taskIdOfDueFlag(event.id) !== undefined ||
           isMirror ||
           isMultiDaySelectionPreview(event) ||
           event.id === DAY_DRAFT_ID
         )
           return;
 
+        chipEventIds.delete(el);
         for (const id of calendarEventRenderIds(event)) {
           if (eventElements.get(id) === el) {
             eventElements.delete(id);
@@ -431,9 +512,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         }
       }}
       datesSet={(info) => props.onDatesSet?.(info)}
-      dayHeaderFormat={{
-        weekday: props.settings.useNarrowDayHeaders ? 'narrow' : 'short',
-      }}
+      dayHeaderFormat={dayHeaderFormat()}
       dayCellClassNames={({ date, view }) =>
         isSameLocalDate(date, view.calendar.getDate())
           ? ['calendar-day-selected']
@@ -447,14 +526,9 @@ export function CalendarGrid(props: CalendarGridProps) {
             view.type === 'timeGridDay' ||
             view.type === 'timeGridThreeDay'
           ) {
-            const weekday =
-              formatWeekdayHeader[
-                props.settings.useNarrowDayHeaders ? 'narrow' : 'short'
-              ](date);
-
             return (
               <>
-                <span class="calendar-day-header-weekday">{weekday}</span>{' '}
+                <span class="calendar-day-header-weekday">{text}</span>{' '}
                 <span
                   class="calendar-day-header-date"
                   classList={{
@@ -464,14 +538,14 @@ export function CalendarGrid(props: CalendarGridProps) {
                     ),
                   }}
                 >
-                  {formatDayNumber(date)}
+                  {view.calendar.formatDate(date, { day: 'numeric' })}
                 </span>
               </>
             );
           }
-          return view.type === 'dayGridMonth'
-            ? date.toLocaleDateString(formatLocale(), { weekday: 'short' })
-            : text;
+          // Month headers carry synthetic UTC weekday markers, not local dates.
+          // FullCalendar's formatter handles both those markers and dated headers.
+          return text;
         }}
       </FullCalendar.DayHeaderContent>
 
@@ -483,6 +557,20 @@ export function CalendarGrid(props: CalendarGridProps) {
 
       <FullCalendar.EventContent>
         {(renderProps) => {
+          const taskId = taskIdOfDueFlag(renderProps.event.id);
+          if (taskId !== undefined) {
+            const task = tasksById().get(taskId);
+            const dues = props.taskDues;
+            if (!task || !dues) return null;
+            return (
+              <TaskDueChip
+                task={task}
+                overdue={dues.isOverdue(taskId)}
+                canComplete={dues.canComplete(taskId)}
+                onComplete={() => dues.complete(taskId)}
+              />
+            );
+          }
           const event = eventByRenderId(
             calendarEventRenderId(renderProps.event)
           );
@@ -521,6 +609,27 @@ export function CalendarGrid(props: CalendarGridProps) {
           );
         }}
       </FullCalendar.EventContent>
+
+      <FullCalendar.MoreLinkContent>
+        {({ text, shortText }) => (
+          <span class="calendar-more-link-content">
+            <span class="calendar-more-text">{text}</span>
+            <span class="calendar-more-short-text" aria-hidden="true">
+              {shortText}
+            </span>
+            <TaskDueFlag
+              overdue={false}
+              label={t('calendar.moreIncludesTasksDue')}
+              class="calendar-more-due-flag size-[1em]"
+            />
+            <TaskDueFlag
+              overdue
+              label={t('calendar.moreIncludesOverdueTasks')}
+              class="calendar-more-overdue-flag size-[1em]"
+            />
+          </span>
+        )}
+      </FullCalendar.MoreLinkContent>
 
       <FullCalendar.NowIndicatorContent>
         {({ isAxis }) => {

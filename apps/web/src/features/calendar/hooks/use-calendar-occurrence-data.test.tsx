@@ -141,7 +141,9 @@ function occurrenceData(): CalendarOccurrencesData {
 
 let queryClient: QueryClient;
 
-function renderCalendarData() {
+function renderCalendarData(
+  rangeOverride?: Accessor<CalendarOccurrencesQueryInput['range']>
+) {
   let data!: CalendarOccurrenceData;
   const start = new Date();
   const end = new Date(start.getTime() + 86_400_000);
@@ -154,7 +156,7 @@ function renderCalendarData() {
   function Calendar() {
     const { sourceById, sourcesReady } = useCalendarSources();
     data = useCalendarOccurrenceData({
-      range: () => range,
+      range: rangeOverride ?? (() => range),
       sourceById,
       sourcesReady,
     });
@@ -216,6 +218,33 @@ describe('calendar occurrence presentation readiness', () => {
     expect(data.visibleEvents()).toEqual([]);
     expect(screen.queryByText('Planning')).toBeNull();
   });
+  it('ignores a late response from a range that no longer owns the grid', async () => {
+    requests.calendars.mockResolvedValue([calendar]);
+    const oldRequest = deferred<CalendarOccurrencesData>();
+    requests.occurrences.mockReturnValueOnce(oldRequest.promise);
+    const [range, setRange] = createSignal({
+      start: '2026-11-01T00:00:00.000Z',
+      end: '2026-11-02T00:00:00.000Z',
+      startDate: '2026-11-01',
+      endDate: '2026-11-02',
+    });
+    const data = renderCalendarData(range);
+    await waitFor(() => expect(requests.occurrences).toHaveBeenCalledTimes(1));
+    requests.occurrences.mockResolvedValue({ ...occurrenceData(), items: [] });
+    setRange({
+      start: '2026-11-02T00:00:00.000Z',
+      end: '2026-11-03T00:00:00.000Z',
+      startDate: '2026-11-02',
+      endDate: '2026-11-03',
+    });
+    await waitFor(() => expect(data.occurrencesQuery.isSuccess).toBe(true));
+    expect(data.visibleEvents()).toEqual([]);
+    oldRequest.resolve(occurrenceData());
+    await Promise.resolve();
+    expect(data.visibleEvents()).toEqual([]);
+    expect(screen.queryByText('Planning')).toBeNull();
+  });
+
   it('keeps colored events visible during a same-range transport handoff', async () => {
     const [transport, setTransport] = createSignal('rest');
     requests.transport = transport;

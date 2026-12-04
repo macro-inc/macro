@@ -126,6 +126,22 @@ pub enum SharingRulesChoice {
     Stop,
 }
 
+/// The most groups of people sharing an address that one company merge
+/// merges in the same commit. Each is a people merge of its own, run while the
+/// merge holds the team's privacy lock.
+pub const MAX_PEOPLE_MERGES: usize = 50;
+
+/// A people merge a company merge runs in the same commit: one group of
+/// people who share an address across the merged companies, merged into the
+/// one kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeopleMergeChoice {
+    /// The contacts merged: the one kept and the rest of its group.
+    pub targets: MergeTargets,
+    /// What happens to teammates' sharing rules naming a contact merged away.
+    pub sharing_rules: SharingRulesChoice,
+}
+
 /// A merge to commit, bound to the preview the admin reviewed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeCommand {
@@ -137,6 +153,10 @@ pub struct MergeCommand {
     pub request_key: Uuid,
     /// What happens to teammates' sharing rules naming a merged record.
     pub sharing_rules: SharingRulesChoice,
+    /// For a company merge, one people merge per group the review listed in
+    /// `people_merges`. Without them a company merge whose people share an
+    /// address is refused, as the review's `blocked` says.
+    pub people: Vec<PeopleMergeChoice>,
 }
 
 /// Who merges, in which team. The actor has been checked as an admin or owner
@@ -197,6 +217,29 @@ pub struct DroppedValue {
     /// The value.
     #[schema(value_type = Object)]
     pub value: PropertyValue,
+}
+
+/// People merged together whose LinkedIn profiles differ. As with a
+/// [`FieldConflict`], the profile of the person who stays is kept (else the
+/// first merged person's, by id); the others are dropped and kept in the
+/// merge log.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedinConflict {
+    /// The profile kept.
+    pub kept: String,
+    /// The profiles dropped, with the person each came from.
+    pub dropped: Vec<DroppedLinkedin>,
+}
+
+/// One LinkedIn profile a merge drops.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DroppedLinkedin {
+    /// The person merged away who had it.
+    pub record_id: Uuid,
+    /// The profile.
+    pub url: String,
 }
 
 /// What moves to the record that stays.
@@ -286,6 +329,124 @@ pub enum MergeBlock {
     },
 }
 
+/// A person in a group of people who share an address across the merged
+/// companies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupedPerson {
+    /// Contact id.
+    pub contact_id: Uuid,
+    /// Contact name, when it has one.
+    pub name: Option<String>,
+    /// The merged company it is filed under.
+    pub company_id: Uuid,
+    /// Every address it holds, lowercased.
+    pub addresses: Vec<String>,
+    /// Whether the contact is archived.
+    pub archived: bool,
+}
+
+/// Why a group of people can't be merged with their companies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PeopleGroupBlock {
+    /// A people merge refuses archived people: restore them first.
+    ArchivedPeople {
+        /// The archived people in the group.
+        #[serde(rename = "contactIds")]
+        contact_ids: Vec<Uuid>,
+    },
+    /// More people than one people merge takes.
+    TooManyPeople {
+        /// People in the group.
+        people: u32,
+        /// The most one merge takes: the one kept and ten more.
+        max: u32,
+    },
+}
+
+/// What the people merge of one group would do, as a people merge's own
+/// review shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleMergeReview {
+    /// The person kept.
+    pub survivor: MergedRecord,
+    /// The people merged into them.
+    pub sources: Vec<MergedRecord>,
+    /// The addresses the person kept has afterwards, its own first.
+    pub identifiers: Vec<String>,
+    /// What moves to the person kept.
+    pub moves: MergeMoves,
+    /// Pipelines where the person kept will have several entries.
+    pub shared_pipelines: Vec<SharedPipeline>,
+    /// Team-visible values that differ.
+    pub conflicts: Vec<FieldConflict>,
+    /// The LinkedIn profiles that differ. Older servers omit it.
+    #[schema(required = false)]
+    pub linkedin_conflict: Option<LinkedinConflict>,
+    /// Teammates' sharing rules naming a person merged away.
+    pub sharing_rules: Option<SharingRulesPreview>,
+    /// As `MergePreview::pipeline_moves`.
+    #[serde(skip)]
+    pub pipeline_moves: Vec<PipelineMoves>,
+    /// As `MergePreview::reference_holders`.
+    #[serde(skip)]
+    pub reference_holders: Vec<ReferenceHolder>,
+}
+
+impl From<MergePreview> for PeopleMergeReview {
+    fn from(preview: MergePreview) -> Self {
+        Self {
+            survivor: preview.survivor,
+            sources: preview.sources,
+            identifiers: preview.identifiers,
+            moves: preview.moves,
+            shared_pipelines: preview.shared_pipelines,
+            conflicts: preview.conflicts,
+            linkedin_conflict: preview.linkedin_conflict,
+            sharing_rules: preview.sharing_rules,
+            pipeline_moves: preview.pipeline_moves,
+            reference_holders: preview.reference_holders,
+        }
+    }
+}
+
+/// People filed under different companies of the merge, linked by addresses
+/// they share. Merging the companies files them under one company, so the
+/// group is merged into one person in the same commit.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleMergeGroup {
+    /// The addresses held by people under more than one of the companies.
+    pub addresses: Vec<String>,
+    /// Everyone in the group, in id order.
+    pub people: Vec<GroupedPerson>,
+    /// The person kept: as chosen with `keepPeople`; else someone not
+    /// archived, under the company that stays when the group has someone
+    /// there, else under the first merged company, in the order named, that
+    /// has someone in the group; the lowest id among equals.
+    pub keep: Uuid,
+    /// The people merge for `keep`; absent while the group is blocked.
+    pub review: Option<PeopleMergeReview>,
+    /// Set when the group can't be merged.
+    pub blocked: Option<PeopleGroupBlock>,
+}
+
+/// The people merges a company merge can run in the same commit.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleMerges {
+    /// One per group, ordered by the first person's id; empty when there are
+    /// more groups than one merge takes.
+    pub groups: Vec<PeopleMergeGroup>,
+    /// Set when there are more groups than one merge takes: how many there
+    /// are.
+    pub too_many_groups: Option<u32>,
+    /// The most groups one merge takes.
+    pub max_groups: u32,
+}
+
 /// The review an admin confirms before merging.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -307,12 +468,24 @@ pub struct MergePreview {
     pub shared_pipelines: Vec<SharedPipeline>,
     /// Team-visible values that differ.
     pub conflicts: Vec<FieldConflict>,
+    /// For a people merge, the LinkedIn profiles that differ. Older servers
+    /// omit it.
+    #[schema(required = false)]
+    pub linkedin_conflict: Option<LinkedinConflict>,
     /// What email sync does.
     pub email_sync: MergeEmailSync,
     /// Teammates' sharing rules naming a record merged away.
     pub sharing_rules: Option<SharingRulesPreview>,
     /// Set when the merge can't go ahead.
     pub blocked: Option<MergeBlock>,
+    /// For a company merge whose people share addresses across the
+    /// companies: the people merges it runs in the same commit when the
+    /// commit names one per group. `blocked` still says
+    /// `same_address_people`, which those people merges resolve only when
+    /// there is no `tooManyGroups` and no group is `blocked`; until then the
+    /// commit is refused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people_merges: Option<PeopleMerges>,
     /// The entries moving in each pipeline, so the review names and counts
     /// only the pipelines its reader can open.
     #[serde(skip)]
@@ -358,6 +531,22 @@ pub struct MergeOutcome {
     pub merged_ids: Vec<Uuid>,
     /// When the merge committed.
     pub committed_at: chrono::DateTime<chrono::Utc>,
+    /// The people merges a company merge ran in the same commit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people_merges: Vec<PeopleMergeOutcome>,
+}
+
+/// A people merge committed with a company merge; it has its own entry in
+/// the merge log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleMergeOutcome {
+    /// The people merge's id in the merge log.
+    pub merge_id: Uuid,
+    /// The person kept.
+    pub survivor_id: Uuid,
+    /// The people merged into them; their ids now open the person kept.
+    pub merged_ids: Vec<Uuid>,
 }
 
 /// Why a merge was refused.
@@ -369,6 +558,10 @@ pub enum MergeError {
     /// Merging is not enabled for the caller.
     #[error("merging records is not available")]
     Unavailable,
+    /// Whether merging is enabled for the caller couldn't be read; nothing
+    /// was changed, and the same request can be sent again.
+    #[error("couldn't check whether merging is available; nothing was changed, try again")]
+    AvailabilityUnknown,
     /// A record is missing, in another team, or not visible to the caller.
     #[error("a record to merge is unavailable")]
     RecordUnavailable,
@@ -411,6 +604,7 @@ impl MergeError {
         match self {
             Self::PermissionRequired => "merge_permission_required",
             Self::Unavailable => "merge_unavailable",
+            Self::AvailabilityUnknown => "merge_availability_unknown",
             Self::RecordUnavailable => "record_unavailable",
             Self::RecordHidden(_) => "record_hidden",
             Self::AlreadyMerged { .. } => "record_already_merged",

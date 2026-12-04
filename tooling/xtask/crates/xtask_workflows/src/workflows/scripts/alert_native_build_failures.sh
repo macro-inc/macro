@@ -55,7 +55,7 @@ case "$SOURCE_CONCLUSION" in
 esac
 message="🚨 $SOURCE_WORKFLOW build $outcome on $SOURCE_REF. Failed jobs: $failed_jobs."
 if [[ "$failed_jobs" == *"QA macOS release app"* ]]; then
-  message="$message The macOS release app failed QA, so this version was not promoted to desktop-stable."
+  message="$message The macOS release app failed QA, so this version's Mac apps were not promoted to desktop-stable."
 fi
 message="$message $run_url"
 jq -n --arg content "$message" '{content: $content}' |

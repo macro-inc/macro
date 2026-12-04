@@ -134,7 +134,7 @@ async fn a_retry_of_the_same_address_defers_the_release_until_it_ends(pool: sqlx
     }
     let scopes = vec!["gmail".to_string()];
     let attempt_for = async |user: Uuid, created_link: bool| {
-        let id = attempts_db::create_in_progress_google_link(&pool, &user.to_string(), &scopes)
+        let id = attempts_db::begin_google_link(&pool, user, &scopes)
             .await
             .unwrap();
         attempts_db::set_linked_google_grant(

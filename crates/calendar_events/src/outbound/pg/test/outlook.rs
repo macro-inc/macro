@@ -710,6 +710,64 @@ async fn discovery_reports_calendar_changes_as_google_does(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn discovery_logs_each_calendar_change_its_viewers_hear_of(pool: PgPool) {
+    let (repo, link, owner) = mailbox(&pool).await;
+    let account_id = two_calendars(&repo).await;
+    let secondary = sqlx::query_scalar!(
+        "SELECT id FROM calendars WHERE account_id=$1 AND provider_calendar_id='secondary'",
+        account_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let discover = async |calendars: Vec<OutlookCalendar>| {
+        sqlx::query!(
+            "UPDATE calendar_outlook_work SET next_run_at=CASE WHEN calendar_id IS NULL THEN now()-interval '1 minute' ELSE now()+interval '1 hour' END"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let discovery = claim(&repo).await.unwrap();
+        assert!(discovery.target.is_none());
+        let before = counter(&pool, link).await;
+        let change = repo
+            .commit_outlook_calendars(&discovery, calendars)
+            .await
+            .unwrap();
+        assert!(change.changed, "viewers hear of it");
+        ops_after(&pool, link, before).await
+    };
+    let teams = async || {
+        crate::domain::changes::CalendarChangeRepository::list_calendars_by_ids(
+            &repo,
+            &owner,
+            &[secondary],
+        )
+        .await
+        .unwrap()
+        .pop()
+        .map(|calendar| calendar.capabilities.conference_provider)
+    };
+    assert!(teams().await.unwrap().is_some());
+
+    let mut without_teams = discovered_calendar("secondary");
+    without_teams.online_meeting_providers = vec![];
+    assert_eq!(
+        discover(vec![discovered_calendar("primary"), without_teams]).await,
+        vec![CalendarChangeOp::UpsertCalendar(secondary)],
+        "a calendar that can no longer add Teams meetings"
+    );
+    assert_eq!(teams().await, Some(None));
+
+    assert_eq!(
+        discover(vec![discovered_calendar("primary")]).await,
+        vec![CalendarChangeOp::DeleteCalendar(secondary)],
+        "a calendar the mailbox no longer has"
+    );
+    assert_eq!(teams().await, None, "calendar caches drop it");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn simultaneous_workers_do_not_share_a_calendar_lease(pool: PgPool) {
     let (repo, _, _) = mailbox(&pool).await;
     let lease = calendar(&repo).await;
@@ -1776,36 +1834,70 @@ async fn automatic_decline_journals_before_submission_and_never_repeats_uncertai
         invitation: Arc::new(Mutex::new(invitation)),
         submitted: Arc::new(Mutex::new(0)),
     };
-    run(&repo, &provider, &lease, "token", false).await.unwrap();
+    assert!(!run(&repo, &provider, &lease, "token", false).await.unwrap());
     assert!(repo.away_submissions(&lease).await.unwrap().is_empty());
-    run(&repo, &provider, &lease, "token", true).await.unwrap();
+    assert!(!run(&repo, &provider, &lease, "token", true).await.unwrap());
     assert_eq!(*provider.submitted.lock().unwrap(), 1);
     assert_eq!(repo.away_submissions(&lease).await.unwrap().len(), 1);
-    run(&repo, &provider, &lease, "token", true).await.unwrap();
-    assert_eq!(*provider.submitted.lock().unwrap(), 1);
-    sqlx::query!("UPDATE calendar_outlook_declines SET submitted_at=now()-interval '6 minutes' WHERE work_id=$1",lease.id).execute(&pool).await.unwrap();
     assert!(
-        repo.list_visible_calendars(&owner).await.unwrap()[0]
-            .sync_error
-            .as_deref()
-            .unwrap()
-            .contains("could not be confirmed")
+        !run(&repo, &provider, &lease, "token", true).await.unwrap(),
+        "a reply unconfirmed within its timeout shows nothing"
     );
+    assert_eq!(*provider.submitted.lock().unwrap(), 1);
+
+    // Both calendar readers show the issue: the REST list and the read
+    // calendar caches make for a calendar the change log names.
+    let calendar_id = target.calendar_id;
+    let issues = async || {
+        let listed = repo.list_visible_calendars(&owner).await.unwrap()[0]
+            .sync_error
+            .clone();
+        let cached = crate::domain::changes::CalendarChangeRepository::list_calendars_by_ids(
+            &repo,
+            &owner,
+            &[calendar_id],
+        )
+        .await
+        .unwrap()[0]
+            .sync_error
+            .clone();
+        assert_eq!(listed, cached);
+        listed.is_some_and(|issue| issue.contains("could not be confirmed"))
+    };
+    let observe = async || {
+        sqlx::query!(
+            "UPDATE calendar_outlook_declines SET next_check_at=now() WHERE work_id=$1",
+            lease.id
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        run(&repo, &provider, &lease, "token", false).await.unwrap()
+    };
+    sqlx::query!("UPDATE calendar_outlook_declines SET submitted_at=now()-interval '6 minutes' WHERE work_id=$1",lease.id).execute(&pool).await.unwrap();
+    let before = counter(&pool, link).await;
+    assert!(
+        observe().await,
+        "the observation that finds it past its timeout shows the issue"
+    );
+    assert!(issues().await);
+    assert_eq!(
+        ops_after(&pool, link, before).await,
+        vec![CalendarChangeOp::UpsertCalendar(calendar_id)],
+        "calendar caches refetch the calendar showing it"
+    );
+    assert!(!observe().await, "a later observation changes nothing");
+    assert_eq!(counter(&pool, link).await, before + 1);
+
     provider.invitation.lock().unwrap().response = AttendeeResponseStatus::Declined;
-    sqlx::query!(
-        "UPDATE calendar_outlook_declines SET next_check_at=now() WHERE work_id=$1",
-        lease.id
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    run(&repo, &provider, &lease, "token", false).await.unwrap();
+    assert!(observe().await, "the confirmation clears the issue");
     assert!(repo.away_submissions(&lease).await.unwrap().is_empty());
     assert_eq!(*provider.submitted.lock().unwrap(), 1);
-    assert!(
-        repo.list_visible_calendars(&owner).await.unwrap()[0]
-            .sync_error
-            .is_none()
+    assert!(!issues().await);
+    assert_eq!(
+        ops_after(&pool, link, before).await,
+        vec![CalendarChangeOp::UpsertCalendar(calendar_id); 2],
+        "calendar caches refetch the calendar once it is cleared"
     );
     sqlx::query!(
         "UPDATE email_links SET grant_generation=grant_generation+1 WHERE id=$1",
@@ -2612,6 +2704,98 @@ async fn the_badge_backfill_logs_every_visible_outlook_calendar(pool: PgPool) {
     );
 }
 
+const LOG_OUTLOOK_CALENDARS_FOR_DISCOVERY_AND_REPLY_CHANGES: &str = include_str!(
+    "../../../../../macro_db_client/migrations/20261203221633_log_outlook_calendars_for_discovery_and_reply_changes.sql"
+);
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_discovery_backfill_marks_overdue_replies_and_logs_every_visible_outlook_calendar(
+    pool: PgPool,
+) {
+    let (repo, link, owner) = mailbox(&pool).await;
+    let discovery = claim(&repo).await.unwrap();
+    repo.commit_outlook_calendars(
+        &discovery,
+        vec![
+            discovered_calendar("primary"),
+            discovered_calendar("removed"),
+        ],
+    )
+    .await
+    .unwrap();
+    let discovery = reclaim(&pool, &repo, discovery.id).await;
+    repo.commit_outlook_calendars(&discovery, vec![discovered_calendar("primary")])
+        .await
+        .unwrap();
+    let google_link = insert_link(&pool, &owner).await;
+    provider_ids(&repo, google_link).await;
+    let primary = sqlx::query_scalar!(
+        r#"SELECT c.id FROM calendars c JOIN calendar_accounts a ON a.id=c.account_id
+        WHERE a.email_link_id=$1 AND NOT c.is_deleted"#,
+        link
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (invitation, submitted, confirmed) in [
+        ("overdue", "10 minutes", false),
+        ("recent", "1 minute", false),
+        ("confirmed", "10 minutes", true),
+    ] {
+        sqlx::query!(
+            r#"INSERT INTO calendar_outlook_declines
+                (id, work_id, invitation_id, submitted_at, confirmed_at, mailbox_key, provider_calendar_id)
+            VALUES ($1, $1, $2, now() - $3::text::interval, CASE WHEN $4 THEN now() END,
+                calendar_outlook_mailbox_key($5), 'primary')"#,
+            Uuid::now_v7(),
+            invitation,
+            submitted,
+            confirmed,
+            link
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let before = counter(&pool, link).await;
+    let google_before = counter(&pool, google_link).await;
+
+    sqlx::raw_sql(LOG_OUTLOOK_CALENDARS_FOR_DISCOVERY_AND_REPLY_CHANGES)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT invitation_id FROM calendar_outlook_declines WHERE unconfirmed_at IS NOT NULL"
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap(),
+        ["overdue"],
+        "readers keep showing the replies they showed from the clock"
+    );
+    assert!(
+        repo.list_visible_calendars(&owner)
+            .await
+            .unwrap()
+            .iter()
+            .any(|c| c.id == primary
+                && c.sync_error
+                    .as_deref()
+                    .is_some_and(|issue| issue.contains("could not be confirmed")))
+    );
+    assert_eq!(
+        ops_after(&pool, link, before).await,
+        vec![CalendarChangeOp::UpsertCalendar(primary)],
+        "each visible Outlook calendar logs once; a removed one does not"
+    );
+    assert_eq!(
+        ops_after(&pool, google_link, google_before).await,
+        Vec::<CalendarChangeOp>::new()
+    );
+}
+
 /// Discovers `primary` and `secondary` for the mailbox's account, and returns
 /// the account.
 async fn two_calendars(repo: &PgCalendarRepository) -> Uuid {
@@ -2929,4 +3113,106 @@ async fn discovery_marks_a_calendar_subscribed_from_the_web_as_a_subscription(po
         .unwrap();
     assert_eq!(change, OutlookCalendarsChange::default());
     assert_eq!(ops_after(&pool, link, before).await, vec![]);
+}
+
+/// The migration that logs every visible Google calendar added by URL and
+/// Outlook calendar subscribed from the web once more, after the release that
+/// reads both marks.
+const LOG_SUBSCRIPTION_CALENDARS_AFTER_RELEASE: &str = include_str!(
+    "../../../../../macro_db_client/migrations/20261201001618_log_subscription_calendars_after_release.sql"
+);
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_release_backfill_logs_each_visible_subscription_calendar(pool: PgPool) {
+    let (repo, outlook, owner) = mailbox(&pool).await;
+    let discovery = claim(&repo).await.unwrap();
+    let mailbox_address = discovery.token_identity.email_address.clone();
+    let mut with_removed = calendars_with_a_web_subscription(&mailbox_address);
+    let mut removed = calendars_with_a_web_subscription(&mailbox_address)
+        .pop()
+        .unwrap();
+    removed.calendar.provider_calendar_id = "removed-web".into();
+    with_removed.push(removed);
+    repo.commit_outlook_calendars(&discovery, with_removed)
+        .await
+        .unwrap();
+    let discovery = reclaim(&pool, &repo, discovery.id).await;
+    repo.commit_outlook_calendars(
+        &discovery,
+        calendars_with_a_web_subscription(&mailbox_address),
+    )
+    .await
+    .unwrap();
+    let outlook_marked = sqlx::query!(
+        r#"SELECT id, provider_calendar_id, is_deleted FROM calendars
+        WHERE web_subscription ORDER BY provider_calendar_id"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outlook_marked
+            .iter()
+            .map(|c| (c.provider_calendar_id.as_str(), c.is_deleted))
+            .collect::<Vec<_>>(),
+        [("removed-web", true), ("web", false)]
+    );
+
+    let google = insert_link(&pool, &owner).await;
+    let (account_id, _) = grant_and_provider_ids(&repo, google).await;
+    let mut google_ids = Vec::new();
+    for provider_calendar_id in [
+        format!("1f0e4ab52d4b0b9d{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+        format!("8c1f0e4ab52d4b0b{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+        format!("en.usa#holiday{GOOGLE_SYSTEM_CALENDAR_SUFFIX}"),
+        "ada@example.com".to_string(),
+    ] {
+        google_ids.push(
+            repo.upsert_calendar_fixture(
+                account_id,
+                ProviderCalendar {
+                    name: provider_calendar_id.clone(),
+                    provider_calendar_id,
+                    description: None,
+                    time_zone: Some("UTC".to_string()),
+                    color: None,
+                    access_role: Some("reader".to_string()),
+                    is_primary: false,
+                    is_selected: true,
+                    default_reminders: Vec::new(),
+                },
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    sqlx::query!(
+        "UPDATE calendars SET is_deleted = true WHERE id = $1",
+        google_ids[1]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let outlook_before = counter(&pool, outlook).await;
+    let google_before = counter(&pool, google).await;
+
+    sqlx::raw_sql(LOG_SUBSCRIPTION_CALENDARS_AFTER_RELEASE)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        ops_after(&pool, outlook, outlook_before).await,
+        vec![CalendarChangeOp::UpsertCalendar(outlook_marked[1].id)],
+        "only the visible web subscription logs; a removed one, the mailbox's \
+        holidays and a colleague's calendar do not"
+    );
+    assert_eq!(counter(&pool, outlook).await, outlook_before + 1);
+    assert_eq!(
+        ops_after(&pool, google, google_before).await,
+        vec![CalendarChangeOp::UpsertCalendar(google_ids[0])],
+        "only the visible calendar added by URL logs; a removed one, a system \
+        calendar and a colleague's calendar do not"
+    );
+    assert_eq!(counter(&pool, google).await, google_before + 1);
 }

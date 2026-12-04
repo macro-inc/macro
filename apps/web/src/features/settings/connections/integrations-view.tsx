@@ -41,7 +41,7 @@ import {
 } from './integration-items';
 import {
   IntegrationItemRow,
-  IntegrationsListHeader,
+  IntegrationsTable,
   matchesIntegration,
 } from './integrations-list';
 import { LeftoverRow, leftoverCategories } from './leftover-row';
@@ -322,38 +322,29 @@ function IntegrationsOverview(
           </Button>
         </Show>
       </div>
-      <div
-        role="table"
-        aria-label="Integrations"
-        class="@container/integrations -mx-3 flex min-w-0 flex-col"
-      >
-        <IntegrationsListHeader />
-        <div
-          role="rowgroup"
-          class="flex flex-col [&>[role=row]:not(:first-child)]:border-t [&>[role=row]:not(:first-child)]:border-ink/5"
-        >
-          <For each={customLeftovers()}>
-            {(leftover) => <LeftoverRow leftover={leftover} />}
-          </For>
-          <For each={inUse()}>
-            {(item) => <IntegrationItemRow item={item} />}
-          </For>
-          <For each={otherLeftovers()}>
-            {(leftover) => <LeftoverRow leftover={leftover} />}
-          </For>
-          <For each={available()}>
-            {(item) => <IntegrationItemRow item={item} />}
-          </For>
-          <Show when={props.agentToolsAvailable}>
-            <CatalogRows catalog={catalog} entries={catalogEntries} />
+      <IntegrationsTable
+        after={
+          <Show when={nothingMatches()}>
+            <p class="px-3 py-6 text-sm text-ink-muted">
+              No integrations match “{query().trim()}”.
+            </p>
           </Show>
-        </div>
-        <Show when={nothingMatches()}>
-          <p class="px-3 py-6 text-sm text-ink-muted">
-            No integrations match “{query().trim()}”.
-          </p>
+        }
+      >
+        <For each={customLeftovers()}>
+          {(leftover) => <LeftoverRow leftover={leftover} />}
+        </For>
+        <For each={inUse()}>{(item) => <IntegrationItemRow item={item} />}</For>
+        <For each={otherLeftovers()}>
+          {(leftover) => <LeftoverRow leftover={leftover} />}
+        </For>
+        <For each={available()}>
+          {(item) => <IntegrationItemRow item={item} />}
+        </For>
+        <Show when={props.agentToolsAvailable}>
+          <CatalogRows catalog={catalog} entries={catalogEntries} />
         </Show>
-      </div>
+      </IntegrationsTable>
       <AddCustomMcpDialog
         open={addingCustom()}
         onOpenChange={setAddingCustom}

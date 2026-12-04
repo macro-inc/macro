@@ -2,19 +2,14 @@
  * @vitest-environment jsdom
  */
 
-import { dmWorkAccount } from '@app/features/agent-work/core/work-visibility';
 import { Telemetry } from '@macro-inc/observability';
-import {
-  type ChannelDirectory,
-  channelDirectoryState,
-  lookupChannel,
-} from '@queries/channel/directory';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
 import { channelUuid } from '@queries/channel/tests/channel-uuid';
 import {
   directoryChannel,
   directoryParticipant,
 } from '@queries/channel/tests/directory-channel';
+import { fillingDirectory } from '@queries/channel/tests/filling-directory';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +18,15 @@ const viewer = vi.hoisted(() => ({ id: 'viewer' as string | undefined }));
 vi.mock('./user', () => ({
   useUserId: () => () => viewer.id,
   useIsAuthenticated: () => () => true,
+}));
+// The signed-in account as the app's directory is keyed by it: none while
+// signed out or while a new login waits for its identity.
+const login = vi.hoisted(() => ({ session: 1, pending: false }));
+vi.mock('@queries/auth/use-query-account', () => ({
+  useQueryAccount: () => () =>
+    viewer.id && !login.pending
+      ? { userId: viewer.id, session: login.session }
+      : undefined,
 }));
 const serverViews = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock(import('@queries/channel/viewed-at'), async (original) => ({
@@ -47,36 +51,9 @@ afterEach(() => {
   cleanup();
   serverViews.read.mockReset();
   viewer.id = 'viewer';
+  login.session = 1;
+  login.pending = false;
 });
-
-/** A directory that fills when the test says so; its views are current
- * unless `viewsCurrent` is false. */
-function fillingDirectory(viewsCurrent = true) {
-  const [channels, setChannels] = createSignal<readonly DirectoryChannel[]>([]);
-  const [complete, setComplete] = createSignal(false);
-  const [current, setViewsCurrent] = createSignal(viewsCurrent);
-  const state = () => channelDirectoryState(channels(), [], complete());
-  const directory: ChannelDirectory = {
-    channels: () => state().joined,
-    complete,
-    lookup: (channelId) => lookupChannel(state(), {}, channelId),
-    readComplete: async () => state().joined,
-    failed: () => false,
-    retry: () => {},
-    recordView: () => {},
-    viewsCurrent: current,
-    removalsCurrent: current,
-  };
-  return {
-    directory,
-    fill(next: readonly DirectoryChannel[]) {
-      setChannels(next);
-      setComplete(true);
-    },
-    setChannels,
-    setViewsCurrent,
-  };
-}
 
 function CanCall(props: { channelId: string }) {
   const canCall = useChannelCanCall(props.channelId);
@@ -143,6 +120,70 @@ describe('useChannel', () => {
     filling.fill([directoryChannel('first', { name: 'Renamed' })]);
     expect(channel()?.name).toBe('Renamed');
     filling.fill([directoryChannel('first', { isParticipant: false })]);
+    expect(channel()).toBeUndefined();
+  });
+
+  const FIRST = channelUuid('first');
+
+  function setupChannel(channelId: () => string) {
+    const filling = fillingDirectory();
+    let channel!: () => DirectoryChannel | undefined;
+    render(() => (
+      <ChannelDirectoryProvider directory={filling.directory}>
+        {(() => {
+          channel = useChannel(channelId);
+          return null;
+        })()}
+      </ChannelDirectoryProvider>
+    ));
+    return { ...filling, channel: () => channel() };
+  }
+
+  it('keeps a channel it found while a directory that starts over cannot tell, until it answers', () => {
+    const { fill, restart, channel } = setupChannel(() => FIRST);
+    fill([directoryChannel(FIRST, { name: 'First' })]);
+    const found = channel();
+
+    restart();
+    expect(channel()).toBe(found);
+
+    fill([directoryChannel(FIRST, { name: 'Renamed' })]);
+    expect(channel()?.name).toBe('Renamed');
+    restart();
+    fill([directoryChannel(channelUuid('other'))]);
+    expect(channel()).toBeUndefined();
+  });
+
+  it('keeps no channel for another viewer', () => {
+    const { fill, restart, channel } = setupChannel(() => FIRST);
+    fill([directoryChannel(FIRST)]);
+    viewer.id = 'someone-else';
+    restart();
+    expect(channel()).toBeUndefined();
+  });
+
+  it('keeps no channel while a new login waits for its identity', () => {
+    const { fill, restart, channel } = setupChannel(() => FIRST);
+    fill([directoryChannel(FIRST)]);
+    login.pending = true;
+    restart();
+    expect(channel()).toBeUndefined();
+  });
+
+  it('keeps no channel across a new login, even to the same account', () => {
+    const { fill, restart, channel } = setupChannel(() => FIRST);
+    fill([directoryChannel(FIRST)]);
+    login.session = 2;
+    restart();
+    expect(channel()).toBeUndefined();
+  });
+
+  it('keeps no channel for another channel id', () => {
+    const [id, setId] = createSignal(FIRST);
+    const { fill, restart, channel } = setupChannel(id);
+    fill([directoryChannel(FIRST)]);
+    restart();
+    setId(channelUuid('second'));
     expect(channel()).toBeUndefined();
   });
 });
@@ -390,6 +431,19 @@ describe('useChannelLastViewed', () => {
       expect(lastViewed()).toEqual({ status: 'known', viewedAt: LATER });
     });
 
+    it('still waits for the server while the directory starts over', async () => {
+      const id = channelUuid('restarted');
+      const answer = heldAnswer();
+      const { lastViewed, restart } = setup(id, stale(id));
+      await settles();
+      restart(true);
+      await settles();
+      expect(lastViewed()).toEqual({ status: 'pending' });
+      answer(LATER);
+      await settles();
+      expect(lastViewed()).toEqual({ status: 'known', viewedAt: LATER });
+    });
+
     it("keeps the record's view when the server's is older or absent", async () => {
       const older = channelUuid('older-answer');
       serverViews.read.mockReturnValue(okAsync(SERVER_VIEWED));
@@ -568,24 +622,5 @@ describe('channelMemberIds', () => {
       botParticipants: [bot('bot-1')],
     });
     expect(channelMemberIds(channel)).toEqual(['viewer', 'peer', 'bot|bot-1']);
-  });
-
-  it('keeps a DM with a person and a bot from reading as an agent DM', () => {
-    const channel = directoryChannel('dm', {
-      channelType: 'direct_message',
-      participants: [
-        directoryParticipant('viewer'),
-        directoryParticipant('agent'),
-      ],
-      botParticipants: [bot('bot-1')],
-    });
-    expect(
-      dmWorkAccount({
-        isDirectMessage: true,
-        participantIds: channelMemberIds(channel),
-        viewerId: 'viewer',
-        isAgentAccount: (id) => id === 'agent',
-      })
-    ).toBeUndefined();
   });
 });

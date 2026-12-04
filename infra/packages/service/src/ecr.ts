@@ -18,6 +18,7 @@ export class EcrImage extends pulumi.ComponentResource {
       dockerfile,
       buildArgs,
       tags,
+      forceDelete = true,
     }: {
       repositoryId: string;
       repositoryName: string;
@@ -27,6 +28,8 @@ export class EcrImage extends pulumi.ComponentResource {
       dockerfile?: string;
       buildArgs?: { [key: string]: string };
       tags: { [key: string]: string };
+      /** Delete the repository even while it holds images (the default). */
+      forceDelete?: boolean;
     },
 
     opts?: pulumi.ComponentResourceOptions
@@ -38,7 +41,7 @@ export class EcrImage extends pulumi.ComponentResource {
       {
         name: repositoryName,
         imageTagMutability: 'MUTABLE',
-        forceDelete: true,
+        forceDelete,
         tags: this.tags,
         lifecyclePolicy: {
           // We do not want the default lifecycle policy for the repositories

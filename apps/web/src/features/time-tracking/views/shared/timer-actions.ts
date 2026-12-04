@@ -13,6 +13,7 @@ import {
 } from '../../components/over-limit-dialog';
 import type { TimeTrackingCapabilities } from '../../context/time-tracking-context';
 import { formatLength } from '../../core/format-length';
+import { loggedMinutes } from '../../core/timer-clock';
 import { createTimeEntryWrites } from '../../primitives/create-task-time';
 import type { RunningTimer } from '../../queries/timer';
 import type {
@@ -78,12 +79,13 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       ? runningTaskName(local)
       : t('timeTracking.yourRunningTimer');
 
-  const showLogged = (entry: TimeEntryFieldsFragment, name: string) => {
+  /** Name the task only when the person pressed Start on another one. */
+  const showLogged = (entry: TimeEntryFieldsFragment, otherTask?: string) => {
+    const length = formatLength(entry.minutes);
     toast.success(
-      t('timeTracking.logged', {
-        length: formatLength(entry.minutes),
-        task: name,
-      }),
+      otherTask
+        ? t('timeTracking.loggedOn', { length, task: otherTask })
+        : t('timeTracking.logged', { length }),
       {
         actionLayout: 'inline',
         actions: [
@@ -107,7 +109,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   /** Settle a timer the server refused to stop; true once it is gone. */
   async function resolveOverLimit(
     timer: OverLimitTimer,
-    name: string
+    name: string,
+    origin: 'start' | 'stop'
   ): Promise<boolean> {
     const choice = await chooseOverLimit(timer, name, runningTimer.now());
     if (!choice) return false;
@@ -127,7 +130,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
     }
     const entry =
       stopped.value.kind === 'committed' ? stopped.value.data?.entry : null;
-    if (entry) showLogged(entry, name);
+    if (entry) showLogged(entry, origin === 'start' ? name : undefined);
     return true;
   }
 
@@ -176,7 +179,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         if (started.error.kind === 'over-limit') {
           const resolved = await resolveOverLimit(
             started.error.timer,
-            nameOf(started.error.timer.id, previous)
+            nameOf(started.error.timer.id, previous),
+            'start'
           );
           if (resolved) await start(taskId);
           return;
@@ -219,17 +223,18 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   async function stop(): Promise<void> {
     const timer = runningTimer.timer();
     if (!timer) return;
+    const ranSeconds = runningTimer.seconds();
     const interaction = beginInteraction('time.timer.stop', {
       attributes: { 'task.id': timer.taskId },
     });
     try {
-      const name = runningTaskName(timer);
       const stopped = await runningTimer.stop({ timerId: timer.id });
       if (stopped.isErr()) {
         if (stopped.error.kind === 'over-limit') {
           await resolveOverLimit(
             stopped.error.timer,
-            nameOf(stopped.error.timer.id, timer)
+            nameOf(stopped.error.timer.id, timer),
+            'stop'
           );
           return;
         }
@@ -239,7 +244,9 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       const reply =
         stopped.value.kind === 'committed' ? stopped.value.data : undefined;
       // No reply means the stop landed but its answer was lost: say nothing.
-      if (reply?.entry) showLogged(reply.entry, name);
+      if (reply?.entry) showLogged(reply.entry);
+      else if (reply && loggedMinutes(ranSeconds) === 0)
+        toast.alert(t('timeTracking.nothingLogged'));
       else if (reply) toast.alert(t('timeTracking.timerDiscarded'));
     } finally {
       interaction.end();

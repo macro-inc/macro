@@ -26,6 +26,7 @@ import {
 } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
+import { createEffect, on, untrack } from 'solid-js';
 import type {
   CrmCommentTarget,
   CrmRecordNavigation,
@@ -42,6 +43,7 @@ import {
   crmRecordSearchCodec,
   crmSearch,
   crmSearchCodec,
+  crmSectionListsItem,
 } from './crm-route';
 
 type CrmBranchParams = Partial<CrmRecordParams & CrmItemParams> & {
@@ -50,11 +52,11 @@ type CrmBranchParams = Partial<CrmRecordParams & CrmItemParams> & {
 
 const CRM_ITEM_ROUTES = {
   activity: { workspace: crmItemRoute, pipeline: crmPipelineItemRoute },
-  section: {
+  listedInSection: {
     workspace: crmRecordItemRoute,
     pipeline: crmPipelineRecordItemRoute,
   },
-  files: {
+  typed: {
     workspace: crmRecordFileItemRoute,
     pipeline: crmPipelineRecordFileItemRoute,
   },
@@ -74,14 +76,10 @@ function listTab(entry: Entry): string | undefined {
 
 function itemDestination(source: CrmBranchParams, item: CrmItemParams) {
   let kind: keyof typeof CRM_ITEM_ROUTES = 'activity';
-  if (source.recordType && source.recordId) {
-    kind =
-      !source.section ||
-      source.section === 'overview' ||
-      source.section === 'files'
-        ? 'files'
-        : 'section';
-  }
+  if (source.recordType && source.recordId)
+    kind = crmSectionListsItem(source.section, item)
+      ? 'listedInSection'
+      : 'typed';
   const routes = CRM_ITEM_ROUTES[kind];
   return {
     route: source.pipelineId ? routes.pipeline : routes.workspace,
@@ -172,27 +170,50 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
     );
   };
 
-  const openMerged = useOpenMergedRecord((survivor) => {
-    const before = records().slice(0, -1);
-    // A trail that passed the record that stays goes back to it.
-    const earlier = before.findIndex(
-      (record) =>
-        record.type === survivor.type &&
-        record.id.toLowerCase() === survivor.id.toLowerCase()
-    );
-    // The merged record's tab and Discussion message are the one that
-    // stays's; a new seek scrolls its Discussion to the message.
-    const commentId = recordSearch.commentId;
-    showRecord(
-      earlier === -1
-        ? [...before, { type: survivor.type, id: survivor.id, name: '' }]
-        : before.slice(0, earlier + 1),
-      params.section,
-      true,
-      true,
-      commentId ? { commentId, seek: crypto.randomUUID() } : undefined
-    );
-  });
+  const openMerged = useOpenMergedRecord(
+    (survivor) => {
+      const before = records().slice(0, -1);
+      // A trail that passed the record that stays goes back to it.
+      const earlier = before.findIndex(
+        (record) =>
+          record.type === survivor.type &&
+          record.id.toLowerCase() === survivor.id.toLowerCase()
+      );
+      // The merged record's tab and Discussion message are the one that
+      // stays's; a new seek scrolls its Discussion to the message.
+      const commentId = recordSearch.commentId;
+      showRecord(
+        earlier === -1
+          ? [...before, { type: survivor.type, id: survivor.id, name: '' }]
+          : before.slice(0, earlier + 1),
+        params.section,
+        true,
+        true,
+        commentId ? { commentId, seek: crypto.randomUUID() } : undefined
+      );
+    },
+    () => recordSearch.commentId || undefined
+  );
+
+  // Only Overview holds the Discussion. A message request that finds the
+  // record on another tab, as when another split's link or a Notifications
+  // row hands it to this split, brings Overview up and keeps the request.
+  createEffect(
+    on(
+      () =>
+        recordSearch.commentId &&
+        `${recordSearch.commentId}:${recordSearch.seek}`,
+      (request) => {
+        if (!request) return;
+        const section = untrack(() => params.section);
+        if (!section || section === 'overview' || !untrack(shown)) return;
+        showRecord(untrack(records), undefined, false, true, {
+          commentId: untrack(() => recordSearch.commentId),
+          seek: untrack(() => recordSearch.seek),
+        });
+      }
+    )
+  );
 
   const showList = (next: string, replace?: boolean) => {
     const pipelineId = pipelineIdOfTab(next);

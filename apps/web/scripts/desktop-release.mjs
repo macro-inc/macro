@@ -5,16 +5,16 @@ import { pathToFileURL } from 'node:url';
 
 const CONFIG = 'apps/web/tauri/desktop-release.json';
 const CEF_CONFIG = 'apps/web/tauri/desktop-cef/tauri.conf.json';
+// Every platform publishes on its own: one whose build failed, was skipped,
+// or (the Mac apps) failed QA is left out of the feed, and installed apps on it
+// stay on their version until a release includes it again. The feed holds one
+// version for every target, so it cannot point a platform at an older
+// release's package.
 const TARGETS = {
-  'darwin-aarch64': { suffix: '-aarch64-darwin.app.tar.gz', required: true },
-  // Intel Macs: a failed or skipped Intel build leaves the feed without it.
-  'darwin-x86_64': { suffix: '-x86_64-darwin.app.tar.gz', required: false },
-  'linux-x86_64': { suffix: '-x86_64-linux.AppImage', required: true },
-  // Present only when the Windows build was signed and released. A release
-  // without it keeps Windows users on their current version until a later
-  // release includes Windows again; the feed holds one version for every
-  // target, so it cannot point Windows at an older release's installer.
-  'windows-x86_64': { suffix: '-x86_64-windows-setup.exe', required: false },
+  'darwin-aarch64': '-aarch64-darwin.app.tar.gz',
+  'darwin-x86_64': '-x86_64-darwin.app.tar.gz',
+  'linux-x86_64': '-x86_64-linux.AppImage',
+  'windows-x86_64': '-x86_64-windows-setup.exe',
 };
 
 /** Map existing four-part desktop tags to sortable SemVer and OTA build IDs. */
@@ -65,9 +65,9 @@ export function createManifest(directory, tag, repository, macosMinimum) {
   if (!/^\d+\.\d+(\.\d+)?$/.test(macosMinimum ?? '')) throw new Error(`Invalid minimum macOS version: ${macosMinimum}`);
   const files = readdirSync(directory);
   const platforms = {};
-  for (const [target, { suffix, required }] of Object.entries(TARGETS)) {
+  for (const [target, suffix] of Object.entries(TARGETS)) {
     const metadataName = `${target}.release.json`;
-    if (!required && !files.includes(metadataName)) continue;
+    if (!files.includes(metadataName)) continue;
     const metadata = JSON.parse(readFileSync(join(directory, metadataName), 'utf8'));
     if (!metadata.enabled || metadata.version !== identity.version || metadata.nativeBuild !== identity.nativeBuild) {
       throw new Error(`Packaged identity disagrees with release tag for ${target}`);
@@ -83,6 +83,7 @@ export function createManifest(directory, tag, repository, macosMinimum) {
       ...(target.startsWith('darwin-') && { minimumSystemVersion: macosMinimum }),
     };
   }
+  if (Object.keys(platforms).length === 0) throw new Error('No desktop platform to publish');
   return { version: identity.version, notes: `Macro ${identity.tag}`, platforms };
 }
 

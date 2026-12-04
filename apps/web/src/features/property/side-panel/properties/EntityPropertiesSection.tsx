@@ -18,9 +18,12 @@ import {
   type PropertySaveHandler,
   usePropertiesContext,
 } from '@property/context/PropertiesContext';
-import { resolvePinnedPropertyIds } from '@property/core/pinned-property-ids';
+import {
+  resolvePinnedPropertyIds,
+  withStartDatePinned,
+} from '@property/core/pinned-property-ids';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
-import { StartDueEditor } from '@property/editors/popover/StartDueEditor';
+import { StartDueDateEditor } from '@property/editors/popover/StartDueEditor';
 import { useEntityProperties, usePropertyEntityDisplay } from '@property/hooks';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { isTaggableEntityType, TagsRow } from '@property/tags';
@@ -92,10 +95,20 @@ export interface EntityPropertiesSectionProps {
   /**
    * Fetched properties with these definition ids are dropped before
    * merging with `defaultProperties` — e.g. the system Stage row when the
-   * team has its own stage set.
+   * team has its own stage set, or Companies and Contacts for someone who
+   * can't use CRM.
    */
-  hidePropertyDefinitionIds?: string[];
-  /** Start Date and Due Date rows open one picker for both, each on its own end. */
+  hidePropertyDefinitionIds?: readonly string[];
+  /**
+   * Definitions Add property doesn't offer because the panel always shows
+   * their rows, as it never offers Project or Start Date.
+   */
+  addPropertyHiddenDefinitionIds?: () => string[];
+  /**
+   * Start Date and Due Date rows each open their own date's picker, which
+   * also saves the other date when a rule between them moves it, and they pin
+   * to the title together.
+   */
   pairStartAndDue?: () => boolean;
 }
 
@@ -209,12 +222,28 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       ])
   );
 
-  const titlePinnedIds = () =>
-    resolvePinnedPropertyIds(
+  // A default placeholder has no assignment to remove; it stays until set.
+  // A default row emptied after a value was removed is the same placeholder.
+  const isDefaultPlaceholder = (property: Property) =>
+    (isPendingProperty(property) || !hasValue(property)) &&
+    (props.defaultProperties?.() ?? []).some(
+      (placeholder) =>
+        placeholder.propertyDefinitionId === property.propertyDefinitionId
+    );
+  const canRemoveFromEntity = (property: Property) =>
+    !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
+    !isDefaultPlaceholder(property);
+
+  const titlePinnedIds = () => {
+    const ids = resolvePinnedPropertyIds(
       mergedProperties(),
       props.pinnedPropertyIds?.(),
       props.defaultTitlePropertyDefinitionIds?.()
     );
+    return props.pairStartAndDue?.()
+      ? withStartDatePinned(ids, mergedProperties())
+      : ids;
+  };
   const pinProperty = (id: string) =>
     props.onPropertyPinned?.(id, mergedProperties());
   const unpinProperty = (id: string, definitionId?: string) =>
@@ -338,9 +367,20 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     );
     return property && isDateProperty(property) ? property : undefined;
   };
+  // An empty start reads like an empty due date while the two are paired.
+  const emptyLabel = (property: Property) =>
+    props.getEmptyLabel?.(property) ??
+    (props.pairStartAndDue?.() &&
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
+      ? 'No start date'
+      : undefined);
+  // The date a paired Start Date or Due Date row sets.
+  const pairedDateField = (property: Property) =>
+    props.pairStartAndDue?.()
+      ? dateFieldOf(property.propertyDefinitionId)
+      : undefined;
   const otherDateEnd = (property: Property) => {
-    if (!props.pairStartAndDue?.()) return undefined;
-    const field = dateFieldOf(property.propertyDefinitionId);
+    const field = pairedDateField(property);
     if (!field) return undefined;
     return dateEnd(field === 'start' ? 'due' : 'start');
   };
@@ -389,28 +429,20 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
               {(property) => (
                 <SidePanelPropertyRow
                   entityId={props.entityId}
-                  getEmptyLabel={props.getEmptyLabel}
+                  getEmptyLabel={emptyLabel}
                   property={property()}
+                  dateField={() => pairedDateField(property())}
                   otherDateEnd={() => otherDateEnd(property())}
                   saveOtherDateEnd={(end, value) => saveOne(end, value)}
-                  canRemoveFromEntity={
-                    !defaultPinnedDefinitionIds().has(
-                      property().propertyDefinitionId
-                    ) &&
-                    !(
-                      isPendingProperty(property()) &&
-                      props
-                        .defaultProperties?.()
-                        .some(
-                          (placeholder) =>
-                            placeholder.propertyDefinitionId ===
-                            property().propertyDefinitionId
-                        )
-                    )
+                  canRemoveFromEntity={canRemoveFromEntity(property())}
+                  canPinPendingProperty={
+                    props
+                      .defaultTitlePropertyDefinitionIds?.()
+                      .includes(property().propertyDefinitionId) ||
+                    (props.pairStartAndDue?.() &&
+                      property().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.START_DATE)
                   }
-                  canPinPendingProperty={props
-                    .defaultTitlePropertyDefinitionIds?.()
-                    .includes(property().propertyDefinitionId)}
                   onRemovePendingProperty={removePendingProperty}
                   onPropertyPinned={
                     props.onPropertyPinned ? pinProperty : undefined
@@ -446,10 +478,10 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                       <PropertyRowActions.Provider
                         saving={saving}
                         onRefresh={refetch}
-                        canRemoveFromEntity={
-                          !defaultPinnedDefinitionIds().has(
-                            property().propertyDefinitionId
-                          )
+                        canRemoveFromEntity={canRemoveFromEntity(property())}
+                        unpinnablePlaceholder={
+                          !isPendingProperty(property()) &&
+                          isDefaultPlaceholder(property())
                         }
                         property={property()}
                         onRemovePendingProperty={removePendingProperty}
@@ -501,6 +533,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       addProperty={addEntityProperty}
       removeProperty={removeEntityProperty}
       saveHandler={saveHandler}
+      selectorHiddenDefinitionIds={props.addPropertyHiddenDefinitionIds}
     >
       {props.renderSection
         ? props.renderSection(
@@ -628,7 +661,9 @@ function SidePanelPropertyRow(props: {
   onRemovePendingProperty: (property: Property) => void;
   onPropertyPinned?: (propertyId: string) => void;
   property: Property;
-  /** The other end of a Start Date or Due Date row that opens both. */
+  /** The date a paired Start Date or Due Date row sets in its own picker. */
+  dateField?: () => DateField | undefined;
+  /** The other of those two dates, which a rule between them can move. */
   otherDateEnd?: () => DateProperty | undefined;
   saveOtherDateEnd?: (
     property: DateProperty,
@@ -707,7 +742,7 @@ function SidePanelPropertyRow(props: {
                   </Match>
                 </Switch>
                 <Show
-                  when={props.otherDateEnd?.()}
+                  when={props.dateField?.()}
                   fallback={
                     <PropertyNS.PopoverEditor
                       entitySelfFilter={{
@@ -717,13 +752,10 @@ function SidePanelPropertyRow(props: {
                     />
                   }
                 >
-                  {(other) => (
-                    <StartDueEditor
-                      field={
-                        dateFieldOf(props.property.propertyDefinitionId) ??
-                        'due'
-                      }
-                      other={() => props.otherDateEnd?.() ?? other()}
+                  {(field) => (
+                    <StartDueDateEditor
+                      field={field()}
+                      other={() => props.otherDateEnd?.()}
                       saveOther={(end, value) =>
                         props.saveOtherDateEnd?.(end, value) ??
                         Promise.resolve()

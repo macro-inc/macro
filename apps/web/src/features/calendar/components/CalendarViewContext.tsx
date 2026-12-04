@@ -1,6 +1,7 @@
 import { useCalendarFocus } from '@app/features/calendar-view/calendar-focus-target';
 import { beginInteraction } from '@app/observability/flow';
 import { createAssertedContextProvider } from '@core/context/createContext';
+import { parseLocalDate } from '@core/util/local-date';
 import {
   type CalendarOccurrenceMove,
   type CalendarOccurrenceRef,
@@ -20,7 +21,12 @@ import {
   onCleanup,
   type ParentProps,
 } from 'solid-js';
+import type { CalendarDateRange } from '../context/calendar-navigation-context';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
+import {
+  teamOooSourceOwnerId,
+  useTeamOooMemberSelection,
+} from '../hooks/use-team-ooo';
 import {
   type CalendarEvent,
   type CalendarPeriodView,
@@ -231,24 +237,57 @@ export function selectionOnPage<Shown extends OccurrenceRef>(
   );
 }
 
+function occurrenceIntersectsRange(
+  event: CalendarEvent,
+  range: CalendarDateRange
+) {
+  const start = event.allDay
+    ? parseLocalDate(event.start)?.getTime()
+    : Date.parse(event.start);
+  const end = event.allDay
+    ? parseLocalDate(event.end)?.getTime()
+    : Date.parse(event.end);
+  if (
+    start === undefined ||
+    end === undefined ||
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    end < start ||
+    (event.allDay && end === start)
+  )
+    return false;
+  return (
+    start < range.end.getTime() &&
+    (end > range.start.getTime() ||
+      (start === end && start >= range.start.getTime()))
+  );
+}
 export const [CalendarViewContextProvider, useCalendarView] =
   createAssertedContextProvider(
     'CalendarViewContext',
     (props: CalendarViewContextProps) => {
       const [preferences, setPreferences] = useCalendarPreferences();
       const { sources, sourceById, sourcesReady } = useCalendarSources();
+      const teamMembers = useTeamOooMemberSelection();
       // Sources default to visible, so calendars discovered after a
       // preference was saved (or events whose calendar is still loading)
       // never silently disappear.
       const hiddenSourceIds = createMemo<ReadonlySet<string>>(
         () => new Set(preferences.hiddenSourceIds)
       );
-      const isSourceVisible = (sourceId: string) =>
-        !hiddenSourceIds().has(sourceId);
+      const isSourceVisible = (sourceId: string) => {
+        const owner = teamOooSourceOwnerId(sourceId);
+        if (owner !== undefined) return teamMembers.isMemberVisible(owner);
+        return !hiddenSourceIds().has(sourceId);
+      };
 
       const selection = createCalendarEventSelection(
         props.onFocusedEventIdChange
       );
+      // Only a ready page's missing grid occurrence can revoke saved pin intent.
+      const [invalidatedOccurrence, setInvalidatedOccurrence] = createSignal<
+        CalendarOccurrenceRef | undefined
+      >();
       const calendarFocus = useCalendarFocus();
       // A selection made while a row waits for its chip wins over that row.
       const selectEvent: typeof selection.select = (...args) => {
@@ -338,7 +377,8 @@ export const [CalendarViewContextProvider, useCalendarView] =
       const refreshSelectedEventFromPage = (
         eventsById: ReadonlyMap<string, CalendarEvent>,
         rangeIsCurrent: boolean,
-        chipFor?: (id: string) => HTMLElement | undefined
+        chipFor?: (id: string) => HTMLElement | undefined,
+        currentRange?: CalendarDateRange
       ) => {
         const selected = selection.event();
         if (!selected) return;
@@ -372,6 +412,19 @@ export const [CalendarViewContextProvider, useCalendarView] =
           selection.origin() === 'grid'
         ) {
           // Agenda selections can be outside the visible grid's date range.
+          // A team projection shortcut is not authoritative about its source.
+          if (
+            rangeIsCurrent &&
+            !selected.teamProjection &&
+            currentRange &&
+            occurrenceIntersectsRange(selected, currentRange) &&
+            isCalendarEventVisible(selected, isSourceVisible)
+          ) {
+            setInvalidatedOccurrence({
+              eventId: selected.eventId,
+              occurrenceKey: selected.occurrenceKey,
+            });
+          }
           closeEventDetails();
         }
       };
@@ -381,28 +434,36 @@ export const [CalendarViewContextProvider, useCalendarView] =
         visible: boolean
       ) => {
         const hidden = new Set(preferences.hiddenSourceIds);
-        let changed = false;
+        const owners = sourceIds
+          .map(teamOooSourceOwnerId)
+          .filter((id) => id !== undefined);
+        let changed = teamMembers.setMembersVisible(owners, visible);
+        let hiddenChanged = false;
         for (const sourceId of sourceIds) {
-          if (visible) changed = hidden.delete(sourceId) || changed;
+          if (teamOooSourceOwnerId(sourceId) !== undefined) continue;
+          if (visible) hiddenChanged = hidden.delete(sourceId) || hiddenChanged;
           else if (!hidden.has(sourceId)) {
             hidden.add(sourceId);
-            changed = true;
+            hiddenChanged = true;
           }
         }
+        changed = hiddenChanged || changed;
         if (!changed) return;
-        setPreferences('hiddenSourceIds', [...hidden]);
-
+        if (hiddenChanged) setPreferences('hiddenSourceIds', [...hidden]);
+        if (!visible) closeHiddenEventDetails();
+      };
+      const closeHiddenEventDetails = () => {
         const selected = selection.event();
-        if (
-          !visible &&
-          selected &&
-          !isCalendarEventVisible(selected, isSourceVisible)
-        ) {
+        if (selected && !isCalendarEventVisible(selected, isSourceVisible))
           closeEventDetails();
-        }
       };
       const setSourceVisibility = (sourceId: string, visible: boolean) =>
         setSourcesVisibility([sourceId], visible);
+      // As with unchecking a teammate, only a choice that drops someone
+      // closes the card: one opened from the list while the overlay is off
+      // counts as hidden, and adding teammates must leave it open.
+      const dropsTeammate = (next: ReadonlySet<string>) =>
+        [...teamMembers.selectedMemberIds()].some((id) => !next.has(id));
 
       return {
         displaySettings,
@@ -410,10 +471,24 @@ export const [CalendarViewContextProvider, useCalendarView] =
         sourceById,
         sourcesReady,
         hiddenSourceIds,
+        teamOooMembers: teamMembers.members,
+        teamOooMemberIds: teamMembers.selectedMemberIds,
+        teamOooDefaultMemberIds: teamMembers.defaultMemberIds,
+        setTeamOooMembers: (ownerIds: readonly string[]) => {
+          const drops = dropsTeammate(new Set(ownerIds));
+          teamMembers.setMembers(ownerIds);
+          if (drops) closeHiddenEventDetails();
+        },
+        resetTeamOooMembers: () => {
+          const drops = dropsTeammate(teamMembers.defaultMemberIds());
+          teamMembers.resetMembers();
+          if (drops) closeHiddenEventDetails();
+        },
         isSourceVisible,
         setSourceVisibility,
         setSourcesVisibility,
         selectedEvent: selection.event,
+        invalidatedOccurrence,
         selectedEventAnchor: selection.anchor,
         setPeriodView: (periodView: CalendarPeriodView) => {
           setPreferences('periodView', periodView);

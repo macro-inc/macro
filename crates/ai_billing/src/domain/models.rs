@@ -439,6 +439,19 @@ pub struct SeatUsage {
     pub chargeable_cost_cents: Option<i64>,
 }
 
+/// One UTC day of a user's AI usage at provider cost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DailyUsageCost {
+    /// The UTC day.
+    pub day: chrono::NaiveDate,
+    /// All usage that day, counted or not, in cents at provider cost, priced
+    /// as [`super::ports::UsageReader`] prices it and rounded up per day.
+    pub cost_cents: i64,
+    /// The part of [`Self::cost_cents`] recorded with `count_usage = TRUE`,
+    /// which billing charges against allowances; priced and rounded the same.
+    pub counted_cost_cents: i64,
+}
+
 /// A user's resolved plan and payer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entitlement {
@@ -754,6 +767,22 @@ pub enum AllowanceDecision {
     Allow,
     /// Refuse, for the given reason.
     Deny(DenyReason),
+}
+
+/// What admission reads of a user at one instant: its verdict, and the plan,
+/// period and headroom it was reached on. No summary-only facts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AllowancePosition {
+    /// The gate's verdict ([`super::ledger::decide`]).
+    pub decision: AllowanceDecision,
+    /// The plan.
+    pub tier: PlanTier,
+    /// Enterprise: never metered.
+    pub unlimited: bool,
+    /// [`UsageSnapshot::remaining_cents`].
+    pub remaining_cents: i64,
+    /// The period's start.
+    pub period_start: DateTime<Utc>,
 }
 
 /// Calendar-month commitments that consume the payer's automatic reload cap.

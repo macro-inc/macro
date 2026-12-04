@@ -31,5 +31,19 @@ export default defineConfig({
       name: 'phone',
       use: { ...devices['iPhone 13'], browserName: 'chromium' },
     },
+    {
+      // Media layout differs in WebKit (the iOS app's engine). Needs
+      // `bunx playwright install webkit`, or a WebKit build named by
+      // PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH; its launch options drop the
+      // Chromium executable override above.
+      name: 'phone-webkit',
+      testMatch: 'media-boxes.browser.e2e.ts',
+      use: {
+        ...devices['iPhone 13'],
+        launchOptions: {
+          executablePath: process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH,
+        },
+      },
+    },
   ],
 });

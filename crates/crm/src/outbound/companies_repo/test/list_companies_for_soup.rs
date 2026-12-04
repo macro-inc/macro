@@ -10,11 +10,13 @@ use uuid::Uuid;
 
 const VIEWER: &str = "macro|viewer@example.com";
 const CRM_COMPANY: &str = "crm_company";
-const ALL_SORTS: [CrmCompanyListSort; 4] = [
+const ALL_SORTS: [CrmCompanyListSort; 6] = [
     CrmCompanyListSort::UpdatedAt,
     CrmCompanyListSort::CreatedAt,
     CrmCompanyListSort::ViewedAt,
     CrmCompanyListSort::ViewedUpdated,
+    CrmCompanyListSort::Name { ascending: true },
+    CrmCompanyListSort::Name { ascending: false },
 ];
 
 /// Whole hours, so the values survive `UserHistory`'s millisecond
@@ -79,11 +81,22 @@ async fn walk(
     sort: CrmCompanyListSort,
     limit: i64,
 ) -> anyhow::Result<Vec<Uuid>> {
+    walk_matching(repo, team, sort, limit, None).await
+}
+
+/// [`walk`] over the companies a search matches.
+async fn walk_matching(
+    repo: &CompaniesRepositoryImpl,
+    team: &Uuid,
+    sort: CrmCompanyListSort,
+    limit: i64,
+    search: Option<&str>,
+) -> anyhow::Result<Vec<Uuid>> {
     let mut seen = Vec::new();
     let mut cursor = None;
     for _ in 0..20 {
         let page = repo
-            .list_companies_for_soup(team, VIEWER, &[], None, sort, cursor, limit)
+            .list_companies_for_soup(team, VIEWER, &[], None, search, sort, cursor, limit)
             .await?;
         seen.extend(ids(&page));
         let Some(last) = page.last() else {
@@ -93,14 +106,28 @@ async fn walk(
             break;
         }
         let last_sort_ts = match sort {
-            CrmCompanyListSort::UpdatedAt => last.company.updated_at,
+            CrmCompanyListSort::UpdatedAt | CrmCompanyListSort::Name { .. } => {
+                last.company.updated_at
+            }
             CrmCompanyListSort::CreatedAt => last.company.created_at,
             CrmCompanyListSort::ViewedAt => last.viewed_at.unwrap_or_default(),
             CrmCompanyListSort::ViewedUpdated => last.viewed_at.unwrap_or(last.company.updated_at),
         };
+        // `SoupItem::name`: the trimmed name, else the primary domain.
+        let last_name = matches!(sort, CrmCompanyListSort::Name { .. })
+            .then(|| {
+                last.name
+                    .as_deref()
+                    .map(|name| name.trim_matches(' '))
+                    .filter(|name| !name.is_empty())
+                    .or(last.company.domains.first().map(|d| d.domain.as_str()))
+                    .map(str::to_owned)
+            })
+            .flatten();
         cursor = Some(CrmCompanySoupCursor {
             last_sort_ts,
             last_id: last.company.id,
+            last_name,
         });
     }
     Ok(seen)
@@ -122,6 +149,7 @@ async fn list_for_soup_includes_companies_without_legacy_settings(
             &team,
             "macro|owner@test.com",
             &[],
+            None,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -148,7 +176,7 @@ async fn list_for_soup_includes_companies_when_legacy_flag_off(pool: PgPool) -> 
     let repo = CompaniesRepositoryImpl::new(pool);
     for sort in ALL_SORTS {
         let result = repo
-            .list_companies_for_soup(&team, owner, &[], None, sort, None, 100)
+            .list_companies_for_soup(&team, owner, &[], None, None, sort, None, 100)
             .await?;
         assert_eq!(result.len(), 2, "{sort:?}");
     }
@@ -174,6 +202,7 @@ async fn list_for_soup_excludes_hidden_rows(pool: PgPool) -> anyhow::Result<()> 
             &team,
             "macro|owner@test.com",
             &[],
+            None,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -212,6 +241,7 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
             "macro|owner@test.com",
             &[],
             Some(true),
+            None,
             CrmCompanyListSort::UpdatedAt,
             None,
             100,
@@ -230,6 +260,7 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
             "macro|owner@test.com",
             &[],
             Some(false),
+            None,
             CrmCompanyListSort::UpdatedAt,
             None,
             100,
@@ -270,6 +301,7 @@ async fn list_for_soup_hydrates_name_and_description_from_directory(
             &team,
             "macro|owner@test.com",
             &[],
+            None,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -314,6 +346,7 @@ async fn list_for_soup_returns_none_for_negative_cache_directory_row(
             "macro|owner@test.com",
             &[],
             None,
+            None,
             CrmCompanyListSort::UpdatedAt,
             None,
             100,
@@ -340,6 +373,7 @@ async fn list_for_soup_filters_by_company_ids_when_non_empty(pool: PgPool) -> an
             &team,
             "macro|owner@test.com",
             &[wanted],
+            None,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -368,6 +402,7 @@ async fn list_for_soup_does_not_leak_other_team_rows(pool: PgPool) -> anyhow::Re
             &team_b,
             "macro|b@test.com",
             &[],
+            None,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -421,6 +456,7 @@ async fn list_for_soup_paginates_past_cursor(pool: PgPool) -> anyhow::Result<()>
                 "macro|owner@test.com",
                 &[],
                 None,
+                None,
                 CrmCompanyListSort::UpdatedAt,
                 cursor,
                 2,
@@ -444,6 +480,7 @@ async fn list_for_soup_paginates_past_cursor(pool: PgPool) -> anyhow::Result<()>
         cursor = Some(CrmCompanySoupCursor {
             last_sort_ts: last.company.updated_at,
             last_id: last.company.id,
+            last_name: None,
         });
         let exhausted = page.len() < 2;
         seen.extend(page_ids);
@@ -505,6 +542,7 @@ async fn list_for_soup_pagination_breaks_ties_on_id(pool: PgPool) -> anyhow::Res
                 "macro|owner@test.com",
                 &[],
                 None,
+                None,
                 CrmCompanyListSort::UpdatedAt,
                 cursor,
                 2,
@@ -517,6 +555,7 @@ async fn list_for_soup_pagination_breaks_ties_on_id(pool: PgPool) -> anyhow::Res
         cursor = Some(CrmCompanySoupCursor {
             last_sort_ts: last.company.updated_at,
             last_id: last.company.id,
+            last_name: None,
         });
         let exhausted = page.len() < 2;
         seen.extend(page.iter().map(|c| c.company.id));
@@ -640,6 +679,7 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
             VIEWER,
             &[],
             None,
+            None,
             CrmCompanyListSort::ViewedAt,
             None,
             100,
@@ -663,10 +703,12 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
             VIEWER,
             &[],
             None,
+            None,
             CrmCompanyListSort::ViewedAt,
             Some(CrmCompanySoupCursor {
                 last_sort_ts: ts(3, 0),
                 last_id: viewed_new,
+                last_name: None,
             }),
             1,
         )
@@ -691,7 +733,7 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
     for sort in ALL_SORTS {
         for company_ids in [&[][..], &all[..]] {
             let page = repo
-                .list_companies_for_soup(&team, VIEWER, company_ids, None, sort, None, 100)
+                .list_companies_for_soup(&team, VIEWER, company_ids, None, None, sort, None, 100)
                 .await?;
             let got: HashMap<Uuid, Option<DateTime<Utc>>> =
                 page.iter().map(|c| (c.company.id, c.viewed_at)).collect();
@@ -729,6 +771,7 @@ async fn list_for_soup_viewed_updated_interleaves_views_and_interactions(
     let after_c1 = CrmCompanySoupCursor {
         last_sort_ts: ts(5, 0),
         last_id: c1,
+        last_name: None,
     };
     for (sort, cursor, limit, want) in [
         (
@@ -755,7 +798,16 @@ async fn list_for_soup_viewed_updated_interleaves_views_and_interactions(
                 .take(request_size)
                 .collect::<Vec<_>>();
             let page = repo
-                .list_companies_for_soup(&team, VIEWER, &subset, None, sort, cursor, limit)
+                .list_companies_for_soup(
+                    &team,
+                    VIEWER,
+                    &subset,
+                    None,
+                    None,
+                    sort,
+                    cursor.clone(),
+                    limit,
+                )
                 .await?;
             assert_eq!(
                 ids(&page),
@@ -808,7 +860,7 @@ async fn list_for_soup_hidden_filter_applies_to_every_sort(pool: PgPool) -> anyh
             (Some(true), &hidden),
         ] {
             let page = repo
-                .list_companies_for_soup(&team, VIEWER, &[], filter, sort, None, 100)
+                .list_companies_for_soup(&team, VIEWER, &[], filter, None, sort, None, 100)
                 .await?;
             let mut got = ids(&page);
             got.sort();
@@ -862,6 +914,7 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
                         VIEWER,
                         &requested,
                         hidden_filter,
+                        None,
                         sort,
                         None,
                         100,
@@ -879,6 +932,211 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
                 );
             }
         }
+    }
+    Ok(())
+}
+
+async fn set_custom_name(pool: &PgPool, company_id: Uuid, name: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE crm_companies SET custom_name = $2 WHERE id = $1")
+        .bind(company_id)
+        .bind(name)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn name_sort_orders_companies_by_the_name_the_list_shows(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, VIEWER).await?;
+
+    // The primary domain's directory name.
+    let alpha = insert_company_at(&pool, team, "alpha.example", ts(1, 0), ts(1, 0)).await?;
+    sqlx::query("INSERT INTO crm_domain_directory (domain, name) VALUES ($1, $2)")
+        .bind("alpha.example")
+        .bind("Alpha Corp")
+        .execute(&pool)
+        .await?;
+    // A custom name wins over the domain.
+    let beta = insert_company_at(&pool, team, "zz.example", ts(1, 0), ts(1, 0)).await?;
+    set_custom_name(&pool, beta, "beta").await?;
+    // No name: the primary domain, not a later one.
+    let delta = insert_company_at(&pool, team, "delta.example", ts(1, 0), ts(1, 0)).await?;
+    sqlx::query(
+        "INSERT INTO crm_domains (company_id, team_id, domain, created_at)
+         VALUES ($1, $2, $3, now() + interval '1 day')",
+    )
+    .bind(delta)
+    .bind(team)
+    .bind("aaa.example")
+    .execute(&pool)
+    .await?;
+    // ICU's root order puts É with e; byte order would put it after z.
+    let eclair = insert_company_at(&pool, team, "x1.example", ts(1, 0), ts(1, 0)).await?;
+    set_custom_name(&pool, eclair, "Éclair").await?;
+    // Equal names: the newest interaction first in both directions.
+    let fox_old = insert_company_at(&pool, team, "x2.example", ts(2, 0), ts(2, 0)).await?;
+    set_custom_name(&pool, fox_old, "Foxtrot").await?;
+    let fox_new = insert_company_at(&pool, team, "x3.example", ts(3, 0), ts(3, 0)).await?;
+    set_custom_name(&pool, fox_new, "FOXTROT").await?;
+    // A blank name shows the domain.
+    let golf = insert_company_at(&pool, team, "golf.example", ts(1, 0), ts(1, 0)).await?;
+    set_custom_name(&pool, golf, "   ").await?;
+    // Nothing to show: last in both directions.
+    let unnamed = insert_company(&pool, team, true, &[]).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let a_to_z = [alpha, beta, delta, eclair, fox_new, fox_old, golf, unnamed];
+    let z_to_a = [golf, fox_new, fox_old, eclair, delta, beta, alpha, unnamed];
+    for (ascending, want) in [(true, a_to_z), (false, z_to_a)] {
+        let sort = CrmCompanyListSort::Name { ascending };
+        // Every page size walks the same order, none repeated or skipped.
+        for limit in [1, 2, 3, 100] {
+            assert_eq!(
+                walk(&repo, &team, sort, limit).await?,
+                want,
+                "{sort:?} limit {limit}"
+            );
+        }
+
+        // An explicit id list keeps the order.
+        let page = repo
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[unnamed, beta, alpha],
+                None,
+                None,
+                sort,
+                None,
+                100,
+            )
+            .await?;
+        let subset: Vec<Uuid> = want
+            .into_iter()
+            .filter(|id| [unnamed, beta, alpha].contains(id))
+            .collect();
+        assert_eq!(ids(&page), subset, "{sort:?} explicit ids");
+    }
+
+    // Rows still carry every domain, the primary first.
+    let page = repo
+        .list_companies_for_soup(
+            &team,
+            VIEWER,
+            &[delta],
+            None,
+            None,
+            CrmCompanyListSort::Name { ascending: true },
+            None,
+            100,
+        )
+        .await?;
+    let domains: Vec<&str> = page[0]
+        .company
+        .domains
+        .iter()
+        .map(|domain| domain.domain.as_str())
+        .collect();
+    assert_eq!(domains, ["delta.example", "aaa.example"]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, VIEWER).await?;
+
+    // Its own name.
+    let labs = insert_company_at(&pool, team, "labs.example", ts(1, 0), ts(5, 0)).await?;
+    set_custom_name(&pool, labs, "Acme Labs").await?;
+    // No name: the primary domain the row shows.
+    let tools = insert_company_at(&pool, team, "acmetools.example", ts(2, 0), ts(3, 0)).await?;
+    // The domain's directory name.
+    let listed = insert_company_at(&pool, team, "listed.example", ts(3, 0), ts(4, 0)).await?;
+    sqlx::query("INSERT INTO crm_domain_directory (domain, name) VALUES ($1, $2)")
+        .bind("listed.example")
+        .bind("ACME Directory")
+        .execute(&pool)
+        .await?;
+    // A later domain, under a name that does not match.
+    let zenith = insert_company_at(&pool, team, "zenith.example", ts(4, 0), ts(2, 0)).await?;
+    set_custom_name(&pool, zenith, "Zenith").await?;
+    sqlx::query(
+        "INSERT INTO crm_domains (company_id, team_id, domain, created_at)
+         VALUES ($1, $2, $3, now() + interval '1 day')",
+    )
+    .bind(zenith)
+    .bind(team)
+    .bind("acme-zenith.example")
+    .execute(&pool)
+    .await?;
+    // Neither matches, nor a hidden company, nor another team's.
+    let bolt = insert_company_at(&pool, team, "bolt.example", ts(5, 0), ts(6, 0)).await?;
+    set_custom_name(&pool, bolt, "Bolt").await?;
+    let hidden = insert_company_at(&pool, team, "acme-hidden.example", ts(6, 0), ts(7, 0)).await?;
+    sqlx::query("UPDATE crm_companies SET hidden = true WHERE id = $1")
+        .bind(hidden)
+        .execute(&pool)
+        .await?;
+    let other_team = Uuid::now_v7();
+    seed_team(&pool, other_team, "macro|other@example.com").await?;
+    insert_company_at(&pool, other_team, "acme-other.example", ts(7, 0), ts(8, 0)).await?;
+    // The viewer opened two of them.
+    record_history(&pool, VIEWER, CRM_COMPANY, zenith, ts(9, 0)).await?;
+    record_history(&pool, VIEWER, CRM_COMPANY, tools, ts(8, 0)).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let search = Some("aCmE");
+    // ICU's root order puts a space before a letter: "acme directory",
+    // "acme labs", "acmetools.example", "zenith".
+    let a_to_z = vec![listed, labs, tools, zenith];
+    let cases = [
+        (
+            CrmCompanyListSort::UpdatedAt,
+            vec![labs, listed, tools, zenith],
+        ),
+        (
+            CrmCompanyListSort::CreatedAt,
+            vec![zenith, listed, tools, labs],
+        ),
+        (CrmCompanyListSort::Name { ascending: true }, a_to_z.clone()),
+        (
+            CrmCompanyListSort::Name { ascending: false },
+            a_to_z.iter().rev().copied().collect(),
+        ),
+    ];
+    for (sort, want) in cases {
+        for limit in [1, 2, 100] {
+            assert_eq!(
+                walk_matching(&repo, &team, sort, limit, search).await?,
+                want,
+                "{sort:?} limit {limit}"
+            );
+        }
+    }
+    // View times first; unviewed companies only on a first page, newest id first.
+    let first_page =
+        |sort| repo.list_companies_for_soup(&team, VIEWER, &[], None, search, sort, None, 100);
+    assert_eq!(
+        ids(&first_page(CrmCompanyListSort::ViewedAt).await?),
+        [zenith, tools, listed, labs]
+    );
+    assert_eq!(
+        ids(&first_page(CrmCompanyListSort::ViewedUpdated).await?),
+        [zenith, tools, labs, listed]
+    );
+
+    // An explicit list and the hidden companies are searched too.
+    for sort in ALL_SORTS {
+        let page = repo
+            .list_companies_for_soup(&team, VIEWER, &[labs, bolt], None, search, sort, None, 100)
+            .await?;
+        assert_eq!(ids(&page), [labs], "{sort:?} explicit ids");
+        let page = repo
+            .list_companies_for_soup(&team, VIEWER, &[], Some(true), search, sort, None, 100)
+            .await?;
+        assert_eq!(ids(&page), [hidden], "{sort:?} hidden");
     }
     Ok(())
 }

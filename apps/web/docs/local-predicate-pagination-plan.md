@@ -204,7 +204,7 @@ Replace the single `LocalProjection` in `apps/web/src/lib/queries/soup/graphql/i
 ```ts
 type LocalPredicatePage = {
   keys: string[];
-  data: SoupAstItemsData;
+  data: SoupItemsData;
   nextCursor: EntityFilterCursor | null;
 };
 
@@ -234,7 +234,7 @@ Behavior:
 - a live initial network result clears the local chain;
 - a local incomplete/error result retains stale visible data and marks continuation unavailable until a network refresh establishes a current server cursor.
 
-`fetchNextPage` must never pass a local cursor into `makeGraphqlSoupInput`, and it must never use a stale server cursor after local authority has invalidated the network chain.
+`fetchNextPage` must never pass a local cursor into `soupContinuationInput`, and it must never use a stale server cursor after local authority has invalidated the network chain.
 
 ## Implementation phases
 

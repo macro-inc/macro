@@ -11,6 +11,7 @@ import { buildGraphqlEntitySoupInput } from '../../soup/graphql/entity-input';
 import {
   loadHistoryViewItem,
   readCachedGraphqlHistoryItems,
+  stampCachedCrmView,
   stampCachedHistoryView,
 } from '../graphql';
 
@@ -453,6 +454,53 @@ describe('cached history views', () => {
       )
     ).resolves.toBe(false);
     expect(readRecordsByKeys).not.toHaveBeenCalled();
+    expect(writeQuery).not.toHaveBeenCalled();
+  });
+
+  it('stamps a cached CRM record so CRM lists order by the view', async () => {
+    for (const [itemType, typename] of [
+      ['crm_company', 'GraphqlSoupCrmCompany'],
+      ['crm_contact', 'GraphqlSoupCrmContact'],
+    ] as const) {
+      const { host, readRecordsByKeys, writeQuery } = viewHost(() => true);
+      await expect(
+        stampCachedCrmView(host, { itemId: 'record', itemType, viewedAt })
+      ).resolves.toBe(true);
+      expect(readRecordsByKeys).toHaveBeenLastCalledWith(
+        expect.objectContaining({ keys: [`${typename}:record`] })
+      );
+      expect(writeQuery).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operationName: 'HistoryViewedAtCacheWrite',
+          data: {
+            soupUpdates: [
+              {
+                __typename: 'SoupUpdated',
+                item: { __typename: typename, id: 'record', viewedAt },
+              },
+            ],
+          },
+        })
+      );
+    }
+  });
+
+  it('leaves CRM records the cache does not hold, and other types, alone', async () => {
+    const { host, writeQuery } = viewHost(() => false);
+    await expect(
+      stampCachedCrmView(host, {
+        itemId: 'record',
+        itemType: 'crm_company',
+        viewedAt,
+      })
+    ).resolves.toBe(false);
+    await expect(
+      stampCachedCrmView(viewHost(() => true).host, {
+        itemId: 'canvas',
+        itemType: 'document',
+        viewedAt,
+      })
+    ).resolves.toBe(false);
     expect(writeQuery).not.toHaveBeenCalled();
   });
 

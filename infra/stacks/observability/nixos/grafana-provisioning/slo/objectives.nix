@@ -17,7 +17,12 @@
 #   `RequestCount`, and `TargetResponseTime` (time to the response's first
 #   byte) as `TC(:seconds)` over `SampleCount`. The load balancer's own 5xx
 #   (no healthy target) are counted per load balancer only, so they are not
-#   in any service's SLI.
+#   in any service's SLI. The cluster's cloudwatch-metrics Alloy copies the
+#   same four counts into Mimir in 5-minute buckets (`albMetrics` in
+#   default.nix), for the dashboards. It finds a target group
+#   by its `project` tag (`alb.project`), so a new or moved target group needs
+#   that tag right, and its history backfilled (`nix run .#backfill-alb` in
+#   infra/k8s/observability/cluster), as does a changed latency `seconds`.
 # - `spans`: the service's server spans (Mimir `traces_spanmetrics_*`, any
 #   environment): `http_response_status_code` 5xx over spans with a status
 #   code, and the latency histogram's share within `seconds` (native
@@ -56,6 +61,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50";
+        project = "cloud-storage-service";
       };
       availability = 99.5;
       latency = {
@@ -70,6 +76,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-authentication-service-tg/6457a6700b0c522c";
+        project = "authentication-service";
       };
       availability = 99.9;
       latency = {
@@ -84,6 +91,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-connection-gateway-tg/3c4bcedb38b609a4";
+        project = "connection-gateway";
       };
       availability = 99.99;
       latency = {
@@ -98,6 +106,7 @@
       alb = {
         loadBalancer = "app/fusionauth-alb-prod/a700e4b7eedde8bc";
         targetGroup = "targetgroup/fusionauth-tg-prod/56b463450eced819";
+        project = "fusion-auth";
       };
       availability = 99.99;
       latency = {
@@ -112,6 +121,7 @@
       alb = {
         loadBalancer = "app/static-file-service-alb-prod/1fb34755c33ec300";
         targetGroup = "targetgroup/static-file-service-tg-prod/7b07415b70731fb9";
+        project = "static-file-service";
       };
       availability = 99.99;
       latency = {
@@ -126,6 +136,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-email-service-tg/749488f725379ace";
+        project = "email-service";
       };
       availability = 99.99;
       latency = {
@@ -140,6 +151,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-agent-harness-service-tg/d5af309ef5dd7efb";
+        project = "agent-harness-service";
       };
       availability = 99.5;
       latency = {
@@ -154,6 +166,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-calendar-service-tg/cd6db2ae978f1a86";
+        project = "calendar-service";
       };
       availability = 99.5;
       latency = {
@@ -168,6 +181,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-lexical-service-tg/cb554d8517bbf332";
+        project = "lexical-service";
       };
       availability = 99.5;
       latency = {
@@ -182,6 +196,7 @@
       alb = {
         loadBalancer = "app/macro-connect-prod-alb-6b22a57/41074eb7b1361a9b";
         targetGroup = "targetgroup/prod-ee37c85f29753d2f3cb06a429b/2c6a8e802915b53a";
+        project = "macro-connect";
       };
       availability = 99.9;
       latency = {
@@ -196,6 +211,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/preview-gateway-prod-tg/5b68edb86d7eaa90";
+        project = "preview-gateway";
       };
       availability = 99.9;
       latency = {
@@ -210,6 +226,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-notification-service-tg/971753bb85795da6";
+        project = "notifications";
       };
       availability = 99.9;
       latency = {
@@ -224,6 +241,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-contacts-service-tg/b084b26b03230022";
+        project = "contacts";
       };
       availability = 99.9;
       latency = {
@@ -238,6 +256,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-image-proxy-service-tg/72675827f5304184";
+        project = "image-proxy-service";
       };
       availability = 99.5;
       latency = {
@@ -252,6 +271,7 @@
       alb = {
         loadBalancer = "app/prod-gateway-alb/8e99d35bdc70b1c9";
         targetGroup = "targetgroup/prod-unfurl-service-tg/963012c694d87841";
+        project = "unfurl-service";
       };
       availability = 99;
       latency = {

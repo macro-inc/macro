@@ -7,10 +7,6 @@ inputs:
     description: Whether to setup docker
     required: false
     default: 'true'
-  use-lfs:
-    description: Whether to checkout LFS content
-    required: false
-    default: 'false'
   environment:
     description: Environment to preview
     required: false
@@ -52,12 +48,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # zizmor: ignore[artipacked] Pulumi programs and builds run after the checkout
-      with:
-        lfs: ${{ inputs.use-lfs }}
-      env:
-        GIT_HTTP_LOW_SPEED_LIMIT: '10000'
-        GIT_HTTP_LOW_SPEED_TIME: '60'
     - id: check-lambdas
       name: Check Lambda config
       if: inputs.cloud-storage-service-name != ''

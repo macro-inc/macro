@@ -145,8 +145,9 @@ let
       for = "0s";
       # Every counter is published each minute, so no data means the worker
       # isn't publishing, or no samples for a percentile: nothing to judge.
-      # The restarts check alone fires on it, as critical, for a worker that
-      # stopped.
+      # Checks with `noData = "Alerting"` fire on it, as critical: restarts,
+      # for a worker that stopped, and consumer lag, for a group MSK stopped
+      # reporting.
       noDataState = if severity == "critical" then check.noData or "OK" else "OK";
       execErrState = "Error";
       isPaused = false;

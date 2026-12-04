@@ -79,6 +79,7 @@
             validate
             bootstrap
             kind-smoke
+            backfill-alb
             ;
         }
       );
@@ -92,6 +93,7 @@
             "validate"
             "bootstrap"
             "kind-smoke"
+            "backfill-alb"
           ]
           (name: {
             type = "app";

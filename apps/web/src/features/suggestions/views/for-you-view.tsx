@@ -339,6 +339,25 @@ export function ForYouView(props: {
       { defer: true }
     )
   );
+  // A link to a suggestion whose row is already on screen (For you open in
+  // another split) makes no new row to scroll itself there, so scroll here.
+  createEffect(
+    on(
+      () => props.focusedId,
+      (id) => {
+        if (!id || id === scrolledTo) return;
+
+        const shown = scroller
+          ?.querySelector(`[data-suggestion="${CSS.escape(id)}"]`)
+          ?.closest('li');
+        if (!shown) return;
+
+        scrolledTo = id;
+        shown.scrollIntoView({ block: 'start' });
+      },
+      { defer: true }
+    )
+  );
   const selectList = (list: ForYouList) => {
     // Choosing the list already shown changes nothing the effect above
     // follows, but still starts it at its top.

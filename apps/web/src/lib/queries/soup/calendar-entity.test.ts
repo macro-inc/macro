@@ -3,14 +3,14 @@ import {
   homeGroupTimestamp,
   mergeHomeEntities,
 } from '@app/features/home/queries/home-results';
-import type { Notification } from '@entity/types/notification';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
+import type { EntityData } from '@entity';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { graphqlSoupEntity } from './graphql/soup-entity';
 import {
   clearNotifiedFloors,
   raiseNotifiedFloor,
 } from './normalized-cache/notified-floor';
-import { mapApiSoupItemToEntity } from './transform-utils';
 
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: {},
@@ -43,54 +43,70 @@ const context = {
   },
 };
 
-function reminder(createdAt = fridayReminder): Notification {
+type Reminder = {
+  createdAt: string;
+  state?: 'UNSEEN' | 'SEEN' | 'DONE';
+};
+
+function reminder({ createdAt, state = 'UNSEEN' }: Reminder) {
   return {
+    __typename: 'GraphqlNotification',
     id: `reminder-${createdAt}`,
-    entity_id: 'event',
-    entity_type: 'calendar_event',
-    notification_event_type: 'calendar_event_reminder',
-    notification_metadata: {
-      tag: 'calendar_event_reminder',
-      content: {
-        eventId: 'event',
-        occurrenceKey: '2026-09-18T14:00:00Z',
-        startsAt: '2026-09-18T14:00:00Z',
-        title: 'Friday deployment',
-        minutesBefore: 10,
-      },
-    },
+    eventType: 'calendar_event_reminder',
+    entityType: 'CALENDAR_EVENT',
+    targetEntityType: 'CALENDAR_EVENT',
+    entityId: 'event',
     sent: true,
-    state: 'unseen',
-    created_at: createdAt,
-    updated_at: recentSync,
+    state,
+    createdAt,
+    viewedAt: null,
+    updatedAt: recentSync,
+    senderId: null,
+    metadata: {
+      __typename: 'GraphqlCalendarEventReminderMetadata',
+      calendarEventReminderEventId: 'event',
+      calendarEventReminderOccurrenceKey: '2026-09-18T14:00:00Z',
+      calendarEventReminderTitle: 'Friday deployment',
+      calendarEventReminderStartsAt: '2026-09-18T14:00:00Z',
+      calendarEventReminderEndsAt: null,
+      calendarEventReminderStartDate: null,
+      calendarEventReminderTimeZone: null,
+      calendarEventReminderMinutesBefore: 10,
+    },
   };
 }
 
-function calendarItem(notifications: Notification[] = [reminder()]) {
+function calendarRecord(
+  reminders: Reminder[] = [{ createdAt: fridayReminder }],
+  startsAt = '2026-09-18T14:00:00Z'
+): GraphqlSoupItem {
   return {
-    tag: 'calendarEvent',
-    frecency_score: 0,
-    is_favorited: false,
-    data: {
-      id: 'event',
-      title: 'Friday deployment',
-      ownerId: 'macro|owner@example.com',
-      status: 'confirmed',
-      time: {
-        kind: 'timed',
-        startsAt: '2026-09-18T14:00:00Z',
-        endsAt: '2026-09-18T15:00:00Z',
-      },
-      isReadOnly: false,
-      createdAt: '2026-09-01T12:00:00Z',
-      updatedAt: recentSync,
-      icalUid: 'event',
-      transparency: 'opaque',
-      visibility: 'default',
-      extra: { properties: [] },
-      notifications,
-    },
-  } satisfies SoupApiItem & { data: { notifications: Notification[] } };
+    __typename: 'GraphqlSoupCalendarEvent',
+    id: 'event',
+    entityType: 'CALENDAR_EVENT',
+    displayName: null,
+    isFavorited: false,
+    frecencyScore: 0,
+    calendarEventTitle: 'Friday deployment',
+    calendarEventStatus: 'confirmed',
+    ownerId: 'macro|owner@example.com',
+    time: { kind: 'timed', startsAt, endsAt: '2026-09-18T15:00:00Z' },
+    conferenceUrl: null,
+    isReadOnly: false,
+    createdAt: '2026-09-01T12:00:00Z',
+    updatedAt: recentSync,
+    properties: [],
+    notifications: reminders.map(reminder),
+  } as unknown as GraphqlSoupItem;
+}
+
+function calendarEntity(
+  record = calendarRecord(),
+  stamps?: { touchedAt?: string; notifiedAt?: string }
+): EntityData {
+  const entity = graphqlSoupEntity(record, { stamps });
+  if (!entity) throw new Error('a calendar event maps');
+  return entity;
 }
 
 afterEach(clearNotifiedFloors);
@@ -99,7 +115,7 @@ describe('calendar reminder dates in Home', () => {
   it('keeps a cold Friday reminder out of Last hour after a recent calendar sync', () => {
     // Mapped GraphQL data carries notifications but no notified_at while
     // the server's notification sort is disabled.
-    const entity = mapApiSoupItemToEntity(calendarItem());
+    const entity = calendarEntity();
     const rows = mergeHomeEntities([entity], [], context);
     expect(rows[0].sortTs).toBe(fridayReminder);
     expect(groupHomeEntitiesByDate(rows, now)[0].label).toBe('Last 7 days');
@@ -108,45 +124,37 @@ describe('calendar reminder dates in Home', () => {
 
   it('uses the latest reminder delivery regardless of array order or read/done state', () => {
     const latest = '2026-09-19T13:50:00Z';
-    const item = calendarItem([
-      { ...reminder(latest), state: 'done' },
-      { ...reminder(fridayReminder), state: 'seen' },
-      { ...reminder(recentSync), deleted_at: recentSync },
-      reminder('invalid date'),
-    ]);
     // The canonical master start can predate a recurring occurrence.
-    item.data.time.startsAt = '2026-09-01T14:00:00Z';
-    expect(mapApiSoupItemToEntity(item).notifiedAt).toBe(latest);
-  });
-
-  it('also uses the REST reminder delivery stamp when notifications are absent', () => {
-    const item = calendarItem([]);
-    expect(
-      mapApiSoupItemToEntity({
-        ...item,
-        data: { ...item.data, lastReminderFiredAt: fridayReminder },
-      }).notifiedAt
-    ).toBe(fridayReminder);
+    const record = calendarRecord(
+      [
+        { createdAt: latest, state: 'DONE' },
+        { createdAt: fridayReminder, state: 'SEEN' },
+        { createdAt: 'invalid date' },
+      ],
+      '2026-09-01T14:00:00Z'
+    );
+    expect(calendarEntity(record).notifiedAt).toBe(latest);
   });
 
   it('preserves explicit server notification ordering and newer live notifications', () => {
-    const item = { ...calendarItem(), notified_at: '2026-09-17T12:00:00Z' };
-    expect(mapApiSoupItemToEntity(item).notifiedAt).toBe(item.notified_at);
+    const notifiedAt = '2026-09-17T12:00:00Z';
+    expect(calendarEntity(calendarRecord(), { notifiedAt }).notifiedAt).toBe(
+      notifiedAt
+    );
     raiseNotifiedFloor('event', recentSync);
-    expect(mapApiSoupItemToEntity(item).notifiedAt).toBe(recentSync);
+    expect(calendarEntity(calendarRecord(), { notifiedAt }).notifiedAt).toBe(
+      recentSync
+    );
   });
 
   it('keeps content recency when no reminder timestamp is available', () => {
-    const entity = mapApiSoupItemToEntity(calendarItem([]));
+    const entity = calendarEntity(calendarRecord([]));
     expect(entity.notifiedAt).toBeUndefined();
     expect(homeGroupTimestamp(entity, context)).toBe(recentSync);
   });
 
   it('preserves own-activity ordering', () => {
-    const entity = mapApiSoupItemToEntity({
-      ...calendarItem(),
-      touched_at: recentSync,
-    });
+    const entity = calendarEntity(calendarRecord(), { touchedAt: recentSync });
     expect(mergeHomeEntities([entity], [entity], context)[0].sortTs).toBe(
       recentSync
     );

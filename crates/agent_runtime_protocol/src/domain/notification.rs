@@ -214,6 +214,12 @@ pub enum ImportWorkspace {
     Jira,
     /// HubSpot deal pipelines, companies, contacts and deals.
     Hubspot,
+    /// Attio companies, people and deals.
+    Attio,
+    /// Asana projects and tasks.
+    Asana,
+    /// ClickUp Workspaces, Spaces, Folders, Lists and tasks.
+    Clickup,
 }
 
 /// How an approved import's write ended.

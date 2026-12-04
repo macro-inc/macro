@@ -159,14 +159,17 @@ quantile_over_time(0.9, {service_name="local-telemetry"} | event="step" | kind="
 `scripts/ci-report.ts --spec local`. Both dashboards build their Loki panels
 with `nixos/grafana-provisioning/loki-report-panels.nix`. Every filter names the machine (`machine`, else `host_name`, else `host`, for events
 recorded before `machine` existed), and the dashboard narrows each filter to
-its `Machine` variable, which lists Tempo's `span.machine` values. Its rows:
+its `Machine` variable, which lists Tempo's `span.machine` values from the last 3
+hours of the range; machines with no traces in that window are under All. Its
+rows:
 
 - **Time to ready**: runs, percentiles, and the step with the biggest share of
   fresh and resumed bring-ups' critical path.
 - **One bring-up as a trace**: the latest fresh start and resume that got
-  ready, picked from Tempo's `span.bring_up` values (the Tempo data source
-  reads tag values over 7 days, `timeRangeForTags`), and recent bring-ups whose
-  trace ids open their trace.
+  ready, picked from Tempo's `span.bring_up` values in the last 3 hours of the
+  range (the Tempo data source's `timeRangeForTags`: a lookup reads every block
+  in its window, and 7 days took minutes), and recent bring-ups whose trace ids
+  open their trace, older ones included.
 - **Bottleneck**: a Gantt chart of each top-level step's median start
   (`offset_in_run`) and length, and the critical path: the `main` lane's
   top-level steps, which the bring-up waits on in order, by share.
@@ -195,6 +198,19 @@ other sender together. Only `local-telemetry`'s run events reach Loki. The
 `Macro run_local` dashboard's last row
 (`nixos/grafana-provisioning/local-dashboard.nix`, not the shared report spec)
 shows sampled traces by machine.
+
+### Logs linked to traces
+
+A Rust service's JSON log line carries Datadog's half of its trace ID
+(`dd.trace_id`, which can't find the trace in Tempo) and the W3C IDs
+(`otel.trace_id`, `otel.span_id`, from `macro_entrypoint`). ECS's FireLens
+parses the line, so those arrive as the record's attributes; CloudWatch,
+through Firehose, and any other sender that passes the whole line send it as
+the body. `nixos/ingest.alloy` (`log_traces`) sets the record's trace and span
+from either, for a record with neither ID of its own, and Grafana's Loki links
+the line to its trace. The link finds the trace only when the service also
+sends its spans to Grafana (dev, see "Dev dual export", and each production
+service once its copy is turned on) and the sampler kept that trace.
 
 ### What ingest removes
 
@@ -892,7 +908,7 @@ windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the
-worker's `Macro/EmailFocus` metrics. Each becomes a warning and a critical rule
+worker's `Macro/EmailFocus` metrics and MSK's lag for its consumer group. Each becomes a warning and a critical rule
 in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
 (`/d/email-focus-rollout`), linked the same way as the prod alerts. They never
 page and have no Datadog copies. See `docs/runbooks/email-focus.md`.
@@ -954,7 +970,7 @@ server; see [MCP servers](../../../docs/development/mcp-servers.md#goalert).
 - A nightly timer dumps the database to `s3://<logs bucket>/goalert/`, one object
   per weekday. The dump goes to a file first, so a failed dump never replaces a
   good backup.
-- GoAlert's escalation steps post to `services/bots/goalert-bot`, a Cloudflare
+- GoAlert's escalation steps post to `services/bots_service/goalert-bot`, a Cloudflare
   Worker that posts each alert to Macro Alerts and threads acknowledgements,
   closes and reminders under it. GoAlert's webhook allow-list
   (`goalert.nix`) permits its URL; the secret path segment lives only in the
@@ -1030,25 +1046,55 @@ For a lost volume, restore the latest dump with
 `pg_restore --clean -d goalert` before starting `goalert`, using the same
 `goalert_encryption_key`.
 
-## Dev dual export
+## ECS dual export
 
-Every dev ECS service using the shared Datadog sidecars automatically also runs
-Alloy; there is no per-service opt-in flag. Task definitions call the shared
-`withTelemetry(serviceName, containers)` helper, which supplies the Datadog agent,
-FireLens router, dev Alloy sidecar, and dev Grafana environment variable together.
-Production keeps its existing Datadog configuration
-until its rollout. The earlier `image-proxy-service` canary verified Ohio
-ingestion; it used the superseded collector-in-front-of-Datadog design. The
-current design keeps applications exporting directly to the Datadog agent. The execution role can read the ingestion-only
-`observability/dev-ingest` secret in Virginia.
+Every dev ECS service using the shared Datadog sidecars also runs Alloy, and so
+do the prod services of the Pulumi projects set to `true` in
+`PROD_GRAFANA_PROJECTS` (`infra/packages/shared/src/grafana_telemetry.ts`). Task
+definitions call the shared `withTelemetry(serviceName, containers)` helper, which supplies the Datadog agent,
+FireLens router, Alloy sidecar, and Grafana environment variable together. Alloy
+labels everything it sends with the Pulumi stack (`deployment.environment` `dev`
+or `prod`).
+
+Other prod projects keep their Datadog-only configuration until they join the
+list. Prod emits about 37 times dev's spans, more than half of them from the
+`email-service` project and a quarter from `cloud-storage-service`. Add projects
+smallest first, a few at a time, and check before each batch:
+
+- the cluster's ingest, Tempo and Loki have headroom for the project's spans and
+  logs (Datadog's `datadog.estimated_usage.apm.ingested_spans` and
+  `datadog.estimated_usage.logs.ingested_bytes` by `service`);
+- the task has memory for Alloy, which reserves 128 MiB, has used up to
+  402 MiB and is limited to 512 MiB. Fargate sizes the task from reservations
+  alone, so check the worst case: the service at its limit, Alloy at 512 MiB,
+  and the Datadog agent and FireLens at their resident peaks
+  (`ecs.fargate.mem.rss`; `ecs.fargate.mem.usage` counts page cache). A task
+  without that room sets a larger size when `grafanaTelemetryEnabled`, as
+  `unfurl-service` does.
+
+A merged list change reaches prod with the next published release that contains
+it, or for one project with *Deploy Service (Generic)* with `prod` selected. The
+job finishes before ECS does: wait for the service's new revision to reach steady
+state (a failed one rolls back on its own), then check that Datadog and Grafana
+both receive each service before adding the next batch.
+
+To stop a project's copy, set its entry to `false` and deploy it the same way; its
+Datadog export never changes. Delete the entry, which revokes the task execution
+role's access to the token, only once the revision without Alloy is steady: ECS
+can't start a replacement task of the Alloy revision without it.
+
+The earlier `image-proxy-service` canary verified Ohio ingestion; it used the
+superseded collector-in-front-of-Datadog design. The current design keeps
+applications exporting directly to the Datadog agent. Their execution roles
+can read the ingestion-only `observability/dev-ingest` secret in Virginia.
 The application task role does not receive access to the Grafana OAuth bundle.
 
-Applications keep their original Datadog trace exporter at loopback 4317. In dev
-ECS tasks, `GRAFANA_OTLP_ENDPOINT` is injected automatically as
+Applications keep their original Datadog trace exporter at loopback 4317. In ECS
+tasks with Alloy, `GRAFANA_OTLP_ENDPOINT` is injected automatically as
 `http://127.0.0.1:14317` (registered in Doppler `observability/dev`). The shared
 Rust entrypoint adds a second batch processor with its own bounded queue, copying
 the same finished spans and trace IDs to Alloy. It does not change Datadog's
-exporter, filtering, sampling or agent configuration. Local and production runs
+exporter, filtering, sampling or agent configuration. Tasks without the variable
 do not add this exporter. This requires rebuilding the application images.
 
 Alloy listens on loopback OTLP 14317/14318 and exports only to Ohio. FireLens

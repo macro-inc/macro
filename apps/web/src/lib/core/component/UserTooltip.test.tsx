@@ -62,6 +62,8 @@ vi.mock('@core/context/user', () => ({
 }));
 
 vi.mock('@core/user', () => ({
+  getShownEmailFor: (_id: string | undefined, email?: string) =>
+    email || undefined,
   useIsConnectedSecondaryInbox: () => () => false,
 }));
 
@@ -155,8 +157,9 @@ describe('UserTooltip clipboard action', () => {
     finishCopy();
     await waitFor(() => {
       expect(button.querySelector('svg')).not.toBe(copyIcon);
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Name copied');
     });
+    // The card stays open and checks the row; no toast.
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.onClose).not.toHaveBeenCalled();
   });
 

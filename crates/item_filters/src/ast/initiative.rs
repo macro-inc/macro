@@ -4,7 +4,7 @@ use model_owner::Owner;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{InitiativeFilters, ast::ExpandErr};
+use crate::{InitiativeFilters, ast::ExpandErr, ast::properties::WholeDayZone};
 
 /// The possible literal values in an initiative filter AST.
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -20,9 +20,9 @@ pub enum InitiativeLiteral {
     /// Case-insensitive substring of the initiative name.
     NameContains(String),
     /// Inclusive upper due-date bound.
-    DueBefore(DateTime<Utc>),
+    DueBefore(DueBound),
     /// Inclusive lower due-date bound.
-    DueAfter(DateTime<Utc>),
+    DueAfter(DueBound),
     /// Filter by initiative id.
     #[serde(rename = "id")]
     Id(Uuid),
@@ -73,12 +73,55 @@ impl ExpandFrame<InitiativeLiteral> for InitiativeFilters {
             ids,
             owners,
             name.map(|v| Expr::val(InitiativeLiteral::NameContains(v))),
-            due_before.map(|v| Expr::val(InitiativeLiteral::DueBefore(v))),
-            due_after.map(|v| Expr::val(InitiativeLiteral::DueAfter(v))),
+            due_before.map(|v| Expr::val(InitiativeLiteral::DueBefore(v.into()))),
+            due_after.map(|v| Expr::val(InitiativeLiteral::DueAfter(v.into()))),
             notification_state,
         ]
         .into_iter()
         .fold_with(Expr::and))
+    }
+}
+
+/// A due-date bound: an instant, compared with the due date as
+/// `DateRange` compares a property date.
+///
+/// Serializes as the bare instant: the zone is the viewer's, set from the
+/// request on every page, never written in a filter or carried by a cursor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct DueBound {
+    /// The bound's instant.
+    pub at: DateTime<Utc>,
+    /// The viewer's time zone. A due date without a time stored at 00:00 UTC
+    /// is that calendar day, so it compares as the day's midnight in this
+    /// zone; every other value, and every value when this is absent,
+    /// compares by its instant.
+    #[serde(skip)]
+    pub whole_days_in: Option<WholeDayZone>,
+}
+
+impl From<DateTime<Utc>> for DueBound {
+    fn from(at: DateTime<Utc>) -> Self {
+        Self {
+            at,
+            whole_days_in: None,
+        }
+    }
+}
+
+impl InitiativeLiteral {
+    /// Compare due-date bounds in `zone`, or by instant without one; other
+    /// literals are unchanged.
+    pub fn with_whole_days_in(self, zone: Option<&WholeDayZone>) -> Self {
+        let bound = |bound: DueBound| DueBound {
+            whole_days_in: zone.cloned(),
+            ..bound
+        };
+        match self {
+            Self::DueBefore(due) => Self::DueBefore(bound(due)),
+            Self::DueAfter(due) => Self::DueAfter(bound(due)),
+            other => other,
+        }
     }
 }
 

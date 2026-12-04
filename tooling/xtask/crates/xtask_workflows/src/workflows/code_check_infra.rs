@@ -24,7 +24,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
 /// volumes are keyed workspace-wide by tag, so `small` mounts the exact same
 /// volume the web checks keep warm on `mid`. biome + tsc over infra/ are
 /// light; they don't need a mid-size machine.
-fn infra_runner() -> String {
+fn infra_runner() -> runners::RunnerLabel {
     runners::Runner::Small.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 

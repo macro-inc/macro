@@ -18,7 +18,7 @@
 .tutorial-video-stage video { display: block; width: 100%; max-height: 100%; object-fit: contain; outline: none; }
 /* Play hands focus to the video; show it for keyboards, inside the stage's rounded clip. */
 .tutorial-video-stage video:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-.tutorial-video-scrim { position: absolute; inset: 0; border: 0; padding: 0; background: #00000073; }
+.tutorial-video-dialog .tutorial-video-scrim { position: absolute; inset: 0; border: 0; padding: 0; background: #00000073; }
 
 /* The app's play pill: play disc, divider, presenter, and the video's length. */
 .tutorial-video-dialog .tutorial-video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 12px; height: 64px; padding: 8px 24px 8px 8px; border: 1px solid #ffffff1f; border-radius: 999px; background: rgb(20 20 20 / .85); color: #fff; white-space: nowrap; box-shadow: 0 25px 50px -12px #00000040; outline: none; transition: background-color 140ms ease; }

@@ -639,5 +639,8 @@ fn format_number(number: f64) -> String {
 
 /// Whether `value` is an http(s) URL, the only links Macro keeps.
 pub fn is_web_url(value: &str) -> bool {
-    value.starts_with("https://") || value.starts_with("http://")
+    // Parsed, not prefix-matched: a value a database's link column would
+    // refuse never reaches it, so its refusal never quotes the value.
+    url::Url::parse(value)
+        .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
 }

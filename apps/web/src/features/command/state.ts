@@ -4,9 +4,6 @@ import type { EntityData } from '@entity';
 import { type Accessor, createSignal, type Setter } from 'solid-js';
 import type { CategoryFilter } from './types';
 
-/** timestamp threshold for resetting state after menu close */
-const STATE_RESET_THRESHOLD_MS = 2_000;
-
 /**
  * A suggestion shown above the results for the place the menu was opened
  * from, e.g. a design's own actions menu. Cleared when the menu closes.
@@ -72,8 +69,6 @@ interface ICommandState {
   setHint: Setter<CommandMenuHint | undefined>;
 
   /** lifecycle */
-  maybeResetState: () => void;
-  forceReset: () => void;
   onMenuClose: () => void;
   onMenuOpen: () => void;
 }
@@ -88,7 +83,6 @@ function createCommandState(): ICommandState {
   const [selectedIndex, setSelectedIndex] = createSignal(0);
   const [categoryFilter, setCategoryFilter] =
     createSignal<CategoryFilter>('all');
-  const [lastClosedTime, setLastClosedTime] = createSignal(0);
   const [commandScopeCommands, setCommandScopeCommands] = createSignal<
     CommandWithInfo[]
   >([]);
@@ -170,27 +164,14 @@ function createCommandState(): ICommandState {
     setIsOpen(true);
   }
 
-  function maybeResetState() {
-    const now = Date.now();
-    if (now - lastClosedTime() >= STATE_RESET_THRESHOLD_MS) {
-      forceReset();
-    }
-  }
-
-  function forceReset() {
-    clearQuery();
-    resetSelectedIndex();
-    resetCategoryFilter();
-    clearCommandScopeCommands();
-    clearEntityActionEntities();
-  }
-
   function onMenuClose() {
-    setLastClosedTime(Date.now());
     setHint(undefined);
     // Opening clears the query too late for a menu that mounts reading it, and
     // the previous search's results would briefly reappear.
     clearQuery();
+    // Each opening starts on All, as Raycast, Linear and Slack do; a category
+    // shortcut sets its category after this, just before it opens the menu.
+    resetCategoryFilter();
     clearCommandScopeCommands();
     clearEntityActionEntities();
   }
@@ -239,8 +220,6 @@ function createCommandState(): ICommandState {
     hint,
     setHint,
 
-    maybeResetState,
-    forceReset,
     onMenuClose,
     onMenuOpen,
   };

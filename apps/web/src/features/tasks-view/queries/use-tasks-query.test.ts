@@ -1,6 +1,10 @@
-import type { TaskEntityWithProperties } from '@entity/types/entity';
+import type {
+  EntityData,
+  TaskEntityWithProperties,
+} from '@entity/types/entity';
 import type { GroupedSoupPaging } from '@queries/soup/graphql/create-grouped-soup-live-query';
 import type { CreateGroupedSoupQueriesArgs } from '@queries/soup/grouped/create-grouped-soup-queries';
+import type { SoupItemsInput } from '@queries/soup/items';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
@@ -10,7 +14,6 @@ const fixture = vi.hoisted(() => ({
   groupArgs: undefined as CreateGroupedSoupQueriesArgs | undefined,
   calls: [] as { args: () => unknown; options?: () => unknown }[],
   searchState: vi.fn(),
-  mapItem: vi.fn(),
 }));
 vi.mock('@queries/properties/definitions', () => ({
   useListPropertiesQuery: () => ({ isSuccess: false, data: [] }),
@@ -40,11 +43,8 @@ vi.mock('@entity', async () => ({
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ notificationsByEntity: () => ({}) }),
 }));
-vi.mock('@queries/soup/transform-utils', () => ({
-  mapApiSoupItemToEntity: fixture.mapItem,
-}));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (args: () => unknown, options?: () => unknown) => {
+  useSoupItemsQuery: (args: () => unknown, options?: () => unknown) => {
     fixture.calls.push({ args, options });
     return fixture.query;
   },
@@ -83,7 +83,7 @@ it('delegates grouped task pagination to the current Soup query owner', async ()
     },
     data: {
       entities: [task],
-      itemsById: {},
+      entitiesById: {},
       groups: [
         {
           key: 'todo',
@@ -247,7 +247,7 @@ it.each([false, true])(
       isPlaceholderData: false,
       data: {
         entities: [],
-        itemsById: {},
+        entitiesById: {},
         groups: [
           {
             key: 'todo',
@@ -329,7 +329,7 @@ it('exposes uncollapsed board rows and hides stale groups during query changes',
     },
     data: {
       entities: [task],
-      itemsById: {},
+      entitiesById: {},
       groups: [
         { key: 'todo', label: 'To do', totalCount: 1, itemIds: ['task'] },
       ],
@@ -437,11 +437,9 @@ it('keeps server-matched CRM tasks that only mention the record', () => {
           .items()
           .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []))
       ).toEqual(['mention-only', 'linked']);
-      const query = fixture.calls[0]?.args() as {
-        body: Record<string, unknown>;
-      };
-      expect(query.body.crma).toEqual({ company: 'acme' });
-      expect(query.body.propf).toBeUndefined();
+      const query = fixture.calls[0]?.args() as SoupItemsInput;
+      expect(query.filters?.crmAssociation).toEqual({ company: 'acme' });
+      expect(query.filters?.propertiesFilter).toBeUndefined();
       // The search service cannot express the scope, so it is not used.
       expect(fixture.searchState).not.toHaveBeenCalled();
     } finally {
@@ -457,7 +455,7 @@ it('keeps CRM continuation rows the server returned for a group', () => {
     isPlaceholderData: false,
     data: {
       entities: [],
-      itemsById: {},
+      entitiesById: {},
       groups: [
         {
           key: 'todo',
@@ -510,14 +508,15 @@ it('admits only optimistic CRM tasks that name the record', () => {
     try {
       crmSource();
       const options = fixture.calls[0]?.options?.() as {
-        meta: { insertFilter: (item: unknown) => boolean };
+        meta: { insertFilter: (entity: EntityData) => boolean };
       };
-      fixture.mapItem.mockReturnValueOnce(crmTask('created', ['acme']));
-      expect(options.meta.insertFilter({})).toBe(true);
-      fixture.mapItem.mockReturnValueOnce(crmTask('unrelated', ['globex']));
-      expect(options.meta.insertFilter({})).toBe(false);
-      fixture.mapItem.mockReturnValueOnce(crmTask('cached'));
-      expect(options.meta.insertFilter({})).toBe(false);
+      expect(options.meta.insertFilter(crmTask('created', ['acme']))).toBe(
+        true
+      );
+      expect(options.meta.insertFilter(crmTask('unrelated', ['globex']))).toBe(
+        false
+      );
+      expect(options.meta.insertFilter(crmTask('cached'))).toBe(false);
     } finally {
       dispose();
     }
@@ -563,42 +562,44 @@ it('admits optimistic CRM tasks whose custom entity property names the record', 
     try {
       crmSource();
       const options = fixture.calls[0]?.options?.() as {
-        meta: { insertFilter: (item: unknown) => boolean };
+        meta: { insertFilter: (entity: EntityData) => boolean };
       };
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(personal, 'COMPANY', 'acme')
-      );
-      expect(options.meta.insertFilter({})).toBe(true);
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(overGraphql, 'COMPANY', 'acme')
-      );
-      expect(options.meta.insertFilter({})).toBe(true);
+      expect(
+        options.meta.insertFilter(taskReferencing(personal, 'COMPANY', 'acme'))
+      ).toBe(true);
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(overGraphql, 'COMPANY', 'acme')
+        )
+      ).toBe(true);
       // The company's id as a contact, and another company, are not the record.
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(personal, 'CONTACT', 'acme')
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(personal, 'COMPANY', 'globex')
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
+      expect(
+        options.meta.insertFilter(taskReferencing(personal, 'CONTACT', 'acme'))
+      ).toBe(false);
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(personal, 'COMPANY', 'globex')
+        )
+      ).toBe(false);
       // A built-in property and a database column are not custom properties.
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(
-          { is_system: true, owner: { scope: 'system' } },
-          'COMPANY',
-          'acme'
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(
+            { is_system: true, owner: { scope: 'system' } },
+            'COMPANY',
+            'acme'
+          )
         )
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(
-          { is_system: false, owner: { scope: 'database' } },
-          'COMPANY',
-          'acme'
+      ).toBe(false);
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(
+            { is_system: false, owner: { scope: 'database' } },
+            'COMPANY',
+            'acme'
+          )
         )
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
+      ).toBe(false);
     } finally {
       dispose();
     }
@@ -634,14 +635,12 @@ it('keeps activity membership in list and grouped paging and excludes optimistic
       );
       const call = fixture.calls[0];
       expect(
-        (call?.args() as { body: { crma: unknown } } | undefined)?.body.crma
-      ).toBe('activity');
-      expect(fixture.groupArgs?.soupBody().crma).toBe('activity');
+        (call?.args() as SoupItemsInput | undefined)?.filters?.crmAssociation
+      ).toEqual({ activity: true });
       const meta = call?.options?.() as {
-        meta: { insertFilter: (item: unknown) => boolean };
+        meta: { insertFilter: (entity: EntityData) => boolean };
       };
-      fixture.mapItem.mockReturnValueOnce(crmTask('linked', ['acme']));
-      expect(meta.meta.insertFilter({})).toBe(false);
+      expect(meta.meta.insertFilter(crmTask('linked', ['acme']))).toBe(false);
       expect(fixture.searchState).not.toHaveBeenCalled();
     } finally {
       dispose();
@@ -684,6 +683,46 @@ it('pauses task reads across project views and resumes when returning to tasks',
       expect(options?.()).toMatchObject({ enabled: false });
       setTab('my-tasks');
       expect(options?.()).toMatchObject({ enabled: true });
+    } finally {
+      dispose();
+    }
+  });
+});
+
+it('sends the whole-day zone the host gives with the list input, and none without one', () => {
+  fixture.calls = [];
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    isPlaceholderData: false,
+    data: { entities: [] },
+  };
+  createRoot((dispose) => {
+    try {
+      const [zone, setZone] = createSignal<string | undefined>(
+        'Pacific/Auckland'
+      );
+      useTasksDataSource(
+        {
+          tab: 'team-tasks',
+          search: '',
+          facets: {},
+          groupBy: 'none',
+          sort: [{ id: 'due_date_earliest' }],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+          wholeDayZone: zone,
+        }
+      );
+      const input = () =>
+        fixture.calls[0]?.args() as SoupItemsInput | undefined;
+      expect(input()?.timeZone).toBe('Pacific/Auckland');
+      setZone(undefined);
+      expect(input()).not.toHaveProperty('timeZone');
     } finally {
       dispose();
     }

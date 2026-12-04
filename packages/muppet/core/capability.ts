@@ -34,7 +34,26 @@ export type Dependency = {
   readonly docs: string;
 };
 
-export type Capability = Module | Dependency;
+/**
+ * A job the agent can hand off whole: a contract (what it is for, its input
+ * and output, what it needs) and code that does it in steps. An agent may
+ * have many, so the always-shown list leaves them out: the module that finds
+ * and runs them is the one line they get there, and `describe` gives one in
+ * full by its name.
+ */
+export type Skill = {
+  readonly kind: 'skill';
+  /** The full name, with where it comes from: `macro/log-in`, `own/log-in`. */
+  readonly name: string;
+  /** Raised on any change to what the skill does. */
+  readonly version: number;
+  /** "Use when …": the one line routing reads. */
+  readonly summary: string;
+  /** Its contract: input and output types, what it needs, its guidance. */
+  readonly docs: string;
+};
+
+export type Capability = Module | Dependency | Skill;
 
 export type Catalog = Readonly<Record<string, Capability>>;
 
@@ -72,7 +91,12 @@ export const program = (definition: Omit<Dependency, 'kind'>): Dependency => ({
   ...definition,
 });
 
-const line = (capability: Capability): string => {
+export const skill = (definition: Omit<Skill, 'kind'>): Skill => ({
+  kind: 'skill',
+  ...definition,
+});
+
+const line = (capability: Module | Dependency): string => {
   const functions =
     capability.kind === 'module'
       ? ` Functions: ${Object.keys(capability.functions).join(', ')}.`
@@ -80,9 +104,16 @@ const line = (capability: Capability): string => {
   return `- ${capability.name} (${capability.kind}): ${capability.summary}${functions}`;
 };
 
-/** The compact list the agent always sees: one line per capability. */
+/**
+ * The compact list the agent always sees: one line per capability, skills
+ * aside (the module that finds them is their line).
+ */
 export const summarize = (catalog: Catalog): string =>
-  Object.values(catalog).map(line).join('\n');
+  Object.values(catalog)
+    .flatMap((capability) =>
+      capability.kind === 'skill' ? [] : [line(capability)]
+    )
+    .join('\n');
 
 const body = async (
   capability: Capability,

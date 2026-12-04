@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSuggestionActions } from './suggestion-actions';
+import { createSuggestionActions, openSuggestion } from './suggestion-actions';
 
 const preview = vi.hoisted(() => ({
   item: {} as Record<string, unknown>,
@@ -17,7 +17,7 @@ vi.mock('@app/features/calendar-view/calendar-navigation', () => ({
 vi.mock('@app/features/chat/ChatWithAgentButton', () => ({
   openChatWithInput: vi.fn(),
 }));
-vi.mock('@app/features/projects/open-project', () => ({
+vi.mock('@app/features/projects/project-content', () => ({
   projectHostedContent: vi.fn(),
 }));
 
@@ -75,6 +75,38 @@ describe('opening a suggestion’s document', () => {
         { type: 'md', id: 'document-1' },
         { activate: true, preferNewSplit: true }
       )
+    );
+  });
+});
+
+describe('opening a drafted reply’s suggestion', () => {
+  it('shows an open suggestion first on Today', () => {
+    const openWithSplit = vi.fn();
+
+    openSuggestion({ openWithSplit }, { id: 'suggestion-1', status: 'open' });
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'component', id: 'for-you' },
+      {
+        activate: true,
+        preferNewSplit: true,
+        search: { forYou: { suggestion: ['suggestion-1'] } },
+      }
+    );
+  });
+
+  it('shows a done suggestion first on Done, the only list that has it', () => {
+    const openWithSplit = vi.fn();
+
+    openSuggestion({ openWithSplit }, { id: 'suggestion-1', status: 'done' });
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'component', id: 'for-you' },
+      {
+        activate: true,
+        preferNewSplit: true,
+        search: { forYou: { view: ['done'], suggestion: ['suggestion-1'] } },
+      }
     );
   });
 });

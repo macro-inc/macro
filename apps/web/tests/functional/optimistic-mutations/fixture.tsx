@@ -14,8 +14,8 @@ import { queryClient } from '@queries/client';
 import { buildEntityPropertiesInput } from '@queries/properties/graphql/entity';
 import { useInFlightEntityPropertyOptions } from '@queries/properties/in-flight-options';
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
-import { createGraphqlGroupedSoupAstItemsQuery } from '@queries/soup/graphql/grouped-items';
-import { createGraphqlSoupAstItemsQuery } from '@queries/soup/graphql/items';
+import { createGraphqlGroupedSoupItemsQuery } from '@queries/soup/graphql/grouped-items';
+import { createGraphqlSoupItemsQuery } from '@queries/soup/graphql/items';
 import { crmAccessAuthority } from '@service-storage/crm-access-authority';
 import { installCrmCacheHost } from '@service-storage/crm-access-cache';
 import {
@@ -97,19 +97,19 @@ function Readers() {
   // binding before its cache can verify a fresh permission proof.
   useSyncLoginCookie();
   const tags = useDocTags(DOCUMENT_ID, 'DOCUMENT');
-  const list = createGraphqlSoupAstItemsQuery(
-    () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+  const list = createGraphqlSoupItemsQuery(
+    () => ({ expand: true, sortMethod: 'UPDATED_AT', filters: {} }),
     () => ({ enabled: true })
   );
   const listTags = useSoupDocTags(DOCUMENT_ID, 'DOCUMENT', () => {
     const entity = list.data()?.entities.find(({ id }) => id === DOCUMENT_ID);
     return entity && 'properties' in entity ? entity.properties : undefined;
   });
-  const grouped = createGraphqlGroupedSoupAstItemsQuery(
+  const grouped = createGraphqlGroupedSoupItemsQuery(
     () => ({
-      params: { sort_method: 'updated_at' },
-      body: {},
-      groupBy: { type: 'project' },
+      groupBy: { field: 'PROJECT' },
+      sortMethod: 'UPDATED_AT',
+      filters: {},
     }),
     () => ({ enabled: true })
   );

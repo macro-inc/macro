@@ -9,7 +9,7 @@ import { FOCUS_WINDOW_DAYS } from '@queries/email/focus';
 import { EmptyStatePanel, FilteredHiddenBanner } from '@ui';
 import { Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import { canSearchEmailTab } from '../constants';
+import { canSearchEmailTab, EMAIL_TAB_LABELS } from '../constants';
 import { useEmailView } from '../email-view-context';
 import { emailSearchScopeLabel } from '../search/email-search-scope';
 import type { EmailTab } from '../types';
@@ -95,6 +95,10 @@ export function EmailEmptyState() {
   // Spam and Trash have no search; text typed on another tab stays behind.
   const searchText = () =>
     canSearchEmailTab(state.tab) ? parsedSearch().query : '';
+  // A folder the search can't reach (`in:trash`), named so it isn't mistaken
+  // for a search that found nothing there.
+  const unsearchedFolder = () =>
+    canSearchEmailTab(state.tab) ? parsedSearch().unsearched : undefined;
   const searchedView = () => {
     const scope = parsedSearch().scope;
     return scope ? emailSearchScopeLabel(scope) : undefined;
@@ -130,6 +134,21 @@ export function EmailEmptyState() {
             onClick: () => setInboxIds(undefined),
           }}
         />
+      </Match>
+
+      <Match when={unsearchedFolder()}>
+        {(folder) => (
+          <EmptyStatePanel
+            centered
+            graphic={EmptyStateNoSearchMatchGraphic}
+            title={`Search doesn't reach ${EMAIL_TAB_LABELS[folder()]}`}
+            primaryAction={{
+              label: `Open ${EMAIL_TAB_LABELS[folder()]}`,
+              onClick: () => setTab(folder()),
+            }}
+            documentationUrl={`${DOCS_BASE}/product/search`}
+          />
+        )}
       </Match>
 
       <Match when={searchText()}>

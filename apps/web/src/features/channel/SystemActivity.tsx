@@ -2,7 +2,7 @@ import { useUserId } from '@core/context/user';
 import {
   getDisplayName,
   getDisplayNameParts,
-  macroIdToEmail,
+  getShownEmailFor,
   tryMacroId,
 } from '@core/user';
 import {
@@ -98,8 +98,7 @@ function AccessRequestActivity(props: {
   const participants = useChannelParticipantsQuery(() => props.channelId);
   const resolve = useResolveChannelAccessRequestMutation();
   const requesterEmail = () => {
-    const id = tryMacroId(props.event.actorId);
-    return id ? macroIdToEmail(id) : undefined;
+    return getShownEmailFor(props.event.actorId);
   };
   const isParticipant = () =>
     !participants.isPending &&

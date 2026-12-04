@@ -8,7 +8,9 @@ use crate::domain::lifecycle::Phase;
 use crate::domain::models::ComputerRecord;
 use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
-use crate::domain::runtime_update::{GuestRuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdates};
+use crate::domain::runtime_update::{
+    GuestRuntimeUpdate, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdates,
+};
 use crate::domain::service::{Clock, ComputerError};
 
 /// The guest's systemd operation plus recovery fits inside this bound.
@@ -68,7 +70,7 @@ where
                 .await
                 .map_err(internal)?
                 .is_some();
-        let outcome = if let Some(computer) = running.filter(|_| eligible) {
+        let (outcome, from_version) = if let Some(computer) = running.filter(|_| eligible) {
             let fleet = self.fleet_for(computer.host).await?;
             if attempt_deadline.saturating_duration_since(tokio::time::Instant::now())
                 < ATTEMPT - std::time::Duration::from_secs(60)
@@ -78,13 +80,22 @@ where
             }
             // A lost connection does not establish the outcome. The lease
             // holds the computer through recovery, then a retry is safe.
-            tokio::time::timeout_at(
+            let (progress, mut reported) = tokio::sync::mpsc::unbounded_channel();
+            let update = tokio::time::timeout_at(
                 attempt_deadline,
-                fleet.update_guest_runtime(request.computer, &request.bundle),
-            )
-            .await
-            .map_err(internal)?
-            .map_err(internal)?
+                fleet.update_guest_runtime(request.computer, request.id, &request.bundle, progress),
+            );
+            // Stamp each step as it happens: the restarted agent's online
+            // report can arrive before the update finishes. The stamps share
+            // the attempt's deadline, so a stalled write can't hold the result.
+            let stamps = tokio::time::timeout_at(attempt_deadline, async {
+                while let Some(step) = reported.recv().await {
+                    self.stamp_runtime_update(holder, &request, &step).await;
+                }
+            });
+            let (report, _) = tokio::join!(update, stamps);
+            let report = report.map_err(internal)?.map_err(internal)?;
+            (report.outcome, report.from_version)
         } else {
             if request.attempted {
                 // The deadline stops new attempts. Let guest recovery finish
@@ -122,16 +133,17 @@ where
                         .await
                         .map_err(internal)?
                     {
-                        tracing::warn!(request_id = %request.id, computer_id = %request.computer, "runtime update requires operator image recovery");
+                        tracing::warn!(update_id = %request.id, computer_id = %request.computer, "runtime update requires operator image recovery");
                     }
                     return Ok(());
                 }
             }
-            if remaining < ATTEMPT {
+            let outcome = if remaining < ATTEMPT {
                 RuntimeUpdateOutcome::Expired
             } else {
                 RuntimeUpdateOutcome::Refused
-            }
+            };
+            (outcome, None)
         };
 
         if self
@@ -140,8 +152,44 @@ where
             .await
             .map_err(internal)?
         {
-            tracing::info!(request_id = %request.id, computer_id = %request.computer, outcome = outcome.as_ref(), "runtime update completed");
+            tracing::info!(
+                update_id = %request.id,
+                computer_id = %request.computer,
+                from_version = from_version.as_deref(),
+                to_version = %request.bundle.version,
+                outcome = outcome.as_ref(),
+                "runtime update completed"
+            );
         }
         Ok(())
+    }
+
+    /// Best effort: a stamp that cannot be written loses only timing.
+    async fn stamp_runtime_update(
+        &self,
+        holder: uuid::Uuid,
+        request: &RuntimeUpdate,
+        step: &RuntimeUpdateProgress,
+    ) {
+        match self
+            .repo
+            .record_runtime_update_progress(holder, request.id, step, self.clock.now())
+            .await
+        {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(
+                update_id = %request.id,
+                computer_id = %request.computer,
+                ?step,
+                "runtime update lease lost before its progress was stamped"
+            ),
+            Err(error) => tracing::warn!(
+                update_id = %request.id,
+                computer_id = %request.computer,
+                ?step,
+                error = ?error,
+                "runtime update progress could not be stamped"
+            ),
+        }
     }
 }

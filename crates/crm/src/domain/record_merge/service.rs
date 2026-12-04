@@ -7,7 +7,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::EntityType as PropertyEntityType;
 use uuid::Uuid;
 
-use super::{MergeCommand, MergeError, MergeOutcome, MergePreview, MergeScope, MergeTargets};
+use super::{
+    MergeCommand, MergeError, MergeOutcome, MergePreview, MergeRecordType, MergeScope, MergeTargets,
+};
 use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
 
 /// One entity property a merge wrote, published after commit so search and
@@ -40,18 +42,31 @@ pub struct MergeCommitted {
     pub replayed: bool,
     /// Entity properties written, for publication.
     pub changed_properties: Vec<ChangedEntityProperty>,
-    /// The teammates whose email sharing rules the merge rewrote, to tell.
-    pub sharing_owners: Vec<String>,
+    /// The teammates whose email sharing rules the merge rewrote, to tell,
+    /// each with the kind of record whose merge rewrote them.
+    pub sharing_owners: Vec<SharingOwner>,
+}
+
+/// A teammate whose email sharing rules a merge rewrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharingOwner {
+    /// The teammate.
+    pub user_id: String,
+    /// The kind of record merged in a rule of theirs.
+    pub record_type: MergeRecordType,
 }
 
 /// Storage for merges: locks the records, recomputes the review under the
 /// locks and moves every owner's rows in one transaction.
 pub trait RecordMergeRepository: CrmMemberAccess + Send + Sync + 'static {
-    /// The review of a merge, read under the locks a commit takes.
+    /// The review of a merge, read under the locks a commit takes. For a
+    /// company merge, `keep_people` chooses whom each group of people sharing
+    /// an address keeps.
     fn preview(
         &self,
         scope: &MergeScope,
         targets: &MergeTargets,
+        keep_people: &[Uuid],
     ) -> impl Future<Output = Result<MergePreview, MergeError>> + Send;
 
     /// Commit a merge whose review still has the command's revision.
@@ -62,11 +77,13 @@ pub trait RecordMergeRepository: CrmMemberAccess + Send + Sync + 'static {
     ) -> impl Future<Output = Result<MergeCommitted, MergeError>> + Send;
 }
 
-/// The rollout gate. Missing or failed evaluations keep merging off.
+/// The rollout gate. A missing evaluation keeps merging off; a failed one is
+/// neither on nor off, so the caller can try again.
 #[async_trait::async_trait]
 pub trait MergeGate: std::fmt::Debug + Send + Sync {
-    /// Whether the user may merge records.
-    async fn enabled_for(&self, user: MacroUserIdStr<'_>) -> bool;
+    /// Whether the user may merge records, or
+    /// [`MergeError::AvailabilityUnknown`] when that couldn't be read.
+    async fn enabled_for(&self, user: MacroUserIdStr<'_>) -> Result<bool, MergeError>;
 }
 
 /// Publishes what a commit changed in other domains. Best effort: a failed
@@ -105,17 +122,20 @@ pub trait MergeReferenceAccess: Send + Sync {
 #[async_trait::async_trait]
 pub trait MergeNotices: Send + Sync {
     /// Tell each of `owners` once that their email sharing rules in `team_id`
-    /// changed because companies were merged.
-    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]);
+    /// changed because records of their `record_type` were merged in the
+    /// merge `merge_id`.
+    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[SharingOwner]);
 }
 
 /// The merge operations inbound adapters call.
 pub trait RecordMerges: Send + Sync + 'static {
-    /// Review a merge.
+    /// Review a merge. For a company merge, `keep_people` chooses whom each
+    /// group of people sharing an address keeps.
     fn preview(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         targets: &MergeTargets,
+        keep_people: &[Uuid],
     ) -> impl Future<Output = Result<MergePreview, MergeError>> + Send;
 
     /// Commit a reviewed merge.
@@ -181,13 +201,15 @@ impl<R: RecordMergeRepository> RecordMergeService<R> {
 
     /// How many of the moving references `actor` could see: held by an
     /// entity they can open, in a team or system property or their own.
+    /// For each list of references, how many the actor could see, from one
+    /// access read.
     async fn visible_references(
         &self,
         actor: &MacroUserIdStr<'static>,
-        holders: &[super::ReferenceHolder],
-    ) -> Result<u32, MergeError> {
+        lists: &[&[super::ReferenceHolder]],
+    ) -> Result<Vec<u32>, MergeError> {
         let Some(access) = &self.references else {
-            return Ok(0);
+            return Ok(vec![0; lists.len()]);
         };
         let own = |holder: &super::ReferenceHolder| {
             holder
@@ -195,24 +217,31 @@ impl<R: RecordMergeRepository> RecordMergeService<R> {
                 .as_deref()
                 .is_none_or(|owner| owner.eq_ignore_ascii_case(actor.as_ref()))
         };
-        let mut entities: Vec<(PropertyEntityType, String)> = holders
+        let mut entities: Vec<(PropertyEntityType, String)> = lists
             .iter()
+            .flat_map(|holders| holders.iter())
             .filter(|holder| own(holder))
             .map(|holder| (holder.entity_type, holder.entity_id.clone()))
             .collect();
         entities.sort_by(|a, b| (a.0.to_string(), &a.1).cmp(&(b.0.to_string(), &b.1)));
         entities.dedup();
         if entities.is_empty() {
-            return Ok(0);
+            return Ok(vec![0; lists.len()]);
         }
         let readable = access.readable(actor, &entities).await?;
-        let visible = holders
+        Ok(lists
             .iter()
-            .filter(|holder| {
-                own(holder) && readable.contains(&(holder.entity_type, holder.entity_id.clone()))
+            .map(|holders| {
+                let visible = holders
+                    .iter()
+                    .filter(|holder| {
+                        own(holder)
+                            && readable.contains(&(holder.entity_type, holder.entity_id.clone()))
+                    })
+                    .count();
+                u32::try_from(visible).unwrap_or(u32::MAX)
             })
-            .count();
-        Ok(u32::try_from(visible).unwrap_or(u32::MAX))
+            .collect())
     }
 
     async fn scope(
@@ -226,7 +255,7 @@ impl<R: RecordMergeRepository> RecordMergeService<R> {
             .cloned()
             .ok_or(MergeError::PermissionRequired)?;
         let enabled = match &self.gate {
-            Some(gate) => gate.enabled_for(actor.clone()).await,
+            Some(gate) => gate.enabled_for(actor.clone()).await?,
             None => false,
         };
         if !enabled {
@@ -247,16 +276,32 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
     #[tracing::instrument(
         name = "crm.merge.preview",
         skip_all,
-        fields(team_id = %access.team_id(), record_type = targets.record_type().as_str(), sources = targets.sources().len()),
+        fields(
+            team_id = %access.team_id(),
+            record_type = targets.record_type().as_str(),
+            sources = targets.sources().len(),
+            people_groups = tracing::field::Empty,
+            people_merged = tracing::field::Empty,
+        ),
         err
     )]
     async fn preview(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         targets: &MergeTargets,
+        keep_people: &[Uuid],
     ) -> Result<MergePreview, MergeError> {
         let scope = self.scope(access).await?;
-        let mut preview = self.repository.preview(&scope, targets).await?;
+        let mut preview = self
+            .repository
+            .preview(&scope, targets, keep_people)
+            .await?;
+        let mut people_reviews: Vec<&mut super::PeopleMergeReview> = preview
+            .people_merges
+            .iter_mut()
+            .flat_map(|merges| merges.groups.iter_mut())
+            .filter_map(|group| group.review.as_mut())
+            .collect();
         // Admins aren't granted every pipeline; one they can't open stays
         // out of the review. Its revision still binds them all.
         let mut holders: Vec<Uuid> = preview
@@ -269,6 +314,18 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
                     .iter()
                     .map(|shared| shared.pipeline_id),
             )
+            .chain(people_reviews.iter().flat_map(|review| {
+                review
+                    .pipeline_moves
+                    .iter()
+                    .map(|moves| moves.pipeline_id)
+                    .chain(
+                        review
+                            .shared_pipelines
+                            .iter()
+                            .map(|shared| shared.pipeline_id),
+                    )
+            }))
             .collect();
         holders.sort_unstable();
         holders.dedup();
@@ -278,20 +335,52 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
             }
             _ => HashSet::new(),
         };
-        preview
-            .shared_pipelines
-            .retain(|shared| readable.contains(&shared.pipeline_id));
-        preview.moves.pipeline_entries = preview
-            .pipeline_moves
-            .iter()
-            .filter(|moves| readable.contains(&moves.pipeline_id))
-            .map(|moves| moves.entries)
-            .fold(0u32, u32::saturating_add);
+        preview.moves.pipeline_entries = restrict_pipelines(
+            &mut preview.shared_pipelines,
+            &preview.pipeline_moves,
+            &readable,
+        );
+        for review in people_reviews.iter_mut() {
+            review.moves.pipeline_entries = restrict_pipelines(
+                &mut review.shared_pipelines,
+                &review.pipeline_moves,
+                &readable,
+            );
+        }
         // Nor does it count teammates' private items or properties that
-        // point at a merged company.
-        preview.moves.references = self
-            .visible_references(&scope.actor, &preview.reference_holders)
-            .await?;
+        // point at a merged record.
+        let holders: Vec<&[super::ReferenceHolder]> =
+            std::iter::once(preview.reference_holders.as_slice())
+                .chain(
+                    people_reviews
+                        .iter()
+                        .map(|review| review.reference_holders.as_slice()),
+                )
+                .collect();
+        let visible = self.visible_references(&scope.actor, &holders).await?;
+        for (review, references) in people_reviews.iter_mut().zip(visible.iter().skip(1)) {
+            review.moves.references = *references;
+        }
+        preview.moves.references = visible.first().copied().unwrap_or_default();
+
+        let span = tracing::Span::current();
+        let groups = preview.people_merges.as_ref().map_or(0, |merges| {
+            merges
+                .too_many_groups
+                .map_or(merges.groups.len(), |n| n as usize)
+        });
+        span.record("people_groups", groups);
+        span.record(
+            "people_merged",
+            preview.people_merges.as_ref().map_or(0, |merges| {
+                merges
+                    .groups
+                    .iter()
+                    .filter(|group| group.blocked.is_none())
+                    .map(|group| group.people.len().saturating_sub(1))
+                    .sum::<usize>()
+            }),
+        );
         Ok(preview)
     }
 
@@ -302,6 +391,8 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
             team_id = %access.team_id(),
             record_type = command.targets.record_type().as_str(),
             sources = command.targets.sources().len(),
+            people_groups = command.people.len(),
+            people_merged = command.people.iter().map(|merge| merge.targets.sources().len()).sum::<usize>(),
             merge_id = tracing::field::Empty,
             replayed = tracing::field::Empty,
         ),
@@ -312,6 +403,11 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
         access: &CrmTeamReceipt<MemberTeamRole>,
         command: &MergeCommand,
     ) -> Result<MergeOutcome, MergeError> {
+        if !command.people.is_empty() && command.targets.record_type() != MergeRecordType::Company {
+            return Err(MergeError::Invalid(
+                "only a company merge merges people with it".into(),
+            ));
+        }
         let scope = self.scope(access).await?;
         let committed = self.repository.commit(&scope, command).await?;
         let span = tracing::Span::current();
@@ -336,10 +432,42 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
                 .sharing_rules_changed(
                     scope.team_id,
                     committed.outcome.merge_id,
-                    &committed.sharing_owners,
+                    &one_notice_each(&committed.sharing_owners),
                 )
                 .await;
         }
         Ok(committed.outcome)
     }
+}
+
+/// One notice per teammate, however many of a commit's merges rewrote their
+/// rules: about companies when a company merge rewrote one, else about
+/// people. In the order they first appear.
+fn one_notice_each(owners: &[SharingOwner]) -> Vec<SharingOwner> {
+    let mut each: Vec<SharingOwner> = Vec::new();
+    for owner in owners {
+        match each.iter_mut().find(|seen| seen.user_id == owner.user_id) {
+            Some(seen) if owner.record_type == MergeRecordType::Company => {
+                seen.record_type = MergeRecordType::Company;
+            }
+            Some(_) => {}
+            None => each.push(owner.clone()),
+        }
+    }
+    each
+}
+
+/// Keep the pipelines a reader can open in a review's list, and count the
+/// entries moving in them.
+fn restrict_pipelines(
+    shared: &mut Vec<super::SharedPipeline>,
+    moves: &[super::PipelineMoves],
+    readable: &HashSet<Uuid>,
+) -> u32 {
+    shared.retain(|pipeline| readable.contains(&pipeline.pipeline_id));
+    moves
+        .iter()
+        .filter(|moves| readable.contains(&moves.pipeline_id))
+        .map(|moves| moves.entries)
+        .fold(0u32, u32::saturating_add)
 }
