@@ -39,7 +39,9 @@ export function ImageContent(props: { file: Blob; alt: string }) {
             </div>
           }
         >
-          <PinchZoomImage src={url()} alt={props.alt} />
+          <div class="size-full pt-(--mobile-content-inset-top) pb-(--mobile-content-inset-bottom) [&>*]:[--mobile-content-inset-bottom:0px] [&>*]:[--mobile-content-inset-top:0px]">
+            <PinchZoomImage src={url()} alt={props.alt} />
+          </div>
         </Show>
       )}
     </Show>

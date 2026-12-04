@@ -460,6 +460,7 @@ impl PlannedSessionRepository for FakeRepo {
         user_id: &MacroUserIdStr<'_>,
         limit: u16,
         after: Option<PlannedSessionCursor>,
+        from: Option<DateTime<Utc>>,
     ) -> Result<Vec<PlannedSession>, Infallible> {
         let state = self.0.lock().unwrap();
         let sessions = state
@@ -473,6 +474,7 @@ impl PlannedSessionRepository for FakeRepo {
                     (session.starts_at, session.id) > (cursor.starts_at, cursor.id)
                 })
             })
+            .filter(|session| from.is_none_or(|from| session.ends_at > from))
             .cloned()
             .collect();
         Ok(sorted_sessions(sessions, limit))

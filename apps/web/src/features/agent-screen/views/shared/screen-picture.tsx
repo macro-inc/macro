@@ -46,7 +46,6 @@ export function ScreenPicture(props: {
     const geometry = {
       container: { width: size.width ?? 0, height: size.height ?? 0 },
       frame,
-      rotation: 0 as const,
     };
     const guest = toGuestPoint(geometry, input.viewport(), at, true);
     if (!guest) return undefined;

@@ -142,13 +142,47 @@ async fn a_tasks_sessions_are_the_persons_own_earliest_first(pool: PgPool) -> an
     planned(&repo, 4, EDITOR, TASK, at(19, 9, 0), at(19, 10, 0)).await;
     planned(&repo, 5, AUTHOR, OTHER_TASK, at(19, 9, 0), at(19, 10, 0)).await;
 
-    let first = repo.task_sessions(TASK, &user(AUTHOR), 2, None).await?;
+    let first = repo
+        .task_sessions(TASK, &user(AUTHOR), 2, None, None)
+        .await?;
     assert_eq!(ids(&first), vec![1, 2]);
     let after = first.last().map(|session| PlannedSessionCursor {
         starts_at: session.starts_at,
         id: session.id,
     });
-    let rest = repo.task_sessions(TASK, &user(AUTHOR), 2, after).await?;
+    let rest = repo
+        .task_sessions(TASK, &user(AUTHOR), 2, after, None)
+        .await?;
+    assert_eq!(ids(&rest), vec![3]);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_tasks_sessions_from_an_instant_are_the_ones_ending_after_it(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    planned(&repo, 1, AUTHOR, TASK, at(19, 9, 0), at(19, 10, 0)).await;
+    planned(&repo, 2, AUTHOR, TASK, at(20, 8, 0), at(20, 10, 0)).await;
+    planned(&repo, 3, AUTHOR, TASK, at(20, 23, 0), at(21, 3, 0)).await;
+    planned(&repo, 4, AUTHOR, TASK, at(19, 10, 0), at(20, 9, 30)).await;
+    planned(&repo, 5, AUTHOR, TASK, at(20, 8, 0), at(20, 9, 0)).await;
+    let from = Some(at(20, 9, 0));
+
+    let first = repo
+        .task_sessions(TASK, &user(AUTHOR), 2, None, from)
+        .await?;
+    assert_eq!(ids(&first), vec![4, 2]);
+    let after = first.last().map(|session| PlannedSessionCursor {
+        starts_at: session.starts_at,
+        id: session.id,
+    });
+    let rest = repo
+        .task_sessions(TASK, &user(AUTHOR), 2, after, from)
+        .await?;
     assert_eq!(ids(&rest), vec![3]);
     Ok(())
 }

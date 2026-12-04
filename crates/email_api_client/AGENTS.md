@@ -72,6 +72,9 @@ Outlook (Microsoft Graph) outbound adapters.
   before busy slots. A mailbox with every slot busy asks for a retry in a
   second: the 90-second permit lease only frees a crashed caller's slot and
   is never a retry delay.
+- A gate names the limit that refused a request with `RateLimitRefusal::by`,
+  which becomes `RateLimitOrigin::Gate(limit)`; `EmailApiClientServiceImpl`
+  logs refusals at DEBUG, and the gate itself decides which to report louder.
 - Undated provider drafts use creation time for All Mail eligibility; spam/junk
   and trash remain excluded. Keep ingestion, recomputation, and cached projections aligned.
 

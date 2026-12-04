@@ -43,6 +43,7 @@ import {
   BookingRejectedError,
   type LinkFailure,
   RescheduleRefusedError,
+  TimeTakenError,
 } from '../core/booking-error';
 import {
   type Booking,
@@ -76,6 +77,15 @@ function Fixture() {
   const [timesFailures, setTimesFailures] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
   const [refuseBookings, setRefuseBookings] = createSignal(false);
+  // Someone else takes the next time sent; it is gone from the times after.
+  const [takeNext, setTakeNext] = createSignal(false);
+  const [taken, setTaken] = createSignal<string[]>([]);
+  const takeIfAsked = (startsAt: string) => {
+    if (!takeNext()) return;
+    setTakeNext(false);
+    setTaken([...taken(), startsAt]);
+    throw new TimeTakenError();
+  };
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
   const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
   const receiptFailure = (): LinkFailure | undefined => {
@@ -261,10 +271,12 @@ function Fixture() {
     setReceipt((r) => (r ? { ...r, booking } : r));
   };
   const sampleSlots = (date: string) =>
-    [14, 15, 16].map((hour) => ({
-      startsAt: `${date}T${hour}:00:00Z`,
-      endsAt: `${date}T${hour}:30:00Z`,
-    }));
+    [14, 15, 16]
+      .map((hour) => ({
+        startsAt: `${date}T${hour}:00:00Z`,
+        endsAt: `${date}T${hour}:30:00Z`,
+      }))
+      .filter((slot) => !taken().includes(slot.startsAt));
   const current = () => profiles()[active()];
   const publicProfile = (): PublicProfile => ({
     ...current(),
@@ -496,6 +508,13 @@ function Fixture() {
         </button>
         <button
           type="button"
+          aria-pressed={takeNext()}
+          onClick={() => setTakeNext(!takeNext())}
+        >
+          Take the next chosen time
+        </button>
+        <button
+          type="button"
           aria-pressed={pageUnavailable()}
           onClick={() => setPageUnavailable(!pageUnavailable())}
         >
@@ -630,13 +649,11 @@ function Fixture() {
                       setTimesFailures(timesFailures() - 1);
                       throw new TypeError('Failed to fetch');
                     }
-                    return [14, 15, 16].map((hour) => ({
-                      startsAt: `${date}T${hour}:00:00Z`,
-                      endsAt: `${date}T${hour}:30:00Z`,
-                    }));
+                    return sampleSlots(date);
                   },
                   book: async (_p, eventId, r) => {
                     if (refuseBookings()) throw new BookingRejectedError();
+                    takeIfAsked(r.startsAt);
                     const lose = () => {
                       if (!lostAnswers()) return;
                       setLostAnswers(lostAnswers() - 1);
@@ -727,6 +744,7 @@ function Fixture() {
                 loadSlots={async (date) => sampleSlots(date)}
                 reschedule={async (start) => {
                   if (refuseChanges()) throw new RescheduleRefusedError();
+                  takeIfAsked(start);
                   const r = receipt();
                   if (r) {
                     const duration =

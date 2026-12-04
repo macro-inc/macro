@@ -337,8 +337,9 @@ const report = async (
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own
- * (it is always posted), or "milestone" for progress worth knowing (posted
- * at most every ten minutes; one sooner is kept and not posted). When you
+ * (it is always posted), or "milestone" for a big step worth knowing, never
+ * routine progress (posted at most every ten minutes; one sooner is kept and
+ * not posted). When you
  * need a person's answer to go on, report the blocker and end the run
  * without finishTask: the task waits, and starts again with their answer
  * when they reply. `delivery` says whether it reached them.
@@ -359,7 +360,8 @@ export const reportProgress = (
 
 /**
  * Ends a task you're doing with your final word to whoever asked: the
- * result, or why it couldn't be done. Exactly once per task. `delivery`
+ * result, or why it couldn't be done, in two sentences at most. Exactly
+ * once per task. `delivery`
  * says whether it reached them; if it is "failed", say so in your notes.
  */
 export const finishTask = (

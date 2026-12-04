@@ -3,6 +3,7 @@ export {
   browserInterfaceLanguage,
   formatLocale,
   inEnglish,
+  inEnglishWhen,
   interfaceLanguage,
   interfaceLanguageReady,
   ownInterfaceLanguage,

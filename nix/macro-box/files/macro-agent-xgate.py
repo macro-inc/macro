@@ -29,7 +29,10 @@ import asyncio
 import os
 import struct
 import sys
-import time
+
+# The shared driver state, beside this file (`-I` leaves the script's directory off the path).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from macro_agent_gate import Driver  # noqa: E402
 
 # Core requests that make input (X11 protocol, "Requests").
 SEND_EVENT = 25
@@ -42,8 +45,6 @@ XTEST_FAKE_INPUT = 2
 XI_SEND_EXTENSION_EVENT = 31
 XI_WARP_POINTER = 41
 QUERY_EXTENSION = 98
-# How long a read of the driver file is trusted: a take-over is seen within this.
-DRIVER_FRESH_SECONDS = 0.1
 READ_CHUNK = 64 * 1024
 
 
@@ -112,54 +113,6 @@ class Requests:
                 request[0] = NO_OPERATION
             out += request
         return bytes(out)
-
-
-def log(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)
-
-
-class Driver:
-    """Whether a person drives, from the harness's file, read at most every DRIVER_FRESH_SECONDS.
-
-    Only a missing file in a directory that is there means nobody drives;
-    anything else holds the agent's input back.
-    """
-
-    def __init__(self, path: str):
-        self.path = path
-        self.checked = float("-inf")
-        self.value = True
-        # What was last logged: "driving", "not driving" or an error's name.
-        self.state: str | None = None
-
-    def read(self) -> tuple[bool, str]:
-        try:
-            os.stat(self.path)
-            return True, "driving"
-        except FileNotFoundError:
-            pass
-        except OSError as error:
-            return True, type(error).__name__
-        try:
-            os.stat(os.path.dirname(self.path))
-            return False, "not driving"
-        except OSError as error:
-            return True, type(error).__name__
-
-    def driving(self) -> bool:
-        now = time.monotonic()
-        if now - self.checked >= DRIVER_FRESH_SECONDS:
-            self.value, state = self.read()
-            self.checked = now
-            if state != self.state:
-                self.state = state
-                if state == "driving":
-                    log("a person drives: the agent's input is held")
-                elif state == "not driving":
-                    log("nobody drives: the agent's input passes")
-                else:
-                    log(f"can't read the driver state ({state}): the agent's input is held")
-        return self.value
 
 
 async def query_extensions(host: str, port: int, names: list[bytes]) -> list[int | None]:

@@ -9,7 +9,7 @@ import { type Accessor, createRenderEffect, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetQueryAccountSession } from '../../auth/account-scope';
-import { useVisibleCalendarsQuery } from '../calendars';
+import { useVisibleCalendarsQuery, type VisibleCalendar } from '../calendars';
 import {
   CalendarMutationError,
   type QueuedCalendarDeleteAnswer,
@@ -873,6 +873,91 @@ describe('a hydration', () => {
     notify();
     await vi.advanceTimersByTimeAsync(600);
     expect(mocks.soupQuery).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the calendar list', () => {
+  const listed: VisibleCalendar = {
+    id: 'calendar-1',
+    emailLinkId: 'link-1',
+    emailAddress: 'me@example.com',
+    name: 'Work',
+    provider: 'google',
+    isPrimary: true,
+    isWritable: true,
+    isSubscription: false,
+    defaultReminders: [],
+    capabilities: {
+      autoDecline: true,
+      customRecurrence: true,
+      emailReminders: true,
+      guestPolicy: true,
+      removeConference: true,
+      resetRsvp: true,
+    },
+  };
+
+  it('comes from the server when a cache that answered before holds its read', async () => {
+    const { notify } = weekHost({ readWeek: async () => week([]) });
+    mocks.soupQuery.mockReturnValue({ toPromise: () => new Promise(() => {}) });
+    vi.mocked(emailClient.listCalendars).mockResolvedValue(
+      ok({ calendars: [listed] })
+    );
+
+    const list = renderHook(() => useVisibleCalendarsQuery());
+    await vi.advanceTimersByTimeAsync(999);
+    expect(list.isPending).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(list.data).toEqual([listed]);
+
+    // A change rereads the list it shows from the cache alone.
+    notify();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect({
+      cacheReads: mocks.soupQuery.mock.calls.length,
+      serverReads: vi.mocked(emailClient.listCalendars).mock.calls.length,
+      data: list.data,
+    }).toEqual({ cacheReads: 2, serverReads: 1, data: [listed] });
+  });
+
+  it('takes the cache’s late answer when it comes before the server’s', async () => {
+    weekHost({ readWeek: async () => week([]) });
+    const cached = deferred<{
+      data: { user: { id: string; calendars: [] } };
+    }>();
+    mocks.soupQuery.mockReturnValue({ toPromise: () => cached.promise });
+    vi.mocked(emailClient.listCalendars).mockReturnValue(new Promise(() => {}));
+
+    const list = renderHook(() => useVisibleCalendarsQuery());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(emailClient.listCalendars).toHaveBeenCalledOnce();
+    expect(list.isPending).toBe(true);
+
+    cached.resolve({ data: { user: { id: 'user-1', calendars: [] } } });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(list.data).toEqual([]);
+  });
+
+  it('waits for a cache that answered before when the server’s read fails', async () => {
+    weekHost({ readWeek: async () => week([]) });
+    const cached = deferred<{
+      data: { user: { id: string; calendars: [] } };
+    }>();
+    mocks.soupQuery.mockReturnValue({ toPromise: () => cached.promise });
+    vi.mocked(emailClient.listCalendars).mockResolvedValue(
+      err([{ code: 'NETWORK_ERROR', message: 'offline' }])
+    );
+
+    const list = renderHook(() => useVisibleCalendarsQuery());
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect({ pending: list.isPending, failed: list.isError }).toEqual({
+      pending: true,
+      failed: false,
+    });
+
+    cached.resolve({ data: { user: { id: 'user-1', calendars: [] } } });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(list.data).toEqual([]);
   });
 });
 

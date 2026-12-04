@@ -19,7 +19,7 @@ version it was made for. The repository's `cli.ts` imports this package's.
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
-- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 33 fixtures
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 34 fixtures
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
@@ -69,7 +69,19 @@ in `packages/sdk`:
   `macro.me.updateAgentProfile` (`PATCH /team_agents/me`). `setVoice`
   resolves once Macro has committed `config/voice.json` to the repository's
   main, which the next call reads at join; on a call, `change_voice` leaves
-  and rejoins at once to speak with it (`calls/DESIGN.md`).
+  and rejoins at once to speak with it (`calls/DESIGN.md`). The voice is
+  also the `voice` setting: `setMySetting({ key: 'voice' })` goes through
+  `setVoice`.
+
+- `capabilities/about`: `myUsage` is what the agent costs and has done:
+  Macro's meter (`macro.me.agentUsage`, `GET /team_agents/me/costs`: today,
+  the last 7 and 30 UTC days, and the part counted against the allowance),
+  its own budget ledger's finished runs by kind of wake (the owner's days),
+  its caps, whether it is paused for credits, and its jobs by status and how
+  those that ended in each period ended (`usage.ts`; span `agent.about.usage`,
+  counts only). The "What you are" section shows today's spend from the
+  ledger and the last 30 days from the meter as last read: a read older than
+  10 minutes is refreshed behind the wake, so no wake waits on it.
 
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
@@ -106,7 +118,10 @@ in `packages/sdk`:
   agent can list it (`mySettings`, its "What you are" section) and change it
   (`setMySetting`, which commits `config/behavior.json` alone, so a change
   never leaves the brain dirty for a migration) instead of only noting the
-  instruction.
+  instruction. The call voice is listed and changed the same way, as the
+  `voice` key (`SettingKey` is `BehaviorSettingKey` plus `voice`), but stays
+  in `config/voice.json`, changed through the profile's `setVoice`; never put
+  it in `BehaviorSettings`.
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
