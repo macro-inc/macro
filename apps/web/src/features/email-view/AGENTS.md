@@ -38,7 +38,9 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
 - Pass `photo_url` to `InboxAvatar`: inbox addresses often lack Macro profiles.
   Unread dots use presence in a tiny first unread page, never counts.
 - `Cmd+F` yields to browser find while a thread or compose replaces the list
-  header; `/` stays global Search.
+  header; `/` stays global Search. With `find-in-view-lists` on, `EmailList`
+  takes `Cmd+F` (on the same tabs) for its list find over the loaded threads,
+  and the header's field moves to `Cmd+Shift+F`.
 
 ## Checks
 
