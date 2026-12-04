@@ -121,6 +121,7 @@ describe('deck walk', () => {
   const deck = {
     width: 960,
     height: 540,
+    masters: [],
     slides: [
       slide(256, 0, [shape(2, ['Teh report'])]),
       slide(257, 1, [shape(2, ['is redy']), table]),
