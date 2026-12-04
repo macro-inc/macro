@@ -1215,19 +1215,22 @@ recipients, as the new-email composer does, until someone is added.
 Replies appear inline on desktop and in a full-screen composer on touch devices,
 including tablets. Reply, Reply all, and Forward use the same grouped header
 actions as new email: attach, schedule, and send. The schedule clock matches
-Attach's touch icon size. The Back control returns to the thread; when a reply
-has content, choose Save Draft or Delete Draft. Escape
-and Android Back follow the same close flow, including Escape with a header
-button focused. Closing an empty reply discards its local/server draft and
-removes its Draft preview from the thread. Saving must finish before leaving;
-a failed local save keeps the composer and draft options open. The message list
+Attach's touch icon size. The Back control returns to the thread, saving a
+reply with content as its draft without asking (the new-email composer still
+offers Save Draft or Delete Draft); the reply's trash deletes it. Escape,
+Android Back, a swipe down and navigating away follow the same close flow,
+including Escape with a header button focused. Closing an empty reply discards
+its local/server draft, so no empty Draft card is left in the thread. Saving
+must finish before leaving; a failed local save keeps the composer open. The message list
 stays mounted underneath so closing a reply preserves its scroll position.
 On touch, a saved reply shows as a card at the end of the message it answers
 (which stays expanded), where desktop has its inline composer: a **Draft** row
 with its opening words on one line, and, for a draft Macro wrote, the
 **Drafted by Macro** footer with Rewrite. Tapping the row opens the draft in the
-composer. Opening a thread never opens a draft by itself, on phones or tablets;
-after Back → Save Draft the card shows the saved text.
+composer; the trash at its right deletes the draft without opening it, the way
+the composer's trash does (no confirmation, no undo; a scheduled draft asks for
+its schedule to be cancelled first). Opening a thread never opens a draft by
+itself, on phones or tablets; after Back the card shows the saved text.
 For a thread shared at Edit, write a reply from the reader’s inbox, wait
 for it to appear in that inbox’s Drafts, then reload the shared thread.
 The reply composer reopens with the saved text.
@@ -1253,7 +1256,7 @@ show **Failed to draft a reply** with Try again; an AI usage limit (a chosen
 paid model) shows the usage-limit dialog instead. With **Draft replies to
 Focus emails ahead of time** on (see [Settings](settings.md#email-draft-reply)),
 Focus threads that need a reply get a draft written in the background, shown
-like any other saved reply; its footer showing records that it was opened.
+like any other saved reply.
 Desktop draft bodies and app-controlled message text use 15px, matching channels.
 HTML messages with preserved sender typography retain their explicit sizes.
 Desktop reply actions sit together at the bottom right: discard, attach, schedule,
@@ -1288,10 +1291,10 @@ An edited reply remains a draft when navigating away and returning. Standalone
 compose also flushes pending edits when leaving through app navigation. Switch
 views immediately after typing, before the 500 ms autosave debounce: the old
 thread must close, further navigation must work, and reopening must retain the
-last edit. Repeat with an existing draft and a new reply. During
-mobile Save Draft navigation, a failed local flush is reported and keeps the
-back menu and editor open with their contents intact. After another edit saves
-successfully, Save Draft can leave the composer. Reopen an existing reply after
+last edit. Repeat with an existing draft and a new reply. When leaving a
+mobile composer saves (the reply's Back, or the new email's Save Draft), a
+failed local flush is reported and keeps the editor open with its contents
+intact. After another edit saves successfully, leaving works again. Reopen an existing reply after
 clearing its body: the saved empty body must not restore the original quoted HTML.
 During send or discard, its sender and scheduling controls cannot change the operation.
 Attachments that can be opened are buttons named by their filename; Tab to one

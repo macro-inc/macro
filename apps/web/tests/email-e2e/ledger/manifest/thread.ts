@@ -521,6 +521,18 @@ export const thread = {
       ],
       viewports: ['phone'],
     },
+    {
+      id: 'AL-914',
+      surface: 'SL-35',
+      fn: ['F-119'],
+      action: 'delete a saved reply draft without opening it',
+      trigger: 'tap the trash beside the "Draft" preview row under a message',
+      source: [
+        'src/features/email-thread/components/draft-reply-preview.tsx',
+        'src/features/email-thread/primitives/discard-reply-draft.ts',
+      ],
+      viewports: ['phone'],
+    },
     // SL-36
     {
       id: 'AL-168',

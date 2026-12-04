@@ -34,7 +34,6 @@ import {
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { createAttachmentViewer } from '../components/attachment-viewer';
 import { CreateEventButton } from '../components/create-event-button';
-import { DraftBackMenu } from '../components/draft-back-menu';
 import {
   DraftLoadError,
   PendingReply,
@@ -287,14 +286,12 @@ function LoadedReplyInputView(
         .join('\n\n'),
     });
   };
-  const [draftBackMenuOpen, setDraftBackMenuOpen] = createSignal(false);
+  // Leaving the full-screen reply (Back, Escape, a swipe, navigating away)
+  // keeps what was written as its draft; deleting is the composer's trash or
+  // the draft's card in the thread. A reply with nothing written has nothing
+  // to keep, so it is discarded and leaves no empty card behind.
   const requestClose = () => {
-    // The full-screen dialog owns Escape; dismiss the nested draft choices first.
-    if (draftBackMenuOpen()) {
-      setDraftBackMenuOpen(false);
-      return;
-    }
-    if (collectDraft()) setDraftBackMenuOpen(true);
+    if (collectDraft()) fireAndForget(saveAndClose(), 'email-compose');
     else fireAndForget(deleteDraftAndReset(), 'email-compose');
   };
   const saveAndClose = async () => {
@@ -304,7 +301,6 @@ function LoadedReplyInputView(
       composeContext.notices.reportError(error);
       return;
     }
-    setDraftBackMenuOpen(false);
     props.mobileCompose?.onClose();
   };
   const reloadForRecovery = async () => {
@@ -948,21 +944,6 @@ function LoadedReplyInputView(
           </Show>
         </div>
       </Surface>
-      <Show when={isMobileCompose()}>
-        <DraftBackMenu
-          mount={props.mobileCompose?.portalMount()}
-          open={draftBackMenuOpen()}
-          onOpenChange={setDraftBackMenuOpen}
-          onSave={saveAndClose}
-          onDelete={async () => {
-            try {
-              await deleteDraftAndReset();
-            } catch {
-              setDraftBackMenuOpen(false);
-            }
-          }}
-        />
-      </Show>
       <Show when={!isMobileCompose()}>
         {/* The desktop reply sits in its message card; the bar spans the card's
           padding so it reads as the card's footer, like the standalone
