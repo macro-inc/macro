@@ -9,10 +9,12 @@ import { useCalendarOpenTasks } from '@app/features/calendar/hooks/use-calendar-
 export function CalendarTasksList(props: {
   heading: () => HTMLElement | undefined;
 }) {
+  const source = useCalendarOpenTasks();
+  const actions = useCalendarTaskActions();
   return (
     <TaskSidebarList
-      source={useCalendarOpenTasks()}
-      actions={useCalendarTaskActions()}
+      source={source}
+      actions={actions}
       heading={props.heading}
     />
   );
