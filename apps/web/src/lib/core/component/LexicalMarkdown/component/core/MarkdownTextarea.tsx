@@ -382,8 +382,9 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
     editor.registerCommand(
       KEY_ESCAPE_COMMAND,
       (e) => {
+        if (props.onUnclaimedEscape?.(e)) return true;
         unclaimedEscape = e;
-        return props.onUnclaimedEscape?.(e) ?? false;
+        return false;
       },
       COMMAND_PRIORITY_LOW
     ),

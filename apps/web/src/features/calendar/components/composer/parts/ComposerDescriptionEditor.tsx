@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Scroll, TextField } from '@ui';
 import { type ComponentProps, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
@@ -44,10 +45,13 @@ export function ComposerDescriptionEditor(
       portalScope="local"
       // A form field: Tab and Shift+Tab move to the next or previous control
       // instead of indenting, and Escape steps out to the next control
-      // instead of blurring onto the page.
+      // instead of blurring onto the page. On touch, Escape (Android's Back)
+      // only puts the keyboard away.
       onTab={() => true}
       onUnclaimedEscape={() =>
-        field !== undefined && focusNextComposerControl(field)
+        !isTouchDevice() &&
+        field !== undefined &&
+        focusNextComposerControl(field)
       }
       domRef={(element) => {
         field = element;
