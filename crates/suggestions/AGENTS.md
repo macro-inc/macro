@@ -209,10 +209,11 @@ scheduler's spec.
   running it), or nothing. Its prompt starts with a mention chip for each
   item the suggestion is about (`domain/item_mentions.rs`), as the app's
   composer draft does, so the prompt's "attached" items can be read. The
-  run row keeps the `sends` it started with; a run started with none gets a `no_send` scope where the harness mints its
-  credential (`RunScopes`, read from that snapshot): every service refuses its
-  sends and posts. While a run is unsettled, a rewrite of the suggestion's
-  `prompt` or `sends` is refused (`{ ok: false }`, `Written::RunGoing`).
+  run row keeps the `sends` it started with; a run started with none gets a
+  `no_send` scope where the harness mints its credential (`RunScopes`, read
+  from that snapshot): every service refuses its sends and posts. While a
+  run is unsettled, a rewrite of the suggestion's `prompt` or `sends` is
+  refused (`{ ok: false }`, `Written::RunGoing`).
 - Runs move only through the run state machine (`domain/run.rs`, one table of
   `(state, event) → (state, effect)`): `starting` → `running` ⇄ `waiting` →
   `finished` or `failed`, plus `stopping` (over its time: stop it, delete it
