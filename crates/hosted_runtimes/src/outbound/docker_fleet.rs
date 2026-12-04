@@ -25,7 +25,7 @@ use macro_env::Environment;
 
 use crate::domain::enrollment::{Enrollment, EnrollmentGeneration, EnrollmentIssueError};
 use crate::domain::ids::{ComputerId, PairingId};
-use crate::domain::image::{GuestImage, GuestImages, InvalidGuestImage};
+use crate::domain::image::{GuestImage, InvalidGuestImage};
 use crate::domain::models::{Computer, ControlPlaneId, HostRegistration};
 use crate::domain::overcommit::MemoryReport;
 use crate::domain::ports::{
@@ -62,10 +62,6 @@ trait DockerCommand: std::fmt::Debug + Send + Sync {
 pub struct DockerFleetConfig {
     /// Owner identity shared by control-plane replicas.
     pub control_plane_id: ControlPlaneId,
-    /// The images new computers are created from: `macro-box:latest`
-    /// (`nix build .#macro-box-docker`) and `macro-box-agent:latest`
-    /// (`.#macro-box-agent-docker`).
-    pub images: GuestImages<GuestImage>,
     /// The local stack's Docker network, so computers reach its services by name.
     pub network: String,
     /// Host directory holding one enrollment directory per computer.
@@ -251,6 +247,7 @@ impl Fleet for DockerFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> Result<GuestImage, DockerFleetError> {
         if let Some(state) = self.state(computer.id).await? {
@@ -295,7 +292,6 @@ impl Fleet for DockerFleet {
             }
             let enrollment = enrollment.issue().await?;
             let dir = self.write_enrollment(computer.id, &enrollment).await?;
-            let image = self.config.images.for_enrollment(&enrollment).clone();
             let spec = CreateSpec {
                 image: image.clone(),
                 network: self.config.network.clone(),
@@ -312,7 +308,7 @@ impl Fleet for DockerFleet {
             if start {
                 self.start(computer.id).await?;
             }
-            Ok(image)
+            Ok(image.clone())
         }
     }
 

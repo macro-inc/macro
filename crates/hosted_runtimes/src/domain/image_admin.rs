@@ -3,10 +3,11 @@
 //! computers should run (`desired_image`). [`ImagesCommand`] in,
 //! [`ImagesOutcome`] out, run by [`ImageAdmin::run`].
 //!
-//! CI publishes an image's files and digests once it uploaded them, then
-//! sets it desired. The image convergence pass
-//! ([`crate::domain::operator::ImageConvergence`]) converges every running
-//! computer of the family onto it through image upgrades.
+//! CI publishes an image's files and digests once it uploaded them. The
+//! image convergence pass ([`crate::domain::operator::ImageConvergence`])
+//! stages it on every admitting host; once staged it may be set desired,
+//! and new computers of the family boot it ([`DesiredImages`]) while the
+//! pass converges every running one onto it through image upgrades.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ use uuid::Uuid;
 
 use crate::domain::enrollment::ComputerRole;
 use crate::domain::ids::ComputerId;
+use crate::domain::image::{GuestImage, NewComputerImages, NewImageError, NewImagesFuture};
 use crate::domain::image_upgrade::{ImageFile, ImageFiles, ImageVersion, UpgradeState};
 use crate::domain::service::Clock;
 
@@ -183,6 +185,9 @@ pub struct ImageRelease {
     pub published_by: Actor,
     /// When.
     pub published_at: DateTime<Utc>,
+    /// Whether an image upgrade staged it, and its goldens, on every
+    /// admitting host: only then may it be desired.
+    pub staged: bool,
 }
 
 /// A release as published.
@@ -390,6 +395,8 @@ pub enum PublishRefusal {
 pub enum SetDesiredRefusal {
     /// The version is not published.
     NotPublished,
+    /// The version is published but not staged on the hosts yet.
+    NotStaged,
     /// The desired image is no longer `expected`: it is this now.
     Changed(Option<ImageVersion>),
 }
@@ -406,6 +413,9 @@ pub enum ImageAdminError<Err: std::error::Error + Send + Sync + 'static> {
     /// The version is not published.
     #[error("{0} is not published")]
     NotPublished(ImageVersion),
+    /// The version is not staged on the hosts yet.
+    #[error("{0} is not staged on the hosts yet: `images releases` says when it is")]
+    NotStaged(ImageVersion),
     /// The family's desired image is no longer what the operator read.
     #[error("the desired {family} image changed since it was read: it is now {}", describe(.current))]
     Changed {
@@ -454,7 +464,15 @@ pub trait ImageCatalog: Send + Sync + 'static {
     /// Every family's desired image, by family.
     fn desired(&self) -> impl Future<Output = Result<Vec<DesiredImage>, Self::Err>> + Send;
 
-    /// Make `version` the family's desired image while it is `expected`.
+    /// The newest release no upgrade has staged, unless its staging failed
+    /// after `retry_after`.
+    fn unstaged(
+        &self,
+        retry_after: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Option<ImageRelease>, Self::Err>> + Send;
+
+    /// Make `version` the family's desired image while it is `expected`;
+    /// only a staged release may be.
     fn set_desired(
         &self,
         family: ImageFamily,
@@ -575,10 +593,44 @@ impl<Catalog: ImageCatalog, Time: Clock> ImageAdmin<Catalog, Time> {
             {
                 Ok(desired) => Ok(ImagesOutcome::Desired { desired }),
                 Err(SetDesiredRefusal::NotPublished) => Err(ImageAdminError::NotPublished(version)),
+                Err(SetDesiredRefusal::NotStaged) => Err(ImageAdminError::NotStaged(version)),
                 Err(SetDesiredRefusal::Changed(current)) => {
                     Err(ImageAdminError::Changed { family, current })
                 }
             },
         }
+    }
+}
+
+/// Each family's desired image, as the image new Firecracker computers
+/// boot: a family without one refuses ([`NewImageError::NotSet`]).
+pub struct DesiredImages<Catalog>(pub Catalog);
+
+impl<Catalog: ImageCatalog> NewComputerImages for DesiredImages<Catalog> {
+    fn image_for(&self, role: ComputerRole) -> NewImagesFuture<'_, GuestImage> {
+        Box::pin(async move {
+            let family = ImageFamily::of(role);
+            self.0
+                .desired()
+                .await
+                .map_err(|error| NewImageError::Unavailable(Box::new(error)))?
+                .into_iter()
+                .find(|desired| desired.family == family)
+                .map(|desired| desired.version.image().clone())
+                .ok_or(NewImageError::NotSet(family))
+        })
+    }
+
+    fn every(&self) -> NewImagesFuture<'_, Vec<GuestImage>> {
+        Box::pin(async move {
+            Ok(self
+                .0
+                .desired()
+                .await
+                .map_err(|error| NewImageError::Unavailable(Box::new(error)))?
+                .into_iter()
+                .map(|desired| desired.version.image().clone())
+                .collect())
+        })
     }
 }

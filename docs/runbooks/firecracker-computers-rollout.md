@@ -124,7 +124,7 @@ not shared across `zfs send`.
 - **Release unit**: a `macro-box` image version, fetched by each host from the
   signed Nix binary cache.
 - **First image**: build the first published `macro-box` image (and the agent
-  image `COMPUTERS_AGENT_IMAGE` names) from a commit that includes #11336, and
+  image agent teammates' computers boot) from a commit that includes #11336, and
   publish it before the harness that checks the capability deploys. #11336's
   macrod is the first to declare `apply-agent` in its dial header; an agent
   computer whose macrod doesn't declare it fails at connect with
@@ -135,10 +135,10 @@ not shared across `zfs send`.
   non-Intel host, where Chromium starts after restore.
 - **Goldens stay warm**: the harness's goldens pass (every 60 s, every
   environment, span `computer.goldens.ensure`) builds, on every admitting
-  Firecracker host, any golden of `COMPUTERS_IMAGE` and
-  `COMPUTERS_AGENT_IMAGE` in new computers' shape that the host lacks. It
-  covers switching those keys to an image no rollout prepared, a host added
-  later (ready within a minute plus a build), and a golden a host lost. It
+  Firecracker host, any golden of each family's desired image in new
+  computers' shape that the host lacks. It covers a host added later
+  (ready within a minute plus a build) and a golden a host lost; a release
+  is staged, goldens included, before it can be desired. It
   logs a failed golden as an error without building it again (a create or an
   image upgrade retries it), and it cannot stage files, so a host lacking
   the image is logged (`image_missing`) until an image upgrade stages it

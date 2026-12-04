@@ -89,8 +89,8 @@ read it before changing behaviour.
   the Docker fleet's are always ready); a host counts staged only once
   they are ready, and a failed build fails the upgrade.
   `src/domain/operator/goldens.rs` (`ensure_goldens`, the harness's goldens
-  pass) keeps the goldens of the images `with_golden_images` names ready on
-  those hosts, building any absent one (a failed one is logged, not
+  pass) keeps the goldens of the images new computers boot
+  (`image::NewComputerImages::every`) ready on those hosts, building any absent one (a failed one is logged, not
   rebuilt).
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
@@ -170,15 +170,22 @@ read it before changing behaviour.
   source commit, files; the same files again is a no-op, other files or
   files an earlier upgrade of the version rolled out differ: refused);
   `SetDesired` sets one family's (`regular`, `agent`: `agent_user_id` on
-  the computer) `desired_image` only while it is the `expected` one read.
+  the computer) `desired_image` only while it is the `expected` one read,
+  and only to a staged release (an upgrade of it got past staging).
   Files live at `image_file_key` in `TEAMMATE_RUNTIME_BUCKET`, presigned
-  by `S3RuntimeReleaseCatalog` (`ImageFileUrls`).
+  by `S3RuntimeReleaseCatalog` (`ImageFileUrls`). New Firecracker
+  computers boot their family's desired image (`DesiredImages`, the
+  operator's `image::NewComputerImages`; a family without one fails the
+  create effect with `NewImageError::NotSet`); the local Docker fleet
+  boots the configured `COMPUTERS_IMAGE`/`COMPUTERS_AGENT_IMAGE` tags.
+  `Fleet::create` boots the image it is given.
   `src/domain/operator/image_convergence.rs` (`ImageConvergence::pass`,
   span `computer.image_convergence.pass`): while no upgrade is open, starts
-  one image upgrade of up to 50 due computers of the first family off its
-  desired image (running, awake, on a Firecracker host, not failed toward
-  it within `RETRY_DELAY`); runs where the upgrade pass runs. New
-  computers still boot `COMPUTERS_IMAGE`/`COMPUTERS_AGENT_IMAGE`.
+  one image upgrade: with no computers to stage the newest release no
+  upgrade staged (a failed staging is retried after `RETRY_DELAY`), else
+  of up to 50 due computers of the first family off its desired image
+  (running, awake, on a Firecracker host, not failed toward it within
+  `RETRY_DELAY`); runs where the upgrade pass runs.
 
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in

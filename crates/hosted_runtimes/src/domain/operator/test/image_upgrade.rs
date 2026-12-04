@@ -3,6 +3,7 @@
 
 use super::host_scope::{MICROVM, TwoHosts, two_host_operator};
 use super::*;
+use crate::domain::image::GuestImages;
 use crate::domain::image_upgrade::{
     ComputerUpgradeState, GoldenState, HostImageError, HostImages, ImageFile, ImageFileName,
     ImageSource, ImageVersion, NewImageUpgrade, Sha256, SourceUrl, StagedImage, StartUpgradeError,
@@ -1043,11 +1044,12 @@ async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host
 
 #[tokio::test]
 async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_ones_alone() {
-    let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
-        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
-        GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
-        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
-    ]);
+    let operator = upgrade_operator(vec![])
+        .await
+        .with_new_computer_images(std::sync::Arc::new(GuestImages {
+            regular: GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+            agent: GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
+        }));
     operator.repo.other_admitting.lock().unwrap().push(MICROVM);
     // The agent image's golden is ready; the other is absent, then building
     // once asked.
@@ -1082,10 +1084,12 @@ async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_o
 
 #[tokio::test]
 async fn the_goldens_pass_leaves_a_failed_build_and_counts_an_image_the_host_lacks() {
-    let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
-        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
-        GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
-    ]);
+    let operator = upgrade_operator(vec![])
+        .await
+        .with_new_computer_images(std::sync::Arc::new(GuestImages {
+            regular: GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+            agent: GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
+        }));
     operator.repo.other_admitting.lock().unwrap().push(MICROVM);
     operator
         .fleet

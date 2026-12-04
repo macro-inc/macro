@@ -480,8 +480,6 @@ pub enum ComputerFleetConfig {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct FirecrackerFleetSettings {
     pub computers_control_plane_id: String,
-    pub computers_image: String,
-    pub computers_agent_image: String,
     pub computers_firecracker_client_cert: String,
     pub computers_firecracker_client_key: String,
 }
@@ -493,8 +491,6 @@ impl FirecrackerFleetSettings {
                 "COMPUTERS_CONTROL_PLANE_ID",
                 self.computers_control_plane_id.as_str(),
             ),
-            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
-            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
             (
                 "COMPUTERS_FIRECRACKER_CLIENT_CERT",
                 self.computers_firecracker_client_cert.as_str(),

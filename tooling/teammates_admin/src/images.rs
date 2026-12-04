@@ -217,10 +217,15 @@ fn print_family(status: &FamilyStatus) {
 
 fn print_release(release: &ImageRelease) {
     println!(
-        "{} from {} (published by {} at {})",
+        "{} from {} (published by {} at {}), {}",
         release.version,
         release.source_sha.as_str(),
         release.published_by.as_str(),
-        release.published_at
+        release.published_at,
+        if release.staged {
+            "staged"
+        } else {
+            "not staged yet"
+        }
     );
 }

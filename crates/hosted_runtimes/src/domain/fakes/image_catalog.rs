@@ -28,6 +28,19 @@ pub struct FakeImageCatalog {
     pub asked: Mutex<Vec<(ImageFamily, DateTime<Utc>, u16)>>,
     /// The upgrade under way.
     pub open_upgrade: Mutex<Option<OpenUpgrade>>,
+    /// The `retry_after` each `unstaged` call was given.
+    pub unstaged_asked: Mutex<Vec<DateTime<Utc>>>,
+}
+
+impl FakeImageCatalog {
+    /// Mark `version`'s release staged, as an upgrade that staged it does.
+    pub fn stage(&self, version: &ImageVersion) {
+        for release in self.releases.lock().unwrap().iter_mut() {
+            if release.version == *version {
+                release.staged = true;
+            }
+        }
+    }
 }
 
 impl ImageCatalog for FakeImageCatalog {
@@ -63,6 +76,7 @@ impl ImageCatalog for FakeImageCatalog {
             files: release.files.clone(),
             published_by: release.published_by.clone(),
             published_at: now,
+            staged: false,
         };
         releases.push(stored.clone());
         Ok(Ok(stored))
@@ -90,6 +104,21 @@ impl ImageCatalog for FakeImageCatalog {
             .collect())
     }
 
+    async fn unstaged(
+        &self,
+        retry_after: DateTime<Utc>,
+    ) -> Result<Option<ImageRelease>, FakeError> {
+        self.unstaged_asked.lock().unwrap().push(retry_after);
+        Ok(self
+            .releases
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|release| !release.staged)
+            .cloned())
+    }
+
     async fn desired(&self) -> Result<Vec<DesiredImage>, FakeError> {
         Ok(self.desired.lock().unwrap().values().cloned().collect())
     }
@@ -102,8 +131,10 @@ impl ImageCatalog for FakeImageCatalog {
         by: &Actor,
         now: DateTime<Utc>,
     ) -> Result<Result<DesiredImage, SetDesiredRefusal>, FakeError> {
-        if ImageCatalog::release(self, version).await?.is_none() {
-            return Ok(Err(SetDesiredRefusal::NotPublished));
+        match ImageCatalog::release(self, version).await? {
+            None => return Ok(Err(SetDesiredRefusal::NotPublished)),
+            Some(release) if !release.staged => return Ok(Err(SetDesiredRefusal::NotStaged)),
+            Some(_) => {}
         }
         let mut desired = self.desired.lock().unwrap();
         let current = desired.get(&family).map(|desired| desired.version.clone());

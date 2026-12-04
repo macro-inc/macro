@@ -395,7 +395,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   commands.
 - The operator's goldens pass (every 60 s, every environment,
   `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
-  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks
+  goldens of each family's desired image it lacks
   (`hosted_runtimes` `operator::goldens`), so creates rarely wait on one; a
   failed golden is logged, not rebuilt.
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
@@ -471,12 +471,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   on their TaskTracker; fleet effects drain for up to thirty seconds and release
   unfinished leases. See hosted_runtimes' AGENTS.md for redeploy grace,
   bounded effect execution, and hard-kill recovery.
-  `COMPUTERS_IMAGE` names the versioned image new computers are created
-  from: a Firecracker image such as `macro-box/2026-11-10`, or a Docker tag;
-  `COMPUTERS_AGENT_IMAGE` the agent-mode one agent teammates' computers get
-  (`macro-box-agent/2026-11-10`, `macro-box-agent:latest`). Each
-  computer records its own image; existing computers move only through an
-  image upgrade (the pass above), never by changing this value.
+  New Firecracker computers boot their family's desired image
+  (`hosted_runtimes::domain::image_admin::DesiredImages`, set with
+  `teammates_admin images set-desired`); a local Docker fleet boots its
+  `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` tags (`macro-box:latest`,
+  `macro-box-agent:latest`). Each computer records its own image;
+  existing computers move only through an image upgrade (the passes
+  above).
   HostedHarnesses pairing records the buyer as the harness owner, but the
   harness belongs to the computer's team: its owner and admins manage it
   (Claude sign-in included) and every member can run agents on it.
@@ -917,7 +918,9 @@ Read the stable identity from Doppler in deployed environments; local stacks
 explicitly set `local-<instance>`. Distinct control planes sharing a host
 must use distinct identities; replicas of one control plane share an identity.
 
-An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
+A Docker fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`
+(Firecracker reads its images from `desired_image`; `dev` and `prd` keep
+the two Doppler keys only until no deployed rollback image reads them); how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
 The computer operator leases service-only runtime update requests (an

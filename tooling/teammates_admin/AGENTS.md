@@ -167,7 +167,9 @@ each family of computers runs. Add provisioning and removal operations under `ag
   ```
 
   `publish` records an image whose files the image workflow uploaded (its
-  `files.json`); `releases` lists the newest. `set-desired <regular|agent>
+  `files.json`); the harness then stages it on every admitting host, and
+  `releases` (the newest) says once it is staged. Only a staged image may
+  be set desired. `set-desired <regular|agent>
   <version>` makes a published image what that family's computers run; the
   harness upgrades every running one onto it. It sends the desired version
   it read (`--expected <version|unset>` to name it) and asks for the typed
