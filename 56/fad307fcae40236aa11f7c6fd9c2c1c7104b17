@@ -1,0 +1,47 @@
+apps/web/AGENTS.md
+  s_be4e901e2f5a43::t_357ac652a44872 3020-3025
+apps/web/src/features/dynamic-ui/core/message-row.ts
+  s_be4e901e2f5a43::t_b19ced9d9f35f3 1-2,4-50,53-71
+  s_be4e901e2f5a43::t_d19ba30666bde3 3
+  s_be4e901e2f5a43::t_085c61f304bb35 51-52
+apps/web/src/features/dynamic-ui/browser-test/messages.browser.e2e.ts
+  s_be4e901e2f5a43::t_51684317521d90 1-42,46,53-64
+  s_be4e901e2f5a43::t_d4adeb53e0b4be 44-45,47-52
+  s_be4e901e2f5a43::t_b7c8e5caa3a53d 43
+apps/web/src/features/dynamic-ui/widgets/ChannelMessageRow.tsx
+  s_be4e901e2f5a43::t_40e23b0b7bcc42 33-36,69
+  s_be4e901e2f5a43::t_f40f53cde3a87d 1-32,37-68,71,73-76,78-85,87-90,92-93,95-104
+  s_be4e901e2f5a43::t_fa7d2bc4aeebfd 70,72,77,86,91,94
+apps/web/src/features/dynamic-ui/widgets/PlainRow.tsx
+  s_be4e901e2f5a43::t_0b4676b42dd95c 1-81
+apps/web/src/features/dynamic-ui/core/message-row.test.ts
+  s_be4e901e2f5a43::t_267b206e4b2f6c 64-71
+  s_be4e901e2f5a43::t_8d4429098de19e 1-63,72-118
+apps/web/src/features/dynamic-ui/browser-test/messages.tsx
+  s_be4e901e2f5a43::t_ba5f1eb5bc814e 73-75
+  s_be4e901e2f5a43::t_4d6ec7a38ab496 1-72,76-78
+apps/web/src/features/dynamic-ui/browser-test/main.tsx
+  s_be4e901e2f5a43::t_4d6ec7a38ab496 89-98
+apps/web/src/features/dynamic-ui/browser-test/vite.config.ts
+  s_be4e901e2f5a43::t_51684317521d90 18
+  s_be4e901e2f5a43::t_4d6ec7a38ab496 21
+apps/web/src/features/dynamic-ui/widgets/List.tsx
+  s_be4e901e2f5a43::t_61eb0043e1415b 52-53
+  s_be4e901e2f5a43::t_1837360d8e51a4 15,24-25,27,29,175-177,180-185,187,197-208,213-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "56fad307fcae40236aa11f7c6fd9c2c1c7104b17",
+  "prompts": {},
+  "sessions": {
+    "s_be4e901e2f5a43": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a839a74-6366-4cd2-875e-7bb75111da67",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
