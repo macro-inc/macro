@@ -52,8 +52,15 @@ export function SelectionOverlay(props: {
   ) => void;
 }) {
   const handleSize = () => (props.touch ? 14 : 8) * props.unit;
-  /** A finger's target around each handle (44px, Apple's minimum). */
-  const target = () => 44 * props.unit;
+  /**
+   * A finger's target around each handle: 44px (Apple's minimum), smaller on
+   * a small shape so the middle of it is left to move it by.
+   */
+  const target = () => {
+    const box = props.selection;
+    const side = box ? Math.min(box.w, box.h) / props.unit : 44;
+    return Math.max(14, Math.min(44, side * 0.4)) * props.unit;
+  };
   const rotateOffset = () => (props.touch ? 32 : 20) * props.unit;
   return (
     <svg

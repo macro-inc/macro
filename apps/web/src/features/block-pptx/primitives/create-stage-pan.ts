@@ -9,7 +9,8 @@
  * fingers pinch to zoom and pan; one finger dragged from outside every shape
  * pans a zoomed slide or, at fit, swipes to the next or previous slide; a
  * double tap outside the shapes fits the slide again. A finger that starts on
- * a shape is the stage's (select, move, resize).
+ * a shape is the stage's (select, move, resize). Panels over the stage (find
+ * and replace, the equation editor) keep their own touches.
  */
 
 import { createSignal, onCleanup, onMount } from 'solid-js';
@@ -28,17 +29,25 @@ interface Finger {
   y: number;
   startX: number;
   startY: number;
+  /** What the finger first touched, to replay a tap or long press there. */
+  target: EventTarget;
+  pointerId: number;
 }
 
 /** A finger must move this far (CSS px) before it pans or swipes. */
 const TOUCH_SLOP = 10;
 /** A swipe must cover this much (CSS px), mostly sideways, to turn the slide. */
 const SWIPE_DISTANCE = 60;
-/** Two taps this close together (ms) are a double tap. */
+/** Two taps this close in time (ms) and place (CSS px) are a double tap. */
 const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_DISTANCE = 30;
+/** A still finger held this long (ms) outside the shapes is a long press. */
+const LONG_PRESS_MS = 400;
 
 /** What touch gestures need from the editor. */
 export interface StageTouch {
+  /** Whether a touch on this target is the stage's to read (not a panel's over it). */
+  ownsTarget: (target: EventTarget | null) => boolean;
   /** Whether a finger landed on a shape or its handles: it is then the stage's. */
   onContent: (e: PointerEvent) => boolean;
   /** Whether the slide is zoomed past the stage (a finger then pans). */
@@ -47,10 +56,10 @@ export interface StageTouch {
   zoomAt: (factor: number, x: number, y: number) => void;
   /** Fits the slide to the stage. */
   fit: () => void;
+  /** After a pinch: a slide pinched smaller than the stage fits again. */
+  settle: () => void;
   /** Turns to the next (1) or previous (-1) slide. */
   swipe: (direction: 1 | -1) => void;
-  /** Abandons what the stage started for a finger that became a gesture. */
-  cancelStage: () => void;
 }
 
 export function createStagePan(options: {
@@ -66,12 +75,44 @@ export function createStagePan(options: {
   const [touching, setTouching] = createSignal(false);
 
   // ---- touch -----------------------------------------------------------------
+  //
+  // A finger that starts on a shape goes to the stage at once. A finger that
+  // starts outside the shapes is held back until it shows what it is: a tap
+  // (replayed to the stage, which deselects), a long press (replayed, so the
+  // slide's menu opens), or a pan or swipe (the stage never sees it, so the
+  // selection and the text being edited stay). A second finger makes a
+  // pinch, and the stage is told the first finger's press is cancelled.
 
   const fingers = new Map<number, Finger>();
-  /** The gesture the fingers make: a pinch, or one finger panning or swiping. */
   let gesture: 'pinch' | 'pan' | 'swipe' | 'stage' | 'pending' | null = null;
-  let pinchFrom = 0;
-  let lastTap = 0;
+  let longPress: ReturnType<typeof setTimeout> | undefined;
+  let lastTap: { time: number; x: number; y: number } | null = null;
+  /** Events this primitive dispatched, which its listeners let through. */
+  const replayed = new WeakSet<Event>();
+
+  const replay = (
+    type: 'pointerdown' | 'pointerup' | 'pointercancel',
+    finger: Finger
+  ) => {
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      pointerId: finger.pointerId,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: finger.x,
+      clientY: finger.y,
+      button: type === 'pointerdown' ? LEFT_BUTTON : -1,
+      buttons: type === 'pointerdown' ? 1 : 0,
+    });
+    replayed.add(event);
+    finger.target.dispatchEvent(event);
+  };
+  const stopLongPress = () => {
+    clearTimeout(longPress);
+    longPress = undefined;
+  };
   const spread = () => {
     const [a, b] = [...fingers.values()];
     if (!a || !b) return { d: 0, x: 0, y: 0 };
@@ -82,33 +123,46 @@ export function createStagePan(options: {
     };
   };
 
-  /** Returns whether the touch pointer event is the gesture's (not the stage's). */
+  /** Returns whether the event is the gesture's (kept from the stage). */
   const touchDown = (e: PointerEvent, touch: StageTouch) => {
-    fingers.set(e.pointerId, {
+    if (e.isPrimary) {
+      // A fresh first finger: forget fingers whose lift was never seen.
+      fingers.clear();
+      gesture = null;
+      stopLongPress();
+    }
+    if (fingers.size === 0 && !touch.ownsTarget(e.target)) return false;
+    const finger: Finger = {
       x: e.clientX,
       y: e.clientY,
       startX: e.clientX,
       startY: e.clientY,
-    });
+      target: e.target ?? options.host(),
+      pointerId: e.pointerId,
+    };
+    const first = [...fingers.values()][0];
+    fingers.set(e.pointerId, finger);
     if (fingers.size === 2) {
       // A second finger turns whatever the first started into a pinch.
-      if (gesture === 'stage') touch.cancelStage();
+      if (gesture === 'stage' && first) replay('pointercancel', first);
+      stopLongPress();
       gesture = 'pinch';
-      pinchFrom = spread().d;
       return true;
     }
     if (fingers.size > 2) return true;
-    gesture = touch.onContent(e) ? 'stage' : 'pending';
-    if (gesture === 'pending') {
-      const now = e.timeStamp;
-      if (now - lastTap < DOUBLE_TAP_MS) {
-        lastTap = 0;
-        touch.fit();
-        return true;
-      }
-      lastTap = now;
+    if (touch.onContent(e)) {
+      gesture = 'stage';
+      return false;
     }
-    return false;
+    gesture = 'pending';
+    longPress = setTimeout(() => {
+      longPress = undefined;
+      if (gesture !== 'pending') return;
+      // Still and held: the stage's own long press (the slide's menu).
+      gesture = 'stage';
+      replay('pointerdown', finger);
+    }, LONG_PRESS_MS);
+    return true;
   };
 
   const touchMove = (e: PointerEvent, touch: StageTouch) => {
@@ -121,7 +175,7 @@ export function createStagePan(options: {
     finger.y = e.clientY;
     if (gesture === 'pinch') {
       const after = spread();
-      if (pinchFrom > 0 && after.d > 0)
+      if (before.d > 0 && after.d > 0)
         touch.zoomAt(after.d / before.d, after.x, after.y);
       options.host().scrollBy(before.x - after.x, before.y - after.y);
       return true;
@@ -131,9 +185,8 @@ export function createStagePan(options: {
         e.clientX - finger.startX,
         e.clientY - finger.startY
       );
-      if (moved < TOUCH_SLOP) return false;
-      // The stage began a marquee for this finger; it is a pan or swipe now.
-      touch.cancelStage();
+      if (moved < TOUCH_SLOP) return true;
+      stopLongPress();
       gesture = touch.zoomed() ? 'pan' : 'swipe';
     }
     if (gesture === 'pan') {
@@ -147,22 +200,48 @@ export function createStagePan(options: {
     const finger = fingers.get(e.pointerId);
     if (!finger) return false;
     fingers.delete(e.pointerId);
+    const cancelled = e.type === 'pointercancel';
     const was = gesture;
-    if (was === 'swipe') {
+    if (was === 'pending') {
+      stopLongPress();
+      if (!cancelled) {
+        const tap = { time: e.timeStamp, x: finger.x, y: finger.y };
+        if (
+          lastTap &&
+          tap.time - lastTap.time < DOUBLE_TAP_MS &&
+          Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_TAP_DISTANCE
+        ) {
+          lastTap = null;
+          touch.fit();
+        } else {
+          lastTap = tap;
+          // A tap outside the shapes: the stage deselects, as for a click.
+          replay('pointerdown', finger);
+          replay('pointerup', finger);
+        }
+      }
+    }
+    if (was === 'swipe' && !cancelled) {
       const dx = finger.x - finger.startX;
       const dy = finger.y - finger.startY;
       if (Math.abs(dx) >= SWIPE_DISTANCE && Math.abs(dx) > 2 * Math.abs(dy))
         touch.swipe(dx < 0 ? 1 : -1);
     }
-    if (fingers.size === 0) gesture = null;
-    else if (was === 'pinch') gesture = 'pinch';
-    return was === 'pinch' || was === 'pan' || was === 'swipe';
+    if (fingers.size === 0) {
+      if (was === 'pinch' || was === 'pan') touch.settle();
+      gesture = null;
+    } else if (was === 'pinch') {
+      // The finger left on the glass pans.
+      gesture = 'pan';
+    }
+    return was !== 'stage';
   };
 
   const startsPan = (e: PointerEvent) =>
     e.button === MIDDLE_BUTTON || (e.button === LEFT_BUTTON && spaceHeld());
 
   const onPointerDown = (e: PointerEvent) => {
+    if (replayed.has(e)) return;
     setTouching(e.pointerType === 'touch');
     const touch = options.touch;
     if (e.pointerType === 'touch' && touch) {
@@ -181,6 +260,7 @@ export function createStagePan(options: {
   };
 
   const onPointerMove = (e: PointerEvent) => {
+    if (replayed.has(e)) return;
     const touch = options.touch;
     if (e.pointerType === 'touch' && touch) {
       if (touchMove(e, touch)) e.stopPropagation();
@@ -194,6 +274,7 @@ export function createStagePan(options: {
   };
 
   const onPointerEnd = (e: PointerEvent) => {
+    if (replayed.has(e)) return;
     const touch = options.touch;
     if (e.pointerType === 'touch' && touch) {
       if (touchUp(e, touch)) e.stopPropagation();
@@ -224,6 +305,9 @@ export function createStagePan(options: {
   const release = () => {
     setSpaceHeld(false);
     setGrab(null);
+    fingers.clear();
+    gesture = null;
+    stopLongPress();
   };
 
   onMount(() => {

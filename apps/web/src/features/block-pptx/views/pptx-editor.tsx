@@ -847,6 +847,10 @@ export function PptxEditor() {
       return active === stage || active === stageHost;
     },
     touch: {
+      // The slide and the background around it, not the panels over it.
+      ownsTarget: (target) =>
+        target === stageHost ||
+        (target instanceof Element && !!target.closest('[data-stage-canvas]')),
       onContent: (e) => {
         // A handle (or its finger target) is the stage's.
         if (e.target instanceof SVGElement && e.target.closest('svg'))
@@ -860,12 +864,14 @@ export function PptxEditor() {
           stageHost.scrollHeight > stageHost.clientHeight),
       zoomAt,
       fit: () => setZoom('fit'),
+      settle: () => {
+        if (zoom() !== 'fit' && scale() < fitScale()) setZoom('fit');
+      },
       swipe: (direction) => {
         const count = session.outline()?.slides.length ?? 0;
         const to = session.slideIndex() + direction;
         if (to >= 0 && to < count) editor.goToSlide(to);
       },
-      cancelStage: cancelStageGesture,
     },
   });
 
@@ -2702,6 +2708,7 @@ export function PptxEditor() {
                 )}
               </Show>
               <div
+                data-stage-canvas
                 class="flex min-h-full min-w-full items-center justify-center"
                 style={{
                   width:
